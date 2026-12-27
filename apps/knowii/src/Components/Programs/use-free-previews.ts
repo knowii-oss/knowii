@@ -55,6 +55,14 @@ export interface FreeNote {
   isLimit?: boolean;
 }
 
+/**
+ * Why a change of several did not work. `cuid`: the page that the server did not take
+ */
+export interface FreeRefusal {
+  text: string;
+  cuid?: string;
+}
+
 export interface FreePreviews {
   accessOf: AccessOf;
   /**
@@ -68,9 +76,13 @@ export interface FreePreviews {
   notes: ReadonlyMap<string, FreeNote>;
   set: (step: EditStep, isFree: boolean) => Promise<void>;
   /**
-   * Several at once, all or none. The text is why it did not work
+   * Several at once, all or none. When it did not work because of one page, the program of now is there with the answer
    */
-  setMany: (changes: FreePreviewChange[]) => Promise<string | undefined>;
+  setMany: (changes: FreePreviewChange[]) => Promise<FreeRefusal | undefined>;
+  /**
+   * Whether the target of a step was deleted, or closed for this person, since the editor got it
+   */
+  lostOf: (step: EditStep) => 'deleted' | 'closed' | null;
   /**
    * What the last change of several did, with its opposite
    */
@@ -119,6 +131,14 @@ const refusalOf = ({ status, message }: Extract<ApiResult<never>, { ok: false }>
     : status === 0
       ? 'The free preview did not change: no connection. Try again.'
       : FREE_PREVIEW_WORDS.didNotChange;
+
+/**
+ * The page of a refusal: the server gives its place in the request, "pages.1"
+ */
+const refusedPage = ({ errors }: Extract<ApiResult<never>, { ok: false }>, changes: FreePreviewChange[]): string | undefined => {
+  const place = Object.keys(errors).flatMap((field) => /^pages\.(\d+)$/.exec(field)?.[1] ?? [])[0];
+  return place === undefined ? undefined : changes[Number(place)]?.cuid;
+};
 
 const LIST_LIMIT = 100;
 
@@ -254,13 +274,17 @@ export function useFreePreviews({
     setNotes((was) => new Map(was).set(cuid, note));
   };
 
-  const setMany = async (changes: FreePreviewChange[]): Promise<string | undefined> => {
+  const setMany = async (changes: FreePreviewChange[]): Promise<FreeRefusal | undefined> => {
     if (running.current) {
-      return FREE_PREVIEW_WORDS.didNotChange;
+      return { text: FREE_PREVIEW_WORDS.didNotChange };
     }
     const answer = await send(changes);
     if (!answer.ok) {
-      return refusalOf(answer);
+      const cuid = refusedPage(answer, changes);
+      if (cuid !== undefined && program !== null) {
+        await new Promise<void>((resolve) => router.reload({ only: ['program'], onFinish: () => resolve() }));
+      }
+      return { text: refusalOf(answer), ...(cuid === undefined ? {} : { cuid }) };
     }
     setNotes(new Map());
     const more = changes.filter((change) => change.free_preview).length;
@@ -274,8 +298,15 @@ export function useFreePreviews({
     return undefined;
   };
 
+  const ofNow = useMemo(() => new Map((program?.stages ?? []).flatMap((stage) => stage.steps).map((step) => [step.cuid, step])), [program]);
+  const lostOf: FreePreviews['lostOf'] = (step) => {
+    const now = step.cuid === undefined ? undefined : ofNow.get(step.cuid);
+    return step.gone || now?.gone === true ? 'deleted' : !step.canOpen || now?.can_open === false ? 'closed' : null;
+  };
+
   return {
     accessOf,
+    lostOf,
     isMixed: steps.some((step) => !step.gone && accessOf(step)?.access !== 'members'),
     busy: [...wanted.keys()][0] ?? null,
     notes,

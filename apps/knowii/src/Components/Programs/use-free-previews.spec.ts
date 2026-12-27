@@ -3,7 +3,7 @@ import type { FreePreviewChange, FreePreviewLink, Program, ProgramPageAccess } f
 import { knowiiApiClient } from '@knowii/common';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { emitSocketEvent } from '@/test-utils/fake-echo';
-import { programOf, programStepOf } from '@/test-utils/programs';
+import { closedStepOf, programOf, programStepOf } from '@/test-utils/programs';
 import type { EditStep } from './path-editor';
 import { draftOf, newStep } from './path-editor';
 import { firstToFree, staysFreeText, useFreePreviews } from './use-free-previews';
@@ -93,6 +93,7 @@ function open(program: Program | null, steps: EditStep[] = program ? stepsOf(pro
 
 beforeEach(() => {
   vi.clearAllMocks();
+  routerMock.reload.mockImplementation((options: { onFinish?: () => void }) => options.onFinish?.());
   change.mockImplementation(async (_community, changes) => answer(changes));
   list.mockResolvedValue(listOf([]));
 });
@@ -108,7 +109,7 @@ it('shows a mark at once, and then what the server says', async () => {
   expect([access('a'), free().busy]).toEqual(['free', 'page-a']);
   // One at a time: a second press while the first one runs does nothing
   await act(() => free().set(step(1), false));
-  expect(await free().setMany([{ cuid: 'page-b', free_preview: false }])).toBe('The free preview did not change. Try again.');
+  expect(await free().setMany([{ cuid: 'page-b', free_preview: false }])).toEqual({ text: 'The free preview did not change. Try again.' });
   expect(change).toHaveBeenCalledExactlyOnceWith('c1', [{ cuid: 'page-a', free_preview: true }]);
 
   wait.give(answer([{ cuid: 'page-a', free_preview: true }]));
@@ -136,8 +137,41 @@ it.each([
   await act(() => free().set(step(0), true));
   expect([access('a'), free().changes]).toEqual(['locked', 0]);
   expect(free().notes.get('page-a')).toEqual({ text, isError: true, isLimit });
-  expect(await act(() => free().setMany([{ cuid: 'page-a', free_preview: true }]))).toBe(text);
+  expect((await act(() => free().setMany([{ cuid: 'page-a', free_preview: true }])))?.text).toBe(text);
   expect(free().last).toBeNull();
+});
+
+it('gives the page that the server did not take, once the program of now is there', async () => {
+  const program = programWith({ a: 'locked', b: 'locked' });
+  const { free, step, reload } = open(program);
+  const pages = ['page-a', 'page-b'].map((cuid) => ({ cuid, free_preview: true }));
+  change.mockResolvedValue(refusal(422, 'You cannot open this page any more.', { 'pages.1': ['x'] }));
+  let loaded: () => void = () => undefined;
+  routerMock.reload.mockImplementationOnce(({ onFinish }: { onFinish: () => void }) => {
+    loaded = onFinish;
+  });
+  const answered = vi.fn();
+  await act(async () => void free().setMany(pages).then(answered));
+  expect(routerMock.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['program'] }));
+  expect(answered).not.toHaveBeenCalled();
+  expect([free().lostOf(step(0)), free().lostOf(step(1))]).toEqual([null, null]);
+
+  // The draft has the step of before: the program of now says that it is deleted, or closed for this person
+  const now = programStepOf('b', { gone: true, can_open: false, target: null });
+  reload(programOf([programStepOf('a'), now], { state: 'draft', version: 4 }));
+  await act(async () => loaded());
+  expect(answered).toHaveBeenCalledExactlyOnceWith({ text: 'You cannot open this page any more.', cuid: 'page-b' });
+  expect([free().lostOf(step(0)), free().lostOf(step(1))]).toEqual([null, 'deleted']);
+  reload(programOf([closedStepOf('a'), programStepOf('b')], { state: 'draft', version: 4 }));
+  expect([free().lostOf(step(0)), free().lostOf(step(1))]).toEqual(['closed', null]);
+
+  // A program that was never saved has nothing to load, and a refusal without a place neither
+  const isNew = open(null, [notSaved('new', 'locked')]);
+  change.mockResolvedValue(refusal(422, 'x', { 'pages.0': ['x'] }));
+  expect(await act(() => isNew.free().setMany([{ cuid: 'new', free_preview: true }]))).toEqual({ text: 'x', cuid: 'new' });
+  change.mockResolvedValue(refusal(422, 'x', { pages: ['x'] }));
+  expect(await act(() => free().setMany(pages))).toEqual({ text: 'x' });
+  expect(routerMock.reload).toHaveBeenCalledOnce();
 });
 
 it('says what a change of several did, and gives the way back', async () => {

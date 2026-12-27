@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import type { Community } from '@knowii/common';
+import { useId, useState } from 'react';
+import type { Community, FreePreviewChange } from '@knowii/common';
 import { Button, Checkbox, cn, Dialog, DialogCloseButton, InputError, sentence } from '@/Components/ui';
 import type { EditStage, EditStep } from './path-editor';
 import { numbersOf, stepsIn, titleOf } from './path-editor';
@@ -47,22 +47,45 @@ const NOT_FREE: Partial<Record<EditStep['type'], string>> = {
 };
 
 /**
- * Which steps are free, several at once (#1881, free-preview.md, 9.1): all changes are stored, or none
+ * A step that the server did not take, with its number and its title of that moment
+ */
+interface Refused {
+  step: EditStep;
+  number: number | null;
+  text: string;
+}
+
+/**
+ * Which steps are free, several at once (#1881, free-preview.md, 9.1): all changes are stored, or none. A step that the person
+ * did not touch follows what another person does with it
  */
 function Choice({ community, open, steps, stages, free, first, onClose, onSaved, onAfterClose }: FreeStepsDialogProps) {
+  const errorId = useId();
   const isFree = (step: EditStep) => free.accessOf(step)?.access === 'free';
-  const [before] = useState(() => new Set(steps.flatMap((step) => (step.page && isFree(step) ? [step.page.cuid] : []))));
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set([...before, ...first]));
+  // By the cuid of the page: only what the person chose, and what is chosen when it opens
+  const [touched, setTouched] = useState<ReadonlyMap<string, boolean>>(() => new Map(first.map((cuid) => [cuid, true])));
+  const isChosen = (step: EditStep) => touched.get(step.page?.cuid ?? '') ?? isFree(step);
   const [busy, setBusy] = useState(false);
+  // The words of the button stay while it saves and while the window closes
+  const [sent, setSent] = useState<FreePreviewChange[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const numbers = numbersOf(steps);
-  const shown = steps.filter((step) => !step.gone);
-  const changes = shown.flatMap((step) => {
-    const cuid = step.page?.cuid;
-    return cuid !== undefined && canChange(step, free.accessOf(step)) && before.has(cuid) !== chosen.has(cuid)
-      ? [{ cuid, free_preview: chosen.has(cuid) }]
-      : [];
-  });
+  const [refused, setRefused] = useState<Refused | null>(null);
+  // The step that was refused keeps its row and its number, also when it is deleted now
+  const all = steps.map((step) => (step.key === refused?.step.key ? refused.step : step));
+  const numbers = numbersOf(all);
+  const shown = all.filter((step) => !step.gone);
+  const lostOf = (step: EditStep) => {
+    const now = steps.find((one) => one.key === step.key);
+    return now === undefined ? 'deleted' : free.lostOf(now);
+  };
+  const changes =
+    sent ??
+    shown.flatMap((step) => {
+      const cuid = step.page?.cuid;
+      return cuid !== undefined && lostOf(step) === null && canChange(step, free.accessOf(step)) && isFree(step) !== isChosen(step)
+        ? [{ cuid, free_preview: isChosen(step) }]
+        : [];
+    });
   const more = changes.filter((change) => change.free_preview).length;
   const less = changes.length - more;
   const action =
@@ -75,15 +98,18 @@ function Choice({ community, open, steps, stages, free, first, onClose, onSaved,
           : `Make ${more} free, take ${less} away`;
   const reasonOf = (step: EditStep): string | null => {
     const access = free.accessOf(step);
-    return access?.access === 'members'
-      ? 'Open to every member already'
-      : !step.canOpen
-        ? 'You cannot open this step'
-        : kindOf(step) === null
-          ? (NOT_FREE[step.type] ?? null)
-          : canChange(step, access)
-            ? null
-            : 'In a space that you cannot open';
+    const lost = lostOf(step);
+    return lost === 'deleted'
+      ? 'It was deleted'
+      : access?.access === 'members'
+        ? 'Open to every member already'
+        : lost === 'closed'
+          ? 'You cannot open this step'
+          : kindOf(step) === null
+            ? (NOT_FREE[step.type] ?? null)
+            : canChange(step, access)
+              ? null
+              : 'In a space that you cannot open';
   };
   const save = async () => {
     if (busy) {
@@ -94,22 +120,29 @@ function Choice({ community, open, steps, stages, free, first, onClose, onSaved,
       return;
     }
     setBusy(true);
+    setSent(changes);
     setError(null);
+    setRefused(null);
     const refusal = await free.setMany(changes);
     setBusy(false);
     if (refusal === undefined) {
       onSaved();
-    } else {
-      setError(refusal);
+      return;
     }
+    setSent(null);
+    setError(refusal.text);
+    const at = all.findIndex((step) => refusal.cuid !== undefined && step.page?.cuid === refusal.cuid);
+    const step = all[at];
+    setRefused(step ? { step, number: numbers[at] ?? null, text: refusal.text } : null);
   };
 
   const rowsOf = (some: EditStep[], label: string) => (
     <ol aria-label={label} className="flex flex-col divide-y divide-border">
       {some.map((step) => {
         const reason = reasonOf(step);
-        const number = numbers[steps.indexOf(step)] ?? null;
+        const number = numbers[all.indexOf(step)] ?? null;
         const cuid = step.page?.cuid ?? '';
+        const isRefused = step.key === refused?.step.key;
         const space = free.accessOf(step)?.space_name;
         const about = [PROGRAM_WORDS.aboutStep(step.type, step.minutes === '' ? null : Number(step.minutes))];
         const text = (
@@ -118,7 +151,7 @@ function Choice({ community, open, steps, stages, free, first, onClose, onSaved,
               {number !== null && `${number}. `}
               <span dir="auto">{titleOf(step)}</span>
             </span>
-            <span className="block text-sm text-muted">
+            <span className={cn('block text-sm', isRefused ? 'text-danger-text' : 'text-muted')}>
               {reason ?? (
                 <>
                   {about}
@@ -130,19 +163,23 @@ function Choice({ community, open, steps, stages, free, first, onClose, onSaved,
           </span>
         );
         return (
-          <li key={step.key}>
+          <li key={step.key} className={cn(isRefused && 'border-l-4 border-l-danger-text pl-3')}>
             {reason === null ? (
               <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5 hover:bg-overlay/5">
                 <Checkbox
-                  checked={chosen.has(cuid)}
+                  checked={isChosen(step)}
+                  aria-invalid={isRefused || undefined}
+                  aria-describedby={isRefused ? errorId : undefined}
                   onChange={(event) => {
-                    const next = new Set(chosen);
-                    if (event.target.checked) {
-                      next.add(cuid);
-                    } else {
-                      next.delete(cuid);
+                    if (busy) {
+                      return;
                     }
-                    setChosen(next);
+                    const next = new Map(touched);
+                    next.delete(cuid);
+                    if (event.target.checked !== isFree(step)) {
+                      next.set(cuid, event.target.checked);
+                    }
+                    setTouched(next);
                   }}
                 />
                 {text}
@@ -150,7 +187,7 @@ function Choice({ community, open, steps, stages, free, first, onClose, onSaved,
             ) : (
               <div className="flex min-h-11 items-start gap-3 py-2.5">
                 <span aria-hidden="true" className="flex size-6 shrink-0 items-center justify-center text-muted">
-                  {isFree(step) ? '✓' : '–'}
+                  {isFree(step) && lostOf(step) === null ? '✓' : '–'}
                 </span>
                 {text}
               </div>
@@ -160,6 +197,24 @@ function Choice({ community, open, steps, stages, free, first, onClose, onSaved,
       })}
     </ol>
   );
+
+  const refusalWords = () => {
+    if (refused === null) {
+      return error;
+    }
+    const { step, number, text } = refused;
+    const title = titleOf(step);
+    const place = number === null ? 'The optional step' : `Step ${number},`;
+    const next = changes.length > 0 ? ' Try again without it.' : '';
+    switch (lostOf(step)) {
+      case 'deleted':
+        return sentence`${place} ${title}, was deleted, so nothing changed.${next}`;
+      case 'closed':
+        return sentence`${place} ${title}, is closed for you now, so nothing changed.${next}`;
+      default:
+        return sentence`${place} ${title}: ${text} Nothing changed. Take this step out of your choice, then try again.`;
+    }
+  };
 
   return (
     <Dialog
@@ -199,7 +254,9 @@ function Choice({ community, open, steps, stages, free, first, onClose, onSaved,
       {/* Under a long list, the reason comes into view above the buttons */}
       {error !== null && (
         <div key={error} ref={(element) => element?.scrollIntoView({ block: 'nearest' })}>
-          <InputError className="mt-3" message={error} />
+          <InputError id={errorId} className="mt-3">
+            {refusalWords()}
+          </InputError>
         </div>
       )}
     </Dialog>

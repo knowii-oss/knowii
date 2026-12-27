@@ -49,8 +49,8 @@ export function FreeLine({ id, steps, free, onFirst, onChoose }: FreeLineProps) 
       return;
     }
     setUndoing(true);
-    const text = await free.setMany(last.back);
-    setFailed(text === undefined ? null : { turn: last.turn, text });
+    const refusal = await free.setMany(last.back);
+    setFailed(refusal === undefined ? null : { turn: last.turn, text: refusal.text });
     setUndoing(false);
   };
   return (

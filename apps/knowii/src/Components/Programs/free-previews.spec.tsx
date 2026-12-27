@@ -4,11 +4,12 @@ import axe from 'axe-core';
 import { router } from '@inertiajs/react';
 import type { FreePreviewLink, Program, ProgramCheckLine, ProgramPageAccess, ProgramStep } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closedStepOf, programOf, PROGRAM_COMMUNITY, programStageOf, programStepOf } from '@/test-utils/programs';
 import { ProgramEditor } from './ProgramEditor';
 import { draftOf, newStep } from './path-editor';
 import { draftKey, keepDraft } from './stored-draft';
+import answers from '../../../../../tests/Fixtures/free-preview-answers.json';
 
 /*
  * The free previews in the editor of a program (#1881, free-preview.md, 9.1): what a creator sees of them, and how they change
@@ -25,7 +26,9 @@ vi.mock('@inertiajs/react', () => ({
 const { programs, freePreviews, accessGroups } = knowiiApiClient.communities;
 const update = vi.spyOn(programs, 'update');
 const check = vi.spyOn(programs, 'check');
+const askServer = freePreviews.change.bind(freePreviews);
 const change = vi.spyOn(freePreviews, 'change');
+const reload = vi.mocked(router.reload);
 const list = vi.spyOn(freePreviews, 'list');
 
 let previousRoute: unknown;
@@ -353,6 +356,106 @@ describe('several at once', () => {
     await user.click(window.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(steps()).not.toHaveTextContent('Free preview');
+  });
+
+  describe('when the server does not take one of the steps', () => {
+    const open4 = async (changesOf: (shown: ProgramStep[]) => ProgramStep[] = (shown) => shown) => {
+      const before = [stepOf('a', 'locked'), stepOf('b', 'locked'), stepOf('c', 'free'), stepOf('d', 'locked')];
+      const page = open(program(before));
+      // The page of the server after the refusal
+      reload.mockImplementation((options) => {
+        page.rerender(pageOf(program(changesOf(before))));
+        options?.onFinish?.({} as never);
+      });
+      // WARNING: aligned with SetFreePreviewsTest.php, which compares this answer with the one of the server
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(answers['a lesson that is deleted']), { status: 422 })));
+      change.mockImplementationOnce(askServer);
+      await page.user.click(button('Change the free steps'));
+      const window = await dialog();
+      const box = (name: RegExp) => window.getByRole('checkbox', { name });
+      await page.user.click(box(/Step a/));
+      await page.user.click(box(/Step b/));
+      await page.user.click(box(/Step c/));
+      await page.user.click(window.getByRole('button', { name: 'Make 2 free, take 1 away' }));
+      return { ...page, window, box, alert: await window.findByRole('alert') };
+    };
+    const without = (cuid: string, step: ProgramStep) => (shown: ProgramStep[]) => shown.map((one) => (one.cuid === cuid ? step : one));
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      reload.mockReset();
+    });
+
+    it.each<[string, ProgramStep, RegExp, string]>([
+      [
+        'deleted',
+        stepOf('b', 'locked', { type: 'page', target: null, target_title: null, gone: true, can_open: false }),
+        /^Step 2, .*Step b.*, was deleted, so nothing changed\. Try again without it\.$/,
+        'It was deleted',
+      ],
+      [
+        'closed for this person',
+        closedStepOf('b', { gone: false, target_title: null }),
+        /^Step 2, .*Step b.*, is closed for you now, so nothing changed\. Try again without it\.$/,
+        'You cannot open this step',
+      ],
+    ])('names the step, marks its row and keeps the other choices: %s', async (_name, now, words, reason) => {
+      const { user, window, box, alert } = await open4(without('b', now));
+      expect(alert).toHaveTextContent(words);
+      const refused = window.getByText(reason).closest('li') as HTMLElement;
+      expect(refused).toHaveTextContent(/2\. Step b/);
+      expect(refused).toHaveClass('border-l-danger-text');
+      expect(within(refused).queryByRole('checkbox')).toBeNull();
+      expect([box(/1\. Step a/), box(/3\. Step c/), box(/4\. Step d/)].map((one) => (one as HTMLInputElement).checked)).toEqual([
+        true,
+        false,
+        false,
+      ]);
+      expect(await violations()).toEqual([]);
+
+      await user.click(window.getByRole('button', { name: 'Make 1 free, take 1 away' }));
+      expect(change).toHaveBeenLastCalledWith('c1', [
+        { cuid: 'page-a', free_preview: true },
+        { cuid: 'page-c', free_preview: false },
+      ]);
+    });
+
+    it('describes the checkbox of the step with the reason when the step is still there', async () => {
+      const { user, window, box, alert } = await open4();
+      expect(alert).toHaveTextContent(
+        /^Step 2, .*Step b.*: You cannot open this page any more\. Nothing changed\. Take this step out of your choice, then try again\.$/,
+      );
+      expect(box(/Step b/)).toBeChecked();
+      expect(box(/Step b/)).toBeInvalid();
+      expect(box(/Step b/)).toHaveAccessibleDescription(/^Step 2, /);
+      expect(box(/Step a/)).toBeValid();
+      await user.click(box(/Step b/));
+      expect(window.getByRole('button', { name: 'Make 1 free, take 1 away' })).toBeInTheDocument();
+    });
+  });
+
+  it('follows what another person does with a step that this person did not touch', async () => {
+    const { user, rerender } = open(program([...['a', 'b', 'c', 'd'].map((cuid) => stepOf(cuid, 'locked')), stepOf('e', 'free')]));
+    await user.click(button('Change the free steps'));
+    const window = await dialog();
+    const checked = () => window.getAllByRole('checkbox').map((box) => (box as HTMLInputElement).checked);
+    await user.click(window.getByRole('checkbox', { name: /Step a/ }));
+    await user.click(window.getByRole('checkbox', { name: /Step b/ }));
+    // Back to what it was: not touched
+    await user.click(window.getByRole('checkbox', { name: /Step c/ }));
+    await user.click(window.getByRole('checkbox', { name: /Step c/ }));
+    expect(checked()).toEqual([true, true, false, false, true]);
+
+    rerender(
+      pageOf(program([stepOf('a', 'free'), stepOf('b', 'locked'), stepOf('c', 'free'), stepOf('d', 'free'), stepOf('e', 'locked')])),
+    );
+    expect(checked()).toEqual([true, true, true, true, false]);
+    rerender(
+      pageOf(program([stepOf('a', 'free'), stepOf('b', 'locked'), stepOf('c', 'free'), stepOf('d', 'locked'), stepOf('e', 'free')])),
+    );
+    expect(checked()).toEqual([true, true, true, false, true]);
+    // Only what is still another one than now
+    await user.click(window.getByRole('button', { name: 'Make 1 step free' }));
+    expect(change).toHaveBeenCalledExactlyOnceWith('c1', [{ cuid: 'page-b', free_preview: true }]);
   });
 
   it('says what a new change did after an "Undo" that did not work', async () => {

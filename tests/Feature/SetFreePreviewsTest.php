@@ -128,6 +128,17 @@ test('a page that somebody deletes between the read and the locks is refused wit
     expect($isGone)->toBeTrue()->and(previewsNow())->toHaveCount(3);
 });
 
+// WARNING: aligned with free-previews.spec.tsx, where the window of the editor reads the same answer
+test('the full answer about a lesson that is deleted is the one that the client reads', function () {
+    $answers = json_decode((string) file_get_contents(base_path('tests/Fixtures/free-preview-answers.json')), true, flags: JSON_THROW_ON_ERROR);
+    $deleted = $this->closedPage->cuid;
+    $this->closedPage->delete();
+
+    $answer = previewsChange($this->c['owner'], [$this->closed->cuid => true, $deleted => true]);
+
+    expect($answer->assertUnprocessable()->getContent())->toBe(json_encode($answers['a lesson that is deleted']));
+});
+
 test('a page that cannot be free refuses the whole request, with its place', function (string $case, string $message) {
     if ($case !== 'a section') {
         $this->desk->update(['visibility' => KnowiiSpaceVisibility::from($case)]);
