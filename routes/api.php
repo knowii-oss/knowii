@@ -364,6 +364,8 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
         Route::delete(ApiRoutes::COMMUNITY_MEMBER, [MemberApiController::class, 'destroy'])->middleware('ability:communities:write');
         // The current member leaves the community (#1338), or joins an open one by themselves (#1486, ADR 0044)
         Route::delete(ApiRoutes::COMMUNITY_MEMBERSHIP, [MemberApiController::class, 'leave'])->middleware('ability:communities:write');
+        // The access groups of the current member, and why they have each one (#1452)
+        Route::get(ApiRoutes::COMMUNITY_MEMBERSHIP_ACCESS, [MemberApiController::class, 'access'])->middleware('ability:communities:read');
         Route::post(ApiRoutes::COMMUNITY_MEMBERSHIP, [MemberApiController::class, 'join'])->middleware('ability:communities:write')->middleware('throttle:joins');
         // The people whom a manager removed cannot join again by themselves, until a manager lifts it (#1486)
         Route::get(ApiRoutes::COMMUNITY_JOIN_BLOCKS, [CommunityJoinBlockApiController::class, 'index'])->middleware('ability:communities:read');

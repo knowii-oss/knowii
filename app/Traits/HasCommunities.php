@@ -75,13 +75,23 @@ trait HasCommunities
 
     /**
      * The reasons of the user for their access groups, in all communities, the ended ones too (#1452, ADR 0088). An answer
-     * goes through AccessReasons, which decides who reads what
+     * goes through AccessReasonFor, which decides who reads what
      *
      * @return HasMany<AccessGroupGrant, covariant $this>
      */
     final public function accessGroupGrants(): HasMany
     {
         return $this->hasMany(AccessGroupGrant::class);
+    }
+
+    /**
+     * The reasons of the user that ended
+     *
+     * @return HasMany<AccessGroupGrant, covariant $this>
+     */
+    final public function endedAccessGroupGrants(): HasMany
+    {
+        return $this->accessGroupGrants()->whereNotNull('ended_at');
     }
 
     /**

@@ -15,5 +15,5 @@ headers {
 }
 
 docs {
-  Removes a member from the group by hand (#1241). A member who is not in the group gives a 404. Only the by hand source goes: a member whom an entitlement rule gives the group stays in it (#1386). Returns 204. Token ability: groups:write. The add and the remove of a group member share a limit of 10 requests a minute for each account: 429 after it.
+  Removes a member from the group (#1241): it ends the reasons that people of the community gave (#1452). Returns 204 when the person left the group. A person with another reason, for example an entitlement rule (#1386), stays in it: 200, with the member and the reasons that stay. A member who is not in the group gives a 404. Token ability: groups:write. The add and the remove of a group member share a limit of 10 requests a minute for each account: 429 after it.
 }

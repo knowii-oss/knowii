@@ -339,6 +339,9 @@ final class ApiRoutes
     // a POST (#1486)
     public const COMMUNITY_MEMBERSHIP = self::COMMUNITY.'/membership';
 
+    /** The access groups of the current member, with their reasons (#1452) */
+    public const COMMUNITY_MEMBERSHIP_ACCESS = self::COMMUNITY_MEMBERSHIP.'/access';
+
     // The members whom a manager removed, who cannot join again by themselves, and the action that lifts it (#1486)
     public const COMMUNITY_JOIN_BLOCKS = self::COMMUNITY.'/join-blocks';
 
