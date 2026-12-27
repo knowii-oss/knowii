@@ -19,7 +19,7 @@ import {
   spaceGroupHasAccessGroups,
   useAppData,
 } from '@knowii/common';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
 import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
 import { PUBLIC_CHAT_SPACE_FORM_NOTE, PUBLIC_SPACE_FORM_WARNING } from './PublicSpaceNotice';
@@ -246,7 +246,17 @@ export function SpaceDialog({
   });
 
   // The space opens to every member with this save: the server takes the marks away (#1881, UpdateSpace.php)
-  const goingFreePreviews = space?.visibility === 'groups' && visibility !== 'groups' ? (space.free_previews_count ?? 0) : 0;
+  // The list of the page follows the marks that another manager changes while the dialog is open
+  const spaceNow = spaceGroups.flatMap((group) => group.spaces ?? []).find((item) => item.cuid === space?.cuid) ?? space;
+  const goingFreePreviews = space?.visibility === 'groups' && visibility !== 'groups' ? (spaceNow?.free_previews_count ?? 0) : 0;
+  const freePreviewsGo = goingFreePreviews > 0;
+  const freePreviewWords = useRef<HTMLParagraphElement>(null);
+  // On a phone the sentence can be under the actions of the form
+  useEffect(() => {
+    if (freePreviewsGo) {
+      freePreviewWords.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [freePreviewsGo]);
   const errors = form.formState.errors;
   const hasUnsavedChanges = form.formState.isDirty && !form.formState.isSubmitting;
   const groupOptions = spaceGroups.map((group) => ({ value: group.cuid, label: group.name }));
@@ -436,8 +446,10 @@ export function SpaceDialog({
 
           {/* There before its words, so that a screen reader speaks them after the choice */}
           <div role="status" className="empty:sr-only sm:col-span-6">
-            {goingFreePreviews > 0 && (
-              <p className="rounded-lg border border-border bg-well p-3 text-sm">{FREE_PREVIEW_WORDS.marksGo(goingFreePreviews)}</p>
+            {freePreviewsGo && (
+              <p ref={freePreviewWords} className="rounded-lg border border-border bg-well p-3 text-sm">
+                {FREE_PREVIEW_WORDS.marksGo(goingFreePreviews)}
+              </p>
             )}
           </div>
 

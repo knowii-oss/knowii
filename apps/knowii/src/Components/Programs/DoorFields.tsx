@@ -158,6 +158,8 @@ function DoorGroups({
                 <label className={CHOICE}>
                   <Checkbox
                     id={at === 0 ? `${id}-groups` : undefined}
+                    // The check of the program gives the focus to the first one: what is above it stays in view
+                    className="[&_input]:scroll-mt-14"
                     checked={isChosen(cuid)}
                     aria-describedby={at === 0 ? describedBy : undefined}
                     onChange={(event) =>

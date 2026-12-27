@@ -2341,10 +2341,14 @@ describe('the check of the program', () => {
     const editors = await screen.findByRole('checkbox', { name: /^Editors/ });
     await user.click(await lineButton('No minutes'));
     await waitFor(() => expect(screen.getByRole('textbox', { name: /Minutes/ })).toHaveFocus());
+    // What is above each of them stays in view when the browser scrolls to it
+    expect(document.activeElement).toHaveClass('scroll-mt-14');
     await user.click(await lineButton('Closed'));
     await waitFor(() => expect(row('Step b')).toHaveFocus());
+    expect(document.activeElement).toHaveClass('scroll-mt-14');
     await user.click(await lineButton('No group can start this program.'));
     await waitFor(() => expect(editors).toHaveFocus());
+    expect(editors.closest('.\\[\\&_input\\]\\:scroll-mt-14')).not.toBeNull();
     await user.click(await lineButton('Taken out'));
     await waitFor(() => expect(button('Add steps')).toHaveFocus());
   });

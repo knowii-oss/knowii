@@ -248,6 +248,7 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
               variant="ghost"
               size="sm"
               iconOnly
+              className="max-md:size-11"
               aria-label={`Move "${material.title}" up`}
               // aria-disabled, not disabled: a disabled button loses the focus when the material reaches the end of the list
               aria-disabled={index === 0 || undefined}
@@ -259,6 +260,7 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
               variant="ghost"
               size="sm"
               iconOnly
+              className="max-md:size-11"
               aria-label={`Move "${material.title}" down`}
               aria-disabled={index === count - 1 || undefined}
               onClick={() => index < count - 1 && void move(target, index, 1)}
@@ -269,6 +271,7 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
               variant="ghost"
               size="sm"
               iconOnly
+              className="max-md:size-11"
               aria-label={`Edit "${material.title}"`}
               onClick={() => {
                 resetFields();
@@ -279,7 +282,14 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
             >
               <FaPen aria-hidden="true" />
             </Button>
-            <Button variant="ghost" size="sm" iconOnly aria-label={`Delete "${material.title}"`} onClick={() => setDeleting(material)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
+              className="max-md:size-11"
+              aria-label={`Delete "${material.title}"`}
+              onClick={() => setDeleting(material)}
+            >
               <FaTrash aria-hidden="true" />
             </Button>
           </span>

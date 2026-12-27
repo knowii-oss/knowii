@@ -5,7 +5,7 @@ import { FaXmark } from 'react-icons/fa6';
 import type { ButtonProps } from './Button';
 import { Button } from './Button';
 import { cn } from './cn';
-import { reserveFooterSpace, revealNewErrors } from './dialog-scroll';
+import { openAtTitle, reserveFooterSpace, revealNewErrors } from './dialog-scroll';
 import { hasContent } from './has-content';
 import { useReturnFocus } from './use-return-focus';
 
@@ -55,7 +55,13 @@ export interface DialogProps {
 }
 
 // React calls it with the panel when the dialog opens, and calls the function that it gives when the dialog is gone
-const watchErrors = (panel: HTMLElement | null) => (panel ? revealNewErrors(panel) : undefined);
+const watchPanel = (panel: HTMLElement | null) => {
+  if (!panel) {
+    return undefined;
+  }
+  const stops = [openAtTitle(panel), revealNewErrors(panel)];
+  return () => stops.forEach((stop) => stop());
+};
 const watchFooter = (footer: HTMLElement | null) => (footer ? reserveFooterSpace(footer) : undefined);
 
 /**
@@ -63,7 +69,7 @@ const watchFooter = (footer: HTMLElement | null) => (footer ? reserveFooterSpace
  * Put autoFocus on the field that must get the focus first. For a question before an action, use `ConfirmDialog`.
  *
  * The footer is sticky, but not in a window under 20rem high (a large zoom, a phone on its side with its keyboard): it would
- * cover half of it. A field that gets the focus and an error (`role="alert"`) that shows scroll to a place above it.
+ * cover half of it. There, a dialog whose action has the first focus (a question) opens at its title. A field that gets the focus and an error (`role="alert"`) that shows scroll to a place above it.
  *
  * A dialog that holds a form with text gives `hasUnsavedChanges` (#1563). Then every close by the person asks first:
  * Escape, a click outside the panel, the close button, and the "Cancel" button of the footer when it is a
@@ -171,7 +177,7 @@ export function Dialog({
         >
           <div className="flex min-h-full items-end justify-center sm:items-center sm:p-4">
             <DialogPanel
-              ref={watchErrors}
+              ref={watchPanel}
               transition
               onFocus={rememberFocus}
               className={cn(

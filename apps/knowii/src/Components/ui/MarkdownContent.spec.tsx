@@ -39,6 +39,7 @@ describe('MarkdownContent videos (#1206)', () => {
     const play = await screen.findByRole('button', { name: 'Play the video: YouTube video' });
     expect(document.querySelector('iframe')).toBeNull();
     expect(screen.getByRole('link', { name: /Watch on YouTube/ })).toHaveAttribute('href', url);
+    expect(screen.getByRole('link', { name: /Watch on YouTube/ })).toHaveClass('touch-target');
     expect(screen.queryByRole('link', { name: url })).not.toBeInTheDocument();
 
     await userEvent.click(play);
