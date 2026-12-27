@@ -172,7 +172,7 @@ describe('QuizEditor', () => {
 
     expect(await within(question(2)).findByText('Each choice must be different.')).toBeInTheDocument();
     // The first control of the choices of the question with the error
-    expect(within(question(2)).getByRole('checkbox', { name: 'Choice 1 is correct' })).toHaveFocus();
+    await waitFor(() => expect(within(question(2)).getByRole('checkbox', { name: 'Choice 1 is correct' })).toHaveFocus());
     expect(onClose).not.toHaveBeenCalled();
   });
 

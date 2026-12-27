@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { Community, Post, Space } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { PostList } from './PostList';
+import { menuEntries } from '@/test-utils/content-menu';
 import { emitSocketEvent } from '@/test-utils/fake-echo';
 
 vi.mock('@inertiajs/react', () => ({
@@ -78,6 +79,25 @@ const pagination = (nextOffset: number | null, totalCount: number) => ({
   currentPage: 1,
   pageCount: 2,
   totalCount,
+});
+
+describe('an own reaction in the list (#1584)', () => {
+  it('is in the menu of its card at once: it does not come back as a live update', async () => {
+    vi.spyOn(knowiiApiClient.communities.reactions, 'toggle').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: [{ emoji: '🎉', count: 1, reacted: true }],
+    });
+    renderList();
+    const card = screen.getByRole('article', { name: 'Second' });
+    expect(within(card).queryByRole('button', { name: /^More actions/ })).toBeNull();
+
+    await userEvent.click(within(card).getByTitle('Celebrate'));
+
+    expect(await within(card).findByRole('button', { name: 'More actions for Second' })).toBeInTheDocument();
+    expect(await menuEntries('Second')).toEqual(['See who reacted']);
+    vi.restoreAllMocks();
+  });
 });
 
 function renderList(canContribute = true) {
