@@ -20,7 +20,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * A notification (#1474, ADR 0042): one row per recipient, about one item (a post, a comment, a chat message, a
- * lesson, an event, a moderation case or a message about a storage or a reason for an access, exactly one, ADR 0014). It holds no text of content: the list builds titles and excerpts from the live content.
+ * lesson, an event, a moderation case, a message about a storage or a reason for an access, exactly one, ADR 0014). It holds no text of content: the list builds titles and excerpts from the live content.
  *
  * Seen means the line was on screen, read means it was opened or marked done (design 6.1). An open row (not read)
  * bundles the next comments on the same thing; a read row is never opened again.

@@ -48,13 +48,14 @@ class NotificationApiController extends Controller
      * `message` is its whole text, `target.storage_alert_cuid` is set, and a token needs the ability `communities:read` too. It
      * comes again only after the use was under 70 %. A member whose access to a group ends gets `access_ends_soon` some
      * days before, and `access_ended` when the end came (#1452): `access` holds the group and `ends_at`, null for the other
-     * kinds. Each notification holds `reason`, a code that the client turns into the sentence "Why did I get this?" (`wrote_post`, `wrote_comment`, `mentioned`, `follows_thread`, `space_everything`,
-     * `started_course`, `hosts_event`, `answered_event`, `said_yes`, `asked_replay`, `decision_about_you`, `sent_report`, `moderates_community`,
-     * `manages_community`, `has_access`), the `follow_reason` of a thread that
-     * the member follows (`wrote`, `replied`, `manual`), `items_count`, the live posts, comments, replies or lessons that a
-     * bundled notification holds, `event_starts_at` and `event_ends_at` (the times of the event of a line about an event),
-     * `event_change` (`moved`, `details`, `cancelled`, `restored` for `event_changed`, else null) and `can_join` (true for
-     * the 1-hour reminder of an event with a meeting address, until the event ends).
+     * kinds. Each notification holds `reason`, a code that the client turns into the sentence "Why did I get this?"
+     * (`wrote_post`, `wrote_comment`, `mentioned`, `follows_thread`, `space_everything`, `started_course`, `hosts_event`,
+     * `answered_event`, `said_yes`, `asked_replay`, `decision_about_you`, `sent_report`, `moderates_community`,
+     * `manages_community`, `has_access`), the `follow_reason` of a thread that the member follows (`wrote`, `replied`,
+     * `manual`), `items_count`, the live posts, comments, replies or lessons that a bundled notification holds,
+     * `event_starts_at` and `event_ends_at` (the times of the event of a line about an event), `event_change` (`moved`,
+     * `details`, `cancelled`, `restored` for `event_changed`, else null) and `can_join` (true for the 1-hour reminder of an
+     * event with a meeting address, until the event ends).
      *
      * @throws AuthenticationException
      */
