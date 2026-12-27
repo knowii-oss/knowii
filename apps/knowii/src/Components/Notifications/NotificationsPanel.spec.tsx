@@ -90,15 +90,38 @@ describe('the Notifications panel (#1484)', () => {
     it('shows an error with "Try again", which gets the focus and loads again', async () => {
       api.list.mockResolvedValueOnce(failure());
       renderBell();
+      // What has the focus when the button comes into the page
+      const focused: (string | null | undefined)[] = [];
+      const observer = new MutationObserver(() => {
+        if (focused.length === 0 && screen.queryByText('Try again')) {
+          focused.push(document.activeElement?.textContent);
+        }
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
       const user = await openPanel();
 
       expect(await screen.findByText('We could not load your notifications.')).toBeInTheDocument();
+      observer.disconnect();
       const retry = screen.getByRole('button', { name: 'Try again' });
       expect(retry).toHaveFocus();
+      expect(focused).toEqual(['Try again']);
 
       api.list.mockResolvedValue(page([makeNotification('a')]));
       await user.click(retry);
       expect(await screen.findByText('Title of a')).toBeInTheDocument();
+    });
+
+    it('leaves the focus on "Try again" when the error comes at once, before the panel is all there', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      api.list.mockResolvedValueOnce(failure());
+      renderBell();
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Notifications' })));
+      const retry = screen.getByRole('button', { name: 'Try again' });
+      expect(retry).toHaveFocus();
+
+      await act(() => vi.advanceTimersByTimeAsync(100));
+
+      expect(retry).toHaveFocus();
     });
 
     it('closes with Escape and gives the focus back to the bell', async () => {

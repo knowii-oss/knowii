@@ -89,7 +89,8 @@ export function NotificationBell() {
       return;
     }
     focusHeading();
-    // A slow machine may run this after the member started to use the panel: then the focus stays where they put it
+    // A slow machine may run this after the member started to use the panel: then the focus stays where they put it. So does
+    // the focus that the panel gave to "Try again"
     let used = false;
     const markUsed = () => {
       used = true;
@@ -97,7 +98,7 @@ export function NotificationBell() {
     document.addEventListener('pointerdown', markUsed, true);
     document.addEventListener('keydown', markUsed, true);
     const timer = setTimeout(() => {
-      if (!used) {
+      if (!used && !document.getElementById(PANEL_ID)?.contains(document.activeElement)) {
         focusHeading();
       }
     }, 50);

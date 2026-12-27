@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Notification } from '@knowii/common';
 import { knowiiApiClient, NOTIFICATIONS_PER_PAGE, NOTIFICATIONS_URL, USER_NOTIFICATIONS_URL, useTypedPage } from '@knowii/common';
 import { Link } from '@inertiajs/react';
@@ -154,8 +154,8 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
     }
   }, [main.items, older.items, following.items, focusHeading]);
 
-  // On an error the focus goes to "Try again"
-  useEffect(() => {
+  // On an error the focus goes to "Try again", in the same moment as the button shows
+  useLayoutEffect(() => {
     if (main.status === 'error') {
       retryButton.current?.focus();
     }
