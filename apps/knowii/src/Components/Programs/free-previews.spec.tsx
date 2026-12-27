@@ -359,8 +359,8 @@ describe('several at once', () => {
   });
 
   describe('when the server does not take one of the steps', () => {
-    const open4 = async (changesOf: (shown: ProgramStep[]) => ProgramStep[] = (shown) => shown) => {
-      const before = [stepOf('a', 'locked'), stepOf('b', 'locked'), stepOf('c', 'free'), stepOf('d', 'locked')];
+    const open4 = async (changesOf: (shown: ProgramStep[]) => ProgramStep[] = (shown) => shown, second: Partial<ProgramStep> = {}) => {
+      const before = [stepOf('a', 'locked'), stepOf('b', 'locked', second), stepOf('c', 'free'), stepOf('d', 'locked')];
       const page = open(program(before));
       // The page of the server after the refusal
       reload.mockImplementation((options) => {
@@ -383,6 +383,12 @@ describe('several at once', () => {
     afterEach(() => {
       vi.unstubAllGlobals();
       reload.mockReset();
+    });
+
+    it('names an optional step without a number', async () => {
+      const gone = stepOf('b', 'locked', { type: 'page', target: null, target_title: null, gone: true, can_open: false, required: false });
+      const { alert } = await open4(without('b', gone), { required: false });
+      expect(alert).toHaveTextContent(/^The optional step .*Step b[^,]* was deleted, so nothing changed\. Try again without it\.$/);
     });
 
     it.each<[string, ProgramStep, RegExp, string]>([

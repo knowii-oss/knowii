@@ -205,12 +205,13 @@ function Choice({ community, open, steps, stages, free, first, onClose, onSaved,
     const { step, number, text } = refused;
     const title = titleOf(step);
     const place = number === null ? 'The optional step' : `Step ${number},`;
+    const pause = number === null ? '' : ',';
     const next = changes.length > 0 ? ' Try again without it.' : '';
     switch (lostOf(step)) {
       case 'deleted':
-        return sentence`${place} ${title}, was deleted, so nothing changed.${next}`;
+        return sentence`${place} ${title}${pause} was deleted, so nothing changed.${next}`;
       case 'closed':
-        return sentence`${place} ${title}, is closed for you now, so nothing changed.${next}`;
+        return sentence`${place} ${title}${pause} is closed for you now, so nothing changed.${next}`;
       default:
         return sentence`${place} ${title}: ${text} Nothing changed. Take this step out of your choice, then try again.`;
     }
