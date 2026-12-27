@@ -3,6 +3,7 @@ import { useCallback, useImperativeHandle, useMemo, useRef, useState } from 'rea
 import type { ReactionSummary, ReactionTarget, WhoReacted } from '@knowii/common';
 import { knowiiApiClient, MAX_REACTION_EMOJI_PER_ITEM, QUICK_REACTIONS, reactionEmojiSchema, useAppData } from '@knowii/common';
 import { FaRegFaceSmile } from 'react-icons/fa6';
+import { LOST_CONNECTION } from '@/Components/LostConnection';
 import { useIsVisitor } from '@/Components/Reader/Reader';
 import { cn, Dialog, Spinner } from '@/Components/ui';
 import type { EmojiPickerCloseReason, EmojiPickerProps } from '@/Components/Emoji/EmojiPicker';
@@ -104,7 +105,7 @@ export function ReactionBar({ ref, target, initialReactions, canReact, onChanged
       onChanged?.(result.data);
     } else {
       setReactions(previous);
-      showToast({ severity: 'error', summary: result.message });
+      showToast({ severity: 'error', ...(result.status === 0 ? LOST_CONNECTION : { summary: result.message }) });
     }
   };
 
