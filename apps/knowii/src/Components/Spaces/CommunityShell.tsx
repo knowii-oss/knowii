@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { use, useCallback, useMemo, useRef, useState } from 'react';
+import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { router, usePage } from '@inertiajs/react';
 import type { Community, FreePreview, NavigationSpace, NavigationSpaceGroup } from '@knowii/common';
@@ -32,7 +32,7 @@ import { ModerationRulesProvider } from '@/Components/Moderation/ModerationRules
 import { ReportDialogProvider } from '@/Components/Reports/ReportDialogProvider';
 import { forgetFreeLessons } from '@/history-spaces';
 import type { RefusedAnswer } from './refused-reload';
-import { isPlainRefusal, isServerFailure, LOST_ACCESS_TEXT, LOST_ACCESS_TOAST_LIFE, NOT_REFRESHED_TEXT } from './refused-reload';
+import { handleRefusedReload, LOST_ACCESS_TOAST_LIFE, reloadWorked } from './refused-reload';
 import { SpaceNavigation } from './SpaceNavigation';
 import { useSpacedRun } from './use-spaced-run';
 
@@ -120,13 +120,9 @@ export function CommunityShell({
   // The queue and the page of each case
   const onReportsPage = isCurrentUrl(reportsHref, pageUrl, 'prefix');
   // Every reload of the shell goes through here. The server may refuse the open page at a reload: the space closed for the
-  // member, or the right to read the queue went away. The member then goes to the home of the community and reads why
-  // (#1817), and the address of the refused page leaves the history. The lock page and the page without access show as
-  // they are. When the server fails, the page stays with what the person typed, and the next reload brings the props
+  // member, or the right to read the queue went away (`handleRefusedReload`)
   const { showToast } = useAppData();
-  const leaving = useRef(false);
-  // The message of a failure shows once, until a reload works
-  const failed = useRef(false);
+  useEffect(reloadWorked, []);
   // Two reloads can bring the page of a free lesson one after the other: one message
   const toldFree = useRef(false);
   const reloadProps = useCallback(
@@ -142,42 +138,9 @@ export function CommunityShell({
             const { space, page } = answer.props as unknown as Pick<FreePreview, 'space'> & { page: Pick<FreePreview, 'type'> };
             showToast({ severity: 'info', summary: FREE_PREVIEW_WORDS.lostAccess(page.type, space.name), life: LOST_ACCESS_TOAST_LIFE });
           }
-          leaving.current = false;
-          failed.current = false;
+          reloadWorked();
         },
-        onHttpException: (response: RefusedAnswer) => {
-          if (isServerFailure(response)) {
-            if (!failed.current && window.location.pathname === path) {
-              failed.current = true;
-              showToast({ severity: 'warn', summary: NOT_REFRESHED_TEXT });
-            }
-            return false;
-          }
-          if (!isPlainRefusal(response)) {
-            return undefined;
-          }
-          // The access to the open page ended: the history of the tab keeps no page of before (history-spaces.ts), also when
-          // the member keeps this page open to copy what they typed
-          router.clearHistory();
-          // The home itself is refused: the router shows the answer, there is no better page
-          if (isCurrentUrl(homeHref, path)) {
-            return undefined;
-          }
-          // Two reloads can be refused one after the other, and the member may be on another page already: one message
-          if (!leaving.current && window.location.pathname === path) {
-            leaving.current = true;
-            showToast({ severity: 'info', summary: LOST_ACCESS_TEXT, life: LOST_ACCESS_TOAST_LIFE });
-            router.visit(homeHref, {
-              replace: true,
-              // Also when the visit failed: the next refusal then tries again. A question of the page before the visit
-              // ("Keep editing") stops it before it starts, so it gives no second message
-              onFinish: () => {
-                leaving.current = false;
-              },
-            });
-          }
-          return false;
-        },
+        onHttpException: (response: RefusedAnswer) => handleRefusedReload(response, { homeHref, path, showToast }),
         ...(onFinish ? { onFinish } : {}),
       });
     },

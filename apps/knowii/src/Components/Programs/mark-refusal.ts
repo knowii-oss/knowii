@@ -1,7 +1,8 @@
 import type { ApiResult, Community, Program, ProgramStep, ToastMessage } from '@knowii/common';
-import { HttpStatus, knowiiApiClient, LOGIN_URL, PROGRAM_URL } from '@knowii/common';
+import { HttpStatus, knowiiApiClient, LOGIN_URL, PROGRAM_URL, PROGRAMS_URL } from '@knowii/common';
 import { LOST_CONNECTION } from '@/Components/LostConnection';
 import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
+import { isTried } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 
 export type Refusal = Extract<ApiResult<never>, { ok: false }>;
@@ -102,6 +103,17 @@ export async function leftProgram(communityCuid: string, programCuid: string, { 
 }
 
 /**
+ * Whether the server refused a mark because the whole program is a draft again, or is gone
+ */
+export async function isProgramClosed(communityCuid: string, programCuid: string, { status }: Refusal): Promise<boolean> {
+  if (status !== HttpStatus.NOT_FOUND) {
+    return false;
+  }
+  const now = await knowiiApiClient.communities.programs.get(communityCuid, programCuid);
+  return !now.ok && isOutdated(now);
+}
+
+/**
  * The way to the page of the program. There, a message needs no link to it
  */
 export function programAction(community: Pick<Community, 'slug'>, program: Pick<Program, 'slug'>): Pick<ToastMessage, 'action'> {
@@ -120,18 +132,30 @@ export const leftToast = (community: Pick<Community, 'slug'>, program: Pick<Prog
 });
 
 /**
- * For a person who tried the program and does not any more (#1881): they got the access, or the page is not a step now
+ * The program is archived, a draft again, or gone. The catalog has the programs that are open
  */
-export const triedToast = (community: Pick<Community, 'slug'>, program: Program): ToastMessage => ({
-  ...(program.can_start
-    ? { severity: 'success', summary: PROGRAM_WORDS.canStartNow(program.title) }
-    : { severity: 'info', summary: PROGRAM_WORDS.notAStep }),
-  ...programAction(community, program),
+export const closedToast = (community: Pick<Community, 'slug'>): ToastMessage => ({
+  severity: 'info',
+  summary: PROGRAM_WORDS.notOpenNow,
+  action: { label: PROGRAM_WORDS.openPrograms, href: route(PROGRAMS_URL, { communitySlug: community.slug }) },
 });
 
 /**
+ * For a person who tried the program and does not any more (#1881): they got the access, the program is archived, or the page is not
+ * a step now. The server gives a way in for a published program only
+ */
+export function triedToast(community: Pick<Community, 'slug'>, program: Program): ToastMessage {
+  if (program.can_start) {
+    return { severity: 'success', summary: PROGRAM_WORDS.canStartNow(program.title), ...programAction(community, program) };
+  }
+  return isTried(program) || program.progress?.started_at
+    ? { severity: 'info', summary: PROGRAM_WORDS.notAStep, ...programAction(community, program) }
+    : closedToast(community);
+}
+
+/**
  * The page reads the program again and gets none. The server gives the same answer for each reason, so this asks once more: the
- * person signed out or left the program in another tab, or this page is not a step of it any more
+ * person signed out or left the program in another tab, the program is not open now, or this page is not a step of it any more
  *
  * @param wasTried The person tried the program, so they had nothing to leave (#1881)
  */
@@ -142,11 +166,14 @@ export async function showWhyGone(
   wasTried = false,
 ): Promise<void> {
   const now = await knowiiApiClient.communities.programs.get(community.cuid, programCuid);
-  if (now.ok && !now.data.progress?.started_at) {
-    showToast(wasTried ? triedToast(community, now.data) : leftToast(community, now.data));
-  } else if (!now.ok && now.status === HttpStatus.UNAUTHORIZED) {
+  if (now.ok) {
+    const started: ToastMessage = { severity: 'info', summary: PROGRAM_WORDS.notYourStep };
+    const followed = now.data.progress?.started_at ? started : leftToast(community, now.data);
+    showToast(wasTried ? triedToast(community, now.data) : followed);
+  } else if (now.status === HttpStatus.UNAUTHORIZED) {
     await showRefusal(showToast, now, { severity: 'warn', summary: PROGRAM_WORDS.youAreSignedOut, action: signIn() });
   } else {
-    showToast({ severity: 'info', summary: wasTried ? PROGRAM_WORDS.notAStep : PROGRAM_WORDS.notYourStep });
+    // Without an answer, nobody knows why
+    showToast(isOutdated(now) ? closedToast(community) : { severity: 'warn', summary: refusalText(now) });
   }
 }

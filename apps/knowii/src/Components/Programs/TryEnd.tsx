@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Fragment, useId, useRef } from 'react';
+import { Fragment, useEffect, useId, useRef } from 'react';
 import { Link, router } from '@inertiajs/react';
 import type { ProgramStep } from '@knowii/common';
 import { PROGRAM_URL } from '@knowii/common';
@@ -33,19 +33,27 @@ export function TryEnd({ community, spaceGroups, beside, quiz = null }: StepEndP
   const box = useRef<HTMLElement>(null);
   const goesOnAfter = useRef(false);
   const focusAfterRender = useFocusAfterRender();
+  // The program of the last answer, for a wish that comes between two renders
+  const stored = useRef(program);
+  useEffect(() => {
+    stored.current = program;
+  }, [program]);
   const { next, closed, later, passed, previous, left } = tryWay(program, step);
   const programHref = route(PROGRAM_URL, { communitySlug: community.slug, programSlug: program.slug });
   const name = PROGRAM_WORDS.thisStep(numberOf(program, step));
   const hrefOf = (one: ProgramStep) => stepHref(community, one, program) ?? '';
 
   const save = async (_step: string, done: boolean) => {
-    const after = step.done === done ? program : await follow.mark(step, done);
+    const before = stored.current;
+    const wasDone = pathOf(before).find((other) => other.cuid === step.cuid)?.done ?? step.done;
+    const after = wasDone === done ? before : await follow.mark(step, done);
     // The press that goes on can come while the mark runs
     const goesOn = goesOnAfter.current && done;
     goesOnAfter.current = false;
     if (after === null) {
       return false;
     }
+    stored.current = after;
     if (goesOn && !pathOf(after).some((other) => other.cuid === next?.cuid && isFreeText(other))) {
       // The next step was closed meanwhile: the page of the program says what is open now
       router.visit(programHref);
@@ -79,6 +87,22 @@ export function TryEnd({ community, spaceGroups, beside, quiz = null }: StepEndP
       passed.map((one) => stepNumber(program, one)),
       passed[0].type,
     );
+
+  const passedLine = openToo && (
+    <p className="text-sm text-muted">
+      {openToo}{' '}
+      <Link href={programHref} className={textLink}>
+        {PROGRAM_WORDS.openProgram}
+      </Link>
+    </p>
+  );
+  // From a required step, only an optional one can be left: the closed step is then not what the person waits for
+  const title =
+    closed && later.some((one) => one.required || !step.required)
+      ? PROGRAM_WORDS.closedNext(stepNumber(program, closed))
+      : later.length > 0
+        ? PROGRAM_WORDS.lastRequiredFree
+        : PROGRAM_WORDS.lastFree;
 
   const refusal = isRefused && (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -138,6 +162,8 @@ export function TryEnd({ community, spaceGroups, beside, quiz = null }: StepEndP
           href={hrefOf(next)}
           space={spaceNameOf(spaceGroups, next, step)}
           waits={goingOn !== null}
+          // Closed meanwhile, and nothing was left to mark: the page of the program says what is open now
+          onRefused={() => router.visit(programHref)}
           onPress={(event, href) => {
             // With a key or the middle button, the next step opens in another tab
             const isHere = event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
@@ -149,14 +175,7 @@ export function TryEnd({ community, spaceGroups, beside, quiz = null }: StepEndP
           }}
         />
         {refusal}
-        {openToo && (
-          <p className="text-sm text-muted">
-            {openToo}{' '}
-            <Link href={programHref} className={textLink}>
-              {PROGRAM_WORDS.openProgram}
-            </Link>
-          </p>
-        )}
+        {passedLine}
         <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
           {mark}
           {previous && (
@@ -189,7 +208,7 @@ export function TryEnd({ community, spaceGroups, beside, quiz = null }: StepEndP
     >
       <div className="flex flex-col gap-1">
         <h2 id={titleId} className="text-xl leading-snug font-extrabold text-balance md:text-xl">
-          {closed && later.length > 0 ? PROGRAM_WORDS.closedNext(stepNumber(program, closed)) : PROGRAM_WORDS.lastFree}
+          {title}
         </h2>
         <p>{PROGRAM_WORDS.hasSteps(program.counts.steps)}</p>
         {left.length > 0 && (
@@ -213,7 +232,7 @@ export function TryEnd({ community, spaceGroups, beside, quiz = null }: StepEndP
               <li key={one.cuid} className="max-w-full">
                 <Link href={hrefOf(one)} className={cn(textLink, 'max-w-full')} onClick={() => startAtTitle(hrefOf(one))}>
                   <span className="min-w-0 wrap-break-word">
-                    {PROGRAM_WORDS.thisStep(stepNumber(program, one))}: <span dir="auto">{one.title}</span>
+                    {PROGRAM_WORDS.aStep(one.required ? stepNumber(program, one) : null)}: <span dir="auto">{one.title}</span>
                   </span>
                 </Link>
               </li>
@@ -221,7 +240,7 @@ export function TryEnd({ community, spaceGroups, beside, quiz = null }: StepEndP
           </ul>
         </div>
       )}
-      {openToo && <p>{openToo}</p>}
+      {passedLine}
       {refusal}
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border pt-4">
         <div className="flex flex-wrap items-center gap-x-4">

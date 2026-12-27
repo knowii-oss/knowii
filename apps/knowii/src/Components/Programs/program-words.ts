@@ -133,6 +133,7 @@ export const PROGRAM_WORDS = {
   // For a person who tries the program (#1881). The end of a free lesson says nothing of what the access opens, because a
   // program opens nothing, and it has one number: the steps of the program
   lastFree: 'That was the last free step',
+  lastRequiredFree: 'That was the last required free step',
   closedNext: (number: number) => `Step ${number} is not open for you yet`,
   hasSteps: (total: number) => `This program has ${countOf(total, 'step')}.`,
   laterFree: (count: number) => `${inWords(count)} later ${count === 1 ? 'step is' : 'steps are'} free too:`,
@@ -148,6 +149,9 @@ export const PROGRAM_WORDS = {
       ? `Step ${numbers[0]} is ${type === 'event' ? 'an' : 'a'} ${TYPES[type].toLowerCase()} that you can open too.`
       : `You can open steps ${numbers.slice(0, -1).join(', ')} and ${numbers.at(-1)} too.`,
   notAStep: 'This page is not a step of the program any more.',
+  notOpenNow: 'This program is not open now.',
+  openPrograms: 'Open the programs',
+  aStep: (number: number | null) => (number === null ? 'Optional step' : PROGRAM_WORDS.thisStep(number)),
   canStartNow: (program: string) => sentence`You can start ${program} now.`,
 
   steps: 'Steps',

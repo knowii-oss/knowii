@@ -464,7 +464,7 @@ describe('the way of a person who tries the program (#1881)', () => {
 
   it('stops at a required step that is closed, and knows the free steps after it', () => {
     const steps = [programStepOf('a'), closedStepOf('c'), event('v'), programStepOf('b'), programStepOf('o', { required: false })];
-    expect(from('a', steps)).toEqual({ ...nothing, closed: 'c', later: ['b'] });
+    expect(from('a', steps)).toEqual({ ...nothing, closed: 'c', later: ['b', 'o'] });
   });
 
   it('is not stopped by an optional step that is closed, or by a step that nobody can do now', () => {
@@ -487,6 +487,21 @@ describe('the way of a person who tries the program (#1881)', () => {
     expect(from('a', steps).next).toBe('b');
     expect(from('o', steps).next).toBe('p');
     expect(from('b', steps).previous).toBe('a');
+  });
+
+  it('stops only at a required step, and names the optional ones among the later free steps only', () => {
+    const optional = { required: false };
+    const steps = [
+      programStepOf('x', optional),
+      programStepOf('a'),
+      programStepOf('o', optional),
+      closedStepOf('p', optional),
+      event('v', optional),
+      closedStepOf('c'),
+      programStepOf('q', optional),
+      programStepOf('b'),
+    ];
+    expect(from('o', steps)).toEqual({ ...nothing, closed: 'c', later: ['q', 'b'], previous: 'a', left: ['a'] });
   });
 
   it('knows the free steps before it that are not done', () => {

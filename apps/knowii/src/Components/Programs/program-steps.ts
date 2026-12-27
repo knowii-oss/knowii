@@ -439,7 +439,7 @@ export interface TryWay {
    */
   closed: ProgramStep | null;
   /**
-   * The free steps after it
+   * When the way stops here: the free steps after this one, with the optional ones that are not on the way
    */
   later: ProgramStep[];
   /**
@@ -466,11 +466,10 @@ export function tryWay(program: Program, step: ProgramStep): TryWay {
   const stop = after.findIndex((other) => other.required && !other.can_open);
   const near = stop < 0 ? after : after.slice(0, stop);
   const nextAt = near.findIndex(isFreeText);
-  const isStopped = nextAt < 0 && stop >= 0;
   return {
     next: near[nextAt] ?? null,
-    closed: isStopped ? (after[stop] ?? null) : null,
-    later: isStopped ? after.slice(stop).filter((other) => other.required && isFreeText(other)) : [],
+    closed: nextAt < 0 ? (after[stop] ?? null) : null,
+    later: nextAt < 0 ? path.slice(at + 1).filter((other) => other.counts !== false && isFreeText(other)) : [],
     passed: (nextAt < 0 ? near : near.slice(0, nextAt)).filter((other) => other.required && !isFreeText(other)),
     previous: before.findLast(isFreeText) ?? null,
     left: before.filter((other) => other.required && isFreeText(other) && !other.done),

@@ -1,6 +1,7 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { Link } from '@inertiajs/react';
 import type { NavigationSpaceGroup, ProgramStep } from '@knowii/common';
+import { HttpStatus } from '@knowii/common';
 import { FaArrowRight, FaArrowUpRightFromSquare } from 'react-icons/fa6';
 import { buttonClasses, cn, Spinner } from '@/Components/ui';
 import { PROGRAM_WORDS } from './program-words';
@@ -37,6 +38,7 @@ export function NextButton({
   space,
   waits,
   onPress,
+  onRefused,
   onOpenOutside,
 }: {
   label: string;
@@ -51,6 +53,10 @@ export function NextButton({
   space: string | null;
   waits: boolean;
   onPress: (event: MouseEvent, href: string) => void;
+  /**
+   * The server refuses the next page: it closed while this one was open. Without it, the answer of the server shows
+   */
+  onRefused?: () => void;
   /**
    * For a web address: it opens in another tab, from the link itself
    */
@@ -99,6 +105,15 @@ export function NextButton({
       data-next-step=""
       className={className}
       aria-busy={waits || undefined}
+      {...(onRefused && {
+        onHttpException: ({ status }: { status: number }) => {
+          if (status !== HttpStatus.FORBIDDEN && status !== HttpStatus.NOT_FOUND) {
+            return undefined;
+          }
+          onRefused();
+          return false;
+        },
+      })}
       onClick={(event) => onPress(event, href)}
       onAuxClick={(event) => event.button === 1 && onPress(event, href)}
     >

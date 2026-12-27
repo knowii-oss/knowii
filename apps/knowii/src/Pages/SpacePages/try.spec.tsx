@@ -1,11 +1,14 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { router } from '@inertiajs/react';
 import type { ApiResult, Community, Page, Program, ProgramStep, Space } from '@knowii/common';
 import { AppDataProvider, freePreviewSchema, knowiiApiClient } from '@knowii/common';
+import { StepEnd } from '@/Components/Programs/StepEnd';
 import { startAtTitle } from '@/Components/Programs/use-program-beside';
+import { OutsideAction } from '@/Components/Programs/WayIn';
+import { reloadWorked } from '@/Components/Spaces/refused-reload';
 import { Toaster } from '@/Components/ui';
 import { closedStepOf, followedOf, programOf, programStepOf, triedOf } from '@/test-utils/programs';
 import FreePreviewPage from './Preview';
@@ -14,13 +17,21 @@ import SpacePage from './Show';
 /*
  * A free lesson with the program beside it, for a person who tries the program (#1881, design free-preview.md, 9.4 to 9.8)
  */
+type OnRefused = (response: { status: number }) => unknown;
+/** What each link does with an answer that refuses its page, by its address */
+const refusals = vi.hoisted(() => new Map<string, (response: { status: number }) => unknown>());
 vi.mock('@inertiajs/react', () => ({
-  Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
-    <a href={href} {...props}>
-      {children}
-    </a>
-  ),
-  router: { reload: vi.fn(), visit: vi.fn(), replaceProp: vi.fn(), on: vi.fn() },
+  Link: ({ children, href, onHttpException, ...props }: { children: React.ReactNode; href: string; onHttpException?: OnRefused }) => {
+    if (onHttpException) {
+      refusals.set(href, onHttpException);
+    }
+    return (
+      <a href={href} {...props}>
+        {children}
+      </a>
+    );
+  },
+  router: { reload: vi.fn(), visit: vi.fn(), replaceProp: vi.fn(), on: vi.fn(), clearHistory: vi.fn() },
   usePage: () => ({ props: { auth: { user: { cuid: 'u1' } } }, url: '/' }),
 }));
 vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
@@ -42,6 +53,8 @@ const HERE = '/pages.show/course/page-a?program=notes-that-work';
 const stay = (event: Event) => event.preventDefault();
 beforeEach(() => {
   vi.restoreAllMocks();
+  reloadWorked();
+  refusals.clear();
   [router.reload, router.visit, router.replaceProp, router.on].forEach((call) => vi.mocked(call).mockReset());
   window.history.replaceState(null, '', HERE);
   document.addEventListener('click', stay);
@@ -170,16 +183,42 @@ describe('the program beside a free lesson, for a person who tries it (#1881)', 
   });
 
   it.each([
+    ['this page', (program: Program) => triedOf(program)],
+    ['the page of a person who started', (program: Program) => followedOf(program)],
+  ])('leaves %s when the server refuses it, as the shell does, with one message', async (_, by) => {
+    render(previewOf(by(programOf([A, B]))));
+    act(() => void window.dispatchEvent(new Event('focus')));
+    const { onHttpException } = vi.mocked(router.reload).mock.calls.at(-1)?.[0] as unknown as {
+      onHttpException: (response: { status: number; data: unknown }) => unknown;
+    };
+    // The lock page is an answer of its own
+    expect(onHttpException({ status: 403, data: { component: 'Spaces/Locked' } })).toBeUndefined();
+    expect(router.visit).not.toHaveBeenCalled();
+
+    act(() => {
+      expect(onHttpException({ status: 404, data: { component: 'Error' } })).toBe(false);
+      expect(onHttpException({ status: 404, data: { component: 'Error' } })).toBe(false);
+    });
+    expect(router.visit).toHaveBeenCalledExactlyOnceWith('/communities.show', expect.objectContaining({ replace: true }));
+    expect(router.clearHistory).toHaveBeenCalled();
+    expect(await screen.findAllByText('You no longer have access to this page.')).toHaveLength(1);
+  });
+
+  it.each([
     ['the page of its space', pageOf],
     ['the same page', previewOf],
   ])('says that the person can start when the access comes, on %s', async (_, after) => {
     const get = vi.spyOn(programs, 'get').mockResolvedValue(good({ ...programOf([A, B]), can_start: true, way_in: null }));
-    const { rerender } = render(previewOf(triedOf(programOf([A, B]))));
+    const { rerender, unmount } = render(previewOf(triedOf(programOf([A, B]))));
     rerender(after(null));
 
     await waitFor(() => expect(document.body).toHaveTextContent('You can start Notes that work now.'));
     expect(screen.getByRole('link', { name: 'Open the program' })).toHaveAttribute('href', '/programs.show/notes-that-work');
     expect(screen.queryByText('You left this program.')).toBeNull();
+    // One time, also when the person comes back to this address
+    unmount();
+    render(after(null));
+    await act(async () => undefined);
     expect(get).toHaveBeenCalledOnce();
   });
 
@@ -190,6 +229,37 @@ describe('the program beside a free lesson, for a person who tries it (#1881)', 
 
     expect(await screen.findByText('This page is not a step of the program any more.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open the program' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['is archived', good(programOf([A, B], { can_start: false, way_in: null }))],
+    ['is a draft again, or gone', refused(404)],
+  ])('says that the program is not open now when it %s, with the way to the other programs', async (_, answer) => {
+    vi.spyOn(programs, 'get').mockResolvedValue(answer);
+    const { rerender } = render(previewOf(triedOf(programOf([A, B]))));
+    rerender(previewOf(null));
+    expect(await screen.findByText('This program is not open now.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open the programs' })).toHaveAttribute('href', '/programs.index');
+    expect(document.body).not.toHaveTextContent('not a step');
+  });
+
+  it('gives no reason when the server gives none', async () => {
+    vi.spyOn(programs, 'get').mockResolvedValue(refused(0));
+    const { rerender } = render(previewOf(triedOf(programOf([A, B]))));
+    rerender(previewOf(null));
+    expect(await screen.findByText('Could not reach the server. Check your connection, then try again.')).toBeInTheDocument();
+  });
+
+  it('does not say that the step went when a mark finds no program: the page reads it again and says why', async () => {
+    vi.spyOn(programs, 'markStep').mockResolvedValue(refused(404));
+    const get = vi.spyOn(programs, 'get').mockResolvedValue(refused(404));
+    render(previewOf(triedOf(programOf([A, B]))));
+    await userEvent.click(screen.getByRole('button', { name: 'Mark as done' }));
+    await waitFor(() => expect(router.reload).toHaveBeenCalledWith(expect.objectContaining({ only: ['program'] })));
+    expect(screen.queryByText('This step is not in the program any more.')).toBeNull();
+    get.mockResolvedValue(good(triedOf(programOf([B]))));
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('This step is not in the program any more.')).toBeInTheDocument();
   });
 
   it('says nothing on another address, and nothing for a lesson that never had the program', async () => {
@@ -227,6 +297,8 @@ describe('the program beside a free lesson, for a person who tries it (#1881)', 
     render(previewOf(followedOf(programOf([step, B]))));
     await userEvent.click(screen.getByRole('button', { name: 'Mark as done' }));
     await waitFor(() => expect(screen.getAllByText(words).length).toBeGreaterThan(0));
+    // A person who started has the program beside the page already
+    expect(screen.queryByRole('link', { name: 'Open the program' })).toBeNull();
   });
 
   it('starts at its title after a press that leads to it, one time', () => {
@@ -301,6 +373,103 @@ describe('the end of a free lesson, for a person who tries the program (#1881, d
     expect(router.visit).toHaveBeenCalledOnce();
   });
 
+  it('stays on the page after the mark alone, also when the next step is closed in the answer', async () => {
+    answersWith([{ ...A, done: true }, closedStepOf('b')]);
+    open([A, B]);
+    await userEvent.click(within(goesOn()).getByRole('button', { name: 'Mark as done' }));
+    expect(await screen.findByText('That was the last free step')).toBeInTheDocument();
+    expect(router.visit).not.toHaveBeenCalled();
+  });
+
+  it('stays on the page when the next step opens in another tab', async () => {
+    const mark = answersWith([{ ...A, done: true }, closedStepOf('b')]);
+    open([A, B]);
+    fireEvent.click(next() as HTMLElement, { ctrlKey: true });
+    // The answer came: the next step is closed now
+    expect(await screen.findByText('That was the last free step')).toBeInTheDocument();
+    expect(mark).toHaveBeenCalledOnce();
+    expect(router.visit).not.toHaveBeenCalled();
+  });
+
+  it('does what the person asked last: an undo before the answer is sent after the mark', async () => {
+    let answer: (result: ApiResult<Program>) => void = () => undefined;
+    const mark = vi.spyOn(programs, 'markStep').mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const unmark = vi.spyOn(programs, 'unmarkStep').mockResolvedValue(good(triedOf(programOf([A, B]))));
+    open([A, B]);
+    await userEvent.click(screen.getByRole('button', { name: 'Mark as done' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    // Not in an act(): the undo is sent before the page renders the answer, as in a browser
+    answer(good(triedOf(programOf(doneOf([A, B], ['a'])))));
+
+    await waitFor(() => expect(unmark).toHaveBeenCalledOnce());
+    expect(mark).toHaveBeenCalledOnce();
+    expect(await screen.findByRole('button', { name: 'Mark as done' })).toBeInTheDocument();
+  });
+
+  it('takes a double click as one press', async () => {
+    const steps = [A, B];
+    const mark = answersWith(doneOf(steps, ['a']));
+    const unmark = vi.spyOn(programs, 'unmarkStep');
+    open(steps);
+    const button = screen.getByRole('button', { name: 'Mark as done' });
+    // The second click comes when the button says "Undo" already
+    fireEvent.click(button, { detail: 1 });
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }), { detail: 2 });
+    await waitFor(() => expect(router.replaceProp).toHaveBeenCalled());
+    await act(async () => undefined);
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+    expect(mark).toHaveBeenCalledOnce();
+    expect(unmark).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      '"Try the first lesson"',
+      'a',
+      () => render(<OutsideAction community={community} program={triedOf(programOf([A, B]))} wayIn={{ type: 'team' }} />),
+      'Try the first lesson',
+    ],
+    ['"Previous"', 'a', () => open([A, B, D], 'b'), 'Previous: Write one note'],
+  ])('starts at the title of the lesson after %s', async (_, cuid, page, name) => {
+    const { unmount } = page();
+    await userEvent.click(screen.getByRole('link', { name }));
+    unmount();
+    open([A, B, D], cuid);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+  });
+
+  it('names the space of the way to get access, and has one main button', () => {
+    const way = { type: 'locked_space', space: { name: 'Course', slug: 'course', unlock_url: 'https://example.com/course' } };
+    const mainButtons = () => [...document.querySelectorAll('section .bg-secondary')].map(textOf);
+    const { unmount } = open([A, B, C], 'b', { way_in: way as Program['way_in'] });
+    expect(document.body).toHaveTextContent('For the space Course');
+    expect(mainButtons()).toEqual(['How to get access']);
+    unmount();
+
+    open([A, B, C], 'a', { way_in: way as Program['way_in'] });
+    expect(mainButtons()).toEqual(['Done, next: Link two notes Lesson, 12 min']);
+  });
+
+  it('marks nothing on the way on while the quiz of the lesson is to do, and the quiz is the main action', () => {
+    const show = (steps: ProgramStep[]) => {
+      const program = triedOf(programOf(steps));
+      const beside = { program, step: steps[0] as ProgramStep, follow: { mark: vi.fn() } as never };
+      return render(withToaster(<StepEnd community={community} spaceGroups={[]} beside={beside} quiz="not done" />));
+    };
+    const { unmount } = show([A, B]);
+    expect(textOf(next())).toBe('You did not do the quiz. Next: Link two notes Lesson, 12 min');
+    expect(document.querySelector('section .bg-secondary')).toBeNull();
+    unmount();
+
+    show([A, C]);
+    expect(screen.getByRole('link', { name: 'Ask the team' })).toBeInTheDocument();
+    expect(document.querySelector('section .bg-secondary')).toBeNull();
+  });
+
   it('stays on the page when the mark did not work, and tries it again', async () => {
     const mark = vi.spyOn(programs, 'markStep').mockResolvedValueOnce({ ...refused(0) });
     open([A, B]);
@@ -324,9 +493,9 @@ describe('the end of a free lesson, for a person who tries the program (#1881, d
 
     // It is the last thing that they can open
     open([A, live(), C]);
-    expect(screen.getByRole('region', { name: 'That was the last free step' })).toHaveTextContent(
-      'Step 2 is an event that you can open too.',
-    );
+    const end = screen.getByRole('region', { name: 'That was the last free step' });
+    expect(end).toHaveTextContent('Step 2 is an event that you can open too. Open the program');
+    expect(within(end).getByRole('link', { name: 'Open the program' })).toHaveAttribute('href', '/programs.show/notes-that-work');
   });
 
   it('is the end of the way when nothing free comes after', () => {
@@ -338,6 +507,33 @@ describe('the end of a free lesson, for a person who tries the program (#1881, d
     expect(within(end).getByRole('link', { name: 'Back to the program' })).toHaveAttribute('href', '/programs.show/notes-that-work');
     expect(next()).toBeNull();
     expect(within(end).getByRole('button', { name: 'Mark as done' })).toBeInTheDocument();
+  });
+
+  it('has the optional free lessons in the list when no required one is left', () => {
+    const optional = free('o', { title: 'Write a letter', required: false });
+    const { unmount } = open([A, optional, C]);
+    const end = screen.getByRole('region', { name: 'That was the last required free step' });
+    expect(within(end).getByRole('list', { name: 'One later step is free too:' })).toHaveTextContent('Optional step: Write a letter');
+    unmount();
+
+    // With a required one after a closed step, that step is what stops the way
+    const { unmount: unmountBoth } = open([A, optional, C, D]);
+    const links = within(screen.getByRole('region', { name: 'Step 2 is not open for you yet' })).getAllByRole('listitem');
+    expect(links.map(textOf)).toEqual(['Optional step: Write a letter', 'Step 3: Send it to one person']);
+    unmountBoth();
+
+    // From an optional lesson
+    open([A, optional, C, free('p', { required: false })], 'o');
+    expect(screen.getByRole('region', { name: 'Step 2 is not open for you yet' })).toBeInTheDocument();
+  });
+
+  it('opens the page of the program when "Next" is refused and nothing was left to mark', () => {
+    open(doneOf([A, B], ['a']));
+    const answer = refusals.get('/pages.show/course/page-b?program=notes-that-work');
+    expect(answer?.({ status: 500 })).toBeUndefined();
+    expect(router.visit).not.toHaveBeenCalled();
+    expect(answer?.({ status: 403 })).toBe(false);
+    expect(router.visit).toHaveBeenCalledExactlyOnceWith('/programs.show/notes-that-work');
   });
 
   it('names three earlier steps at most', () => {
