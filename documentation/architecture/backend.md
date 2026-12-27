@@ -201,8 +201,8 @@ The page `Error` (`App\Support\ErrorPages`) answers a 403, 404, 419, 429, 500 an
 1. It has the status, one sentence and one way on, and the menu of a signed-in person. Its words depend on the status alone.
 2. When the application cannot give it (no database, no front-end build), the answer is `resources/views/errors/page.blade.php`, which needs only the configuration. Its styles have the nonce of the Content Security Policy.
 3. The words are in `ErrorPages::TEXTS` and in `error-texts.ts`; a test compares them.
-4. A form that a person sends too late (419, an Inertia visit) goes back to its page with a message, so what the person typed stays.
-5. A load in the background that gets a 429 leaves the open page as it is (`LostConnection.tsx`).
+4. A form that a person sends too late (419, an Inertia visit) goes back to its page as an error of the form: the form does not say that it is saved, what the person typed stays, and `LostConnection.tsx` shows the message on every page, also on the pages of the sign-in.
+5. A load in the background that gets a 429, a 500 or a 503 leaves the open page as it is (`LostConnection.tsx`).
 
 Two answers are not this JSON: the plain-text 503 of an instance that is not configured, and an `HttpResponseException` that carries its own response.
 
