@@ -66,6 +66,21 @@ describe('StepList', () => {
     expect(second).toHaveTextContent('ClosedPageNot open for you yet');
   });
 
+  it('has a label after what the step is, which reads as one more part of it', () => {
+    show({
+      items: [
+        { ...open('a'), about: 'Lesson, 10 min', label: 'Free preview' },
+        { ...open('b'), label: 'Free preview' },
+      ],
+    });
+
+    const [first, second] = screen.getAllByRole('listitem');
+    expect(first).toHaveTextContent('Step aLesson, 10 min, Free preview');
+    expect(second).toHaveTextContent('Step bFree preview');
+    // Its border shows without a color
+    expect(within(first as HTMLElement).getByText('Free preview').parentElement?.className).toMatch(/\bborder\b/);
+  });
+
   it('says to a screen reader why a step is closed when the row does not show it, and never on an open step (#1867)', () => {
     show({
       items: [

@@ -4,7 +4,8 @@ import type { Community, LockedSpace, Program, ProgramStage, ProgramStep } from 
 import { PROGRAMS_URL, useAppData } from '@knowii/common';
 import { FaCircleCheck } from 'react-icons/fa6';
 import type { StepListItem } from '@/Components/ui';
-import { StepList, useAccountTimeZone } from '@/Components/ui';
+import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
+import { StepList, useAccountTimeZone, useFocusAfterRender } from '@/Components/ui';
 import { KnowAlready } from './KnowAlready';
 import {
   canMark,
@@ -13,6 +14,8 @@ import {
   firstWayIn,
   hasOpenStep,
   isCounted,
+  isFreeText,
+  isTried,
   lockedSpaceHref,
   nextEventOf,
   shownSteps,
@@ -36,19 +39,46 @@ export interface ProgramStepsProps {
 }
 
 /**
- * The rows of the steps, with what the person did and the marks that are on their way. `mine`: the person started the program
+ * Where the focus goes in a row whose check went away: the link, or the row of a closed step
+ */
+function restOfRow({ cuid }: ProgramStep): HTMLElement | null {
+  const row = document.getElementById(`step-${cuid}`);
+  const link = row?.querySelector('a');
+  if (row && !link) {
+    row.tabIndex = -1;
+  }
+  return link ?? row;
+}
+
+/**
+ * The rows of the steps, with what the person did and the marks that are on their way. `mine`: the person started the program.
+ * A person who tries it (#1881) marks a step on its page, and takes their mark back here too
  */
 export function useStepItems(community: ProgramStepsProps['community'], program: Program, follow: ProgramFollow | undefined) {
   const { progress } = program;
   const zone = useAccountTimeZone();
   const mine = progress?.started_at ? follow : undefined;
-  const isDone = (step: ProgramStep) => mine?.pending[step.cuid] ?? step.done;
+  const tried = isTried(program) ? follow : undefined;
+  const focusAfterRender = useFocusAfterRender();
+  const isDone = (step: ProgramStep) => (mine ?? tried)?.pending[step.cuid] ?? step.done;
 
   const itemOf = (step: ProgramStep): StepListItem => {
     const item = stepListItem(community, step, program, { zone });
     if (!mine) {
       // Before a start, and after a leave, the list is to read: it shows what the person did, without a control
-      return { ...item, done: step.done };
+      const done = isDone(step);
+      return {
+        ...item,
+        done,
+        label: isTried(program) && isFreeText(step) ? FREE_PREVIEW_WORDS.label : undefined,
+        onMark:
+          tried && done && step.type !== 'course'
+            ? () => {
+                void tried.mark(step, false);
+                focusAfterRender(() => restOfRow(step));
+              }
+            : undefined,
+      };
     }
     const done = isDone(step);
     const fresh = step.course?.new_lessons ?? 0;
