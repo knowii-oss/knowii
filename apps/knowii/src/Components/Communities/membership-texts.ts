@@ -57,6 +57,12 @@ export const MEMBER_LIST_SECTION_ID = 'member-list';
 export const LEAVE_GROUP_CONVERSATIONS = 'You also leave its group conversations.';
 
 /**
+ * For a person with an access for a number of days (`once` of "Your access"): it ends with a leave and with a removal, and
+ * another invitation or link with a number of days gives nothing (AccessGroupMemberships::hadLength())
+ */
+export const ACCESS_ONCE = 'Your access for a number of days does not come back, because each person gets it once.';
+
+/**
  * Whether a member who leaves can come back by themselves. A leave makes no join block (only a removal by a manager
  * does, and a member never has one: an invitation that they accept lifts it, and a join is refused with it), so in an
  * open community the person can join again. Null when the policy is not known: no sentence is better than a wrong one.

@@ -254,6 +254,7 @@ describe('"Your access" (#1452)', () => {
       group: { cuid: 'g1', name: 'Club' },
       state: 'holds',
       at: null,
+      once: false,
       reasons: [
         accessReason('manual', { note: 'Guest speaker' }),
         accessReason('invitation', { granted_by: mara }),
@@ -264,7 +265,7 @@ describe('"Your access" (#1452)', () => {
     },
   ];
   const line = (state: OwnAccess['state'], at: string | null, reasons: AccessReason[]): OwnAccess[] => [
-    { group: { cuid: 'g1', name: 'Club' }, state, at, reasons },
+    { group: { cuid: 'g1', name: 'Club' }, state, at, once: false, reasons },
   ];
   const show = (role: CommunityRole, shown = access) => render(<YourAccess access={shown} role={role} />);
 

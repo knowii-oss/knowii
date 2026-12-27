@@ -144,7 +144,8 @@ class MemberApiController extends Controller
      * Each line has the `group` (`cuid`, `name`) and its `reasons` that hold now, with the fields of the member list of a group.
      * A person keeps a group while one of its reasons holds. `granted_by` names who invited them; it is null for a group that a
      * manager gave, and `invite_link` is always null. `removable` is always false: a person cannot end their own reasons, they
-     * leave the community. Members only (403).
+     * leave the community. `once` is true for an access for a number of days that did not end: a person gets it once, so it does
+     * not come back after they leave the community and join again. Members only (403).
      *
      * @throws AuthenticationException
      */

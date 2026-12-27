@@ -61,9 +61,11 @@ describe('accessGroupMemberSchema (#1452)', () => {
     const parsed = accessGroupMemberSchema.parse({ ...member, reasons: [invited, hidden], ended_reasons: [] });
     expect(parsed.reasons.map((reason) => reason.kind)).toEqual(['invitation', 'other']);
     expect(
-      ownAccessSchema.parse({ group: { cuid: 'g1', name: 'Club' }, state: 'holds', at: null, reasons: [invited] }).reasons,
+      ownAccessSchema.parse({ group: { cuid: 'g1', name: 'Club' }, state: 'holds', at: null, once: false, reasons: [invited] }).reasons,
     ).toHaveLength(1);
-    expect(ownAccessSchema.safeParse({ group: { cuid: 'g1', name: 'Club' }, state: 'soon', at: null, reasons: [] }).success).toBe(false);
+    expect(
+      ownAccessSchema.safeParse({ group: { cuid: 'g1', name: 'Club' }, state: 'soon', at: null, once: false, reasons: [] }).success,
+    ).toBe(false);
   });
 
   it('refuses a member without reasons and an unknown kind', () => {

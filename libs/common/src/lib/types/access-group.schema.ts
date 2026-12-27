@@ -81,6 +81,8 @@ export const ownAccessSchema = z.object({
   state: z.enum(['holds', 'starts', 'ended', 'had']),
   // The start, the end, or the moment when it ended
   at: z.string().nullable(),
+  // A reason that holds, or that starts later, came for a number of days: a leave and a new join do not give them again
+  once: z.boolean(),
   reasons: z.array(accessReasonSchema),
 });
 export type OwnAccess = z.infer<typeof ownAccessSchema>;
