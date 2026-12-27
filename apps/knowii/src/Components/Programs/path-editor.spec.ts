@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Program, ProgramStep, ProgramTarget } from '@knowii/common';
+import type { Program, ProgramPageAccess, ProgramStep, ProgramTarget } from '@knowii/common';
 import { closedStepOf, programOf, programStepOf } from '@/test-utils/programs';
 import type { EditStep, PathAction, PathState, PickedTarget, ProgramDraft } from './path-editor';
 import {
@@ -19,6 +19,7 @@ import {
   onRowsOf,
   pathOf,
   pathReducer,
+  outsideOf,
   previewOf,
   refusedSteps,
   stepErrorOf,
@@ -391,6 +392,98 @@ describe('the program as a member sees it before the save', () => {
     expect(previewOf(draft([closed('b'), managed('c', { required: false })]), null).progress?.next_step).toBeNull();
     expect(previewOf(draft([managed('a', { minutes: null })]), null).counts.minutes).toBeNull();
     expect(previewOf(EMPTY_DRAFT, null).stages).toEqual([]);
+  });
+});
+
+/*
+ * The page of the program for a member who is in no access group (#1881, free-preview.md, 9.1). The server says what is open for
+ * them: the drawing of it is the one of the real page (every-kind.spec.tsx, ProgramSteps)
+ */
+describe('the program without access', () => {
+  const accessOf = (step: EditStep) => step.access;
+  const of = (access: ProgramPageAccess['access'], name = 'Writing course'): Partial<ProgramStep> => ({
+    page_access: { access, space_name: name, can_set_free_preview: access !== 'members' },
+  });
+  const groups: Partial<Program> = { door: 'groups', access_groups: [{ cuid: 'g', name: 'Gold' }] };
+  const outside = (steps: ProgramStep[], changes: Partial<Program> = groups) => outsideOf(draft(steps, changes), null, accessOf);
+  const stepsIn = (program: Program) => (program.stages ?? []).flatMap((stage) => stage.steps);
+
+  it('opens the steps that the server opens for them, and gives nothing of the target of the others', () => {
+    const program = outside([
+      managed('a', of('locked')),
+      managed('b', of('free')),
+      managed('c', of('members', 'Library')),
+      managed('d', { ...of('hidden', 'Secret'), own_title: 'My words', title: 'My words' }),
+      managed('link', { type: 'link', target: LINK, own_title: 'The video', title: 'The video' }),
+      closed('e'),
+    ]);
+    expect(stepsIn(program).map((step) => [step.cuid, step.can_open, step.title])).toEqual([
+      ['a', false, null],
+      ['b', true, 'Step b'],
+      ['c', true, 'Step c'],
+      ['d', false, 'My words'],
+      ['link', true, 'The video'],
+      ['e', false, null],
+    ]);
+    const [locked, , , hidden] = stepsIn(program);
+    expect(locked).toMatchObject({ locked_space: { name: 'Writing course', slug: 'course', locked: true } });
+    expect(Object.keys(hidden ?? {}).sort()).toEqual(
+      ['cuid', 'type', 'title', 'minutes', 'required', 'only_if', 'can_open', 'done', 'is_new'].sort(),
+    );
+    expect(JSON.stringify(program)).not.toMatch(/Step a|Step d|Secret|page-a|page-d/);
+    expect(program.counts).toMatchObject({ steps: 6, closed: 3 });
+  });
+
+  it('follows the marks of now, and not the ones of the program', () => {
+    const now = draft([managed('a', of('locked')), managed('b', of('free'))], groups);
+    const program = outsideOf(now, null, (step) => ({ access: step.key === 'a' ? 'free' : 'hidden' }));
+    expect(stepsIn(program).map((step) => step.can_open)).toEqual([true, false]);
+  });
+
+  it.each<[ProgramStep['type'], Partial<ProgramStep>]>([
+    [
+      'event',
+      {
+        target: { type: 'event', cuid: 'ev', slug: 'ev', space: { cuid: 'sp', slug: 'sessions' } },
+        event: { ...EVENT, state: 'cancelled' },
+      },
+    ],
+    ['course', { target: { type: 'course', cuid: 'sp', slug: 'sessions', lesson: null }, course: { lessons: 0, done: 0, new_lessons: 0 } }],
+    ['resource', { target: { type: 'resource', cuid: 'r', slug: 'r', space: { cuid: 'sp', slug: 'sessions' } }, resource_type: 'book' }],
+  ])('gives no state of a closed step, so it counts: %s', (type, changes) => {
+    const program = outside([managed('a', { type, ...of('locked', 'Sessions'), ...changes })]);
+    const [step] = stepsIn(program);
+    expect(program.counts.steps).toBe(1);
+    expect(step).toMatchObject({ can_open: false, locked_space: { name: 'Sessions', slug: 'sessions' } });
+    expect(step).not.toHaveProperty('event');
+    expect(step).not.toHaveProperty('course');
+    expect(step).not.toHaveProperty('resource_type');
+  });
+
+  it('has no step for an event that is a draft', () => {
+    const event = {
+      target: { type: 'event', cuid: 'ev', slug: 'ev', space: { cuid: 'sp', slug: 'sessions' } },
+      event: { ...EVENT, state: 'draft' },
+    } as const;
+    expect(
+      stepsIn(outside([managed('a', { type: 'event', ...of('hidden'), ...event }), managed('b', of('free'))])).map((step) => step.cuid),
+    ).toEqual(['b']);
+  });
+
+  it('gives the way in of the server: the offer, else the first locked space of a required step, else the team', () => {
+    const steps = [
+      managed('a', { ...of('locked', 'Extra'), required: false }),
+      managed('b', of('hidden')),
+      managed('c', of('locked', 'Course 2')),
+    ];
+    const offer = { name: 'Join Gold', url: 'https://example.com/gold' };
+    expect(outside(steps, { ...groups, offer })).toMatchObject({ can_start: false, way_in: { type: 'offer', ...offer } });
+    expect(outside(steps)).toMatchObject({ can_start: false, way_in: { type: 'locked_space', space: { name: 'Course 2' } } });
+    expect(outside(steps.slice(0, 2)).way_in).toEqual({ type: 'team' });
+    // With a door for every member they start, and nobody tells them how to get in
+    const forAll = outside(steps, { door: 'members' });
+    expect(forAll.can_start).toBe(true);
+    expect(forAll.way_in).toBeUndefined();
   });
 });
 

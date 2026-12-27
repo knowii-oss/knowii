@@ -27,6 +27,7 @@ import {
   isWord,
   newStage,
   newStep,
+  outsideOf,
   previewOf,
   stageBeside,
   stageCounts,
@@ -52,6 +53,7 @@ import { StepPicker } from './StepPicker';
 import type { EditorPlace } from './use-program-draft';
 import { useProgramDraft } from './use-program-draft';
 import { firstToFree, kindOf, staysFreeText, useFreePreviews } from './use-free-previews';
+import { WithoutAccess } from './WithoutAccess';
 
 const menuItem = cn(dropdownMenuItemClasses, 'touch-target');
 
@@ -73,7 +75,7 @@ export interface ProgramEditorProps {
  */
 export function ProgramEditor({ account, community, program }: ProgramEditorProps) {
   const id = useId();
-  const [view, setView] = useState<'edit' | 'member'>('edit');
+  const [view, setView] = useState<'edit' | 'member' | 'outside'>('edit');
   // The page that made it says so one time: the address loses it at the first save
   // What was made, in the words of that moment: a stage that comes later was not a section
   const [madeFromCourse] = useState(() =>
@@ -373,8 +375,8 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
             </div>
           </div>
         )}
-        <div className="readable-width col-start-1 flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="readable-width col-start-1 flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3 max-sm:gap-x-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-sm:flex-1">
             <h1 className="text-xl font-extrabold tracking-normal md:text-xl lg:text-xl">
               {state === null ? 'New program' : 'Edit the program'}
             </h1>
@@ -384,13 +386,16 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
             </p>
           </div>
           {/* One version of the changes at a time: the page waits for the answer about the older ones */}
-          <div inert={kept.isThere} className="flex items-center gap-2 inert:opacity-50 max-sm:w-full max-sm:justify-between">
+          {/* On a phone, the menu is beside the title and the three views have the whole width */}
+          <div inert={kept.isThere} className="flex items-center gap-2 inert:opacity-50 max-sm:contents">
             {(steps.length > 0 || state !== null) && (
               <SegmentedControl
+                className="max-sm:order-1 max-sm:in-[[inert]]:opacity-50 max-sm:w-full max-sm:flex-nowrap max-sm:justify-between max-sm:gap-0 max-sm:[&>label]:px-2.5 max-[21rem]:flex-wrap"
                 aria-label="Show the program"
                 options={[
                   { value: 'edit', label: 'Edit' },
                   { value: 'member', label: 'As a member' },
+                  { value: 'outside', label: 'Without access' },
                 ]}
                 value={view}
                 onChange={setView}
@@ -400,7 +405,10 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
               <DropdownMenu
                 label="More for this program"
                 trigger={<FaEllipsis aria-hidden="true" />}
-                triggerClassName={cn(buttonClasses({ variant: 'ghost', iconOnly: true }), 'size-11 rounded-lg md:size-10')}
+                triggerClassName={cn(
+                  buttonClasses({ variant: 'ghost', iconOnly: true }),
+                  'size-11 rounded-lg max-sm:in-[[inert]]:opacity-50 md:size-10',
+                )}
               >
                 {state === 'published' && (
                   <DropdownMenuItem>
@@ -499,6 +507,8 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
               />
             </div>
           </>
+        ) : view === 'outside' ? (
+          <WithoutAccess id={id} community={community} program={outsideOf(draft, stored, free.accessOf)} steps={steps} />
         ) : (
           <article aria-labelledby={`${id}-preview`} className="readable-width col-start-1 flex min-w-0 flex-col gap-10">
             <ProgramHeader community={community} program={preview} titleId={`${id}-preview`} titleAs="h2" />
