@@ -193,10 +193,14 @@ class ProgramApiController extends Controller
      * `access_groups` (the `cuid` and the `name` of each group of the door; null for a token without `groups:read`), `offer`
      * (the `name` and the `url` of the link for the members outside the door, or null), and for each step `own_title` (the title as the program
      * gives it, or null), `target_title` (the title of the target; null for a link and a step that you cannot open) and `gone` (the target was deleted; the members do not get this step).
+     * A step that you can open also has `page_access`: what a member in no access group gets of it. `access` is `members` (its
+     * space is open for every member), `free` (only its free preview opens it), `locked` (closed, and they see the name of its
+     * space) or `hidden` (closed). `space_name` is the name of the space, and `can_set_free_preview`, for a lesson or a page,
+     * whether you can make it a free preview and take that back (`PATCH /free-previews`).
      *
      * A token gets what a step points at with the ability to read its kind only: `pages:read` for a page, a lesson and a
      * course, `events:read`, `resources:read`, and `communities:read` for a space. Without it, `target`, `event`, `course` and
-     * `resource_type` are null, `free_preview` is not there, and `title` is the one that the program gives, or null. The place, the type, the time and your
+     * `resource_type` are null, `free_preview` and `page_access` are not there, and `title` is the one that the program gives, or null. The place, the type, the time and your
      * own `done` are always there. A web address is a part of the program.
      *
      * @throws AuthenticationException

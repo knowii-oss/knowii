@@ -59,6 +59,19 @@ export const programStepTargetSchema = z.discriminatedUnion('type', [
 export type ProgramStepTarget = z.infer<typeof programStepTargetSchema>;
 
 /**
+ * What a member who is in no access group gets of the target of a step (#1881, free-preview.md, 10), for the people who write the
+ * programs. `free`: only the mark opens it. `locked`: closed, and its space shows itself locked. WARNING: aligned with
+ * ProgramPageAccess.php
+ */
+export const programPageAccessSchema = z.object({
+  access: z.enum(['members', 'free', 'locked', 'hidden']),
+  // A lesson or a page only
+  can_set_free_preview: z.boolean().optional(),
+  space_name: z.string().optional(),
+});
+export type ProgramPageAccess = z.infer<typeof programPageAccessSchema>;
+
+/**
  * A step of a program, as this reader gets it. A closed step (`can_open` is false) has no `target`, and no title when the
  * program gives none. For an API token that cannot read things of its kind, the fields of the target are null: a session never
  * gets that. WARNING: aligned with ProgramStepResource.php
@@ -81,6 +94,8 @@ export const programStepSchema = z.object({
   own_title: z.string().nullable().optional(),
   target_title: z.string().nullable().optional(),
   gone: z.boolean().optional(),
+  // No key on a step that this person cannot open
+  page_access: programPageAccessSchema.optional(),
   // What the reader of the answer did, and whether the step came after their start (#1864)
   done: z.boolean(),
   is_new: z.boolean(),
@@ -325,6 +340,7 @@ export const programTargetSchema = z.object({
   event: programEventSchema.optional(),
   resource_type: resourceTypeSchema.optional(),
   space_type: spaceTypeSchema.optional(),
+  page_access: programPageAccessSchema.optional(),
 });
 export type ProgramTarget = z.infer<typeof programTargetSchema>;
 
@@ -340,6 +356,7 @@ export const programTargetCourseSchema = z.object({
   lessons_count: z.number().int(),
   // The time of its lessons. Null when one says none
   minutes: z.number().int().nullable(),
+  page_access: programPageAccessSchema.optional(),
   // Not in a search
   sections: z.array(z.object({ title: z.string().nullable(), lessons: z.array(programTargetSchema) })).optional(),
 });

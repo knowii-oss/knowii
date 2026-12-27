@@ -99,12 +99,13 @@ test('a search finds the courses, the lessons and the pages by a part of their t
 
     $data = targetCall('owner', query: ['search' => 'NOTES'])->assertOk()->json('data');
 
-    expect($data['courses'])->toBe([['cuid' => $this->course->cuid, 'slug' => $this->course->slug, 'name' => 'Better notes', 'emoji' => '', 'lessons_count' => 1, 'minutes' => 1]])
+    expect($data['courses'])->toBe([['cuid' => $this->course->cuid, 'slug' => $this->course->slug, 'name' => 'Better notes', 'emoji' => '', 'lessons_count' => 1, 'minutes' => 1, 'page_access' => ['access' => 'members', 'space_name' => 'Better notes']]])
         // The title that starts with the text comes first
         ->and(array_column($data['pages'], 'cuid'))->toBe([$lesson->cuid, $page->cuid])
         ->and($data['pages'][0])->toEqual([
             'type' => 'lesson', 'cuid' => $lesson->cuid, 'slug' => $lesson->slug, 'title' => 'Notes on a busy day', 'minutes' => 1,
             'space' => ['cuid' => $this->course->cuid, 'slug' => $this->course->slug, 'name' => 'Better notes'],
+            'page_access' => ['access' => 'members', 'space_name' => 'Better notes', 'can_set_free_preview' => false],
         ])
         ->and($data['pages'][1]['type'])->toBe('page');
 });
@@ -192,7 +193,7 @@ test('an address of the community gives its page, its lesson or its course', fun
 
     expect($at($this->guides->slug, $page->slug)->assertOk()->json('data.pages.0'))->toMatchArray(['type' => 'page', 'cuid' => $page->cuid, 'minutes' => 1])
         ->and($at($this->course->slug, $lesson->slug)->assertOk()->json('data.pages.0'))->toMatchArray(['type' => 'lesson', 'cuid' => $lesson->cuid])
-        ->and($at($this->course->slug)->assertOk()->json('data'))->toBe(['courses' => [['cuid' => $this->course->cuid, 'slug' => $this->course->slug, 'name' => 'Better notes', 'emoji' => '', 'lessons_count' => 1, 'minutes' => 1]], 'pages' => [], 'events' => [], 'resources' => [], 'spaces' => []]);
+        ->and($at($this->course->slug)->assertOk()->json('data'))->toBe(['courses' => [['cuid' => $this->course->cuid, 'slug' => $this->course->slug, 'name' => 'Better notes', 'emoji' => '', 'lessons_count' => 1, 'minutes' => 1, 'page_access' => ['access' => 'members', 'space_name' => 'Better notes']]], 'pages' => [], 'events' => [], 'resources' => [], 'spaces' => []]);
     // Another space is a step as a whole (#1865), but not a link space: its address is
     foreach ([$this->guides, $chat] as $space) {
         expect($at($space->slug)->assertOk()->json('data.spaces.*.cuid'))->toBe([$space->cuid]);
@@ -326,12 +327,12 @@ test('a search finds the events, the resources and the spaces too, each with wha
     $in = static fn (Space $space): array => ['cuid' => $space->cuid, 'slug' => $space->slug, 'name' => $space->name];
 
     expect($data['events'])->toEqual([['type' => 'event', 'cuid' => $event->cuid, 'slug' => $event->slug, 'title' => 'Notes hour', 'minutes' => 90, 'space' => $in($calendar),
-        'event' => ['starts_at' => $event->starts_at->toJSON(), 'ends_at' => $event->ends_at->toJSON(), 'state' => 'published', 'has_replay' => false]]])
+        'event' => ['starts_at' => $event->starts_at->toJSON(), 'ends_at' => $event->ends_at->toJSON(), 'state' => 'published', 'has_replay' => false], 'page_access' => ['access' => 'members', 'space_name' => 'Calendar']]])
         ->and($data['resources'])->toEqual([
-            ['type' => 'resource', 'cuid' => $bare->cuid, 'slug' => $bare->slug, 'title' => 'Notes without a copy', 'minutes' => null, 'space' => $in($library), 'resource_type' => 'article'],
-            ['type' => 'resource', 'cuid' => $saved->cuid, 'slug' => $saved->slug, 'title' => 'How to take notes', 'minutes' => 12, 'space' => $in($library), 'resource_type' => 'book'],
+            ['type' => 'resource', 'cuid' => $bare->cuid, 'slug' => $bare->slug, 'title' => 'Notes without a copy', 'minutes' => null, 'space' => $in($library), 'resource_type' => 'article', 'page_access' => ['access' => 'members', 'space_name' => 'Library']],
+            ['type' => 'resource', 'cuid' => $saved->cuid, 'slug' => $saved->slug, 'title' => 'How to take notes', 'minutes' => 12, 'space' => $in($library), 'resource_type' => 'book', 'page_access' => ['access' => 'members', 'space_name' => 'Library']],
         ])
-        ->and($data['spaces'])->toEqual([['type' => 'space', 'cuid' => $talk->cuid, 'slug' => $talk->slug, 'title' => 'Notes talk', 'minutes' => null, 'space' => $in($talk), 'space_type' => 'chat']]);
+        ->and($data['spaces'])->toEqual([['type' => 'space', 'cuid' => $talk->cuid, 'slug' => $talk->slug, 'title' => 'Notes talk', 'minutes' => null, 'space' => $in($talk), 'space_type' => 'chat', 'page_access' => ['access' => 'members', 'space_name' => 'Notes talk']]]);
 
     $at = fn (array $query): array => array_filter(targetCall('owner', '/at', $query)->assertOk()->json('data'));
     expect($at(['space' => $calendar->slug, 'event' => $event->slug]))->toBe(['events' => $data['events']])

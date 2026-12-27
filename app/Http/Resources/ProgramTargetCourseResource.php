@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Models\Page;
 use App\Models\Space;
+use App\Support\ProgramPageAccess;
 use App\Support\ProgramTargets;
 use Illuminate\Http\Request;
 
@@ -34,6 +35,8 @@ class ProgramTargetCourseResource extends AbstractKnowiiJsonResource
             'lessons_count' => self::lessonsOf($course),
             // The time of its lessons. Null when one of them says none
             'minutes' => self::minutesOf($course),
+            // Of the course as one step (#1881)
+            'page_access' => ProgramPageAccess::of($course),
             'sections' => $this->when($course->relationLoaded('pages'), static fn (): array => array_map(
                 static fn (array $section): array => ['title' => $section['title'], 'lessons' => array_map(static fn (Page $lesson) => $lesson->toResource(ProgramTargetResource::class), $section['lessons'])],
                 ProgramTargets::sections($course),

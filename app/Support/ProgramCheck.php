@@ -7,6 +7,9 @@ use App\Enums\KnowiiProgramCheckCode;
 use App\Enums\KnowiiProgramDoor;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Models\AccessGroup;
+use App\Models\CommunityResource;
+use App\Models\Event;
+use App\Models\Page;
 use App\Models\Program;
 use App\Models\ProgramStep;
 use App\Models\Space;
@@ -68,15 +71,26 @@ final readonly class ProgramCheck
     }
 
     /**
-     * Whether a step is open for the people of a group, or without a group for every member. The one place that knows it: a
-     * space is open when it is public or for the members, or when the group opens it, by itself or by its space group. A web
-     * address is always open, and a free lesson is open for every group (ADR 0086)
+     * Whether a step is open for the people of a group, or without a group for every member
      */
     public static function isOpenFor(?AccessGroup $group, ProgramStep $step): bool
     {
-        $space = self::spaceOf($step);
+        return self::isTargetOpenFor($group, $step->view?->target);
+    }
 
-        return $space === null || $step->view?->page()?->free_preview === true || $space->visibility === KnowiiSpaceVisibility::Public || $space->visibility === KnowiiSpaceVisibility::Members
+    /**
+     * The same for what a step points at. The one place that knows it: a space is open when it is public or for the members, or
+     * when the group opens it, by itself or by its space group. A web address (null) is always open, a free lesson is open for
+     * every group (ADR 0086), and a draft of an event is open for no group
+     */
+    public static function isTargetOpenFor(?AccessGroup $group, Page|Space|Event|CommunityResource|null $target): bool
+    {
+        if ($target === null || ($target instanceof Event && $target->isDraft())) {
+            return $target === null;
+        }
+        $space = $target instanceof Space ? $target : $target->space;
+
+        return ($target instanceof Page && $target->free_preview) || $space->visibility === KnowiiSpaceVisibility::Public || $space->visibility === KnowiiSpaceVisibility::Members
             || ($group !== null && in_array($group->id, $space->openingAccessGroupIds(), true));
     }
 
