@@ -325,6 +325,22 @@ test('storm cap: a fourth mention makes no line, and the newest line is new agai
         ->and($rows->whereNull('seen_at')->values()->modelKeys())->toBe([$rows->max('id')]);
 });
 
+test('storm cap: a fourth mention makes the line of its own thread new again, not the newest line (#1584)', function () {
+    $posts = array_map(fn (string $title): Post => ntfPost($this->third, $this->space, 'A text', $title), ['Post one', 'Post two', 'Post three']);
+    foreach ($posts as $post) {
+        ntfComment($this->replier, $post, 'For @'.$this->third->username);
+    }
+    Notification::query()->where('user_id', $this->third->id)->update(['seen_at' => now()]);
+
+    $this->travel(5)->minutes();
+    ntfComment($this->replier, $posts[1], 'Again for @'.$this->third->username);
+
+    $rows = ntfRows($this->third);
+    expect($rows->whereNull('seen_at')->values()->modelKeys())->toBe([$rows[1]?->id])
+        // It moves up the list
+        ->and($rows->sortByDesc('updated_at')->first()?->id)->toBe($rows[1]?->id);
+});
+
 test('storm cap: ten mentions of one person in one hour cause the emails of three lines, no more (#1584)', function (int $seen, int $emails) {
     config(['queue.default' => 'sync', 'mail.queue' => 'mail', 'mail.default' => 'array', 'mail.rate_limit_per_second' => 0]);
     $start = CarbonImmutable::parse('2026-11-24T10:00:00Z');

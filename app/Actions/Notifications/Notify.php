@@ -320,9 +320,10 @@ final class Notify implements Notifies
 
         if ($kind === KnowiiNotificationKind::Mention) {
             $lines = $this->unreadMentionsOf($recipient, $actorId);
-            // No more lines, but the newest one is "New" again: an answer that starts with "@username" (#1584) is never silent.
+            // No more lines, but one is "New" again: an answer that starts with "@username" (#1584) is never silent. The newest
+            // line of the same thread, because the new mention is below it; else the newest line.
             // A line that is deleted at this moment leaves its place to a new one
-            if ($lines->count() >= Constants::NOTIFICATIONS_MENTION_CAP && $this->renew($lines->firstOrFail(), $recipient)) {
+            if ($lines->count() >= Constants::NOTIFICATIONS_MENTION_CAP && $this->renew($this->lineOfThread($lines, $item) ?? $lines->firstOrFail(), $recipient)) {
                 return;
             }
         }
@@ -431,6 +432,25 @@ final class Notify implements Notifies
         }
 
         return $isRenewed;
+    }
+
+    /**
+     * The first of these lines whose item is in the thread of the new item
+     *
+     * @param  Collection<int, Notification>  $lines
+     */
+    private function lineOfThread(Collection $lines, Post|Comment|ChatMessage $item): ?Notification
+    {
+        $thread = NotificationItem::threadOf($item);
+        if ($thread === null) {
+            return null;
+        }
+
+        return $lines->loadMissing(['post', 'comment', 'chatMessage'])->first(static function (Notification $line) use ($thread): bool {
+            $other = $line->post ?? $line->comment ?? $line->chatMessage;
+
+            return $other !== null && NotificationItem::threadOf($other) === $thread;
+        });
     }
 
     /**

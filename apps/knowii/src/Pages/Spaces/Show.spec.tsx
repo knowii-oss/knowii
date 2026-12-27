@@ -173,6 +173,8 @@ describe('SpacePage, the level of the space (#1497)', () => {
     );
 
     expect(screen.getByText('The chat').getAttribute('data-follows')).toBe(followed);
+    // Only a page that comes from the history asks for the navigation again
+    expect(router.reload).not.toHaveBeenCalled();
   });
 
   it('loads the navigation again after a new level: other places of the page say it too (#1584)', async () => {

@@ -53,7 +53,7 @@ beforeEach(function () {
     Carbon::setTestNow(CarbonImmutable::parse('2026-11-24T10:00:00Z'));
     config(['queue.default' => 'database', 'mail.default' => 'array', 'mail.queue' => 'mail', 'mail.rate_limit_per_second' => 0, 'mail.from.address' => 'hello@knowii.test', 'app.name' => 'Knowii']);
     Mail::purge('array');
-    $this->ada = User::factory()->withUserProfile()->create(['email' => 'ada@example.com']);
+    $this->ada = User::factory()->withUserProfile()->create(['name' => 'Ada', 'email' => 'ada@example.com']);
     $this->marc = User::factory()->withUserProfile()->create(['name' => 'Marc']);
     $this->eve = User::factory()->withUserProfile()->create(['name' => 'Eve']);
     $this->message = waitingMessage($this->ada, $this->marc);
