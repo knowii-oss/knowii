@@ -3,7 +3,7 @@ import { router } from '@inertiajs/react';
 import type { Community, Program } from '@knowii/common';
 import { knowiiApiClient, useAppData } from '@knowii/common';
 import { FaArrowDown, FaArrowUp } from 'react-icons/fa6';
-import { Badge, Button, useFocusAfterRender } from '@/Components/ui';
+import { Badge, Button } from '@/Components/ui';
 import { PROGRAM_WORDS } from './program-words';
 
 export interface ProgramOrderProps {
@@ -21,7 +21,6 @@ export interface ProgramOrderProps {
 export function ProgramOrder({ community, groups, onOrder }: ProgramOrderProps) {
   const { showToast } = useAppData();
   const [said, setSaid] = useState('');
-  const focusAfterRender = useFocusAfterRender();
   const wantedRef = useRef<string[] | null>(null);
   const savingRef = useRef(false);
   const move = async (programs: Program[], at: number, by: -1 | 1) => {
@@ -34,9 +33,6 @@ export function ProgramOrder({ community, groups, onOrder }: ProgramOrderProps) 
     const wanted = before.map(swap);
     onOrder(wanted);
     setSaid(PROGRAM_WORDS.isNow(program.title, at + 1 + by, programs.length));
-    // The row moves in the page, and its button can lose the focus
-    const control = document.activeElement;
-    focusAfterRender(() => (control instanceof HTMLElement && control !== document.activeElement ? control : null));
     // One save at a time, and the last order wins: an older one never arrives after it
     wantedRef.current = wanted;
     if (savingRef.current) {
