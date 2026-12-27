@@ -19,6 +19,10 @@ Schedule::command('cache:prune-expired')->hourly()->withoutOverlapping(10)->onOn
 // Old waitlist contacts, unconfirmed and unsubscribed contacts of the EmailOctopus lists (#77)
 Schedule::command('mailing-lists:prune')->dailyAt('03:50')->withoutOverlapping()->onOneServer();
 
+// The storage of the communities (#1909, ADR 0089): the rows of the files are compared with the disks, after the tasks that
+// delete files. It logs what is different, and it changes nothing
+Schedule::command('storage:compare')->dailyAt('04:10')->withoutOverlapping()->onOneServer();
+
 // The entitlements of the sign-in provider (#1386, ADR 0047): a read for every connected account, spread over the night,
 // and the rule memberships that no rule can give any more are cleared. The change calls of the provider are best effort:
 // this is the safety net
