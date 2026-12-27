@@ -10,6 +10,7 @@ import { Toaster } from '@/Components/ui';
 import { emitSocketEvent } from '@/test-utils/fake-echo';
 import { WithModerationRules } from '@/test-utils/moderation-rules';
 import { chooseInMenu, menuButton, menuEntries } from '@/test-utils/content-menu';
+import { sentenceText } from '@/test-utils/sentence-text';
 
 const now = new Date();
 const ada = { cuid: 'ada', name: 'Ada', username: 'ada' };
@@ -591,7 +592,7 @@ describe('the person that a reply answers (#1584)', () => {
     renderSection();
 
     await reply('r1');
-    expect(screen.getByText('Reply to Bob', { selector: 'label' })).not.toHaveClass('sr-only');
+    expect(screen.getByText(sentenceText('Reply to Bob')).closest('label')).not.toHaveClass('sr-only');
     expect(field()).toHaveValue('@bob ');
     expect(field()).toHaveFocus();
     expect(field().selectionStart).toBe(5);
@@ -609,10 +610,10 @@ describe('the person that a reply answers (#1584)', () => {
     });
 
     await reply('c1');
-    expect(screen.getByText('Reply to Ada', { selector: 'label' })).toBeInTheDocument();
+    expect(screen.getByText(sentenceText('Reply to Ada'))).toBeInTheDocument();
     expect(field()).toHaveValue('');
     await reply('r1');
-    expect(screen.getByText('Reply to Cleo', { selector: 'label' })).toBeInTheDocument();
+    expect(screen.getByText(sentenceText('Reply to Cleo'))).toBeInTheDocument();
     expect(field()).toHaveValue('');
   });
 
@@ -623,7 +624,7 @@ describe('the person that a reply answers (#1584)', () => {
     renderSection({ initialComments: [{ ...comment('c1', ada, 'First', null, [comment('r1', bob, 'A reply', 'c1')]), ...values }] });
 
     await reply('c1');
-    expect(screen.getByText(label, { selector: 'label' })).toBeInTheDocument();
+    expect(screen.getByText(sentenceText(label))).toBeInTheDocument();
     expect(field()).toHaveValue('');
   });
 
@@ -692,7 +693,7 @@ describe('the person that a reply answers (#1584)', () => {
     expect(field()).toBe(before);
     expect(field()).toHaveValue('@bob Half-written');
     expect(field()).toHaveFocus();
-    expect(screen.getByText('Reply to Bob', { selector: 'label' })).toBeInTheDocument();
+    expect(screen.getByText(sentenceText('Reply to Bob'))).toBeInTheDocument();
   });
 
   it('keeps a reply that is typed when a new comment is sent', async () => {

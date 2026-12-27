@@ -4,7 +4,7 @@ import { Link } from '@inertiajs/react';
 import { FaBell, FaBellSlash, FaCheck, FaChevronDown, FaRegBell } from 'react-icons/fa6';
 import type { ApiResult, ThreadFollow } from '@knowii/common';
 import { knowiiApiClient, USER_NOTIFICATIONS_URL } from '@knowii/common';
-import { buttonClasses, cn, DropdownMenu, DropdownMenuItem, dropdownMenuItemClasses, useFocusAfterRender } from '@/Components/ui';
+import { buttonClasses, cn, DropdownMenu, DropdownMenuItem, dropdownMenuItemClasses, sentence, useFocusAfterRender } from '@/Components/ui';
 import type { ThreadRef } from './notification-thread';
 import type { FollowSpace } from './thread-follow-words';
 import { threadFollowState, threadFollowWords } from './thread-follow-words';
@@ -166,7 +166,7 @@ export function ThreadFollowControl({ communityCuid, space, kind, cuid, isOwn, f
             href={`${route(USER_NOTIFICATIONS_URL, {})}#notifications-space-${space.cuid}`}
             className="touch-target rounded text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            Notification settings for {space.name}
+            {sentence`Notification settings for ${space.name}`}
           </Link>
         </p>
       )}
