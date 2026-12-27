@@ -163,14 +163,14 @@ describe('CommentSection', () => {
 
     const thread = screen.getByRole('list', { name: 'Replies to the comment by Ada' });
     await userEvent.click(within(thread).getByRole('button', { name: 'Reply to Bob' }));
-    const editor = screen.getByRole('textbox', { name: 'Reply to Ada' });
+    const editor = screen.getByRole('textbox', { name: 'Reply to Bob' });
     expect(editor).toHaveFocus();
     await userEvent.type(editor, 'Me too');
     await userEvent.click(screen.getByRole('button', { name: 'Reply' }));
 
     expect(create).toHaveBeenCalledWith(
       { communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' },
-      { body: 'Me too', parent_cuid: 'c1' },
+      { body: '@bob Me too', parent_cuid: 'c1' },
     );
     expect(await screen.findByText('Me too', { selector: 'p' })).toBeInTheDocument();
     expect(onCountChange).toHaveBeenLastCalledWith(4);
@@ -464,10 +464,10 @@ describe('CommentSection focus after a reply or an edit (#1624)', () => {
     renderSection();
     const thread = screen.getByRole('list', { name: 'Replies to the comment by Ada' });
 
-    // A reply to a reply opens the form of its thread: the focus goes back to the button of the reply
-    await writeReply(within(thread).getByRole('button', { name: 'Reply to Bob' }), 'Never mind');
+    await userEvent.click(within(thread).getByRole('button', { name: 'Reply to Bob' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Reply to Bob' }), 'Never mind');
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByRole('form', { name: 'Reply to Ada' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'Reply to Bob' })).not.toBeInTheDocument();
     expect(within(thread).getByRole('button', { name: 'Reply to Bob' })).toHaveFocus();
 
     // Escape closes a form whose text is not changed
@@ -569,6 +569,164 @@ describe('CommentSection focus after a reply or an edit (#1624)', () => {
     expect(list).toHaveBeenCalled();
     expect(saved).toHaveFocus();
     expect(screen.getAllByText('Me too', { selector: 'p' })).toHaveLength(1);
+  });
+});
+
+describe('the person that a reply answers (#1584)', () => {
+  const channel = 'community.community.space.space';
+  const cleo = { cuid: 'cleo', name: 'Cleo', username: 'cleo' };
+  afterEach(() => vi.restoreAllMocks());
+
+  const inComment = (cuid: string) => within(document.getElementById(`comment-${cuid}`) as HTMLElement);
+  const reply = (cuid: string) => userEvent.click(inComment(cuid).getByRole('button', { name: /^Reply/ }));
+  const field = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: /^Reply to/ });
+  const send = () => within(screen.getByRole('form', { name: /^Reply to/ })).getByRole('button', { name: 'Reply' });
+  const created = (body: string) =>
+    vi
+      .spyOn(knowiiApiClient.communities.comments, 'create')
+      .mockResolvedValue({ ok: true, message: '', data: comment('r9', ada, body, 'c1') });
+
+  it('is named above the form, and "@username" starts the answer to a reply, with the caret after it', async () => {
+    const create = created('@bob Thanks');
+    renderSection();
+
+    await reply('r1');
+    expect(screen.getByText('Reply to Bob', { selector: 'label' })).not.toHaveClass('sr-only');
+    expect(field()).toHaveValue('@bob ');
+    expect(field()).toHaveFocus();
+    expect(field().selectionStart).toBe(5);
+
+    await userEvent.keyboard('Thanks');
+    await userEvent.click(send());
+    // The thread has one level: the answer is a reply of its first comment
+    expect(create).toHaveBeenCalledWith(expect.anything(), { body: '@bob Thanks', parent_cuid: 'c1' });
+  });
+
+  it('gets no name in the text when it wrote the first comment of the thread, or when it is the reader', async () => {
+    renderSection({
+      currentUserCuid: 'cleo',
+      initialComments: [comment('c1', ada, 'First', null, [comment('r1', cleo, 'Mine', 'c1')])],
+    });
+
+    await reply('c1');
+    expect(screen.getByText('Reply to Ada', { selector: 'label' })).toBeInTheDocument();
+    expect(field()).toHaveValue('');
+    await reply('r1');
+    expect(screen.getByText('Reply to Cleo', { selector: 'label' })).toBeInTheDocument();
+    expect(field()).toHaveValue('');
+  });
+
+  it.each([
+    ['Reply to a deleted comment', { deleted_at: now, author: null, body_html: '' }],
+    ['Reply to a deleted member', { author: null }],
+  ])('has the words "%s" when there is no name', async (label, values) => {
+    renderSection({ initialComments: [{ ...comment('c1', ada, 'First', null, [comment('r1', bob, 'A reply', 'c1')]), ...values }] });
+
+    await reply('c1');
+    expect(screen.getByText(label, { selector: 'label' })).toBeInTheDocument();
+    expect(field()).toHaveValue('');
+  });
+
+  it('is not a reply on its own: the name alone is not sent', async () => {
+    const create = created('');
+    renderSection();
+
+    await reply('r1');
+    expect(send()).toBeDisabled();
+    await userEvent.keyboard('{Control>}{Enter}{/Control}');
+    expect(create).not.toHaveBeenCalled();
+    // The name is not a text of the person: Escape closes the form
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('form', { name: /^Reply to/ })).toBeNull();
+    expect(inComment('r1').getByRole('button', { name: 'Reply to Bob' })).toHaveFocus();
+  });
+
+  it('changes with another "Reply" while the person wrote nothing', async () => {
+    renderSection();
+
+    await reply('r1');
+    await reply('c2');
+    expect(screen.getAllByRole('form', { name: /^Reply to/ })).toHaveLength(1);
+    expect(screen.getByRole('list', { name: 'Replies to the comment by Bob' })).toContainElement(field());
+    expect(field()).toHaveValue('');
+    expect(field()).toHaveFocus();
+  });
+
+  it('stays with the text that the person wrote: another "Reply" goes to that form', async () => {
+    renderSection();
+    await reply('r1');
+    await userEvent.keyboard('A long answer');
+
+    await reply('c2');
+
+    expect(screen.getAllByRole('form', { name: /^Reply to/ })).toHaveLength(1);
+    expect(screen.getByRole('list', { name: 'Replies to the comment by Ada' })).toContainElement(field());
+    expect(field()).toHaveValue('@bob A long answer');
+    expect(field()).toHaveFocus();
+
+    // The preview of it is open: the focus goes to its tab
+    const preview = within(screen.getByRole('form', { name: /^Reply to/ })).getByRole('tab', { name: 'Preview' });
+    await userEvent.click(preview);
+    await reply('c2');
+    expect(preview).toHaveFocus();
+  });
+
+  it('stays, with the text, when live updates come and when its reply is deleted', async () => {
+    const list = vi
+      .spyOn(knowiiApiClient.communities.comments, 'list')
+      .mockResolvedValue({ ok: true, message: '', data: onePage([...initial, comment('c3', cleo, 'Live one')]) });
+    renderSection();
+    const live = () =>
+      act(() => emitSocketEvent(channel, 'space.comment.created', { space_cuid: 'space', post_cuid: 'post', comment_cuid: 'c3' }));
+    await reply('r1');
+    await userEvent.keyboard('Half');
+    const before = field();
+
+    live();
+    expect(await screen.findByText('Live one')).toBeInTheDocument();
+    await userEvent.keyboard('-written');
+    list.mockResolvedValue({ ok: true, message: '', data: onePage([comment('c1', ada, 'First')]) });
+    live();
+    await waitFor(() => expect(document.getElementById('comment-r1')).toBeNull());
+
+    expect(field()).toBe(before);
+    expect(field()).toHaveValue('@bob Half-written');
+    expect(field()).toHaveFocus();
+    expect(screen.getByText('Reply to Bob', { selector: 'label' })).toBeInTheDocument();
+  });
+
+  it('keeps a reply that is typed when a new comment is sent', async () => {
+    vi.spyOn(knowiiApiClient.communities.comments, 'create').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: comment('c9', ada, 'A new one'),
+    });
+    renderSection();
+    await reply('r1');
+    await userEvent.keyboard('Half');
+
+    await userEvent.type(screen.getByRole('textbox', { name: 'Write a comment' }), 'A new one');
+    await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+
+    expect(await screen.findByText('A new one', { selector: 'p' })).toBeInTheDocument();
+    expect(field()).toHaveValue('@bob Half');
+  });
+
+  it('leaves an open menu open when a live comment comes', async () => {
+    vi.spyOn(knowiiApiClient.communities.comments, 'list').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: onePage([...initial, comment('c3', cleo, 'Live one')]),
+    });
+    renderSection();
+    await userEvent.click(menuButton('the comment by Bob'));
+    const menu = await screen.findByRole('menu');
+
+    act(() => emitSocketEvent(channel, 'space.comment.created', { space_cuid: 'space', post_cuid: 'post', comment_cuid: 'c3' }));
+
+    expect(await screen.findByText('Live one')).toBeInTheDocument();
+    expect(screen.getByRole('menu')).toBe(menu);
+    expect(within(menu).getByRole('menuitem', { name: 'Copy the link' })).toBeInTheDocument();
   });
 });
 
