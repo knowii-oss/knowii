@@ -1,6 +1,7 @@
 import { Link, useForm, Head } from '@inertiajs/react';
 import type { FormEventHandler } from 'react';
 import { useState } from 'react';
+import { EXPIRED_FORM_ERROR } from '@/Components/LostConnection';
 import AuthenticationCard from '@/Components/AuthenticationCard';
 import { useRoute } from 'ziggy-js';
 import { FORGOT_PASSWORD_URL, LOGIN_LINK_STORE_URL, LOGIN_URL, REGISTER_URL } from '@knowii/common';
@@ -59,8 +60,11 @@ export default function LoginPage({ canResetPassword, status, warning, opensProg
     e.preventDefault();
     form.post(route(LOGIN_URL), {
       // Not in onFinish: without an answer of the server, the password stays, and the person tries again
-      onError: () => {
-        form.reset('password');
+      onError: (errors) => {
+        // A form that came too late was not checked: the password stays, as without an answer
+        if (!(EXPIRED_FORM_ERROR in errors)) {
+          form.reset('password');
+        }
         refused();
       },
     });

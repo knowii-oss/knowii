@@ -33,6 +33,13 @@ describe('the styles of a page that fills a small screen (#1582)', () => {
     css = compact(build(['fill-screen-part', 'compact-editor:hidden', 'md:hidden', 'low-chat:inline-flex', 'chat-end:min-h-64']));
   });
 
+  it('gives a ring to every element with the focus of the keyboard, but not to the title of a page', () => {
+    // After the rule of the ring, in the same layer
+    const ring = css.indexOf(':focus-visible{outline-style:');
+    expect(ring).toBeGreaterThan(-1);
+    expect(css.indexOf('h1:focus-visible{outline:none;}')).toBeGreaterThan(ring);
+  });
+
   it('puts the messages of the application above the message field, on a small screen only', () => {
     // Higher for an edit, in the room or in a thread (a drawer, outside the page): its buttons are under its field
     expect(css).toContain(

@@ -61,7 +61,7 @@ export default function UserReportsPage({ view, reports, decisions, nextOffset }
       contentWidth="form"
     >
       <div className="flex flex-col gap-6">
-        <PageHeading id="your-reports-title" tabIndex={-1} className="w-fit rounded-sm focus-visible:outline-primary">
+        <PageHeading id="your-reports-title" tabIndex={-1} className="w-fit">
           {REPORT_WORDS.yourReports}
         </PageHeading>
         <LinkTabs
