@@ -7,6 +7,7 @@ use App\Models\AccessGroupGrant;
 use App\Models\InviteLink;
 use App\Models\User;
 use App\Support\AccessGroupMemberships;
+use App\Support\AccessNotices;
 use App\Support\AccessReason;
 use App\Support\AccessReasonFor;
 use Illuminate\Support\Facades\Artisan;
@@ -147,7 +148,7 @@ test('a reason of another group or another person never shows', function () {
         ->and(array_column($rows[$this->c['moderator']->cuid]['reasons'], 'kind'))->toBe(['invitation']);
 });
 
-test('a reason that ended in another group never shows, nor one whose end passed as a reason that holds', function () {
+test('a reason that ended in another group never shows, and one whose end passed reads as ended', function () {
     $second = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Qxreason Second']);
     inGroup($second, $this->member);
     AccessGroupMemberships::takeAway($second, $this->member, $this->c['admin']);
@@ -158,7 +159,9 @@ test('a reason that ended in another group never shows, nor one whose end passed
 
     $row = $this->actingAs($this->c['owner'])->getJson(reasonsPath(ApiRoutes::COMMUNITY_ACCESS_GROUP_MEMBERS))->assertOk()->json('data.0');
 
-    expect(array_column($row['reasons'], 'kind'))->toBe(['manual'])->and($row['ended_reasons'])->toBe([]);
+    expect(array_column($row['reasons'], 'kind'))->toBe(['manual'])
+        ->and(array_map(static fn (array $reason): array => [$reason['kind'], $reason['ended_at'], $reason['ended_by'], $reason['removable']], $row['ended_reasons']))
+        ->toBe([['new_member', '2027-01-04T11:00:00+00:00', null, false]]);
 });
 
 test('a person never reads the reasons of another person in the same group', function () {
@@ -305,19 +308,45 @@ test('the export of a person holds every reason, the ones that ended and those o
         ->and(json_encode($export['json']['access_groups']))->not->toContain(REASON_GIVER)->not->toContain($this->c['admin']->cuid);
 });
 
+test('the export of a person holds the length of an access, the group of a line about its end, and the invitations that they sent (#1452)', function () {
+    AccessGroupMemberships::give($this->group, $this->member, AccessReason::invitation($this->c['admin']->id)->forDays(30));
+    AccessNotices::endsSoon([AccessGroupGrant::query()->where('user_id', $this->member->id)->sole()->id]);
+    $sent = $this->community->communityInvitations()->create(['email' => 'qx-new@example.com', 'role' => 'member']);
+    $sent->forceFill(['access_days' => 14, 'invited_by_id' => $this->member->id])->save();
+    $sent->accessGroups()->attach($this->group);
+    $this->community->communityInvitations()->create(['email' => 'qx-other@example.com', 'role' => 'member'])->forceFill(['invited_by_id' => $this->c['admin']->id])->save();
+    $arguments = ['email' => $this->member->email];
+
+    $memberships = reasonsExported('users:export', $arguments, 'memberships.json')['json'];
+    $activity = reasonsExported('users:export', $arguments, 'activity.json')['json'];
+
+    expect($memberships['access_groups'][0]['reasons'][0])->toMatchArray(['access_days' => 30, 'ended_at' => null])
+        ->and($memberships['access_groups'][0]['reasons'][0]['ends_at'])->toStartWith('2027-02-03')
+        ->and($memberships['invitations_sent'])->toHaveCount(1)
+        ->and($memberships['invitations_sent'][0])->toMatchArray(['email' => 'qx-new@example.com', 'community' => $this->community->cuid, 'role' => 'member', 'access_groups' => [['cuid' => $this->group->cuid, 'name' => 'Qxreason Club']], 'access_days' => 14, 'member_tags' => []])
+        ->and(array_column($activity['notifications'], 'access_group', 'kind'))->toBe(['access_ends_soon' => $this->group->cuid]);
+});
+
 test('the export of a community holds the reasons of each group by the identifiers of the people, and who sent an invitation', function () {
     everyReason();
     AccessGroupMemberships::takeAway($this->group, $this->member, $this->c['admin']);
-    $this->community->communityInvitations()->create(['email' => 'qx-new@example.com', 'role' => 'member'])->forceFill(['invited_by_id' => $this->c['admin']->id])->save();
+    $this->community->communityInvitations()->create(['email' => 'qx-new@example.com', 'role' => 'member'])->forceFill(['access_days' => 14, 'invited_by_id' => $this->c['admin']->id])->save();
+    $this->link->update(['access_days' => 30]);
+    AccessGroupMemberships::give($this->group, $this->c['moderator'], AccessReason::inviteLink($this->link->id)->forDays(30));
 
     $community = reasonsExported('communities:export', ['slug' => $this->community->slug], 'community.json')['json'];
 
-    $reasons = collect($community['access_groups'][0]['reasons'])->keyBy('kind');
+    $timed = collect($community['access_groups'][0]['reasons'])->where('user', $this->c['moderator']->cuid)->sole();
+    $reasons = collect($community['access_groups'][0]['reasons'])->where('user', $this->member->cuid)->keyBy('kind');
     expect($reasons->keys()->all())->toBe(KnowiiAccessReasonKind::toStringArray())
         ->and($reasons->pluck('user')->unique()->all())->toBe([$this->member->cuid])
         ->and($reasons['invitation'])->toMatchArray(['granted_by' => $this->c['admin']->cuid, 'ended_by' => $this->c['admin']->cuid, 'invite_link' => null, 'changed_by' => null])
         ->and($reasons['invite_link']['invite_link'])->toBe($this->link->cuid)
         ->and($reasons['manual']['note'])->toBe(REASON_NOTE)
         ->and($reasons['rule'])->toMatchArray(['ended_at' => null, 'granted_by' => null])
-        ->and($community['invitations'][0]['invited_by'])->toBe($this->c['admin']->cuid);
+        ->and($community['invitations'][0]['invited_by'])->toBe($this->c['admin']->cuid)
+        ->and($community['invitations'][0]['access_days'])->toBe(14)
+        ->and($community['invite_links'][0]['access_days'])->toBe(30)
+        ->and($timed['access_days'])->toBe(30)
+        ->and($timed['ends_at'])->toStartWith('2027-02-03');
 });

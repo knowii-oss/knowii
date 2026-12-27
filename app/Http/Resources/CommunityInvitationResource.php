@@ -34,6 +34,8 @@ class CommunityInvitationResource extends AbstractKnowiiJsonResource
             'bounce_type' => $this->bounce_type?->value,
             // The join hides the person from the member lists (#1396, ADR 0079): only the import of an audience file sets it
             'hidden_from_member_list' => $this->hidden_from_member_list,
+            // For how many days the person gets the access groups after the join, null without an end (#1452)
+            'access_days' => $this->access_days,
             'access_groups' => $this->relationLoaded('accessGroups')
                 ? $this->accessGroups->map(static fn (AccessGroup $group): array => ['cuid' => $group->cuid, 'name' => $group->name])->values()->all()
                 : [],

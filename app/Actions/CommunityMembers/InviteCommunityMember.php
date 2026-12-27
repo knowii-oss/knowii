@@ -34,7 +34,7 @@ class InviteCommunityMember implements InvitesCommunityMembers
      * Invite an email address with a role lower than one's own (#1242). Inviting the same address again replaces the
      * invitation and sends a new email. A manager replaces an invitation that has not expired only when they may give its
      * role, as for a cancel. The invitation can carry access groups and member tags, given at the join (#1390, ADR
-     * 0061): the new invitation has the lists of this request only, less a group or a tag deleted meanwhile. It keeps the
+     * 0061), for a number of days when it has one (`access_days`, #1452): the new invitation has the lists of this request only, less a group or a tag deleted meanwhile. It keeps the
      * choice "hidden from the member list" of the invitation that it replaces (#1396, ADR 0079). A personal
      * community has no other member: it invites nobody.
      *
@@ -79,9 +79,10 @@ class InviteCommunityMember implements InvitesCommunityMembers
         }
 
         ['access_groups' => $groups, 'member_tags' => $tags] = InvitationGrants::read($user, $community, $input);
+        $days = InvitationGrants::readDays($input, $groups->isNotEmpty());
 
         /** @var CommunityInvitation $invitation */
-        [$invitation, $groups, $tags] = DB::transaction(static function () use ($user, $community, $email, $role, $groups, $tags): array {
+        [$invitation, $groups, $tags] = DB::transaction(static function () use ($user, $community, $email, $role, $groups, $tags, $days): array {
             // The community before the groups, as every action that locks groups: the insert of the invitation takes it anyway
             Community::query()->whereKey($community->id)->lock('for key share')->first(['id']);
             InvitationMailCaps::lock($user, $community);
@@ -108,6 +109,8 @@ class InviteCommunityMember implements InvitesCommunityMembers
             $invitation = $community->communityInvitations()->make(['email' => $email, 'role' => $role]);
             $invitation->hidden_from_member_list = $previous->contains('hidden_from_member_list', true);
             $invitation->invited_by_id = $user->id;
+            // Without the groups, which were deleted meanwhile, a length says nothing
+            $invitation->access_days = $groups->isEmpty() ? null : $days;
             $invitation->save();
             InvitationGrants::attach($invitation, $groups, $tags);
             InvitationMailCaps::record($user, $community, 1);

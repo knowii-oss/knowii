@@ -8,6 +8,7 @@ use App\Models\Community;
 use App\Models\Space;
 use App\Models\SpaceLockScreen;
 use App\Models\User;
+use App\Support\AccessReasonFor;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Illuminate\Auth\AuthenticationException;
@@ -39,7 +40,9 @@ class SpaceLockScreenApiController extends Controller
      * `url`, in their order). The people who write it also get `body` (the Markdown source), `image_upload_cuid`,
      * `show_locked` and `updated_at` (null when nothing was written yet). A member who reads the space and does not write
      * its lock screen gets 404: there is no lock screen for them. The lessons of the space that every member reads are at
-     * `GET /communities/{community}/free-previews?space=`, with the cuid of this space.
+     * `GET /communities/{community}/free-previews?space=`, with the cuid of this space. `metadata.access` (#1452): the access
+     * groups that open the space and that the reader had, or that open for them later, each with its `group`, its `state`
+     * (`starts`, `ended` or `had`) and `at`.
      *
      * @throws AuthenticationException
      */
@@ -50,7 +53,7 @@ class SpaceLockScreenApiController extends Controller
             throw (new ModelNotFoundException)->setModel(SpaceLockScreen::class);
         }
 
-        return self::success('Lock screen', null, SpaceLockScreen::ofSpace($lockedSpace)->toResource()->withLargeFields());
+        return self::success('Lock screen', ['access' => AccessReasonFor::ofLockedSpace($user, $lockedSpace)], SpaceLockScreen::ofSpace($lockedSpace)->toResource()->withLargeFields());
     }
 
     /**

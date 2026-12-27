@@ -1,0 +1,26 @@
+meta {
+  name: Access grants - Change the end
+  type: http
+  seq: 300
+}
+
+patch {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/access-grants/<reason cuid>
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "ends_at": "2027-01-28T22:59:59Z"
+  }
+}
+
+docs {
+  Changes the end of one reason for access (#1452): `ends_at`, a moment in the future with its time zone, at most 10 years from now, or null for no end. The answer is the member with their reasons, as in "Access groups - List members". 404 for a reason that ended, also when its end passed just now, and for one that no person gave (an entitlement rule). Token ability: groups:write. It shares the limit of 10 requests a minute with the add and the remove of a group member: 429 after it.
+}

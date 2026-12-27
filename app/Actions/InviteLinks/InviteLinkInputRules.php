@@ -30,7 +30,7 @@ final class InviteLinkInputRules
     /**
      * An ISO 8601 time with its zone, as `Date.prototype.toISOString()` gives it
      */
-    private const string ISO_TIME_PATTERN = '/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2})\z/';
+    public const string ISO_TIME_PATTERN = '/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2})\z/';
 
     /**
      * The name as it is stored: trimmed, and each run of spaces inside it made one space (as a member tag)

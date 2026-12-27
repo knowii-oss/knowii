@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Actions\AccessGroups\AccessDateRules;
 use App\Contracts\AccessGroups\AddsAccessGroupMembers;
 use App\Contracts\AccessGroups\CreatesAccessGroups;
 use App\Contracts\AccessGroups\DeletesAccessGroups;
@@ -17,6 +18,7 @@ use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\Program;
 use App\Models\User;
+use App\Support\AccessReasonFor;
 use App\Support\Features;
 use App\Support\InvitationGrants;
 use App\Support\OidcEntitlements;
@@ -109,11 +111,15 @@ class AccessGroupApiController extends Controller
     /**
      * List the members of an access group, by name, each with why they are in it (#1452).
      *
-     * `reasons` holds the reasons that hold now: a person stays in the group while one of them holds. `kind` is `manual` (a
+     * `ends_at` is the end of the access: the latest end of the reasons that hold, null while one of them has no end. With
+     * `ends_before`, only the people whose access ends before that moment, the first end first. `reads_every_space`: the owner
+     * and the admins of the community read every space, with or without the group.
+     *
+     * `reasons` holds the reasons that hold now, and the ones with a later `starts_at`: a person stays in the group while one of them holds. `kind` is `manual` (a
      * manager added them), `invitation`, `invite_link`, `new_member` (the group is one of every new member), `rule` (an
      * entitlement of their account at the sign-in provider gives it: `account` is the name of the provider) or `other`. The
      * fields: `granted_by` (who added or invited them, null when the account is gone), `invite_link`, `starts_at`, `ends_at`
-     * (null: no end), `note`, and `removable`: whether `DELETE` ends the reason. `ended_reasons` holds the newest 20 that ended,
+     * (null: no end), `note`, and `removable`: whether `DELETE` ends the reason and `PATCH` of the reason changes its end. `ended_reasons` holds the newest 20 that ended,
      * each with `ended_at` and `ended_by` (null: it ended by itself).
      *
      * The owner and the admins read everything. A moderator reads no name of an invite link, and one `other` with nothing else
@@ -121,6 +127,7 @@ class AccessGroupApiController extends Controller
      *
      * @throws AuthenticationException
      */
+    #[QueryParameter('ends_before', description: 'Only the people whose access ends before this moment (ISO 8601 with its time zone)', type: 'string', format: 'date-time', example: '2027-02-01T00:00:00Z')]
     #[QueryParameter('limit', description: 'Number of members (default 20, maximum 100)', type: 'int', example: 20)]
     #[QueryParameter('offset', description: 'Number of members to skip', type: 'int', example: 0)]
     final public function members(Request $request, Community $community, AccessGroup $accessGroup): JsonResponse
@@ -128,14 +135,15 @@ class AccessGroupApiController extends Controller
         Gate::authorize('viewAccessGroups', $community);
 
         $reader = $request->user() ?? throw new AuthenticationException;
-        $page = Pagination::fromRequest($request)->apply(
-            User::query()
-                ->join('access_group_members as memberships', 'memberships.user_id', '=', 'users.id')
-                ->where('memberships.access_group_id', $accessGroup->id)
-                ->select('users.*')
-                ->orderBy('users.name')
-                ->orderBy('users.id')
-        );
+        $people = User::query()
+            ->join('access_group_members as memberships', 'memberships.user_id', '=', 'users.id')
+            ->where('memberships.access_group_id', $accessGroup->id)
+            ->select('users.*');
+        $endsBefore = AccessDateRules::endsBefore($request);
+        if ($endsBefore !== null) {
+            $people->joinSub(AccessReasonFor::endsOf($accessGroup, $endsBefore), 'ends', 'ends.user_id', '=', 'users.id')->orderBy('ends.ends_at');
+        }
+        $page = Pagination::fromRequest($request)->apply($people->orderBy('users.name')->orderBy('users.id'));
 
         return self::success('Access group members', $page['metadata'], AccessGroupMembershipResource::listFor($reader, $accessGroup, $page['items']));
     }
@@ -143,6 +151,10 @@ class AccessGroupApiController extends Controller
     /**
      * Add a member of the community to the group, by hand, named by exactly one of member (user cuid), username or email. Adding
      * a member twice changes nothing, so a sync can send the same list again.
+     *
+     * `ends_at` gives the access an end. A member whom a manager added before gets this end too, also an earlier one, and null
+     * takes the end away; without the field, the end stays as it is. `starts_at` in the future: the member comes into the group
+     * at that moment, within a minute.
      *
      * With `member` or `username` the answer is the member (200), or a validation error when no member of the community
      * matches. With `email` the answer is always 204 with no body, whether a member of the community has the address or
@@ -155,9 +167,11 @@ class AccessGroupApiController extends Controller
     #[BodyParameter('member', description: 'Cuid of the user', required: false, type: 'string')]
     #[BodyParameter('username', description: 'Username of the member', required: false, type: 'string', example: 'ada-lovelace')]
     #[BodyParameter('email', description: 'Email address of the member (for a sync from another system), for the owner and the admins only: the answer is 204 with no body', required: false, type: 'string', format: 'email', example: 'ada@example.com')]
+    #[BodyParameter('starts_at', description: 'The first moment of the access (ISO 8601 with its time zone), at most 10 years from now. Null or a moment that passed: now', required: false, type: 'string|null', format: 'date-time', example: '2027-01-14T17:00:00Z')]
+    #[BodyParameter('ends_at', description: 'The last moment of the access (ISO 8601 with its time zone), in the future and at most 10 years from now. Null: no end', required: false, type: 'string|null', format: 'date-time', example: '2027-01-28T22:59:59Z')]
     final public function addMember(Request $request, Community $community, AccessGroup $accessGroup): JsonResponse|Response
     {
-        $member = app(AddsAccessGroupMembers::class)->add($request->user() ?? throw new AuthenticationException, $accessGroup, $request->only(['member', 'username', 'email']));
+        $member = app(AddsAccessGroupMembers::class)->add($request->user() ?? throw new AuthenticationException, $accessGroup, $request->only(['member', 'username', 'email', 'starts_at', 'ends_at']));
 
         // The selector `email`: one answer, with no member in it
         if ($member === null) {

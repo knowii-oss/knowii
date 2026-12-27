@@ -8,6 +8,7 @@ use App\Models\Community;
 use App\Models\CommunityInvitation;
 use App\Models\MemberTag;
 use App\Models\User;
+use App\Rules\WholeNumber;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -35,6 +36,11 @@ final class InvitationGrants
     public const string FIELD_ACCESS_GROUPS = 'access_groups';
 
     public const string FIELD_MEMBER_TAGS = 'member_tags';
+
+    /** How many days the access groups last after the join (#1452, ADR 0088). Null: no end */
+    public const string FIELD_ACCESS_DAYS = 'access_days';
+
+    public const string DAYS_WITHOUT_GROUP = 'Choose an access group first: the days are the length of its access';
 
     public const string GROUPS_ABILITY = 'groups:write';
 
@@ -120,6 +126,28 @@ final class InvitationGrants
         }
 
         return [self::FIELD_ACCESS_GROUPS => $groups, self::FIELD_MEMBER_TAGS => $tags];
+    }
+
+    /**
+     * The length of the access groups, in days, or null for no end. A length without an access group says nothing: it is
+     * refused, on its field
+     *
+     * @param  array<mixed>  $input
+     *
+     * @throws ValidationException
+     */
+    public static function readDays(array $input, bool $hasGroups): ?int
+    {
+        /** @var array{access_days?: int|string|null} $validated */
+        $validated = Validator::make($input, [
+            self::FIELD_ACCESS_DAYS => ['sometimes', 'nullable', 'bail', new WholeNumber, 'integer', 'min:1', 'max:'.Constants::MAX_ACCESS_DAYS],
+        ])->validate();
+        $days = isset($validated[self::FIELD_ACCESS_DAYS]) ? (int) $validated[self::FIELD_ACCESS_DAYS] : null;
+        if ($days !== null && ! $hasGroups) {
+            throw ValidationException::withMessages([self::FIELD_ACCESS_DAYS => self::DAYS_WITHOUT_GROUP]);
+        }
+
+        return $days;
     }
 
     /**

@@ -1,5 +1,6 @@
 <?php
 
+use App\Constants;
 use App\Support\AccessReasonFor;
 
 /*
@@ -39,16 +40,28 @@ function accessGroupFiles(string $pattern): array
 
 test('only these files read who is in a group and why', function () {
     expect(accessGroupFiles('/\b(AccessGroupMember|AccessGroupGrant|access_group_members|access_group_grants)\b/'))->toBe([
+        'app/Actions/AccessGroups/ChangeAccessEnd.php',
+        'app/Actions/AccessGroups/EndAccessReason.php',
         'app/Actions/Communities/ExportCommunity.php',
         'app/Actions/Entitlements/SyncEntitlementRules.php',
         'app/Actions/Retention/PruneExpiredData.php',
         'app/Actions/Users/ExportUser.php',
+        'app/Contracts/AccessGroups/ChangesAccessEnds.php',
+        'app/Contracts/AccessGroups/EndsAccessReasons.php',
+        'app/Http/Controllers/API/AccessGrantApiController.php',
         'app/Http/Controllers/API/AccessGroupApiController.php',
+        'app/Mail/AccessEndsSoon.php',
         'app/Models/AccessGroup.php',
         'app/Models/AccessGroupGrant.php',
         'app/Models/AccessGroupMember.php',
+        'app/Models/Community.php',
+        'app/Models/Notification.php',
+        'app/Support/AccessEndMailWords.php',
+        'app/Support/AccessEndMails.php',
         'app/Support/AccessGroupMemberships.php',
+        'app/Support/AccessNotices.php',
         'app/Support/AccessReasonFor.php',
+        'app/Support/AccessReminders.php',
         'app/Support/SpaceReaders.php',
         'app/Traits/HasCommunities.php',
     ]);
@@ -65,9 +78,13 @@ test('only one class writes who is in a group and why', function () {
         ->and(accessGroupFiles("/(\\\$this|\\\$group|\\\$accessGroup|\\\$user|\\\$member|\\\$person)->{$relation}[^;]*->(attach|detach|sync|syncWithoutDetaching|toggle|{$write})\\(/"))->toBe([]);
 });
 
-test('the client and the server hold the same number of reasons that ended', function () {
+test('the client and the server hold the same limits of the reasons', function (string $name, int $value) {
     $source = (string) file_get_contents(dirname(__DIR__, 2).'/libs/common/src/lib/constants.ts');
 
-    expect(preg_match('/^export const MAX_ENDED_ACCESS_REASONS = (\d+);$/m', $source, $match))->toBe(1)
-        ->and((int) $match[1])->toBe(AccessReasonFor::MAX_ENDED);
-});
+    expect(preg_match('/^export const '.$name.' = (\d+);$/m', $source, $match))->toBe(1)
+        ->and((int) $match[1])->toBe($value);
+})->with([
+    ['MAX_ENDED_ACCESS_REASONS', AccessReasonFor::MAX_ENDED],
+    ['MAX_ACCESS_DAYS', Constants::MAX_ACCESS_DAYS],
+    ['MAX_ACCESS_YEARS', Constants::MAX_ACCESS_YEARS],
+]);

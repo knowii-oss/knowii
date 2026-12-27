@@ -19,6 +19,7 @@ use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Support\AccessGroupMemberships;
 use App\Support\AccessReason;
+use App\Support\AccessReminders;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -131,16 +132,54 @@ test('a change of a reason locks the community, the account, the member, the gro
 
     $steps = [];
     foreach ($statements as ['sql' => $sql]) {
-        if (preg_match('/^select .* from "(\w+)" .* for (update|key share)$/', $sql, $match) === 1) {
+        if (preg_match('/^select .*? from "(\w+)" .* for (update|key share)$/', $sql, $match) === 1) {
             $steps[] = $match[1].' '.$match[2];
         } elseif (preg_match('/^(insert into|update|delete from) "(\w+)"/', $sql, $match) === 1) {
             $steps[] = $match[2];
         }
     }
     expect(array_values(array_unique($steps)))->toBe($change === 'give'
-        ? ['communities key share', 'users key share', 'community_members key share', 'access_groups key share', 'access_group_members', 'access_group_grants']
-        : ['access_group_members update', 'access_group_grants', 'access_group_members']);
+        ? ['communities key share', 'users key share', 'community_members key share', 'access_groups key share', 'access_group_members', 'access_group_grants', 'notifications update']
+        : ['communities key share', 'users key share', 'access_group_members update', 'access_group_grants', 'notifications update', 'access_group_members']);
 })->with(['give', 'take away']);
+
+test('an end that passed locks the community and the account before the row of the person: its line names them', function (string $way) {
+    AccessGroupMemberships::give($this->first, $this->c['member'], AccessReason::manual($this->c['owner']->id)->until(now()->addDay()));
+    $this->travel(2)->days();
+
+    $statements = loStatements(fn () => match ($way) {
+        'the task' => AccessGroupMemberships::settleEnds(10),
+        'a removal' => AccessGroupMemberships::takeAway($this->first, $this->c['member'], $this->c['owner']),
+        'a rule' => AccessGroupMemberships::releaseRule($this->first->id, $this->c['member']->id),
+    });
+
+    $steps = [];
+    foreach ($statements as ['sql' => $sql]) {
+        if (preg_match('/from "(communities|users|access_group_members)" where .* for (?:update|key share)$/', $sql, $match) === 1) {
+            $steps[] = $match[1];
+        } elseif (str_starts_with($sql, 'insert into "notifications"')) {
+            $steps[] = 'the line';
+        }
+    }
+    expect($steps)->toBe(['communities', 'users', 'access_group_members', 'the line']);
+})->with(['the task', 'a removal', 'a rule']);
+
+test('a reminder of an end locks the community and the account before the row of the person', function () {
+    AccessGroupMemberships::give($this->first, $this->c['member'], AccessReason::manual($this->c['owner']->id)->until(now()->addDays(30)->endOfDay()));
+    $this->travel(29)->days();
+    Mail::fake();
+
+    $steps = [];
+    foreach (loStatements(fn () => AccessReminders::send()) as ['sql' => $sql]) {
+        if (preg_match('/from "(communities|users|access_group_members)" where .* for (?:update|no key update|key share)$/', $sql, $match) === 1) {
+            $steps[] = $match[1];
+        } elseif (str_starts_with($sql, 'insert into "notifications"')) {
+            $steps[] = 'the line';
+        }
+    }
+
+    expect(array_slice($steps, 0, 4))->toBe(['communities', 'users', 'access_group_members', 'the line']);
+});
 
 test('the links of a space and of a space group read their groups in the order of the id', function (string $of) {
     $space = Space::factory()->create(['community_id' => $this->community->id, 'space_group_id' => SpaceGroup::factory()->create(['community_id' => $this->community->id])->id, 'visibility' => KnowiiSpaceVisibility::Members]);

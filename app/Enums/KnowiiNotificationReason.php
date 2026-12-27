@@ -36,4 +36,6 @@ enum KnowiiNotificationReason: string
     case ModeratesCommunity = 'moderates_community';
     // You are the owner or an admin of the community (#1909)
     case ManagesCommunity = 'manages_community';
+    // You have an access group with an end, or had it until its end (#1452)
+    case HasAccess = 'has_access';
 }

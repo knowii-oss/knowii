@@ -332,6 +332,16 @@ class Community extends Model
     }
 
     /**
+     * The reasons of the members for the access groups, the ended ones too (#1452, ADR 0088). The API binds one of them here
+     *
+     * @return HasMany<AccessGroupGrant, covariant $this>
+     */
+    final public function accessGrants(): HasMany
+    {
+        return $this->hasMany(AccessGroupGrant::class);
+    }
+
+    /**
      * The access groups that every new member gets, the setting "New members" (#1398, ADR 0083). A group that an
      * entitlement rule feeds is never one of them: SetAccessGroupRules clears the mark.
      *
@@ -451,7 +461,8 @@ class Community extends Model
             // The community before the memberships, as every action that locks groups or memberships
             self::query()->whereKey($this->id)->lock('for key share')->first(['id']);
             $this->users()->detach($user);
-            // A former member keeps no access group of the community, and no reason for one (#1241, #1452)
+            // A former member keeps no access group of the community. Of the reasons, only the ones with a length stay, ended
+            // (#1241, #1452)
             AccessGroupMemberships::forget($this, $user);
             // Nor a tag of it (#1389, ADR 0060): a member who comes back starts with none
             DB::table('member_tag_members')

@@ -70,6 +70,9 @@ class NotificationResource extends AbstractKnowiiJsonResource
             // The row exists only for a Yes, which sees the address (ADR 0053 point 6, `viewLocation`): a new answer deletes
             // it. False otherwise
             'can_join' => $notification->kind === KnowiiNotificationKind::EventReminder1h && $notification->event !== null && $notification->event->meeting_url !== null && ! $notification->event->isPast(),
+            // The group and the end of a row about the end of an access (#1452): the client writes the end in the zone of the
+            // reader. Null for the other kinds
+            'access' => self::accessOf($notification),
             'seen_at' => $notification->seen_at,
             'read_at' => $notification->read_at,
             'created_at' => $notification->created_at,
@@ -107,7 +110,7 @@ class NotificationResource extends AbstractKnowiiJsonResource
     /**
      * What the client needs to open the exact item (also used by the "Catch up" lines, #1476)
      *
-     * @return array{post_slug: ?string, post_cuid: ?string, comment_cuid: ?string, chat_message_cuid: ?string, thread_cuid: ?string, resource_cuid: ?string, resource_slug: ?string, page_slug: ?string, event_cuid: ?string, event_slug: ?string, report_cuid: ?string, decision_cuid: ?string, moderation_case_cuid: ?string, storage_alert_cuid: ?string}
+     * @return array{post_slug: ?string, post_cuid: ?string, comment_cuid: ?string, chat_message_cuid: ?string, thread_cuid: ?string, resource_cuid: ?string, resource_slug: ?string, page_slug: ?string, event_cuid: ?string, event_slug: ?string, report_cuid: ?string, decision_cuid: ?string, moderation_case_cuid: ?string, storage_alert_cuid: ?string, access_group_cuid: ?string}
      */
     public static function targetOf(Notification $notification): array
     {
@@ -138,6 +141,23 @@ class NotificationResource extends AbstractKnowiiJsonResource
             'moderation_case_cuid' => $notification->kind === KnowiiNotificationKind::ReportNew ? $notification->moderationCase?->cuid : null,
             // A message about the storage of the community (#1909): the page "Storage" of the community opens it
             'storage_alert_cuid' => $notification->storageAlert?->cuid,
+            // The group of a line about the end of an access (#1452): "Your access" on the page about the community opens it
+            'access_group_cuid' => $notification->accessGroupGrant?->accessGroup->cuid,
+        ];
+    }
+
+    /**
+     * The access group and the end of a row about the end of an access (also used by the "Catch up" lines)
+     *
+     * @return ?array{group: array{cuid: string, name: string}, ends_at: ?string}
+     */
+    public static function accessOf(Notification $notification): ?array
+    {
+        $grant = $notification->accessGroupGrant;
+
+        return $grant === null ? null : [
+            'group' => ['cuid' => $grant->accessGroup->cuid, 'name' => $grant->accessGroup->name],
+            'ends_at' => $grant->ends_at?->toIso8601String(),
         ];
     }
 

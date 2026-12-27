@@ -483,7 +483,7 @@ test('the writers read the lock screen with its source, its image, its switch an
 test('a space without a lock screen gives the name of the space as the title and nothing else', function () {
     $this->actingAs($this->c['owner'])->getJson(lockScreenPath($this->c['community'], $this->course->cuid))
         ->assertOk()
-        ->assertExactJsonStructure(['category', 'type', 'message', 'data' => ['space' => ['cuid', 'name', 'slug', 'emoji', 'type', 'space_group_cuid', 'locked'], 'title', 'body_html', 'image', 'ways_in', 'body', 'image_upload_cuid', 'show_locked', 'updated_at']])
+        ->assertExactJsonStructure(['category', 'type', 'message', 'metadata' => ['access'], 'data' => ['space' => ['cuid', 'name', 'slug', 'emoji', 'type', 'space_group_cuid', 'locked'], 'title', 'body_html', 'image', 'ways_in', 'body', 'image_upload_cuid', 'show_locked', 'updated_at']])
         ->assertJsonPath('data.title', 'Advanced course')
         ->assertJsonPath('data.body_html', '')
         ->assertJsonPath('data.body', '')

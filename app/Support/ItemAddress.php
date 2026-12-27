@@ -81,6 +81,14 @@ final class ItemAddress
     }
 
     /**
+     * "Your access" on the page about the community (#1452): the groups of the reader. WARNING: aligned with notificationHref()
+     */
+    public static function ofOwnAccess(Community $community): string
+    {
+        return route('communities.about', ['communitySlug' => $community->slug]).'#your-access-title';
+    }
+
+    /**
      * WARNING: aligned with commentAnchor() (CommentSection.tsx)
      */
     private static function commentAnchor(Comment $comment): string

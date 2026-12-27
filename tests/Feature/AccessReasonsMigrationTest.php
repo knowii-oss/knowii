@@ -22,6 +22,9 @@ use Illuminate\Support\Facades\Schema;
 
 const ACCESS_REASONS_MIGRATION = 'migrations/2026_12_30_100000_keep_the_reasons_of_an_access.php';
 
+/** The migration after it that needs its table: it goes back first, and comes again last */
+const AFTER_THE_REASONS_MIGRATION = 'migrations/2026_12_31_200000_add_the_length_and_the_reminder_of_an_access.php';
+
 beforeEach(function () {
     $this->c = communityWithMembers();
     $this->community = $this->c['community'];
@@ -33,7 +36,22 @@ beforeEach(function () {
     $this->elsewhere = $group('Qxmove Elsewhere', $this->other['community']->id);
     $this->space = Space::factory()->create(['community_id' => $this->community->id, 'type' => KnowiiSpaceType::Discussion, 'visibility' => KnowiiSpaceVisibility::Groups]);
     $this->space->accessGroups()->attach($this->club);
-    $this->migration = require database_path(ACCESS_REASONS_MIGRATION);
+    $this->migration = new class(require database_path(ACCESS_REASONS_MIGRATION), require database_path(AFTER_THE_REASONS_MIGRATION))
+    {
+        public function __construct(public readonly object $reasons, public readonly object $after) {}
+
+        public function up(): void
+        {
+            $this->reasons->up();
+            $this->after->up();
+        }
+
+        public function down(): void
+        {
+            $this->after->down();
+            $this->reasons->down();
+        }
+    };
 });
 
 /**
@@ -149,7 +167,7 @@ test('the memberships are locked before the copy, and the accounts, the links an
         $statements[] = strtolower($query->sql);
     });
 
-    $this->migration->up();
+    $this->migration->reasons->up();
 
     $places = static fn (string $pattern): array => array_keys(preg_grep($pattern, $statements) ?: []);
     $foreign = $places('/^alter table "access_group_grants" .*foreign key/');
@@ -157,6 +175,7 @@ test('the memberships are locked before the copy, and the accounts, the links an
         ->and($foreign)->toHaveCount(6)
         ->and(min($foreign))->toBeGreaterThan(max($places('/^insert into access_group_grants/')))
         ->and(min($foreign))->toBeGreaterThan(max($places('/^create (unique )?index "?access_group_grants/')));
+    $this->migration->after->up();
 });
 
 test('the way back gives the flags again, and the tables have the same shape after both ways', function () {

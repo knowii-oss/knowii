@@ -1,18 +1,24 @@
 <?php
 
 use App\Support\MailWorkerActivity;
+use App\Support\SchedulerActivity;
 use Carbon\Carbon;
+use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\NullOutput;
 
 /*
  * The deep health check of a deployment (#1172): php artisan app:health. The public /up route stays cheap.
  */
 
 test('every check passes on a healthy installation', function () {
+    SchedulerActivity::record();
+
     $this->artisan('app:health')
         ->expectsOutputToContain('OK   database')
         ->expectsOutputToContain('OK   migrations')
@@ -20,7 +26,34 @@ test('every check passes on a healthy installation', function () {
         ->expectsOutputToContain('OK   queue')
         ->expectsOutputToContain('OK   mail-queue')
         ->expectsOutputToContain('OK   reverb')
+        ->expectsOutputToContain('OK   scheduler')
         ->assertSuccessful();
+});
+
+test('a scheduler that did not run for 5 minutes fails the check, and its start or a run ends that', function () {
+    Cache::flush();
+    $this->travelTo('2027-01-04T10:00:00Z');
+    $health = fn () => $this->artisan('app:health', ['--only' => 'scheduler']);
+    $health()->expectsOutputToContain('FAIL scheduler: no scheduled task ran for more than 5 minutes: is the scheduler running?')->assertFailed();
+
+    event(new CommandStarting('queue:work', new ArrayInput([]), new NullOutput));
+    $health()->assertFailed();
+    event(new CommandStarting('schedule:work', new ArrayInput([]), new NullOutput));
+    $health()->expectsOutputToContain('OK   scheduler')->assertSuccessful();
+
+    $this->travelTo('2027-01-04T10:04:59Z');
+    $health()->assertSuccessful();
+    $this->travelTo('2027-01-04T10:05:00Z');
+    $health()->expectsOutputToContain('(the last one: 2027-01-04T10:00:00Z): is the scheduler running?')->assertFailed();
+
+    $this->artisan('access:settle')->assertSuccessful();
+    $health()->assertSuccessful();
+});
+
+test('a cache that does not answer does not stop the start of the scheduler', function () {
+    Cache::shouldReceive('put')->once()->andThrow(new RuntimeException('no cache'));
+
+    event(new CommandStarting('schedule:work', new ArrayInput([]), new NullOutput));
 });
 
 test('a migration that did not run fails the check', function () {

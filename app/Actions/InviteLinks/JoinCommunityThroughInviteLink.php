@@ -16,9 +16,11 @@ use App\Models\InviteLink;
 use App\Models\InviteLinkUse;
 use App\Models\User;
 use App\Support\AccessReason;
+use App\Support\AccessReasonFor;
 use App\Support\CarriedMemberListChoice;
 use App\Support\EntitlementReads;
 use App\Support\InviteLinkTexts;
+use App\Support\JoinedThroughLink;
 use App\Support\JoinGrants;
 use App\Support\NewMemberGrants;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -38,7 +40,7 @@ class JoinCommunityThroughInviteLink implements JoinsCommunitiesThroughInviteLin
      * lift the block). Then the person becomes a member, the count of the link goes up by one, the join is recorded, and
      * the groups and the tags of the link are given (JoinGrants), with the access groups that the managers marked for
      * every new member (#1398, ADR 0083, NewMemberGrants). A group that a rule on an entitlement feeds at that moment is
-     * not given.
+     * not given. A length of the link counts from the join, and gives nothing to a person who had one for the group before.
      *
      * A link that does not work, whatever the reason, gives InviteLinkUnusableException. A member or a removed person
      * gets a BusinessException, and nothing changes: no group, no tag, no count, no row.
@@ -46,7 +48,7 @@ class JoinCommunityThroughInviteLink implements JoinsCommunitiesThroughInviteLin
      * @throws BusinessException
      * @throws InviteLinkUnusableException
      */
-    final public function join(User $user, string $token): Community
+    final public function join(User $user, string $token): JoinedThroughLink
     {
         self::ensureVerified($user);
 
@@ -59,7 +61,7 @@ class JoinCommunityThroughInviteLink implements JoinsCommunitiesThroughInviteLin
      * @throws BusinessException
      * @throws InviteLinkUnusableException
      */
-    final public function joinWithTokenHash(User $user, string $tokenHash): Community
+    final public function joinWithTokenHash(User $user, string $tokenHash): JoinedThroughLink
     {
         self::ensureVerified($user);
 
@@ -80,7 +82,7 @@ class JoinCommunityThroughInviteLink implements JoinsCommunitiesThroughInviteLin
      * @throws BusinessException
      * @throws InviteLinkUnusableException
      */
-    private static function joinThrough(User $user, ?InviteLink $link): Community
+    private static function joinThrough(User $user, ?InviteLink $link): JoinedThroughLink
     {
         if ($link === null) {
             throw new InviteLinkUnusableException;
@@ -89,7 +91,7 @@ class JoinCommunityThroughInviteLink implements JoinsCommunitiesThroughInviteLin
         try {
             // 3 attempts: a deadlock or a serialization failure runs the join again. The closure writes only rows; the
             // events of the join wait for the commit
-            $community = DB::transaction(static function () use ($user, $link): Community {
+            [$community, $hadBefore] = DB::transaction(static function () use ($user, $link): array {
                 $community = Community::query()->whereKey($link->community_id)->lock('for key share')->first();
                 // The link as it is stored now, locked until the commit: two joins at the last use take it one after the other
                 $locked = InviteLink::query()->whereKey($link->id)->lockForUpdate()->first();
@@ -118,11 +120,11 @@ class JoinCommunityThroughInviteLink implements JoinsCommunitiesThroughInviteLin
                 $givenIds = array_values($locked->accessGroups->map(static fn (AccessGroup $group): int => $group->id)->all());
                 $groups = NewMemberGrants::lockDefaults($community, $givenIds);
                 $tags = $locked->memberTags()->orderBy('member_tags.id')->sharedLock()->get();
-                JoinGrants::apply($community, $user, $groups, $tags, isNew: true, given: AccessReason::inviteLink($locked->id), givenIds: $givenIds);
+                $hadBefore = JoinGrants::apply($community, $user, $groups, $tags, isNew: true, given: AccessReason::inviteLink($locked->id)->forDays($locked->access_days), givenIds: $givenIds);
                 // The choice that an invitation carries applies at every way to join (#1396, ADR 0079)
                 CarriedMemberListChoice::applyAtJoin($community, $user);
 
-                return $community;
+                return [$community, $hadBefore];
             }, 3);
         } catch (UniqueConstraintViolationException) {
             // The same person joined at the same moment by another way in (another link, an invitation): a member now
@@ -138,6 +140,6 @@ class JoinCommunityThroughInviteLink implements JoinsCommunitiesThroughInviteLin
         // A community with entitlement rules gives the person their groups at once (#1386, ADR 0047)
         EntitlementReads::afterJoin($user, $community);
 
-        return $community;
+        return new JoinedThroughLink($community, AccessReasonFor::earlier($user, $community, $hadBefore));
     }
 }

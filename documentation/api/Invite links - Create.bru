@@ -19,6 +19,7 @@ body:json {
   {
     "name": "Course buyers",
     "access_groups": ["<access group cuid>"],
+    "access_days": 30,
     "member_tags": ["<member tag cuid>"],
     "expires_at": "2026-12-31T23:00:00Z",
     "max_uses": 100
@@ -26,5 +27,5 @@ body:json {
 }
 
 docs {
-  Creates an invite link (#1391): owner and admins. The name holds 2 to 64 characters on one line, for the managers only. The link gives the role member, and the access groups and the member tags of the lists (cuids of the community, 50 groups and 20 tags at most). A group that a rule on an entitlement feeds is refused. Without active the link is on; without expires_at (an ISO 8601 time with its zone, in the future) and max_uses (1 to 10000) it has no end and no maximum. Returns 201 with the link and its address. A community has at most 50 links (422 after that). Token ability: invite-links:write, and groups:write for groups, member-tags:write for tags.
+  Creates an invite link (#1391): owner and admins. The name holds 2 to 64 characters on one line, for the managers only. The link gives the role member, and the access groups and the member tags of the lists (cuids of the community, 50 groups and 20 tags at most). A group that a rule on an entitlement feeds is refused. Optional access_days (1 to 365, null for no end, needs an access group): for how many days a person who joins has the groups, from the day they join until the end of the last day in their time zone. A person gets one length for each group: a second one, also after a leave and a new join, gives nothing (#1452). Without active the link is on; without expires_at (an ISO 8601 time with its zone, in the future) and max_uses (1 to 10000) it has no end and no maximum. Returns 201 with the link and its address. A community has at most 50 links (422 after that). Token ability: invite-links:write, and groups:write for groups, member-tags:write for tags.
 }

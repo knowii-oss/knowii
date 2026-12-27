@@ -32,9 +32,10 @@ class CreateInviteLink implements CreatesInviteLinks
         $validated = InviteLinkInputRules::validate($input, true);
         $expiresAt = InviteLinkInputRules::expiresAt($validated['expires_at'] ?? null);
         $grants = InviteLinkInputRules::grants($user, $community, $input);
+        $days = InvitationGrants::readDays($input, $grants[InvitationGrants::FIELD_ACCESS_GROUPS]->isNotEmpty());
         $token = InviteLink::newToken();
 
-        $link = DB::transaction(static function () use ($community, $validated, $expiresAt, $grants, $token): InviteLink {
+        $link = DB::transaction(static function () use ($community, $validated, $expiresAt, $grants, $days, $token): InviteLink {
             // Two creates at once cannot pass the limit
             Community::query()->whereKey($community->id)->lockForUpdate()->first(['id']);
             $present = InviteLinkInputRules::lockGrants($grants);
@@ -50,6 +51,7 @@ class CreateInviteLink implements CreatesInviteLinks
                 'active' => $validated['active'] ?? true,
                 'expires_at' => $expiresAt,
                 'max_uses' => isset($validated['max_uses']) ? (int) $validated['max_uses'] : null,
+                'access_days' => $present[InvitationGrants::FIELD_ACCESS_GROUPS]->isEmpty() ? null : $days,
             ]);
 
             if ($present[InvitationGrants::FIELD_ACCESS_GROUPS]->isNotEmpty()) {

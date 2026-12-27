@@ -32,8 +32,10 @@ use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Models\UserIdentity;
 use App\Support\AccessGroupMemberships;
+use App\Support\AccessNotices;
 use App\Support\AccessReason;
 use App\Support\NotificationMailWaits;
+use Carbon\CarbonImmutable;
 use Firebase\JWT\JWT;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
@@ -152,6 +154,17 @@ function communityWithMembers(KnowiiCommunityVisibility $visibility = KnowiiComm
 function inGroup(AccessGroup $group, User $member, ?AccessReason $reason = null): void
 {
     expect(AccessGroupMemberships::give($group, $member, $reason ?? AccessReason::manual($group->community->owner_id)))->not->toBeNull();
+}
+
+/**
+ * An access with an end, whose reminder is a line that waits for its email (#1452)
+ */
+function endingAccess(AccessGroup $group, User $member, CarbonImmutable $end): void
+{
+    AccessGroupMemberships::give($group, $member, AccessReason::invitation(null)->until($end));
+    $grant = AccessGroupGrant::query()->where('access_group_id', $group->id)->where('user_id', $member->id)->sole();
+    AccessGroupMemberships::claimReminder($grant);
+    AccessNotices::endsSoon([$grant->id]);
 }
 
 /**

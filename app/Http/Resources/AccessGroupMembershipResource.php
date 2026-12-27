@@ -21,13 +21,16 @@ class AccessGroupMembershipResource extends AbstractKnowiiJsonResource
 
     private ?User $reader = null;
 
+    private bool $readsEverySpace = false;
+
     /**
      * The group that the reasons are for, and who reads them
      */
-    private function readBy(User $reader, AccessGroup $group): static
+    private function readBy(User $reader, AccessGroup $group, bool $readsEverySpace): static
     {
         $this->reader = $reader;
         $this->group = $group;
+        $this->readsEverySpace = $readsEverySpace;
 
         return $this;
     }
@@ -37,9 +40,7 @@ class AccessGroupMembershipResource extends AbstractKnowiiJsonResource
      */
     final public static function forMember(User $reader, AccessGroup $group, User $member): self
     {
-        AccessReasonFor::load(new Collection([$member]), $group, $reader);
-
-        return self::make($member)->readBy($reader, $group);
+        return self::make($member)->readBy($reader, $group, AccessReasonFor::load(new Collection([$member]), $group, $reader) !== []);
     }
 
     /**
@@ -47,9 +48,9 @@ class AccessGroupMembershipResource extends AbstractKnowiiJsonResource
      */
     final public static function listFor(User $reader, AccessGroup $group, Collection $members): AnonymousResourceCollection
     {
-        AccessReasonFor::load($members, $group, $reader);
+        $readEverySpace = AccessReasonFor::load($members, $group, $reader);
 
-        return self::collection($members->map(static fn (User $member): self => self::make($member)->readBy($reader, $group)));
+        return self::collection($members->map(static fn (User $member): self => self::make($member)->readBy($reader, $group, in_array($member->id, $readEverySpace, true))));
     }
 
     /**
@@ -65,7 +66,8 @@ class AccessGroupMembershipResource extends AbstractKnowiiJsonResource
         return [
             ...$user->toResource(AuthorResource::class)->toArray($request),
             // Without a reader, nothing of a reason goes out
-            ...($this->reader === null || $this->group === null ? ['reasons' => [], 'ended_reasons' => []] : AccessReasonFor::managed($user, $this->group, $this->reader)),
+            ...($this->reader === null || $this->group === null ? ['ends_at' => null, 'reasons' => [], 'ended_reasons' => []] : AccessReasonFor::managed($user, $this->group, $this->reader)),
+            'reads_every_space' => $this->readsEverySpace,
         ];
     }
 }

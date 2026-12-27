@@ -1,0 +1,19 @@
+meta {
+  name: Access grants - End one reason
+  type: http
+  seq: 301
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/access-grants/<reason cuid>
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Ends one reason for access now (#1452), also one that starts later: 204. The member keeps the group while another reason holds. "Access groups - Remove a member" ends every reason that people gave. 404 for a reason that ended, and for one that no person gave (an entitlement rule). Token ability: groups:write. It shares the limit of 10 requests a minute with the add and the remove of a group member: 429 after it.
+}

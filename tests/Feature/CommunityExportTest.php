@@ -393,7 +393,7 @@ test('each invitation of the export holds the cuids of the access groups and the
     expect($community['invitations'][0]['access_groups'])->toBe([$group->cuid])
         ->and($community['invitations'][0]['member_tags'])->toBe([$tag->cuid])
         ->and($community['invitations'][0]['hidden_from_member_list'])->toBeFalse()
-        ->and($files['README.txt'])->toContain('invitations (with who sent each one, the access groups and the member tags that it gives at the join, and whether it hides the person from the member lists at the join)');
+        ->and($files['README.txt'])->toContain('invitations (with who sent each one, the access groups and the member tags that it gives at the join, for how many days it gives the groups (`access_days`, empty without an end), and whether it hides the person from the member lists at the join)');
 });
 
 test('a pending invitation of the export says when it carries the choice to hide the person; the rows of an import do not (#1396)', function () {
@@ -457,6 +457,7 @@ test('the export holds the invite links after the member tags, with what they gi
             'max_uses' => 100,
             'uses_count' => 3,
             'access_groups' => [$group->cuid],
+            'access_days' => null,
             'member_tags' => [$tag->cuid],
             'created_at' => '2026-11-23T10:00:00+00:00',
             'uses' => [['user' => $f['member']->cuid, 'joined_at' => '2026-11-23T10:00:00+00:00']],

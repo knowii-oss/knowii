@@ -15,5 +15,5 @@ headers {
 }
 
 docs {
-  The access groups of the current member in the community, by name, and why they have each one (#1452). Only their own. Each line has the `group` (`cuid`, `name`) and the `reasons` that hold now, with the fields of "Access groups - List members". `granted_by` names who invited them, and is null for a group that a manager gave. Members only (403). Token ability: communities:read.
+  The access groups of the current member in the community, by name, and why they have each one (#1452). Only their own. Each line has the `group` (`cuid`, `name`), its `state`, `at` and the `reasons` that hold now. The state `holds`: `at` is the end of the access, null without one. `starts`: `at` is the start. `ended`: the end passed in the last 30 days, `at` is that end. `had`: the caller joined again in the last 30 days, and had the group for a number of days before. The reasons come with the fields of "Access groups - List members". `granted_by` names who invited them, and is null for a group that a manager gave. Members only (403). Token ability: communities:read.
 }

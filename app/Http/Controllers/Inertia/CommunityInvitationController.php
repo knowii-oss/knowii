@@ -6,6 +6,7 @@ use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
 use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Models\CommunityInvitation;
+use App\Support\AccessReasonFor;
 use App\Support\Landing;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\RedirectResponse;
@@ -52,24 +53,27 @@ class CommunityInvitationController extends Controller
             : route(Landing::HOME_ROUTE, ['communitySlug' => $community->slug], false);
 
         return redirect()->to($target)
-            ->with('flash', self::joinFlash($community->name, $wasShown && ! $user->showsInMemberList()));
+            ->with('flash', self::joinFlash($community->name, $wasShown && ! $user->showsInMemberList(), AccessReasonFor::earlierInWords($accepted->hadAccess, $user)));
     }
 
     /**
      * The one message of a join by the mail link or an invite link (#1795): "Welcome to <community>", or, when the join hid
      * a person who was shown (#1396, ADR 0079 decision 16), the welcome with the words of the hide and a link to the
-     * switch. That message stays until the person closes it, so that they read it at their own speed.
+     * switch. That message stays until the person closes it, so that they read it at their own speed. The same for an access
+     * group that gave nothing because the person had it for a time before (`$earlier`, #1452).
      *
      * @return array{banner: string, bannerStyle: string, bannerSticky?: bool, bannerAction?: array{label: string, href: string}}
      */
-    public static function joinFlash(string $communityName, bool $hidden): array
+    public static function joinFlash(string $communityName, bool $hidden, string $earlier = ''): array
     {
         if (! $hidden) {
-            return ['banner' => 'Welcome to '.$communityName, 'bannerStyle' => 'success'];
+            return $earlier === ''
+                ? ['banner' => 'Welcome to '.$communityName, 'bannerStyle' => 'success']
+                : ['banner' => 'Welcome to '.$communityName.'. '.$earlier, 'bannerStyle' => 'success', 'bannerSticky' => true];
         }
 
         return [
-            'banner' => 'Welcome to '.$communityName.'. '.self::HIDDEN_FROM_MEMBER_LIST,
+            'banner' => 'Welcome to '.$communityName.'. '.($earlier === '' ? '' : $earlier.' ').self::HIDDEN_FROM_MEMBER_LIST,
             'bannerStyle' => 'success',
             'bannerSticky' => true,
             'bannerAction' => [

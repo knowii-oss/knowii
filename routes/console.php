@@ -41,3 +41,15 @@ Schedule::command('events:remind')->everyMinute()->withoutOverlapping(5)->onOneS
 // The notification emails (#1393, ADR 0084): the members whose moment came get one email about what they did not see. A run
 // moves each row that it takes, so a run after a killed one queues nothing twice. The lock ends after 5 minutes
 Schedule::command('notifications:mail')->everyMinute()->withoutOverlapping(5)->onOneServer();
+
+// The starts and the ends of the access of the members (#1452, ADR 0088): an access ends at most about a minute after its time.
+// A late run or a second one gives the same result, so the lock is short: after 3 minutes a killed run stops nothing.
+// `app:health` names the scheduler when this task did not end for 5 minutes
+Schedule::command('access:settle')->everyMinute()->withoutOverlapping(3)->onOneServer();
+
+// The reminders before the end of an access (#1452): each one goes once for each end, and none for an end that passed. The lock
+// ends after 4 minutes, so a killed run stops nothing for long
+Schedule::command('access:remind')->everyFiveMinutes()->withoutOverlapping(4)->onOneServer();
+
+// The access of each member compared with its reasons, every night: a difference is repaired and is an error in the log
+Schedule::command('access:compare')->dailyAt('02:50')->withoutOverlapping(60)->onOneServer();

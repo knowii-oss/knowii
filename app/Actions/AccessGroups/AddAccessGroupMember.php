@@ -3,12 +3,11 @@
 namespace App\Actions\AccessGroups;
 
 use App\Contracts\AccessGroups\AddsAccessGroupMembers;
-use App\Events\AccessGroups\AccessGroupsChanged;
-use App\Events\Spaces\SpaceTreeChanged;
 use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\User;
 use App\Support\AccessGroupMemberships;
+use App\Support\AccessNews;
 use App\Support\AccessReason;
 use App\Support\CommunityRoles;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -26,6 +25,8 @@ class AddAccessGroupMember implements AddsAccessGroupMembers
      * member (user cuid), username or email, so that a sync from another system (the external account service) can
      * use the email address it knows. Adding a member twice changes nothing. The person gets the reason `manual`, with the
      * account that adds them (#1452, ADR 0088): they stay when another reason ends, for example an entitlement rule (#1386).
+     * With `ends_at` the reason ends then, and a person who has the reason already gets this end; with `starts_at` in the future
+     * they come into the group at that moment.
      *
      * The selectors `member` and `username` return the member, and refuse a person who is not a member of the
      * community. The selector `email` returns nothing, and has one result for the caller whether a member of the
@@ -41,14 +42,23 @@ class AddAccessGroupMember implements AddsAccessGroupMembers
         $community = $group->community;
         Gate::forUser($user)->authorize('manageAccessGroupMembers', $community);
 
-        /** @var array{member?: string, username?: string, email?: string} $validated */
+        /** @var array{member?: string, username?: string, email?: string, starts_at?: string|null, ends_at?: string|null} $validated */
         $validated = Validator::make($input, [
             'member' => ['required_without_all:username,email', 'prohibits:username,email', 'string'],
             'username' => ['required_without_all:member,email', 'prohibits:member,email', 'string'],
             'email' => ['required_without_all:member,username', 'prohibits:member,username', 'string', 'email'],
+            'starts_at' => AccessDateRules::instant('sometimes'),
+            'ends_at' => AccessDateRules::instant('sometimes'),
         ])->validate();
+        // The dates before the person is looked for: an answer never tells who has an address
+        $start = AccessDateRules::start($validated['starts_at'] ?? null);
+        $end = AccessDateRules::end($validated['ends_at'] ?? null, $start);
+        $reason = AccessReason::manual($user->id)->startingAt($start);
+        if (array_key_exists('ends_at', $validated)) {
+            $reason = $reason->until($end);
+        }
 
-        $field = array_key_first($validated) ?? 'member';
+        $field = array_key_first(array_intersect_key($validated, ['member' => true, 'username' => true, 'email' => true])) ?? 'member';
         $byEmail = $field === 'email';
 
         if ($byEmail && ! CommunityRoles::isOwnerOrAdmin($user, $community)) {
@@ -57,7 +67,7 @@ class AddAccessGroupMember implements AddsAccessGroupMembers
 
         $member = self::findMember($community, $field, $validated);
         // Null too when the member left, or the group was deleted, since the reads above
-        $outcome = $member === null ? null : AccessGroupMemberships::give($group, $member, AccessReason::manual($user->id));
+        $outcome = $member === null ? null : AccessGroupMemberships::give($group, $member, $reason);
 
         if ($member === null || $outcome === null) {
             if ($byEmail) {
@@ -70,10 +80,7 @@ class AddAccessGroupMember implements AddsAccessGroupMembers
         }
 
         Log::info('Access group member added', ['group' => $group->cuid, 'member' => $member->cuid, 'was_in_the_group' => $outcome === AccessGroupMemberships::KEPT]);
-        if ($outcome === AccessGroupMemberships::ADDED) {
-            AccessGroupsChanged::dispatch($community->cuid);
-            SpaceTreeChanged::dispatch($community->cuid);
-        }
+        AccessNews::tell($community->cuid, $member, $outcome);
 
         return $byEmail ? null : $member;
     }

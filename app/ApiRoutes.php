@@ -82,6 +82,8 @@ final class ApiRoutes
     // Named after Community::accessGroups() for the scoped binding (#1241)
     public const PARAM_ACCESS_GROUP = 'accessGroup';
 
+    public const PARAM_ACCESS_GRANT = 'accessGrant';
+
     // Named after Community::memberTags() for the scoped binding (#1389)
     public const PARAM_MEMBER_TAG = 'memberTag';
 
@@ -390,6 +392,11 @@ final class ApiRoutes
     public const COMMUNITY_ACCESS_GROUP_MEMBERS = self::COMMUNITY_ACCESS_GROUP.'/members';
 
     public const COMMUNITY_ACCESS_GROUP_MEMBER = self::COMMUNITY_ACCESS_GROUP_MEMBERS.'/{'.self::PARAM_MEMBER.'}';
+
+    // The reasons of the members for their access groups, one by one (#1452, ADR 0088)
+    public const COMMUNITY_ACCESS_GRANTS = self::COMMUNITY.'/access-grants';
+
+    public const COMMUNITY_ACCESS_GRANT = self::COMMUNITY_ACCESS_GRANTS.'/{'.self::PARAM_ACCESS_GRANT.'}';
 
     // Access groups that open whole space groups (#1422, ADR 0041)
     public const COMMUNITY_ACCESS_GROUP_SPACE_GROUPS = self::COMMUNITY_ACCESS_GROUP.'/space-groups';

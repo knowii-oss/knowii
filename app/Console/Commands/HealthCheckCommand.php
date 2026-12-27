@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Constants;
 use App\Support\MailSettings;
 use App\Support\MailWorkerActivity;
+use App\Support\SchedulerActivity;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -19,14 +20,16 @@ use Throwable;
  * The deep health check of a deployment (#1172): the database answers, every migration ran, the cache works, the queue
  * connection works and Reverb answers. It runs on the command line only, so the details never reach the internet: the
  * public /up route stays cheap for the proxy and for Docker. The exit code is 0 when every check passes, 1 otherwise.
- * `mail-queue` (#1477, ADR 0054) finds notification mail that waits because no worker reads the mail queue.
+ * `mail-queue` (#1477, ADR 0054) finds notification mail that waits because no worker reads the mail queue. `scheduler`
+ * (#1452, ADR 0088) finds a scheduler that does not run: it ends the access of the members. It is the last check, so that a
+ * scheduler that starts at the same moment has the time to say so.
  */
-#[Signature('app:health {--only= : Run only these checks, separated by commas (database, migrations, cache, queue, mail-queue, reverb)}')]
-#[Description('Check that the database, the migrations, the cache, the queue, the mail worker and Reverb work (exit code 1 on failure)')]
+#[Signature('app:health {--only= : Run only these checks, separated by commas (database, migrations, cache, queue, mail-queue, reverb, scheduler)}')]
+#[Description('Check that the database, the migrations, the cache, the queue, the mail worker, Reverb and the scheduler work (exit code 1 on failure)')]
 class HealthCheckCommand extends Command
 {
     /** @var list<string> */
-    private const array CHECKS = ['database', 'migrations', 'cache', 'queue', 'mail-queue', 'reverb'];
+    private const array CHECKS = ['database', 'migrations', 'cache', 'queue', 'mail-queue', 'reverb', 'scheduler'];
 
     public function handle(): int
     {
@@ -55,7 +58,8 @@ class HealthCheckCommand extends Command
                     'cache' => $this->checkCache(),
                     'queue' => $this->checkQueue(),
                     'mail-queue' => $this->checkMailQueue(),
-                    default => $this->checkReverb(),
+                    'reverb' => $this->checkReverb(),
+                    default => $this->checkScheduler(),
                 };
             } catch (Throwable $exception) {
                 $problem = $exception->getMessage();
@@ -171,5 +175,18 @@ class HealthCheckCommand extends Command
         $response = Http::timeout(3)->get($url);
 
         return $response->serverError() ? "Reverb answered with status {$response->status()}" : null;
+    }
+
+    /**
+     * The scheduler says that it runs at its start and each minute after it (SchedulerActivity)
+     */
+    private function checkScheduler(): ?string
+    {
+        $last = SchedulerActivity::lastAt();
+        if ($last !== null && $last->greaterThan(now()->subMinutes(Constants::SCHEDULER_STALE_MINUTES))) {
+            return null;
+        }
+
+        return 'no scheduled task ran for more than '.Constants::SCHEDULER_STALE_MINUTES.' minutes'.($last === null ? '' : ' (the last one: '.$last->toIso8601ZuluString().')').': is the scheduler running?';
     }
 }

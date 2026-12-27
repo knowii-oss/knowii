@@ -416,7 +416,7 @@ test('the privacy policy tells that a member can hide from the member lists, and
 test('the privacy policy tells about the member tags, who sees them and how long they stay (#1389, approved 2026-11-22)', function () {
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
         ->where('updated', '2026-12-27')
-        ->where('html', fn (string $html) => str_contains($html, 'your access groups, and why you have each one (who gave it to you or took it away, whether an invitation, an invite link or your account at a sign-in provider gave it, the dates and a short note), the tags that the managers of a community put on you, the lessons')
+        ->where('html', fn (string $html) => str_contains($html, 'your access groups, and why you have each one (who gave it to you or took it away, whether an invitation, an invite link or your account at a sign-in provider gave it, the dates, the number of days when you got it for a time, and a short note), the tags that the managers of a community put on you, the lessons')
             && str_contains($html, 'The managers of a community can put tags on you, for example &quot;Founder&quot;. A tag is a short name and holds no other text.')
             && str_contains($html, 'The members of a community see the tags that its managers chose to show, on your profile and in the member list there. The owner, the administrators and the moderators who manage members see all your tags in that community. Your data export lists all of them.')
             && str_contains($html, 'Tags: until a manager removes the tag, you leave the community, or you delete your account.'))
@@ -426,7 +426,7 @@ test('the privacy policy tells about the member tags, who sees them and how long
 test('the privacy policy tells that an invitation can carry access groups and tags (#1390, approved 2026-11-22)', function () {
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
         ->where('updated', '2026-12-27')
-        ->where('html', fn (string $html) => str_contains($html, 'the invitations sent to your email address, with the person who sent them, and the access groups and the tags that they give when you join,')
+        ->where('html', fn (string $html) => str_contains($html, 'the invitations sent to your email address, with the person who sent them, and the access groups, with the number of days, and the tags that they give when you join,')
             && str_contains($html, 'when a manager of a community invites you, they give us your email address, and they can choose the access groups and the tags that you get when you join.'))
     );
 });
@@ -449,7 +449,7 @@ test('the privacy policy tells about the joins through an invite link, who sees 
     config(['retention.invite_link_uses_days' => 365]);
 
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
-        ->where('html', fn (string $html) => str_contains($html, 'the invitations sent to your email address, with the person who sent them, and the access groups and the tags that they give when you join, the invite link through which you joined a community, if you used one, and the date, what you read')
+        ->where('html', fn (string $html) => str_contains($html, 'the invitations sent to your email address, with the person who sent them, and the access groups, with the number of days, and the tags that they give when you join, the invite link through which you joined a community, if you used one, and the date, what you read')
             && str_contains($html, 'Your data export lists all of them. The owner and the administrators of a community see who joined it through each of its invite links.')
             && str_contains($html, 'Joins through an invite link: 365 days after you joined, or until you leave the community, a manager deletes the link, or you delete your account.'))
     );
@@ -642,7 +642,7 @@ test('the legal texts and their templates tell about the emails about a decision
     ]],
     'the privacy policy, about a new report' => ['policy.md', [
         'When you can decide on the reports of a community, the notifications about new reports there (about which report, and when you saw it).',
-        'For an email about new reports, we keep which of your notifications it held.',
+        'For an email about new reports or about the end of an access, we keep which of your notifications it held.',
         'the legitimate interest of the community and its members that a report gets a decision soon (art. 6(1)(f)). You can pause these emails, and stop the emails of a community, in the settings.',
         'an email with the reason and the time of the report, the kind of content, and the names of the space and of the community. This email does not name the person who reported or the author.',
     ]],
@@ -696,7 +696,9 @@ test('the privacy policy tells why you have an access group, who sees it and how
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
         ->where('updated', '2026-12-27')
         ->where('html', fn (string $html) => str_contains($html, 'see why you have each group, with the dates, the note and who gave it.')
-            && str_contains($html, 'Why you have an access group: while the reason holds, then 365 days after it ends, or until you leave the community, a manager deletes the group, or you delete your account.')));
+            && str_contains($html, 'Why you have an access group: while the reason holds, then 365 days after it ends, or until you leave the community or a manager removes you from it, a manager deletes the group, the community is deleted, or you delete your account. When you got the group for a number of days, a leave or a removal ends the reason and we keep it for the same 365 days, because each person gets such a time once for a group.')
+            && str_contains($html, 'You see it too, on the page')
+            && str_contains($html, 'To send you an email some days before your access to a group of a community ends:')));
 });
 
 test('the privacy policy and its template tell that a message about the storage keeps how much it took (#1909)', function () {

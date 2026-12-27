@@ -3,8 +3,10 @@
 namespace App\Providers;
 
 use App\Actions\AccessGroups\AddAccessGroupMember;
+use App\Actions\AccessGroups\ChangeAccessEnd;
 use App\Actions\AccessGroups\CreateAccessGroup;
 use App\Actions\AccessGroups\DeleteAccessGroup;
+use App\Actions\AccessGroups\EndAccessReason;
 use App\Actions\AccessGroups\RemoveAccessGroupMember;
 use App\Actions\AccessGroups\SetAccessGroupRules;
 use App\Actions\AccessGroups\SetAccessGroupSpaceGroups;
@@ -164,8 +166,10 @@ use App\ApiRoutes;
 use App\Broadcasting\AccountBoundBroadcaster;
 use App\Constants;
 use App\Contracts\AccessGroups\AddsAccessGroupMembers;
+use App\Contracts\AccessGroups\ChangesAccessEnds;
 use App\Contracts\AccessGroups\CreatesAccessGroups;
 use App\Contracts\AccessGroups\DeletesAccessGroups;
+use App\Contracts\AccessGroups\EndsAccessReasons;
 use App\Contracts\AccessGroups\RemovesAccessGroupMembers;
 use App\Contracts\AccessGroups\SetsAccessGroupRules;
 use App\Contracts\AccessGroups\SetsAccessGroupSpaceGroups;
@@ -486,6 +490,8 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(UpdatesAccessGroups::class, UpdateAccessGroup::class);
         app()->singleton(DeletesAccessGroups::class, DeleteAccessGroup::class);
         app()->singleton(AddsAccessGroupMembers::class, AddAccessGroupMember::class);
+        app()->singleton(ChangesAccessEnds::class, ChangeAccessEnd::class);
+        app()->singleton(EndsAccessReasons::class, EndAccessReason::class);
         app()->singleton(RemovesAccessGroupMembers::class, RemoveAccessGroupMember::class);
         // Invitations from a file (#1390, ADR 0061)
         app()->singleton(CreatesInvitationImports::class, CreateInvitationImport::class);

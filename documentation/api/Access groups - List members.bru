@@ -5,7 +5,7 @@ meta {
 }
 
 get {
-  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/access-groups/<group cuid>/members?limit=20&offset=0
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/access-groups/<group cuid>/members?limit=20&offset=0&ends_before=2027-02-01T00:00:00Z
   body: none
   auth: none
 }
@@ -15,7 +15,9 @@ headers {
 }
 
 docs {
-  The members of an access group, by name (#1241), each with why they are in it (#1452): `reasons` (the ones that hold now) and `ended_reasons` (the newest 20 that ended). Offset pagination (limit, offset). Token ability: groups:read.
+  The members of an access group, by name (#1241), each with why they are in it (#1452): `reasons` (the ones that hold now, and the ones with a later `starts_at`) and `ended_reasons` (the newest 20 that ended). Offset pagination (limit, offset). Token ability: groups:read.
 
-  A reason: `cuid`, `kind` (manual, invitation, invite_link, new_member, rule or other), `granted_by`, `invite_link`, `account` (the name of the sign-in provider, for a rule), `starts_at`, `ends_at` (null: no end), `note`, `removable` (DELETE ends it), `ended_at` and `ended_by`. The owner and the admins read everything. A moderator reads no name of an invite link, and one `other` with nothing else in place of a rule.
+  `ends_at` is the end of the access: the latest end of the reasons that hold, null while one of them has no end. With `ends_before` (optional, ISO 8601 with its time zone), only the people whose access ends before that moment, the first end first. `reads_every_space`: the owner and the admins read every space, with or without the group.
+
+  A reason: `cuid`, `kind` (manual, invitation, invite_link, new_member, rule or other), `granted_by`, `invite_link`, `account` (the name of the sign-in provider, for a rule), `starts_at`, `ends_at` (null: no end), `note`, `removable` (DELETE ends it, PATCH of the reason changes its end), `ended_at` and `ended_by`. The owner and the admins read everything. A moderator reads no name of an invite link, and one `other` with nothing else in place of a rule.
 }

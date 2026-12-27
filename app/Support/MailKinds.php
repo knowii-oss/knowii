@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Enums\KnowiiMailKind;
+use App\Mail\AccessEndsSoon;
 use App\Mail\AccountNotice;
 use App\Mail\CommunityInvitation;
 use App\Mail\CommunityOwnershipTransferred;
@@ -30,7 +31,7 @@ use Illuminate\Auth\Notifications\ResetPassword;
 /**
  * The one map from the class of a mail to its kind (#1478, ADR 0054): the kind of its row of the delivery log, and what a
  * suppressed address means for it. A notification mail (NotificationMail and its subclasses) has the kind of its group,
- * read from the mail (NotificationMail::kind()); the email about new reports has no group and a kind of its own. `tests/Feature/MailDeliveryTest.php` fails for a class of `app/Mail` or `app/Notifications` that the
+ * read from the mail (NotificationMail::kind()); the emails about new reports and about the end of an access have no group and a kind of their own. `tests/Feature/MailDeliveryTest.php` fails for a class of `app/Mail` or `app/Notifications` that the
  * map does not name.
  */
 final class MailKinds
@@ -44,6 +45,7 @@ final class MailKinds
         NotificationMail::class => null,
         NeedsYou::class => null,
         NewReports::class => KnowiiMailKind::NewReport,
+        AccessEndsSoon::class => KnowiiMailKind::AccessEndsSoon,
         // A person asked for it a moment ago: always handed to the mailer, after a removal from the list of the provider
         MagicLink::class => KnowiiMailKind::AskedFor,
         ProofLink::class => KnowiiMailKind::AskedFor,

@@ -38,6 +38,7 @@ use Illuminate\Support\Str;
  * @property Carbon|null $expires_at
  * @property int|null $max_uses
  * @property int $uses_count
+ * @property int|null $access_days How many days the access groups of the link last after a join (#1452, ADR 0088). Null: no end
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property-read Community $community
@@ -70,7 +71,7 @@ class InviteLink extends Model
     /**
      * @var list<string>
      */
-    protected $fillable = ['cuid', 'community_id', 'name', 'token_hash', 'token', 'active', 'expires_at', 'max_uses'];
+    protected $fillable = ['cuid', 'community_id', 'name', 'token_hash', 'token', 'active', 'expires_at', 'max_uses', 'access_days'];
 
     /**
      * @var list<string>
@@ -88,6 +89,7 @@ class InviteLink extends Model
             'expires_at' => 'datetime',
             'max_uses' => 'integer',
             'uses_count' => 'integer',
+            'access_days' => 'integer',
         ];
     }
 

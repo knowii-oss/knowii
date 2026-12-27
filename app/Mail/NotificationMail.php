@@ -73,7 +73,7 @@ use Visus\Cuid2\Cuid2;
  *
  * A subclass names its account (account()), its groups (emailGroups()) and its community (community()): one mail can hold
  * several groups, and items of several communities. A subclass that chooses its content at the send has chooseContent() too.
- * A mail without a group (NewReports) has no stop link and no one-click stop, and it names its kind (kind()): the pause and the
+ * A mail without a group (NewReports, AccessEndsSoon) has no stop link and no one-click stop, and it names its kind (kind()): the pause and the
  * stop of a community still apply.
  *
  * Account mail (`MagicLink`, `CommunityInvitation`, `CommunityOwnershipTransferred`, `MailBudgetAlert`, the address

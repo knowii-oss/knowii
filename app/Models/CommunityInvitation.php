@@ -26,6 +26,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * @property ?Carbon $bounced_at When the mail provider reported that the invitation email did not arrive (#1478)
  * @property ?KnowiiInvitationBounceType $bounce_type `hard` or `soft` (#1478)
  * @property ?int $invited_by_id Who sent it: the giver of the access groups that it gives (#1452, ADR 0088). Null: the account is gone
+ * @property ?int $access_days How many days the access groups of the invitation last after the join (#1452, ADR 0088). Null: no end
  * @property bool $hidden_from_member_list The join hides the person from the member lists (#1396, ADR 0079): only the import of an audience file sets it
  * @property Carbon $created_at
  * @property Carbon $updated_at
@@ -104,6 +105,7 @@ class CommunityInvitation extends KnowiiCommunityInvitation
             'bounced_at' => 'datetime',
             'bounce_type' => KnowiiInvitationBounceType::class,
             'hidden_from_member_list' => 'boolean',
+            'access_days' => 'integer',
         ];
     }
 

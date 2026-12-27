@@ -34,6 +34,8 @@ class InviteLinkResource extends AbstractKnowiiJsonResource
             'expires_at' => $this->expires_at,
             'max_uses' => $this->max_uses,
             'uses_count' => $this->uses_count,
+            // For how many days a person who joins gets the access groups, null without an end (#1452)
+            'access_days' => $this->access_days,
             'access_groups' => $link->relationLoaded('accessGroups')
                 ? $link->accessGroups->map(static fn (AccessGroup $group): array => [
                     'cuid' => $group->cuid,

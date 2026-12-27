@@ -60,11 +60,12 @@ class CommunityInvitationApiController extends Controller
     #[BodyParameter('email', description: 'Email address of the person to invite', required: true, type: 'string', format: 'email', example: 'grace@example.com')]
     #[BodyParameter('role', description: 'admin, moderator or member: lower than the role of the caller', required: true, type: 'string', example: 'member')]
     #[BodyParameter('access_groups', description: 'Cuids of access groups of the community that the person gets at the join (at most 50, a duplicate counts once)', required: false, type: 'array<string>', example: ['clx8ag0000000paid000000'])]
+    #[BodyParameter('access_days', description: 'For how many days the person gets the access groups after the join (1 to 365), until the end of the last day in their time zone. Null: no end. It needs an access group. A person gets one length for each group: a second one gives nothing', required: false, type: 'int|null', example: 30)]
     #[BodyParameter('member_tags', description: 'Cuids of member tags of the community that the person gets at the join (at most 20, a duplicate counts once)', required: false, type: 'array<string>', example: ['clx8mt0000000found00000'])]
     final public function store(Request $request, Community $community): JsonResponse
     {
         $user = $request->user() ?? throw new AuthenticationException;
-        $invitation = app(InvitesCommunityMembers::class)->invite($user, $community, $request->only(['email', 'role', 'access_groups', 'member_tags']));
+        $invitation = app(InvitesCommunityMembers::class)->invite($user, $community, $request->only(['email', 'role', 'access_groups', 'access_days', 'member_tags']));
         InvitationGrants::loadFor([$invitation], $community, $user);
 
         return self::created($invitation->toResource(), 'Invitation sent');

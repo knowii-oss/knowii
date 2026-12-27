@@ -139,11 +139,7 @@ final class NewReportMails
     {
         do {
             $before = $moment;
-            if ($choices->pausedUntil !== null && $choices->pausedUntil->greaterThan($moment)) {
-                $moment = $choices->pausedUntil;
-            }
-            $moment = NotificationMailRhythm::afterQuietHours($moment, $choices);
-            $moment = self::withinLimits($history->budgetFrom($moment, false), $history);
+            $moment = self::withinLimits($history->firstMoment($moment, $choices), $history);
         } while (! $moment->equalTo($before));
 
         return $moment;

@@ -112,7 +112,7 @@ test('the owner lists the links, newest first, with their state, their address a
             'access_groups' => [['cuid' => $this->group->cuid, 'name' => ILAPI_GROUP_NAME, 'fed_by_rule' => true]],
         ])
         ->and($response->json('data.1.member_tags.0'))->toMatchArray(['cuid' => $this->tag->cuid, 'name' => ILAPI_TAG_NAME, 'color' => 'teal', 'visibility' => 'members'])
-        ->and(array_keys($response->json('data.1')))->toBe(['cuid', 'name', 'url', 'status', 'active', 'expires_at', 'max_uses', 'uses_count', 'access_groups', 'member_tags', 'created_at', 'updated_at'])
+        ->and(array_keys($response->json('data.1')))->toBe(['cuid', 'name', 'url', 'status', 'active', 'expires_at', 'max_uses', 'uses_count', 'access_days', 'access_groups', 'member_tags', 'created_at', 'updated_at'])
         ->and($response->getContent())->not->toContain($this->link->token_hash)
         ->and($response->getContent())->not->toContain('token_hash');
 });

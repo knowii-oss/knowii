@@ -42,7 +42,7 @@ final readonly class NotificationMailHistory
             ->whereIn('user_id', $userIds)
             ->where('claimed_at', '>', NotificationMailBudget::windowStart($now))
             ->whereIn('status', NotificationMailGate::COUNTED)
-            ->whereIn('kind', [...array_map(KnowiiMailKind::ofGroup(...), KnowiiNotificationEmailGroup::cases()), KnowiiMailKind::NewReport])
+            ->whereIn('kind', [...array_map(KnowiiMailKind::ofGroup(...), KnowiiNotificationEmailGroup::cases()), KnowiiMailKind::NewReport, KnowiiMailKind::AccessEndsSoon])
             ->when($deliveryCuid !== null, static fn ($query) => $query->where('cuid', '<>', $deliveryCuid))
             ->get(['user_id', 'kind', 'claimed_at']);
 
@@ -70,6 +70,23 @@ final readonly class NotificationMailHistory
     public function budgetFrom(CarbonImmutable $moment, bool $isSummary): CarbonImmutable
     {
         return NotificationMailBudget::next($moment, $isSummary, $this->summaries, [...$this->rhythm, ...$this->others, ...$this->reports]);
+    }
+
+    /**
+     * Now, or the first later moment after the pause and the quiet hours with a place in the weekly budget, for an email that has
+     * no rhythm: each rule can move the moment into the time of another one
+     */
+    public function firstMoment(CarbonImmutable $moment, NotificationMailChoices $choices): CarbonImmutable
+    {
+        do {
+            $before = $moment;
+            if ($choices->pausedUntil !== null && $choices->pausedUntil->greaterThan($moment)) {
+                $moment = $choices->pausedUntil;
+            }
+            $moment = $this->budgetFrom(NotificationMailRhythm::afterQuietHours($moment, $choices), false);
+        } while (! $moment->equalTo($before));
+
+        return $moment;
     }
 
     /**
