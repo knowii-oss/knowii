@@ -202,6 +202,8 @@ export const PROGRAM_WORDS = {
   stepsDone: (done: number, total: number) => `${done} of ${countOf(total, 'step')} done`,
   nothingNow: 'You did everything that you can do now.',
   nothingOpen: 'You did everything that is open for you.',
+  // Nothing is done, and nothing is open: the person did not do everything
+  noStepOpen: 'No step is open for you now.',
 
   // At the end, before the words of the managers, in the place of "At the end:"
   outcomeReached: 'You now have:',

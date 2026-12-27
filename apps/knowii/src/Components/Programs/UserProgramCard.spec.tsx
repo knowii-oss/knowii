@@ -118,6 +118,11 @@ describe('the card of a program that the person started (#1864, #1868)', () => {
     expect(screen.queryByRole('link', { name: /Continue/ })).toBeNull();
     expect(screen.getByRole('region', { name: 'Notes that work' })).toHaveTextContent('You did everything that is open for you.');
 
+    // A person who did nothing did not do everything
+    rerender(cardOf({ ...running, next: null, done: 0 }));
+    expect(screen.getByRole('region', { name: 'Notes that work' })).toHaveTextContent('No step is open for you now.');
+    expect(screen.queryByText(/You did everything/)).toBeNull();
+
     rerender(cardOf({ ...running, next: null, done: 7, completed_at: new Date('2026-12-24T10:00:00Z') }));
     expect(screen.getByRole('region', { name: 'Notes that work' })).toHaveTextContent(/Completed on 24 December/);
     expect(screen.queryByText(/steps done/)).toBeNull();
