@@ -30,7 +30,7 @@ class CommunityStorageController extends Controller
         // WARNING: aligned with the props of the page
         return Jetstream::inertia()->render($request, 'Communities/Storage', [
             'community' => $community->toResource(),
-            'storage' => new CommunityStorageResource(CommunityStorage::for($community, $user)),
+            'storage' => CommunityStorageResource::make(CommunityStorage::for($community, $user)),
         ]);
     }
 }
