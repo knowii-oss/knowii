@@ -342,16 +342,16 @@ test('the second of two files at once waits for the first one, and counts it', f
             DB::beginTransaction();
             StorageFiles::image($owner, $one);
 
-            // It stops at the lock: the first one is not over
+            // It stops at the lock, before every other statement of the transaction: the first one is not over
             $other->statement("SET lock_timeout = '300ms'");
-            $code = null;
+            $stopped = null;
             try {
                 $second();
             } catch (QueryException $e) {
-                $code = $e->getCode();
+                $stopped = [$e->getCode(), str_ends_with($e->getSql(), 'for no key update')];
             }
-            expect($code)->toBe('55P03')->and(count(StorageFiles::paths()))->toBe(2 * count($paths));
-            $other->statement('SET lock_timeout = 0');
+            expect($stopped)->toBe(['55P03', true])->and(count(StorageFiles::paths()))->toBe(2 * count($paths));
+            $other->statement("SET lock_timeout = '5s'");
 
             // The first one ends when the second one asks for the lock: the sum of the second one reads its row
             $isOver = false;

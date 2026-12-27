@@ -24,7 +24,9 @@ export function LargestFiles({ files }: { files: StorageFile[] }) {
               <Icon className="size-4" />
             </span>
             <div className="min-w-0 grow text-sm">
-              <p className="font-bold wrap-anywhere">{fileName(file)}</p>
+              <p dir={file.name === null ? undefined : 'auto'} className="font-bold wrap-anywhere">
+                {fileName(file)}
+              </p>
               {file.kind === 'article_images' && <p className="text-muted">The images of the article</p>}
               {file.place !== null && (
                 <>

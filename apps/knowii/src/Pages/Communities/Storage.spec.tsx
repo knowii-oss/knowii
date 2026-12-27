@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import axe from 'axe-core';
-import type { Community, CommunityStorage } from '@knowii/common';
+import type { Community, CommunityStorage, StorageFile } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
 import { fileOf, GB, storageOf } from '@/Components/Communities/storage-fixtures';
 import CommunityStoragePage from './Storage';
@@ -35,6 +35,8 @@ const renderPage = (changes: Partial<CommunityStorage> = {}) =>
     </AppDataProvider>,
   );
 
+// The marks that keep the direction of a name do not show
+const shown = (item: HTMLElement) => item.textContent?.replaceAll(/[\u2068\u2069]/g, '');
 const files = () => within(screen.getByRole('region', { name: 'Largest files' })).getAllByRole('listitem');
 
 describe('the page "Storage" (#1909)', () => {
@@ -112,7 +114,7 @@ describe('the page "Storage" (#1909)', () => {
       ],
     });
 
-    expect(files().map((item) => item.textContent)).toEqual([
+    expect(files().map(shown)).toEqual([
       'A map of my notesAfter one yearIntroductions, and 2 more places6.1 MB',
       'A map of my notesA comment on "After one year"Introductions, in My other notes, and 1 more place6.1 MB',
       'Week 3.pdfWhole courseWriting course6.1 MB',
@@ -135,11 +137,26 @@ describe('the page "Storage" (#1909)', () => {
       ],
     });
 
-    expect(files().map((item) => item.textContent)).toEqual([
+    expect(files().map(shown)).toEqual([
       'An image in a private conversationOnly the people of the conversation see it6.1 MB',
       expect.stringMatching(/^An image that nothing shows any moreIt goes by itself in the night of [12] January6\.1 MB$/),
     ]);
     expect(within(screen.getByRole('region', { name: 'Largest files' })).queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('gives each name and each title its own direction', () => {
+    const place = {
+      ...(fileOf().place as NonNullable<StorageFile['place']>),
+      title: 'סיור בגן',
+      space: 'الحديقة',
+      community: 'דוד',
+      kind: 'comment' as const,
+    };
+    renderPage({ largest_files: [fileOf({ name: 'מפה', place })] });
+
+    expect(screen.getByText('מפה')).toHaveAttribute('dir', 'auto');
+    expect(files()[0]).toHaveTextContent('A comment on "\u2068סיור בגן\u2069"');
+    expect(files()[0]).toHaveTextContent('\u2068الحديقة\u2069, in \u2068דוד\u2069');
   });
 
   it('says that there is no file yet', () => {
