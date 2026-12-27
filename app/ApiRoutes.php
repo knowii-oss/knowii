@@ -418,6 +418,9 @@ final class ApiRoutes
     // Programs (#1861, ADR 0085)
     public const COMMUNITY_PROGRAMS = self::COMMUNITY.'/programs';
 
+    // The order of the catalog (#1868)
+    public const COMMUNITY_PROGRAMS_REORDER = self::COMMUNITY_PROGRAMS.'/reorder';
+
     public const COMMUNITY_PROGRAM = self::COMMUNITY_PROGRAMS.'/{'.self::PARAM_PROGRAM.'}';
 
     public const COMMUNITY_PROGRAM_PATH = self::COMMUNITY_PROGRAM.'/path';

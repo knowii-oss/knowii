@@ -54,6 +54,7 @@ final readonly class FeatureParts
                 pages: ['programs.index', 'programs.create', 'programs.show', 'programs.edit', 'programs.continue'],
                 apiPaths: [
                     ApiRoutes::COMMUNITY_PROGRAMS,
+                    ApiRoutes::COMMUNITY_PROGRAMS_REORDER,
                     ApiRoutes::COMMUNITY_PROGRAM_FROM_COURSE,
                     ApiRoutes::COMMUNITY_PROGRAM,
                     ApiRoutes::COMMUNITY_PROGRAM_PATH,

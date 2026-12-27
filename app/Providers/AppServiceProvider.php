@@ -122,6 +122,7 @@ use App\Actions\Programs\FollowProgram;
 use App\Actions\Programs\MarkProgramSteps;
 use App\Actions\Programs\MarkStageResult;
 use App\Actions\Programs\PublishProgram;
+use App\Actions\Programs\ReorderPrograms;
 use App\Actions\Programs\SaveProgramPath;
 use App\Actions\Programs\UnpublishProgram;
 use App\Actions\Programs\UpdateProgram;
@@ -285,6 +286,7 @@ use App\Contracts\Programs\FollowsPrograms;
 use App\Contracts\Programs\MarksProgramSteps;
 use App\Contracts\Programs\MarksStageResults;
 use App\Contracts\Programs\PublishesPrograms;
+use App\Contracts\Programs\ReordersPrograms;
 use App\Contracts\Programs\SavesProgramPaths;
 use App\Contracts\Programs\UnpublishesPrograms;
 use App\Contracts\Programs\UpdatesPrograms;
@@ -534,6 +536,7 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(PublishesPrograms::class, PublishProgram::class);
         app()->singleton(UnpublishesPrograms::class, UnpublishProgram::class);
         app()->singleton(ArchivesPrograms::class, ArchiveProgram::class);
+        app()->singleton(ReordersPrograms::class, ReorderPrograms::class);
         app()->singleton(DeletesPrograms::class, DeleteProgram::class);
         // The progress of a person in a program (#1864)
         app()->singleton(FollowsPrograms::class, FollowProgram::class);
