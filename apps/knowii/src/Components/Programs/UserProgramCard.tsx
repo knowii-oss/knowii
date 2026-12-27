@@ -104,7 +104,7 @@ function Here({
           <Title id={id} className="text-lg leading-tight font-extrabold wrap-break-word md:text-lg">
             <Link
               href={route(PROGRAM_URL, { communitySlug: community.slug, programSlug: program.slug })}
-              className="-my-2.5 inline-flex min-h-11 max-w-full items-center gap-2 rounded hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="-my-2.5 inline-flex min-h-11 max-w-full items-center py-2.5 gap-2 rounded hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               {program.emoji !== '' && (
                 <span aria-hidden="true" className="text-xl">
@@ -133,7 +133,7 @@ function Here({
             </p>
           )}
           {next === null
-            ? completedAt === null && <p className="mt-1">{PROGRAM_WORDS.nothingOpen}</p>
+            ? completedAt === null && <p className="mt-1">{program.done > 0 ? PROGRAM_WORDS.nothingOpen : PROGRAM_WORDS.noStepOpen}</p>
             : (completedAt === null || fresh > 0) &&
               (waits ? (
                 <EventLine step={next} href={next.target ? hrefOfTarget(community, next.target, { program: program.slug }) : undefined} />
