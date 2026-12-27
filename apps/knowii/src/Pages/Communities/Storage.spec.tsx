@@ -70,12 +70,14 @@ describe('the page "Storage" (#1909)', () => {
     ).toBeInTheDocument();
   });
 
-  it('says that a full community goes on without new files, and how to make room', () => {
-    renderPage({ used_bytes: 10 * GB, left_bytes: 0, state: 'full' });
+  it.each([0, 5 * 1024 ** 2])('says the same thing about a full community with %i bytes left, and how to make room', (left) => {
+    renderPage({ used_bytes: 10 * GB - left, left_bytes: left, state: 'full' });
 
-    expect(screen.getByText('There is no room for new files')).toBeInTheDocument();
+    expect(screen.getByText('There is almost no room for new files')).toBeInTheDocument();
     expect(
-      screen.getByText(/People write, comment, learn and join as before.*Nothing is deleted.*the largest files are below/),
+      screen.getByText(
+        /When a file finds no room, people still write, comment, learn and join as before\..*Nothing is deleted.*the largest files are below/,
+      ),
     ).toBeInTheDocument();
   });
 
@@ -91,7 +93,7 @@ describe('the page "Storage" (#1909)', () => {
     renderPage({ scope: 'account', community_bytes: GB, used_bytes: 10 * GB, left_bytes: 0, state: 'full' });
 
     expect(screen.getByText('All your personal communities count together. This one takes 1.0 GB.')).toBeInTheDocument();
-    expect(screen.getByText(/You write as before/)).toBeInTheDocument();
+    expect(screen.getByText(/When a file finds no room, you still write as before\./)).toBeInTheDocument();
   });
 
   it('gives each file its place, and when its room comes back', () => {
@@ -110,16 +112,14 @@ describe('the page "Storage" (#1909)', () => {
           name: 'A commonplace book',
           place: place && { ...place, kind: 'article', title: null, space: 'Good reads' },
         }),
-        fileOf({ name: null }),
       ],
     });
 
     expect(files().map(shown)).toEqual([
-      'A map of my notesAfter one yearIntroductions, and 2 more places6.1 MB',
-      'A map of my notesA comment on "After one year"Introductions, in My other notes, and 1 more place6.1 MB',
+      'An imageAfter one yearIntroductions, and 2 more places6.1 MB',
+      'An imageA comment on "After one year"Introductions, in My other notes, and 1 more place6.1 MB',
       'Week 3.pdfWhole courseWriting course6.1 MB',
       'A commonplace bookThe images of the articleOpen the articleGood reads6.1 MB',
-      'An imageAfter one yearIntroductions6.1 MB',
     ]);
     expect(within(files()[0] as HTMLElement).getByRole('link')).toHaveAttribute('href', '/posts/after-one-year');
     expect(
@@ -131,10 +131,7 @@ describe('the page "Storage" (#1909)', () => {
 
   it('gives an image of a private conversation its size only, and an unused one the night in which it goes', () => {
     renderPage({
-      largest_files: [
-        fileOf({ name: null, place: null, is_private: true }),
-        fileOf({ name: null, place: null, goes_on: '2027-01-02T03:30:00.000000Z' }),
-      ],
+      largest_files: [fileOf({ place: null, is_private: true }), fileOf({ place: null, goes_on: '2027-01-02T03:30:00.000000Z' })],
     });
 
     expect(files().map(shown)).toEqual([
@@ -152,7 +149,7 @@ describe('the page "Storage" (#1909)', () => {
       community: 'דוד',
       kind: 'comment' as const,
     };
-    renderPage({ largest_files: [fileOf({ name: 'מפה', place })] });
+    renderPage({ largest_files: [fileOf({ kind: 'course_files', name: 'מפה', place })] });
 
     expect(screen.getByText('מפה')).toHaveAttribute('dir', 'auto');
     expect(files()[0]).toHaveTextContent('A comment on "\u2068סיור בגן\u2069"');

@@ -45,6 +45,7 @@ export function StorageCard({ community }: { community: Pick<Community, 'cuid' |
       />
       <CardBody>
         {storage !== null && <StorageMeter storage={storage} />}
+        {storage?.state === 'full' && <p className="mt-4 text-sm font-bold">{STORAGE_WORDS.full}</p>}
         {status === 'loading' && <Skeleton label="The storage loads" lines={1} />}
         {(status === 'failed' || status === 'retrying') && (
           <LoadError

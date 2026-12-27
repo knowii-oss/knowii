@@ -317,7 +317,7 @@ describe('MarkdownEditor', () => {
 
   it('goes on without the image when there is no room, and keeps the text (#1909)', async () => {
     mockPreviews();
-    const upload = vi.fn().mockResolvedValue({ error: 'This community has no room for new files.', noRoom: { href: null } });
+    const upload = vi.fn().mockResolvedValue({ error: 'This community has no room for this image.', noRoom: { href: null } });
     const { container } = render(<Harness renderPreview={vi.fn()} images={uploader(upload)} />);
     await userEvent.type(screen.getByRole('textbox', { name: 'Body' }), 'My text');
     await userEvent.upload(container.querySelector('input[type=file]') as HTMLInputElement, png('a.png'));
@@ -325,7 +325,9 @@ describe('MarkdownEditor', () => {
     await waitFor(() => expect(alt).toHaveFocus());
     await userEvent.type(alt, 'First{Enter}');
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('This community has no room for new files.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This community has no room for this image. Your text can go without the image.',
+    );
     expect(screen.queryByRole('link', { name: /See what takes the room/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Insert the image' })).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Go on without the image' })).toHaveFocus());
@@ -341,7 +343,7 @@ describe('MarkdownEditor', () => {
     const upload = vi
       .fn()
       .mockResolvedValueOnce({ url: '/storage/uploads/a.webp' })
-      .mockResolvedValueOnce({ error: 'No room for new files.', noRoom: { href: '/community/garden/settings/storage' } });
+      .mockResolvedValueOnce({ error: 'No room for this image.', noRoom: { href: '/community/garden/settings/storage' } });
     const { container } = render(<Harness renderPreview={vi.fn()} images={uploader(upload)} />);
     await userEvent.upload(container.querySelector('input[type=file]') as HTMLInputElement, [png('a.png'), png('b.png'), png('c.png')]);
     const field = (number: number) => screen.getByRole('textbox', { name: `Description of image ${number} of 3 (alt text)` });
@@ -369,7 +371,7 @@ describe('MarkdownEditor', () => {
     mockPreviews();
     let refuse: () => void = () => undefined;
     const upload = vi.fn<ImageUploader['upload']>(
-      () => new Promise((resolve) => (refuse = () => resolve({ error: 'No room for new files.', noRoom: { href: null } }))),
+      () => new Promise((resolve) => (refuse = () => resolve({ error: 'No room for this image.', noRoom: { href: null } }))),
     );
     const { container } = render(<Harness renderPreview={vi.fn()} images={uploader(upload)} />);
     await userEvent.upload(container.querySelector('input[type=file]') as HTMLInputElement, png('a.png'));
@@ -379,7 +381,7 @@ describe('MarkdownEditor', () => {
     await userEvent.click(screen.getByRole('textbox', { name: 'Body' }));
     await userEvent.keyboard('Hello');
     refuse();
-    expect(await screen.findByRole('alert')).toHaveTextContent('No room for new files.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No room for this image.');
     await userEvent.keyboard(' my friends');
 
     expect(screen.getByRole('textbox', { name: 'Body' })).toHaveValue('Hello my friends');
@@ -391,7 +393,7 @@ describe('MarkdownEditor', () => {
     const upload = vi
       .fn()
       .mockResolvedValueOnce({ url: '/storage/uploads/a.webp' })
-      .mockResolvedValueOnce({ error: 'No room for new files.', noRoom: { href: null } });
+      .mockResolvedValueOnce({ error: 'No room for this image.', noRoom: { href: null } });
     const { container } = render(<Harness renderPreview={vi.fn()} images={uploader(upload)} initial="One two" />);
     await userEvent.upload(container.querySelector('input[type=file]') as HTMLInputElement, [png('a.png'), png('b.png')]);
     const field = (number: number) => screen.getByRole('textbox', { name: `Description of image ${number} of 2 (alt text)` });

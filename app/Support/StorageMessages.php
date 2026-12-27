@@ -17,15 +17,13 @@ use App\Models\User;
 final class StorageMessages
 {
     /**
-     * The refusal of a file that finds no room
+     * The refusal of a file that finds no room. It says nothing about a text: an image can be a cover, or one of a lock screen
      */
     public static function refusal(Community $community, ?User $user, KnowiiStorageKind $kind, int $bytes, int $used, int $limit): StorageFullException
     {
         $isFile = $kind === KnowiiStorageKind::CourseFiles;
         if ($user === null || ! CommunityRoles::isOwnerOrAdmin($user, $community)) {
-            return new StorageFullException($isFile
-                ? 'This community has no room for this file.'
-                : 'This community has no room for new files. Your text can go without the image.');
+            return new StorageFullException('This community has no room for this '.($isFile ? 'file.' : 'image.'));
         }
 
         $isPersonal = $community->visibility === KnowiiCommunityVisibility::Personal;
@@ -33,8 +31,8 @@ final class StorageMessages
 
         return new StorageFullException(match (true) {
             $isFile => 'This file needs '.ByteSizes::inWords($bytes).', and '.($isPersonal ? 'your personal communities have ' : 'this community has ').$left.' left.',
-            $isPersonal => 'Your personal communities have no room for new files: together they use '.self::useOfLimit($used, $limit).'. Your text can go without the image.',
-            default => 'This community has no room for new files: it uses '.self::useOfLimit($used, $limit).'. Your text can go without the image.',
+            $isPersonal => 'Your personal communities have no room for this image: together they use '.self::useOfLimit($used, $limit).'.',
+            default => 'This community has no room for this image: it uses '.self::useOfLimit($used, $limit).'.',
         }, ['used_bytes' => $used, 'limit_bytes' => $limit, 'storage_url' => route('communities.storage', ['communitySlug' => $community->slug])]);
     }
 
@@ -53,7 +51,8 @@ final class StorageMessages
     {
         $isAccount = $alert->user_id !== null;
         if ($alert->percent === StorageAlert::FULL) {
-            return $isAccount ? 'Your personal communities have no room for new files' : "{$community->name} has no room for new files";
+            // "Almost": a small file can still go through. WARNING: the same words as `full` of storage-words.ts
+            return $isAccount ? 'Your personal communities have almost no room for new files' : "{$community->name} has almost no room for new files";
         }
         $use = self::useOfLimit($alert->used_bytes, $alert->limit_bytes);
 

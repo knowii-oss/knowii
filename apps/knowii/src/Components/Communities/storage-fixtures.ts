@@ -4,7 +4,7 @@ export const GB = 1024 * 1024 * 1024;
 
 export const fileOf = (changes: Partial<StorageFile> = {}): StorageFile => ({
   kind: 'images',
-  name: 'A map of my notes',
+  name: null,
   bytes: 6.1 * 1024 * 1024,
   place: { kind: 'post', title: 'After one year', space: 'Introductions', community: null, url: '/posts/after-one-year', others: 0 },
   is_private: false,

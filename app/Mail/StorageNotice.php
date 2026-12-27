@@ -36,7 +36,7 @@ final class StorageNotice extends AccountNotice
             subject: StorageMessages::ofAlert($this->alert, $this->community),
             sentences: $this->alert->percent === StorageAlert::FULL
                 ? [
-                    $isAccount ? __('You write as before, without new images and files.') : __('People write, comment, learn and join as before, without new images and files.'),
+                    $isAccount ? __('When a file finds no room, you still write as before.') : __('When a file finds no room, people still write, comment, learn and join as before.'),
                     __('Nothing is deleted. To make room, delete what you do not need.'),
                 ]
                 : [$isAccount

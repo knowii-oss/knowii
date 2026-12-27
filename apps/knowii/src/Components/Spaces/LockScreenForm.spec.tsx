@@ -412,7 +412,7 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
   });
 
   it('shows the sentence of the server when the community has no room for the image (#1909)', async () => {
-    const message = 'This community has no room for new files.';
+    const message = 'This community has no room for this image.';
     vi.spyOn(knowiiApiClient.communities.uploads, 'image').mockResolvedValue({ ok: false, status: 409, message, errors: {} });
     const { container } = renderForm();
 

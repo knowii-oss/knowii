@@ -288,7 +288,7 @@ Reason for the sum: a space that is deleted takes its rows by a cascade of the d
 6. **A nightly task** compares the rows with the files: a row without a file and a file without a row are logged with their number. It changes nothing by itself.
 7. **The messages.** The owner and the admins get one notification and one email at 80 % and one at 100 %. The next one of the same kind goes only after the use was under 70 %.
 
-**What a full community can still do**: everything except a new file. People write, comment, chat, answer events, learn, join, export and delete. A member reads "This community has no room for new files. Your text can go without the picture." A manager reads "4.0 of 4.0 GB used", and the list of the largest files with their place.
+**What a full community can still do**: everything except a new file. People write, comment, chat, answer events, learn, join, export and delete. A member reads "This community has no room for this image. Your text can go without the image." A manager reads "4.0 of 4.0 GB used", and the list of the largest files with their place.
 
 ### 5.2 The four limits
 

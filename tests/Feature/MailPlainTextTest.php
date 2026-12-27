@@ -213,7 +213,7 @@ function mailPlainTextCase(string $class): array
                 'send' => $to(new StorageNotice($owner, $alert, $community)),
                 // Why the email came
                 'values' => 1,
-                'subject' => MAIL_PLAIN_TEXT_PRINTED.' has no room for new files',
+                'subject' => MAIL_PLAIN_TEXT_PRINTED.' has almost no room for new files',
                 'anchors' => [['See the files', 'https://knowii.test/community/notes/settings/storage', true]],
             ];
         case NeedsYou::class:

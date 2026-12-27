@@ -3,7 +3,7 @@ import { ACCEPTED_IMAGE_TYPES, knowiiApiClient, MAX_UPLOAD_SIZE_BYTES, storageFu
 import type { ImageUploader } from '@/Components/ui';
 
 /**
- * Image uploads for the Markdown editor, stored in the community (#1178). When the community has no room for new files
+ * Image uploads for the Markdown editor, stored in the community (#1178). When the community has no room for the image
  * (#1909), the server says so, with the address of the page "Storage" for the people who can make room.
  */
 export function useImageUploader(communityCuid: string): ImageUploader {
