@@ -1,0 +1,227 @@
+<?php
+
+use App\Contracts\Communities\DeletesCommunities;
+use App\Contracts\Pages\DeletesPages;
+use App\Contracts\Spaces\DeletesSpaces;
+use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiSpaceType;
+use App\Events\Spaces\SpaceTreeChanged;
+use App\Models\Community;
+use App\Models\CourseMaterial;
+use App\Models\Page;
+use App\Models\Space;
+use App\Models\Upload;
+use App\Models\User;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Jetstream\Contracts\DeletesUsers;
+use Tests\StorageFiles;
+
+/*
+ * A deletion takes all the files of what it deletes, also the file that another person adds at the same moment: each person has
+ * a real connection to the database
+ */
+
+beforeEach(function () {
+    Storage::fake('public');
+    Storage::fake('local');
+});
+
+/**
+ * The first person acts and keeps the transaction open. The second one starts, and waits at the lock of this table: the first
+ * one ends exactly then.
+ *
+ * @param  Closure(): void  $first
+ * @param  Closure(): void  $second
+ * @param  string  $table  The table whose lock the second one waits for
+ * @param  string  $lock  The end of the statement of that lock
+ * @return class-string<Throwable>|null What stopped the second one
+ */
+function filesAtTheSameMoment(Closure $first, Closure $second, string $table, string $lock): ?string
+{
+    $default = (string) config('database.default');
+    config()->set('database.connections.files_second', config('database.connections.'.$default));
+    $other = DB::connection('files_second');
+    expect($other->selectOne('SELECT pg_backend_pid() AS pid')->pid)->not->toBe(DB::selectOne('SELECT pg_backend_pid() AS pid')->pid);
+    $isTheLock = static fn (string $query): bool => str_contains($query, "\"{$table}\"") && str_ends_with($query, $lock);
+
+    try {
+        DB::beginTransaction();
+        $first();
+
+        // It waits there while the first one is not over, and leaves no trace
+        $other->statement("SET lock_timeout = '300ms'");
+        $stopped = null;
+        try {
+            DB::usingConnection('files_second', $second);
+        } catch (Throwable $e) {
+            $cause = $e instanceof QueryException ? $e : $e->getPrevious();
+            $stopped = $cause instanceof QueryException ? [$cause->getCode(), $isTheLock($cause->getSql())] : $e::class;
+        }
+        expect($stopped)->toBe(['55P03', true]);
+        $other->statement("SET lock_timeout = '5s'");
+
+        $isOver = false;
+        $other->beforeExecuting(static function (string $query) use ($default, $isTheLock, &$isOver): void {
+            if (! $isOver && $isTheLock($query)) {
+                $isOver = true;
+                DB::usingConnection($default, static fn () => DB::commit());
+            }
+        });
+        $result = null;
+        try {
+            DB::usingConnection('files_second', $second);
+        } catch (ModelNotFoundException|QueryException $e) {
+            $result = $e::class;
+        }
+        expect($isOver)->toBeTrue();
+
+        return $result;
+    } finally {
+        DB::setDefaultConnection($default);
+        while (DB::transactionLevel() > 0) {
+            DB::rollBack();
+        }
+        DB::purge('files_second');
+    }
+}
+
+/**
+ * A community with a course, a lesson and a library, and a file in each: really stored
+ *
+ * @return array{owner: User, member: User, community: Community, course: Space, lesson: Page, library: Space}
+ */
+function filesCommunity(): array
+{
+    $owner = User::factory()->withUserProfile()->create();
+    $member = User::factory()->withUserProfile()->create();
+    $community = Community::factory()->create(['owner_id' => $owner->id]);
+    $community->users()->attach([$member->id => ['role' => KnowiiCommunityMemberRole::Member]]);
+    $course = StorageFiles::space($community, KnowiiSpaceType::Course);
+
+    return ['owner' => $owner, 'member' => $member, 'community' => $community, 'course' => $course, 'lesson' => StorageFiles::lesson($course), 'library' => StorageFiles::space($community, KnowiiSpaceType::Resources)];
+}
+
+test('the deletion of a community takes all its files', function (string $what) {
+    withoutTestTransaction(function () use ($what): void {
+        ['owner' => $owner, 'member' => $member, 'community' => $community, 'course' => $course, 'library' => $library] = filesCommunity();
+
+        $result = filesAtTheSameMoment(
+            static function () use ($owner, $member, $community, $course, $library): void {
+                StorageFiles::image($member, $community);
+                StorageFiles::material($owner, $course);
+                StorageFiles::article($library);
+                expect(StorageFiles::paths())->not->toBeEmpty();
+            },
+            static fn () => $what === 'the account of the owner'
+                ? app(DeletesUsers::class)->delete(User::query()->findOrFail($owner->id))
+                : app(DeletesCommunities::class)->delete(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id)),
+            'communities', 'for update',
+        );
+
+        expect($result)->toBeNull()
+            ->and(Community::query()->whereKey($community->id)->exists())->toBeFalse()
+            ->and(Upload::query()->count())->toBe(0)
+            ->and(StorageFiles::paths())->toBe([]);
+    });
+})->with(['the community', 'the account of the owner']);
+
+test('the deletion of a lesson takes all its files', function () {
+    withoutTestTransaction(function (): void {
+        ['owner' => $owner, 'course' => $course, 'lesson' => $lesson] = filesCommunity();
+        $kept = StorageFiles::material($owner, $course);
+
+        $result = filesAtTheSameMoment(
+            static fn () => StorageFiles::material($owner, $course, $lesson),
+            static fn () => app(DeletesPages::class)->delete(User::query()->findOrFail($owner->id), Page::query()->findOrFail($lesson->id)),
+            'pages', 'for update',
+        );
+
+        expect($result)->toBeNull()
+            ->and(Page::query()->whereKey($lesson->id)->exists())->toBeFalse()
+            ->and(StorageFiles::paths())->toBe([$kept->path]);
+    });
+});
+
+/**
+ * Deletes the space, with models that this connection reads
+ */
+function filesDeleteSpace(User $owner, Space $space): void
+{
+    app(DeletesSpaces::class)->delete(User::query()->findOrFail($owner->id), Space::query()->findOrFail($space->id));
+}
+
+test('the deletion of a space takes all its files', function (string $in) {
+    withoutTestTransaction(function () use ($in): void {
+        ['owner' => $owner, 'course' => $course, 'lesson' => $lesson, 'library' => $library] = filesCommunity();
+
+        $result = filesAtTheSameMoment(
+            static fn () => $in === 'course' ? StorageFiles::material($owner, $course, $lesson) : StorageFiles::article($library),
+            static fn () => filesDeleteSpace($owner, $in === 'course' ? $course : $library),
+            'spaces', 'for update',
+        );
+
+        expect($result)->toBeNull()
+            ->and(Space::query()->whereKey($in === 'course' ? $course->id : $library->id)->exists())->toBeFalse()
+            ->and(StorageFiles::paths())->toBe([]);
+    });
+})->with(['course', 'library']);
+
+test('a file for a space waits for the deletion of that space, and then leaves nothing', function () {
+    withoutTestTransaction(function (): void {
+        ['owner' => $owner, 'course' => $course, 'lesson' => $lesson] = filesCommunity();
+        StorageFiles::material($owner, $course);
+
+        $result = filesAtTheSameMoment(
+            static fn () => filesDeleteSpace($owner, $course),
+            static fn () => StorageFiles::material(User::query()->findOrFail($owner->id), Space::query()->findOrFail($course->id), Page::query()->findOrFail($lesson->id)),
+            'course_materials', 'returning "id"',
+        );
+
+        expect($result)->toBe(QueryException::class)
+            ->and(CourseMaterial::query()->count())->toBe(0)
+            ->and(StorageFiles::paths())->toBe([]);
+    });
+});
+
+test('the deletion of a space and of its community wait for each other at the community, and no file stays', function (bool $isSpaceFirst) {
+    withoutTestTransaction(function () use ($isSpaceFirst): void {
+        ['owner' => $owner, 'member' => $member, 'community' => $community, 'course' => $course, 'lesson' => $lesson] = filesCommunity();
+        StorageFiles::material($owner, $course, $lesson);
+        StorageFiles::image($member, $community);
+        $space = static fn () => filesDeleteSpace($owner, $course);
+        $all = static fn () => app(DeletesCommunities::class)->delete(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id));
+
+        $result = $isSpaceFirst
+            ? filesAtTheSameMoment($space, $all, 'communities', 'for update')
+            : filesAtTheSameMoment($all, $space, 'communities', 'for key share');
+
+        // Nothing is left to delete for the second one: 404
+        expect($result)->toBe($isSpaceFirst ? null : ModelNotFoundException::class)
+            ->and(Community::query()->whereKey($community->id)->exists())->toBeFalse()
+            ->and(StorageFiles::paths())->toBe([]);
+    });
+})->with(['the space first' => [true], 'the community first' => [false]]);
+
+test('the files of a space go, and the open pages hear it, only after the commit', function () {
+    Event::fake([SpaceTreeChanged::class]);
+    ['owner' => $owner, 'course' => $course, 'lesson' => $lesson] = filesCommunity();
+    $path = StorageFiles::material($owner, $course, $lesson)->path;
+
+    DB::beginTransaction();
+    filesDeleteSpace($owner, $course);
+    expect(StorageFiles::paths())->toBe([$path]);
+    DB::rollBack();
+
+    expect(Space::query()->whereKey($course->id)->exists())->toBeTrue()
+        ->and(StorageFiles::paths())->toBe([$path]);
+    Event::assertNotDispatched(SpaceTreeChanged::class);
+
+    filesDeleteSpace($owner, $course);
+
+    expect(StorageFiles::paths())->toBe([]);
+    Event::assertDispatchedTimes(SpaceTreeChanged::class, 1);
+});
