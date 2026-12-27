@@ -360,6 +360,35 @@ describe('SpaceDialog for a space with free previews (#1881)', () => {
     vi.restoreAllMocks();
   });
 
+  it('counts the marks of now, which another manager can change while the dialog is open', async () => {
+    const space = {
+      cuid: 's1',
+      name: 'Course',
+      type: 'course',
+      visibility: 'groups',
+      space_group_cuid: 'sg1',
+      free_previews_count: 1,
+    } as Space;
+    const dialogOf = (count: number) => (
+      <AppDataProvider>
+        <SpaceDialog
+          open
+          communityCuid="c1"
+          spaceGroups={[{ ...spaceGroups[0], spaces: [{ ...space, free_previews_count: count }] } as SpaceGroup]}
+          space={space}
+          defaultSpaceGroupCuid="sg1"
+          onClose={vi.fn()}
+          onSaved={vi.fn()}
+        />
+      </AppDataProvider>
+    );
+    const { rerender } = render(dialogOf(1));
+    await choose('Members only');
+    rerender(dialogOf(4));
+
+    expect(words()).toBe('Every member can then open the whole space, so its 4 free previews go.');
+  });
+
   it('says nothing for a space that every member reads already', async () => {
     show({ visibility: 'members' });
     await choose('Public: anyone can read');

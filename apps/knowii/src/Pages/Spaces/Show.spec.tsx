@@ -85,6 +85,22 @@ describe('SpacePage, a public space (#1493)', () => {
   });
 });
 
+describe('SpacePage, the marks "Free preview" of the list (#1881)', () => {
+  it.each([
+    [true, 'pages'],
+    [false, ''],
+  ])('follow the space tree for the people who manage the pages only: %s', (canManagePages, treeProps) => {
+    render(
+      <AppDataProvider>
+        {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+        <SpacePage {...({ ...props, permissions: { ...props.permissions, canManagePages } } as any)} />
+      </AppDataProvider>,
+    );
+
+    expect(screen.getByTestId('shell')).toHaveAttribute('data-tree-props', treeProps);
+  });
+});
+
 describe('SpacePage, the way in of an open community (#1486)', () => {
   const renderPage = (community: Community) =>
     render(

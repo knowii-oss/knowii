@@ -65,6 +65,37 @@ describe('UpdateCommunityForm', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
   });
 
+  it('has nothing to save when another manager made the same change', async () => {
+    const formOf = (value: Community) => (
+      <AppDataProvider>
+        <UpdateCommunityForm community={value} onSaved={vi.fn()} />
+      </AppDataProvider>
+    );
+    const { rerender } = render(formOf(community));
+    await userEvent.click(screen.getByRole('radio', { name: /Public/ }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+    rerender(formOf({ ...community, visibility: 'public' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled());
+  });
+
+  it('keeps the error of a field when another manager saves another one', async () => {
+    const formOf = (value: Community) => (
+      <AppDataProvider>
+        <UpdateCommunityForm community={value} onSaved={vi.fn()} />
+      </AppDataProvider>
+    );
+    const { rerender } = render(formOf(community));
+    await userEvent.clear(screen.getByLabelText('Name'));
+    await userEvent.type(screen.getByLabelText('Name'), 'ab');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/^Use between \d+ and \d+ characters$/)).toBeInTheDocument();
+    rerender(formOf({ ...community, description: 'New description' }));
+
+    expect(screen.getByLabelText(/Description/)).toHaveValue('New description');
+    expect(screen.getByText(/^Use between \d+ and \d+ characters$/)).toBeInTheDocument();
+  });
+
   it('refuses a name that is too short before calling the API (#1129)', async () => {
     const update = vi.spyOn(knowiiApiClient.communities, 'update');
     renderForm();
