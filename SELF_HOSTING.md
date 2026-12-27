@@ -362,7 +362,7 @@ An instance has every feature of its version. Switch off what you do not want (#
 | `branding`       | An own logo and own colors for a community                                                                                                                                                                                                     | -                | Not yet         |
 
 1. The addresses of a feature that is off answer 404, as an address that does not exist, for a visitor too. No menu, page, email or notification names the feature.
-2. Nothing is deleted. The data stays in the exports of a person and of a community. When the feature is on again, everything is as before.
+2. Nothing is deleted. The data stays in the exports of a person and of a community. When the feature is on again, everything is as before. While programs are off, a person has no page to take back a program that they started: they can leave the community, or ask you.
 3. A switch never changes who reads a space. The lessons of a program stay in their spaces.
 4. An API token keeps the permissions of a feature that is off. Its page says "Off on this instance", and its owner can take them away. Nobody can add them.
 5. A name of a feature that is "Not yet" in your version is accepted: the feature is then off from the release that brings it.

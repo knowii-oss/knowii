@@ -13,7 +13,7 @@ An operator wants to run an instance without programs, or without payments. Late
 
 1. `App\Enums\KnowiiFeature` is the list of the features that can be off. Everything is on by default. `FEATURES_OFF` names the ones that are off. An unknown name stops the start of the instance.
 2. `App\Support\Features::exists(feature)` is the one answer. No other code reads the setting. A feature that needs another one is off with it.
-3. Off means: 404 by the middleware `feature:<name>`, no entry in a menu, no message, no ability to choose, no words in the legal texts. The words of a legal text stay while the instance still stores personal data of the feature, because point 4 keeps the data and the text has to name what the instance holds. The routes stay registered, because the image caches them.
+3. Off means: 404 by the middleware `feature:<name>`, no entry in a menu, no message, no ability to choose, no words in the legal texts. The words of a legal text stay while the instance still stores personal data of the feature, because point 4 keeps the data and the text has to name what the instance holds. The routes stay registered, because the image caches them. So another method on such an address of the API answers 405, and `OPTIONS` answers 200, as for each route.
 4. Off never deletes data, and never changes who reads a space. The exports hold the data always.
 5. The tasks that end an access, end a payment or delete old data ask nothing and always run.
 6. A token never holds an ability that its owner cannot see. It keeps an ability of a feature that is off, its page says "Off on this instance", the owner can take it away, and nobody can add it.
