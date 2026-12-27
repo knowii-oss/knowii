@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { router } from '@inertiajs/react';
 import type { Community, CommunityMember, CommunityPermissions, CommunityRole, GettingStarted } from '@knowii/common';
@@ -7,7 +7,9 @@ import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { gettingStartedFixture } from '@/test-utils/getting-started';
 import CommunityAboutPage from './About';
 
+const shared = vi.hoisted(() => ({ features: ['programs'] }));
 vi.mock('@inertiajs/react', () => ({
+  usePage: () => ({ props: shared }),
   Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
     <a href={href} {...props}>
       {children}
@@ -221,6 +223,18 @@ describe('CommunityAboutPage', () => {
     expect(within(you).getByText('Invite members and give any role')).toBeInTheDocument();
     expect(within(you).getByText('Delete the posts and comments of other members')).toBeInTheDocument();
     expect(within(you).getByText('Delete the community')).toBeInTheDocument();
+  });
+
+  it('names no program on an instance without programs (#1908)', () => {
+    const owner = () => {
+      renderPage('owner', { canManageSpaces: true });
+      return document.body.textContent;
+    };
+    expect(owner()).toMatch(/spaces and programs.*spaces and programs/);
+    cleanup();
+    shared.features = [];
+    expect(owner()).not.toMatch(/program/i);
+    shared.features = ['programs'];
   });
 
   it('lets a member leave after a confirmation, then opens the dashboard (#1338)', async () => {

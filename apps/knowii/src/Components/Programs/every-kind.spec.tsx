@@ -36,7 +36,7 @@ vi.mock('@inertiajs/react', () => ({
   ),
   Head: () => null,
   router: { reload: vi.fn(), visit: vi.fn(), replaceProp: vi.fn(), on: vi.fn() },
-  usePage: () => ({ props: { auth: { user: { cuid: 'u1' } }, jetstream: { flash: {} } }, url: '/' }),
+  usePage: () => ({ props: { features: ['programs'], auth: { user: { cuid: 'u1' } }, jetstream: { flash: {} } }, url: '/' }),
 }));
 vi.mock('@/Layouts/AppLayout', () => ({
   default: ({ children, breadcrumbItems }: { children: React.ReactNode; breadcrumbItems: { label: string }[] }) => (

@@ -12,6 +12,7 @@ const routerDelete = vi.fn();
 const post = vi.fn();
 // The options of the request (onSuccess): a test calls them to answer the request
 const postOptions = vi.fn();
+const put = vi.fn();
 
 vi.mock('@inertiajs/react', async () => {
   const React = await import('react');
@@ -26,7 +27,7 @@ vi.mock('@inertiajs/react', async () => {
           post(url, data);
           postOptions(options);
         },
-        put: vi.fn(),
+        put: (url: string) => put(url, data),
         reset: () => setState(initial),
         processing: false,
         errors: {},
@@ -57,10 +58,10 @@ const extension: ApiToken = {
 };
 const tokens: ApiToken[] = [extension];
 
-function renderPage() {
+function renderPage(props: Partial<React.ComponentProps<typeof ApiTokensPage>> = {}) {
   render(
     <AppDataProvider>
-      <ApiTokensPage tokens={tokens} availablePermissions={available} defaultPermissions={['communities:read']} />
+      <ApiTokensPage tokens={tokens} availablePermissions={available} defaultPermissions={['communities:read']} {...props} />
     </AppDataProvider>,
   );
 }
@@ -258,6 +259,30 @@ describe('ApiTokensPage', () => {
     expect(within(list).getByText(/never expires/)).toBeInTheDocument();
     expect(within(list).getByText(/expired on/)).toBeInTheDocument();
     expect(within(list).getByText(/expires on/)).toBeInTheDocument();
+  });
+
+  it('shows a permission of a feature that is off to the owner of a token that has it, who can take it away (#1908)', async () => {
+    const before: ApiToken = { ...extension, id: 8, name: 'Before', abilities: ['resources:read', 'programs:read'] };
+    renderPage({ tokens: [extension, before], offPermissions: ['programs:read', 'programs:write'] });
+    const words = 'Off on this instance';
+
+    // Not in the form of a new token, and not for a token that does not have it
+    expect(screen.queryByText(words)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Permissions of Extension' }));
+    expect(within(await screen.findByRole('dialog')).queryByText(words)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await userEvent.click(screen.getByRole('button', { name: 'Permissions of Before' }));
+    const dialog = await screen.findByRole('dialog');
+    const off = within(dialog).getByRole('checkbox', { name: new RegExp(words) });
+    expect(within(dialog).getAllByText(words)).toHaveLength(1);
+    expect(off).toHaveAccessibleName(/programs:read/);
+    expect(off).toBeChecked();
+    await userEvent.click(off);
+    expect(off).not.toBeChecked();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith(expect.stringMatching(/\/8$/), { permissions: ['resources:read'] }));
   });
 
   it('lists the tokens and deletes one after a confirmation (#689)', async () => {

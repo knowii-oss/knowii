@@ -7,6 +7,9 @@ import { AppDataProvider, isolate, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import { LessonMenu } from './LessonMenu';
 
+const shared = vi.hoisted(() => ({ features: ['programs'] }));
+vi.mock('@inertiajs/react', () => ({ usePage: () => ({ props: shared }) }));
+
 /*
  * "More" of a lesson: the free preview and the delete (#1881, free-preview.md 9.6)
  */
@@ -28,6 +31,7 @@ const good: ApiResult<Page> = { ok: true, message: '', data: lesson };
 const refused = (status: number, message: string): ApiResult<Page> => ({ ok: false, status, message, errors: {} });
 
 beforeEach(() => {
+  shared.features = ['programs'];
   write.mockReset().mockResolvedValue(good);
   onDelete.mockReset();
   onChanged.mockReset();
@@ -110,6 +114,15 @@ describe('the question', () => {
     await pick('Make it a free preview');
     expect(await screen.findByRole('dialog', { name: 'Make this page a free preview?' })).toHaveAccessibleDescription(
       'Every member of Writers Club can open this page, also in the programs that have it. They see the name of its space: Editors desk. This space is hidden, so members find the page only by its link or in a program.',
+    );
+  });
+
+  it('names no program on an instance without programs (#1908)', async () => {
+    shared.features = [];
+    render(menuOf({ space: { ...course, show_locked: false } }));
+    await pick('Make it a free preview');
+    expect(await screen.findByRole('dialog', { name: 'Make this lesson a free preview?' })).toHaveAccessibleDescription(
+      'Every member of Writers Club can open this lesson. They see the name of its space: Writing course. This space is hidden, so members find the lesson only by its link.',
     );
   });
 
