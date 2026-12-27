@@ -1,6 +1,7 @@
 import type { LegalPageSlug } from '../../constants';
 import type { UnseenLine } from '../comment.schema';
 import type { DateTime } from '../date-time.intf';
+import type { InstanceFeature } from '../instance-feature.schema';
 import type { Nullable } from '../nullable.intf';
 import type { SocialMediaLinkProperty } from '../social-media-link.schema';
 import type { ToastAction } from '../toast.intf';
@@ -73,6 +74,11 @@ export type InertiaSharedProps<T = NonNullable<unknown>> = T & {
    * so nothing links to it. Without the prop no text exists: no link, and no sentence that names a text.
    */
   legalPages?: LegalPageSlug[];
+  /**
+   * The features that this instance has (#1908, ADR 0087), the same list as `GET /features`. `useFeature()` reads it. Without
+   * the prop there is none.
+   */
+  features?: InstanceFeature[];
   /**
    * The page view of the statistics (#1316, ADR 0064): null when the instance sets none, and at an address that holds a
    * link token or a signature. apps/knowii/src/statistics.ts sends it

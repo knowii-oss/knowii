@@ -888,6 +888,14 @@ class AppServiceProvider extends ServiceProvider
             if (! in_array(429, $codes, true)) {
                 $operation->addResponse(OpenApiResponse::make(429)->setDescription('Too many requests: the limit of this route or of the API, per account (reads and writes apart) or per IP address for a visitor. Retry after the seconds of the Retry-After header'));
             }
+            // A feature that an operator can switch off (#1908, ADR 0087): the document describes the product, so its routes are
+            // always there, and each one says it
+            if (preg_grep('/^feature:/', $routeInfo->route->gatherMiddleware()) !== []) {
+                $operation->description(trim($operation->description."\n\n404 when the instance has this feature off (`GET /features`)."));
+                if (! in_array(404, $codes, true)) {
+                    $operation->addResponse(OpenApiResponse::make(404)->setDescription('The instance has this feature off'));
+                }
+            }
             $method = strtoupper($operation->method);
             $request = Request::create('/'.$routeInfo->route->uri(), $method);
             if (in_array($method, ['POST', 'PUT', 'PATCH'], true) && ! EnsureRequestIsJson::isUploadRoute($request) && ! in_array(413, $codes, true)) {

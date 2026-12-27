@@ -17,6 +17,7 @@ export * from './contexts/app-context';
 export * from './hooks/use-debounce.hook.fn';
 export * from './hooks/use-presence';
 export * from './hooks/use-socket';
+export * from './hooks/use-feature.hook.fn';
 export * from './hooks/use-typed-page.hook.fn';
 
 export * from './types/base-entity.schema';

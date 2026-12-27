@@ -23,3 +23,4 @@ export type InstanceFeature = (typeof INSTANCE_FEATURES)[number];
 export const instanceFeaturesSchema = z.object({
   features: z.array(z.string()).transform((names) => INSTANCE_FEATURES.filter((name) => names.includes(name))),
 });
+export type InstanceFeatures = z.infer<typeof instanceFeaturesSchema>;
