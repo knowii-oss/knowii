@@ -160,6 +160,22 @@ test('a completed program comes after the ones that run, also when it was the la
     expect(array_map(static fn (array $program): ?string => $program['title'] ?? null, mineApi()->assertOk()->json('data')))->toBe([null, 'Notes that work', 'One good page']);
 });
 
+test('a program that is deleted while the list is read is not in the list', function (string $what) {
+    mineStart(mineProgram('Notes that work', 3), 1);
+    $gone = mineStart(mineProgram('Deleted'), 1);
+    $deletes = true;
+    DB::listen(function ($query) use (&$deletes, $gone, $what): void {
+        // Right after the read that comes before the one of what goes away
+        if ($deletes && str_starts_with($query->sql, 'select * from "'.($what === 'program' ? 'program_enrolments' : 'programs').'"')) {
+            $deletes = false;
+            $what === 'program' ? $gone->delete() : DB::table('communities')->where('id', $gone->community_id)->delete();
+        }
+    });
+
+    expect(array_column(mineApi()->assertOk()->json('data'), 'title'))->toBe($what === 'program' ? ['Notes that work'] : [])
+        ->and($deletes)->toBeFalse();
+})->with(['program', 'community']);
+
 test('a program that is a draft again shows without a word of its content, also to a person who writes it', function (string $role) {
     $gone = mineStart(mineProgram(MINE_SECRET), 1, $role);
     $gone->update(['state' => KnowiiProgramState::Draft, 'emoji' => '🦘']);
@@ -365,7 +381,7 @@ test('each place takes the same number of queries for 1 program and for 10, and 
     }
 
     // The numbers of the design, 6.8
-    expect($one)->toBe(['"Your programs"' => 20, 'the dashboard' => 18, 'the home' => 16])->and($with())->toBe($one);
+    expect($one)->toBe(['"Your programs"' => 19, 'the dashboard' => 17, 'the home' => 16])->and($with())->toBe($one);
 });
 
 test('the dashboard of a person without a start takes no query more than on an instance without programs', function () {

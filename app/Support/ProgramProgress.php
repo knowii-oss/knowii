@@ -42,10 +42,11 @@ final readonly class ProgramProgress
      * ProgramPaths gave the path to the same person before
      *
      * @param  Collection<int, Program>  $programs
+     * @param  Collection<int, ProgramEnrolment>|null  $enrolments  The starts of this person in these programs, when the caller read them
      */
-    public static function load(User $reader, Collection $programs): void
+    public static function load(User $reader, Collection $programs, ?Collection $enrolments = null): void
     {
-        $enrolments = self::enrolmentsOf($reader, $programs);
+        $enrolments = $enrolments?->keyBy('program_id') ?? self::enrolmentsOf($reader, $programs);
         self::loadDoneSteps($reader, $programs, $enrolments);
         $gate = Gate::forUser($reader);
 
