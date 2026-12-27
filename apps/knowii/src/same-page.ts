@@ -54,6 +54,14 @@ export function isSamePage(before: AddressedPage, after: AddressedPage): boolean
 }
 
 /**
+ * Whether the page that was open closed for the reader, and the lock page of its space is now at its address: a reload that
+ * nobody asked for, which keeps the place of the window
+ */
+export function isLockedMeanwhile(before: AddressedPage, after: AddressedPage): boolean {
+  return before.component !== after.component && after.component === 'Spaces/Locked' && pathOf(before.url) === pathOf(after.url);
+}
+
+/**
  * The pages of a space whose component holds no state above `CommunityShell`: only the content of the shell starts again
  * between two spaces. The header, the navigation with its focus, and the live channels of the account and of the community
  * stay. Every other page starts again whole, so a new page is right without an entry here

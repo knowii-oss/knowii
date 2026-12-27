@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { AddressedPage } from './same-page';
-import { addressOfNewItem, isSamePage, keepsShell, PAGES_THAT_KEEP_THE_SHELL } from './same-page';
+import { addressOfNewItem, isLockedMeanwhile, isSamePage, keepsShell, PAGES_THAT_KEEP_THE_SHELL } from './same-page';
 
 const COMMUNITY = { cuid: 'harbour', name: 'Harbour' };
 const PLANS = { cuid: 'plans', name: 'Plans' };
@@ -77,6 +77,20 @@ describe('isSamePage', () => {
     expect(isSamePage(fresh, saved)).toBe(true);
     expect(isSamePage(fresh, pageOf('Programs/Edit', '/program/two/edit', { program: { cuid: 'two' } }))).toBe(false);
     expect(isSamePage(fresh, { ...saved, component: 'Programs/Show' })).toBe(false);
+  });
+});
+
+describe('isLockedMeanwhile', () => {
+  it('is true for the lock page at the address of the page that was open, whatever its search', () => {
+    const lesson = pageOf('SpacePages/Preview', '/plans/page/one?program=notes', { page: { cuid: 'one' } });
+    const locked = pageOf('Spaces/Locked', '/plans/page/one', { space: PLANS });
+    expect(isLockedMeanwhile(lesson, locked)).toBe(true);
+    // The person went there: the router chooses the place
+    expect(isLockedMeanwhile(lesson, { ...locked, url: '/plans' })).toBe(false);
+    // It was there already, or the access came
+    expect(isLockedMeanwhile(locked, locked)).toBe(false);
+    expect(isLockedMeanwhile(locked, lesson)).toBe(false);
+    expect(isLockedMeanwhile(lesson, { ...lesson, component: 'SpacePages/Show' })).toBe(false);
   });
 });
 
