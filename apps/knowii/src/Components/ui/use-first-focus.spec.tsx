@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { stubPointer } from '@/test-utils/pointer';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -128,7 +128,10 @@ describe('the first focus of a dialog that a menu opens', () => {
     expect(question.contains(document.activeElement)).toBe(true);
   });
 
-  it('ends with the first press of the person', async () => {
+  it.each([
+    ['a key', () => userEvent.keyboard('a')],
+    ['a press', async () => void fireEvent.pointerDown(document.body)],
+  ])('ends with %s of the person', async (_name, press) => {
     render(
       <>
         <Dialog open onClose={() => undefined} title="Report this comment">
@@ -138,7 +141,7 @@ describe('the first focus of a dialog that a menu opens', () => {
       </>,
     );
     await screen.findByRole('dialog');
-    await userEvent.keyboard('a');
+    await press();
     const outside = screen.getByText('Dismiss the message');
 
     await act(async () => outside.focus());

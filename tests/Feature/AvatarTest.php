@@ -1,6 +1,9 @@
 <?php
 
+use App\Contracts\Users\UpdatesAvatars;
+use App\Exceptions\TechnicalException;
 use App\Models\User;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
@@ -78,4 +81,36 @@ test('an avatar over 25 megapixels is refused from its size, before it is decode
         ->post('/api/v1/user/avatar', ['file' => oneColorPng(6000, 4000)], ['Accept' => 'application/json'])
         ->assertOk();
     expect($this->user->fresh()?->avatar_path)->not->toBeNull();
+});
+
+test('two requests that read the account before a new avatar leave one file, or none', function () {
+    [$one, $two, $three] = array_map(fn (): User => User::query()->findOrFail($this->user->id), range(1, 3));
+    $upload = static fn (User $user) => app(UpdatesAvatars::class)->update($user, ['file' => UploadedFile::fake()->image('a.png', 300, 300)]);
+
+    $upload($one);
+    $upload($two);
+    expect(Storage::disk('public')->allFiles())->toBe([$this->user->fresh()?->avatar_path]);
+
+    app(UpdatesAvatars::class)->delete($three);
+    expect($this->user->fresh()?->avatar_path)->toBeNull()
+        ->and($three->avatar_path)->toBeNull()
+        ->and(Storage::disk('public')->allFiles())->toBe([]);
+});
+
+test('the avatar stays when the disk does not take the new one', function () {
+    $upload = fn () => app(UpdatesAvatars::class)->update($this->user, ['file' => UploadedFile::fake()->image('a.png', 300, 300)]);
+    $upload();
+    $path = (string) $this->user->fresh()?->avatar_path;
+    $real = Storage::disk('public');
+    Storage::set('public', new class($real->getDriver(), $real->getAdapter(), $real->getConfig()) extends FilesystemAdapter
+    {
+        public function put($path, $contents, $options = [])
+        {
+            return false;
+        }
+    });
+
+    expect($upload)->toThrow(TechnicalException::class)
+        ->and($this->user->fresh()?->avatar_path)->toBe($path)
+        ->and($real->allFiles())->toBe([$path]);
 });

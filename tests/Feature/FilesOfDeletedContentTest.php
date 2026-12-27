@@ -8,11 +8,15 @@ use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiSpaceType;
 use App\Events\Spaces\SpaceTreeChanged;
 use App\Models\Community;
+use App\Models\CommunityResource;
 use App\Models\CourseMaterial;
 use App\Models\Page;
+use App\Models\Resource;
 use App\Models\Space;
 use App\Models\Upload;
 use App\Models\User;
+use App\Support\ArticleImages;
+use App\Support\ResourceImages;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
@@ -199,7 +203,7 @@ test('the deletion of a space and of its community wait for each other at the co
 
         $result = $isSpaceFirst
             ? filesAtTheSameMoment($space, $all, 'communities', 'for update')
-            : filesAtTheSameMoment($all, $space, 'communities', 'for key share');
+            : filesAtTheSameMoment($all, $space, 'communities', 'for no key update');
 
         // Nothing is left to delete for the second one: 404
         expect($result)->toBe($isSpaceFirst ? null : ModelNotFoundException::class)
@@ -207,6 +211,97 @@ test('the deletion of a space and of its community wait for each other at the co
             ->and(StorageFiles::paths())->toBe([]);
     });
 })->with(['the space first' => [true], 'the community first' => [false]]);
+
+test('the deletion of the first space of a community waits at the community for a file that comes with a limit', function () {
+    withoutTestTransaction(function (): void {
+        ['owner' => $owner, 'community' => $community, 'course' => $course, 'lesson' => $lesson] = filesCommunity();
+        $community->forceFill(['landing_space_id' => $course->id])->saveQuietly();
+        config()->set('communities.storage_bytes', 10_000_000);
+
+        // The file takes the community, then the space: the deletion asks for them in the same order, and holds nothing before
+        $result = filesAtTheSameMoment(
+            static fn () => StorageFiles::material($owner, $course->fresh(), $lesson),
+            static fn () => filesDeleteSpace($owner, $course),
+            'communities', 'for no key update',
+        );
+
+        expect($result)->toBeNull()
+            ->and($community->fresh()->landing_space_id)->toBeNull()
+            ->and(StorageFiles::paths())->toBe([]);
+    });
+});
+
+test('the deletion of a space runs again after a deadlock, and its files go once', function () {
+    withoutTestTransaction(function (): void {
+        ['owner' => $owner, 'course' => $course, 'lesson' => $lesson] = filesCommunity();
+        StorageFiles::material($owner, $course, $lesson);
+        $ended = deadlockOnce('delete from "spaces"');
+
+        filesDeleteSpace($owner, $course);
+
+        expect($ended)->toHaveCount(1)
+            ->and(Space::query()->whereKey($course->id)->exists())->toBeFalse()
+            ->and(StorageFiles::paths())->toBe([]);
+    });
+});
+
+test('a capture that runs while its space is deleted leaves no image', function () {
+    ['owner' => $owner, 'library' => $library] = filesCommunity();
+    $resource = StorageFiles::article($library);
+    $shared = $resource->resource;
+    expect(StorageFiles::paths())->toHaveCount(2);
+
+    $text = ArticleImages::store($resource, '![One](https://cdn.example.com/1.png) ![Two](https://cdn.example.com/2.png)', static function (string $url) use ($owner, $library): string {
+        if (str_ends_with($url, '2.png')) {
+            filesDeleteSpace($owner, $library);
+        }
+
+        return StorageFiles::png();
+    });
+    ResourceImages::store($shared, StorageFiles::png(), StorageFiles::png());
+
+    expect($text)->toEndWith(' Two')
+        ->and(Resource::query()->whereKey($shared->id)->exists())->toBeFalse()
+        ->and(StorageFiles::paths())->toBe([]);
+});
+
+test('a page that another community shares at the moment of the deletion stays with its images', function () {
+    withoutTestTransaction(function (): void {
+        ['owner' => $owner, 'library' => $library] = filesCommunity();
+        $other = filesCommunity()['library'];
+        $shared = CommunityResource::factory()->create(['space_id' => $library->id, 'curator_id' => null])->resource;
+        ResourceImages::store($shared, StorageFiles::png(), null);
+        $paths = StorageFiles::paths();
+        expect($paths)->toHaveCount(1);
+
+        $default = (string) config('database.default');
+        config()->set('database.connections.files_second', config('database.connections.'.$default));
+        $isOver = false;
+        try {
+            DB::beginTransaction();
+            CommunityResource::factory()->create(['space_id' => $other->id, 'resource_id' => $shared->id, 'slug' => $shared->slug, 'curator_id' => null]);
+
+            DB::connection('files_second')->statement("SET lock_timeout = '5s'");
+            DB::connection('files_second')->beforeExecuting(static function (string $query) use ($default, &$isOver): void {
+                if (! $isOver && str_contains($query, 'from "resources"') && str_ends_with($query, 'for update')) {
+                    $isOver = true;
+                    DB::usingConnection($default, static fn () => DB::commit());
+                }
+            });
+            DB::usingConnection('files_second', static fn () => filesDeleteSpace($owner, $library));
+        } finally {
+            DB::setDefaultConnection($default);
+            while (DB::transactionLevel() > 0) {
+                DB::rollBack();
+            }
+            DB::purge('files_second');
+        }
+
+        expect($isOver)->toBeTrue()
+            ->and(CommunityResource::query()->where('space_id', $other->id)->value('resource_id'))->toBe($shared->id)
+            ->and(StorageFiles::paths())->toBe($paths);
+    });
+});
 
 test('the files of a space go, and the open pages hear it, only after the commit', function () {
     Event::fake([SpaceTreeChanged::class]);

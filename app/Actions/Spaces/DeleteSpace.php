@@ -31,8 +31,9 @@ class DeleteSpace implements DeletesSpaces
         Gate::forUser($user)->authorize('view', $space);
 
         $files = DB::transaction(static function () use ($community, $space): ContentFiles {
-            // The order of rules.md: the community, then the space. The deletion of the community ends first, or waits
-            Community::query()->whereKey($community->id)->lock('for key share')->firstOrFail(['id']);
+            // The order of rules.md: the community, then the space. The deletion of the community ends first, or waits. The delete
+            // can write the row of the community too (its first space), so it takes the lock of a write now
+            Community::query()->whereKey($community->id)->lock('for no key update')->firstOrFail(['id']);
             // Another delete at the same moment ends first: this one then finds nothing (404)
             Space::query()->whereKey($space->id)->lockForUpdate()->firstOrFail(['id']);
             // Under the lock and before the rows go: the list holds every file. The files are deleted after (#1265)

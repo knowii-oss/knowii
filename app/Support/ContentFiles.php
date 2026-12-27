@@ -118,13 +118,27 @@ final class ContentFiles
         $unused = Resource::query()
             ->whereIn('id', $this->resourceIds)
             ->whereNotIn('id', CommunityResource::query()->select('resource_id'))
-            ->get(['id', 'cuid']);
-        foreach ($unused as $resource) {
-            ResourceImages::deleteAll($resource);
-            $resource->delete();
+            ->pluck('id');
+        $deleted = 0;
+        foreach ($unused as $id) {
+            $resource = DB::transaction(static function () use ($id): ?Resource {
+                // Asked again under the lock: a community that shares the page at this moment ends first, and keeps it, or waits
+                $resource = Resource::query()->whereKey($id)->lockForUpdate()->first(['id', 'cuid']);
+                if ($resource === null || CommunityResource::query()->where('resource_id', $id)->exists()) {
+                    return null;
+                }
+                $resource->delete();
+
+                return $resource;
+            });
+            if ($resource !== null) {
+                // After its row: a capture that still runs then sees that the page is gone (ResourceImages::store)
+                ResourceImages::deleteAll($resource);
+                $deleted++;
+            }
         }
 
-        Log::info('Content files deleted', ['uploads' => count($this->uploads), 'resources' => $unused->count()]);
+        Log::info('Content files deleted', ['uploads' => count($this->uploads), 'resources' => $deleted]);
     }
 
     /**

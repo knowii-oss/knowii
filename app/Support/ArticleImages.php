@@ -112,6 +112,12 @@ final class ArticleImages
                 return null;
             }
             $ownBytes = max(0, $ownBytes - $bytes);
+            // Asked after the file is written: when the resource is deleted later than this, its deletion takes the file
+            if (CommunityResource::query()->whereKey($communityResource->id)->doesntExist()) {
+                CommunityResourceFiles::delete([$communityResource->cuid]);
+
+                return null;
+            }
 
             return $disk->url($path);
         } catch (BusinessException $e) {

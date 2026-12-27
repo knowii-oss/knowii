@@ -41,7 +41,9 @@ describe('Dialog: the space of its sticky actions (#1577)', () => {
       }
       disconnect = disconnect;
     };
-    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(60);
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.textContent.includes('Yes') ? 90 : 60;
+    });
     try {
       const dialog = (footer?: React.ReactNode) => (
         <Dialog open onClose={() => undefined} title="Title" footer={footer}>
@@ -57,6 +59,18 @@ describe('Dialog: the space of its sticky actions (#1577)', () => {
       expect(document.querySelector('[data-slot="dialog-scroller"]')).toHaveStyle({ '--dialog-actions': '72px' });
       // The messages of the application go above them on a phone (styles.spec.ts)
       const forMessages = () => document.documentElement.style.getPropertyValue('--dialog-on-top');
+      expect(forMessages()).toBe('60px');
+
+      // A question over the dialog: above its actions, and above the ones of the dialog again after it
+      const question = render(
+        <Dialog open onClose={() => undefined} title="Question" footer={<Button>Yes</Button>}>
+          Content
+        </Dialog>,
+      );
+      await screen.findByRole('dialog', { name: 'Question' });
+      observed.findLast((entry) => entry.target.matches('[data-slot="dialog-footer"]'))?.run();
+      expect(forMessages()).toBe('90px');
+      question.unmount();
       expect(forMessages()).toBe('60px');
 
       disconnect.mockClear();
