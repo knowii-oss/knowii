@@ -48,7 +48,16 @@ describe('the styles of a page that fills a small screen (#1582)', () => {
         :root:has([data-fills-screen]):has([data-edits-message]) { --toaster-bottom: min(9rem, 50dvh); }
       }`),
     );
-    expect(css.split('--toaster-bottom:')).toHaveLength(3);
+    expect(css.split('--toaster-bottom:')).toHaveLength(4);
+  });
+
+  it('puts the messages of the application above the actions of a dialog, on a phone only, also over a chat', () => {
+    const inDialog = css.indexOf(
+      compact(":root:has([role='dialog'] [data-slot='dialog-footer']) { --toaster-bottom: calc(var(--dialog-on-top, 0px) + 0.75rem); } }"),
+    );
+    // After the rule of a chat, which is as specific
+    expect(inDialog).toBeGreaterThan(css.lastIndexOf('[data-edits-message]'));
+    expect(css.slice(0, inDialog)).toMatch(/@media\(width<\d+(px|rem)\)\{$/);
   });
 
   it('puts the messages of the application at the left of a chat, as narrow as the navigation, from md up', () => {

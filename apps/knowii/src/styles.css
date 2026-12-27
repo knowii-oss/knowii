@@ -305,6 +305,16 @@
 }
 
 /*
+ * A dialog of a phone is at the bottom of the window, with its actions at its end: the messages go above them
+ * (dialog-scroll.ts gives the height).
+ */
+:root:has([role='dialog'] [data-slot='dialog-footer']) {
+  @variant max-sm {
+    --toaster-bottom: calc(var(--dialog-on-top, 0px) + 0.75rem);
+  }
+}
+
+/*
  * From md up, a chat has a field in the middle of the window, and the one of a thread at the right. The messages show at the
  * left, as wide as the navigation of the spaces (15rem, and the edge of the page): they cover no field and no button.
  */
