@@ -22,7 +22,7 @@ A community stores images, files of courses and images of captured articles, and
 9. An instance sets the limit in its configuration (`COMMUNITY_STORAGE_GB`, `PERSONAL_STORAGE_GB`). No value is no limit.
 10. A refusal answers 409 with the reason `storage_full`: the same file goes through when somebody made room.
 11. "Full" is less room than the largest image that a person can send, and never more than a tenth of the limit. Files that do not fit are refused, so the use almost never is the whole limit.
-12. The managers are told at 80 % and when the storage is full, once each. A row of `storage_alerts` for each message, written under the lock of point 4, says that they know. It commits also when the file is refused, and it goes when the use was under 70 %.
+12. The managers are told at 80 % and when the storage is full, once each. A row of `storage_alerts` for each message, written under the lock of point 4, says that they know. It commits also when the file is refused, and it goes when the use was under 70 %. In the notifications, "full" takes the place of a "nearly full" that the person did not read.
 
 ## Consequences
 
