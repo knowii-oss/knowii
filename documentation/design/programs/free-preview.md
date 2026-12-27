@@ -1,6 +1,6 @@
 # Free preview of a program, and "Join" from a link to a program (2026-12-26)
 
-Status: Accepted (2026-12-26). Built: slice J, "Join" from a link (#1883), and slice P1, a free lesson (#1881): the rule, the mark, the API, the exports, the page of a free lesson, the lock page, the menu of a lesson and the form of a space. The slices P2a and P2b come next. Tracking issues: #1881 (free preview) and #1883 ("Join" from a link), part of #1835. Decision records: [ADR 0086](../../adr/0086-a-page-can-be-a-free-preview-by-its-own-reading-rule.md) for the preview, and an amendment of [ADR 0044](../../adr/0044-public-spaces-for-visitors.md) ("Who can join", point 7) for the join. It adds to the [design of the programs](design.md).
+Status: Accepted (2026-12-26). Built: slice J, "Join" from a link (#1883), and two slices of #1881. P1, a free lesson: the rule, the mark, the API, the exports, the page of a free lesson, the lock page, the menu of a lesson and the form of a space. P2a, the member who tries (built 2026-12-27): the label, the path beside a free lesson, its end, and the marks. The slice P2b, the tools of the creator, comes next. Tracking issues: #1881 (free preview) and #1883 ("Join" from a link), part of #1835. Decision records: [ADR 0086](../../adr/0086-a-page-can-be-a-free-preview-by-its-own-reading-rule.md) for the preview, and an amendment of [ADR 0044](../../adr/0044-public-spaces-for-visitors.md) ("Who can join", point 7) for the join. It adds to the [design of the programs](design.md).
 
 A person who cannot start a program can try some of its lessons before they ask for access. The creator of the program chooses which ones. And a link to a program of an open community is a way in: the person joins, and arrives at the program.
 
@@ -275,7 +275,9 @@ The check asks one method whether a step is open for a group, `isOpenFor(group, 
 4. With a quiz: "This lesson also has a quiz. It is not in the free preview."
 5. The end (9.5).
 
-**With `?program=`, a person who tries** gets the path beside the lesson, as a person who started (6.3 of the programs design): a column from 1600 px, and a closed bar "Step 1 of 12: Notes that work" below that. It also comes beside an open lesson or page of a space for members, when it is the step itself. An unknown program, a draft, one of another community and a step that is not in the program give nothing.
+**With `?program=`, a person who tries** gets the path beside the lesson, as a person who started (6.3 of the programs design): a column from 1600 px, and a closed bar "Step 1 of 12: Notes that work" below that. It also comes beside an open lesson or page of a space for members, when it is the step itself. An unknown program, a draft, one of another community and a step that is not in the program give nothing. The bar and the column say "2 of 12 steps done", as for a person who started. An open page of a space for members has no line "Free preview" above its title: only its row on the page of the program has the label.
+
+**When the access comes while a person reads**, the page keeps the lesson, and a toast says "You can start Notes that work now." with "Open the program". When the lesson is not a step any more: "This page is not a step of the program any more.", with the same link.
 
 ### 9.5 The end of a free lesson, for a person who tries
 
@@ -295,9 +297,9 @@ The check asks one method whether a step is open for a group, `isOpenFor(group, 
 >
 > "Mark as done" "Back to the program"
 
-1. When a later lesson or page is free, the title is "Step 4 is not open for you yet", and under the button: "Two later steps are free too: step 11 and step 12.", each a link.
+1. When a later lesson or page is free, the title is "Step 4 is not open for you yet", and under the button: "Two later steps are free too:", then a list with a link to each one, with its title: "Step 11: Send it to one person". The list has three steps at most. The page of the program has them all.
 2. "12 steps" is the total at the top of the page of the program. The block has no other number, no time and no result: nothing there depends on what the access opens.
-3. When an earlier free step is not done: "You did not do step 1 yet." with a link, above the button.
+3. When an earlier free step is not done: "You did not do step 1 yet." with a link, above the button. It names three steps at most: "You did not do step 1, step 2, step 3 and other steps yet."
 4. "Mark as done" does not move the block. After it: "What you did stays done."
 
 **In both**, an open step of another kind that the way goes past has a line: "Step 4 is an event that you can open too." with a link to the page of the program.
@@ -315,15 +317,15 @@ Nothing opens by itself, there is no countdown, and no text says that time runs 
 
 ### 9.7 Empty, slow, error and offline
 
-| State                                                       | The screen                                                                                                |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| The switch is slow                                          | It shows the new state at once, and is busy until the answer. A second press waits                        |
-| The switch does not work                                    | It goes back, with "The free preview did not change. Try again.", or the text of the 422                  |
-| The shortcut does not work                                  | The dialog stays open with the reason, for example "You cannot open step 2 any more." Nothing changed     |
-| The mark is taken away while a person reads                 | The lock page, or the community home with "You no longer have access to this page.", as today             |
-| The mark is taken away before "Done, next:"                 | The mark is refused (403): "This lesson is not free any more.", and the way to get access                 |
-| The next free step was closed in between                    | The page of the program, with the state of now                                                            |
-| Offline, on "Mark as done", on the switch, on "Done, next:" | The words of 6.6 of the programs design: what did not happen, and "Try again". The text on the page stays |
+| State                                                       | The screen                                                                                                                                                                                                                                   |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The switch is slow                                          | It shows the new state at once, and is busy until the answer. A second press waits                                                                                                                                                           |
+| The switch does not work                                    | It goes back, with "The free preview did not change. Try again.", or the text of the 422                                                                                                                                                     |
+| The shortcut does not work                                  | The dialog stays open with the reason, for example "You cannot open step 2 any more." Nothing changed                                                                                                                                        |
+| The mark is taken away while a person reads                 | The lock page, or the community home with "You no longer have access to this page.", as today                                                                                                                                                |
+| The mark is taken away before "Done, next:"                 | The mark is refused (403): "This lesson is not free any more.", or "This page is not free any more." For a step that its space opened: "This step is not open for you any more." With "Open the program": its page has the way to get access |
+| The next free step was closed in between                    | The page of the program, with the state of now                                                                                                                                                                                               |
+| Offline, on "Mark as done", on the switch, on "Done, next:" | The words of 6.6 of the programs design: what did not happen, and "Try again". The text on the page stays                                                                                                                                    |
 
 ### 9.8 Keyboard, screen reader, 360 and 1280 px
 
@@ -474,13 +476,13 @@ The amended text of "Who can join", point 7, is in [ADR 0044](../../adr/0044-pub
 
 **S** and **M** have the sizes of section 12 of the programs design. Each slice has its OpenAPI texts, its Bruno requests, its rows in `documentation/architecture/roles-and-permissions.md` and `backend.md`, its stories, and the state line of this design.
 
-| Slice                                          | Size | After     | Can it ship alone                                                                        |
-| ---------------------------------------------- | ---- | --------- | ---------------------------------------------------------------------------------------- |
-| **J**, "Join" from a link (#1883)              | S    | -         | Yes. It goes well with S7                                                                |
-| **S7**, the check, the door, the offer (#1867) | M    | S5        | Built, with the points below                                                             |
-| **P1**, a free lesson                          | M    | S5        | Yes: the menu of a lesson sets the mark, and a course has free lessons without a program |
-| **P2a**, the member who tries                  | M    | S7 and P1 | Yes                                                                                      |
-| **P2b**, the tools of the creator              | M    | P2a       | Yes. "Without access" shows the page and the label of P2a                                |
+| Slice                                          | Size | After     | Can it ship alone                                                                          |
+| ---------------------------------------------- | ---- | --------- | ------------------------------------------------------------------------------------------ |
+| **J**, "Join" from a link (#1883)              | S    | -         | Yes. It goes well with S7                                                                  |
+| **S7**, the check, the door, the offer (#1867) | M    | S5        | Built, with the points below                                                               |
+| **P1**, a free lesson                          | M    | S5        | Built: the menu of a lesson sets the mark, and a course has free lessons without a program |
+| **P2a**, the member who tries                  | M    | S7 and P1 | Built                                                                                      |
+| **P2b**, the tools of the creator              | M    | P2a       | Yes. "Without access" shows the page and the label of P2a                                  |
 
 **What S7 builds for the preview**, and no more:
 
