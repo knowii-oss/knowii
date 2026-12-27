@@ -70,12 +70,20 @@ export type NewCommunity = z.infer<typeof newCommunitySchema>;
 export const MODERATOR_PERMISSIONS = ['manage_spaces', 'manage_members', 'pin_posts', 'delete_content'] as const;
 export type ModeratorPermission = (typeof MODERATOR_PERMISSIONS)[number];
 
-export const MODERATOR_PERMISSION_LABELS: Record<ModeratorPermission, { name: string; description: string }> = {
-  manage_spaces: { name: 'Manage spaces', description: 'Create, edit, move and delete space groups, spaces and programs' },
+/**
+ * The words of each right. An instance without programs names none (#1908): `useFeature('programs')`
+ */
+export const moderatorPermissionLabels = (hasPrograms: boolean): Record<ModeratorPermission, { name: string; description: string }> => ({
+  manage_spaces: {
+    name: 'Manage spaces',
+    description: hasPrograms
+      ? 'Create, edit, move and delete space groups, spaces and programs'
+      : 'Create, edit, move and delete space groups and spaces',
+  },
   manage_members: { name: 'Manage members', description: 'Invite members, change roles below their own, remove members' },
   pin_posts: { name: 'Pin posts', description: 'Pin and unpin posts at the top of a space' },
   delete_content: { name: 'Delete content', description: 'Delete the posts and comments of other members' },
-};
+});
 
 export const moderatorPermissionsSchema = z.object({
   manage_spaces: z.boolean(),

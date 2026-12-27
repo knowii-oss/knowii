@@ -11,7 +11,11 @@ import { spyOnFollowApi } from '@/test-utils/notifications';
 import SpacePage from './Show';
 
 // The props that every page shares: the footer reads them
-const shared = vi.hoisted(() => ({ community: null as { is_member?: boolean } | null, legalPages: [] as LegalPageSlug[] }));
+const shared = vi.hoisted(() => ({
+  community: null as { is_member?: boolean } | null,
+  legalPages: [] as LegalPageSlug[],
+  features: ['programs'],
+}));
 
 vi.mock('@inertiajs/react', () => ({
   Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
@@ -101,6 +105,30 @@ describe('SpacePage, the marks "Free preview" of the list (#1881)', () => {
     );
 
     expect(screen.getByTestId('shell')).toHaveAttribute('data-tree-props', treeProps);
+  });
+});
+
+describe('SpacePage, "Make a program from this course" (#1865)', () => {
+  it.each([
+    [['programs'], true],
+    [[], false],
+  ])('needs the feature of the instance (#1908): %j', (features, offered) => {
+    shared.features = features;
+    const course = {
+      ...props,
+      space: { ...props.space, type: 'course', visibility: 'members' },
+      pages: [{ cuid: 'p1', slug: 'first', title: 'First', type: 'page', parent_cuid: null, position: 0 }],
+      permissions: { canManageSpaces: true, canManagePages: true },
+    };
+    render(
+      <AppDataProvider>
+        {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+        <SpacePage {...(course as any)} />
+      </AppDataProvider>,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Make a program from this course' }) !== null).toBe(offered);
+    shared.features = ['programs'];
   });
 });
 

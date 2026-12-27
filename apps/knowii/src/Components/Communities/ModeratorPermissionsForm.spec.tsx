@@ -5,6 +5,9 @@ import type { Community, ModeratorPermissions } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { ModeratorPermissionsForm } from './ModeratorPermissionsForm';
 
+const shared = vi.hoisted(() => ({ features: ['programs'] }));
+vi.mock('@inertiajs/react', () => ({ usePage: () => ({ props: shared }) }));
+
 const permissions: ModeratorPermissions = { manage_spaces: false, manage_members: false, pin_posts: true, delete_content: true };
 const community: Community = {
   cuid: 'c1',
@@ -18,7 +21,7 @@ const community: Community = {
 };
 
 function renderForm() {
-  render(
+  return render(
     <AppDataProvider>
       <ModeratorPermissionsForm community={community} />
     </AppDataProvider>,
@@ -35,6 +38,17 @@ describe('ModeratorPermissionsForm', () => {
       'Delete the posts and comments of other members',
     );
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
+  it('names no program on an instance without programs (#1908)', () => {
+    const spaces = () => screen.getByRole('checkbox', { name: /Manage spaces/ });
+    const { unmount } = renderForm();
+    expect(spaces()).toHaveAccessibleDescription('Create, edit, move and delete space groups, spaces and programs');
+    unmount();
+    shared.features = [];
+    renderForm();
+    expect(spaces()).toHaveAccessibleDescription('Create, edit, move and delete space groups and spaces');
+    shared.features = ['programs'];
   });
 
   it('follows the change of another manager, and keeps the box that the person changed', async () => {

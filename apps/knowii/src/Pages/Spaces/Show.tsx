@@ -15,7 +15,7 @@ import type {
   NavigationSpaceGroup,
   SpacePermissions,
 } from '@knowii/common';
-import { COMMUNITY_SETTINGS_URL, COMMUNITY_URL, safeHttpUrl, SPACE_TYPE_LABELS, SPACE_URL, useTypedPage } from '@knowii/common';
+import { COMMUNITY_SETTINGS_URL, COMMUNITY_URL, safeHttpUrl, SPACE_TYPE_LABELS, SPACE_URL, useFeature, useTypedPage } from '@knowii/common';
 import { FaArrowUpRightFromSquare, FaGear } from 'react-icons/fa6';
 import { cameFromHistory } from '@/history-moves';
 import AppLayout from '@/Layouts/AppLayout';
@@ -101,6 +101,7 @@ function LinkSpace({ space }: { space: Space }) {
 }
 
 export default function SpacePage(props: Props) {
+  const hasPrograms = useFeature('programs');
   const page = useTypedPage();
   const { community, space } = props;
   const beside = useProgramBeside(
@@ -207,8 +208,9 @@ export default function SpacePage(props: Props) {
               space={space}
               pages={props.pages}
               canManagePages={props.permissions.canManagePages}
-              // The rule of the server (ProgramPolicy): a personal community has no programs
-              canMakeProgram={props.permissions.canManageSpaces && community.visibility !== 'personal'}
+              // The rule of the server (ProgramPolicy): a personal community has no programs, and no one has on an instance
+              // without them (#1908)
+              canMakeProgram={hasPrograms && props.permissions.canManageSpaces && community.visibility !== 'personal'}
               progress={props.progress}
               // A page of another space is no part of the step
               program={beside?.course && beside.program.slug}

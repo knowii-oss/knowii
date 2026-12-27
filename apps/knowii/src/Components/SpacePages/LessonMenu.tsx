@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { Community, CommunityVisibility, Page, Space } from '@knowii/common';
-import { HttpStatus, knowiiApiClient, PAGE_URL, useAppData } from '@knowii/common';
+import { HttpStatus, knowiiApiClient, PAGE_URL, useAppData, useFeature } from '@knowii/common';
 import { FaEllipsis, FaLink, FaLock, FaTrash, FaUnlock } from 'react-icons/fa6';
 import { useCopyInviteLink } from '@/Components/InviteLinks/use-copy-invite-link';
 import {
@@ -41,6 +41,7 @@ interface LessonMenuProps {
  */
 export function LessonMenu({ community, space, page, canManageFreePreview, onDelete, onChanged }: LessonMenuProps) {
   const { showToast } = useAppData();
+  const hasPrograms = useFeature('programs');
   const copy = useCopyInviteLink();
   const menu = useRef<HTMLSpanElement>(null);
   const [asking, setAsking] = useState(false);
@@ -151,8 +152,8 @@ export function LessonMenu({ community, space, page, canManageFreePreview, onDel
         title={FREE_PREVIEW_WORDS.question(kind)}
         description={
           <>
-            {FREE_PREVIEW_WORDS.who(kind, community.name, space.name)}
-            {space.show_locked !== true && <> {FREE_PREVIEW_WORDS.hidden(kind)}</>}
+            {FREE_PREVIEW_WORDS.who(kind, community.name, space.name, hasPrograms)}
+            {space.show_locked !== true && <> {FREE_PREVIEW_WORDS.hidden(kind, hasPrograms)}</>}
           </>
         }
         confirmLabel={FREE_PREVIEW_WORDS.confirm}

@@ -4,10 +4,11 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import type { Community, ModeratorPermissions } from '@knowii/common';
 import {
   knowiiApiClient,
-  MODERATOR_PERMISSION_LABELS,
   MODERATOR_PERMISSIONS,
+  moderatorPermissionLabels,
   moderatorPermissionsSchema,
   useAppData,
+  useFeature,
 } from '@knowii/common';
 import { FaUserShield } from 'react-icons/fa6';
 import { Button, Card, CardBody, CardHeader, Checkbox } from '@/Components/ui';
@@ -26,6 +27,7 @@ const NO_RIGHTS: ModeratorPermissions = { manage_spaces: false, manage_members: 
  */
 export function ModeratorPermissionsForm({ community, onSaved }: ModeratorPermissionsFormProps) {
   const { showToast } = useAppData();
+  const labels = moderatorPermissionLabels(useFeature('programs'));
   const form = useForm<ModeratorPermissions>({
     resolver: zodResolver(moderatorPermissionsSchema),
     defaultValues: community.moderator_permissions ?? NO_RIGHTS,
@@ -71,9 +73,9 @@ export function ModeratorPermissionsForm({ community, onSaved }: ModeratorPermis
                       className="mt-0.5"
                     />
                     <span className="flex flex-col">
-                      <span className="font-bold">{MODERATOR_PERMISSION_LABELS[permission].name}</span>
+                      <span className="font-bold">{labels[permission].name}</span>
                       <span id={`moderator-right-${permission}`} className="text-sm text-muted">
-                        {MODERATOR_PERMISSION_LABELS[permission].description}
+                        {labels[permission].description}
                       </span>
                     </span>
                   </label>

@@ -44,15 +44,26 @@ interface Props {
   tokens: ApiToken[];
   availablePermissions: Permission[];
   defaultPermissions: Permission[];
+  // The permissions of a feature that this instance does not have (#1908): a token that has one shows it
+  offPermissions?: Permission[];
   // The proof that the creation and the change of a token ask for (ADR 0078)
   actionProof?: ActionProofState;
 }
 
-function PermissionChoices(props: { idPrefix: string; available: Permission[]; value: string[]; onChange: (value: string[]) => void }) {
+interface PermissionChoicesProps {
+  idPrefix: string;
+  available: Permission[];
+  // The ones that the token has and that are off here: the owner can take them away
+  off?: Permission[];
+  value: string[];
+  onChange: (value: string[]) => void;
+}
+
+function PermissionChoices({ off = [], ...props }: PermissionChoicesProps) {
   return (
     <fieldset className="grid gap-2 sm:grid-cols-2">
       <legend className="sr-only">Permissions</legend>
-      {props.available.map((permission) => (
+      {[...props.available, ...off].map((permission) => (
         <label key={permission} className="flex cursor-pointer items-start gap-2 text-sm">
           <Checkbox
             name={`${props.idPrefix}-${permission}`}
@@ -68,6 +79,7 @@ function PermissionChoices(props: { idPrefix: string; available: Permission[]; v
               <span className="block text-xs text-muted">{API_TOKEN_PERMISSION_DESCRIPTIONS[permission]}</span>
             )}
             <code className="block text-xs text-muted">{permission}</code>
+            {off.includes(permission) && <span className="block text-xs font-bold text-muted">Off on this instance</span>}
           </span>
         </label>
       ))}
@@ -102,7 +114,7 @@ function expiryText(expiresAt: string | null): string {
  * Personal API tokens (#689, ADR 0022): create a token with the abilities it needs, see it once, change its abilities,
  * delete it. Scripts and other tools use them.
  */
-export default function ApiTokensPage({ tokens, availablePermissions, defaultPermissions, actionProof }: Props) {
+export default function ApiTokensPage({ tokens, availablePermissions, defaultPermissions, offPermissions = [], actionProof }: Props) {
   const route = useRoute();
   const { showToast } = useAppData();
   const createForm = useForm({
@@ -339,6 +351,7 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
         <PermissionChoices
           idPrefix="update"
           available={availablePermissions}
+          off={offPermissions.filter((permission) => managing?.abilities.includes(permission))}
           value={updateForm.data.permissions}
           onChange={(value) => updateForm.setData('permissions', value)}
         />

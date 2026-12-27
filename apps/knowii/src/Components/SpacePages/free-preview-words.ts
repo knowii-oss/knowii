@@ -14,11 +14,19 @@ export const FREE_PREVIEW_WORDS = {
   takeAway: 'Take the free preview away',
   question: (kind: FreePreviewKind) => `Make this ${kind} a free preview?`,
   confirm: 'Make it free',
-  who: (kind: FreePreviewKind, community: string, space: string) =>
-    kind === 'lesson'
+  // An instance without programs names none (#1908): `useFeature('programs')`
+  who: (kind: FreePreviewKind, community: string, space: string, hasPrograms: boolean) => {
+    if (!hasPrograms) {
+      return kind === 'lesson'
+        ? sentence`Every member of ${community} can open this lesson. They see the name of its space: ${space}.`
+        : sentence`Every member of ${community} can open this page. They see the name of its space: ${space}.`;
+    }
+    return kind === 'lesson'
       ? sentence`Every member of ${community} can open this lesson, also in the programs that have it. They see the name of its space: ${space}.`
-      : sentence`Every member of ${community} can open this page, also in the programs that have it. They see the name of its space: ${space}.`,
-  hidden: (kind: FreePreviewKind) => `This space is hidden, so members find the ${kind} only by its link or in a program.`,
+      : sentence`Every member of ${community} can open this page, also in the programs that have it. They see the name of its space: ${space}.`;
+  },
+  hidden: (kind: FreePreviewKind, hasPrograms: boolean) =>
+    `This space is hidden, so members find the ${kind} only by its link${hasPrograms ? ' or in a program' : ''}.`,
   isFree: (kind: FreePreviewKind) => `This ${kind} is free now.`,
   notFree: (kind: FreePreviewKind) => `This ${kind} is not free any more.`,
   copyLink: 'Copy the link',

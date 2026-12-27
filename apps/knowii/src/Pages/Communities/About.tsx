@@ -9,8 +9,9 @@ import {
   communityVisibilityOptions,
   DASHBOARD_URL,
   MEMBER_URL,
-  MODERATOR_PERMISSION_LABELS,
   MODERATOR_PERMISSIONS,
+  moderatorPermissionLabels,
+  useFeature,
   useSocket,
 } from '@knowii/common';
 import AppLayout from '@/Layouts/AppLayout';
@@ -37,11 +38,11 @@ interface Props {
 /**
  * What the current role can do, in the words of the roles and permissions page (ADR 0017)
  */
-function capabilities(props: Props): string[] {
+function capabilities(props: Props, hasPrograms: boolean): string[] {
   const { permissions, community, currentRole } = props;
   const items = ['Read the spaces open to members, post, comment and react'];
   if (permissions.canManageSpaces) {
-    items.push('Create, edit, move and delete spaces and programs');
+    items.push(hasPrograms ? 'Create, edit, move and delete spaces and programs' : 'Create, edit, move and delete spaces');
   }
   if (permissions.canAddCommunityMembers) {
     items.push(currentRole === 'owner' ? 'Invite members and give any role' : 'Invite members and change the roles below your own');
@@ -73,6 +74,8 @@ function capabilities(props: Props): string[] {
  */
 export default function CommunityAboutPage(props: Props) {
   const { community, team, permissions, currentRole } = props;
+  const hasPrograms = useFeature('programs');
+  const labels = moderatorPermissionLabels(hasPrograms);
 
   useSocket({
     channel: { type: 'community', communityCuid: community.cuid },
@@ -191,8 +194,8 @@ export default function CommunityAboutPage(props: Props) {
                     {MODERATOR_PERMISSIONS.map((right) => (
                       <li key={right} className="flex items-start justify-between gap-3">
                         <span>
-                          <span className="font-bold">{MODERATOR_PERMISSION_LABELS[right].name}</span>
-                          <span className="block text-sm text-muted">{MODERATOR_PERMISSION_LABELS[right].description}</span>
+                          <span className="font-bold">{labels[right].name}</span>
+                          <span className="block text-sm text-muted">{labels[right].description}</span>
                         </span>
                         <span className={community.moderator_permissions?.[right] ? 'font-bold text-success' : 'text-muted'}>
                           {community.moderator_permissions?.[right] ? 'Yes' : 'No'}
@@ -208,7 +211,7 @@ export default function CommunityAboutPage(props: Props) {
                 <CardHeader title={<span id="you-can-title">What you can do</span>} />
                 <CardBody>
                   <ul className="list-disc pl-5">
-                    {capabilities(props).map((item) => (
+                    {capabilities(props, hasPrograms).map((item) => (
                       <li key={item}>{item}</li>
                     ))}
                   </ul>
