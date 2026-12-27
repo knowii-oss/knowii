@@ -18,12 +18,12 @@ export function useProgramCheck({ cuid }: Pick<Community, 'cuid'>) {
   const [asked, setAsked] = useState<ProgramCheckLine | null>(null);
   const waiting = useRef<((yes: boolean) => void) | null>(null);
   // The last question to the server: an older answer that comes later says nothing
-  const last = useRef<{ version: string; turn: number }>({ version: '', turn: 0 });
+  const last = useRef<{ version: string; marks: number; turn: number }>({ version: '', marks: 0, turn: 0 });
 
   const load = useCallback(
     async (program: Pick<Program, 'cuid' | 'version'>): Promise<ProgramCheckLine[]> => {
       const turn = last.current.turn + 1;
-      last.current = { version: versionOf(program), turn };
+      last.current = { ...last.current, version: versionOf(program), turn };
       const answer = await knowiiApiClient.communities.programs.check(cuid, program.cuid);
       if (last.current.turn === turn) {
         setResult(answer.ok ? answer.data : 'failed');
@@ -34,11 +34,13 @@ export function useProgramCheck({ cuid }: Pick<Community, 'cuid'>) {
   );
 
   /**
-   * The version that the page shows now. The publication can have asked for it already
+   * The version that the page shows now. The publication can have asked for it already. A free preview changes no version, but
+   * it changes what a person can try (#1881): `marks` counts these changes
    */
   const follow = useCallback(
-    (program: Pick<Program, 'cuid' | 'version'>): void => {
-      if (last.current.version !== versionOf(program)) {
+    (program: Pick<Program, 'cuid' | 'version'>, marks: number): void => {
+      if (last.current.version !== versionOf(program) || last.current.marks !== marks) {
+        last.current.marks = marks;
         void load(program);
       }
     },
@@ -68,6 +70,11 @@ export function useProgramCheck({ cuid }: Pick<Community, 'cuid'>) {
 }
 
 const versionOf = ({ cuid, version }: Pick<Program, 'cuid' | 'version'>): string => `${cuid}:${version ?? 0}`;
+
+// What the line leads to, under its words (#1881)
+const WAYS: Partial<Record<ProgramCheckLine['code'], string>> = {
+  closed_start: 'Go to the switch of step 1',
+};
 
 const isWarning = (line: ProgramCheckLine): boolean => line.asks || line.code === 'no_group';
 
@@ -137,7 +144,12 @@ export function CheckBox({ result, dirty, onGo, onRetry }: CheckBoxProps) {
                   ) : (
                     <span aria-hidden="true" className="mx-1.25 mt-2 size-1.5 shrink-0 rounded-full bg-overlay/60" />
                   )}
-                  <span className="min-w-0 wrap-anywhere">{line.text}</span>
+                  <span className="min-w-0 wrap-anywhere">
+                    {line.text}
+                    {WAYS[line.code] !== undefined && (
+                      <span className="mt-1 block text-secondary-text underline underline-offset-2">{WAYS[line.code]}</span>
+                    )}
+                  </span>
                 </button>
               </li>
             ))}

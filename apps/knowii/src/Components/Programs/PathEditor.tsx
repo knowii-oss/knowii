@@ -10,13 +10,19 @@ import type { StepEditorProps } from './StepEditor';
 import { StageEditor } from './StageEditor';
 import { StageText } from './StageText';
 import { StepEditor } from './StepEditor';
+import type { FreePreviews } from './use-free-previews';
 
 // From this many steps, the keyboard gets a way past them
 const LONG_PATH = 7;
 
 export interface PathEditorProps {
   id: string;
-  community: Pick<Community, 'slug'>;
+  community: Pick<Community, 'slug' | 'name'>;
+  /**
+   * The free lessons and pages of the program (#1881)
+   */
+  free: FreePreviews;
+  isDraft: boolean;
   stages: EditStage[];
   steps: EditStep[];
   /**
@@ -103,6 +109,8 @@ export function PathEditor(props: PathEditorProps) {
                   onSplit={() => props.onSplit(step)}
                   onRemove={() => props.onRemove(step, index)}
                   onReplace={() => props.onReplace(step)}
+                  free={props.free}
+                  isDraft={props.isDraft}
                 />
               );
             })}
