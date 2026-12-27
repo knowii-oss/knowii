@@ -243,7 +243,9 @@ The screens of events are in `Components/Events` and `Pages/Events`. Their words
 4. The lock page lists the free lessons under the text of the managers ("Try it first"), from its prop `freePreviews`. The shell asks for it again at `community.space_tree.changed` and after a new connection.
 5. When a reload of the shell turns `SpacePages/Show` into `SpacePages/Preview`, the access to the space ended: the shell says it once, and the member stays on the lesson.
 6. `LessonMenu` ("More" of a lesson or a page) sets the mark and takes it away, for the people who may (`permissions.canManageFreePreview`), and holds "Copy the link" and "Delete". What the last press did stays in a line under the buttons, with "Undo".
-7. Every word is in `Components/SpacePages/free-preview-words.ts`.
+7. Every word is in `Components/SpacePages/free-preview-words.ts`. The words of a person who tries a program are in `Components/Programs/program-words.ts`.
+8. `isTried(program)` (`program-steps.ts`) is the one question for a person who tries a program: the server gives `way_in` to them only. The path beside a lesson, the marks and the links to the steps are then the ones of a person who follows it. `StepEnd` chooses `TryEnd`, and `tryWay` says where the way goes and where it stops.
+9. `use-program-beside.ts` remembers the program that a person tries by the address of the page, outside the state: when the access comes, the same address shows another component. `startAtTitle(href)` puts the focus on the title of the page that opens next.
 
 ## The queue of reports (#1394, [ADR 0081](../adr/0081-a-report-opens-a-moderation-case-per-item.md), [design](../design/reports/design.md) 6.4)
 

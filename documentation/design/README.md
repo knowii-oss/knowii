@@ -15,7 +15,7 @@ A design says what a feature does for the people who use it, and why, before it 
 | [Locked spaces](locked-spaces/design.md)              | Approved (2026-12-19); all four slices built                                                                                                                                                                 | #1421                        | ADR 0082                     |
 | [Onboarding of new members](onboarding/design.md)     | Approved (2026-12-20); all six slices built                                                                                                                                                                  | #1398, with #1575 and #1399  | ADR 0083                     |
 | [Programs and cohorts](programs/design.md)            | Accepted (2026-12-25). Built: slices 1 to 7 (#1861 to #1867), from a program by the API to its door and its check. Cohorts and rooms are a model only                                                        | #1835                        | ADR 0085                     |
-| [Free preview](programs/free-preview.md)              | Accepted (2026-12-26); slices J and P1 built                                                                                                                                                                 | #1881, #1883, part of #1835  | ADR 0086, ADR 0044 (amended) |
+| [Free preview](programs/free-preview.md)              | Accepted (2026-12-26); slices J, P1 and P2a built                                                                                                                                                            | #1881, #1883, part of #1835  | ADR 0086, ADR 0044 (amended) |
 
 ## Rules
 
