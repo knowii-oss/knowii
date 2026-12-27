@@ -81,22 +81,22 @@ Signed in as an admin: the catalog has the fold "Drafts (1)", and the page of th
 
 A program whose steps are all closed has one button, before and after a start: "How to get access" when a space of its steps shows locked, else "Ask the team". It says nothing of a number to press.
 
-### The free preview (#1881: P1 and P2a are built, P2b is not)
+### The free preview (#1881)
 
-This part belongs to [the free preview](free-preview.md): steps 1 to 6 to the slice P2b, 7 to 13 and 16 to P2a, 14, 15 and 17 to P1. P1 and P2a are built: run 7 to 17, with the marks set in the menu "More" of each lesson. Pest holds who reads what (its section 12). Never use the pointer.
+This part belongs to [the free preview](free-preview.md): steps 1 to 6 to the slice P2b, 7 to 13 and 16 to P2a, 14, 15 and 17 to P1. Pest holds who reads what (its section 12). Never use the pointer.
 
 The community has a program of 12 steps whose door is one access group, with an offer. Its steps 1 to 10 are lessons of one course for this group, which shows locked. Lesson 2 has a quiz, and lesson 1 has a file. Steps 11 and 12 are pages of a space for members. No lesson is free at the start.
 
 Signed in as an admin:
 
-| Step | Keys                                                                        | What must happen                                                                                                                                                                                    |
-| ---- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Open the editor of the program and Tab to the path                          | "Make the first 3 steps free" is above the path. No row has the badge "Free preview"                                                                                                                |
-| 2    | On "Make the first 3 steps free", Enter                                     | A dialog names the three lessons and the space, with the focus on "Make them free"                                                                                                                  |
-| 3    | Escape, then Enter again and Enter on "Make them free"                      | Escape changes nothing and the focus comes back to the shortcut. Then "3 steps are free now." is said, and the focus is on "3 of 12 steps are a free preview, and 2 more are open to every member." |
-| 4    | Open step 3 with Enter, go to the switch "Free preview", Space. Then "Undo" | It acts at once, without "Save". The line and the badge of the row follow. The focus stays on the switch                                                                                            |
-| 5    | At the top, choose "Without access"                                         | The page of the program as in step 7. "Try the first lesson" is there and does nothing                                                                                                              |
-| 6    | Cut the network, then Space on the switch                                   | The switch goes back, with "The free preview did not change. Try again."                                                                                                                            |
+| Step | Keys                                                                             | What must happen                                                                                                                                                                                                                           |
+| ---- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1    | Open the editor of the program and Tab to the path                               | "Make the first 3 steps free" is above the path. No row has the badge "Free preview"                                                                                                                                                       |
+| 2    | On "Make the first 3 steps free", Enter                                          | A window has every step of the program. The first three are chosen, with their space, and steps 11 and 12 say "Open to every member already". The focus is on "Make 3 steps free"                                                          |
+| 3    | Escape, then Enter again and Enter on "Make 3 steps free"                        | Escape changes nothing and the focus comes back to the shortcut. Then "3 steps are free now." is said, and the focus is on "3 of 12 steps are a free preview, and 2 more are open to every member." The next stops are "Change" and "Undo" |
+| 4    | Open step 3 with Enter, go to the switch "Free preview", Space. Then Space again | It acts at once, without "Save". The line and the badge of the row follow. The focus stays on the switch                                                                                                                                   |
+| 5    | At the top, choose "Without access"                                              | The page of the program as in step 7. "Try the first lesson" is there and does nothing                                                                                                                                                     |
+| 6    | Cut the network, then Space on the switch                                        | The switch goes back, with "The free preview did not change: no connection. Try again."                                                                                                                                                    |
 
 Signed in as a member who is in no access group:
 
