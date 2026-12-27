@@ -76,7 +76,8 @@ export function threadFollowWords(kind: ThreadRef['kind'], isOwn: boolean): Thre
     more: `More choices for the notifications of this ${thing}`,
     follow: { name: 'Follow', description: `A notification for ${isPost && isOwn ? 'new comments and replies' : news}` },
     stop: { name: 'Stop following', description: without },
-    unmute: { name: 'Unmute', description: without },
+    // The server keeps the state from before the mute
+    unmute: { name: 'Unmute', description: 'As it was before you muted it' },
     mute: { name: `Mute this ${thing}`, description: 'Nothing, also when someone mentions you' },
     hint: ({ state, reason }) => {
       if (state === 'muted') {

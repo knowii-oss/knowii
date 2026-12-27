@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ChatMessage } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
@@ -94,8 +94,22 @@ describe('the follow control of a chat thread (#1497)', () => {
     expect(api.stopMessage).toHaveBeenCalledWith('c1', 's1', 'm1');
   });
 
+  // jsdom has no layout: the class is what a test can see
+  it('has the number of the replies under the name too', async () => {
+    renderPanel({ thread: thread({}) });
+
+    expect(await screen.findByText(/^\d+ repl(y|ies)$/)).toHaveClass(UNDER_NAME);
+  });
+
   it('waits for the answer of the server for the thread: a message of the room can have no state (#1584)', async () => {
     renderPanel({ follow, thread: thread({}, false) });
+
+    await screen.findByText('First message');
+    expect(group()).toBeNull();
+  });
+
+  it('does not show the state that the room had before the answer of the server (#1584)', async () => {
+    renderPanel({ follow, thread: thread({ follow_state: 'following', follow_reason: 'wrote' }, false) });
 
     await screen.findByText('First message');
     expect(group()).toBeNull();
@@ -105,6 +119,7 @@ describe('the follow control of a chat thread (#1497)', () => {
     renderPanel({ follow: { ...follow, muted: true }, thread: thread({ follow_state: null, follow_reason: null }) });
 
     expect(await screen.findByRole('link', { name: 'Notification settings for Lounge' })).toBeInTheDocument();
+    expect(within(group() as HTMLElement).queryByRole('button')).toBeNull();
   });
 
   it('shows no control to a person who cannot follow (a visitor, or someone outside the community)', async () => {

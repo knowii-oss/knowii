@@ -109,9 +109,6 @@ export function CommentForm({
   const onlyName = startsWithName && body.trim() === initialBody.trim();
 
   const submit = form.handleSubmit(async (values) => {
-    if (onlyName) {
-      return;
-    }
     const error = await onSubmit(values);
     if (error) {
       form.setError('body', { message: error });

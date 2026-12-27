@@ -1,4 +1,5 @@
-import { Link } from '@inertiajs/react';
+import { useEffect } from 'react';
+import { Link, router } from '@inertiajs/react';
 import type {
   ChatMessage,
   Community,
@@ -16,6 +17,7 @@ import type {
 } from '@knowii/common';
 import { COMMUNITY_SETTINGS_URL, COMMUNITY_URL, safeHttpUrl, SPACE_TYPE_LABELS, SPACE_URL, useTypedPage } from '@knowii/common';
 import { FaArrowUpRightFromSquare, FaGear } from 'react-icons/fa6';
+import { cameFromHistory } from '@/history-moves';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
@@ -112,6 +114,13 @@ export default function SpacePage(props: Props) {
   const typeLabel = SPACE_TYPE_LABELS[space.type];
   // On a small screen, a chat fills the screen (#1582)
   const isChat = space.type === 'chat' && props.chat !== null;
+
+  // The threads say when the member muted the space: they can have changed it since the tab kept this page
+  useEffect(() => {
+    if (isChat && community.is_member === true && cameFromHistory()) {
+      router.reload({ only: ['spaceGroups'] });
+    }
+  }, [isChat, community.is_member, space.cuid]);
 
   const breadcrumbItems: BreadcrumbItem[] = [
     {

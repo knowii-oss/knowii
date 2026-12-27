@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useMemo, useRef, useState } from 'react';
 import { Link } from '@inertiajs/react';
-import { FaBell, FaBellSlash, FaCheck, FaChevronDown, FaRegBell } from 'react-icons/fa6';
+import { FaBell, FaBellSlash, FaCheck, FaChevronDown, FaRegBell, FaRotateLeft } from 'react-icons/fa6';
 import type { ApiResult, ThreadFollow } from '@knowii/common';
 import { knowiiApiClient, USER_NOTIFICATIONS_URL } from '@knowii/common';
 import { buttonClasses, cn, DropdownMenu, DropdownMenuItem, dropdownMenuItemClasses, sentence, useFocusAfterRender } from '@/Components/ui';
@@ -18,9 +18,9 @@ export interface ThreadFollowControlProps {
   kind: ThreadRef['kind'];
   cuid: string;
   /**
-   * The member wrote the post or the first message
+   * The member wrote the post: its comments come to them in any case. A chat thread has no such rule
    */
-  isOwn: boolean;
+  isOwn?: boolean;
   /**
    * The state that came with the post or the message. Undefined while it is not known: the control keeps its room
    */
@@ -28,15 +28,17 @@ export interface ThreadFollowControlProps {
   className?: string;
 }
 
-type Action = 'follow' | 'stop' | 'mute';
+type Action = 'follow' | 'stop' | 'mute' | 'unmute';
 
 function call(action: Action, communityCuid: string, spaceCuid: string, thread: ThreadRef): Promise<ApiResult<ThreadFollow>> {
   const threads = knowiiApiClient.threads;
   if (thread.kind === 'post') {
-    const request = { follow: threads.followPost, stop: threads.stopPost, mute: threads.mutePost }[action];
+    const request = { follow: threads.followPost, stop: threads.stopPost, mute: threads.mutePost, unmute: threads.unmutePost }[action];
     return request(communityCuid, spaceCuid, thread.postCuid);
   }
-  const request = { follow: threads.followMessage, stop: threads.stopMessage, mute: threads.muteMessage }[action];
+  const request = { follow: threads.followMessage, stop: threads.stopMessage, mute: threads.muteMessage, unmute: threads.unmuteMessage }[
+    action
+  ];
   return request(communityCuid, spaceCuid, thread.messageCuid);
 }
 
@@ -46,13 +48,22 @@ const isSame = (one: ThreadFollow | undefined, other: ThreadFollow | undefined) 
 /**
  * The notifications of a post or of a chat thread, in one control (#1584, design 2.2). "Follow", with "Mute" in the arrow
  * beside it, while the member does not follow it. Else one button that says the state, "Following" or "Muted", and opens the
- * other choices. One line beside it says what the member gets now. For a member of the community only: the caller does not
+ * other choices. One line beside it says what the member gets now. In a muted space, one line with the link to the level of the
+ * space stands in its place. For a member of the community only: the caller does not
  * render it for a visitor or an outsider.
  *
  * The state comes with the post or the message: the control asks nothing. The buttons never use `disabled`: `aria-disabled`
  * and a guard. A change is announced in a status region, and the focus stays in the control; an error is an alert.
  */
-export function ThreadFollowControl({ communityCuid, space, kind, cuid, isOwn, follow: given, className }: ThreadFollowControlProps) {
+export function ThreadFollowControl({
+  communityCuid,
+  space,
+  kind,
+  cuid,
+  isOwn = false,
+  follow: given,
+  className,
+}: ThreadFollowControlProps) {
   const [follow, setFollow] = useState(given);
   // The page gives a new state: another device changed it, or an own comment did
   const [known, setKnown] = useState(given);
@@ -68,6 +79,23 @@ export function ThreadFollowControl({ communityCuid, space, kind, cuid, isOwn, f
   const focusAfterRender = useFocusAfterRender();
   const thread = useMemo<ThreadRef>(() => (kind === 'post' ? { kind, postCuid: cuid } : { kind, messageCuid: cuid }), [kind, cuid]);
   const words = threadFollowWords(kind, isOwn);
+
+  // A muted space gives nothing, also for a thread that the member follows and for a mention: no choice here changes that
+  if (space.muted) {
+    return (
+      <div role="group" aria-label={words.group} className={cn('flex min-h-11 items-center md:min-h-8', className)}>
+        <p className="text-xs text-muted">
+          You muted this space, so you get nothing from it.{' '}
+          <Link
+            href={`${route(USER_NOTIFICATIONS_URL, {})}#notifications-space-${space.cuid}`}
+            className="touch-target rounded text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            {sentence`Notification settings for ${space.name}`}
+          </Link>
+        </p>
+      </div>
+    );
+  }
 
   if (follow === undefined) {
     return <div className={cn('min-h-11 md:min-h-8', className)} />;
@@ -134,7 +162,7 @@ export function ThreadFollowControl({ communityCuid, space, kind, cuid, isOwn, f
             triggerClassName="-ms-2 h-11 shrink-0 gap-2 rounded-lg px-2 text-sm font-bold hover:bg-overlay/10 focus-visible:outline-2 focus-visible:outline-primary md:h-8"
           >
             {isMuted ? entry('follow', <FaBell />, words.follow) : entry('stop', <FaRegBell />, words.stop)}
-            {isMuted ? entry('stop', <FaRegBell />, words.unmute) : mute}
+            {isMuted ? entry('unmute', <FaRotateLeft />, words.unmute) : mute}
           </DropdownMenu>
         ) : (
           <span className="flex shrink-0">
@@ -157,19 +185,8 @@ export function ThreadFollowControl({ communityCuid, space, kind, cuid, isOwn, f
             </DropdownMenu>
           </span>
         )}
-        {!space.muted && <span className="text-xs text-muted">{words.hint(follow)}</span>}
+        <span className="text-xs text-muted">{words.hint(follow)}</span>
       </div>
-      {space.muted && (
-        <p className="text-xs text-muted">
-          You muted this space, so you get nothing from it.{' '}
-          <Link
-            href={`${route(USER_NOTIFICATIONS_URL, {})}#notifications-space-${space.cuid}`}
-            className="touch-target rounded text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            {sentence`Notification settings for ${space.name}`}
-          </Link>
-        </p>
-      )}
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
       </p>

@@ -80,7 +80,6 @@ describe('the follow control (#1497, #1584)', () => {
       ['post', false, STOP_POST],
       ['post', true, STOP_OWN],
       ['message', false, STOP_THREAD],
-      ['message', true, STOP_THREAD],
     ] as const)('say what the choices of a %s give (own: %s)', async (kind, isOwn, without) => {
       const thing = kind === 'post' ? 'post' : 'thread';
       const { unmount } = show({ kind, isOwn, follow: FOLLOWING });
@@ -93,7 +92,7 @@ describe('the follow control (#1497, #1584)', () => {
       show({ kind, isOwn, follow: MUTED });
       expect(choices(await open(/^Muted\./))).toEqual([
         ['Follow', `A notification for ${kind === 'message' ? 'new replies' : isOwn ? 'new comments and replies' : 'new comments'}`],
-        ['Unmute', without],
+        ['Unmute', 'As it was before you muted it'],
       ]);
     });
 
@@ -105,7 +104,7 @@ describe('the follow control (#1497, #1584)', () => {
       ['post', false, NONE, 'Get a notification for new comments'],
       ['post', false, { state: 'stopped', reason: 'replied' }, 'Get a notification for new comments'],
       ['post', true, { state: 'stopped', reason: 'manual' }, 'You still get a notification for comments on your post'],
-      ['message', true, { state: 'stopped', reason: 'manual' }, 'Get a notification for new replies'],
+      ['message', false, { state: 'stopped', reason: 'manual' }, 'Get a notification for new replies'],
       ['post', false, MUTED, 'You get no notification from this post'],
       ['message', false, MUTED, 'You get no notification from this thread'],
     ] as const)('say what the member gets now: %s (own: %s) %j', (kind, isOwn, follow, hint) => {
@@ -140,9 +139,12 @@ describe('the follow control (#1497, #1584)', () => {
     await waitFor(() => expect(button(/^Muted\./)).toHaveFocus());
     expect(status()).toHaveTextContent('Muted');
 
+    // The state from before the mute comes back, with its reason
+    api.unmutePost.mockResolvedValue(api.follow('following', 'replied'));
     await userEvent.click(within(await open(/^Muted\./)).getByRole('menuitem', { name: /^Unmute/ }));
-    expect(api.stopPost).toHaveBeenCalledTimes(2);
-    expect(await screen.findByRole('button', { name: 'Follow' })).toBeInTheDocument();
+    expect(api.unmutePost).toHaveBeenCalledWith('c1', 's1', 'p1');
+    expect(api.stopPost).toHaveBeenCalledOnce();
+    expect(await screen.findByText('You get a notification for new comments, because you replied')).toBeInTheDocument();
   });
 
   it('works on a chat thread by its first message', async () => {
@@ -153,6 +155,9 @@ describe('the follow control (#1497, #1584)', () => {
     await screen.findByRole('button', { name: /^Following\./ });
     await userEvent.click(within(await open(/^Following\./)).getByRole('menuitem', { name: /^Mute this thread/ }));
     expect(api.muteMessage).toHaveBeenCalledWith('c1', 's1', 'm1');
+    await screen.findByRole('button', { name: /^Muted\./ });
+    await userEvent.click(within(await open(/^Muted\./)).getByRole('menuitem', { name: /^Unmute/ }));
+    expect(api.unmuteMessage).toHaveBeenCalledWith('c1', 's1', 'm1');
   });
 
   it('does not take the focus from a person who moved on during the request', async () => {
@@ -186,15 +191,40 @@ describe('the follow control (#1497, #1584)', () => {
     expect(button(/^Muted\./)).toBeInTheDocument();
   });
 
-  it('says that the whole space is muted, with the way to its setting, and not that a comment gives a notification', () => {
-    show({ space: { cuid: 's1', name: 'Garden talk', muted: true }, follow: FOLLOWING });
+  it.each([
+    ['post', FOLLOWING],
+    ['post', MUTED],
+    ['message', NONE],
+    ['message', undefined],
+  ] as const)('is one line with the way to the setting while the whole space is muted: %s, %j', (kind, follow) => {
+    const muted = { cuid: 's1', name: 'Garden talk', muted: true };
+    const { rerender } = show({ kind, space: muted, follow });
 
-    expect(group()).toHaveTextContent('You muted this space, so you get nothing from it.');
+    expect(group()).toHaveTextContent(/^You muted this space, so you get nothing from it\. Notification settings for \W*Garden talk\W*$/);
+    expect(within(group()).queryByRole('button')).toBeNull();
     expect(screen.getByRole('link', { name: 'Notification settings for Garden talk' })).toHaveAttribute(
       'href',
       '/profile.notifications#notifications-space-s1',
     );
-    expect(group()).not.toHaveTextContent('You get a notification');
+
+    rerender(control({ kind, space: { ...muted, muted: false }, follow: follow ?? NONE }));
+    expect(within(group()).getAllByRole('button').length).toBeGreaterThan(0);
+    expect(group()).not.toHaveTextContent('You muted this space');
+  });
+
+  it('has another picture for each choice', async () => {
+    const pictures = async (name: RegExp) =>
+      within(await open(name))
+        .getAllByRole('menuitem')
+        .map((item) => item.querySelector('svg path')?.getAttribute('d'));
+    const { unmount } = show({ follow: FOLLOWING });
+    const following = await pictures(/^Following\./);
+    unmount();
+    show({ follow: MUTED });
+
+    const all = [...following, ...(await pictures(/^Muted\./))];
+    expect(all).not.toContain(undefined);
+    expect(new Set(all).size).toBe(4);
   });
 
   it('reads the level of the space in the navigation', () => {

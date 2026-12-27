@@ -1,6 +1,7 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import type {
+  ApiResult,
   Comment,
   Community,
   ContentRemovalInput,
@@ -22,6 +23,7 @@ import {
   useTypedPage,
 } from '@knowii/common';
 import { FaLink, FaPen, FaRegFaceSmile, FaThumbtack } from 'react-icons/fa6';
+import { cameFromHistory } from '@/history-moves';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
@@ -54,6 +56,12 @@ interface Props {
   commentsPagination: Pagination;
   permissions: PostPermissions;
 }
+
+/**
+ * The post with the notifications of now, when the server gave them
+ */
+const withFollowOf = (post: Post, result: ApiResult<Post>): Post =>
+  result.ok ? { ...post, follow_state: result.data.follow_state, follow_reason: result.data.follow_reason } : post;
 
 export default function PostPage(props: Props) {
   const { community, space } = props;
@@ -163,6 +171,17 @@ export default function PostPage(props: Props) {
     }
   };
 
+  // The member can have changed the notifications of the post, or the level of the space, since the tab kept this page
+  useEffect(() => {
+    if (community.is_member !== true || !cameFromHistory()) {
+      return;
+    }
+    void knowiiApiClient.communities.posts
+      .get(community.cuid, space.cuid, post.cuid)
+      .then((result) => setPost((current) => withFollowOf(current, result)));
+    router.reload({ only: ['spaceGroups'] });
+  }, [community.cuid, community.is_member, space.cuid, post.cuid]);
+
   /**
    * The first comment of a member makes them follow the post: the control says it. A choice that they made stays
    */
@@ -171,9 +190,7 @@ export default function PostPage(props: Props) {
       return;
     }
     const result = await knowiiApiClient.communities.posts.get(community.cuid, space.cuid, post.cuid);
-    if (result.ok) {
-      setPost((current) => ({ ...current, follow_state: result.data.follow_state, follow_reason: result.data.follow_reason }));
-    }
+    setPost((current) => withFollowOf(current, result));
   };
 
   const togglePin = async () => {
