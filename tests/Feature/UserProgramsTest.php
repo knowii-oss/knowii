@@ -151,6 +151,15 @@ test('"Your programs" has what the person started in every community, with its n
     expect(array_column(mineApi()->json('data'), 'title'))->toBe(['Read music', 'Notes that work', 'One good page']);
 });
 
+test('a completed program comes after the ones that run, also when it was the last activity, and one that is a draft again says nothing of its completion', function () {
+    mineStart(mineProgram('Notes that work', 3), 1);
+    $gone = mineStart(mineProgram(MINE_SECRET), 2);
+    mineStart(mineProgram('One good page'), 2);
+    $gone->update(['state' => KnowiiProgramState::Draft]);
+
+    expect(array_map(static fn (array $program): ?string => $program['title'] ?? null, mineApi()->assertOk()->json('data')))->toBe([null, 'Notes that work', 'One good page']);
+});
+
 test('a program that is a draft again shows without a word of its content, also to a person who writes it', function (string $role) {
     $gone = mineStart(mineProgram(MINE_SECRET), 1, $role);
     $gone->update(['state' => KnowiiProgramState::Draft, 'emoji' => '🦘']);
