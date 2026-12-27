@@ -209,7 +209,7 @@ export const programSchema = baseEntitySchema.extend({
   // For a person whom the door does not let in and who did not start. Null for everybody else. In a list, the link only
   way_in: programWayInSchema.nullish(),
   progress: programProgressSchema.optional(),
-  // The next three are for the people who write the programs only, as the state is
+  // The next four are for the people who write the programs only, as the state is
   door: programDoorSchema.optional(),
   // Null for a token that does not read the access groups
   access_groups: z.array(programDoorGroupSchema).nullish(),

@@ -158,16 +158,19 @@ function savedAs(before: Program, input: ProgramInput | ProgramChanges): Program
  * the real server refuses is a fault of the editor
  */
 function refusedIn(before: Program, input: ProgramInput | ProgramChanges): Record<string, string[]> {
-  const { stages } = input;
-  if (stages === undefined) {
-    return {};
-  }
+  const { stages, way_in_name, way_in_url } = input;
   const errors: Record<string, string[]> = {};
   const refuse = (is: boolean, place: string, message: string) => {
     if (is) {
       errors[place] = [message];
     }
   };
+  // As ProgramDoor.php: the link has its words and its address, or it is not there
+  refuse(Boolean(way_in_name) && !way_in_url, 'way_in_url', 'Write the web address of the link');
+  refuse(!way_in_name && Boolean(way_in_url), 'way_in_name', 'Write the words of the link');
+  if (stages === undefined) {
+    return errors;
+  }
   const [storedStages, storedSteps] = [before.stages ?? [], (before.stages ?? []).flatMap((stage) => stage.steps)];
   const seen = new Set<string>();
   const checkRow = (rows: { cuid: string }[], cuid: string | undefined, place: string) => {
@@ -2298,6 +2301,23 @@ describe('who can start the program', () => {
       way_in_name: 'See Gold today',
       way_in_url: 'https://example.com/gold',
       expected_version: 4,
+    });
+  });
+
+  it.each([
+    ['only the words', ['wayInName', 'offerName']],
+    ['only the address', ['wayInUrl', 'offerUrl']],
+  ] as const)('gives back a draft with %s under an old name (#1915)', async (_what, [name, old]) => {
+    const { user, unmount } = open(forGold());
+    await user.type(linkWords(), ' today');
+    unmount();
+    const key = draftKey('u1', 'c1', 'p1');
+    window.sessionStorage.setItem(key, (window.sessionStorage.getItem(key) ?? '').replaceAll(`"${name}"`, `"${old}"`));
+    expect(readDraft(key)?.draft.door).toEqual({
+      who: 'groups',
+      groups: [GOLD],
+      wayInName: 'See Gold today',
+      wayInUrl: 'https://example.com/gold',
     });
   });
 

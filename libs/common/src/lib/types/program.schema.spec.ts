@@ -103,6 +103,15 @@ describe('a program (#1861)', () => {
     expect(programSchema.safeParse({ ...program, state: 'hidden' }).success).toBe(false);
   });
 
+  it('reads the door for the people who write the programs, with a link and without one (#1867, #1915)', () => {
+    const door = { door: 'groups', access_groups: [{ cuid: 'g1', name: 'Gold' }] };
+    const link = { way_in_name: 'See Gold', way_in_url: 'https://example.com/gold' };
+    expect(programSchema.parse({ ...program, ...door, ...link })).toMatchObject({ ...door, ...link });
+    const none = { access_groups: null, way_in_name: null, way_in_url: null };
+    expect(programSchema.parse({ ...program, door: 'members', ...none })).toMatchObject({ door: 'members', ...none });
+    expect(programSchema.parse(program)).not.toHaveProperty('way_in_name');
+  });
+
   it('reads the progress of the reader: the dates in a list, and what is done with the path (#1864)', () => {
     const at = '2026-12-26T10:00:00.000000Z';
     const progress = { started_at: at, completed_at: null };
