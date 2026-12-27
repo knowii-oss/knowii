@@ -20,7 +20,7 @@ use Symfony\Component\HttpFoundation\Response;
  * same tab gets its own connection. Another request keeps the redirect of Fortify.
  *
  * Both tell the browser to forget the files that it stored of the application (images, files). The pages are never stored
- * (App\Http\Middleware\KeepPagesOutOfTheBrowserCache).
+ * (App\Http\Middleware\KeepAnswersOutOfTheBrowserCache).
  */
 class LogoutResponse extends FortifyLogoutResponse
 {

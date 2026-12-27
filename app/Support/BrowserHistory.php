@@ -20,7 +20,7 @@ use Inertia\Inertia;
  * On plain http for another host the pages are not encrypted: the links work, and the history of a tab keeps its pages.
  *
  * This is the history of the tab. The browser also has a store of files: a page of a signed-in person never enters it
- * (App\Http\Middleware\KeepPagesOutOfTheBrowserCache).
+ * (App\Http\Middleware\KeepAnswersOutOfTheBrowserCache).
  *
  * The callers of the clear: the sign-out, the deletion of the account, "Sign out of other browsers", the end of a
  * session (App\Support\EndedSession) and a takeover of the account (ADR 0059). The mark lives in the session, so a call

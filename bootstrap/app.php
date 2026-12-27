@@ -18,7 +18,7 @@ use App\Http\Middleware\EndOutdatedSessions;
 use App\Http\Middleware\EnsureFeatureExists;
 use App\Http\Middleware\EnsureRequestIsJson;
 use App\Http\Middleware\HandleInertiaRequests;
-use App\Http\Middleware\KeepPagesOutOfTheBrowserCache;
+use App\Http\Middleware\KeepAnswersOutOfTheBrowserCache;
 use App\Http\Middleware\LandOnlyOnOwnHostNames;
 use App\Http\Middleware\LimitRequestBodySize;
 use App\Http\Middleware\RecordLastVisit;
@@ -99,9 +99,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->insertAfter(TrustProxies::class, AnswerOnlyForOwnHostNames::class);
 
         $middleware->web(prepend: [
-            // The browser stores no page of a person who is signed in: before the session and the check of the form token, so
-            // that the pages of their refusals come back through it too
-            KeepPagesOutOfTheBrowserCache::class,
+            // The browser stores no page and no JSON answer of a person who is signed in: before the session and the check of
+            // the form token, so that their refusals come back through it too
+            KeepAnswersOutOfTheBrowserCache::class,
         ], append: [
             // After a sign-in, the application goes only to an address of its own host names (ADR 0068): the session keeps
             // no other intended address (see the priority below)
@@ -121,7 +121,8 @@ return Application::configure(basePath: dirname(__DIR__))
             AddRobotsHeader::class,
         ]);
 
-        $middleware->api([
+        // The browser stores no answer of the API for a person who is signed in, as in the web group
+        $middleware->api(prepend: KeepAnswersOutOfTheBrowserCache::class, append: [
             // WARNING: Do NOT add EncryptCookies, AddQueuedCookiesToResponse, StartSession or AuthenticateSession here.
             // statefulApi() (below) already runs them for first-party (stateful) requests through Sanctum's
             // EnsureFrontendRequestsAreStateful middleware. Running them twice starts a second session from the
