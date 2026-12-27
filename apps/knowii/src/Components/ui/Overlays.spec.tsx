@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Dialog, DialogCloseButton } from './Dialog';
@@ -64,6 +64,115 @@ describe('Dialog: the space of its sticky actions (#1577)', () => {
       height.mockRestore();
       globalThis.ResizeObserver = original;
     }
+  });
+});
+
+describe('Dialog: the place of the messages on a phone (styles.spec.ts)', () => {
+  const WINDOW = 640;
+  let run: () => void;
+  // The height of a panel by the first letter of its title, and of its actions
+  let heights: Record<string, number>;
+  const original = globalThis.ResizeObserver;
+
+  beforeEach(() => {
+    const observers = new Set<() => void>();
+    run = () => observers.forEach((observer) => observer());
+    globalThis.ResizeObserver = class {
+      private readonly call: () => void;
+      constructor(callback: ResizeObserverCallback) {
+        this.call = () => callback([], this);
+      }
+      observe() {
+        observers.add(this.call);
+      }
+      unobserve() {
+        // Not needed here
+      }
+      disconnect() {
+        observers.delete(this.call);
+      }
+    };
+    heights = { Long: WINDOW + 300, Question: 250 };
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(WINDOW);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      const name = Object.keys(heights).find((title) => this.closest('[role="dialog"]')?.textContent.includes(title)) ?? '';
+      return this.matches('[data-slot="dialog-footer"]') ? (name === 'Long' ? 77 : 130) : (heights[name] ?? 0);
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    globalThis.ResizeObserver = original;
+  });
+
+  const dialog = (title: string, open = true) => (
+    <Dialog open={open} onClose={() => undefined} title={title} footer={<Button>Done</Button>}>
+      Content
+    </Dialog>
+  );
+  const panel = (title: string) => screen.getByText(title).closest('[data-slot="dialog-panel"]');
+  const actions = () => document.documentElement.style.getPropertyValue('--dialog-on-top');
+
+  it.each([
+    ['at the top for a question', 250, false],
+    ['at the top for a dialog that ends under them', WINDOW - 112, false],
+    ['above the actions of a dialog that has its title in their place', WINDOW - 111, true],
+    ['above the actions of a dialog that is as high as the window', WINDOW, true],
+    ['above the actions of a dialog that is higher', WINDOW + 1, true],
+  ])('puts them %s', async (_what, height, reachesTop) => {
+    heights = { Long: height };
+    render(dialog('Long'));
+    await screen.findByRole('dialog');
+    run();
+
+    expect(panel('Long')?.hasAttribute('data-reaches-top')).toBe(reachesTop);
+    expect(actions()).toBe('77px');
+  });
+
+  it('follows the height of the dialog while it is open', async () => {
+    heights = { Long: 300 };
+    render(dialog('Long'));
+    await screen.findByRole('dialog');
+    run();
+    expect(panel('Long')).not.toHaveAttribute('data-reaches-top');
+
+    heights = { Long: 900 };
+    run();
+    expect(panel('Long')).toHaveAttribute('data-reaches-top');
+    heights = { Long: 300 };
+    run();
+    expect(panel('Long')).not.toHaveAttribute('data-reaches-top');
+  });
+
+  it('lets the dialog on top decide, and the one under it again as soon as the one on top closes', async () => {
+    render(dialog('Long'));
+    await screen.findByRole('dialog');
+    const question = render(dialog('Question'));
+    await screen.findByText('Question');
+    run();
+    expect(document.querySelectorAll('[data-reaches-top]')).toHaveLength(0);
+    expect(actions()).toBe('130px');
+
+    // The start of the close, before the panel is gone
+    panel('Question')?.setAttribute('data-leave', '');
+    await waitFor(() => expect(panel('Long')).toHaveAttribute('data-reaches-top'));
+    expect(actions()).toBe('77px');
+
+    question.unmount();
+    expect(panel('Long')).toHaveAttribute('data-reaches-top');
+    expect(actions()).toBe('77px');
+  });
+
+  it('puts them above the actions of a high dialog that opens over a short one', async () => {
+    render(dialog('Question'));
+    await screen.findByRole('dialog');
+    const high = render(dialog('Long'));
+    await screen.findByText('Long');
+    run();
+    expect(panel('Long')).toHaveAttribute('data-reaches-top');
+
+    high.unmount();
+    expect(document.querySelectorAll('[data-reaches-top]')).toHaveLength(0);
+    expect(actions()).toBe('130px');
   });
 });
 
