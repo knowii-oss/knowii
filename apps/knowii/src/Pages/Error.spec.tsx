@@ -34,6 +34,12 @@ beforeAll(() => {
 const CASES = [
   { status: 403, title: 'No access', reason: 'You do not have access to this page.' },
   { status: 404, title: 'Page not found', reason: 'This page does not exist, or it moved.' },
+  { status: 419, title: 'Page expired', reason: 'This page was open for too long. Open it again, then try again.' },
+  {
+    status: 429,
+    title: 'Too many requests',
+    reason: 'That was too many requests in a short time. Wait a little, then try again.',
+  },
   { status: 500, title: 'Server error', reason: 'Something went wrong on our side. Try again in a minute.' },
   { status: 503, title: 'Under maintenance', reason: 'Knowii is under maintenance. Come back in a few minutes.' },
 ];

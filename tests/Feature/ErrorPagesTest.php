@@ -1,0 +1,191 @@
+<?php
+
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Models\User;
+use App\Support\ErrorPages;
+use App\Support\InstanceValues;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Session\TokenMismatchException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Testing\TestResponse;
+use Inertia\Inertia;
+
+/*
+ * The page of an error, in every environment: the page `Error` of the application, or the page that needs no database and no
+ * file of the front-end build (App\Support\ErrorPages)
+ */
+
+beforeEach(function () {
+    config(['app.debug' => false]);
+    Route::middleware('web')->any('/error-pages-test/{status}', static function (string $status) {
+        $status === '419' ? throw new TokenMismatchException : abort((int) $status, 'WORDS-OF-THE-CODE');
+    });
+    Route::middleware('web')->get('/error-pages-failure', static fn () => throw new RuntimeException('WORDS-OF-THE-CODE'));
+});
+
+/**
+ * The headers of a visit of the application
+ *
+ * @return array<string, string>
+ */
+function errorPagesVisit(): array
+{
+    return [
+        'X-Inertia' => 'true',
+        'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()),
+        'X-Requested-With' => 'XMLHttpRequest',
+        'Accept' => 'text/html, application/xhtml+xml',
+    ];
+}
+
+/**
+ * The page that needs only the configuration: its title, "Skip to content", one sentence and one way back
+ */
+function errorPagesAssertPlainPage(TestResponse $response, int $status): void
+{
+    ['title' => $title, 'reason' => $reason] = ErrorPages::TEXTS[$status];
+    $response->assertStatus($status);
+    $html = (string) $response->getContent();
+
+    expect($html)->toContain('<title>'.e($title).' - '.e((string) config('app.name')).'</title>')
+        ->toContain('<h1 id="error-title">'.e($title).'</h1>')
+        ->toContain('<p>'.e($reason).'</p>')
+        ->toContain('<a class="skip" href="#main-content">Skip to content</a>')
+        ->toContain('<main id="main-content"')
+        ->toContain('<a href="/">Go to the home page</a>')
+        ->toContain('<meta name="robots" content="noindex, nofollow" />')
+        ->not->toContain('WORDS-OF-THE-CODE')
+        ->not->toContain('data-page')
+        ->and(substr_count($html, '<h1'))->toBe(1)
+        ->and(substr_count($html, '<a '))->toBe(2)
+        // No other file: not one of the build, nor a picture
+        ->and($html)->not->toMatch('/\ssrc=|<link|url\(|@import/')
+        // No style outside the element that has the nonce
+        ->not->toMatch('/\sstyle=/');
+
+    $policy = (string) $response->headers->get('Content-Security-Policy');
+    foreach (['style', 'script'] as $element) {
+        expect(preg_match_all('/<'.$element.'[^>]*>/', $html, $tags))->toBe(1);
+        expect(preg_match('/nonce="([^"]+)"/', $tags[0][0], $nonce))->toBe(1);
+        expect(preg_match("/{$element}-src ([^;]*)/", $policy, $sources))->toBe(1);
+        expect($sources[1])->toContain("'nonce-{$nonce[1]}'");
+    }
+}
+
+test('each error has the page of the application, in every environment, for a visitor and for a signed-in person', function (string $environment) {
+    configuredInstance();
+    app()->detectEnvironment(static fn (): string => $environment);
+    $user = User::factory()->withUserProfile()->create();
+
+    foreach (array_keys(ErrorPages::TEXTS) as $status) {
+        $this->get("/error-pages-test/{$status}")->assertStatus($status)
+            ->assertInertia(fn ($page) => $page->component('Error')->where('status', $status)->where('auth.user', null)->has('instance')->has('legalPages'));
+    }
+    foreach (array_keys(ErrorPages::TEXTS) as $status) {
+        $this->actingAs($user)->get("/error-pages-test/{$status}")->assertStatus($status)
+            ->assertInertia(fn ($page) => $page->component('Error')->where('status', $status)->where('auth.user.cuid', $user->cuid));
+    }
+})->with(['local', 'testing', 'production']);
+
+test('the page of an error holds nothing of the code', function () {
+    foreach (['/error-pages-test/403', '/error-pages-test/404', '/error-pages-failure'] as $url) {
+        expect((string) $this->get($url)->getContent())->not->toContain('WORDS-OF-THE-CODE');
+    }
+});
+
+test('a developer keeps the report of the framework for a failure of the code, and gets the page of every other error', function () {
+    config(['app.debug' => true]);
+    app()->detectEnvironment(static fn (): string => 'local');
+
+    expect((string) $this->get('/error-pages-failure')->assertStatus(500)->getContent())->toContain('WORDS-OF-THE-CODE');
+    $this->get('/error-pages-test/404')->assertNotFound()->assertInertia(fn ($page) => $page->component('Error'));
+
+    // Only a developer: the setting alone shows nothing in production
+    configuredInstance();
+    app()->detectEnvironment(static fn (): string => 'production');
+    $this->get('/error-pages-failure')->assertStatus(500)->assertInertia(fn ($page) => $page->component('Error'));
+});
+
+test('without the files of the front-end build, each error has a page of its own', function (int $status) {
+    $this->app->usePublicPath(sys_get_temp_dir().'/knowii-no-public-'.bin2hex(random_bytes(4)));
+
+    errorPagesAssertPlainPage($this->get("/error-pages-test/{$status}"), $status);
+})->with(array_keys(ErrorPages::TEXTS));
+
+test('without a database, a failure has a page of its own', function () {
+    $user = User::factory()->withUserProfile()->create();
+    Route::middleware('web')->get('/error-pages-no-database', static function () {
+        // From here on, each query fails
+        DB::beforeExecuting(static fn () => throw new RuntimeException('No database'));
+        abort(500);
+    });
+
+    errorPagesAssertPlainPage($this->actingAs($user)->get('/error-pages-no-database'), 500);
+});
+
+test('without a database, a visit of the application gets the page of a visitor, as an answer that the application can show', function () {
+    $user = User::factory()->withUserProfile()->create();
+    Route::middleware('web')->get('/error-pages-no-database', static function () {
+        DB::beforeExecuting(static fn () => throw new RuntimeException('No database'));
+        abort(503);
+    });
+
+    $this->actingAs($user)->get('/error-pages-no-database', errorPagesVisit())->assertStatus(503)
+        ->assertHeader('X-Inertia', 'true')
+        ->assertJsonPath('component', 'Error')
+        ->assertJsonPath('props.status', 503)
+        ->assertJsonPath('props.instance', InstanceValues::pageProp())
+        ->assertJsonMissingPath('props.auth');
+});
+
+test('the page of the framework for an error is the one of the application', function () {
+    foreach (ErrorPages::TEXTS as $status => ['title' => $title]) {
+        expect(view()->file(resource_path("views/errors/{$status}.blade.php"))->render())->toContain('<h1 id="error-title">'.e($title).'</h1>');
+    }
+});
+
+test('the server and the application say the same words, and the page without the application has its colors', function () {
+    $texts = (string) file_get_contents(base_path('apps/knowii/src/Components/Errors/error-texts.ts'));
+    foreach (ErrorPages::TEXTS as $status => ['title' => $title, 'reason' => $reason]) {
+        expect($texts)->toContain("{$status}: { title: '{$title}', reason: '{$reason}' }");
+    }
+
+    $page = (string) file_get_contents(resource_path('views/errors/page.blade.php'));
+    $styles = (string) file_get_contents(base_path('apps/knowii/src/styles.css'));
+    preg_match_all('/--[a-z-]+: (#[0-9a-f]{6}|rgb\([^)]*\));/', $page, $colors);
+    expect(count($colors[1]))->toBeGreaterThan(20);
+    foreach (array_unique($colors[1]) as $color) {
+        expect($styles)->toContain($color);
+    }
+});
+
+test('a form of the application that comes too late goes back to its page, which says so', function (string $method) {
+    $user = User::factory()->withUserProfile()->create();
+
+    $response = $this->actingAs($user)->from('/dashboard')->call($method, '/error-pages-test/419', server: $this->transformHeadersToServerVars(errorPagesVisit()));
+
+    // A 303: the browser asks for the page with GET, also after a DELETE
+    $response->assertStatus(303)->assertRedirect('/dashboard')
+        ->assertSessionHas('flash', ['banner' => ErrorPages::EXPIRED_FORM_MESSAGE, 'bannerStyle' => 'danger']);
+    $this->actingAs($user)->get('/dashboard')->assertInertia(fn ($page) => $page->where('jetstream.flash.banner', ErrorPages::EXPIRED_FORM_MESSAGE));
+})->with(['POST', 'PUT', 'DELETE']);
+
+test('the page of a limit says when the person can try again', function () {
+    RateLimiter::for('error-pages', static fn (Request $request): Limit => Limit::perMinute(1)->by('error-pages'));
+    Route::middleware(['web', 'throttle:error-pages'])->get('/error-pages-limit', static fn () => 'ok');
+
+    $this->get('/error-pages-limit')->assertOk();
+    $response = $this->get('/error-pages-limit')->assertStatus(429)->assertInertia(fn ($page) => $page->component('Error')->where('status', 429));
+
+    expect((int) $response->headers->get('Retry-After'))->toBeGreaterThan(0)
+        ->and($response->headers->get('X-RateLimit-Limit'))->toBe('1');
+});
+
+test('the shared props of the application stay when it can give its page', function () {
+    $this->get('/error-pages-test/500')->assertStatus(500);
+
+    expect(Inertia::getShared())->toHaveKey('legalPages');
+});

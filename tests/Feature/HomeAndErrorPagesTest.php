@@ -13,8 +13,7 @@ use Illuminate\Testing\TestResponse;
 
 /*
  * The home page and the error page (#1574). The home page has no waitlist and says whether sign-up is open. The waitlist
- * route is gone. Outside the local and testing environments, the error page is the component `Error` with the HTTP
- * status, and it knows who is signed in, also on an address that matches no route.
+ * route is gone. The error page is the component `Error` with the HTTP status (ErrorPagesTest), and it knows who is signed in, also on an address that matches no route.
  */
 
 const HOME_ERROR_STATUSES = [403, 404, 500, 503];
@@ -189,7 +188,7 @@ test('every error of an address of the API is JSON, whatever the Accept header s
     homeAssertApiError($this->get("{$base}/unavailable", $any), 503, 'httpIssue');
 })->with(['testing', 'production']);
 
-test('an expired form token is the JSON 419 of the API for a request that expects JSON and for the API, a redirect back for a page', function (string $environment) {
+test('an expired form token is the JSON 419 of the API for a request that expects JSON and for the API, the error page for a page', function (string $environment) {
     $base = homeApiErrorRoutes();
     Route::middleware('web')->post('/home-error-test/expired', static function () {
         throw new TokenMismatchException;
@@ -202,8 +201,8 @@ test('an expired form token is the JSON 419 of the API for a request that expect
     homeAssertApiError($this->get("{$base}/expired", ['Accept' => '*/*']), 419, 'httpIssue');
     homeAssertApiError($this->postJson('/home-error-test/expired'), 419, 'httpIssue');
 
-    $this->from('/dashboard')->post('/home-error-test/expired')->assertRedirect('/dashboard')
-        ->assertSessionHas('message', 'The page expired, please try again.');
+    $this->from('/dashboard')->post('/home-error-test/expired')->assertStatus(419)
+        ->assertInertia(fn ($page) => $page->component('Error')->where('status', 419));
 })->with(['testing', 'production']);
 
 test('the check of the email address of the API is the JSON 403 of the API, whatever the Accept header says', function (string $accept) {

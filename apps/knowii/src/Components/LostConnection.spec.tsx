@@ -138,6 +138,42 @@ describe('LostConnection', () => {
     expect(messages()).toBe(1);
   });
 
+  it('leaves the page as it is when the server limits a load in the background', async () => {
+    const limited = () =>
+      Promise.reject(
+        new HttpResponseError(
+          'Request failed with status 429',
+          {
+            status: 429,
+            data: JSON.stringify({ ...page, component: 'Error', props: { errors: {}, status: 429 } }),
+            headers: { 'x-inertia': 'true' },
+          },
+          PAGE,
+        ),
+      );
+    const shown: string[] = [];
+    const heard: number[] = [];
+    const stops = [
+      router.on('beforeUpdate', (event) => {
+        shown.push(event.detail.page.component);
+      }),
+      // The other listeners still hear it: the list of the members says why nothing came
+      router.on('httpException', (event) => {
+        heard.push(event.detail.response.status);
+      }),
+    ];
+    await visit(limited, { async: true });
+    expect(shown).not.toContain('Error');
+    expect(heard).toEqual([429]);
+    expect(messages()).toBe(0);
+    expect(panel()).toBeNull();
+
+    // The person asked for this one: the page says it
+    await visit(limited);
+    stops.forEach((off) => off());
+    expect(shown).toContain('Error');
+  });
+
   it('leaves an error of the code to the console: the answer came', async () => {
     const bug = new TypeError('An error of the code');
     await visit(works, {

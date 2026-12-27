@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Head, usePage } from '@inertiajs/react';
 import type { Auth } from '@knowii/common';
 import { DASHBOARD_URL, HOME_URL } from '@knowii/common';
-import { FaCompass, FaLock, FaScrewdriverWrench, FaTriangleExclamation } from 'react-icons/fa6';
+import { FaCompass, FaHourglassHalf, FaLock, FaScrewdriverWrench, FaTriangleExclamation } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import Footer from '@/Components/Footer';
@@ -14,7 +14,7 @@ import { LinkButton, NoAccessPanel } from '@/Components/ui';
 
 interface Props {
   /**
-   * The HTTP status of the answer (bootstrap/app.php renders this page for 403, 404, 500 and 503 outside local and testing)
+   * The HTTP status of the answer (App\Support\ErrorPages renders this page)
    */
   status: number;
 }
@@ -22,6 +22,8 @@ interface Props {
 const ICONS: Record<number, ReactNode> = {
   403: <FaLock />,
   404: <FaCompass />,
+  419: <FaHourglassHalf />,
+  429: <FaHourglassHalf />,
   503: <FaScrewdriverWrench />,
 };
 

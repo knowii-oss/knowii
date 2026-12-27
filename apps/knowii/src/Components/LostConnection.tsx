@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import type { ActiveVisit } from '@inertiajs/core';
 import { HttpNetworkError } from '@inertiajs/core';
 import { router } from '@inertiajs/react';
-import { useAppData } from '@knowii/common';
+import { HttpStatus, useAppData } from '@knowii/common';
 
 export const LOST_CONNECTION = {
   summary: 'Could not reach the server',
@@ -25,7 +25,7 @@ const isEmpty = (data: unknown) => typeof data === 'string' && data.trim() === '
  * panel, in the second one. The page on the screen stays, so that the person can try again.
  *
  * Only the visit that the person started speaks. A load in the background (a live update) says nothing, and opens no empty
- * panel. An error of the code goes on to the console.
+ * panel. One that the server limits leaves the page as it is, with what the person typed. An error of the code goes on to the console.
  *
  * In `main.tsx`, next to the toaster: the message shows on every page.
  */
@@ -33,14 +33,23 @@ export function LostConnection() {
   const { showToast } = useAppData();
 
   useEffect(() => {
+    // The answers that leave the page as it is
+    const ignored = new WeakSet<object>();
     const stops = [
       router.on('start', (event) => {
         // The event gives the visit itself, with its callbacks: the global events of a failure do not say which visit failed
         const visit = event.detail.visit as ActiveVisit;
+        const { onNetworkError, onHttpException } = visit;
         if (visit.async) {
+          // Nobody asked for this load: the page of a limit (429) does not take the place of the open page
+          visit.onHttpException = (response) => {
+            if (response.status === HttpStatus.TOO_MANY_REQUESTS) {
+              ignored.add(response);
+            }
+            return onHttpException(response);
+          };
           return;
         }
-        const { onNetworkError, onHttpException } = visit;
         // Inertia calls onNetworkError for each error of a visit, also for one of the code
         visit.onNetworkError = (error) => {
           const handled = onNetworkError(error);
@@ -60,7 +69,7 @@ export function LostConnection() {
         };
       }),
       router.on('httpException', (event) => {
-        if (isEmpty(event.detail.response.data)) {
+        if (isEmpty(event.detail.response.data) || ignored.has(event.detail.response)) {
           event.preventDefault();
         }
       }),

@@ -3,7 +3,7 @@
  * words, without the number.
  */
 
-export type ErrorStatus = 403 | 404 | 500 | 503;
+export type ErrorStatus = 403 | 404 | 419 | 429 | 500 | 503;
 
 export interface ErrorTexts {
   /**
@@ -16,18 +16,23 @@ export interface ErrorTexts {
   reason: string;
 }
 
+/**
+ * WARNING: aligned with ErrorPages::TEXTS (App\Support\ErrorPages), which has the page that needs no application
+ */
 export const ERROR_TEXTS: Record<ErrorStatus, ErrorTexts> = {
   403: { title: 'No access', reason: 'You do not have access to this page.' },
   404: { title: 'Page not found', reason: 'This page does not exist, or it moved.' },
+  419: { title: 'Page expired', reason: 'This page was open for too long. Open it again, then try again.' },
+  429: { title: 'Too many requests', reason: 'That was too many requests in a short time. Wait a little, then try again.' },
   500: { title: 'Server error', reason: 'Something went wrong on our side. Try again in a minute.' },
   503: { title: 'Under maintenance', reason: 'Knowii is under maintenance. Come back in a few minutes.' },
 };
 
 /**
- * The texts of a status. The server renders the page only for the four statuses above: any other one gets the texts of 500
+ * The texts of a status. The server renders the page only for the statuses above: any other one gets the texts of 500
  */
 export function errorTexts(status: number): ErrorTexts {
-  return status === 403 || status === 404 || status === 503 ? ERROR_TEXTS[status] : ERROR_TEXTS[500];
+  return status in ERROR_TEXTS ? ERROR_TEXTS[status as ErrorStatus] : ERROR_TEXTS[500];
 }
 
 /**

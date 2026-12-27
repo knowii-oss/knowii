@@ -24,10 +24,7 @@ use App\Http\Middleware\RefuseUnconfiguredInstance;
 use App\Http\Middleware\RequireActionProof;
 use App\Http\Middleware\RequireSecondFactorCode;
 use App\Http\Middleware\RequireTokenAbility;
-use App\Support\BrowserHistory;
-use App\Support\InstanceValues;
-use App\Support\LegalPages;
-use App\Support\Robots;
+use App\Support\ErrorPages;
 use App\Support\SecretAddresses;
 use App\Traits\ApiResponses;
 use Bepsvpt\SecureHeaders\SecureHeadersMiddleware;
@@ -53,7 +50,6 @@ use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
-use Inertia\Inertia;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -476,30 +472,19 @@ return Application::configure(basePath: dirname(__DIR__))
                 return $response;
             }
 
-            // The page `Error` is for a page request and an Inertia visit only: a request that expects JSON and a request of
+            // The page of the error is for a page request and an Inertia visit only: a request that expects JSON and a request of
             // the API keep the JSON error of ADR 0011 in every environment (#1716)
-            if (! $rendersJson($request) && ! app()->environment(['local', 'testing']) && in_array($response->getStatusCode(), [500, 503, 404, 403])) {
-                // The two values of the footer, also when the failure came before the shared props (maintenance mode, a
-                // middleware that failed): they read only the configuration and the folder of the legal texts. The same for
-                // the encryption of the history of the browser, which a page asks for only where the browser can do it
-                BrowserHistory::decideEncryption($request);
-                // An error page is never indexed: its meta tag says so, as its header (AddRobotsHeader)
-                Robots::markAsError($request);
-
-                return Inertia::render('Error', [
-                    'status' => $response->getStatusCode(),
-                    'instance' => static fn (): array => InstanceValues::pageProp(),
-                    'legalPages' => static fn (): array => LegalPages::available(),
-                ])->toResponse($request)->setStatusCode($response->getStatusCode());
+            $status = $response->getStatusCode();
+            if ($rendersJson($request) || ! ErrorPages::covers($status)) {
+                return $response;
             }
 
-            // An expired form token: a redirect back for a page, the JSON 419 of ADR 0011 for JSON and for the API (#1716)
-            if ($response->getStatusCode() === 419 && ! $rendersJson($request)) {
-                return back()->with([
-                    'message' => 'The page expired, please try again.',
-                ]);
+            // A form of the application that came too late: back to its page, which keeps what the person typed. The 303 makes
+            // the browser ask for that page with GET, whatever the method of the form
+            if ($status === 419 && $request->hasHeader('X-Inertia')) {
+                return back(303)->with('flash', ['banner' => ErrorPages::EXPIRED_FORM_MESSAGE, 'bannerStyle' => 'danger']);
             }
 
-            return $response;
+            return ErrorPages::answer($request, $status, $exception);
         });
     })->create();
