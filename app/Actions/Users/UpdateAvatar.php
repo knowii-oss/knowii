@@ -8,10 +8,12 @@ use App\Exceptions\BusinessException;
 use App\Models\User;
 use App\Support\ImageProcessor;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 use Visus\Cuid2\Cuid2;
 
 class UpdateAvatar implements UpdatesAvatars
@@ -36,10 +38,21 @@ class UpdateAvatar implements UpdatesAvatars
         $path = sprintf('avatars/%s/%s.%s', $user->cuid, (new Cuid2)->toString(), $image['extension']);
         Storage::disk($disk)->put($path, $image['contents'], ['visibility' => 'public']);
 
-        $previous = $user->getAttributes()['avatar_path'] ?? null;
-        $user->forceFill(['avatar_path' => $path])->save();
-        if (is_string($previous) && $previous !== '') {
-            Storage::disk($disk)->delete($previous);
+        try {
+            $previous = DB::transaction(static function () use ($user, $path): ?string {
+                // A new avatar needs its account: the deletion of the account waits for this lock, or ends first (404)
+                $stored = User::query()->whereKey($user->id)->lock('for no key update')->firstOrFail(['id', 'avatar_path']);
+                $user->forceFill(['avatar_path' => $path])->save();
+
+                return $stored->avatar_path;
+            });
+        } catch (Throwable $e) {
+            Storage::disk($disk)->delete($path);
+
+            throw $e;
+        }
+        if ($previous !== null && $previous !== '') {
+            DB::afterCommit(static fn () => Storage::disk($disk)->delete($previous));
         }
 
         Log::info('Avatar updated', ['user' => $user->cuid]);
