@@ -93,6 +93,23 @@ describe('what comes next (#1868)', () => {
     expect(screen.getByRole('link', { name: 'See the other programs' })).toBeInTheDocument();
   });
 
+  it('stays closed at the bottom for a person who did nothing yet and waits', () => {
+    show(followedOf(programOf([closedStepOf('x')], { next_programs })));
+
+    expect(screen.queryByRole('region', { name: 'What comes next' })).toBeNull();
+    expect(screen.getByText('What comes next').closest('details')).not.toHaveAttribute('open');
+  });
+
+  it('says to the people who write the programs which ones the members do not see', () => {
+    const hidden = (['draft', 'archived'] as const).map((state) => nextProgramOf(state, { can_start: false, state }));
+    show(followedOf(programOf(done, { next_programs: hidden }), COMPLETED));
+
+    const rows = within(screen.getByRole('region', { name: 'What comes next' })).getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent('Draft, members do not see it here');
+    expect(rows[1]).toHaveTextContent('Archived, members do not see it here');
+    expect(screen.queryByText('Not open for you yet')).toBeNull();
+  });
+
   it('shows also when nothing more is open for the person', () => {
     show(followedOf(programOf([{ ...(steps[0] as (typeof steps)[number]), done: true }, closedStepOf('x')], { next_programs })));
 
