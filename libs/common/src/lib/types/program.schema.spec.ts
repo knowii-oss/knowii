@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { programSchema, programStepSchema, runningProgramSchema } from './program.schema';
+import { programSchema, programStepSchema, programTargetSchema, runningProgramSchema } from './program.schema';
 
 const step = {
   cuid: 's1',
@@ -15,6 +15,25 @@ const step = {
 const space = { cuid: 'sp1', name: 'Course', slug: 'course', emoji: '', type: 'course', space_group_cuid: 'g1', locked: true } as const;
 
 describe('a step of a program (#1861)', () => {
+  it('reads what a member in no access group gets of it, on a step and on a target of the picker (#1881)', () => {
+    const lesson = { access: 'locked', space_name: 'Course', can_set_free_preview: true };
+    expect(programStepSchema.parse({ ...step, can_open: true, page_access: lesson }).page_access).toEqual(lesson);
+    expect(programStepSchema.parse({ ...step, type: 'link', can_open: true, page_access: { access: 'members' } }).page_access).toEqual({
+      access: 'members',
+    });
+    expect(programStepSchema.parse(step)).not.toHaveProperty('page_access');
+    expect(programStepSchema.safeParse({ ...step, page_access: { access: 'open' } }).success).toBe(false);
+    const target = {
+      type: 'lesson',
+      cuid: 'p1',
+      slug: 'the-guide',
+      title: 'The guide',
+      minutes: null,
+      space: { cuid: 'sp1', slug: 'guides', name: 'Course' },
+    };
+    expect(programTargetSchema.parse({ ...target, page_access: lesson }).page_access).toEqual(lesson);
+  });
+
   it('reads an open step to a page or a lesson, and one to a web address', () => {
     const page = { type: 'page', cuid: 'p1', slug: 'the-guide', space: { cuid: 'sp1', slug: 'guides' } } as const;
     expect(programStepSchema.parse({ ...step, can_open: true, title: 'The guide', target: page }).target).toEqual(page);

@@ -50,7 +50,7 @@ class ProgramTargetApiController extends Controller
      *
      * `minutes` is the time to read the text, at 200 words a minute, or how long an event lasts. It is null when nothing says
      * it: for a page with a video, for a text in a script without spaces between its words, for a resource without a saved copy
-     * and for a space.
+     * and for a space. `page_access` says what a member in no access group gets of it, as on a step of `GET /programs/{program}`.
      *
      * @throws AuthenticationException
      */

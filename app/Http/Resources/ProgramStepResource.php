@@ -8,6 +8,7 @@ use App\Models\Event;
 use App\Models\Page;
 use App\Models\ProgramStep;
 use App\Models\Space;
+use App\Support\ProgramPageAccess;
 use App\Support\ProgramStepView;
 use Illuminate\Http\Request;
 
@@ -54,6 +55,8 @@ class ProgramStepResource extends AbstractKnowiiJsonResource
             'counts' => $this->when($step->isOnHold() || $view->isDraft(), false),
             // An open lesson or page: whether only its free preview opens it for the reader (#1881). No key for another kind
             'free_preview' => $this->when($view->page() !== null, $view->isFreePreview),
+            // What a member in no access group gets of it, for the people who write the programs (#1881). No key for a closed step
+            'page_access' => $this->when($step->readerManages && $view->isOpen, static fn (): array => ProgramPageAccess::of($view->target, readsSpace: ! $view->isFreePreview)),
             // Only for a space that its managers show locked, to a person who sees it so (ADR 0082)
             'locked_space' => $this->whenNotNull($view->lockedSpace?->toResource(LockedSpaceResource::class)),
             ...$this->ofTheReader($step, $view, $targetTitle),

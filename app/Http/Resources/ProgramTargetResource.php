@@ -8,6 +8,7 @@ use App\Models\CommunityResource;
 use App\Models\Event;
 use App\Models\Page;
 use App\Models\Space;
+use App\Support\ProgramPageAccess;
 use App\Support\ProgramTargets;
 use Illuminate\Http\Request;
 
@@ -52,6 +53,8 @@ class ProgramTargetResource extends AbstractKnowiiJsonResource
             'event' => $this->when($target instanceof Event, static fn (): array => $target instanceof Event ? ProgramStepResource::event($target) : []),
             'resource_type' => $this->when($target instanceof CommunityResource, static fn (): ?string => $target instanceof CommunityResource ? $target->type->value : null),
             'space_type' => $this->when($target instanceof Space, static fn (): string => $space->type->value),
+            // As on a step (#1881): the editor knows a step that is not saved yet
+            'page_access' => ProgramPageAccess::of($target),
         ];
     }
 }
