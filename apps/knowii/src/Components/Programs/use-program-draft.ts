@@ -26,7 +26,7 @@ import {
   stepErrorOf,
   WORDS,
 } from './path-editor';
-import { countOf } from './program-words';
+import { countOf, PROGRAM_WORDS } from './program-words';
 import type { DoorDraft, DoorErrors, DoorField } from './program-door';
 import { doorErrorsOf, firstDoorError, isSameDoor, refusedDoor } from './program-door';
 import type { StoredDraft } from './stored-draft';
@@ -80,7 +80,7 @@ function saveRefusalText({ status, message }: Extract<ApiResult<never>, { ok: fa
     case HttpStatus.NOT_FOUND:
       return isNew
         ? 'Not saved: you can no longer open this community. Your changes are still here.'
-        : 'Not saved: this program was deleted. Your changes are still here.';
+        : 'Not saved: this program is not here now. Your changes are still here.';
     default:
       return `Not saved: ${message}`;
   }
@@ -142,8 +142,8 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
   // The version of another manager that refused the last save
   const [theirs, setTheirs] = useState<Program | null>(null);
   const [conflictOpen, setConflictOpen] = useState(false);
-  // A save said that the program is not there any more
-  const [isDeleted, setIsDeleted] = useState(false);
+  // A save said that the program is not there: it was deleted, or the instance has the programs off now
+  const [isGone, setIsGone] = useState(false);
 
   const draft: ProgramDraft = { words, door, stages: path.stages, steps: path.steps };
   const state = stateOf(base.program);
@@ -343,7 +343,7 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
     }
     const doorWords = refusedDoor(result.errors);
     setDoorErrors(doorWords);
-    setIsDeleted(!isNew && result.status === HttpStatus.NOT_FOUND);
+    setIsGone(!isNew && result.status === HttpStatus.NOT_FOUND);
     const [first] = steps.values();
     if (field === undefined && stageWord) {
       fail(`Not saved: ${stageWord[1]}`, stageWord[0]);
@@ -408,7 +408,7 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
     const saved = result.data;
     const next = afterSave(sent, latest.current, draftOf(saved));
     setTheirs(null);
-    setIsDeleted(false);
+    setIsGone(false);
     show({ program: saved, draft: next.saved }, next.now, { again: 'saved' });
     stayOn(saved);
     if (!publish) {
@@ -547,7 +547,7 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
   };
 
   /**
-   * Another manager deleted the program: the same words and steps again, as a new program
+   * The program is not there any more: the same words and steps again, as a new program
    */
   const saveAsNew = async (): Promise<void> => {
     if (running.current || !(await isReady(false, false))) {
@@ -556,7 +556,7 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
     const { draft: again, lost } = asNewProgram(draft);
     const from: Base = { program: null, draft: EMPTY_DRAFT };
     setGoneCuid(readDraft(draftKey(account, community.cuid, null)) === null ? null : (base.program?.cuid ?? null));
-    setIsDeleted(false);
+    setIsGone(false);
     show(from, again);
     const left =
       lost === 0
@@ -640,7 +640,9 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
     }
     forgetDraft(key);
     leaveWithoutQuestion(route(PROGRAMS_URL, { communitySlug: community.slug }), { replace: true });
-    showToast({ severity: 'success', summary: 'The program is deleted.' });
+    showToast(
+      result.ok ? { severity: 'success', summary: 'The program is deleted.' } : { severity: 'info', summary: PROGRAM_WORDS.programGone },
+    );
     return undefined;
   };
 
@@ -686,7 +688,7 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
     /**
      * Undefined while the program is there
      */
-    saveAsNew: isDeleted ? saveAsNew : undefined,
+    saveAsNew: isGone ? saveAsNew : undefined,
     kept: { isThere: kept !== null, answer: answerKept, forget: () => forgetDraft(key) },
     conflict: {
       open: conflictOpen,

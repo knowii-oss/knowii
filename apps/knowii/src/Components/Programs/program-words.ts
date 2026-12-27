@@ -21,6 +21,24 @@ const NUMBERS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'E
 const inWords = (count: number): string => NUMBERS[count] ?? String(count);
 
 /**
+ * "step 8", "steps 5, 6, and 8 to 10": three numbers or more that follow each other are a range. WARNING: aligned with
+ * ProgramCheck::named()
+ */
+export function stepsInText(numbers: number[]): string {
+  const ranges: [number, number][] = [];
+  for (const number of numbers) {
+    const last = ranges.at(-1);
+    if (last?.[1] === number - 1) {
+      last[1] = number;
+    } else {
+      ranges.push([number, number]);
+    }
+  }
+  const words = ranges.flatMap(([from, to]) => (to - from > 1 ? [`${from} to ${to}`] : from === to ? [`${from}`] : [`${from}`, `${to}`]));
+  return `${numbers.length === 1 ? 'step' : 'steps'} ${new Intl.ListFormat('en').format(words)}`;
+}
+
+/**
  * What a space is, in a row: "Chat", "Discussion"
  */
 export const SPACE_NAMES: Record<SpaceType, string> = {
@@ -203,7 +221,7 @@ export const PROGRAM_WORDS = {
   signIn: 'Sign in',
   signInFirst: 'You are signed out. Sign in, then try again.',
   notAllowed: 'You cannot do this any more.',
-  programGone: 'This program is not here any more.',
+  programGone: 'This program is not here now.',
   pageTooOld: 'This page is too old. Load it again, then try again.',
   tooMany: 'Too many changes at once. Wait a minute, then try again.',
   didNotWork: 'This did not work. Try again in a moment.',

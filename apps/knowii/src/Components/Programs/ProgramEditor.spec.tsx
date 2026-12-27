@@ -633,7 +633,7 @@ describe('a save that is refused', () => {
     [refusal(0, ''), 'Not saved: no connection. Your changes are still here.'],
     [refusal(401, 'Unauthenticated.'), 'Not saved: you are signed out. Sign in again in another tab, then save here.'],
     [refusal(403, 'Forbidden'), 'Not saved: you can no longer change the programs of this community. Your changes are still here.'],
-    [refusal(404, 'Not found'), 'Not saved: this program was deleted. Your changes are still here.'],
+    [refusal(404, 'Not found'), 'Not saved: this program is not here now. Your changes are still here.'],
     [refusal(500, 'Server Error'), 'Not saved: Server Error'],
   ])('keeps the work: %o', async (answer, words) => {
     const { user } = open(three());
@@ -954,6 +954,17 @@ describe('the life of a program', () => {
     await waitFor(() => expect(routerMock.visit).toHaveBeenCalledExactlyOnceWith('/programs.index/tests', { replace: true }));
     // Nothing is offered again for a program that is gone
     expect(readDraft(draftKey('u1', 'c1', 'p1'))).toBeNull();
+  });
+
+  it('says that the program is not here when it is gone before its delete', async () => {
+    const { user } = open(three());
+    await user.click(button('More for this program'));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete the program' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Delete this program?' }));
+    calls.remove.mockResolvedValueOnce(refusal(404, 'Not found'));
+    await user.click(dialog.getByRole('button', { name: 'Delete the program' }));
+    await waitFor(() => expect(routerMock.visit).toHaveBeenCalledExactlyOnceWith('/programs.index/tests', { replace: true }));
+    expect(await screen.findByText('This program is not here now.')).toBeInTheDocument();
   });
 
   it('asks before the page is left with changes, and not after the save', async () => {
