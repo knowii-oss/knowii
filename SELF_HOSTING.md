@@ -125,6 +125,7 @@ Copy `.env.example` to `.env`, then change the values below. The other values in
 | `SECURITY_TXT_ENCRYPTION`, `SECURITY_TXT_ACKNOWLEDGMENTS`           | Optional (`https`): your public key for encrypted reports, and the page that thanks the reporters. `SECURITY_TXT_PREFERRED_LANGUAGES`: the languages of a report that you read (default `en`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `COMMUNITY_RESERVED_NAMES_OWNERS`                                   | Optional: the email addresses of the accounts (verified accounts) that can use a reserved community name, separated by commas. The names (`COMMUNITY_RESERVED_NAMES`) are in "Instance values".                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `COMMUNITY_MAX_OWNED`                                               | Optional: the most shared communities that one account owns (default `10`; only `0` means no limit, and an empty or wrong value gives `10`, ADR 0077). Personal communities do not count, and the accounts of `COMMUNITY_RESERVED_NAMES_OWNERS` have no limit. A transfer of a community to an account at the limit is refused.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `COMMUNITY_STORAGE_GB`, `PERSONAL_STORAGE_GB`                       | Optional: how many gigabytes the files of one community take at most, and the files of all the personal communities of one account together (default: empty, no limit). A number above 0, for example `10` or `0.5`. See [Storage of a community](#storage-of-a-community)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `COURSE_MATERIALS_DISK`, `COURSE_MATERIALS_MAX_MB`                  | Optional: the disk of the files that course managers attach to courses and lessons, and the maximum size of a file in megabytes (default `local` and `50`). The disk must be private: `local` (`storage/app`, never served by the web server) or an S3-compatible disk of `config/filesystems.php`, never `public`. Members download the files through the application, which checks their access (ADR 0037). Raise `upload_max_filesize` and `post_max_size` of PHP and `client_max_body_size` of nginx to the same size, and include the disk in your backups                                                                                                                                                                                                                                                                       |
 | `LOG_STACK`, `LOG_DAILY_DAYS`                                       | `daily` and `14`: one log file per day in `storage/logs`, deleted after 14 days (the period of the privacy policy). With `stderr`, rotate the logs of your process manager the same way                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
@@ -372,6 +373,26 @@ An instance has every feature of its version. Switch off what you do not want (#
 8. Your legal texts can hold words for one feature only: see [Legal pages](#legal-pages), `{{#feature programs}}`. When a switch changes the words of a text, change its `updated` date too.
 9. `GET /api/v1/features` gives the list of the features that exist, also to a visitor.
 
+### Storage of a community
+
+Knowii counts what the files of each community take (#1909, [ADR 0089](documentation/adr/0089-the-storage-of-a-community-is-the-sum-of-its-stored-files.md)): the images of posts, comments, chats, pages and events with their smaller versions, the files of the courses, and the images of the saved articles. Text, profile pictures and export files do not count. The owner and the admins see the use and the largest files on the page "Storage" of the community settings.
+
+Without a setting there is no limit, and nobody reads about one. Two settings give your instance a limit:
+
+1. `COMMUNITY_STORAGE_GB`: for each community that is not personal.
+2. `PERSONAL_STORAGE_GB`: for each account. All its personal communities count together.
+
+1 GB is 1024 MB. A value that is not a number above 0 stops the start with a text that names the setting. A change needs `php artisan optimize` and a restart of the processes of step 6, or `docker compose up -d` with Docker, as every other value.
+
+What a limit does:
+
+1. A new file that finds no room is refused. Everything else goes on: people write, comment, learn and join, and a saved article keeps its text without its images.
+2. Nothing is deleted, hidden or closed, also when the files take more than a new limit.
+3. The owner and the admins get a notification and an email when the storage is nearly full (80 %) and when it is full (less room than the largest image, 10 MB, or less than a tenth of a small limit). For the personal communities, the account gets them. The same message comes again only after the use was under 70 %.
+4. The room of a course file or a saved article is back at once. The room of an image is back when `uploads:prune` deletes it.
+
+`storage:compare` checks each night that the numbers and the files are the same (see step 6).
+
 ## 5. Install and build
 
 Run these commands from the root of the repository:
@@ -450,6 +471,8 @@ The scheduled tasks:
 5. `mail:check-budget`, every hour (#1477): compares the emails of the month with the quota, sends the alert at 80% to `MAIL_ALERT_TO`, and holds or releases the notification emails (see "Mail volume" in step 4). It does nothing without a quota. Run `php artisan mail:check-budget` to see the numbers.
 6. `events:remind`, every minute (#1482): the reminders of the events, 24 hours and 1 hour before the start, for the members who said Yes. Each reminder goes once; a run that comes late skips a reminder whose moment passed (a 24-hour reminder inside the last hour, any reminder of an event that started). It needs the worker of the queue `notifications`, which writes the lines.
 7. `notifications:mail`, every minute (#1393): the notification emails. A member who did not see a reply, a mention or a direct message gets one email about it, at the moment that the member chose in the settings (by default, 10 minutes after the first one of the day, then at 17:00 or 08:00). It needs the worker of the queue `mail`. Without this task, no notification email goes, and the notifications stay in the application. An account gets 6 of these emails in 7 days at most: check that the plan of your mail provider has room for them (see "Mail volume" in step 4).
+
+8. `storage:compare`, every day at 04:10 (#1909): compares the files of the communities with their rows in the database, and logs how many files are missing, have no row or have another size, with the first 10 paths of each. It leaves out what is younger than one day, and it changes nothing. Run `php artisan storage:compare` to see the numbers.
 
 The periods come from `config/retention.php` (see step 4).
 
@@ -630,6 +653,14 @@ Both commands accept `--dry-run`, and you can run them again: they only do what 
 
 The release in which an image in a text is an uploaded image or an image of an http(s) address ([ADR 0013](documentation/adr/0013-markdown-rendered-on-the-server.md), point 6) needs `php artisan content:render-again` after the update, so that the stored HTML follows the rule too. The release in which a text of a member has no heading of level 1 (point 7 of the same ADR) needs it too.
 
+The release that counts the storage of the communities (#1909, [ADR 0089](documentation/adr/0089-the-storage-of-a-community-is-the-sum-of-its-stored-files.md)) needs this after the migration:
+
+```bash
+php artisan uploads:measure         # reads what the files that exist take
+```
+
+It accepts `--dry-run`, and you can run it again: it only does what is left to do. A file that is missing is reported and skipped. Until it ran, an old image counts without its smaller versions, and the images of an old saved article do not count.
+
 ### Security fixes
 
 1. A security fix comes in a new release. Only the newest release gets fixes.
@@ -753,6 +784,7 @@ Every service of `compose.production.yaml` writes its log with the `local` drive
 ```bash
 docker compose -f compose.production.yaml exec app php artisan about
 docker compose -f compose.production.yaml exec app php artisan uploads:build-sizes
+docker compose -f compose.production.yaml exec app php artisan uploads:measure
 docker compose -f compose.production.yaml exec app php artisan communities:export <community-slug>
 ```
 

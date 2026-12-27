@@ -16,6 +16,7 @@ User ──< CommunityMember >── Community ──< SpaceGroup ──< Space
  │                               │                         └── SpaceLockScreen (one per space: what the members without access read, #1421)
  │                               ├──< Conversation ──< ConversationParticipant (direct messages)
  │                               │         └──< DirectMessage
+ │                               ├──< StorageAlert ("nearly full" or "full"; of the User for the personal communities, #1909)
  │                               └──< CommunityInvitation
  ├── UserProfile
  └── Reactions, Mentions, Uploads (one nullable foreign key per kind of item: post, comment, message, page, event, and a lock screen for the uploads; ADR 0014)
@@ -36,6 +37,7 @@ State on 2026-11-09: users, profiles, communities, members, invitations, space g
 | Pages space      | Holds ordered Markdown pages (Start Here, guides, resource libraries)                                                                                                                                                                                                  |
 | Course space     | Holds ordered lessons. A lesson is a page with an optional video                                                                                                                                                                                                       |
 | Conversation     | Direct messages between 2 to 10 members of the same community                                                                                                                                                                                                          |
+| Storage          | What the files of a community take: a sum over the rows of its images, course files and saved articles. The personal communities of an account share one storage ([ADR 0089](../adr/0089-the-storage-of-a-community-is-the-sum-of-its-stored-files.md))                |
 | Resources space  | Holds useful links: articles, videos, books, tools. Replaces the resource collections ([ADR 0015](../adr/0015-resources-space-type.md))                                                                                                                                |
 | Events space     | Holds dated events with one host, a start and an end (UTC, with the zone of the host), a meeting address or a place, and the states draft, published and cancelled. "Past" is derived from the end ([ADR 0053](../adr/0053-events-a-space-type-with-its-own-table.md)) |
 
