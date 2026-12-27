@@ -41,7 +41,11 @@ vi.mock('@/Components/Spaces/CommunityShell', () => ({
 vi.mock('@/Components/Posts/PostComposer', () => ({ PostComposer: () => null }));
 
 beforeAll(() => {
-  Object.defineProperty(globalThis, 'route', { value: (name: string) => `/${name}`, writable: true });
+  Object.defineProperty(globalThis, 'route', {
+    value: (name: string, params?: Record<string, string>) =>
+      params?.['username'] ? `/community/${params['communitySlug']}/member/${params['username']}` : `/${name}`,
+    writable: true,
+  });
 });
 
 // jsdom has no scrollIntoView: the focus after a delete scrolls the title into view
@@ -301,6 +305,12 @@ describe('PostPage, the delete that keeps the comments of other people (#1565)',
   it('shows no box to a moderator for a post without comments', async () => {
     renderPage([], moderator);
     expect(within(await openDeleteDialog()).queryByRole('checkbox')).not.toBeInTheDocument();
+  });
+
+  it('links the name of the author to the member page of this community when the reader can open it (#1586)', () => {
+    renderPage([], author, { ...post, author: { ...ada, can_open: true } });
+
+    expect(screen.getByRole('link', { name: 'Ada' })).toHaveAttribute('href', '/community/tests/member/ada');
   });
 
   // jsdom has no layout: the class is what a test can see. At 360 px, the name breaks and the page does not scroll sideways

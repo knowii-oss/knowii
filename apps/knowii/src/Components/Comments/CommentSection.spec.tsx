@@ -363,6 +363,12 @@ describe('CommentSection on an event (#1516)', () => {
       }),
     );
     expect(await screen.findByRole('link', { name: 'Cleo' })).toHaveAttribute('href', '/community/tests/member/cleo');
+
+    // A closed thread keeps the link
+    await userEvent.click(screen.getByRole('button', { name: 'Collapse the thread of Cleo' }));
+    expect(screen.queryByText('Live')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Cleo' })).toHaveAttribute('href', '/community/tests/member/cleo');
+    await userEvent.click(screen.getByRole('button', { name: 'Expand the thread of Cleo' }));
     vi.unstubAllGlobals();
   });
 

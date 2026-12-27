@@ -509,3 +509,28 @@ describe('the focus after the delete of a message (#1585)', () => {
     expect(screen.queryByText('This action is unauthorized.')).not.toBeInTheDocument();
   });
 });
+
+describe('the authors who can be opened (#1586)', () => {
+  it('links their names to the member page of the community, also in a message that arrives live', async () => {
+    vi.stubGlobal(
+      'route',
+      (_name: string, params: Record<string, string>) => `/community/${params['communitySlug']}/member/${params['username']}`,
+    );
+    const by = (name: string, can_open: boolean) => ({
+      author: { cuid: name, name, username: name.toLowerCase(), avatar_url: null, can_open },
+    });
+    vi.spyOn(chat, 'markAsRead').mockResolvedValue(ok(undefined));
+    vi.spyOn(chat, 'get').mockResolvedValue(ok(message('m3', 'Live', 'cleo', by('Cleo', true))));
+    render(room({ initialMessages: [message('m1', 'Here', 'ada', by('Ada', true)), message('m2', 'Gone', 'bob', by('Bob', false))] }));
+
+    expect(screen.getByRole('link', { name: 'Ada' })).toHaveAttribute('href', '/community/tests/member/ada');
+    expect(screen.getByText('Bob')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Bob' })).toBeNull();
+
+    await act(async () =>
+      emitSocketEvent('community.c1.space.s1', 'space.message.created', { space_cuid: 's1', message_cuid: 'm3', parent_cuid: null }),
+    );
+    expect(await screen.findByRole('link', { name: 'Cleo' })).toHaveAttribute('href', '/community/tests/member/cleo');
+    vi.unstubAllGlobals();
+  });
+});

@@ -29,7 +29,9 @@ beforeAll(() => {
   // Ziggy's route() helper is a global in the app
   Object.defineProperty(globalThis, 'route', {
     value: (_name: string, params: Record<string, string>) =>
-      `/community/${params['communitySlug']}/space/${params['spaceSlug']}/post/${params['postSlug']}`,
+      params['username']
+        ? `/community/${params['communitySlug']}/member/${params['username']}`
+        : `/community/${params['communitySlug']}/space/${params['spaceSlug']}/post/${params['postSlug']}`,
     writable: true,
   });
 });
@@ -99,6 +101,23 @@ describe('PostList', () => {
     expect(articles).toHaveLength(2);
     expect(within(articles[0] as HTMLElement).getByText('Pinned', { selector: 'p' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Second' })).toHaveAttribute('href', '/community/tests/space/general/post/second');
+  });
+
+  it('links the name of an author to the member page of this community when the reader can open it (#1586)', () => {
+    const mine = { ...post('p1', 'Pinned'), author: { cuid: 'u1', name: 'Ada', username: 'ada', can_open: true } };
+    render(
+      <AppDataProvider>
+        <PostList
+          community={community}
+          space={space}
+          initialPosts={{ items: [mine], pagination: pagination(null, 1) }}
+          canContribute
+          canReact
+        />
+      </AppDataProvider>,
+    );
+
+    expect(screen.getByRole('link', { name: 'Ada' })).toHaveAttribute('href', '/community/tests/member/ada');
   });
 
   // jsdom has no layout: the class is what a test can see. At 360 px, the name breaks and the list does not scroll sideways

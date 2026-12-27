@@ -466,6 +466,13 @@ describe('the page of an event (#1514, design 6.2)', () => {
       expect(within(screen.getByRole('region', { name: 'Host' })).getByText('Grace Hopper')).toBeInTheDocument();
     });
 
+    it('writes the name of a creator who left the community as text (#1586)', () => {
+      renderPage(withBody({ created_by: { cuid: 'u9', name: 'Grace Hopper', username: 'grace', avatar_url: null, can_open: false } }));
+
+      expect(screen.getByText('Grace Hopper')).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Grace Hopper' })).toBeNull();
+    });
+
     it('names no creator when the server gives none', () => {
       renderPage(withBody({ created_by: null }));
 
