@@ -495,13 +495,21 @@ describe('CommentSection focus after a reply or an edit (#1624)', () => {
   it('puts the focus back on the button of the menu after Cancel and after Escape', async () => {
     renderSection();
 
+    // The menu gives its button the focus back when it closes: a test that goes on before that sees this focus
+    const menuIsGone = async () => {
+      await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+      await new Promise((done) => setTimeout(done, 100));
+      expect(screen.getByRole('textbox', { name: 'Edit your comment' })).toHaveFocus();
+    };
+
     await chooseInMenu('the comment by Ada', 'Edit');
+    await menuIsGone();
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('form', { name: 'Edit your comment' })).not.toBeInTheDocument();
     expect(menuButton('the comment by Ada')).toHaveFocus();
 
     await chooseInMenu('the comment by Ada', 'Edit');
-    expect(screen.getByRole('textbox', { name: 'Edit your comment' })).toHaveFocus();
+    await menuIsGone();
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('form', { name: 'Edit your comment' })).not.toBeInTheDocument();
     expect(menuButton('the comment by Ada')).toHaveFocus();
@@ -628,6 +636,16 @@ describe('the person that a reply answers (#1584)', () => {
     expect(field()).toHaveValue('');
   });
 
+  it('gets no name in the text when it left the community, and its name stays above the form', async () => {
+    const left = { ...bob, can_open: false };
+    renderSection({ initialComments: [comment('c1', ada, 'First', null, [comment('r1', left, 'A reply', 'c1')])] });
+
+    await reply('r1');
+
+    expect(screen.getByText(sentenceText('Reply to Bob'))).toBeInTheDocument();
+    expect(field()).toHaveValue('');
+  });
+
   it('is not a reply on its own: the name alone is not sent', async () => {
     const create = created('');
     renderSection();
@@ -650,6 +668,28 @@ describe('the person that a reply answers (#1584)', () => {
     expect(screen.getAllByRole('form', { name: /^Reply to/ })).toHaveLength(1);
     expect(screen.getByRole('list', { name: 'Replies to the comment by Bob' })).toContainElement(field());
     expect(field()).toHaveValue('');
+    expect(field()).toHaveFocus();
+  });
+
+  it('gets the focus again in its form at a second "Reply" to it', async () => {
+    renderSection();
+    await reply('r1');
+    act(() => field().blur());
+
+    await reply('r1');
+
+    expect(field()).toHaveFocus();
+    expect(field()).toHaveValue('@bob ');
+  });
+
+  it('changes in the same thread too, with the name in the text', async () => {
+    renderSection();
+
+    await reply('c1');
+    expect(field()).toHaveValue('');
+    await reply('r1');
+    expect(screen.getByText(sentenceText('Reply to Bob'))).toBeInTheDocument();
+    expect(field()).toHaveValue('@bob ');
     expect(field()).toHaveFocus();
   });
 
@@ -806,6 +846,41 @@ describe('CommentSection permalinks and collapsed threads (#1205)', () => {
     screen.getByRole('button', { name: 'Expand the thread of Ada' }).focus();
     await userEvent.keyboard(' ');
     expect(screen.getByText('A reply')).toBeInTheDocument();
+  });
+
+  it('has the button of a thread beside the menu, on a comment with replies only (#1584)', () => {
+    renderSection();
+    const menuOf = (cuid: string) => document.querySelector(`#comment-${cuid} [data-slot="content-menu"]`);
+
+    expect(menuOf('c1')).toHaveClass('ms-11');
+    expect(menuOf('r1')).not.toHaveClass('ms-11');
+    expect(menuOf('c2')).not.toHaveClass('ms-11');
+    expect(screen.getAllByRole('button', { name: /^Collapse the thread/ })).toHaveLength(1);
+  });
+
+  it('opens a closed thread that lost its replies (#1584)', async () => {
+    window.localStorage.setItem('knowii:collapsed-comments:post', JSON.stringify(['c2']));
+    renderSection();
+    expect(screen.queryByText('Second')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Expand the thread of Bob' }));
+
+    expect(screen.getByText('Second')).toBeInTheDocument();
+  });
+
+  it('offers who reacted after an own reaction to a reply, which does not come back as a live update (#1584)', async () => {
+    vi.spyOn(knowiiApiClient.communities.reactions, 'toggle').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: [{ emoji: '🎉', count: 1, reacted: true }],
+    });
+    renderSection();
+    const reply = within(document.getElementById('comment-r1') as HTMLElement);
+
+    await userEvent.click(reply.getByTitle('Celebrate'));
+
+    expect(await reply.findByRole('button', { name: '🎉: 1 reaction, including yours' })).toBeInTheDocument();
+    expect(await menuEntries('the comment by Bob', reply)).toEqual(['Copy the link', 'See who reacted']);
   });
 
   it('collapses and expands every thread at once', async () => {
@@ -1251,7 +1326,13 @@ describe('CommentSection delete that keeps the replies of other people (#1565)',
 
   it('deletes a marker with its replies when a moderator asks', async () => {
     const remove = mockDelete();
-    const marker: Comment = { ...comment('m1', ada, '', null, [comment('r9', bob, 'Still here', 'm1')]), author: null, deleted_at: now };
+    const marker: Comment = {
+      ...comment('m1', ada, '', null, [comment('r9', bob, 'Still here', 'm1')]),
+      author: null,
+      deleted_at: now,
+      // What the server says of every marker: the right of its moderator is not in it
+      can_delete: false,
+    };
     renderSection({ initialComments: [marker], canModerate: true });
 
     const dialog = await openDeleteDialog('m1');

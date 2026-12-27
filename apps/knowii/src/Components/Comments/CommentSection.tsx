@@ -548,9 +548,11 @@ export function CommentSection(props: CommentSectionProps) {
   };
 
   const openReply = (comment: Comment, topLevel: Comment) => {
-    // One reply at a time. A form with a text of the person stays, with the person that it answers: no "Reply" loses a text
-    if (replyForm.current?.isChanged()) {
-      replyForm.current.focus();
+    // One reply at a time. A form with a text of the person stays, with the person that it answers: no "Reply" loses a text.
+    // The form of this comment can be open already
+    const form = replyForm.current;
+    if (form && (form.isChanged() || replying?.target.cuid === comment.cuid)) {
+      form.focus();
       return;
     }
     setReplying({ thread: topLevel.cuid, target: comment });
@@ -563,10 +565,13 @@ export function CommentSection(props: CommentSectionProps) {
 
   /**
    * The start of a reply: the name of the person when the reply answers a reply, so that a flat thread says who answers whom
-   * (#1584). The answer to the first comment of a thread, or to an own reply, needs no name
+   * (#1584). The answer to the first comment of a thread, or to an own reply, needs no name. A person who left has none: the
+   * name of a person who is not a member mentions nobody
    */
   const replyStart = ({ thread, target }: { thread: string; target: Comment }) =>
-    target.cuid === thread || !target.author || target.author.cuid === currentUserCuid ? '' : `@${target.author.username} `;
+    target.cuid === thread || !target.author || target.author.can_open === false || target.author.cuid === currentUserCuid
+      ? ''
+      : `@${target.author.username} `;
 
   const repliedTo = (target: Comment) => (target.deleted_at !== null ? 'a deleted comment' : (target.author?.name ?? 'a deleted member'));
 

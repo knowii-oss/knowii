@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { router } from '@inertiajs/react';
 import type { Community, LegalPageSlug, Space } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import type { ToolkitLinkProps } from '@/Components/ui';
@@ -50,7 +51,9 @@ vi.mock('@/Components/Spaces/CommunityShell', () => ({
     </div>
   ),
 }));
-vi.mock('@/Components/Chat/ChatSpace', () => ({ ChatSpace: () => <p>The chat</p> }));
+vi.mock('@/Components/Chat/ChatSpace', () => ({
+  ChatSpace: ({ follow }: { follow?: { cuid: string } }) => <p data-follows={follow?.cuid}>The chat</p>,
+}));
 vi.mock('@/Components/Posts/PostList', () => ({ PostList: () => null }));
 
 beforeAll(() => {
@@ -149,6 +152,36 @@ describe('SpacePage, the level of the space (#1497)', () => {
     renderPage({ ...props.community, is_member: true } as Community);
 
     expect(await screen.findByRole('button', { name: 'Notifications: Only what is for me' })).toBeInTheDocument();
+  });
+
+  it.each([
+    [true, 's1'],
+    [false, null],
+  ])('lets a member only follow the threads of a chat space (member: %s) (#1584)', (isMember, followed) => {
+    vi.spyOn(knowiiApiClient.notificationLevels, 'get');
+    render(
+      <AppDataProvider>
+        <SpacePage
+          {...({
+            ...props,
+            community: { ...props.community, is_member: isMember },
+            space: { ...props.space, type: 'chat' },
+            chat: { messages: [], has_more: false, first_unread_cuid: null },
+          } as any)}
+        />
+      </AppDataProvider>,
+    );
+
+    expect(screen.getByText('The chat').getAttribute('data-follows')).toBe(followed);
+  });
+
+  it('loads the navigation again after a new level: other places of the page say it too (#1584)', async () => {
+    renderPage({ ...props.community, is_member: true } as Community);
+    await userEvent.click(await screen.findByRole('button', { name: /^Notifications:/ }));
+
+    await userEvent.click(screen.getByRole('radio', { name: /^Muted/ }));
+
+    await waitFor(() => expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['spaceGroups'] }));
   });
 
   it('shows no control to a visitor, nor to a signed-in person who is not a member', async () => {

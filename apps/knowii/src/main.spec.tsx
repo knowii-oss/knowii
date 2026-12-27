@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { HttpNetworkError } from '@inertiajs/core';
 import { http, router } from '@inertiajs/react';
-import type { ChatMessage } from '@knowii/common';
+import type { ChatMessage, Post } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import { LOST_CONNECTION } from '@/Components/LostConnection';
 import { emitSocketEvent, fakeEcho } from '@/test-utils/fake-echo';
@@ -606,6 +606,52 @@ describe('the component of a page follows its space or its item', () => {
     expect(asked).toEqual([postUrl('one')]);
     expect(screen.getByText('Words of one')).toBeInTheDocument();
     expect(screen.queryByText('Words of two')).toBeNull();
+  });
+
+  it('shows the notifications of a post as they are now after "Back", not as the tab kept them (#1584)', async () => {
+    const { component, props } = postPage('one');
+    const kept = { ...postOf('one'), follow_state: null, follow_reason: null };
+    await visit(postUrl('one'), { component, props: { ...props, post: kept } });
+    await userEvent.click(await screen.findByRole('button', { name: 'Follow' }));
+    await screen.findByRole('button', { name: /^Following\./ });
+    await visit(spaceUrl('talk'), spacePage('talk'));
+
+    vi.spyOn(knowiiApiClient.communities.posts, 'get').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { ...postOf('one'), follow_state: 'following', follow_reason: 'manual' } as unknown as Post,
+    });
+    await back(postUrl('one'));
+
+    expect(await screen.findByRole('button', { name: /^Following\./ })).toBeInTheDocument();
+
+    // On another page, the member mutes the space
+    await visit(spaceUrl('talk'), spacePage('talk'));
+    const muted = { cuid: 'group', name: 'Group', spaces: [{ ...spaceOf('plans'), notification_level: 'none' }, spaceOf('talk')] };
+    answers.set(postUrl('one'), { component, props: { ...props, post: kept, spaceGroups: [muted] } });
+    await back(postUrl('one'));
+
+    expect(await screen.findByText(/You muted this space/)).toBeInTheDocument();
+  });
+
+  it('says in a chat thread that the space is muted after "Back", also when the member muted it since then (#1584)', async () => {
+    stubScreen({ pointer: 'fine', width: 1280 });
+    Element.prototype.scrollIntoView = vi.fn();
+    const chat = knowiiApiClient.communities.chat;
+    vi.spyOn(chat, 'markAsRead').mockResolvedValue({ ok: true, message: '', data: undefined });
+    vi.spyOn(chat, 'thread').mockReturnValue(new Promise(() => undefined));
+    await visit(spaceUrl('talk'), chatPage('talk'));
+    await screen.findByRole('log', { name: 'Messages' });
+    await visit(spaceUrl('plans'), spacePage('plans'));
+
+    const { component, props } = chatPage('talk');
+    const muted = { cuid: 'group', name: 'Group', spaces: [spaceOf('plans'), { ...spaceOf('talk'), notification_level: 'none' }] };
+    answers.set(spaceUrl('talk'), { component, props: { ...props, spaceGroups: [muted] } });
+    await back(spaceUrl('talk'));
+    await screen.findByRole('log', { name: 'Messages' });
+    await userEvent.click(screen.getAllByRole('button', { name: /in a thread$/ })[0] as HTMLElement);
+
+    expect(await screen.findByText(/You muted this space/)).toBeInTheDocument();
   });
 
   it('keeps the typed text when the same page loads again: a live update, a partial reload, a full reload', async () => {

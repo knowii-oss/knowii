@@ -268,7 +268,6 @@ function ThreadContent({
                 space={follow}
                 kind="message"
                 cuid={parent.cuid}
-                isOwn={parent.author !== null && parent.author.cuid === item.currentUserCuid}
                 // The messages of the room do not all have the state: the answer of the server for the thread has it
                 follow={
                   thread.isWhole && parent.follow_state !== undefined
@@ -279,9 +278,10 @@ function ThreadContent({
               />
             </div>
           )}
-          <p className="border-b border-border pb-2 text-xs text-muted">
-            {parent.reply_count === 1 ? '1 reply' : `${parent.reply_count} replies`}
-          </p>
+          {/* Under the name too, with a line over the whole width */}
+          <div className="border-b border-border px-2 pb-2">
+            <p className={cn('text-xs text-muted', UNDER_NAME)}>{parent.reply_count === 1 ? '1 reply' : `${parent.reply_count} replies`}</p>
+          </div>
           {failed}
           {replies === null ? (
             !failed && <Spinner label="Loading the replies" />
