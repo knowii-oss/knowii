@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { Button } from './Button';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Dialog } from './Dialog';
@@ -68,12 +69,19 @@ describe('openAtTitle', () => {
     expect(scroller().scrollTop).toBe(400);
   });
 
-  it('leaves a field with the first focus in view', async () => {
+  it('shows the title also when a field has the first focus, and the first key brings the field into view', async () => {
+    const scrolled = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => undefined);
     ask(<input aria-label="Name of the group" autoFocus />, true);
-    await waitFor(() => expect(screen.getByRole('textbox')).toHaveFocus());
+    const field = screen.getByRole('textbox');
+    await waitFor(() => expect(field).toHaveFocus());
     await nextPicture();
+    expect(scroller().scrollTop).toBe(0);
+    expect(field).toHaveFocus();
+    expect(scrolled.mock.contexts).not.toContain(field);
 
-    expect(scroller().scrollTop).toBe(400);
+    await userEvent.keyboard('ab');
+    expect(scrolled.mock.contexts.filter((element) => element === field)).toHaveLength(1);
+    expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' });
   });
 
   it('leaves the scroll to the browser in a higher window, where the actions are sticky', async () => {

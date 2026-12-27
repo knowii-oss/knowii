@@ -69,7 +69,9 @@ const watchFooter = (footer: HTMLElement | null) => (footer ? reserveFooterSpace
  * Put autoFocus on the field that must get the focus first. For a question before an action, use `ConfirmDialog`.
  *
  * The footer is sticky, but not in a window under 20rem high (a large zoom, a phone on its side with its keyboard): it would
- * cover half of it. There, a dialog whose action has the first focus (a question) opens at its title. A field that gets the focus and an error (`role="alert"`) that shows scroll to a place above it.
+ * cover half of it. There, each dialog opens at its title, and the first
+ * key brings the element with the focus into view. A field that gets the focus later and an error (`role="alert"`) that shows
+ * scroll to a place above the footer.
  *
  * A dialog that holds a form with text gives `hasUnsavedChanges` (#1563). Then every close by the person asks first:
  * Escape, a click outside the panel, the close button, and the "Cancel" button of the footer when it is a

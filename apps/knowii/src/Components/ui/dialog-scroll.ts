@@ -1,6 +1,6 @@
 // The actions of a dialog are sticky: on a small screen they stay over the end of the visible part of a long form. The first
 // two functions keep what matters out from under them: the field that gets the focus, and an error that shows. In a very low
-// window the actions are at the end of the dialog, and the last function keeps its title in view.
+// window the actions are at the end of the dialog, and the last function opens the dialog at its title.
 
 const MARGIN_PX = 12;
 
@@ -78,34 +78,37 @@ export function revealNewErrors(panel: HTMLElement): () => void {
 const LOW_WINDOW = '(height < 20rem)';
 
 /**
- * In a very low window, a dialog whose first focus goes to one of its actions opens at its title: the person reads the question
- * before the answers. The action keeps the focus. A field with the first focus stays in view, as in every window. Gives the
- * function that stops it.
+ * In a very low window, a dialog opens at its title: the person reads what it is about before its fields and its actions. The
+ * focus stays where the dialog puts it, also when that place is under the visible part: the first key brings it into view. Gives
+ * the function that stops it.
  */
 export function openAtTitle(panel: HTMLElement): () => void {
   let frame = 0;
-  const start = (focused: Element) => {
-    panel.removeEventListener('focusin', onFocus);
+  const onKey = () => {
+    panel.removeEventListener('keydown', onKey);
+    if (document.activeElement && panel.contains(document.activeElement)) {
+      document.activeElement.scrollIntoView({ block: 'nearest' });
+    }
+  };
+  const start = () => {
+    panel.removeEventListener('focusin', start);
     const scroller = scrollerOf(panel);
-    if (scroller && focused.closest('[data-slot="dialog-footer"]') && window.matchMedia?.(LOW_WINDOW).matches) {
+    if (scroller && window.matchMedia?.(LOW_WINDOW).matches) {
+      panel.addEventListener('keydown', onKey);
       // The browser scrolls to the element that gets the focus: this comes after it, before the next picture
       frame = requestAnimationFrame(() => {
         scroller.scrollTop = 0;
       });
     }
   };
-  const onFocus = (event: FocusEvent) => {
-    if (event.target instanceof Element) {
-      start(event.target);
-    }
-  };
-  panel.addEventListener('focusin', onFocus);
+  panel.addEventListener('focusin', start);
   // autoFocus comes before the panel is known here
   if (document.activeElement && panel.contains(document.activeElement)) {
-    start(document.activeElement);
+    start();
   }
   return () => {
     cancelAnimationFrame(frame);
-    panel.removeEventListener('focusin', onFocus);
+    panel.removeEventListener('focusin', start);
+    panel.removeEventListener('keydown', onKey);
   };
 }
