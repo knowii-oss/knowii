@@ -16,6 +16,11 @@ function subjectsOf(props: Record<string, unknown>): string {
   return subjects.sort().join(' ');
 }
 
+/**
+ * The pages whose path alone says what they are about: their props name no subject
+ */
+const PAGES_OF_THEIR_PATH: readonly string[] = ['Legal/Show'];
+
 const pathOf = (url: string): string => new URL(url, window.location.origin).pathname;
 
 // The page of a new item that got its own address (addressOfNewItem)
@@ -35,7 +40,7 @@ export function addressOfNewItem(from: string, to: string): void {
  *
  * - the same path: a reload, a partial reload after a live update, another tab or search of a list (`?scope=past`);
  * - or another path for the same subjects: the address of an item changed on its open page (router.replace), or the page
- *   shows another list of the same community;
+ *   shows another list of the same community. Not for two legal texts, which name no subject;
  * - or the address that a new item got at its first save (addressOfNewItem).
  */
 export function isSamePage(before: AddressedPage, after: AddressedPage): boolean {
@@ -44,7 +49,8 @@ export function isSamePage(before: AddressedPage, after: AddressedPage): boolean
   }
 
   const [from, to] = [pathOf(before.url), pathOf(after.url)];
-  return from === to || subjectsOf(before.props) === subjectsOf(after.props) || (firstSave?.from === from && firstSave.to === to);
+  const sameSubjects = !PAGES_OF_THEIR_PATH.includes(after.component) && subjectsOf(before.props) === subjectsOf(after.props);
+  return from === to || sameSubjects || (firstSave?.from === from && firstSave.to === to);
 }
 
 /**

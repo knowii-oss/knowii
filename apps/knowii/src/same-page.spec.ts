@@ -34,6 +34,12 @@ describe('isSamePage', () => {
     expect(isSamePage(pageOf(component, '/one', before), pageOf(component, '/two', after))).toBe(false);
   });
 
+  it('is false for another legal text, which has no subject, and true for another list without one', () => {
+    expect(isSamePage(pageOf('Legal/Show', '/terms', {}), pageOf('Legal/Show', '/privacy', {}))).toBe(false);
+    expect(isSamePage(pageOf('Legal/Show', '/terms', {}), pageOf('Legal/Show', '/terms#limits', {}))).toBe(true);
+    expect(isSamePage(pageOf('Events/Index', '/events', {}), pageOf('Events/Index', '/events/past', {}))).toBe(true);
+  });
+
   it('is false for another component', () => {
     expect(isSamePage(pageOf('Spaces/Locked', '/plans', { space: PLANS }), pageOf('Spaces/Show', '/plans', { space: PLANS }))).toBe(false);
   });

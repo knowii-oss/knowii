@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { usePage } from '@inertiajs/react';
+import { focusNewPage } from '../page-title';
 import { isSamePage, keepsShell } from '../same-page';
 import { ContentKeyContext } from './content-key';
 
@@ -12,6 +13,9 @@ import { ContentKeyContext } from './content-key';
  *
  * Between two spaces (keepsShell), the layout and `CommunityShell` stay, and the shell starts its content again with the
  * key of the content.
+ *
+ * Each change of page also moves the focus to the title of the new page (focusNewPage), and only here: not a reload, a change of
+ * a filter or a form that stays on its page. The first page of the document leaves the focus to the browser.
  *
  * Rendered once, around every page (main.tsx): a page needs no key of its own.
  */
@@ -27,6 +31,16 @@ export function PageOfAddress({ children }: { children: ReactNode }) {
       contentKey: same ? shown.contentKey : shown.contentKey + 1,
     });
   }
+
+  const focused = useRef(shown.contentKey);
+  // After the effects of the new page, which can give the focus to a place of their own
+  useEffect(() => {
+    if (focused.current === shown.contentKey) {
+      return undefined;
+    }
+    focused.current = shown.contentKey;
+    return focusNewPage();
+  }, [shown.contentKey]);
 
   return (
     <ContentKeyContext value={shown.contentKey}>

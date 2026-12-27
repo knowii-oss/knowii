@@ -342,6 +342,57 @@ describe('the comment that an email names (#1393)', () => {
   });
 });
 
+describe('the focus after a change of page', () => {
+  const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+
+  beforeEach(async () => {
+    await visit(spaceUrl('plans'), spacePage('plans'));
+    await title('Space plans');
+    window.localStorage.clear();
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    focus.mockClear();
+  });
+
+  it('goes to the title of the new page one time, and the page does not move', async () => {
+    await visit(postUrl('focus'), postPage('focus'));
+
+    const heading = await title('Post focus');
+    expect(heading).toHaveFocus();
+    expect(focus.mock.contexts).toEqual([heading]);
+    expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+  });
+
+  it('goes to the title at "Back" too, and at a page of another kind at the same address', async () => {
+    await visit(postUrl('focus'), postPage('focus'));
+    await back(spaceUrl('plans'));
+    expect(await title('Space plans')).toHaveFocus();
+
+    answers.set(spaceUrl('plans'), { ...postPage('here'), url: spaceUrl('plans') });
+    await act(async () => {
+      await new Promise<void>((resolve) => router.reload({ onFinish: () => resolve() }));
+    });
+    expect(await title('Post here')).toHaveFocus();
+  });
+
+  it('stays where it is after a partial reload, a change of a filter and a form that stays on its page', async () => {
+    const link = screen.getByRole('link', { name: 'Post plans-post' });
+    act(() => link.focus());
+    focus.mockClear();
+    await act(async () => {
+      await new Promise<void>((resolve) => router.reload({ only: ['posts'], onFinish: () => resolve() }));
+    });
+    expect(screen.getByRole('link', { name: 'Post plans-post' })).toHaveFocus();
+
+    await act(async () => {
+      await new Promise<void>((resolve) =>
+        router.visit(`${spaceUrl('plans')}?scope=past`, { preserveState: true, onFinish: () => resolve() }),
+      );
+    });
+    await visitToItsEnd(spaceUrl('plans'), { method: 'post' });
+    expect(focus).not.toHaveBeenCalled();
+  });
+});
+
 describe('the component of a page follows its space or its item', () => {
   beforeEach(async () => {
     await visit(spaceUrl('plans'), spacePage('plans'));
@@ -367,7 +418,7 @@ describe('the component of a page follows its space or its item', () => {
     expect(asked).toEqual([spaceUrl('plans')]);
   });
 
-  it('keeps the shell, the live channels and the focus on the link at a click between two spaces', async () => {
+  it('keeps the shell and the live channels at a click between two spaces, and the focus goes to the title', async () => {
     const joined = [vi.spyOn(fakeEcho, 'private'), vi.spyOn(fakeEcho, 'join')];
     const left = vi.spyOn(fakeEcho, 'leaveChannel');
     const layout = screen.getByRole('main');
@@ -379,7 +430,8 @@ describe('the component of a page follows its space or its item', () => {
     await userEvent.keyboard('{Enter}');
     await title('Space plans');
 
-    expect(link).toHaveFocus();
+    expect(await title('Space plans')).toHaveFocus();
+    expect(link).toBeInTheDocument();
     expect(link).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('main')).toBe(layout);
     expect(navigation).toBeInTheDocument();
