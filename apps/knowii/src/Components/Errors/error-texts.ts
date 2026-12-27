@@ -11,7 +11,7 @@ export interface ErrorTexts {
    */
   title: string;
   /**
-   * What happened, in one line
+   * What happened, in one line, with `:name` for the name of the instance
    */
   reason: string;
 }
@@ -25,15 +25,22 @@ export const ERROR_TEXTS: Record<ErrorStatus, ErrorTexts> = {
   419: { title: 'Page expired', reason: 'This page was open for too long. Open it again, then try again.' },
   429: { title: 'Too many requests', reason: 'That was too many requests in a short time. Wait a little, then try again.' },
   500: { title: 'Server error', reason: 'Something went wrong on our side. Try again in a minute.' },
-  503: { title: 'Under maintenance', reason: 'Knowii is under maintenance. Come back in a few minutes.' },
+  503: { title: 'Under maintenance', reason: ':name is under maintenance. Come back in a few minutes.' },
 };
 
 /**
  * The texts of a status. The server renders the page only for the statuses above: any other one gets the texts of 500
  */
-export function errorTexts(status: number): ErrorTexts {
-  return status in ERROR_TEXTS ? ERROR_TEXTS[status as ErrorStatus] : ERROR_TEXTS[500];
+export function errorTexts(status: number, instanceName: string): ErrorTexts {
+  const texts = status in ERROR_TEXTS ? ERROR_TEXTS[status as ErrorStatus] : ERROR_TEXTS[500];
+  // A function: a name can hold `$&`, which has a meaning in a text
+  return { ...texts, reason: texts.reason.replace(':name', () => instanceName) };
 }
+
+/**
+ * The first button of an error that can go away by itself
+ */
+export const ERROR_TRY_AGAIN = 'Try again';
 
 /**
  * The button for a signed-in person: the dashboard, where they see their communities (the same target as the page without

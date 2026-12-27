@@ -198,8 +198,8 @@ The global exception handlers are located in `bootstrap/app.php`. They must tran
 
 The page `Error` (`App\Support\ErrorPages`) answers a 403, 404, 419, 429, 500 and 503 of a page, in every environment; only a developer with `APP_DEBUG` keeps the report of the framework for a 500.
 
-1. It has the status, one sentence and one way on, and the menu of a signed-in person. Its words depend on the status alone.
-2. When the application cannot give it (no database, no front-end build), the answer is `resources/views/errors/page.blade.php`, which needs only the configuration. Its styles have the nonce of the Content Security Policy.
+1. It has the status, one sentence, a way on, and the menu of a signed-in person. Its words depend on the status and the name of the instance alone. An error that can go away (419, 429, 500, 503) has "Try again" first: it loads the same address with GET, or the page of the form after a form. On a 403 and a 404 in a community, a member of that community has a way back to it (`communityOfReader`). Nobody else gets this value: it follows from the address and the account, never from what the address names inside the community.
+2. When the application cannot give it (no database, no front-end build), the answer is `resources/views/errors/page.blade.php`, which needs only the configuration and has no script for its buttons. Its styles have the nonce of the Content Security Policy.
 3. The words are in `ErrorPages::TEXTS` and in `error-texts.ts`; a test compares them.
 4. A form that a person sends too late (419, an Inertia visit) goes back to its page as an error of the form: the form does not say that it is saved, what the person typed stays, and `LostConnection.tsx` shows the message on every page, also on the pages of the sign-in.
 5. A load in the background that gets a 429, a 500 or a 503 leaves the open page as it is (`LostConnection.tsx`).

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Models\Space;
 use App\Models\User;
 use App\Support\ErrorPages;
 use App\Support\InstanceValues;
@@ -45,11 +46,12 @@ function errorPagesVisit(): array
 }
 
 /**
- * The page that needs only the configuration: its title, "Skip to content", one sentence and one way back
+ * The page that needs only the configuration: its title, "Skip to content", one sentence, "Try again" when the error can go
+ * away, and one way back
  */
-function errorPagesAssertPlainPage(TestResponse $response, int $status): void
+function errorPagesAssertPlainPage(TestResponse $response, int $status, ?string $tryAgain = null): void
 {
-    ['title' => $title, 'reason' => $reason] = ErrorPages::TEXTS[$status];
+    ['title' => $title, 'reason' => $reason] = ErrorPages::texts($status);
     $response->assertStatus($status);
     $html = (string) $response->getContent();
 
@@ -58,14 +60,16 @@ function errorPagesAssertPlainPage(TestResponse $response, int $status): void
         ->toContain('<p>'.e($reason).'</p>')
         ->toContain('<a class="skip" href="#main-content">Skip to content</a>')
         ->toContain('<main id="main-content"')
-        ->toContain('<a href="/">Go to the home page</a>')
+        ->toContain($tryAgain === null ? '<a href="/">Go to the home page</a>' : '<a href="/" class="second">Go to the home page</a>')
+        ->toContain('<header><p>'.e((string) config('app.name')).'</p></header>')
         ->toContain('<meta name="robots" content="noindex, nofollow" />')
         ->not->toContain('WORDS-OF-THE-CODE')
         ->not->toContain('data-page')
         // No address: it can hold a secret
         ->not->toContain('error-pages-')
         ->and(substr_count($html, '<h1'))->toBe(1)
-        ->and(substr_count($html, '<a '))->toBe(2)
+        ->and(substr_count($html, '<a '))->toBe($tryAgain === null ? 2 : 3)
+        ->and(str_contains($html, '<a href="'.$tryAgain.'">Try again</a>'))->toBe($tryAgain !== null)
         // No other file: not one of the build, nor a picture
         ->and($html)->not->toMatch('/\ssrc=|<link|url\(|@import/')
         // No style outside the element that has the nonce
@@ -117,7 +121,7 @@ test('a developer keeps the report of the framework for a failure of the code, a
 test('without the files of the front-end build, each error has a page of its own', function (int $status) {
     $this->app->usePublicPath(sys_get_temp_dir().'/knowii-no-public-'.bin2hex(random_bytes(4)));
 
-    errorPagesAssertPlainPage($this->get("/error-pages-test/{$status}"), $status);
+    errorPagesAssertPlainPage($this->get("/error-pages-test/{$status}"), $status, in_array($status, [403, 404], true) ? null : '');
 })->with(array_keys(ErrorPages::TEXTS));
 
 test('the log says why the application could not give its page', function () {
@@ -146,7 +150,7 @@ test('without a database, a failure has a page of its own', function () {
         abort(500);
     });
 
-    errorPagesAssertPlainPage($this->actingAs($user)->get('/error-pages-no-database'), 500);
+    errorPagesAssertPlainPage($this->actingAs($user)->get('/error-pages-no-database'), 500, '');
 });
 
 test('without a database, a visit of the application gets the page of a visitor, as an answer that the application can show', function () {
@@ -161,6 +165,7 @@ test('without a database, a visit of the application gets the page of a visitor,
         ->assertJsonPath('component', 'Error')
         ->assertJsonPath('props.status', 503)
         ->assertJsonPath('props.instance', InstanceValues::pageProp())
+        ->assertJsonPath('props.communityOfReader', null)
         ->assertJsonMissingPath('props.auth');
 });
 
@@ -213,4 +218,77 @@ test('the shared props of the application stay when it can give its page', funct
     $this->get('/error-pages-test/500')->assertStatus(500);
 
     expect(Inertia::getShared())->toHaveKey('legalPages');
+});
+
+test('"Try again" is on the page of an error that can go away, and goes to the same address or to the page of the form', function () {
+    $sender = url('/contact?topic=help');
+    foreach ([403 => null, 404 => null, 419 => '', 429 => '', 500 => '', 503 => ''] as $status => $address) {
+        $this->get("/error-pages-test/{$status}")->assertInertia(fn ($page) => $page->where('tryAgain', $address));
+        // The address of a form can have no page of its own
+        $this->post("/error-pages-test/{$status}", [], ['Referer' => $sender])->assertStatus($status)
+            ->assertInertia(fn ($page) => $page->where('tryAgain', $address === null ? null : $sender));
+    }
+});
+
+test('"Try again" never leaves the instance', function (string $sender) {
+    $this->post('/error-pages-test/500', [], ['Referer' => $sender])->assertInertia(fn ($page) => $page->where('tryAgain', null));
+
+    $this->app->usePublicPath(sys_get_temp_dir().'/knowii-no-public-'.bin2hex(random_bytes(4)));
+    errorPagesAssertPlainPage($this->post('/error-pages-test/500', [], ['Referer' => $sender]), 500);
+})->with(['', 'https://other.example/contact', 'javascript:alert(1)', fn (): string => url('/').'.other.example/contact', fn (): string => url('/').'@other.example/contact']);
+
+test('the plain page of a form goes back to the page of the form', function () {
+    $this->app->usePublicPath(sys_get_temp_dir().'/knowii-no-public-'.bin2hex(random_bytes(4)));
+
+    errorPagesAssertPlainPage($this->post('/error-pages-test/419', [], ['Referer' => url('/contact')]), 419, url('/contact'));
+});
+
+test('a member has a way back to the community of the address, and nobody else', function () {
+    $c = communityWithMembers();
+    $community = $c['community'];
+    $home = "/community/{$community->slug}";
+    $wayBack = ['name' => $community->name, 'slug' => $community->slug];
+
+    foreach (['owner', 'member'] as $reader) {
+        foreach (["{$home}/no-such-part", "{$home}/space/no-such-space"] as $url) {
+            $this->actingAs($c[$reader])->get($url)->assertNotFound()
+                ->assertInertia(fn ($page) => $page->component('Error')->where('communityOfReader', $wayBack));
+        }
+    }
+    // Outside a community, and in one that does not exist
+    foreach (['/no-such-page', '/community', '/community/no-such-community/members'] as $url) {
+        $this->actingAs($c['member'])->get($url)->assertNotFound()->assertInertia(fn ($page) => $page->where('communityOfReader', null));
+    }
+});
+
+test('for a person who is not a member, an address in a community and one in a community that does not exist give the same page', function (?string $reader) {
+    $c = communityWithMembers();
+    $answerOf = function (string $slug) use ($c, $reader): array {
+        $client = $reader === null ? $this : $this->actingAs($c[$reader]);
+        $answer = $client->get("/community/{$slug}/no-such-part", errorPagesVisit())->assertNotFound();
+
+        // Only the address that the person asked for is another one
+        return json_decode(str_replace($slug, 'SLUG', (string) $answer->getContent()), true);
+    };
+
+    $answer = $answerOf($c['community']->slug);
+    expect($answer['props']['communityOfReader'])->toBeNull()
+        ->and($answer)->toEqual($answerOf('no-such-community'));
+})->with([null, 'outsider']);
+
+test('a hidden space gives a member the way back to the community, and no word about the space', function () {
+    $c = communityWithMembers();
+    $space = Space::factory()->create(['community_id' => $c['community']->id, 'visibility' => 'groups', 'show_locked' => false, 'name' => 'SECRET-SPACE-NAME']);
+
+    $response = $this->actingAs($c['member'])->get("/community/{$c['community']->slug}/space/{$space->slug}")->assertForbidden();
+
+    $response->assertInertia(fn ($page) => $page->component('Error')->where('communityOfReader.slug', $c['community']->slug));
+    expect((string) $response->getContent())->not->toContain('SECRET-SPACE-NAME');
+});
+
+test('the words of a maintenance have the name of the instance', function () {
+    config(['app.name' => 'Harbour & Co']);
+
+    expect(ErrorPages::texts(503)['reason'])->toBe('Harbour & Co is under maintenance. Come back in a few minutes.');
+    $this->get('/error-pages-test/503')->assertInertia(fn ($page) => $page->where('instanceName', 'Harbour & Co'));
 });

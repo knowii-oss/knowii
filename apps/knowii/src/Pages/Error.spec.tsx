@@ -26,10 +26,12 @@ vi.mock('@/Components/Footer', () => ({ default: () => null }));
 
 beforeAll(() => {
   Object.defineProperty(globalThis, 'route', {
-    value: (name: string) => `/${name}`,
+    value: (name: string, params?: Record<string, string>) => ['', name, ...Object.values(params ?? {})].join('/'),
     writable: true,
   });
 });
+
+const props = { instanceName: 'Knowii', tryAgain: null, communityOfReader: null };
 
 const CASES = [
   { status: 403, title: 'No access', reason: 'You do not have access to this page.' },
@@ -52,7 +54,7 @@ describe('The error page (#1574)', () => {
   describe.each(CASES)('$status', ({ status, title, reason }) => {
     it('a signed-in person: the normal layout, the case in words, one line, and "Go to my communities"', () => {
       page.props = { auth: { user: { cuid: 'u1' } } };
-      const { container } = render(<ErrorPage status={status} />);
+      const { container } = render(<ErrorPage {...props} status={status} />);
 
       expect(screen.getByTestId('app-layout')).toBeInTheDocument();
       expect(screen.queryByTestId('guest-header')).not.toBeInTheDocument();
@@ -67,7 +69,7 @@ describe('The error page (#1574)', () => {
 
     it('a visitor: the layout of the public pages, the document title, and "Go to the home page"', () => {
       page.props = { auth: { user: null } };
-      const { container } = render(<ErrorPage status={status} />);
+      const { container } = render(<ErrorPage {...props} status={status} />);
 
       expect(screen.queryByTestId('app-layout')).not.toBeInTheDocument();
       expect(screen.getByTestId('guest-header')).toBeInTheDocument();
@@ -82,15 +84,47 @@ describe('The error page (#1574)', () => {
 
   it('without the shared props (the request never reached the web middleware): the visitor version', () => {
     page.props = {};
-    render(<ErrorPage status={503} />);
+    render(<ErrorPage {...props} status={503} />);
 
     expect(screen.getByTestId('guest-header')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Go to the home page' })).toHaveAttribute('href', '/');
   });
 
+  it('an error that can go away: "Try again" comes first, as a load of the same address by the browser', () => {
+    page.props = { auth: { user: null } };
+    const { rerender } = render(<ErrorPage {...props} status={503} tryAgain="" />);
+
+    const links = () => [...screen.getByRole('main').querySelectorAll('a')];
+    expect(links().map((link) => link.textContent)).toEqual(['Try again', 'Go to the home page']);
+    // Empty: the address of the page. The attribute is there, so it is a link for the browser
+    expect(links()[0]).toHaveAttribute('href', '');
+    expect(links()[0]?.href).toBe(window.location.href);
+
+    rerender(<ErrorPage {...props} status={500} tryAgain="https://knowii.example/contact" />);
+    expect(links()[0]).toHaveAttribute('href', 'https://knowii.example/contact');
+  });
+
+  it('a member of the community of the address: the way back to it comes first', () => {
+    page.props = { auth: { user: { cuid: 'u1' } } };
+    render(<ErrorPage {...props} status={404} communityOfReader={{ name: 'Harbour', slug: 'harbour' }} />);
+
+    const links = screen.getAllByRole('link');
+    expect(links.map((link) => link.textContent)).toEqual(['Go to Harbour', 'Go to my communities']);
+    expect(links[0]).toHaveAttribute('href', '/communities.show/harbour');
+    // A long name takes more lines on a phone
+    expect(links[0]).toHaveClass('max-w-full', 'whitespace-normal', 'wrap-anywhere', 'min-h-11');
+  });
+
+  it('has the name of the instance in its words, as it is', () => {
+    page.props = { auth: { user: null } };
+    render(<ErrorPage {...props} status={503} instanceName="Cash $& Co" />);
+
+    expect(screen.getByText('Cash $& Co is under maintenance. Come back in a few minutes.')).toBeInTheDocument();
+  });
+
   it('another status gets the texts of a server error', () => {
     page.props = { auth: { user: null } };
-    render(<ErrorPage status={502} />);
+    render(<ErrorPage {...props} status={502} />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'Server error' })).toBeInTheDocument();
   });
