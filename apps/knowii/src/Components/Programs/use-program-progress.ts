@@ -5,8 +5,18 @@ import { knowiiApiClient, PROGRAM_CONTINUE_URL, useAppData } from '@knowii/commo
 import { useFocusAfterRender } from '@/Components/ui';
 import { cameFromHistory } from '@/history-moves';
 import type { Refusal } from './mark-refusal';
-import { isOutdated, leftProgram, leftToast, markRefusalToast, refusalText, refusalToast, showRefusal } from './mark-refusal';
-import { isComplete, nextStepOf, numberOf } from './program-steps';
+import {
+  isOutdated,
+  leftProgram,
+  leftToast,
+  markRefusalToast,
+  programAction,
+  refusalText,
+  refusalToast,
+  showRefusal,
+  triedToast,
+} from './mark-refusal';
+import { isComplete, isTried, nextStepOf, numberOf } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 
 /**
@@ -82,6 +92,11 @@ export interface ProgramFollow {
 const isAllOpenDone = (program: Program): boolean =>
   Boolean(program.progress?.started_at) && !isComplete(program) && nextStepOf(program) === null;
 
+/**
+ * The person has marks of their own to keep right: they started the program, or they try it (#1881)
+ */
+const isFollowed = (program: Program): boolean => Boolean(program.progress?.started_at) || isTried(program);
+
 const isSame = (one: Program, other: Program): boolean => one === other || JSON.stringify(one) === JSON.stringify(other);
 
 /**
@@ -145,7 +160,7 @@ export function useProgramProgress(
     lessonsToo.current = withLessons;
   }, [withLessons]);
 
-  const isStarted = Boolean(program.progress?.started_at);
+  const hasMarks = isFollowed(program);
   const readAgain = useCallback(() => {
     if (running.current > 0 || !mounted.current) {
       return;
@@ -165,7 +180,7 @@ export function useProgramProgress(
   useEffect(() => {
     mounted.current = true;
     // The page has the content of the time when the person left it
-    if (now.current.progress?.started_at && (cameFromHistory() || leftDuringChange)) {
+    if (isFollowed(now.current) && (cameFromHistory() || leftDuringChange)) {
       readAgain();
     }
     leftDuringChange = false;
@@ -206,7 +221,7 @@ export function useProgramProgress(
     }
   }, [loaded, follow]);
   useEffect(() => {
-    if (!isStarted) {
+    if (!hasMarks) {
       return;
     }
     window.addEventListener('focus', readAgain);
@@ -215,10 +230,10 @@ export function useProgramProgress(
       window.removeEventListener('focus', readAgain);
       openPages.delete(refresh);
     };
-  }, [isStarted, readAgain, refresh]);
+  }, [hasMarks, readAgain, refresh]);
   useEffect(
     () =>
-      isStarted
+      hasMarks
         ? router.on('start', ({ detail: { visit } }) => {
             // Not a reload of this page
             if (running.current > 0 && visit.only.length === 0) {
@@ -226,7 +241,7 @@ export function useProgramProgress(
             }
           })
         : undefined,
-    [isStarted],
+    [hasMarks],
   );
 
   const show = (next: Program) => {
@@ -267,14 +282,15 @@ export function useProgramProgress(
     return result;
   };
 
-  // The person left the program in another tab: the page shows that, and the way back
+  // The person left the program in another tab: the page shows that, and the way back. A person who tried it can start it now
   const showLeft = async (refusal: Refusal): Promise<boolean> => {
+    const wasTried = isTried(now.current);
     const left = await leftProgram(community.cuid, loaded.cuid, refusal);
     if (left === null) {
       return false;
     }
     show(left);
-    showToast(leftToast(community, left));
+    showToast(wasTried ? triedToast(community, left) : leftToast(community, left));
     return true;
   };
 
@@ -300,8 +316,10 @@ export function useProgramProgress(
         return null;
       }
       const name = PROGRAM_WORDS.thisStep(numberOf(now.current, step));
-      const toast = markRefusalToast(result, done ? PROGRAM_WORDS.notMarked(name) : PROGRAM_WORDS.stillMarked(name));
-      void showRefusal(showToast, result, toast);
+      const toast = markRefusalToast(result, done ? PROGRAM_WORDS.notMarked(name) : PROGRAM_WORDS.stillMarked(name), step);
+      // The page of the program has the way to get access
+      const wayIn = isOutdated(result) && isTried(now.current) ? programAction(community, now.current) : {};
+      void showRefusal(showToast, result, { ...toast, ...wayIn });
       if (isOutdated(result)) {
         isStale.current = true;
         lostStep.current = true;

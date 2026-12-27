@@ -1,6 +1,7 @@
-import type { ApiResult, Community, Program, ToastMessage } from '@knowii/common';
+import type { ApiResult, Community, Program, ProgramStep, ToastMessage } from '@knowii/common';
 import { HttpStatus, knowiiApiClient, LOGIN_URL, PROGRAM_URL } from '@knowii/common';
 import { LOST_CONNECTION } from '@/Components/LostConnection';
+import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
 import { PROGRAM_WORDS } from './program-words';
 
 export type Refusal = Extract<ApiResult<never>, { ok: false }>;
@@ -60,12 +61,22 @@ export function refusalToast(refusal: Refusal, what: string): ToastMessage {
 }
 
 /**
- * Why the mark of one step did not work
+ * Why the mark of one step did not work. The words of a closed step are about the step, the same for each reader: one that only
+ * its free preview opened is not free any more (#1881)
  */
-export const markRefusalToast = (refusal: Refusal, what: string): ToastMessage =>
-  isOutdated(refusal)
-    ? { severity: 'error', summary: refusal.status === HttpStatus.NOT_FOUND ? PROGRAM_WORDS.stepGone : PROGRAM_WORDS.stepClosed }
-    : refusalToast(refusal, what);
+export function markRefusalToast(refusal: Refusal, what: string, step: Pick<ProgramStep, 'type' | 'free_preview'>): ToastMessage {
+  switch (refusal.status) {
+    case HttpStatus.NOT_FOUND:
+      return { severity: 'error', summary: PROGRAM_WORDS.stepGone };
+    case HttpStatus.FORBIDDEN:
+      return {
+        severity: 'error',
+        summary: step.free_preview ? FREE_PREVIEW_WORDS.notFree(step.type === 'lesson' ? 'lesson' : 'page') : PROGRAM_WORDS.stepClosed,
+      };
+    default:
+      return refusalToast(refusal, what);
+  }
+}
 
 /**
  * Shows the message of a refusal. The sign-in leads back to the last page that this browser asked for without a session. A page
@@ -91,33 +102,51 @@ export async function leftProgram(communityCuid: string, programCuid: string, { 
 }
 
 /**
- * The page of the program has "Start this program". There, the message needs no link to it
+ * The way to the page of the program. There, a message needs no link to it
  */
-export function leftToast(community: Pick<Community, 'slug'>, program: Pick<Program, 'slug'>): ToastMessage {
+export function programAction(community: Pick<Community, 'slug'>, program: Pick<Program, 'slug'>): Pick<ToastMessage, 'action'> {
   const href = route(PROGRAM_URL, { communitySlug: community.slug, programSlug: program.slug });
   const isHere = new URL(href, window.location.href).pathname === window.location.pathname;
-  return {
-    severity: 'info',
-    summary: PROGRAM_WORDS.youLeft,
-    ...(isHere ? {} : { action: { label: PROGRAM_WORDS.openProgram, href } }),
-  };
+  return isHere ? {} : { action: { label: PROGRAM_WORDS.openProgram, href } };
 }
+
+/**
+ * The page of the program has "Start this program"
+ */
+export const leftToast = (community: Pick<Community, 'slug'>, program: Pick<Program, 'slug'>): ToastMessage => ({
+  severity: 'info',
+  summary: PROGRAM_WORDS.youLeft,
+  ...programAction(community, program),
+});
+
+/**
+ * For a person who tried the program and does not any more (#1881): they got the access, or the page is not a step now
+ */
+export const triedToast = (community: Pick<Community, 'slug'>, program: Program): ToastMessage => ({
+  ...(program.can_start
+    ? { severity: 'success', summary: PROGRAM_WORDS.canStartNow(program.title) }
+    : { severity: 'info', summary: PROGRAM_WORDS.notAStep }),
+  ...programAction(community, program),
+});
 
 /**
  * The page reads the program again and gets none. The server gives the same answer for each reason, so this asks once more: the
  * person signed out or left the program in another tab, or this page is not a step of it any more
+ *
+ * @param wasTried The person tried the program, so they had nothing to leave (#1881)
  */
 export async function showWhyGone(
   showToast: (toast: ToastMessage) => void,
   community: Pick<Community, 'cuid' | 'slug'>,
   programCuid: string,
+  wasTried = false,
 ): Promise<void> {
   const now = await knowiiApiClient.communities.programs.get(community.cuid, programCuid);
   if (now.ok && !now.data.progress?.started_at) {
-    showToast(leftToast(community, now.data));
+    showToast(wasTried ? triedToast(community, now.data) : leftToast(community, now.data));
   } else if (!now.ok && now.status === HttpStatus.UNAUTHORIZED) {
     await showRefusal(showToast, now, { severity: 'warn', summary: PROGRAM_WORDS.youAreSignedOut, action: signIn() });
   } else {
-    showToast({ severity: 'info', summary: PROGRAM_WORDS.notYourStep });
+    showToast({ severity: 'info', summary: wasTried ? PROGRAM_WORDS.notAStep : PROGRAM_WORDS.notYourStep });
   }
 }

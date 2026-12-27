@@ -103,3 +103,11 @@ export const followedOf = (program: Program, progress: Partial<ProgramProgress> 
     },
   };
 };
+
+/**
+ * The same program for a person who tries it (#1881): its door does not let them in, and they have marks without a start
+ */
+export const triedOf = (program: Program, changes: Partial<Program> = {}): Program => {
+  const { progress } = followedOf(program);
+  return { ...program, can_start: false, way_in: { type: 'team' }, progress: progress && { ...progress, started_at: null }, ...changes };
+};

@@ -5,6 +5,7 @@ import { FaArrowUpRightFromSquare } from 'react-icons/fa6';
 import { buttonClasses, cn, LinkButton } from '@/Components/ui';
 import { firstOpenStep, firstWayIn, isCounted, lockedSpaceHref, pathOf, stepHref } from './program-steps';
 import { PROGRAM_WORDS, timeText } from './program-words';
+import { startAtTitle } from './use-program-beside';
 
 export interface WayInProps {
   community: Pick<Community, 'slug'>;
@@ -85,7 +86,7 @@ export function OutsideAction({ community, program, wayIn }: WayInProps & { wayI
       ? (firstOpenStep(community, program)?.step ??
         pathOf(program).find((step) => !step.required && step.can_open && step.counts !== false))
       : undefined);
-  const href = other && stepHref(community, other);
+  const href = other && stepHref(community, other, program);
   const didAll = texts.length > 0 && left === undefined;
   const forSpace = wayIn.type === 'locked_space' && <Under>{PROGRAM_WORDS.forTheSpace(wayIn.space.name)}</Under>;
   if (!other || href === undefined) {
@@ -115,7 +116,7 @@ export function OutsideAction({ community, program, wayIn }: WayInProps & { wayI
             {words} <span className="sr-only">(opens in a new tab)</span>
           </a>
         ) : (
-          <LinkButton href={href} size="lg" className={actionSize}>
+          <LinkButton href={href} size="lg" className={actionSize} onClick={() => startAtTitle(href)}>
             {words}
           </LinkButton>
         )}

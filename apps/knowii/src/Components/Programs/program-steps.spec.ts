@@ -1,7 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { NavigationSpaceGroup, Program, ProgramStep } from '@knowii/common';
 import { EVENT_URL, PAGE_URL, RESOURCE_URL, SPACE_URL } from '@knowii/common';
-import { closedStepOf, followedOf, programOf, PROGRAM_COMMUNITY, programStageOf, programStepOf, stagedOf } from '@/test-utils/programs';
+import {
+  closedStepOf,
+  followedOf,
+  programOf,
+  PROGRAM_COMMUNITY,
+  programStageOf,
+  programStepOf,
+  stagedOf,
+  triedOf,
+} from '@/test-utils/programs';
 import { spaceNameOf } from './StepEnd';
 import type { Place } from './program-steps';
 import {
@@ -86,6 +95,14 @@ describe('the address of a step (#1866)', () => {
     expect(stepHref(PROGRAM_COMMUNITY, step, followedOf(program, { started_at: null }))).toBe('/tests/course/page-a');
     expect(stepHref(PROGRAM_COMMUNITY, step, program)).toBe('/tests/course/page-a');
     expect(stepHref(PROGRAM_COMMUNITY, step)).toBe('/tests/course/page-a');
+  });
+
+  it('has the program for a person who tries it, on a lesson and a page only (#1881)', () => {
+    const tried = triedOf(program);
+    expect(stepHref(PROGRAM_COMMUNITY, programStepOf('a'), tried)).toBe('/tests/course/page-a?program=notes-that-work');
+    expect(stepHref(PROGRAM_COMMUNITY, programStepOf('a', { type: 'page' }), tried)).toBe('/tests/course/page-a?program=notes-that-work');
+    const event = { type: 'event', cuid: 'e', slug: 'e', space: { cuid: 'live', slug: 'live' } } as const;
+    expect(stepHref(PROGRAM_COMMUNITY, programStepOf('a', { type: 'event', target: event }), tried)).not.toContain('program=');
   });
 
   it('is the web address itself for a link, and nothing for a closed step', () => {

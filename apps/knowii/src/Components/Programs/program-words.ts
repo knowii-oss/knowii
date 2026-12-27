@@ -124,6 +124,10 @@ export const PROGRAM_WORDS = {
   didFree: (types: ('lesson' | 'page')[]) =>
     `You did every free ${(['lesson', 'page'] as const).filter((type) => types.includes(type)).join(' and ')}. What you did stays done.`,
 
+  // For a person who tries the program (#1881)
+  notAStep: 'This page is not a step of the program any more.',
+  canStartNow: (program: string) => sentence`You can start ${program} now.`,
+
   steps: 'Steps',
   // "Lesson, 10 min". A web address has its host in the place of "Link": "example.com, 10 min"
   aboutStep: (type: ProgramStepType, minutes: number | null, host: string | null = null) =>
