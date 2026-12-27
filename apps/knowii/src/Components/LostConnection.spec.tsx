@@ -95,11 +95,14 @@ describe('LostConnection', () => {
     expect(messages()).toBe(2);
   });
 
-  it('says nothing for a load in the background without a network, and leaves its error to Inertia', async () => {
-    await visit(noNetwork, { async: true });
+  it('says nothing for a load in the background without a network, also not in the console', async () => {
+    const onNetworkError = vi.fn();
+    await visit(noNetwork, { async: true, onNetworkError });
 
     expect(messages()).toBe(0);
-    expect(left).toEqual([expect.any(HttpNetworkError)]);
+    expect(left).toEqual([]);
+    // The page that asked for it hears it
+    expect(onNetworkError).toHaveBeenCalledExactlyOnceWith(expect.any(HttpNetworkError));
   });
 
   it('says nothing for an empty answer to a load in the background, and opens no empty panel', async () => {
@@ -234,9 +237,10 @@ describe('LostConnection', () => {
     expect(shown).toContain('Error');
   });
 
-  it('leaves an error of the code to the console: the answer came', async () => {
+  it.each([false, true])('leaves an error of the code to the console: the answer came (in the background: %s)', async (async) => {
     const bug = new TypeError('An error of the code');
     await visit(works, {
+      async,
       onSuccess: () => {
         throw bug;
       },

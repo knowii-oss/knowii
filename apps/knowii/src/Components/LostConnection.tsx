@@ -49,6 +49,8 @@ export function LostConnection() {
         const visit = event.detail.visit as ActiveVisit;
         const { onNetworkError, onHttpException } = visit;
         if (visit.async) {
+          // Without a network there is nothing to say, and nothing for the console: the next live update loads it again
+          visit.onNetworkError = (error) => (onNetworkError(error) === false || error instanceof HttpNetworkError ? false : undefined);
           // Nobody asked for this load: the page of a limit (429) or of a failure does not take the place of the open page
           visit.onHttpException = (response) => {
             if (response.status === HttpStatus.TOO_MANY_REQUESTS || isServerFailure(response)) {
