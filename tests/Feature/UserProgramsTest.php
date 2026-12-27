@@ -341,6 +341,8 @@ test('the home names no next program once the person started another one, and no
 // ---------------------------------------------------------------------------------------------------------------------
 
 test('each place takes the same number of queries for 1 program and for 10, and 20 at most', function () {
+    // Each start moves the clock by a minute, and the first visit of a new day writes its date: far from midnight
+    $this->travelTo(now()->setTime(12, 0));
     $places = [
         '"Your programs"' => [route('my-programs.index'), 'Programs/Mine', ['programs', 'communities']],
         'the dashboard' => [route('dashboard'), 'Dashboard', ['programs']],
