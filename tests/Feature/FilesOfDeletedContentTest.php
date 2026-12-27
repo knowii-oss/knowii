@@ -3,6 +3,7 @@
 use App\Contracts\Communities\DeletesCommunities;
 use App\Contracts\Pages\DeletesPages;
 use App\Contracts\Spaces\DeletesSpaces;
+use App\Contracts\Users\UpdatesAvatars;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiSpaceType;
 use App\Events\Spaces\SpaceTreeChanged;
@@ -14,6 +15,7 @@ use App\Models\Upload;
 use App\Models\User;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
@@ -224,4 +226,37 @@ test('the files of a space go, and the open pages hear it, only after the commit
 
     expect(StorageFiles::paths())->toBe([]);
     Event::assertDispatchedTimes(SpaceTreeChanged::class, 1);
+});
+
+test('a new avatar needs its account', function () {
+    withoutTestTransaction(function (): void {
+        $user = User::factory()->withUserProfile()->create();
+        $upload = static fn (string $name) => app(UpdatesAvatars::class)->update(User::query()->findOrFail($user->id), ['file' => UploadedFile::fake()->image($name, 300, 300)]);
+        $upload('first.png');
+
+        $result = filesAtTheSameMoment(
+            static fn () => app(DeletesUsers::class)->delete(User::query()->findOrFail($user->id)),
+            static fn () => $upload('second.png'),
+            'users', 'for no key update',
+        );
+
+        // The account ends first: 404
+        expect($result)->toBe(ModelNotFoundException::class)
+            ->and(User::query()->whereKey($user->id)->exists())->toBeFalse()
+            ->and(StorageFiles::paths())->toBe([]);
+    });
+});
+
+test('the avatar of before goes only after the commit', function () {
+    $user = User::factory()->withUserProfile()->create();
+    $upload = static fn (string $name) => app(UpdatesAvatars::class)->update($user, ['file' => UploadedFile::fake()->image($name, 300, 300)]);
+    $upload('first.png');
+    $first = (string) $user->fresh()->avatar_path;
+
+    DB::beginTransaction();
+    $upload('second.png');
+    Storage::disk('public')->assertExists($first);
+    DB::commit();
+
+    expect(StorageFiles::paths())->toBe([$user->fresh()->avatar_path])->not->toBe([$first]);
 });
