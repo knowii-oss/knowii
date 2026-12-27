@@ -72,6 +72,14 @@ export const programPageAccessSchema = z.object({
 export type ProgramPageAccess = z.infer<typeof programPageAccessSchema>;
 
 /**
+ * One entry of `PATCH /free-previews` (#1881)
+ */
+export interface FreePreviewChange {
+  cuid: string;
+  free_preview: boolean;
+}
+
+/**
  * A step of a program, as this reader gets it. A closed step (`can_open` is false) has no `target`, and no title when the
  * program gives none. For an API token that cannot read things of its kind, the fields of the target are null: a session never
  * gets that. WARNING: aligned with ProgramStepResource.php

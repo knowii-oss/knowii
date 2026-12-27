@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Contracts\Pages\SetsFreePreviews;
 use App\Contracts\Pages\TracksLessonProgress;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\FreePreviewResource;
@@ -13,8 +14,11 @@ use App\Support\CourseMaterials;
 use App\Support\Pagination;
 use App\Support\PreviewAccess;
 use App\Support\ProgramAccess;
+use App\Support\ProgramPageAccess;
 use App\Traits\ApiResponses;
+use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\QueryParameter;
+use Dedoc\Scramble\Attributes\Response as OpenApiResponse;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,6 +32,8 @@ use Symfony\Component\HttpFoundation\Response;
 class FreePreviewApiController extends Controller
 {
     use ApiResponses;
+
+    private const string MESSAGE_WITH_ERRORS = 'array{message: string, errors: array<string, list<string>>}';
 
     /**
      * List the free previews of a community, in the order of its navigation.
@@ -54,6 +60,31 @@ class FreePreviewApiController extends Controller
         $page = Pagination::fromRequest($request)->apply($query);
 
         return self::uncached(self::successList('Free previews', PreviewAccess::toList($user, $community, $page['items']), $page['metadata']));
+    }
+
+    /**
+     * Make several lessons and pages free previews, and close others.
+     *
+     * For the people who manage the spaces, for pages that they read themselves, also of several spaces. All changes are stored,
+     * or none. A page that has the mark already stays as it is. The limit of 20 free previews counts what the whole request
+     * leaves in a space, so one page can take the place of another one.
+     *
+     * The answer has each page in the order of the request: its `cuid` and its `page_access`, as on a step of
+     * `GET /programs/{program}`.
+     *
+     * @throws AuthenticationException
+     */
+    #[BodyParameter('pages', description: 'The pages to change, 1 to 100, each one time: the `cuid`, and whether it is a free preview', required: true, type: 'list<array{cuid: string, free_preview: bool}>', example: [['cuid' => 'tz4a98xxat96iws9zmbrgj3a', 'free_preview' => true]])]
+    #[OpenApiResponse(400, 'A field has another shape: `errors` holds the messages by field', type: self::MESSAGE_WITH_ERRORS)]
+    #[OpenApiResponse(403, 'A member who does not manage the spaces, or a token without the ability `communities:write`', type: 'array{message: string}')]
+    #[OpenApiResponse(422, 'Nothing was stored. `errors` holds the place of the page (`pages.1`): one that you cannot open and one that does not exist get the same message, and a page that every member reads already and a section are refused too. At `pages`: a space would have more than 20', type: self::MESSAGE_WITH_ERRORS)]
+    final public function update(Request $request, Community $community): JsonResponse
+    {
+        $user = self::user($request);
+        ProgramAccess::ensureMember($user, $community);
+        $pages = app(SetsFreePreviews::class)->setMany($user, $community, $request->all());
+
+        return self::success('The free previews are saved', null, array_values($pages->map(static fn (Page $page): array => ['cuid' => $page->cuid, 'page_access' => ProgramPageAccess::of($page)])->all()));
     }
 
     /**

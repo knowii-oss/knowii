@@ -28,6 +28,7 @@ test('only these files name the mark of a free preview', function () {
         'app/Actions/Communities/ExportCommunity.php',
         'app/Actions/Pages/SetFreePreview.php',
         'app/Actions/Spaces/UpdateSpace.php',
+        'app/Http/Controllers/API/FreePreviewApiController.php',
         'app/Http/Controllers/API/ProgramApiController.php',
         'app/Http/Resources/PageResource.php',
         'app/Http/Resources/ProgramStepResource.php',

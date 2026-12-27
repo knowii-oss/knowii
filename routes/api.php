@@ -232,6 +232,7 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
             Route::put(ApiRoutes::COMMUNITY_SPACE_PAGE_FREE_PREVIEW, [PageFreePreviewApiController::class, 'update'])->middleware('ability:communities:write');
             Route::delete(ApiRoutes::COMMUNITY_SPACE_PAGE_FREE_PREVIEW, [PageFreePreviewApiController::class, 'destroy'])->middleware('ability:communities:write');
             Route::get(ApiRoutes::COMMUNITY_FREE_PREVIEWS, [FreePreviewApiController::class, 'index'])->middleware('ability:pages:read');
+            Route::patch(ApiRoutes::COMMUNITY_FREE_PREVIEWS, [FreePreviewApiController::class, 'update'])->middleware('ability:communities:write');
             Route::get(ApiRoutes::COMMUNITY_FREE_PREVIEW, [FreePreviewApiController::class, 'show'])->middleware('ability:pages:read');
             Route::get(ApiRoutes::COMMUNITY_FREE_PREVIEW_MATERIAL_DOWNLOAD, [FreePreviewApiController::class, 'download'])->middleware('ability:pages:read');
             Route::put(ApiRoutes::COMMUNITY_FREE_PREVIEW_DONE, [FreePreviewApiController::class, 'markDone'])->middleware('ability:pages:read');

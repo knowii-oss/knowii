@@ -37,4 +37,19 @@ describe('the mark "Free preview" of a page (#1881, ADR 0086)', () => {
     );
     expect(result.ok && result.data.free_preview).toBe(isFree);
   });
+
+  it('sends several changes in one request, and gives what a member without access gets of each page', async () => {
+    const data = [{ cuid: 'p1', page_access: { access: 'free', space_name: 'Writing course', can_set_free_preview: true } }];
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({ message: '', data }) });
+    vi.stubGlobal('fetch', fetchMock);
+    const pages = [{ cuid: 'p1', free_preview: true }];
+
+    const result = await knowiiApiClient.communities.freePreviews.change('c1', pages);
+
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      '/api/v1/communities/c1/free-previews',
+      expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ pages }) }),
+    );
+    expect(result.ok && result.data).toEqual(data);
+  });
 });

@@ -114,6 +114,7 @@ import {
   COMMUNITY_SPACE_PAGES_ORDER_API_PATH,
   COMMUNITY_SPACE_PAGE_PROGRESS_API_PATH,
   COMMUNITY_FREE_PREVIEW_DONE_API_PATH,
+  COMMUNITY_FREE_PREVIEWS_API_PATH,
   COMMUNITY_SPACE_PAGE_FREE_PREVIEW_API_PATH,
   COMMUNITY_OWN_MARK_API_PATH,
   COMMUNITY_SPACE_PAGE_QUIZ_API_PATH,
@@ -208,16 +209,24 @@ import { onboardingSchema } from '../types/onboarding.schema';
 import type { MemberTag, MemberTagForm, MemberTagMemberInput } from '../types/member-tag.schema';
 import { memberTagSchema } from '../types/member-tag.schema';
 import type {
+  FreePreviewChange,
   Program,
   ProgramChanges,
   ProgramCheckLine,
   ProgramInput,
+  ProgramPageAccess,
   ProgramPathInput,
   ProgramTargetAddress,
   ProgramTargetCourse,
   ProgramTargets,
 } from '../types/program.schema';
-import { programCheckLineSchema, programSchema, programTargetCourseSchema, programTargetsSchema } from '../types/program.schema';
+import {
+  programCheckLineSchema,
+  programPageAccessSchema,
+  programSchema,
+  programTargetCourseSchema,
+  programTargetsSchema,
+} from '../types/program.schema';
 import type { ApiReplaceResult, ApiResult } from './api-result';
 import { apiPageRequest, apiPageRequestWith, apiPath, apiReplaceRequest, apiRequest, apiRequestWith, fieldErrors } from './api-result';
 import type { EventRequest, EventScope, EventUpdateRequest } from './communities/event-request.schema';
@@ -1180,6 +1189,18 @@ export const knowiiApiClient = {
      * The free previews (#1881, ADR 0086): what every member of the community reads, also without access to the space
      */
     freePreviews: {
+      /**
+       * Make several lessons and pages free previews and close others, all or none: the people who manage the spaces. The answer
+       * has each page in the order of the request
+       */
+      change: (communityCuid: string, pages: FreePreviewChange[]): Promise<ApiResult<{ cuid: string; page_access: ProgramPageAccess }[]>> =>
+        apiRequest(
+          'patch',
+          communityPath(COMMUNITY_FREE_PREVIEWS_API_PATH, communityCuid),
+          z.array(z.object({ cuid: z.string(), page_access: programPageAccessSchema })),
+          'The free previews did not change.',
+          { pages },
+        ),
       /**
        * Mark a free lesson as done, for yourself
        */
