@@ -897,7 +897,7 @@ describe('to leave a program (#1864)', () => {
     [0, LOST],
     [401, 'You are signed out. Sign in, then try again.'],
     [403, 'You cannot do this any more.'],
-    [404, 'This program is not here any more.'],
+    [404, 'This program is not here now.'],
   ])('says why it did not work in the words of the application: %i', async (status, words) => {
     vi.spyOn(programs, 'leave').mockResolvedValue(refusal(status));
     show(followedOf(programOf(steps)));

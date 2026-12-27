@@ -443,7 +443,7 @@ The links of a program, "Continue" and "Next" add `?program=<slug>` to the addre
 
 **The dashboard** (S8) has the 3 programs of the last activity, with "Continue".
 
-**"Your programs"** (`/programs`, S8) is a page across communities, like "My events", with an entry in the main menu for a person who started a program. The last activity comes first: the title, the community when there are several, "5 of 12 steps done", the next step, "Continue". A program that is a draft again shows here with "This program is not here any more." and "Leave" only, without a word of its content: it is the one place to leave it. Then "Completed", folded. Empty: "You did not start a program yet. A program is a guided path through a community.", and the communities of the person that have one. One column at each width.
+**"Your programs"** (`/programs`, S8) is a page across communities, like "My events", with an entry in the main menu for a person who started a program. The last activity comes first: the title, the community when there are several, "5 of 12 steps done", the next step, "Continue". A program that is a draft again shows here with "This program is not here now." and "Leave" only, without a word of its content: it is the one place to leave it. Then "Completed", folded. Empty: "You did not start a program yet. A program is a guided path through a community.", and the communities of the person that have one. One column at each width.
 
 **The pattern**: the newest first, one press to go on. **Calmer**: no "overdue" and no word about a pause.
 
@@ -518,7 +518,7 @@ The whole editor works at 360 px. **The pattern**: one field that finds everythi
 3. **Offline**: a page that is open stays, and can be read to its end. A press on a link shows the toast of the application, "Could not reach the server. Check your connection, then try again." (`LostConnection`). In the editor: "Not saved: no connection. Your changes are still here." Nothing is kept to be sent later.
 4. **Access lost while a page is open**: the shell does what it does today ("You no longer have access to this page.").
 5. **A manager changes the program**: the page loads it again after the live event. The scroll and the open stages stay. A change of a target alone (the hours of an event, a new replay) shows at the next load of the page: the live event is about the programs and the spaces.
-6. **A manager deletes the program, or puts it back to draft, while a member reads it** (S8): "This program is not here any more.", then the catalog. It is not the sentence of point 4: the person lost no access.
+6. **A manager deletes the program, or puts it back to draft, while a member reads it** (S8): "This program is not here now.", then the catalog. It is not the sentence of point 4: the person lost no access.
 
 ### 6.7 Keyboard, screen reader, forced colors, zoom
 

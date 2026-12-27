@@ -86,7 +86,17 @@ it.each<[string, ProgramStep[], string]>([
   [
     'several, one of them optional',
     [stepOf('a', 'free'), unknown('b'), unknown('c'), unknown('d', { required: false })],
-    `${EXPLAINED} You cannot open step 2, step 3, and "Step d", so we show them closed here.`,
+    `${EXPLAINED} You cannot open steps 2 and 3 and "Step d", so we show them closed here.`,
+  ],
+  [
+    'many, one after the other',
+    [stepOf('a', 'free'), unknown('b'), unknown('c'), unknown('d'), stepOf('e', 'free'), unknown('f')],
+    `${EXPLAINED} You cannot open steps 2 to 4 and 6, so we show them closed here.`,
+  ],
+  [
+    'a range, and two optional ones',
+    [unknown('a'), unknown('b'), unknown('c'), unknown('d', { required: false }), unknown('e', { required: false })],
+    `${EXPLAINED} You cannot open steps 1 to 3, "Step d", and "Step e", so we show them closed here.`,
   ],
 ])('says which steps the person who writes cannot open: %s', (_name, steps, text) => {
   show(programOf(steps, GROUPS));
