@@ -3,7 +3,13 @@
 namespace App\Support;
 
 use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiLimit;
+use App\Enums\KnowiiStorageKind;
+use App\Exceptions\StorageFullException;
 use App\Models\Community;
+use App\Models\User;
+use Closure;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -13,6 +19,8 @@ use Illuminate\Support\Facades\DB;
  * The images of the community with their smaller versions, the files of its courses and the images of its captured articles
  * count. Links, text, the picture of an account and the cover of a resource do not. The personal communities of one account
  * share one storage: each of them gives the sum of all.
+ *
+ * A new file asks for its room here: `assertRoom` before the work on the file, then `reserve` around the write of its row.
  */
 final class StorageUse
 {
@@ -42,6 +50,67 @@ final class StorageUse
         );
 
         return ['images' => $sums->images, 'course_files' => $sums->course_files, 'article_images' => $sums->article_images];
+    }
+
+    /**
+     * The quick answer before the work on a file: it takes no lock, so only `reserve` decides
+     *
+     * @param  ?User  $user  Who reads the refusal; null: nobody
+     * @param  int  $bytes  What the file takes; 1 when it is not known yet: any file needs some room
+     *
+     * @throws StorageFullException
+     */
+    public static function assertRoom(Community $community, ?User $user, KnowiiStorageKind $kind, int $bytes = 1): void
+    {
+        $limit = Features::limit($community, KnowiiLimit::Storage);
+        if ($limit !== null && self::of($community) + $bytes > $limit) {
+            self::reserve($community, $user, $kind, $bytes, static fn (): null => null);
+        }
+    }
+
+    /**
+     * Writes the row of a file, when the file has room: the row and the check are one step for everybody who adds a file at the
+     * same moment. The file itself is written before, and the caller deletes it when this throws.
+     *
+     * Two people wait for each other at the lock, and the sum is a statement of its own after it: so the second one reads the row
+     * that the first one committed. Without a limit there is no lock and no sum.
+     *
+     * @template TRow of Model|null
+     *
+     * @param  ?User  $user  Who reads the refusal; null: nobody
+     * @param  Closure(): TRow  $write
+     * @param  int  $ownBytes  Room that the same act gave back: up to this, the file goes through in a full community too
+     * @return TRow
+     *
+     * @throws StorageFullException
+     */
+    public static function reserve(Community $community, ?User $user, KnowiiStorageKind $kind, int $bytes, Closure $write, int $ownBytes = 0): ?Model
+    {
+        $limit = Features::limit($community, KnowiiLimit::Storage);
+        if ($limit === null) {
+            return DB::transaction($write);
+        }
+
+        return DB::transaction(static function () use ($community, $user, $kind, $bytes, $write, $ownBytes, $limit): ?Model {
+            self::lock($community);
+            $used = self::of($community);
+            if ($used + $bytes > $limit && $bytes > $ownBytes) {
+                throw StorageMessages::refusal($community, $user, $kind, $bytes, $used, $limit);
+            }
+
+            return $write();
+        });
+    }
+
+    /**
+     * One file at a time for each storage: the community, or the account for the personal ones. `for no key update` lets every
+     * other write go on: a post, a comment or a new member names the row and does not wait
+     */
+    private static function lock(Community $community): void
+    {
+        $community->visibility === KnowiiCommunityVisibility::Personal
+            ? User::query()->whereKey($community->owner_id)->lock('for no key update')->firstOrFail(['id'])
+            : Community::query()->whereKey($community->id)->lock('for no key update')->firstOrFail(['id']);
     }
 
     /**

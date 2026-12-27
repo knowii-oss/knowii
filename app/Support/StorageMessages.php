@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Support;
+
+use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiStorageKind;
+use App\Exceptions\StorageFullException;
+use App\Models\Community;
+use App\Models\User;
+
+/**
+ * The words about the storage of a community (#1909). The numbers are for the people who see the storage: the owner and the
+ * admins. Everybody else reads what they can do.
+ */
+final class StorageMessages
+{
+    /**
+     * The refusal of a file that finds no room
+     */
+    public static function refusal(Community $community, ?User $user, KnowiiStorageKind $kind, int $bytes, int $used, int $limit): StorageFullException
+    {
+        $isFile = $kind === KnowiiStorageKind::CourseFiles;
+        if ($user === null || ! CommunityRoles::isOwnerOrAdmin($user, $community)) {
+            return new StorageFullException($isFile
+                ? 'This community has no room for this file.'
+                : 'This community has no room for new files. Your text can go without the image.');
+        }
+
+        $isPersonal = $community->visibility === KnowiiCommunityVisibility::Personal;
+        $left = ByteSizes::inWords(max(0, $limit - $used));
+
+        return new StorageFullException(match (true) {
+            $isFile => 'This file needs '.ByteSizes::inWords($bytes).', and '.($isPersonal ? 'your personal communities have ' : 'this community has ').$left.' left.',
+            $isPersonal => 'Your personal communities have no room for new files: together they use '.self::useOfLimit($used, $limit).'. Your text can go without the image.',
+            default => 'This community has no room for new files: it uses '.self::useOfLimit($used, $limit).'. Your text can go without the image.',
+        }, ['used_bytes' => $used, 'limit_bytes' => $limit]);
+    }
+
+    /**
+     * "8.1 of 10 GB", "640.0 MB of 1 GB": the unit once when both have the same one
+     */
+    public static function useOfLimit(int $used, int $limit): string
+    {
+        [$usedWords, $limitWords] = [ByteSizes::inWords($used), ByteSizes::limitInWords($limit)];
+        [$number, $unit] = explode(' ', $usedWords);
+
+        return str_ends_with($limitWords, ' '.$unit) ? $number.' of '.$limitWords : $usedWords.' of '.$limitWords;
+    }
+}

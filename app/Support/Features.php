@@ -2,12 +2,17 @@
 
 namespace App\Support;
 
+use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiFeature;
+use App\Enums\KnowiiLimit;
+use App\Models\Community;
 use InvalidArgumentException;
 
 /**
  * Which features this instance has (#1908, ADR 0087): the one answer, for the pages, the API, the menus, the jobs, the mails and
  * the legal texts. No other code reads the setting (`FEATURES_OFF`, config/features.php).
+ *
+ * And how much a community can have (#1909): the one answer too, whatever sets the limit.
  *
  * A switch says what exists. It never says who reads a space: no policy and no reading rule asks this class.
  */
@@ -42,6 +47,21 @@ final class Features
         $needed = $feature->needs();
 
         return in_array($feature->value, config()->array('features.off'), true) || ($needed !== null && self::isSwitchedOff($needed));
+    }
+
+    /**
+     * How much this community can have, or null: no limit. The storage is in bytes, and comes from the settings of the instance
+     * (`COMMUNITY_STORAGE_GB`, `PERSONAL_STORAGE_GB`); the personal communities of one account share theirs
+     */
+    public static function limit(Community $community, KnowiiLimit $limit): ?int
+    {
+        $value = match ($limit) {
+            KnowiiLimit::Storage => $community->visibility === KnowiiCommunityVisibility::Personal
+                ? config('communities.personal_storage_bytes')
+                : config('communities.storage_bytes'),
+        };
+
+        return is_int($value) ? $value : null;
     }
 
     /**

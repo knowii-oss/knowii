@@ -1,5 +1,7 @@
 <?php
 
+use App\Support\StorageLimits;
+
 /*
  * Reserved community names (#1340, ADR 0036). The name of a shared community is unique and first come, first served
  * (ADR 0033): without a reserved list, anyone could take "Support" or the name of the platform before its
@@ -44,4 +46,9 @@ return [
     // wrong value gives the default, 10 (App\Support\OwnedCommunities::max() reads it). Personal communities do not
     // count, and the accounts of `reserved_names_owners` have no limit
     'max_owned' => env('COMMUNITY_MAX_OWNED'),
+
+    // How much the files of one shared community can take, and the files of all the personal communities of one account
+    // together, in bytes (ADR 0089). The settings are in gigabytes. Without a value there is no limit
+    'storage_bytes' => StorageLimits::bytes('COMMUNITY_STORAGE_GB', env('COMMUNITY_STORAGE_GB')),
+    'personal_storage_bytes' => StorageLimits::bytes('PERSONAL_STORAGE_GB', env('PERSONAL_STORAGE_GB')),
 ];

@@ -52,6 +52,7 @@ class CourseMaterialApiController extends Controller
     /**
      * Add a material (managers of the course). A link: JSON with `kind`, `title` and `url`. A file: multipart/form-data
      * with `kind`, `title` and `file`. `page` puts it on a section or a lesson; without it, on the whole course.
+     * A file that finds no room in the storage of the community: 409 with `metadata.reason` set to `storage_full`.
      *
      * @throws AuthenticationException
      */

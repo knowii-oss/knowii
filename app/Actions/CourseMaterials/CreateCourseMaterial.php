@@ -5,7 +5,9 @@ namespace App\Actions\CourseMaterials;
 use App\Constants;
 use App\Contracts\CourseMaterials\CreatesCourseMaterials;
 use App\Enums\KnowiiCourseMaterialKind;
+use App\Enums\KnowiiStorageKind;
 use App\Exceptions\BusinessException;
+use App\Exceptions\StorageFullException;
 use App\Exceptions\TechnicalException;
 use App\Models\CourseMaterial;
 use App\Models\Page;
@@ -13,6 +15,7 @@ use App\Models\Space;
 use App\Models\User;
 use App\Support\CourseMaterials;
 use App\Support\PlainText;
+use App\Support\StorageUse;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +26,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 use Visus\Cuid2\Cuid2;
 
 /**
@@ -34,6 +38,7 @@ class CreateCourseMaterial implements CreatesCourseMaterials
     /**
      * @throws AuthorizationException
      * @throws BusinessException
+     * @throws StorageFullException
      * @throws TechnicalException
      * @throws ValidationException
      */
@@ -79,19 +84,58 @@ class CreateCourseMaterial implements CreatesCourseMaterials
 
         if ($kind === KnowiiCourseMaterialKind::Link) {
             $attributes['url'] = trim((string) ($validated['url'] ?? ''));
+            $material = DB::transaction(static fn (): CourseMaterial => self::write($attributes, $space, $page));
         } else {
             $file = $validated['file'] ?? throw ValidationException::withMessages(['file' => 'The file is required.']);
-            $attributes = [...$attributes, ...$this->store($file, $space, $cuid)];
+            $material = $this->addFile($user, $space, $page, $file, $attributes);
         }
-
-        $material = DB::transaction(static fn () => CourseMaterial::create([
-            ...$attributes,
-            'position' => self::nextPosition($space, $page),
-        ]));
 
         Log::info('Course material added', ['material' => $material->cuid, 'space' => $space->cuid, 'kind' => $kind->value]);
 
         return $material;
+    }
+
+    /**
+     * The file, then its row when the community has room for it (#1909). Without room, or after an error, the file goes
+     *
+     * @param  array{cuid: string, community_id: int, space_id: int, page_id: int|null, title: string, kind: KnowiiCourseMaterialKind}  $attributes
+     *
+     * @throws StorageFullException
+     * @throws TechnicalException
+     */
+    private function addFile(User $user, Space $space, ?Page $page, UploadedFile $file, array $attributes): CourseMaterial
+    {
+        $bytes = (int) $file->getSize();
+        StorageUse::assertRoom($space->community, $user, KnowiiStorageKind::CourseFiles, $bytes);
+
+        try {
+            $stored = $this->store($file, $space, $attributes['cuid']);
+
+            return StorageUse::reserve(
+                $space->community, $user, KnowiiStorageKind::CourseFiles, $bytes,
+                static fn (): CourseMaterial => self::write([...$attributes, ...$stored], $space, $page),
+            );
+        } catch (Throwable $e) {
+            Storage::disk(CourseMaterials::disk())->deleteDirectory(self::directory($space, $attributes['cuid']));
+
+            throw $e;
+        }
+    }
+
+    /**
+     * @param  array<string, KnowiiCourseMaterialKind|int|string|null>  $attributes
+     */
+    private static function write(array $attributes, Space $space, ?Page $page): CourseMaterial
+    {
+        return CourseMaterial::create([...$attributes, 'position' => self::nextPosition($space, $page)]);
+    }
+
+    /**
+     * The folder that only this material uses
+     */
+    private static function directory(Space $space, string $cuid): string
+    {
+        return sprintf('course-materials/%s/%s', $space->community->cuid, $cuid);
     }
 
     /**
@@ -117,9 +161,8 @@ class CreateCourseMaterial implements CreatesCourseMaterials
         $displayName = CourseMaterials::displayName($file->getClientOriginalName());
         $extension = strtolower($file->getClientOriginalExtension());
         $storedName = (Str::slug(pathinfo($displayName, PATHINFO_FILENAME)) ?: 'file').'.'.$extension;
-        $directory = sprintf('course-materials/%s/%s', $space->community->cuid, $cuid);
 
-        $path = Storage::disk($disk)->putFileAs($directory, $file, $storedName, ['visibility' => 'private']);
+        $path = Storage::disk($disk)->putFileAs(self::directory($space, $cuid), $file, $storedName, ['visibility' => 'private']);
         if (! is_string($path)) {
             throw new TechnicalException('Failed to store the file');
         }

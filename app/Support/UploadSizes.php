@@ -37,7 +37,9 @@ final class UploadSizes
         $stored = [];
         $bytes = 0;
         foreach (ImageProcessor::smallerVersions($contents, $widths, $extension) as $width => $version) {
-            Storage::disk($disk)->put(UploadFiles::sizePath($path, $width), $version, ['visibility' => 'public']);
+            if (! Storage::disk($disk)->put(UploadFiles::sizePath($path, $width), $version, ['visibility' => 'public'])) {
+                continue;
+            }
             $stored[] = $width;
             $bytes += strlen($version);
         }
