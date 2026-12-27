@@ -2,8 +2,9 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { router } from '@inertiajs/react';
-import type { Community, CommunityMember, CommunityPermissions, CommunityRole, GettingStarted } from '@knowii/common';
+import type { Community, CommunityMember, CommunityPermissions, CommunityRole, GettingStarted, OwnAccess } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { accessReason } from '@/test-utils/access-reasons';
 import { gettingStartedFixture } from '@/test-utils/getting-started';
 import CommunityAboutPage from './About';
 
@@ -107,6 +108,7 @@ function renderPage(
   permissions: Partial<CommunityPermissions> = {},
   changes: Partial<Community> = {},
   gettingStarted: GettingStarted | null = null,
+  access: OwnAccess[] = [],
 ) {
   render(
     <AppDataProvider>
@@ -116,6 +118,7 @@ function renderPage(
         team={team}
         permissions={{ ...none, ...permissions }}
         currentRole={currentRole}
+        access={access}
         gettingStarted={gettingStarted}
       />
     </AppDataProvider>,
@@ -159,6 +162,19 @@ describe('CommunityAboutPage', () => {
     expect(within(regions[1] as HTMLElement).getByText('1 of 3 steps done.')).toBeInTheDocument();
   });
 
+  it('says to the member which groups they have and why (#1452)', () => {
+    renderPage('member', {}, {}, null, [{ group: { cuid: 'g1', name: 'Club' }, reasons: [accessReason('new_member')] }]);
+
+    const card = screen.getByRole('region', { name: 'Your access' });
+    expect(within(card).getByRole('list', { name: 'Why you have Club' })).toHaveTextContent('You got it when you joined, 4 January 2027');
+  });
+
+  it('has no "Your access" for a member without a group (#1452)', () => {
+    renderPage('member');
+
+    expect(screen.queryByRole('region', { name: 'Your access' })).toBeNull();
+  });
+
   it('drops the status line of a community when the page shows another one (#1398)', async () => {
     Element.prototype.scrollIntoView = () => undefined;
     const card = gettingStartedFixture({}, { card: { state: 'hidden' } });
@@ -171,6 +187,7 @@ describe('CommunityAboutPage', () => {
           team={team}
           permissions={none}
           currentRole="member"
+          access={[]}
           gettingStarted={gettingStarted}
         />
       </AppDataProvider>

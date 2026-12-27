@@ -1,6 +1,14 @@
 import { Link, router } from '@inertiajs/react';
 import { FaCircleInfo, FaGear, FaUserShield, FaUsers } from 'react-icons/fa6';
-import type { Community, CommunityMember, CommunityPermissions, CommunityRole, GettingStarted, NavigationSpaceGroup } from '@knowii/common';
+import type {
+  Community,
+  CommunityMember,
+  CommunityPermissions,
+  CommunityRole,
+  GettingStarted,
+  NavigationSpaceGroup,
+  OwnAccess,
+} from '@knowii/common';
 import {
   COMMUNITY_ROLE_LABELS,
   COMMUNITY_SETTINGS_URL,
@@ -19,6 +27,7 @@ import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { GettingStartedSection } from '@/Components/Communities/GettingStartedSection';
 import LeaveCommunityButton from '@/Components/Communities/LeaveCommunityButton';
+import { YourAccess } from '@/Components/Communities/AccessReasons';
 import { comeBackSentence, LEAVE_GROUP_CONVERSATIONS } from '@/Components/Communities/membership-texts';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import type { BreadcrumbItem } from '@/Components/ui';
@@ -33,6 +42,7 @@ interface Props {
   currentRole: CommunityRole;
   // The "Getting started" card that the member hid, or null (#1398)
   gettingStarted: GettingStarted | null;
+  access: OwnAccess[];
 }
 
 /**
@@ -157,6 +167,8 @@ export default function CommunityAboutPage(props: Props) {
           </Card>
 
           <GettingStartedSection key={community.cuid} card={props.gettingStarted} community={community} />
+
+          <YourAccess access={props.access} role={currentRole} />
 
           <div className="grid gap-6 @3xl:grid-cols-2">
             <Card as="section" aria-labelledby="team-title">

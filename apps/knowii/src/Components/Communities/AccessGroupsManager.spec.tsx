@@ -6,6 +6,7 @@ import axe from 'axe-core';
 import type { AccessGroup, AccessGroupMember, Author, Paginated, SpaceGroup } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
+import { accessReason } from '@/test-utils/access-reasons';
 import { sentenceText } from '@/test-utils/sentence-text';
 import { AccessGroupsManager } from './AccessGroupsManager';
 
@@ -23,7 +24,7 @@ const paid: AccessGroup = {
   created_at: '',
 };
 const ada: Author = { cuid: 'u1', name: 'Ada Lovelace', username: 'ada-lovelace', avatar_url: null };
-const adaMember: AccessGroupMember = { ...ada, sources: ['manual'] };
+const adaMember: AccessGroupMember = { ...ada, reasons: [accessReason('manual')], ended_reasons: [] };
 
 const page = (items: AccessGroupMember[]): Paginated<AccessGroupMember> => ({
   items,
@@ -221,6 +222,9 @@ describe('AccessGroupsManager (#1241)', () => {
     expect(await screen.findByText(sentenceText('Ada Lovelace added to Paid members'))).toBeInTheDocument();
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Remove Ada Lovelace from the group' }));
+    const question = await screen.findByRole('dialog', { name: 'Remove Ada Lovelace from Paid members?' });
+    expect(remove).not.toHaveBeenCalled();
+    await userEvent.click(within(question).getByRole('button', { name: 'Remove from the group' }));
     await waitFor(() => expect(remove).toHaveBeenCalledWith('c1', 'g1', 'u1'));
   });
 
@@ -328,8 +332,22 @@ describe('AccessGroupsManager "Show more" of the members (#657)', () => {
   type MembersAnswer = Awaited<ReturnType<typeof knowiiApiClient.communities.accessGroups.members.list>>;
 
   const team: AccessGroup = { ...paid, cuid: 'g2', name: 'Team', description: '' };
-  const grace: AccessGroupMember = { cuid: 'u2', name: 'Grace Hopper', username: 'grace', avatar_url: null, sources: ['manual'] };
-  const alan: AccessGroupMember = { cuid: 'u3', name: 'Alan Turing', username: 'alan', avatar_url: null, sources: ['manual'] };
+  const grace: AccessGroupMember = {
+    cuid: 'u2',
+    name: 'Grace Hopper',
+    username: 'grace',
+    avatar_url: null,
+    reasons: [accessReason('manual')],
+    ended_reasons: [],
+  };
+  const alan: AccessGroupMember = {
+    cuid: 'u3',
+    name: 'Alan Turing',
+    username: 'alan',
+    avatar_url: null,
+    reasons: [accessReason('manual')],
+    ended_reasons: [],
+  };
 
   // The first part of a list that has more
   const firstPart = (items: AccessGroupMember[]): MembersAnswer => {
@@ -424,7 +442,7 @@ describe('AccessGroupsManager "Show more" of the members (#657)', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     const members = within(second).getByRole('list', { name: 'Members of Team' });
-    expect(within(members).getAllByRole('listitem')).toHaveLength(1);
+    expect(members.children).toHaveLength(1);
     expect(within(members).getByText('Grace Hopper')).toBeInTheDocument();
     expect(screen.queryByText('Alan Turing')).not.toBeInTheDocument();
     // The second group still has more to load, and its button is still not busy
@@ -528,62 +546,6 @@ describe('AccessGroupsManager entitlement rules (#1386)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(set).toHaveBeenCalledWith('c1', 'g1', []));
-  });
-});
-
-describe('AccessGroupsManager member sources (#1386)', () => {
-  const byHand: AccessGroupMember = { ...ada, sources: ['manual'] };
-  const byRule: AccessGroupMember = { cuid: 'u2', name: 'Grace Hopper', username: 'grace', avatar_url: null, sources: ['by_rule'] };
-  const both: AccessGroupMember = { cuid: 'u3', name: 'Alan Turing', username: 'alan', avatar_url: null, sources: ['manual', 'by_rule'] };
-
-  beforeEach(() => {
-    vi.spyOn(knowiiApiClient.communities.accessGroups.members, 'list').mockResolvedValue({
-      ok: true,
-      message: '',
-      data: page([byHand, byRule, both]),
-    });
-  });
-
-  async function openMembers() {
-    renderManager();
-    await userEvent.click(await screen.findByRole('button', { name: 'Members of Paid members' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Members of Paid members' });
-    await within(dialog).findByText('Ada Lovelace');
-    return dialog;
-  }
-
-  it('shows the source of each membership', async () => {
-    const dialog = await openMembers();
-
-    expect(within(dialog).getByText('Added by hand')).toBeInTheDocument();
-    expect(within(dialog).getByText('By an entitlement rule')).toBeInTheDocument();
-    expect(within(dialog).getByText('Added by hand and by an entitlement rule')).toBeInTheDocument();
-  });
-
-  it('offers no removal for a member that only a rule gives', async () => {
-    const dialog = await openMembers();
-
-    expect(within(dialog).getByRole('button', { name: 'Remove Ada Lovelace from the group' })).toBeInTheDocument();
-    expect(within(dialog).queryByRole('button', { name: 'Remove Grace Hopper from the group' })).not.toBeInTheDocument();
-  });
-
-  it('says that the member stays when a rule keeps them in the group', async () => {
-    const remove = vi
-      .spyOn(knowiiApiClient.communities.accessGroups.members, 'remove')
-      .mockResolvedValue({ ok: true, message: '', data: undefined });
-    const dialog = await openMembers();
-
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove Alan Turing from the group' }));
-
-    await waitFor(() => expect(remove).toHaveBeenCalledWith('c1', 'g1', 'u3'));
-    expect(
-      await screen.findByText(
-        sentenceText('Alan Turing is no longer added by hand. They stay in Paid members because of an entitlement rule'),
-      ),
-    ).toBeInTheDocument();
-    // The member is still listed, now by the rule only, and there is nothing left to remove by hand
-    expect(within(dialog).queryByRole('button', { name: 'Remove Alan Turing from the group' })).not.toBeInTheDocument();
-    expect(within(dialog).getAllByText('By an entitlement rule')).toHaveLength(2);
   });
 });
 

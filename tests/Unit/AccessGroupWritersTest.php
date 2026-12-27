@@ -1,5 +1,7 @@
 <?php
 
+use App\Support\AccessReasonFor;
+
 /*
  * One class writes who is in an access group and why (#1452, ADR 0088): AccessGroupMemberships keeps `access_group_members`
  * and `access_group_grants` together. Every other file of this list reads them. A new file goes in the list only when it
@@ -59,4 +61,11 @@ test('only one class writes who is in a group and why', function () {
         ->and(accessGroupFiles('/insert\s+into\s+access_group_(members|grants)|update\s+access_group_(members|grants)|delete\s+from\s+access_group_(members|grants)/i'))->toBe([])
         // The groups of a person and the people of a group are relations: they are never written through
         ->and(accessGroupFiles("/(\\\$group|\\\$accessGroup|\\\$user|\\\$member|\\\$person)->{$relation}[^;]*->(attach|detach|sync|syncWithoutDetaching|toggle|{$write})\\(/"))->toBe([]);
+});
+
+test('the client and the server hold the same number of reasons that ended', function () {
+    $source = (string) file_get_contents(dirname(__DIR__, 2).'/libs/common/src/lib/constants.ts');
+
+    expect(preg_match('/^export const MAX_ENDED_ACCESS_REASONS = (\d+);$/m', $source, $match))->toBe(1)
+        ->and((int) $match[1])->toBe(AccessReasonFor::MAX_ENDED);
 });

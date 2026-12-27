@@ -35,14 +35,47 @@ export const accessGroupSchema = z.object({
 });
 export type AccessGroup = z.infer<typeof accessGroupSchema>;
 
+const namedSchema = z.object({ cuid: z.string(), name: z.string() });
+
 /**
- * Where a membership of a group comes from (#1386, ADR 0047): added by hand (or by the API), given by an entitlement rule,
- * or both. WARNING: aligned with AccessGroupMembershipResource.php
+ * One reason why a person is in a group (#1452, ADR 0088). The server decides who reads what: a field that the reader may not
+ * see is null, and `other` is a reason that they may only know of. WARNING: aligned with AccessReasonFor.php
+ */
+export const accessReasonSchema = z.object({
+  cuid: z.string().nullable(),
+  kind: z.enum(['manual', 'invitation', 'invite_link', 'new_member', 'rule', 'other']),
+  granted_by: namedSchema.nullable(),
+  invite_link: namedSchema.nullable(),
+  // The name of the sign-in provider whose account gives the reason
+  account: z.string().nullable(),
+  starts_at: z.string().nullable(),
+  ends_at: z.string().nullable(),
+  note: z.string().nullable(),
+  // "Remove from the group" ends it
+  removable: z.boolean(),
+  ended_at: z.string().nullable(),
+  ended_by: namedSchema.nullable(),
+});
+export type AccessReason = z.infer<typeof accessReasonSchema>;
+
+/**
+ * A member of a group with the reasons that hold, and the newest ones that ended (at most MAX_ENDED_ACCESS_REASONS). WARNING:
+ * aligned with AccessGroupMembershipResource.php
  */
 export const accessGroupMemberSchema = authorSchema.extend({
-  sources: z.array(z.enum(['manual', 'by_rule'])),
+  reasons: z.array(accessReasonSchema),
+  ended_reasons: z.array(accessReasonSchema),
 });
 export type AccessGroupMember = z.infer<typeof accessGroupMemberSchema>;
+
+/**
+ * One group of the current member, with their own reasons that hold
+ */
+export const ownAccessSchema = z.object({
+  group: namedSchema,
+  reasons: z.array(accessReasonSchema),
+});
+export type OwnAccess = z.infer<typeof ownAccessSchema>;
 
 /**
  * The entitlement keys of a group, one per line or separated by commas or spaces, as the editor takes them
