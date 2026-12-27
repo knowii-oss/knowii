@@ -940,7 +940,7 @@ describe('a reload that the server refuses (#1817)', () => {
     act(() => void reloadAt(-1).onHttpException?.({ status: 404, data: { component: 'Error', props: { status: 404 } } }));
 
     expect(visit).toHaveBeenCalledExactlyOnceWith('/community/tests/programs', expect.objectContaining({ replace: true }));
-    expect(await screen.findByText('This program is not here any more.')).toBeInTheDocument();
+    expect(await screen.findByText('This program is not here now.')).toBeInTheDocument();
     expect(screen.queryByText('You no longer have access to this page.')).toBeNull();
   });
 
