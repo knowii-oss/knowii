@@ -13,6 +13,7 @@ import type {
 import { COMMENTS_PER_PAGE, HttpStatus, knowiiApiClient, useAppData, useSocket } from '@knowii/common';
 import { FaChevronDown, FaChevronRight } from 'react-icons/fa6';
 import { Button, Checkbox, cn, LoadMoreButton, RelativeTime, useFocusAfterRender } from '@/Components/ui';
+import type { CommentFormHandle } from './CommentForm';
 import { CommentForm } from './CommentForm';
 import { CommentItem } from './CommentItem';
 import type { LoadedRange } from './comment-pages';
@@ -197,9 +198,10 @@ export function CommentSection(props: CommentSectionProps) {
     total: props.initialPagination?.totalCount ?? countAll(props.initialComments),
     loaded: countAll(props.initialComments),
   }));
-  const [replyingTo, setReplyingTo] = useState<string | null>(null);
-  // The comment whose "Reply" button opened the reply form: a reply to a reply opens the form of its thread (#1624)
-  const replyOpener = useRef<string | null>(null);
+  // The open reply form: its thread, and the comment or the reply that it answers, as it was when the form opened. A live
+  // update changes neither the form nor its text (#1584)
+  const [replying, setReplying] = useState<{ thread: string; target: Comment } | null>(null);
+  const replyForm = useRef<CommentFormHandle>(null);
   const [editing, setEditing] = useState<string | null>(null);
   // "Comment posted", for a screen reader: the focus stays in the field, and the new comment comes above it (#1585)
   const [postedText, setPostedText] = useState('');
@@ -528,8 +530,9 @@ export function CommentSection(props: CommentSectionProps) {
         ? loaded.length - 1
         : loaded.findLastIndex((range) => range.threads.some((thread) => thread.cuid === created.parent_cuid));
     changeComments((threads, index) => (index === home ? withCreated(threads, created) : threads));
-    setReplyingTo(null);
-    replyOpener.current = null;
+    if (created.parent_cuid !== null) {
+      setReplying(null);
+    }
     if (created.parent_cuid !== null) {
       // The reply form goes away: the focus goes to the new reply (#1624). The top-level form stays and keeps it (#1618).
       focusAfterRender(() => commentElement(created.cuid));
@@ -540,18 +543,28 @@ export function CommentSection(props: CommentSectionProps) {
   };
 
   const openReply = (comment: Comment, topLevel: Comment) => {
-    replyOpener.current = comment.cuid;
-    setReplyingTo(topLevel.cuid);
+    // One reply at a time. A form with a text of the person stays, with the person that it answers: no "Reply" loses a text
+    if (replyForm.current?.isChanged()) {
+      replyForm.current.focus();
+      return;
+    }
+    setReplying({ thread: topLevel.cuid, target: comment });
   };
 
-  const cancelReply = () => {
-    const opener = replyOpener.current;
-    replyOpener.current = null;
-    setReplyingTo(null);
-    if (opener) {
-      focusAfterRender(() => replyButton(opener));
-    }
+  const cancelReply = (target: Comment) => {
+    setReplying(null);
+    focusAfterRender(() => replyButton(target.cuid));
   };
+
+  /**
+   * The start of a reply: the name of the person when the reply answers a reply, so that a flat thread says who answers whom
+   * (#1584). The answer to the first comment of a thread, or to an own reply, needs no name
+   */
+  const replyStart = ({ thread, target }: { thread: string; target: Comment }) =>
+    target.cuid === thread || !target.author || target.author.cuid === currentUserCuid ? '' : `@${target.author.username} `;
+
+  const replyLabel = (target: Comment) =>
+    `Reply to ${target.deleted_at !== null ? 'a deleted comment' : (target.author?.name ?? 'a deleted member')}`;
 
   const save = async (target: Comment, body: string): Promise<string | null> => {
     const result = await knowiiApiClient.communities.comments.update(subject, target.cuid, { body });
@@ -787,7 +800,7 @@ export function CommentSection(props: CommentSectionProps) {
                 ) : (
                   <div id={threadId} className="flex min-w-0 flex-col gap-1">
                     {renderComment(comment, comment)}
-                    {(replyCount > 0 || replyingTo === comment.cuid) && (
+                    {(replyCount > 0 || replying?.thread === comment.cuid) && (
                       <div className="relative">
                         {/* The thread line collapses the thread on click, like Reddit. The button above does it for the keyboard. */}
                         <button
@@ -808,15 +821,20 @@ export function CommentSection(props: CommentSectionProps) {
                           {comment.replies?.map((reply) => (
                             <li key={reply.cuid}>{renderComment(reply, comment)}</li>
                           ))}
-                          {replyingTo === comment.cuid && (
+                          {replying?.thread === comment.cuid && (
                             <li className="py-2">
                               <CommentForm
+                                key={replying.target.cuid}
+                                ref={replyForm}
                                 communityCuid={subject.communityCuid}
-                                label={`Reply to ${comment.author?.name ?? 'the comment'}`}
+                                label={replyLabel(replying.target)}
+                                showLabel
                                 submitLabel="Reply"
+                                initialBody={replyStart(replying)}
+                                startsWithName={replyStart(replying) !== ''}
                                 autoFocus
                                 onSubmit={(values) => create(values.body, comment.cuid)}
-                                onCancel={cancelReply}
+                                onCancel={() => cancelReply(replying.target)}
                               />
                             </li>
                           )}
