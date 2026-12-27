@@ -7,7 +7,7 @@ import { Button } from './Button';
 import { cn } from './cn';
 import { openAtTitle, reserveFooterSpace, revealNewErrors } from './dialog-scroll';
 import { hasContent } from './has-content';
-import { useReturnFocus } from './use-return-focus';
+import { KeepFocusInNextDialog, useReturnFocus } from './use-return-focus';
 
 export type DialogSize = 'sm' | 'md' | 'lg';
 
@@ -175,6 +175,7 @@ export function Dialog({
       }}
     >
       <HeadlessDialog onClose={requestClose} className="relative z-50">
+        <KeepFocusInNextDialog />
         <DialogBackdrop
           transition
           className="fixed inset-0 bg-black/70 transition-opacity duration-200 ease-out data-closed:opacity-0 motion-reduce:transition-none"

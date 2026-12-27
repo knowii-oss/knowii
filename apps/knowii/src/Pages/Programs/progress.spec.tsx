@@ -100,8 +100,12 @@ describe('before the start (#1864)', () => {
     try {
       fireEvent.click(screen.getByRole('button', { name: 'Start this program' }));
       expect(await screen.findByText('You cannot do this any more.')).toBeInTheDocument();
+      // The message starts its own clock in an effect: that comes first
+      await act(() => Promise.resolve());
       act(() => vi.advanceTimersByTime(7000));
       expect(screen.getByText('You cannot do this any more.')).toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(2000));
+      expect(screen.queryByText('You cannot do this any more.')).toBeNull();
     } finally {
       vi.useRealTimers();
     }

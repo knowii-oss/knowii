@@ -1273,8 +1273,28 @@ describe('CommentSection delete that keeps the replies of other people (#1565)',
     await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
 
     expect(await screen.findByText('Could not reach the server. Check your connection, then try again.')).toBeInTheDocument();
+    // The message of the application says it too
+    expect(screen.getByText('Could not reach the server')).toBeInTheDocument();
     expect(screen.queryByText('Failed to publish the comment.')).toBeNull();
     expect(field).toHaveValue('My words');
+  });
+
+  it('says that the server gave no answer to an edit, and the text stays in the field', async () => {
+    vi.spyOn(knowiiApiClient.communities.comments, 'update').mockResolvedValue({
+      ok: false,
+      status: 0,
+      message: 'Failed to save the comment.',
+      errors: {},
+    });
+    renderSection();
+    await chooseInMenu('the comment by Ada', 'Edit');
+    const field = screen.getByRole('textbox', { name: 'Edit your comment' });
+    await userEvent.type(field, ', edited');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Could not reach the server. Check your connection, then try again.')).toBeInTheDocument();
+    expect(screen.queryByText('Failed to save the comment.')).toBeNull();
+    expect(field).toHaveValue('First, edited');
   });
 
   it('keeps the question when the server refuses the delete of a comment that is still there', async () => {

@@ -12,6 +12,7 @@ import {
   leftProgram,
   leftToast,
   markRefusalToast,
+  outdatedToast,
   programAction,
   refusalText,
   refusalToast,
@@ -419,7 +420,7 @@ export function useProgramProgress(
           isStale.current ||= result.ok || isOutdated(result);
           if (!result.ok) {
             const toast = refusalToast(result, done ? PROGRAM_WORDS.notMarked(name) : PROGRAM_WORDS.stillMarked(name));
-            void showRefusal(showToast, result, isOutdated(result) ? { severity: 'error', summary: PROGRAM_WORDS.lessonGone } : toast);
+            void showRefusal(showToast, result, isOutdated(result) ? outdatedToast(PROGRAM_WORDS.lessonGone) : toast);
           }
           return result.ok;
         }),
@@ -484,7 +485,7 @@ export function useProgramProgress(
             return;
           }
           const toast = refusalToast(result, isMarked ? PROGRAM_WORDS.resultStillMarked : PROGRAM_WORDS.resultNotMarked);
-          void showRefusal(showToast, result, isOutdated(result) ? { severity: 'error', summary: PROGRAM_WORDS.stageGone } : toast);
+          void showRefusal(showToast, result, isOutdated(result) ? outdatedToast(PROGRAM_WORDS.stageGone) : toast);
           if (isOutdated(result)) {
             isStale.current = true;
           }

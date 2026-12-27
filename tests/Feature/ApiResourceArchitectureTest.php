@@ -3,6 +3,8 @@
 use App\Http\Resources\AbstractKnowiiJsonResource;
 use Illuminate\Database\Eloquent\Attributes\UseResource;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Route;
+use PHPUnit\Framework\ExpectationFailedException;
 
 /**
  * @return list<class-string<Model>>
@@ -86,4 +88,10 @@ test('application code creates resources with toResource() and toResourceCollect
     }
 
     expect($offenders)->toBe([]);
+});
+
+test('each test that calls the API checks that its answer has no empty object', function () {
+    Route::middleware('api')->get('/api/empty-object', static fn () => response()->json(['data' => ['can_open' => new stdClass]]));
+
+    expect(fn () => $this->getJson('/api/empty-object'))->toThrow(ExpectationFailedException::class, 'Empty objects in the answer of GET api/empty-object');
 });
