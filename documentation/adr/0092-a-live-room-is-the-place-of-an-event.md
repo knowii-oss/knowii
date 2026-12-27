@@ -1,6 +1,6 @@
 # 0092. A live room is the place of an event, and the platform decides who is in it
 
-- Status: Proposed. Not built yet
+- Status: Accepted (approved on 2026-12-27). Not built yet
 - Date: 2026-12-27
 - Issue: #1412
 - Design: [Live rooms, recordings and replays](../design/rooms/design.md), sections 1, 4, 5, 10 and 11
@@ -12,13 +12,13 @@ A community meets live. An event has the date, the host, the audience, the remin
 ## Decision
 
 1. A room is the place of an event: `events.has_room`, never together with a meeting address. One run of it is a row of `room_sessions`, and an event has one open session at most. There is no table of rooms, and a room of a space is not in the first version.
-2. The media server is LiveKit, in an optional container of its own Compose file. It is behind the contract `App\Contracts\Rooms\MediaServer`, with a client of our own over HTTP and JSON. No Redis.
-3. **The platform decides, the media server carries.** `EventPolicy::joinRoom` says who can be there and `EventPolicy::runRoom` who can run it. Our server gives a signed place of 2 minutes for one session, one person and one device. It holds a cuid and no name, and no right to act on others. Only our server makes a room.
+2. The media server is LiveKit, in an optional container of a Compose project of its own, so an update of the application never touches it. It is behind the contract `App\Contracts\Rooms\MediaServer`, with a client of our own over HTTP and JSON. No Redis.
+3. **The platform decides, the media server carries.** `EventPolicy::joinRoom` says who can be there and `EventPolicy::runRoom` (`view` and `update`) who can run it. Our server gives a signed place of 2 minutes for one session, one person and one device. It holds a cuid and no name, and no right to act on others. Only our server makes a room, and a room that is made again gets a new name.
 4. To mute, to remove and to record are routes of our API, with their policy. Nobody can turn the microphone of another person on.
 5. **A webhook says "look again" and nothing else.** Our server then asks the media server and settles its rows. `rooms:settle` does the same each minute.
-6. Who is in a room is on the media server only, while the session runs. It is stored nowhere.
+6. Who is in a room is on the media server only, while the session runs. It is stored nowhere. A note that a place was given is in the cache for 12 minutes.
 7. A feature that needs a service exists only when the service is configured: without `ROOMS_URL`, `Features::exists` says no, and there is no route, header, script or button.
-8. An event with a room keeps a slot. The instance says how many sessions run at the same time, and a publication above it is refused.
+8. An event with a room keeps a slot, with 10 minutes before and after. The instance says how many sessions run at the same time, how long a slot is and how many a community can book. A publication above it is refused, with the next free times. A late session closes for the next slot. The size of an event is at most the size of the room.
 
 ## Consequences
 
