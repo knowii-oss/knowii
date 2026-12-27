@@ -94,7 +94,7 @@ interface PendingImages {
   busy: boolean;
   // A problem with the whole insert
   message: string | null;
-  // There is no room for new files (#1909)
+  // There is no room for an image (#1909)
   noRoom?: ImageInsertPanelProps['noRoom'];
   // With `noRoom`: the text that the position is for
   text?: string;
@@ -350,7 +350,7 @@ export function MarkdownEditor({
   /**
    * Upload the images that wait, one after the other, then write them in the text, one per line: images that follow
    * each other form a gallery. Nothing goes in the text before every upload worked; a second try uploads only the
-   * images that failed. Without room for new files, the next images are not sent, and the member chooses how to go on.
+   * images that failed. Without room for an image, the next images are not sent, and the member chooses how to go on.
    */
   const insertImages = async () => {
     if (!images || !pendingImages || pendingImages.busy) {

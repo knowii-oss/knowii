@@ -33,7 +33,15 @@ describe('the card "Storage" of the settings (#1909)', () => {
     expect(read).toHaveBeenCalledWith('c1');
     expect(screen.getByRole('region', { name: 'Storage' })).toHaveTextContent('3.0 GB of 10 GB used');
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    expect(screen.queryByText(/room for new files/)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'See the files' })).toHaveAttribute('href', '/communities.storage/garden');
+  });
+
+  it('says when there is almost no room, with the words of the page', async () => {
+    vi.spyOn(knowiiApiClient.communities, 'storage').mockResolvedValue({ ok: true, message: '', data: storageOf({ state: 'full' }) });
+    renderCard();
+
+    expect(await screen.findByText('There is almost no room for new files')).toBeInTheDocument();
   });
 
   it('says that the storage did not load, and tries again', async () => {

@@ -32,7 +32,7 @@ export interface ImageInsertPanelProps {
    */
   message: string | null;
   /**
-   * There is no room for new files (#1909): what the server says, and the page that shows what takes the room, for the people
+   * There is no room for an image (#1909): what the server says, and the page that shows what takes the room, for the people
    * who can open it. The text goes on without the images that found no room.
    */
   noRoom?: { message: string; href: string | null } | null;
@@ -280,7 +280,9 @@ export function ImageInsertPanel({
       {noRoom && (
         <div role="alert">
           <Callout tone="warning">
-            <p>{noRoom.message}</p>
+            <p>
+              {noRoom.message} Your text can go without the {several ? 'images' : 'image'}.
+            </p>
             {noRoom.href !== null && (
               <a href={noRoom.href} target="_blank" rel="noopener" className="simple-link touch-target mt-1 inline-block font-bold">
                 See what takes the room <span className="sr-only">(in a new tab)</span>

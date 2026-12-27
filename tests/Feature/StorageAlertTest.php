@@ -120,7 +120,7 @@ test('each message comes once, also when more files follow', function () {
     storageAlertAdd(13.95);
     storageAlertAdd(0.01);
 
-    expect(storageAlertLines($this->owner))->toBe(['The Note Garden has no room for new files', 'The Note Garden uses 8.1 of 10 GB of its storage'])
+    expect(storageAlertLines($this->owner))->toBe(['The Note Garden has almost no room for new files', 'The Note Garden uses 8.1 of 10 GB of its storage'])
         ->and(StorageAlert::query()->orderBy('percent')->pluck('percent')->all())->toBe([80, 100])
         ->and(storageAlertMails())->toHaveCount(4);
 });
@@ -129,7 +129,7 @@ test('a jump from under 80 % to full tells about the full storage only', functio
     storageAlertAdd(60);
     storageAlertAdd(40);
 
-    expect(storageAlertLines($this->owner))->toBe(['The Note Garden has no room for new files'])
+    expect(storageAlertLines($this->owner))->toBe(['The Note Garden has almost no room for new files'])
         ->and(storageAlertMails())->toEqualCanonicalizing([$this->owner->email.': 100', $this->c['admin']->email.': 100']);
 
     // From full to 85 % and back: the message of 80 % was not sent, and it does not come late
@@ -160,7 +160,7 @@ test('a refused file tells the managers too, and the message stays although the 
     expect(static fn () => storageAlertAdd(1))->toThrow(StorageFullException::class);
 
     expect(Upload::query()->count())->toBe(1)
-        ->and(storageAlertLines($this->owner))->toBe(['The Note Garden has no room for new files']);
+        ->and(storageAlertLines($this->owner))->toBe(['The Note Garden has almost no room for new files']);
     expect(fn () => StorageUse::assertRoom($this->community, $this->owner, KnowiiStorageKind::Images))->toThrow(StorageFullException::class);
     expect(storageAlertMails())->toHaveCount(2);
 });
@@ -269,9 +269,9 @@ test('the email says what happens, with one button and no stop link', function (
     }
 })->with([
     'nearly full' => [80, false, ['The Note Garden uses 8.1 of 10 GB of its storage', 'Then nobody can add a file, and everything else goes on.', 'because you are the owner or an admin of The Note Garden.']],
-    'full' => [100, false, ['The Note Garden has no room for new files', 'People write, comment, learn and join as before, without new images and files.', 'Nothing is deleted. To make room, delete what you do not need.']],
+    'full' => [100, false, ['The Note Garden has almost no room for new files', 'When a file finds no room, people still write, comment, learn and join as before.', 'Nothing is deleted. To make room, delete what you do not need.']],
     'nearly full, an account' => [80, true, ['Your personal communities use 8.1 of 10 GB of their storage', 'Then you cannot add a file, and everything else goes on.', 'because it is about your account.']],
-    'full, an account' => [100, true, ['Your personal communities have no room for new files', 'You write as before, without new images and files.']],
+    'full, an account' => [100, true, ['Your personal communities have almost no room for new files', 'When a file finds no room, you still write as before.']],
 ]);
 
 test('the email is account mail with its row in the delivery log, which names its line', function () {

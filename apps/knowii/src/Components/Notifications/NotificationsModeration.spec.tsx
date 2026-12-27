@@ -182,7 +182,7 @@ describe('the line about a full storage, for the people who manage the community
   });
 
   it('shows the words of the server with a link to the page "Storage", names nobody, and has no setting', async () => {
-    const text = 'Knowii has no room for new files';
+    const text = 'Knowii has almost no room for new files';
     spyOnNotificationApi().list.mockResolvedValue(
       page([
         decisionLine('a', {

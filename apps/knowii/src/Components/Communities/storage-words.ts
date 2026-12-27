@@ -24,9 +24,10 @@ export const STORAGE_WORDS = {
   seeFiles: 'See the files',
   left: (bytes: number) => `${bytesInWords(bytes)} left`,
   nearlyFull: 'Nothing changes until the storage is full. Then nobody can add a file, and everything else goes on.',
-  full: 'There is no room for new files',
-  fullShared: 'People write, comment, learn and join as before, without new images and files. Nothing is deleted.',
-  fullAccount: 'You write as before, without new images and files. Nothing is deleted.',
+  // One sentence for the state "full": a small file can still go through. WARNING: aligned with StorageMessages.php
+  full: 'There is almost no room for new files',
+  fullShared: 'When a file finds no room, people still write, comment, learn and join as before. Nothing is deleted.',
+  fullAccount: 'When a file finds no room, you still write as before. Nothing is deleted.',
   makeRoom: 'To make room, delete what you do not need: the largest files are below.',
   account: (bytes: number) => `All your personal communities count together. This one takes ${bytesInWords(bytes)}.`,
   notCounted: 'Text, profile pictures and exports do not count.',
@@ -37,7 +38,7 @@ export const STORAGE_WORDS = {
 };
 
 /**
- * What a file is. The server gives no name for an image of a private conversation: its text is for the people of it only
+ * What a file is. An image has no name: its place says which one it is
  */
 export function fileName(file: StorageFile): string {
   if (file.name !== null) {

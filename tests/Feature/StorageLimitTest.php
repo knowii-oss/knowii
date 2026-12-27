@@ -129,7 +129,7 @@ test('a member reads what they can do, and no number', function () {
 
     $answer = storageUploadBy($this->c['member'])->assertStatus(409);
 
-    expect($answer->json('message'))->toBe('This community has no room for new files. Your text can go without the image.')
+    expect($answer->json('message'))->toBe('This community has no room for this image.')
         ->and($answer->json('metadata'))->toBe(['reason' => 'storage_full']);
     storageUploadBy($this->c['moderator'])->assertStatus(409)->assertJsonPath('metadata', ['reason' => 'storage_full']);
 });
@@ -140,7 +140,7 @@ test('the owner and the admins read how much is used', function (string $who) {
     storageLimitAt(0);
 
     storageUploadBy($this->c[$who])->assertStatus(409)
-        ->assertJsonPath('message', 'This community has no room for new files: it uses 10.0 of 10 GB. Your text can go without the image.')
+        ->assertJsonPath('message', 'This community has no room for this image: it uses 10.0 of 10 GB.')
         ->assertJsonPath('metadata', [
             'reason' => 'storage_full', 'used_bytes' => 10 * ByteSizes::GB, 'limit_bytes' => 10 * ByteSizes::GB,
             'storage_url' => route('communities.storage', ['communitySlug' => $this->community->slug]),
@@ -295,7 +295,7 @@ test('the personal communities of one account share the limit of the accounts', 
     storageUploadBy($this->owner, $second)->assertCreated();
     foreach ([$first, $second] as $full) {
         storageUploadBy($this->owner, $full)->assertStatus(409)
-            ->assertJsonPath('message', 'Your personal communities have no room for new files: together they use '.StorageMessages::useOfLimit(2 * $image, 2 * $image + 1).'. Your text can go without the image.');
+            ->assertJsonPath('message', 'Your personal communities have no room for this image: together they use '.StorageMessages::useOfLimit(2 * $image, 2 * $image + 1).'.');
     }
     storageUploadBy($this->c['member'], $other)->assertCreated();
 });
