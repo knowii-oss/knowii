@@ -49,6 +49,7 @@ import {
   COMMUNITY_SPACE_RESOURCES_API_PATH,
   COMMUNITY_MEMBERS_API_PATH,
   COMMUNITY_MEMBER_API_PATH,
+  COMMUNITY_MEMBERSHIP_ACCESS_API_PATH,
   COMMUNITY_MEMBERSHIP_API_PATH,
   COMMUNITY_JOIN_POLICY_API_PATH,
   COMMUNITY_GETTING_STARTED_API_PATH,
@@ -201,8 +202,9 @@ import type {
   AccessGroupMember,
   AccessGroupMemberInput,
   AccessGroupSpaceGroup,
+  OwnAccess,
 } from '../types/access-group.schema';
-import { accessGroupMemberSchema, accessGroupSchema, accessGroupSpaceGroupSchema } from '../types/access-group.schema';
+import { accessGroupMemberSchema, accessGroupSchema, accessGroupSpaceGroupSchema, ownAccessSchema } from '../types/access-group.schema';
 import type { GettingStarted, GettingStartedState } from '../types/getting-started.schema';
 import { gettingStartedSchema } from '../types/getting-started.schema';
 import type { InstanceFeatures } from '../types/instance-feature.schema';
@@ -582,6 +584,16 @@ export const knowiiApiClient = {
           input,
         ),
     },
+    /**
+     * The access groups of the current member, and why they have each one (#1452)
+     */
+    ownAccess: (communityCuid: string): Promise<ApiResult<OwnAccess[]>> =>
+      apiRequest(
+        'get',
+        communityPath(COMMUNITY_MEMBERSHIP_ACCESS_API_PATH, communityCuid),
+        z.array(ownAccessSchema),
+        'Failed to load your access groups.',
+      ),
     /**
      * The "Getting started" card of the current member in the community (#1398, ADR 0083). A read writes nothing
      */
@@ -2212,7 +2224,7 @@ export const knowiiApiClient = {
       },
       members: {
         /**
-         * A page of the members of a group, by name, with the source of each membership (#1241, #1386).
+         * A page of the members of a group, by name, with the reasons of each one (#1241, #1452).
          */
         list: async (
           communityCuid: string,
@@ -2247,11 +2259,15 @@ export const knowiiApiClient = {
             'Failed to add the member.',
             input,
           ),
-        remove: (communityCuid: string, groupCuid: string, memberCuid: string): Promise<ApiResult<void>> =>
+        /**
+         * End the reasons that people gave (#1452). The member, with what stays, when they stay in the group; no `data` (204)
+         * when they left it.
+         */
+        remove: (communityCuid: string, groupCuid: string, memberCuid: string): Promise<ApiResult<AccessGroupMember | undefined>> =>
           apiRequest(
             'delete',
             accessGroupPath(communityCuid, groupCuid, COMMUNITY_ACCESS_GROUP_MEMBER_API_PATH, memberCuid),
-            null,
+            accessGroupMemberSchema.optional(),
             'Failed to remove the member.',
           ),
       },

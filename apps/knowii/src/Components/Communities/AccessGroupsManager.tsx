@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { AccessGroup, AccessGroupForm, AccessGroupMember, CommunityPermissions, Pagination, SpaceGroup } from '@knowii/common';
+import type { AccessGroup, AccessGroupForm, CommunityPermissions, SpaceGroup } from '@knowii/common';
 import {
   accessGroupFormSchema,
-  COMMUNITY_MEMBERS_PAGE_SIZE,
   entitlementKeysError,
   knowiiApiClient,
   MAX_ENTITLEMENT_RULES_PER_GROUP,
@@ -10,9 +9,8 @@ import {
   useAppData,
   useTypedPage,
 } from '@knowii/common';
-import { FaKey, FaLayerGroup, FaPen, FaTrash, FaUserLock, FaUserMinus, FaUserPlus, FaUsers } from 'react-icons/fa6';
+import { FaKey, FaLayerGroup, FaPen, FaTrash, FaUserLock, FaUsers } from 'react-icons/fa6';
 import {
-  Avatar,
   Button,
   Card,
   CardBody,
@@ -27,7 +25,6 @@ import {
   InputError,
   InputLabel,
   LoadError,
-  LoadMoreButton,
   neighbourOf,
   Skeleton,
   Textarea,
@@ -35,6 +32,7 @@ import {
   useFocusAfterRemoval,
   sentence,
 } from '@/Components/ui';
+import { GroupMembersDialog } from './GroupMembersDialog';
 import { ONBOARDING_WORDS } from './onboarding-texts';
 
 export interface AccessGroupsManagerProps {
@@ -74,11 +72,6 @@ function validate(form: AccessGroupForm): FieldErrors {
   return errors;
 }
 
-/**
- * The answer of the server to a moderator who adds a member by email address
- */
-const EMAIL_SELECTOR_MESSAGE = 'Only the owner and the administrators add a member by email address. Use the username.';
-
 function serverErrors(errors: Record<string, string[]>): FieldErrors {
   return { name: errors['name']?.[0], description: errors['description']?.[0] };
 }
@@ -117,18 +110,6 @@ function GroupFields(props: { idPrefix: string; value: AccessGroupForm; errors: 
       </div>
     </>
   );
-}
-
-/**
- * Where a membership comes from (#1386, ADR 0047)
- */
-function membershipSource(member: AccessGroupMember): string {
-  const byHand = member.sources.includes('manual');
-  const byRule = member.sources.includes('by_rule');
-  if (byHand && byRule) {
-    return 'Added by hand and by an entitlement rule';
-  }
-  return byRule ? 'By an entitlement rule' : 'Added by hand';
 }
 
 /**
@@ -227,260 +208,6 @@ function GroupRulesDialog(props: { communityCuid: string; group: AccessGroup | n
           For example: course.paid. Letters, digits, dots, dashes and underscores. Leave it empty to remove every rule.
         </p>
       </form>
-    </Dialog>
-  );
-}
-
-/**
- * The members of one group (#1241): add a member of the community by username or email, remove members. Only the owner
- * and the admins add by email address: a moderator adds by username.
- */
-function GroupMembersDialog(props: { communityCuid: string; group: AccessGroup | null; byEmail: boolean; onClose: () => void }) {
-  const { communityCuid, group, byEmail, onClose } = props;
-  const { showToast } = useAppData();
-  const [members, setMembers] = useState<AccessGroupMember[]>([]);
-  const [state, setState] = useState<LoadState>('loading');
-  const [pagination, setPagination] = useState<Pagination | null>(null);
-  const [who, setWho] = useState('');
-  const [error, setError] = useState<string | undefined>(undefined);
-  const [adding, setAdding] = useState(false);
-  // The next members load ("Show more")
-  const [loadingMore, setLoadingMore] = useState(false);
-  // The dialog stays mounted from one group to the next (and to no group, when it closes)
-  const groupCuid = group?.cuid ?? null;
-  const [shownGroupCuid, setShownGroupCuid] = useState(groupCuid);
-  if (shownGroupCuid !== groupCuid) {
-    // Another group: "Show more" of the group before is not its business
-    setShownGroupCuid(groupCuid);
-    setLoadingMore(false);
-    if (groupCuid !== null) {
-      // The members of the group before are not in this one. While the dialog closes, its list stays
-      setMembers([]);
-      setPagination(null);
-      setState('loading');
-    }
-  }
-  // The number of times the open group changed: an answer that comes after a change was asked for the group before, and
-  // is not for the group that is open now
-  const groupChanges = useRef(0);
-
-  useEffect(() => {
-    groupChanges.current += 1;
-  }, [groupCuid]);
-
-  // The members are on the screen: a load that fails after that keeps them, and a toast says so
-  const shown = useRef(false);
-  useEffect(() => {
-    shown.current = state === 'ready';
-  }, [state]);
-
-  const load = useCallback(
-    async (offset: number) => {
-      if (!group) {
-        return;
-      }
-      const asked = groupChanges.current;
-      const result = await knowiiApiClient.communities.accessGroups.members.list(
-        communityCuid,
-        group.cuid,
-        COMMUNITY_MEMBERS_PAGE_SIZE,
-        offset,
-      );
-      if (asked !== groupChanges.current) {
-        // The group changed before the answer came: these are not the members of the open group
-        return;
-      }
-      if (result.ok) {
-        setMembers((current) => (offset === 0 ? result.data.items : [...current, ...result.data.items]));
-        setPagination(result.data.pagination);
-        setState('ready');
-      } else if (shown.current) {
-        showToast({ severity: 'error', summary: result.message });
-      } else {
-        setState('failed');
-      }
-    },
-    [communityCuid, group, showToast],
-  );
-
-  const showMore = async (offset: number) => {
-    const asked = groupChanges.current;
-    setLoadingMore(true);
-    await load(offset);
-    // After a change of group, the busy state is that of the new group: leave it
-    if (asked === groupChanges.current) {
-      setLoadingMore(false);
-    }
-  };
-
-  useEffect(() => {
-    if (!group) {
-      return;
-    }
-    let active = true;
-    void knowiiApiClient.communities.accessGroups.members.list(communityCuid, group.cuid, COMMUNITY_MEMBERS_PAGE_SIZE, 0).then((result) => {
-      if (!active) {
-        return;
-      }
-      if (result.ok) {
-        setMembers(result.data.items);
-        setPagination(result.data.pagination);
-      }
-      setState((current) => (result.ok || current === 'ready' ? 'ready' : 'failed'));
-    });
-    return () => {
-      active = false;
-    };
-  }, [communityCuid, group]);
-
-  const add = async () => {
-    if (!group) {
-      return;
-    }
-    const value = who.trim();
-    if (value === '') {
-      setError(byEmail ? 'Enter a username or an email address' : 'Enter a username');
-      return;
-    }
-    // An email has a character before the @ (@ada-lovelace is a username)
-    const isEmail = /^[^@\s]+@\S+$/.test(value);
-    if (isEmail && !byEmail) {
-      setError(EMAIL_SELECTOR_MESSAGE);
-      return;
-    }
-    setAdding(true);
-    const result = await knowiiApiClient.communities.accessGroups.members.add(
-      communityCuid,
-      group.cuid,
-      isEmail ? { email: value } : { username: value.replace(/^@/, '') },
-    );
-    setAdding(false);
-    if (!result.ok) {
-      setError(Object.values(result.errors)[0]?.[0] ?? result.message);
-      return;
-    }
-    setWho('');
-    setError(undefined);
-    // By email the server answers without the member, whether a member of the community has the address or not
-    showToast(
-      result.data
-        ? { severity: 'success', summary: sentence`${result.data.name} added to ${group.name}` }
-        : {
-            severity: 'info',
-            summary: 'Address sent',
-            detail: sentence`If a member of the community has this address, they are now in ${group.name}.`,
-          },
-    );
-    void load(0);
-  };
-
-  const remove = async (member: AccessGroupMember) => {
-    if (!group) {
-      return;
-    }
-    const result = await knowiiApiClient.communities.accessGroups.members.remove(communityCuid, group.cuid, member.cuid);
-    if (!result.ok) {
-      showToast({ severity: 'error', summary: result.message });
-      return;
-    }
-    if (member.sources.includes('by_rule')) {
-      // Only the "by hand" source goes: an entitlement rule still gives the group (#1386, ADR 0047)
-      setMembers((current) => current.map((item) => (item.cuid === member.cuid ? { ...item, sources: ['by_rule'] } : item)));
-      showToast({
-        severity: 'info',
-        summary: sentence`${member.name} is no longer added by hand. They stay in ${group.name} because of an entitlement rule`,
-      });
-      return;
-    }
-    setMembers((current) => current.filter((item) => item.cuid !== member.cuid));
-    showToast({ severity: 'success', summary: sentence`${member.name} removed from ${group.name}` });
-  };
-
-  return (
-    <Dialog
-      open={group !== null}
-      onClose={onClose}
-      size="lg"
-      title={sentence`Members of ${group?.name ?? ''}`}
-      description="Only members of the community can join a group. They see the spaces that the group opens."
-      footer={<Button onClick={onClose}>Close</Button>}
-    >
-      <form
-        noValidate
-        aria-label="Add a member to the group"
-        className="flex flex-col gap-3 sm:flex-row sm:items-start"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void add();
-        }}
-      >
-        <div className="flex-1">
-          <InputLabel htmlFor="access-group-member">{byEmail ? 'Username or email' : 'Username'}</InputLabel>
-          <TextInput
-            id="access-group-member"
-            // The dialog opens to add a member: the field gets the focus
-            data-autofocus
-            autoComplete="off"
-            wrapperClassName="mt-1"
-            value={who}
-            onChange={(event) => setWho(event.target.value)}
-            placeholder={byEmail ? 'ada-lovelace or ada@example.com' : 'ada-lovelace'}
-            invalid={!!error}
-            aria-describedby={error ? 'access-group-member-error' : undefined}
-          />
-          <InputError id="access-group-member-error" className="mt-2" message={error} />
-        </div>
-        <Button type="submit" className="sm:mt-7" loading={adding} leftIcon={<FaUserPlus aria-hidden="true" />}>
-          Add
-        </Button>
-      </form>
-
-      {state === 'loading' ? (
-        <div className="mt-4">
-          <Skeleton label="Loading the members of the group" rows={2} avatar />
-        </div>
-      ) : state !== 'ready' ? (
-        <div className="mt-4">
-          <LoadError
-            message="The members of this group did not load."
-            retrying={state === 'retrying'}
-            onRetry={() => {
-              setState('retrying');
-              void load(0);
-            }}
-            focusAfterLoad={() => document.getElementById('access-group-member')}
-          />
-        </div>
-      ) : members.length === 0 ? (
-        <p className="mt-4 text-sm text-muted">No members in this group yet.</p>
-      ) : (
-        <ul className="mt-4 flex flex-col divide-y divide-border" aria-label={`Members of ${group?.name ?? ''}`}>
-          {members.map((member) => (
-            <li key={member.cuid} className="flex items-center gap-3 py-2">
-              <Avatar name={member.name} imageUrl={member.avatar_url} size="sm" />
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span dir="auto" className="truncate font-bold">
-                  {member.name}
-                </span>
-                <span className="truncate text-sm text-muted">@{member.username}</span>
-                <span className="text-xs text-muted">{membershipSource(member)}</span>
-              </div>
-              {/* A member that only a rule gives has nothing to remove by hand: the rule or the entitlement has to change */}
-              {member.sources.includes('manual') && (
-                <Button variant="ghost" size="sm" onClick={() => void remove(member)} aria-label={`Remove ${member.name} from the group`}>
-                  <FaUserMinus aria-hidden="true" />
-                  Remove
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {pagination?.nextOffset != null && (
-        <LoadMoreButton size="sm" loading={loadingMore} onClick={() => void showMore(pagination.nextOffset ?? 0)} className="mt-3">
-          Show more
-        </LoadMoreButton>
-      )}
     </Dialog>
   );
 }

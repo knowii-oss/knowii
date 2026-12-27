@@ -529,6 +529,10 @@ export const COMMUNITY_API_PARAM_MEMBER = '{memberCuid}';
 export const COMMUNITY_MEMBER_API_PATH = `${COMMUNITY_MEMBERS_API_PATH}/${COMMUNITY_API_PARAM_MEMBER}`;
 // The membership of the current user: DELETE to leave the community (#1338), POST to join an open community (#1486)
 export const COMMUNITY_MEMBERSHIP_API_PATH = `${COMMUNITY_API_PATH}/membership`;
+// The newest reasons for access that ended, for each member of a group (#1452). WARNING: aligned with AccessReasonFor::MAX_ENDED
+export const MAX_ENDED_ACCESS_REASONS = 20;
+// The access groups of the current user in the community, with their reasons (#1452). WARNING: aligned with ApiRoutes.php
+export const COMMUNITY_MEMBERSHIP_ACCESS_API_PATH = `${COMMUNITY_MEMBERSHIP_API_PATH}/access`;
 // Who can join the community, and the people whom a manager removed (#1486). WARNING: aligned with ApiRoutes.php
 export const COMMUNITY_JOIN_POLICY_API_PATH = `${COMMUNITY_API_PATH}/join-policy`;
 // The setting "New members" (#1398, ADR 0083): the access groups of every new member and the landing space. WARNING: aligned with ApiRoutes.php
