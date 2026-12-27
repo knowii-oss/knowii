@@ -1,0 +1,238 @@
+<?php
+
+use App\ApiRoutes;
+use App\Enums\KnowiiAccessReasonKind;
+use App\Models\AccessGroup;
+use App\Models\AccessGroupGrant;
+use App\Models\InviteLink;
+use App\Models\User;
+use App\Support\AccessGroupMemberships;
+use App\Support\AccessReason;
+use App\Support\AccessReasonFor;
+use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia;
+use Laravel\Sanctum\Sanctum;
+
+/*
+ * Who reads the reasons for access (#1452, ADR 0088, design 4.5): the owner and the admins read everything, a moderator what a
+ * list gives them, a person their own, and another member nothing. The names are markers: a test looks for them in the whole
+ * answer.
+ */
+
+const REASON_ACCOUNT = 'Qxprovider Club';
+const REASON_LINK = 'Qxlink September';
+const REASON_GIVER = 'Qxgiver Mara';
+const REASON_NOTE = 'Qxnote guest';
+
+beforeEach(function () {
+    config()->set('services.oidc.issuer', 'https://id.example.com');
+    config()->set('services.oidc.client_id', 'qx-client');
+    config()->set('services.oidc.client_secret', 'qx-secret');
+    config()->set('services.oidc.label', REASON_ACCOUNT);
+    $this->travelTo('2027-01-04T10:00:00Z');
+    $this->c = communityWithMembers();
+    $this->community = $this->c['community'];
+    $this->community->update(['moderator_permissions' => [...$this->community->moderatorPermissions(), 'manage_members' => true]]);
+    $this->group = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Qxreason Club']);
+    $this->c['admin']->update(['name' => REASON_GIVER]);
+    $this->link = InviteLink::factory()->create(['community_id' => $this->community->id, 'name' => REASON_LINK]);
+    $this->member = $this->c['member'];
+});
+
+function reasonsPath(string $route, ?User $member = null): string
+{
+    return ApiRoutes::path($route, array_filter([
+        ApiRoutes::PARAM_COMMUNITY => test()->community->cuid,
+        ApiRoutes::PARAM_ACCESS_GROUP => str_contains($route, 'access-groups') ? test()->group->cuid : null,
+        ApiRoutes::PARAM_MEMBER => $member?->cuid,
+    ]));
+}
+
+/**
+ * The member with every kind of reason, in the order of the kinds, a minute apart
+ */
+function everyReason(): void
+{
+    foreach (KnowiiAccessReasonKind::cases() as $kind) {
+        AccessGroupMemberships::give(test()->group, test()->member, match ($kind) {
+            KnowiiAccessReasonKind::Manual => AccessReason::manual(test()->c['admin']->id),
+            KnowiiAccessReasonKind::Invitation => AccessReason::invitation(test()->c['admin']->id),
+            KnowiiAccessReasonKind::InviteLink => AccessReason::inviteLink(test()->link->id),
+            KnowiiAccessReasonKind::NewMember => AccessReason::newMember(),
+            KnowiiAccessReasonKind::Rule => AccessReason::rule(),
+        });
+        test()->travel(1)->minutes();
+    }
+    AccessGroupGrant::query()->where('kind', 'manual')->update(['note' => REASON_NOTE]);
+}
+
+test('the owner and the admins read every reason, with who gave it, the link, the account and the note', function (string $role) {
+    everyReason();
+
+    $row = $this->actingAs($this->c[$role])->getJson(reasonsPath(ApiRoutes::COMMUNITY_ACCESS_GROUP_MEMBERS))->assertOk()->json('data.0');
+
+    $giver = ['cuid' => $this->c['admin']->cuid, 'name' => REASON_GIVER];
+    $reason = fn (string $kind, string $at, array $fields = []): array => [
+        'cuid' => AccessGroupGrant::query()->where('kind', $kind)->sole()->cuid, 'kind' => $kind, 'granted_by' => null, 'invite_link' => null, 'account' => null,
+        'starts_at' => "2027-01-04T$at:00+00:00", 'ends_at' => null, 'note' => null, 'removable' => true, 'ended_at' => null, 'ended_by' => null, ...$fields,
+    ];
+    expect($row['cuid'])->toBe($this->member->cuid)
+        ->and($row['reasons'])->toEqual([
+            $reason('manual', '10:00', ['granted_by' => $giver, 'note' => REASON_NOTE]),
+            $reason('invitation', '10:01', ['granted_by' => $giver]),
+            $reason('invite_link', '10:02', ['invite_link' => ['cuid' => $this->link->cuid, 'name' => REASON_LINK]]),
+            $reason('new_member', '10:03'),
+            $reason('rule', '10:04', ['account' => REASON_ACCOUNT, 'removable' => false]),
+        ])
+        ->and($row['ended_reasons'])->toBe([])
+        ->and($row)->not->toHaveKey('sources');
+})->with(['owner', 'admin']);
+
+test('a moderator reads the reasons that people gave, no name of a link, and only "another way" for a rule', function () {
+    everyReason();
+    AccessGroupMemberships::releaseRule($this->group->id, $this->member->id);
+    AccessGroupMemberships::give($this->group, $this->member, AccessReason::rule());
+
+    $response = $this->actingAs($this->c['moderator'])->getJson(reasonsPath(ApiRoutes::COMMUNITY_ACCESS_GROUP_MEMBERS))->assertOk();
+
+    expect($response->getContent())->not->toContain(REASON_ACCOUNT)->not->toContain(REASON_LINK)->not->toContain($this->link->cuid)
+        ->not->toContain(AccessGroupGrant::query()->where('kind', 'rule')->whereNull('ended_at')->sole()->cuid)
+        ->and(array_column($response->json('data.0.reasons'), 'kind'))->toBe(['manual', 'invitation', 'invite_link', 'new_member', 'other'])
+        ->and($response->json('data.0.reasons.4'))->toEqual([
+            'cuid' => null, 'kind' => 'other', 'granted_by' => null, 'invite_link' => null, 'account' => null, 'starts_at' => null, 'ends_at' => null,
+            'note' => null, 'removable' => false, 'ended_at' => null, 'ended_by' => null,
+        ])
+        // An earlier rule is not even counted
+        ->and($response->json('data.0.ended_reasons'))->toBe([])
+        ->and($response->json('data.0.reasons.0.granted_by.name'))->toBe(REASON_GIVER);
+    expect($this->actingAs($this->c['owner'])->getJson(reasonsPath(ApiRoutes::COMMUNITY_ACCESS_GROUP_MEMBERS))->json('data.0.ended_reasons.*.kind'))->toBe(['rule']);
+});
+
+test('a member and an outsider do not read the reasons of others', function (string $role) {
+    everyReason();
+
+    $response = $this->actingAs($this->c[$role])->getJson(reasonsPath(ApiRoutes::COMMUNITY_ACCESS_GROUP_MEMBERS))->assertForbidden();
+
+    expect($response->getContent())->not->toContain(REASON_GIVER);
+})->with(['member', 'outsider']);
+
+test('the reasons that ended come newest first, with who took them away, 20 at most', function () {
+    foreach (range(1, AccessReasonFor::MAX_ENDED + 2) as $i) {
+        inGroup($this->group, $this->member);
+        $this->travel(1)->minutes();
+        AccessGroupMemberships::takeAway($this->group, $this->member, $this->c['admin']);
+    }
+    inGroup($this->group, $this->member);
+
+    $row = $this->actingAs($this->c['owner'])->getJson(reasonsPath(ApiRoutes::COMMUNITY_ACCESS_GROUP_MEMBERS))->assertOk()->json('data.0');
+
+    expect($row['reasons'])->toHaveCount(1)
+        ->and($row['ended_reasons'])->toHaveCount(AccessReasonFor::MAX_ENDED)
+        ->and($row['ended_reasons'][0]['ended_at'])->toBe('2027-01-04T10:22:00+00:00')
+        ->and($row['ended_reasons'][0]['ended_by']['name'])->toBe(REASON_GIVER)
+        ->and(array_unique(array_column($row['ended_reasons'], 'removable')))->toBe([false]);
+});
+
+test('a reason of another group or another person never shows', function () {
+    $second = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Qxreason Second']);
+    inGroup($this->group, $this->member);
+    AccessGroupMemberships::give($second, $this->member, AccessReason::newMember());
+    AccessGroupMemberships::give($this->group, $this->c['moderator'], AccessReason::invitation($this->c['admin']->id));
+
+    $rows = collect($this->actingAs($this->c['owner'])->getJson(reasonsPath(ApiRoutes::COMMUNITY_ACCESS_GROUP_MEMBERS))->assertOk()->json('data'))->keyBy('cuid');
+
+    expect(array_column($rows[$this->member->cuid]['reasons'], 'kind'))->toBe(['manual'])
+        ->and(array_column($rows[$this->c['moderator']->cuid]['reasons'], 'kind'))->toBe(['invitation']);
+});
+
+test('the member list costs the same number of queries, whatever the number of members and reasons', function () {
+    $count = function (): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->actingAs($this->c['owner'])->getJson(reasonsPath(ApiRoutes::COMMUNITY_ACCESS_GROUP_MEMBERS))->assertOk();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    everyReason();
+    inGroup($this->group, $this->c['moderator']);
+    AccessGroupMemberships::takeAway($this->group, $this->c['moderator'], $this->c['admin']);
+    inGroup($this->group, $this->c['moderator']);
+    $few = $count();
+    foreach (range(1, 5) as $i) {
+        $user = User::factory()->withUserProfile()->create();
+        $this->community->users()->attach($user, ['role' => 'member']);
+        AccessGroupMemberships::give($this->group, $user, AccessReason::inviteLink($this->link->id));
+        AccessGroupMemberships::give($this->group, $user, AccessReason::manual($user->id));
+    }
+
+    expect($count())->toBe($few);
+});
+
+test('a removal answers 204 when the person left the group, and 200 with what stays when they did not', function (string $role) {
+    $remove = fn () => $this->actingAs($this->c[$role])->deleteJson(reasonsPath(ApiRoutes::COMMUNITY_ACCESS_GROUP_MEMBER, $this->member));
+    everyReason();
+
+    $response = $remove()->assertOk()->assertJsonPath('data.cuid', $this->member->cuid)->assertJsonCount(1, 'data.reasons')
+        ->assertJsonPath('data.reasons.0.kind', $role === 'moderator' ? 'other' : 'rule')
+        ->assertJsonCount(4, 'data.ended_reasons');
+    expect(str_contains((string) $response->getContent(), REASON_ACCOUNT))->toBe($role !== 'moderator')
+        ->and(reasonsFor($this->group, $this->member))->toBe(['rule']);
+
+    AccessGroupMemberships::releaseRule($this->group->id, $this->member->id);
+    $remove()->assertNotFound();
+    inGroup($this->group, $this->member);
+    $remove()->assertNoContent();
+    expect(reasonsFor($this->group, $this->member))->toBe([]);
+})->with(['owner', 'admin', 'moderator']);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The own reasons
+// ---------------------------------------------------------------------------------------------------------------------
+
+test('a person reads their own groups with the reasons that hold, who invited them, and no name of a manager or a link', function () {
+    everyReason();
+    AccessGroupGrant::query()->where('kind', 'invitation')->update(['granted_by_id' => $this->c['owner']->id]);
+    $other = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Another group']);
+    inGroup($other, $this->member);
+    AccessGroupMemberships::takeAway($other, $this->member, $this->c['admin']);
+    AccessGroupMemberships::give($other, $this->member, AccessReason::newMember());
+    // The groups of another person, and of another community of the person
+    inGroup(AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Qxhidden group']), $this->c['moderator']);
+    $elsewhere = communityWithMembers();
+    $elsewhere['community']->users()->attach($this->member, ['role' => 'member']);
+    inGroup(AccessGroup::query()->create(['community_id' => $elsewhere['community']->id, 'name' => 'Qxhidden elsewhere']), $this->member);
+
+    $response = $this->actingAs($this->member)->getJson(reasonsPath(ApiRoutes::COMMUNITY_MEMBERSHIP_ACCESS))->assertOk();
+
+    expect($response->json('data.*.group.name'))->toBe(['Another group', 'Qxreason Club'])
+        ->and($response->json('data.0.reasons.*.kind'))->toBe(['new_member'])
+        ->and($response->json('data.1.reasons.*.kind'))->toBe(['manual', 'invitation', 'invite_link', 'new_member', 'rule'])
+        ->and($response->json('data.1.reasons.*.granted_by.name'))->toBe([null, $this->c['owner']->name, null, null, null])
+        ->and($response->json('data.1.reasons.4.account'))->toBe(REASON_ACCOUNT)
+        ->and($response->json('data.1.reasons.0.note'))->toBe(REASON_NOTE)
+        ->and($response->json('data.1.reasons.0.starts_at'))->toBe('2027-01-04T10:00:00+00:00')
+        ->and($response->json('data.*.reasons.*.removable'))->each->toBeFalse()
+        ->and($response->getContent())->not->toContain(REASON_GIVER)->not->toContain(REASON_LINK)->not->toContain('Qxhidden');
+});
+
+test('the own reasons need a member and the ability communities:read', function () {
+    $path = reasonsPath(ApiRoutes::COMMUNITY_MEMBERSHIP_ACCESS);
+    $this->getJson($path)->assertUnauthorized();
+    $this->actingAs($this->c['outsider'])->getJson($path)->assertForbidden();
+
+    Sanctum::actingAs($this->member, ['groups:read', 'user:read']);
+    $this->getJson($path)->assertForbidden();
+    Sanctum::actingAs($this->member, ['communities:read']);
+    $this->getJson($path)->assertOk()->assertJsonPath('data', []);
+});
+
+test('the page "About" gives a person their own groups only, as the API does', function (string $role) {
+    everyReason();
+    $own = $this->actingAs($this->c[$role])->getJson(reasonsPath(ApiRoutes::COMMUNITY_MEMBERSHIP_ACCESS))->assertOk()->json('data');
+
+    $response = $this->get('/community/'.$this->community->slug.'/about')->assertInertia(fn (AssertableInertia $page) => $page->where('access', $own));
+
+    expect(count($own))->toBe($role === 'member' ? 1 : 0)
+        ->and(html_entity_decode((string) $response->getContent()))->not->toContain(REASON_LINK);
+})->with(['member', 'moderator', 'owner']);

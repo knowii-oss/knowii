@@ -1,0 +1,19 @@
+meta {
+  name: Members - Your access
+  type: http
+  seq: 298
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/membership/access
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  The access groups of the current member in the community, by name, and why they have each one (#1452). Only their own. Each line has the `group` (`cuid`, `name`) and the `reasons` that hold now, with the fields of "Access groups - List members". `granted_by` names who invited them, and is null for a group that a manager gave. Members only (403). Token ability: communities:read.
+}

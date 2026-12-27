@@ -26,7 +26,6 @@ use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\QueryParameter;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -108,7 +107,19 @@ class AccessGroupApiController extends Controller
     }
 
     /**
-     * List the members of an access group, by name.
+     * List the members of an access group, by name, each with why they are in it (#1452).
+     *
+     * `reasons` holds the reasons that hold now: a person stays in the group while one of them holds. `kind` is `manual` (a
+     * manager added them), `invitation`, `invite_link`, `new_member` (the group is one of every new member), `rule` (an
+     * entitlement of their account at the sign-in provider gives it: `account` is the name of the provider) or `other`. The
+     * fields: `granted_by` (who added or invited them, null when the account is gone), `invite_link`, `starts_at`, `ends_at`
+     * (null: no end), `note`, and `removable`: whether `DELETE` ends the reason. `ended_reasons` holds the newest 20 that ended,
+     * each with `ended_at` and `ended_by` (null: it ended by itself).
+     *
+     * The owner and the admins read everything. A moderator reads no name of an invite link, and one `other` with nothing else
+     * in place of the `rule` reasons.
+     *
+     * @throws AuthenticationException
      */
     #[QueryParameter('limit', description: 'Number of members (default 20, maximum 100)', type: 'int', example: 20)]
     #[QueryParameter('offset', description: 'Number of members to skip', type: 'int', example: 0)]
@@ -116,18 +127,17 @@ class AccessGroupApiController extends Controller
     {
         Gate::authorize('viewAccessGroups', $community);
 
-        // Each member comes with the source of the membership (#1386, ADR 0047): by hand, by a rule, or both
+        $reader = $request->user() ?? throw new AuthenticationException;
         $page = Pagination::fromRequest($request)->apply(
             User::query()
                 ->join('access_group_members as memberships', 'memberships.user_id', '=', 'users.id')
                 ->where('memberships.access_group_id', $accessGroup->id)
                 ->select('users.*')
-                ->with(['accessGroupGrants' => static fn (HasMany $grants) => $grants->where('access_group_id', $accessGroup->id)->whereNull('ended_at')])
                 ->orderBy('users.name')
                 ->orderBy('users.id')
         );
 
-        return self::success('Access group members', $page['metadata'], $page['items']->toResourceCollection(AccessGroupMembershipResource::class));
+        return self::success('Access group members', $page['metadata'], AccessGroupMembershipResource::listFor($reader, $accessGroup, $page['items']));
     }
 
     /**
@@ -158,17 +168,22 @@ class AccessGroupApiController extends Controller
     }
 
     /**
-     * Remove a member from the group by hand. Only the "by hand" source goes: a member whom an entitlement rule gives the
-     * group stays in it (their `sources` then holds `by_rule` only).
+     * Remove a member from the group: end the reasons that people of the community gave (`removable`). 204 when the person left
+     * the group. A person with another reason, for example an entitlement rule, stays in it: 200, with the member and the
+     * `reasons` that stay, as in the list. 404 for a person who is not in the group.
      * At most 10 adds and removals a minute for each account.
      *
      * @throws AuthenticationException
      */
-    final public function removeMember(Request $request, Community $community, AccessGroup $accessGroup, string $member): Response
+    final public function removeMember(Request $request, Community $community, AccessGroup $accessGroup, string $member): JsonResponse|Response
     {
-        app(RemovesAccessGroupMembers::class)->remove($request->user() ?? throw new AuthenticationException, $accessGroup, $member);
+        $reader = $request->user() ?? throw new AuthenticationException;
+        $stays = app(RemovesAccessGroupMembers::class)->remove($reader, $accessGroup, $member);
+        if ($stays === null) {
+            return self::deleted();
+        }
 
-        return self::deleted();
+        return self::success('The member stays in the group', null, AccessGroupMembershipResource::forMember($reader, $accessGroup, $stays));
     }
 
     /**

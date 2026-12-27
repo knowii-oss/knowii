@@ -15,5 +15,7 @@ headers {
 }
 
 docs {
-  The members of an access group, by name (#1241), each with the source of the membership (`sources`: manual, by_rule, or both, #1386). Offset pagination (limit, offset). Token ability: groups:read.
+  The members of an access group, by name (#1241), each with why they are in it (#1452): `reasons` (the ones that hold now) and `ended_reasons` (the newest 20 that ended). Offset pagination (limit, offset). Token ability: groups:read.
+
+  A reason: `cuid`, `kind` (manual, invitation, invite_link, new_member, rule or other), `granted_by`, `invite_link`, `account` (the name of the sign-in provider, for a rule), `starts_at`, `ends_at` (null: no end), `note`, `removable` (DELETE ends it), `ended_at` and `ended_by`. The owner and the admins read everything. A moderator reads no name of an invite link, and one `other` with nothing else in place of a rule.
 }

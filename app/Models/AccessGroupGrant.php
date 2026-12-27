@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * One reason why a person is in an access group (#1452, ADR 0088). Only AccessGroupMemberships writes it, together with the
  * row of `access_group_members`, which every reader of access reads. A reason that ended stays for
- * `retention.ended_grants_days` and never comes back: a new reason is a new row. AccessReasons decides who reads what of it.
+ * `retention.ended_grants_days` and never comes back: a new reason is a new row. AccessReasonFor decides who reads what of it.
  *
  * @property-read int $id
  * @property-read string $cuid
@@ -104,6 +104,16 @@ class AccessGroupGrant extends Model
      * @param  Builder<self>  $query
      */
     final public function scopeActive(Builder $query): void
+    {
+        self::whereActive($query);
+    }
+
+    /**
+     * The same, for the query of a relation
+     *
+     * @param  Builder<covariant Model>  $query
+     */
+    public static function whereActive(Builder $query): void
     {
         $now = now();
         $query->whereNull('ended_at')

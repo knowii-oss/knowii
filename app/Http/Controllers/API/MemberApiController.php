@@ -12,6 +12,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\MemberWithRoleResource;
 use App\Models\Community;
 use App\Models\User;
+use App\Support\AccessReasonFor;
 use App\Support\CommunityMemberQuery;
 use App\Support\Landing;
 use App\Support\MemberTagsOfMembers;
@@ -135,6 +136,24 @@ class MemberApiController extends Controller
             'hidden_from_member_list' => $wasShown && ! $user->showsInMemberList(),
             'landing' => Landing::afterJoin($user, $joined, $from),
         ]);
+    }
+
+    /**
+     * The access groups of the current member in this community, by name, and why they have each one (#1452). Only their own.
+     *
+     * Each line has the `group` (`cuid`, `name`) and its `reasons` that hold now, with the fields of the member list of a group.
+     * A person keeps a group while one of its reasons holds. `granted_by` names who invited them; it is null for a group that a
+     * manager gave, and `invite_link` is always null. `removable` is always false: a person cannot end their own reasons, they
+     * leave the community. Members only (403).
+     *
+     * @throws AuthenticationException
+     */
+    final public function access(Request $request, Community $community): JsonResponse
+    {
+        $user = $request->user() ?? throw new AuthenticationException;
+        Gate::authorize('view', $community);
+
+        return self::success('Your access', null, AccessReasonFor::own($user, $community));
     }
 
     /**

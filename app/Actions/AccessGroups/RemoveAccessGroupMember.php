@@ -19,8 +19,10 @@ class RemoveAccessGroupMember implements RemovesAccessGroupMembers
      * Remove a member from an access group (#1241): they lose the spaces that only this group opened. A member who is
      * not in the group gives a 404. Only the reasons that people of the community gave end (#1452, ADR 0088): a member whom
      * an entitlement rule gives the group stays in it.
+     *
+     * @return ?User The member, when they stay in the group; null when they left it
      */
-    final public function remove(User $user, AccessGroup $group, string $memberCuid): void
+    final public function remove(User $user, AccessGroup $group, string $memberCuid): ?User
     {
         $community = $group->community;
         Gate::forUser($user)->authorize('manageAccessGroupMembers', $community);
@@ -36,6 +38,10 @@ class RemoveAccessGroupMember implements RemovesAccessGroupMembers
             AccessGroupsChanged::dispatch($community->cuid);
             SpaceTreeChanged::dispatch($community->cuid);
             LiveConnections::endFor($member);
+
+            return null;
         }
+
+        return $member;
     }
 }

@@ -7,5 +7,5 @@ use App\Models\User;
 
 interface RemovesAccessGroupMembers
 {
-    public function remove(User $user, AccessGroup $group, string $memberCuid): void;
+    public function remove(User $user, AccessGroup $group, string $memberCuid): ?User;
 }

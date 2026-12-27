@@ -355,14 +355,14 @@ test('a manual removal while a rule holds ends the manual reason only: the membe
     $this->actingAs($this->c['owner'])->postJson(entMembersPath($this->c['community'], $this->group), ['member' => $this->c['member']->cuid])->assertOk();
     entSync($this->c['member']);
 
-    $this->deleteJson(entMembersPath($this->c['community'], $this->group, $this->c['member']))->assertNoContent();
+    $this->deleteJson(entMembersPath($this->c['community'], $this->group, $this->c['member']))->assertOk();
 
     expect(reasonsFor($this->group, $this->c['member']))->toBe(['rule'])
         ->and(entCanView($this->c['member']))->toBeTrue();
-    $this->getJson(entMembersPath($this->c['community'], $this->group))->assertOk()->assertJsonPath('data.0.sources', ['by_rule']);
+    $this->getJson(entMembersPath($this->c['community'], $this->group))->assertOk()->assertJsonPath('data.0.reasons.0.kind', 'rule')->assertJsonCount(1, 'data.0.reasons');
 
-    // Removing again by hand changes nothing and is not an error
-    $this->deleteJson(entMembersPath($this->c['community'], $this->group, $this->c['member']))->assertNoContent();
+    // Removing again changes nothing and is not an error
+    $this->deleteJson(entMembersPath($this->c['community'], $this->group, $this->c['member']))->assertOk()->assertJsonPath('data.reasons.0.kind', 'rule');
     expect(reasonsFor($this->group, $this->c['member']))->toBe(['rule']);
 });
 
@@ -748,7 +748,7 @@ test('the community export holds the keys of the rules, no member data of the ru
     expect(collect($community['access_groups'])->firstWhere('name', 'Paid members')['entitlement_keys'])->toBe(['example.paid']);
 });
 
-test('the member list of a group returns the source of each membership, never a key (#1386)', function () {
+test('the member list of a group returns the reasons of each membership, never a key (#1386)', function () {
     entRule($this->group, 'example.paid');
     entHolds($this->c['member'], ['example.paid']);
     entSync($this->c['member']);
@@ -759,10 +759,10 @@ test('the member list of a group returns the source of each membership, never a 
 
     $response = $this->actingAs($this->c['owner'])->getJson(entMembersPath($this->c['community'], $this->group))->assertOk();
 
-    $sources = collect($response->json('data'))->mapWithKeys(fn (array $row) => [$row['cuid'] => $row['sources']]);
-    expect($sources[$this->c['member']->cuid])->toBe(['by_rule'])
-        ->and($sources[$this->c['moderator']->cuid])->toBe(['manual'])
-        ->and($sources[$this->c['admin']->cuid])->toBe(['manual', 'by_rule'])
+    $kinds = collect($response->json('data'))->mapWithKeys(fn (array $row) => [$row['cuid'] => array_column($row['reasons'], 'kind')]);
+    expect($kinds[$this->c['member']->cuid])->toBe(['rule'])
+        ->and($kinds[$this->c['moderator']->cuid])->toBe(['manual'])
+        ->and($kinds[$this->c['admin']->cuid])->toEqualCanonicalizing(['manual', 'rule'])
         ->and($response->json('metadata.pagination.totalCount'))->toBe(3)
         ->and($response->getContent())->not->toContain('example.paid');
 });

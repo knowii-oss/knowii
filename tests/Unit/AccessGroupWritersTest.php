@@ -36,15 +36,15 @@ function accessGroupFiles(string $pattern): array
 }
 
 test('only these files read who is in a group and why', function () {
-    expect(accessGroupFiles('/\b(AccessGroupMember|AccessGroupGrant|access_group_members|access_group_grants)\b(?!s?::class,\s*Remove)/'))->toBe([
+    expect(accessGroupFiles('/\b(AccessGroupMember|AccessGroupGrant|access_group_members|access_group_grants)\b/'))->toBe([
         'app/Actions/Entitlements/SyncEntitlementRules.php',
         'app/Actions/Users/ExportUser.php',
         'app/Http/Controllers/API/AccessGroupApiController.php',
-        'app/Http/Resources/AccessGroupMembershipResource.php',
         'app/Models/AccessGroup.php',
         'app/Models/AccessGroupGrant.php',
         'app/Models/AccessGroupMember.php',
         'app/Support/AccessGroupMemberships.php',
+        'app/Support/AccessReasonFor.php',
         'app/Support/SpaceReaders.php',
         'app/Traits/HasCommunities.php',
     ]);
