@@ -9,7 +9,6 @@ import { NextButton, quietLink, spaceNameOf } from './NextButton';
 import { aboutOf, isFreeText, numberOf, pathOf, stepHref, stepNumber, tryWay } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 import type { StepEndProps } from './StepEnd';
-import { startAtTitle } from './use-program-beside';
 import { useMarks } from './use-marks';
 import { GetAccess, Under } from './WayIn';
 
@@ -76,7 +75,7 @@ export function TryEnd({ community, spaceGroups, beside, quiz = null }: StepEndP
     steps.slice(0, MOST_NAMED).map((one, index, named) => (
       <Fragment key={one.cuid}>
         {index > 0 && (index === named.length - 1 && steps.length <= MOST_NAMED ? ' and ' : ', ')}
-        <Link href={hrefOf(one)} className={textLink} onClick={() => startAtTitle(hrefOf(one))}>
+        <Link href={hrefOf(one)} className={textLink}>
           {PROGRAM_WORDS.stepInText(stepNumber(program, one))}
         </Link>
       </Fragment>
@@ -166,11 +165,7 @@ export function TryEnd({ community, spaceGroups, beside, quiz = null }: StepEndP
           onRefused={() => router.visit(programHref)}
           onPress={(event, href) => {
             // With a key or the middle button, the next step opens in another tab
-            const isHere = event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
-            if (isHere) {
-              startAtTitle(href);
-            }
-            goesOnAfter.current = isHere;
+            goesOnAfter.current = event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
             goOn(event, href, nextMarks ? step.cuid : null);
           }}
         />
@@ -179,12 +174,7 @@ export function TryEnd({ community, spaceGroups, beside, quiz = null }: StepEndP
         <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
           {mark}
           {previous && (
-            <Link
-              href={hrefOf(previous)}
-              rel="prev"
-              className={cn(quietLink, 'min-w-0 md:min-h-10')}
-              onClick={() => startAtTitle(hrefOf(previous))}
-            >
+            <Link href={hrefOf(previous)} rel="prev" className={cn(quietLink, 'min-w-0 md:min-h-10')}>
               <FaArrowLeft aria-hidden="true" className="size-3 shrink-0" />
               <span className="min-w-0 wrap-break-word">
                 {PROGRAM_WORDS.previous}
@@ -230,7 +220,7 @@ export function TryEnd({ community, spaceGroups, beside, quiz = null }: StepEndP
           <ul aria-labelledby={laterId} className="flex flex-col items-start">
             {later.slice(0, MOST_NAMED).map((one) => (
               <li key={one.cuid} className="max-w-full">
-                <Link href={hrefOf(one)} className={cn(textLink, 'max-w-full')} onClick={() => startAtTitle(hrefOf(one))}>
+                <Link href={hrefOf(one)} className={cn(textLink, 'max-w-full')}>
                   <span className="min-w-0 wrap-break-word">
                     {PROGRAM_WORDS.aStep(one.required ? stepNumber(program, one) : null)}: <span dir="auto">{one.title}</span>
                   </span>

@@ -6,8 +6,6 @@ import { router } from '@inertiajs/react';
 import type { ApiResult, Community, Page, Program, ProgramStep, Space } from '@knowii/common';
 import { AppDataProvider, freePreviewSchema, knowiiApiClient } from '@knowii/common';
 import { StepEnd } from '@/Components/Programs/StepEnd';
-import { startAtTitle } from '@/Components/Programs/use-program-beside';
-import { OutsideAction } from '@/Components/Programs/WayIn';
 import { reloadWorked } from '@/Components/Spaces/refused-reload';
 import { Toaster } from '@/Components/ui';
 import { closedStepOf, followedOf, programOf, programStepOf, triedOf } from '@/test-utils/programs';
@@ -300,22 +298,6 @@ describe('the program beside a free lesson, for a person who tries it (#1881)', 
     // A person who started has the program beside the page already
     expect(screen.queryByRole('link', { name: 'Open the program' })).toBeNull();
   });
-
-  it('starts at its title after a press that leads to it, one time', () => {
-    startAtTitle(HERE);
-    const { unmount } = render(previewOf(triedOf(programOf([A, B]))));
-    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
-    unmount();
-
-    render(previewOf(triedOf(programOf([A, B]))));
-    expect(document.body).toHaveFocus();
-  });
-
-  it('does not take the focus on another page', () => {
-    startAtTitle('/pages.show/course/page-b?program=notes-that-work');
-    render(previewOf(triedOf(programOf([A, B]))));
-    expect(document.body).toHaveFocus();
-  });
 });
 
 describe('the end of a free lesson, for a person who tries the program (#1881, design 9.5)', () => {
@@ -342,7 +324,7 @@ describe('the end of a free lesson, for a person who tries the program (#1881, d
   const next = () => document.querySelector<HTMLElement>('[data-next-step]');
   const textOf = (element: Element | null) => (element?.textContent ?? '').replace(/\s+/g, ' ').trim();
 
-  it('leads to the next free step, marks this one with the same press, and that page starts at its title', async () => {
+  it('leads to the next free step, and marks this one with the same press', async () => {
     const steps = [A, B, C];
     const mark = answersWith(doneOf(steps, ['a']));
     open(steps);
@@ -352,10 +334,6 @@ describe('the end of a free lesson, for a person who tries the program (#1881, d
     expect(mark).toHaveBeenCalledWith('c1', 'p1', 'a');
     const href = '/pages.show/course/page-b?program=notes-that-work';
     await waitFor(() => expect(router.visit).toHaveBeenCalledWith(href, expect.anything()));
-    // The page that opens
-    window.history.replaceState(null, '', href);
-    render(previewOf(triedOf(programOf(steps)), 'b'));
-    await waitFor(() => expect(document.activeElement?.tagName).toBe('H1'));
   });
 
   it('marks nothing twice, and has the way back', () => {
@@ -424,22 +402,6 @@ describe('the end of a free lesson, for a person who tries the program (#1881, d
     expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
     expect(mark).toHaveBeenCalledOnce();
     expect(unmark).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    [
-      '"Try the first lesson"',
-      'a',
-      () => render(<OutsideAction community={community} program={triedOf(programOf([A, B]))} wayIn={{ type: 'team' }} />),
-      'Try the first lesson',
-    ],
-    ['"Previous"', 'a', () => open([A, B, D], 'b'), 'Previous: Write one note'],
-  ])('starts at the title of the lesson after %s', async (_, cuid, page, name) => {
-    const { unmount } = page();
-    await userEvent.click(screen.getByRole('link', { name }));
-    unmount();
-    open([A, B, D], cuid);
-    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
   });
 
   it('names the space of the way to get access, and has one main button', () => {
