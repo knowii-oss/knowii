@@ -18,6 +18,9 @@ use Symfony\Component\HttpFoundation\Response;
  * A sign-out from a page of the web application (an Inertia request) loads the next page in full (ADR 0075): the
  * page starts again, with no data of the member in its memory and with a new live connection, so the next account in the
  * same tab gets its own connection. Another request keeps the redirect of Fortify.
+ *
+ * Both tell the browser to forget the files that it stored of the application (images, files). The pages are never stored
+ * (App\Http\Middleware\KeepPagesOutOfTheBrowserCache).
  */
 class LogoutResponse extends FortifyLogoutResponse
 {
@@ -30,8 +33,9 @@ class LogoutResponse extends FortifyLogoutResponse
 
         $response = parent::toResponse($request);
         if ($response instanceof RedirectResponse && $request->hasHeader(Header::INERTIA)) {
-            return Inertia::location($response->getTargetUrl());
+            $response = Inertia::location($response->getTargetUrl());
         }
+        $response->headers->set('Clear-Site-Data', '"cache"');
 
         return $response;
     }

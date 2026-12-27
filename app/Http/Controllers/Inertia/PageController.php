@@ -114,7 +114,7 @@ class PageController extends Controller
         $lesson = $page->toResource(FreePreviewResource::class)->resolve($request);
 
         // WARNING: aligned with the props of the page (Pages/SpacePages/Preview.tsx)
-        $response = Jetstream::inertia()->render($request, 'SpacePages/Preview', [
+        return Jetstream::inertia()->render($request, 'SpacePages/Preview', [
             'community' => $community->toResource()->withLargeFields(),
             'spaceGroups' => SpaceTree::forNavigation($community, $request->user(), $request),
             'page' => Arr::except($lesson, ['materials', 'has_quiz', 'done', 'space']),
@@ -124,9 +124,5 @@ class PageController extends Controller
             'space' => $lesson['space'],
             ...$beside->toProps(),
         ])->toResponse($request);
-        // Closed again at the next request when the mark goes: no copy stays
-        $response->headers->set('Cache-Control', 'private, no-store');
-
-        return $response;
     }
 }
