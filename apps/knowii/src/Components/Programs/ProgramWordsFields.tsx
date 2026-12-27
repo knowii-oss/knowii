@@ -33,6 +33,10 @@ export interface ProgramWordsFieldsProps {
    * The optional fields that the person asked for. One with words always shows
    */
   added: readonly OptionalWord[];
+  /**
+   * False for an archived program (#1868): nobody new starts there
+   */
+  canStartHere: boolean;
   onAdd: (word: OptionalWord) => void;
   onChange: (word: keyof ProgramWords, value: string) => void;
 }
@@ -40,7 +44,7 @@ export interface ProgramWordsFieldsProps {
 /**
  * What the program promises (#1863), in the place and the size that the members see
  */
-export function ProgramWordsFields({ id, words, errors, isNew, added, onAdd, onChange }: ProgramWordsFieldsProps) {
+export function ProgramWordsFields({ id, words, errors, isNew, added, canStartHere, onAdd, onChange }: ProgramWordsFieldsProps) {
   const length = characterCount(words.description);
   const shows = (word: OptionalWord) => words[word] !== '' || added.includes(word);
   return (
@@ -118,7 +122,9 @@ export function ProgramWordsFields({ id, words, errors, isNew, added, onAdd, onC
       {!(shows('description') && shows('start_here_for')) && (
         <div className="-ml-3 flex flex-wrap gap-x-2">
           {!shows('description') && <AddButton onClick={() => onAdd('description')}>Add a description</AddButton>}
-          {!shows('start_here_for') && <AddButton onClick={() => onAdd('start_here_for')}>{PROGRAM_WORDS.markStartHere}</AddButton>}
+          {canStartHere && !shows('start_here_for') && (
+            <AddButton onClick={() => onAdd('start_here_for')}>{PROGRAM_WORDS.markStartHere}</AddButton>
+          )}
         </div>
       )}
     </section>

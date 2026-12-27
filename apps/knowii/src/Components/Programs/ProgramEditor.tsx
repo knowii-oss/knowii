@@ -19,6 +19,9 @@ import {
 import { ConflictDialog } from './ConflictDialog';
 import { DeleteStageDialog } from './DeleteStageDialog';
 import { DoorFields } from './DoorFields';
+import { NextFields } from './NextFields';
+import { FoldedNextPrograms } from './NextPrograms';
+import { nextShown } from './program-next';
 import { FreeLine, freeLineId } from './FreeLine';
 import { FreeStepsDialog } from './FreeStepsDialog';
 import type { CommunityTarget, EditStage, EditStep, PickedTarget } from './path-editor';
@@ -40,7 +43,7 @@ import { addStageId, addStepsId, PathEditor } from './PathEditor';
 import { CheckBox, PublishAnyway, useProgramCheck } from './ProgramCheck';
 import { isDoorField } from './program-door';
 import { ProgramStages } from './ProgramStages';
-import { hasStages } from './program-steps';
+import { hasStages, isOverFor } from './program-steps';
 import { stageMoveId } from './StageEditor';
 import { PROGRAM_WORDS } from './program-words';
 import { ProgramHeader } from './ProgramHeader';
@@ -94,6 +97,8 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
   const [deleting, setDeleting] = useState(false);
   const [unpublishing, setUnpublishing] = useState(false);
   const wentToDraft = useRef(false);
+  const [archiving, setArchiving] = useState(false);
+  const wasArchived = useRef(false);
   const focusAfterRender = useFocusAfterRender();
   const firstStage = useRef('');
   // The picker is a window: what gets the focus after it waits until it is closed
@@ -117,6 +122,11 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
   };
 
   const goTo = (place: EditorPlace) => {
+    if (typeof place === 'object' && 'next' in place) {
+      setView('edit');
+      focusOn(`${id}-next-${place.next}`);
+      return;
+    }
     if (typeof place === 'object') {
       setView('edit');
       setOpenStep(place.step);
@@ -381,8 +391,16 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
               {state === null ? 'New program' : 'Edit the program'}
             </h1>
             <p className="flex items-center gap-2 text-sm">
-              <Badge variant={isPublic ? 'success' : 'warning'}>{PROGRAM_WORDS.states[state ?? 'draft']}</Badge>
-              <span className="max-sm:sr-only">{isPublic ? 'Members see each change that you save.' : PROGRAM_WORDS.draftNote}</span>
+              <Badge variant={state === 'archived' ? 'neutral' : isPublic ? 'success' : 'warning'}>
+                {PROGRAM_WORDS.states[state ?? 'draft']}
+              </Badge>
+              <span className="max-sm:sr-only">
+                {state === 'archived'
+                  ? PROGRAM_WORDS.archivedTeamNote
+                  : isPublic
+                    ? 'Members see each change that you save.'
+                    : PROGRAM_WORDS.draftNote}
+              </span>
             </p>
           </div>
           {/* One version of the changes at a time: the page waits for the answer about the older ones */}
@@ -410,6 +428,13 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
                   'size-11 rounded-lg max-sm:in-[[inert]]:opacity-50 md:size-10',
                 )}
               >
+                {state === 'published' && (
+                  <DropdownMenuItem>
+                    <button type="button" className={menuItem} onClick={() => setArchiving(true)}>
+                      {PROGRAM_WORDS.archive}
+                    </button>
+                  </DropdownMenuItem>
+                )}
                 {state === 'published' && (
                   <DropdownMenuItem>
                     <button type="button" className={menuItem} onClick={() => setUnpublishing(true)}>
@@ -448,6 +473,7 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
                 }}
                 isNew={program === null}
                 added={added}
+                canStartHere={state !== 'archived'}
                 onAdd={goTo}
                 onChange={editor.write}
               />
@@ -505,6 +531,14 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
                 errors={{ ...editor.doorErrors, groups: editor.doorErrors.groups ?? missingAt('groups') }}
                 onChange={editor.changeDoor}
               />
+              <NextFields
+                id={id}
+                community={community}
+                cuid={stored?.cuid}
+                next={draft.next}
+                errors={editor.nextErrors}
+                onChange={editor.changeNext}
+              />
             </div>
           </>
         ) : view === 'outside' ? (
@@ -517,6 +551,7 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
             ) : (
               preview.stages?.[0] && <ProgramSteps community={community} stage={preview.stages[0]} program={preview} />
             )}
+            {!isOverFor(preview) && <FoldedNextPrograms community={community} programs={nextShown(draft.next)} />}
           </article>
         )}
 
@@ -527,6 +562,7 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
           }
           onSaveAsNew={editor.saveAsNew === undefined ? undefined : () => void editor.saveAsNew?.()}
           isPublic={isPublic}
+          isArchived={state === 'archived'}
           isNew={state === null}
           dirty={editor.dirty}
           hasSteps={steps.length > 0}
@@ -649,6 +685,29 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
             if (error === undefined) {
               wentToDraft.current = true;
               setUnpublishing(false);
+            }
+            return error;
+          }}
+        />
+
+        <ConfirmDialog
+          open={archiving && state === 'published'}
+          onClose={() => setArchiving(false)}
+          onAfterClose={() => {
+            if (wasArchived.current) {
+              wasArchived.current = false;
+              window.setTimeout(editor.sayArchived, 0);
+            }
+          }}
+          title={PROGRAM_WORDS.archiveTitle}
+          description={withFree(PROGRAM_WORDS.archiveText((stored?.start_here_for ?? null) !== null))}
+          confirmLabel={PROGRAM_WORDS.archive}
+          confirmVariant="primary"
+          onConfirm={async () => {
+            const error = await editor.archive();
+            if (error === undefined) {
+              wasArchived.current = true;
+              setArchiving(false);
             }
             return error;
           }}

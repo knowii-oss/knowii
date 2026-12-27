@@ -1,9 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { Program } from '@knowii/common';
-import { AppDataProvider } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { Toaster } from '@/Components/ui';
 import { programOf, PROGRAM_COMMUNITY, programStepOf } from '@/test-utils/programs';
 import ProgramsPage from './Index';
 
@@ -34,13 +35,115 @@ const listed = (cuid: string, title: string, changes: Partial<Program> = {}): Pr
   const { stages: _stages, ...program } = programOf([programStepOf('a'), programStepOf('b')], { cuid, title, slug: cuid });
   return { ...program, ...changes };
 };
-const show = (programs: Program[], canManage = false) =>
-  render(
-    <AppDataProvider>
-      <ProgramsPage community={PROGRAM_COMMUNITY} spaceGroups={[]} programs={programs} canManage={canManage} />
-    </AppDataProvider>,
-  );
+const viewOf = (programs: Program[], canManage: boolean) => (
+  <AppDataProvider>
+    <ProgramsPage community={PROGRAM_COMMUNITY} spaceGroups={[]} programs={programs} canManage={canManage} />
+    <Toaster />
+  </AppDataProvider>
+);
+const show = (programs: Program[], canManage = false) => render(viewOf(programs, canManage));
 const violations = async () => (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations;
+
+describe('the order of the programs, and the archived ones (#1868)', () => {
+  const reorder = vi.spyOn(knowiiApiClient.communities.programs, 'reorder');
+  const good = { ok: true as const, message: '', data: undefined };
+  const all = [
+    listed('one', 'Notes that work', { state: 'published', start_here_for: 'You are new' }),
+    listed('two', 'Letters', { state: 'published' }),
+    listed('three', 'One page', { state: 'draft' }),
+    listed('old', 'Old choir', { state: 'archived' }),
+    listed('four', 'Read music', { state: 'published' }),
+  ];
+  const titlesIn = (name: string) =>
+    within(screen.getByRole('list', { name }))
+      .getAllByRole('listitem')
+      .map((row) => row.textContent);
+  const press = (name: string) => userEvent.click(screen.getByRole('button', { name: new RegExp(name) }));
+  beforeEach(() => {
+    reorder.mockReset().mockResolvedValue(good);
+    Element.prototype.scrollIntoView = () => undefined;
+  });
+
+  it('folds the archived programs under the drafts, for the people who write the programs', async () => {
+    show(all, true);
+    expect(within(screen.getByRole('list', { name: 'More programs' })).queryByText('Old choir')).toBeNull();
+    expect(screen.getByText('Old choir')).not.toBeVisible();
+    await userEvent.click(screen.getByText('Archived (1)'));
+    expect(screen.getByRole('link', { name: 'Old choir' })).toBeVisible();
+    expect(screen.queryByText('Not open for you yet')).toBeNull();
+  });
+
+  it('moves a program with one press: each move is saved, said, and keeps the focus. The archived ones have no place', async () => {
+    show(all, true);
+    await press('Change the order');
+    expect(titlesIn('Start here')).toEqual(['🌱Notes that work']);
+    expect(titlesIn('More programs')).toEqual(['🌱Letters', '🌱One pageDraft', '🌱Read music']);
+    expect(screen.queryByText('Old choir')).toBeNull();
+    expect(await violations()).toEqual([]);
+
+    const down = screen.getByRole('button', { name: /^Move down: .*Letters/ });
+    down.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(reorder).toHaveBeenLastCalledWith('c1', ['one', 'three', 'two', 'four']);
+    expect(titlesIn('More programs')).toEqual(['🌱One pageDraft', '🌱Letters', '🌱Read music']);
+    expect(down).toHaveFocus();
+    expect(screen.getByRole('status').textContent).toMatch(/Letters.* is now 2 of 3/);
+
+    await userEvent.keyboard('{Enter}');
+    // The last place: the button says so, and does nothing
+    expect(down).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.keyboard('{Enter}');
+    expect(reorder).toHaveBeenCalledTimes(2);
+
+    await press('Done');
+    expect(
+      within(screen.getByRole('list', { name: 'More programs' }))
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Read music', 'Letters']);
+  });
+
+  it('sends one order at a time, and the last one wins', async () => {
+    const answers: ((value: typeof good) => void)[] = [];
+    reorder.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    show(all, true);
+    await press('Change the order');
+    await press('^Move up: .*Read music');
+    await press('^Move up: .*Read music');
+    expect(reorder).toHaveBeenCalledTimes(1);
+    await act(async () => answers[0]?.(good));
+    expect(reorder.mock.calls.map(([, cuids]) => cuids)).toEqual([
+      ['one', 'two', 'four', 'three'],
+      ['one', 'four', 'two', 'three'],
+    ]);
+    await act(async () => answers[1]?.(good));
+    expect(reorder).toHaveBeenCalledTimes(2);
+    expect(titlesIn('More programs')[0]).toBe('🌱Read music');
+  });
+
+  it('goes back to the saved order and says so when a move does not work', async () => {
+    reorder.mockResolvedValueOnce(good).mockResolvedValueOnce({ ok: false, status: 0, message: 'x', errors: {} });
+    show(all, true);
+    await press('Change the order');
+    await press('^Move up: .*Read music');
+    await press('^Move up: .*Read music');
+    expect(await screen.findByText('The order did not change. Try again.')).toBeInTheDocument();
+    await waitFor(() => expect(titlesIn('More programs')).toEqual(['🌱Letters', '🌱Read music', '🌱One pageDraft']));
+  });
+
+  it('is not there for a member or for one program, and closes when the second program goes', async () => {
+    const { rerender } = show(all.slice(0, 2));
+    expect(screen.queryByRole('button', { name: 'Change the order' })).toBeNull();
+    rerender(viewOf([all[0] as Program, all[3] as Program], true));
+    expect(screen.queryByRole('button', { name: 'Change the order' })).toBeNull();
+
+    rerender(viewOf(all.slice(0, 2), true));
+    await press('Change the order');
+    rerender(viewOf(all.slice(0, 1), true));
+    expect(screen.queryByRole('button', { name: /Done|Move/ })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Notes that work' })).toBeVisible();
+  });
+});
 
 describe('the programs of a community (#1862)', () => {
   it('has a card for each program: its title is the one link, then what it gives and how long it takes', async () => {
@@ -72,7 +175,7 @@ describe('the programs of a community (#1862)', () => {
 
     expect(screen.getByText('No programs yet')).toBeInTheDocument();
     expect(screen.getByText('Programs are guided paths through this community. You will find them here.')).toBeInTheDocument();
-    expect(screen.queryByRole('list')).toBeNull();
+    expect(within(screen.getByRole('main')).queryByRole('list')).toBeNull();
     expect(screen.queryByRole('link', { name: 'New program' })).toBeNull();
     expect(await violations()).toEqual([]);
   });

@@ -58,6 +58,23 @@ const draftSchema = z.object({
       wayInUrl: z.string(),
     }),
   ),
+  next: z
+    .array(
+      z.object({
+        key: z.string(),
+        program: z
+          .object({
+            cuid: z.string(),
+            title: z.string(),
+            slug: z.string(),
+            emoji: z.string(),
+            state: z.enum(['draft', 'published', 'archived']).optional(),
+          })
+          .nullable(),
+        forWhom: z.string(),
+      }),
+    )
+    .default([]),
   stages: z.array(stageSchema).min(1),
   steps: z.array(stepSchema),
 });

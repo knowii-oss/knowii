@@ -168,6 +168,7 @@ describe('the history of a tab keeps the pages of one account', () => {
     const draft = {
       words: { title: 'Notes', emoji: '', outcome: '', description: '', start_here_for: '' },
       door: { who: 'members' as const, groups: [], wayInName: '', wayInUrl: '' },
+      next: [],
       stages: [{ key: 'first', title: '', text: '', result: '' }],
       steps: [],
     };

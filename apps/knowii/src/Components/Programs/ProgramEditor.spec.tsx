@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type {
   ApiReplaceResult,
+  Paginated,
   Program,
   ProgramChanges,
   ProgramCheckLine,
@@ -23,7 +24,7 @@ import {
   MAX_STAGES_PER_PROGRAM,
 } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
-import { closedStepOf, programOf, PROGRAM_COMMUNITY, programStageOf, programStepOf, stagedOf } from '@/test-utils/programs';
+import { closedStepOf, nextProgramOf, programOf, PROGRAM_COMMUNITY, programStageOf, programStepOf, stagedOf } from '@/test-utils/programs';
 import { ProgramEditor } from './ProgramEditor';
 import * as samePage from '@/same-page';
 import { draftKey, readDraft } from './stored-draft';
@@ -54,6 +55,8 @@ const calls = {
   update: vi.spyOn(api, 'update'),
   publish: vi.spyOn(api, 'publish'),
   unpublish: vi.spyOn(api, 'unpublish'),
+  archive: vi.spyOn(api, 'archive'),
+  list: vi.spyOn(api, 'list'),
   remove: vi.spyOn(api, 'remove'),
   findTargets: vi.spyOn(api, 'findTargets'),
   targetCourse: vi.spyOn(api, 'targetCourse'),
@@ -95,6 +98,17 @@ const groupOf = (cuid: string, name: string, members_count: number) => ({
 });
 const GROUPS = [groupOf('g1', 'Editors', 4), groupOf('g2', 'Gold', 38)];
 
+// The other programs of the community, for "What comes next"
+const OTHERS = (['published', 'draft', 'archived', 'published'] as const).map((state, at) =>
+  programOf([], {
+    cuid: `other-${at}`,
+    title: ['Letters', 'One page', 'Old choir', 'For the choir'][at] ?? '',
+    state,
+    emoji: '',
+    ...(at === 3 ? { door: 'groups' } : {}),
+  }),
+);
+
 const managed = (cuid: string, changes: Partial<ProgramStep> = {}): ProgramStep =>
   programStepOf(cuid, { own_title: null, target_title: `Step ${cuid}`, gone: false, ...changes });
 const closed = (cuid: string, changes: Partial<ProgramStep> = {}): ProgramStep =>
@@ -107,7 +121,16 @@ const three = () => stored([managed('a'), managed('b'), managed('c')]);
  * The program as the server stores it after this body
  */
 function savedAs(before: Program, input: ProgramInput | ProgramChanges): Program {
-  const { stages, expected_version: _version, door, access_groups, way_in_name, way_in_url, ...words } = input as ProgramChanges;
+  const {
+    stages,
+    expected_version: _version,
+    door,
+    access_groups,
+    way_in_name,
+    way_in_url,
+    next_programs,
+    ...words
+  } = input as ProgramChanges;
   const old = new Map((before.stages ?? []).flatMap((stage) => stage.steps).map((step) => [step.cuid, step]));
   let made = 0;
   const stepsAfter = (entries: ProgramStepInput[]) =>
@@ -140,6 +163,13 @@ function savedAs(before: Program, input: ProgramInput | ProgramChanges): Program
     emoji: words.emoji === undefined ? before.emoji : (words.emoji ?? ''),
     version: (before.version ?? 0) + 1,
     ...(storedStages === undefined ? {} : { stages: storedStages }),
+    ...(next_programs === undefined
+      ? {}
+      : {
+          next_programs: next_programs.map(({ program, for_whom }) =>
+            nextProgramOf(program, { title: OTHERS.find(({ cuid }) => cuid === program)?.title ?? '', for_whom, state: 'published' }),
+          ),
+        }),
     // As ProgramDoor.php: a program for every member has no group and no link
     ...(door === undefined
       ? {}
@@ -240,6 +270,11 @@ beforeEach(() => {
     server = { ...server, state: 'draft', version: (server.version ?? 0) + 1 };
     return { ok: true, message: '', data: server };
   });
+  calls.archive.mockImplementation(async () => {
+    server = { ...server, state: 'archived', archived: true, start_here_for: null, version: (server.version ?? 0) + 1 };
+    return { ok: true, message: '', data: server };
+  });
+  calls.list.mockResolvedValue({ ok: true, message: '', data: { items: OTHERS } as Paginated<Program> });
   calls.remove.mockResolvedValue({ ok: true, message: '', data: undefined });
   calls.check.mockResolvedValue({ ok: true, message: '', data: [] });
   calls.groups.mockResolvedValue({ ok: true, message: '', data: GROUPS });
@@ -871,6 +906,197 @@ describe('"Start here"', () => {
     render(pageOf(before));
     await user.click(button('Take them back'));
     await waitFor(() => expect(forWhom()).toHaveValue('You are new to notes'));
+  });
+});
+
+describe('"What comes next" (#1868)', () => {
+  const part = () => within(screen.getByRole('region', { name: 'What comes next' }));
+  const rowsOfNext = () => part().queryAllByRole('listitem');
+  const rowOfNext = (at: number) => within(rowsOfNext()[at] as HTMLElement);
+  const choose = async (user: ReturnType<typeof userEvent.setup>, at: number, name: string) => {
+    await user.click(rowOfNext(at).getByRole('button', { name: /^Program/ }));
+    await user.click(await screen.findByRole('option', { name }));
+  };
+  const linked = (changes: Partial<Program> = {}) =>
+    stored([managed('a')], {
+      state: 'published',
+      next_programs: [
+        nextProgramOf('other-0', { title: 'Letters', for_whom: 'You write', state: 'published' }),
+        nextProgramOf('other-3', { title: 'For the choir', for_whom: 'You sing', state: 'published' }),
+      ],
+      ...changes,
+    });
+
+  it('adds a program with the words that say for whom it is, and sends only that part', async () => {
+    const { user } = open(stored([managed('a')], { state: 'published' }));
+    await waitFor(() => expect(calls.list).toHaveBeenCalled());
+    await user.click(button('Add a program'));
+    await waitFor(() => expect(rowOfNext(0).getByRole('button', { name: /^Program/ })).toHaveFocus());
+
+    // Nothing is sent before both are there
+    await user.click(button('Save'));
+    expect(status().textContent).toBe('Not saved: Choose a program.');
+    expect(rowOfNext(0).getByText('Say for whom it is.')).toBeInTheDocument();
+    expect(calls.update).not.toHaveBeenCalled();
+    expect(await violations()).toEqual([]);
+
+    // A draft says so, and an archived program is not in the list
+    await user.click(rowOfNext(0).getByRole('button', { name: /^Program/ }));
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
+      'Letters',
+      'One page (draft)',
+      'For the choir',
+    ]);
+    await user.click(screen.getByRole('option', { name: 'One page (draft)' }));
+    expect(rowOfNext(0).getByText('Members see this program here when it is published.')).toBeInTheDocument();
+    await choose(user, 0, 'Letters');
+    expect(rowOfNext(0).queryByText(/when it is published/)).toBeNull();
+    await user.type(rowOfNext(0).getByRole('textbox', { name: /^For whom/ }), 'You write to people');
+    await user.click(button('Save'));
+
+    await saysOnly('Saved');
+    expect(calls.update.mock.lastCall?.[2]).toEqual({
+      expected_version: 4,
+      next_programs: [{ program: 'other-0', for_whom: 'You write to people' }],
+    });
+  });
+
+  it('moves and removes a program with the keyboard: the focus stays beside it, and the last one clears the list', async () => {
+    const { user } = open(linked());
+    await screen.findByText('Only some access groups can start it. The others see "Not open for you yet".');
+    rowOfNext(1).getByRole('button', { name: 'Move up: program 2' }).focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(rowOfNext(0).getByRole('button', { name: 'Move up: program 1' })).toHaveFocus());
+    expect(rowOfNext(0).getByRole('textbox', { name: /^For whom/ })).toHaveValue('You sing');
+
+    await user.click(rowOfNext(0).getByRole('button', { name: 'Remove program 1' }));
+    await waitFor(() => expect(rowOfNext(0).getByRole('button', { name: /^Program/ })).toHaveFocus());
+    await user.click(rowOfNext(0).getByRole('button', { name: 'Remove program 1' }));
+    await waitFor(() => expect(button('Add a program')).toHaveFocus());
+    await user.click(button('Save'));
+    await saysOnly('Saved');
+    expect(calls.update.mock.lastCall?.[2]).toEqual({ expected_version: 4, next_programs: [] });
+  });
+
+  it('holds 3 programs, and says so', async () => {
+    const { user } = open(linked());
+    await user.click(button('Add a program'));
+    expect(rowsOfNext()).toHaveLength(3);
+    expect(button('Add a program')).toHaveAccessibleDescription('A program has 3 next programs at most.');
+    await user.click(button('Add a program'));
+    expect(rowsOfNext()).toHaveLength(3);
+  });
+
+  it('shows the refusal of the server at its row, with the focus', async () => {
+    const { user } = open(linked());
+    calls.update.mockResolvedValueOnce(
+      refusal(422, 'This program is archived', { 'next_programs.1.program': ['This program is archived'] }),
+    );
+    await user.type(rowOfNext(1).getByRole('textbox', { name: /^For whom/ }), ' a lot');
+    await user.click(button('Save'));
+
+    await saysOnly('Not saved: This program is archived');
+    await waitFor(() => expect(rowOfNext(1).getByRole('button', { name: /^Program/ })).toHaveFocus());
+    expect(rowOfNext(1).getByText('This program is archived')).toBeInTheDocument();
+  });
+
+  it('says that a program of the list was archived, and keeps it at a save', async () => {
+    const { user } = open(
+      linked({ next_programs: [nextProgramOf('other-2', { title: 'Old choir', for_whom: 'You sing', state: 'archived' })] }),
+    );
+    expect(rowOfNext(0).getByText('This program is archived: members do not see it here. Choose another one.')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'As a member' }));
+    expect(screen.queryByText('What comes next')).toBeNull();
+  });
+
+  it('is on the page as a member sees it, before the save', async () => {
+    const { user } = open(linked());
+    await user.click(screen.getByRole('radio', { name: 'As a member' }));
+    await user.click(screen.getByText('What comes next'));
+    expect(screen.getByRole('list', { name: 'What comes next' })).toHaveTextContent('You writeLetters');
+  });
+
+  it('says when the programs did not load, and tries again', async () => {
+    calls.list.mockResolvedValueOnce(refusal(500, 'No') as never);
+    const { user } = open(stored([managed('a')]));
+    expect(await screen.findByText('The programs did not load.')).toBeInTheDocument();
+    await user.click(button('Try again'));
+    await waitFor(() => expect(screen.queryByText('The programs did not load.')).toBeNull());
+    await user.click(button('Add a program'));
+    await choose(user, 0, 'Letters');
+  });
+
+  it('says that there is nothing to choose when the program is the only one', async () => {
+    const only = stored([managed('a')]);
+    calls.list.mockResolvedValue({ ok: true, message: '', data: { items: [only] } as Paginated<Program> });
+    open(only);
+    expect(await screen.findByText(/This community has no other program yet/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add a program' })).toBeNull();
+  });
+});
+
+describe('an archived program (#1868)', () => {
+  const archive = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(button('More for this program'));
+    await user.click(await screen.findByRole('menuitem', { name: 'Archive the program' }));
+    return screen.findByRole('dialog', { name: 'Archive this program?' });
+  };
+
+  it('asks first, and says what stays: the mark "Start here" goes', async () => {
+    const { user } = open(stored([managed('a')], { state: 'published', start_here_for: 'You are new' }));
+    const question = await archive(user);
+    expect(question).toHaveAccessibleDescription(
+      'It goes out of the catalog, and nobody new can start it. People who started it go on. Its mark "Start here" goes. You can publish it again.',
+    );
+    calls.archive.mockResolvedValueOnce(refusal(0, ''));
+    await user.click(within(question).getByRole('button', { name: 'Archive the program' }));
+    expect(await within(question).findByText('No connection. The program is not archived.')).toBeInTheDocument();
+
+    await user.click(within(question).getByRole('button', { name: 'Archive the program' }));
+    await saysOnly('Archived. Nobody new can start it.');
+    expect(calls.archive).toHaveBeenLastCalledWith('c1', 'p1');
+    expect(screen.getByText('Nobody new can start it.')).toBeInTheDocument();
+    // Nothing invites a new person: the mark is gone and cannot come back
+    expect(screen.queryByRole('textbox', { name: /^For whom/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Start here/ })).toBeNull();
+    expect(await violations()).toEqual([]);
+    // It is archived already, and never a draft again (it was published)
+    await user.click(button('More for this program'));
+    await screen.findByRole('menuitem', { name: 'Delete the program' });
+    expect(screen.queryByRole('menuitem', { name: 'Archive the program' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Back to draft' })).toBeNull();
+  });
+
+  it('has no archive for a draft', async () => {
+    const { user } = open(stored([managed('a')]));
+    await user.click(button('More for this program'));
+    await screen.findByRole('menuitem', { name: 'Delete the program' });
+    expect(screen.queryByRole('menuitem', { name: 'Archive the program' })).toBeNull();
+  });
+
+  it('is saved as an archived one, and comes back with "Publish again"', async () => {
+    const { user } = open(stored([managed('a')], { state: 'archived' }));
+    await user.type(title(), '!');
+    await user.click(button('Save'));
+    await saysOnly('Saved');
+    expect(calls.publish).not.toHaveBeenCalled();
+    expect(screen.getByText('Nobody new can start it.')).toBeInTheDocument();
+
+    calls.publish.mockResolvedValueOnce(refusal(0, '') as never);
+    await user.click(button('Publish again'));
+    await saysOnly('Saved. Not published: no connection.');
+    await user.click(button('Publish again'));
+    await saysOnly('Published');
+    expect(screen.getByText('Members see each change that you save.')).toBeInTheDocument();
+  });
+
+  it('keeps what the person wrote when another manager archives it, and says who sees the next save', async () => {
+    const before = stored([managed('a')], { state: 'published' });
+    const { user, rerender } = open(before);
+    await user.type(title(), '!');
+    rerender(pageOf({ ...before, state: 'archived', version: 5 }));
+    await saysOnly('This program was archived in another place. Your next save shows your changes to the people who started it.');
+    expect(title()).toHaveValue('Notes that work!');
   });
 });
 

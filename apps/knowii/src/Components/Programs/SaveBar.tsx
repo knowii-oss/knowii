@@ -14,6 +14,10 @@ export interface SaveBarProps {
    * The members see the program: one button, "Save"
    */
   isPublic: boolean;
+  /**
+   * An archived program: "Save" keeps it so, and "Publish again" brings it back
+   */
+  isArchived: boolean;
   isNew: boolean;
   dirty: boolean;
   hasSteps: boolean;
@@ -61,6 +65,7 @@ export interface SaveBarProps {
 export function SaveBar(props: SaveBarProps) {
   const {
     isPublic,
+    isArchived,
     isNew,
     dirty,
     hasSteps,
@@ -199,14 +204,14 @@ export function SaveBar(props: SaveBarProps) {
           >
             {isPublic ? 'Save' : 'Save the draft'}
           </Button>
-          {!isPublic && (
+          {(!isPublic || isArchived) && (
             <Button
-              variant={hasSteps ? 'primary' : 'secondary'}
+              variant={hasSteps && !(isArchived && dirty) ? 'primary' : 'secondary'}
               className="touch-target max-sm:grow"
               loading={busy === 'publish'}
               onClick={onPublish}
             >
-              Publish
+              {isArchived ? PROGRAM_WORDS.publishAgain : 'Publish'}
             </Button>
           )}
         </div>
