@@ -1,0 +1,8 @@
+{
+  "a lesson that is deleted": {
+    "category": "business",
+    "type": "businessIssue",
+    "message": "You cannot open this page any more.",
+    "errors": { "pages.1": ["You cannot open this page any more."] }
+  }
+}
