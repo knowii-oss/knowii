@@ -16,6 +16,7 @@ use App\Contracts\Notifications\ListsNotifications;
 use App\Contracts\Notifications\MarksNotificationsRead;
 use App\Contracts\Notifications\MarksNotificationsSeen;
 use App\Contracts\Notifications\Notifies;
+use App\Contracts\Notifications\PlansNotificationMail;
 use App\Contracts\Notifications\PrunesNotifications;
 use App\Contracts\Posts\CreatesPosts;
 use App\Contracts\Posts\DeletesPosts;
@@ -23,6 +24,7 @@ use App\Contracts\Posts\UpdatesPosts;
 use App\Contracts\Spaces\UpdatesSpaces;
 use App\Contracts\Users\BlocksMembers;
 use App\Enums\KnowiiApiResponseType;
+use App\Enums\KnowiiMailDeliveryStatus;
 use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiSpaceType;
@@ -39,6 +41,7 @@ use App\Models\Community;
 use App\Models\CommunityResource;
 use App\Models\Conversation;
 use App\Models\Event as EventModel;
+use App\Models\MailDelivery;
 use App\Models\ModerationCase;
 use App\Models\Notification;
 use App\Models\Post;
@@ -48,6 +51,7 @@ use App\Models\User;
 use App\Support\CommentThread;
 use App\Support\Pagination;
 use App\Support\UnseenOnPage;
+use Carbon\CarbonImmutable;
 use Illuminate\Broadcasting\BroadcastEvent;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
@@ -300,6 +304,68 @@ test('storm cap: 3 unread mention rows from one author in an hour are the most',
     $this->travel(61)->minutes();
     ntfPost($this->replier, $this->space, 'Later @'.$this->third->username, 'Later post');
     expect(ntfRows($this->third))->toHaveCount(5);
+});
+
+test('storm cap: a fourth mention makes no line, and the newest line is new again (#1584)', function () {
+    foreach (range(1, 3) as $index) {
+        ntfPost($this->replier, $this->space, 'Storm @'.$this->third->username, 'Storm post '.$index);
+    }
+    Notification::query()->where('user_id', $this->third->id)->update(['seen_at' => now()]);
+
+    // In another community of the two members
+    $other = communityWithMembers()['community'];
+    $other->users()->attach([$this->replier->id, $this->third->id], ['role' => 'member']);
+    Event::fake([NotificationsChanged::class]);
+    ntfPost($this->replier->fresh(), Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $other->id]))->create(), 'Storm @'.$this->third->username, 'Storm post 4');
+
+    $rows = ntfRows($this->third);
+    // The live update names the community of the line
+    Event::assertDispatched(NotificationsChanged::class, fn (NotificationsChanged $event): bool => $event->notificationCuid === $rows->last()->cuid && $event->communityCuid === $this->community->cuid);
+    expect($rows)->toHaveCount(3)
+        ->and($rows->whereNull('seen_at')->values()->modelKeys())->toBe([$rows->max('id')]);
+});
+
+test('storm cap: ten mentions of one person in one hour cause the emails of three lines, no more (#1584)', function (int $seen, int $emails) {
+    config(['queue.default' => 'sync', 'mail.queue' => 'mail', 'mail.default' => 'array', 'mail.rate_limit_per_second' => 0]);
+    $start = CarbonImmutable::parse('2026-11-24T10:00:00Z');
+    $at = function (CarbonImmutable $moment): void {
+        $this->travelTo($moment);
+        app(PlansNotificationMail::class)->plan();
+    };
+    foreach (range(0, 9) as $index) {
+        $at($start->addMinutes($index * 6));
+        ntfPost($this->replier, $this->space, 'Storm @'.$this->third->username, 'Storm post '.$index);
+        // The planner looks each minute, and the member can see a line before its email goes
+        $at($start->addMinutes($index * 6 + 1));
+        if ($index < $seen) {
+            Notification::query()->where('user_id', $this->third->id)->update(['seen_at' => now()]);
+        }
+        $at($start->addMinutes($index * 6 + 5));
+    }
+    expect(ntfRows($this->third))->toHaveCount(3);
+
+    // The slots of the day, and of the next morning
+    foreach (['2026-11-24T17:00:00Z', '2026-11-25T08:00:00Z', '2026-11-25T17:00:00Z'] as $slot) {
+        $at(CarbonImmutable::parse($slot));
+    }
+
+    expect(MailDelivery::query()->where('user_id', $this->third->id)->where('status', KnowiiMailDeliveryStatus::Sent)->count())->toBe($emails);
+})->with([
+    'no line is seen: the first mention, then the other two together' => [0, 2],
+    'the three lines are seen before their email, then the member is away' => [3, 0],
+    'the member sees each one' => [10, 0],
+]);
+
+test('storm cap: a mention of a person whom the member blocked makes no line new again (#1584)', function () {
+    foreach (range(1, 3) as $index) {
+        ntfPost($this->replier, $this->space, 'Storm @'.$this->third->username, 'Storm post '.$index);
+    }
+    Notification::query()->where('user_id', $this->third->id)->update(['seen_at' => now()]);
+    $this->third->blockedUsers()->attach($this->replier);
+
+    ntfPost($this->replier, $this->space, 'Storm @'.$this->third->username, 'Storm post 4');
+
+    expect(ntfRows($this->third)->whereNull('seen_at'))->toHaveCount(0);
 });
 
 test('storm cap: a mention that the member read does not count', function () {

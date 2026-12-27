@@ -800,6 +800,24 @@ test('a muted space gives nothing at any level, and deletes the open rows of tha
         ->and(flwRows($this->author)->where('space_id', $this->chat->id))->toHaveCount(1);
 });
 
+test('a muted space gives nothing for a post and a chat thread that the member follows, a mention included (#1584)', function () {
+    $post = flwPost($this->author, $this->space);
+    $message = flwMessage($this->author, $this->chat, 'A first message');
+    foreach ([$post, $message] as $thread) {
+        app(FollowsThreads::class)->follow($this->plain, $thread);
+    }
+    foreach ([$this->space, $this->chat] as $space) {
+        flwLevel($this->plain, $space, 'none');
+    }
+
+    flwComment($this->replier, $post, 'For @'.$this->plain->username);
+    flwComment($this->replier, $post, 'For all');
+    flwMessage($this->replier, $this->chat, 'For @'.$this->plain->username, $message);
+    flwMessage($this->replier, $this->chat, 'For all', $message);
+
+    expect(flwRows($this->plain))->toHaveCount(0);
+});
+
 test('muting the announcement space gives no space_post row, also to the member who has the default', function () {
     flwLevel($this->plain, $this->announce, 'none');
 

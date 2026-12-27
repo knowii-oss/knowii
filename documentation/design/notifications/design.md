@@ -73,7 +73,7 @@ A space has one of three levels. The word on screen is the same everywhere.
 | Only what is for me | I am told when someone replies to me, mentions me, or writes in a thread that I follow.     | `mine` |
 | Muted               | Nothing from here reaches me, a mention included. The space shows no marker.                | `none` |
 
-1. A thread (a post with its comments, or a chat thread) has three states: "Following", not following, and "Muted". The actions are "Follow", "Stop following", "Mute this post" or "Mute this thread", and "Unmute", in one control (#1584).
+1. A thread (a post with its comments, or a chat thread) has three states: "Following", not following, and "Muted". The actions are "Follow", "Stop following", "Mute this post" or "Mute this thread", and "Unmute", in one control (#1584). "Unmute" gives back the state from before the mute. In a muted space the thread gives nothing, so one line with a link to the level of the space stands in the place of the control.
 2. When I post, comment or reply, I follow that thread. The thread shows "Following", with "because you replied" in the line that says what I get. Its menu stops it.
 3. A mention does not make me follow the thread. I get the mention and nothing more.
 4. A chat space is never set to "Everything" by default.
@@ -527,7 +527,7 @@ From Sébastien
 ### 6.10 Storms
 
 1. A busy chat: 40 messages in 5 minutes give no line to members at "Only what is for me". At "Everything" the space has one line, which is updated.
-2. Mentions: 3 lines per sender and per member in one hour at most. More fold into "Marc mentioned you 4 times".
+2. Mentions: 3 unread lines per sender and per member in one hour at most. One more mention makes no line: the newest of these lines is "New" again and moves up the list (#1584). It causes no email. Later, the line says "Marc mentioned you 4 times".
 3. Imports and bulk actions run inside `Notify::silenced(fn)`. A second guard skips person kinds when the item is older than 15 minutes at the moment of the event.
 4. The return line of the move (row 24) is built by its own command after the import. It is the only notification about imported history.
 
