@@ -26,6 +26,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -333,9 +334,11 @@ final class NotificationMailItems
         }
         $ids['chat_message_id'] = [...$ids['chat_message_id'], ...array_merge(...array_values($messageIds))];
 
+        // The email needs the profile of the curator only, not the account that the relation loads for the picture
+        $relations = ['parent', 'post', 'event', 'communityResource.curator' => static fn (Relation $query) => $query->without('user')];
         $models = [
             'post_id' => $ids['post_id'] === [] ? new Collection : Post::query()->findMany($ids['post_id']),
-            'comment_id' => $ids['comment_id'] === [] ? new Collection : Comment::query()->with(['parent', 'post', 'communityResource.curator', 'event'])->findMany($ids['comment_id']),
+            'comment_id' => $ids['comment_id'] === [] ? new Collection : Comment::query()->with($relations)->findMany($ids['comment_id']),
             'chat_message_id' => $ids['chat_message_id'] === [] ? new Collection : ChatMessage::query()->with('parent')->findMany($ids['chat_message_id']),
         ];
 
