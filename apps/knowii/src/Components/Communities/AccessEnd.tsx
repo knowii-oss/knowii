@@ -200,13 +200,14 @@ export function ChangeEndDialog(props: {
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      // The answer of a save belongs to the list under this dialog: nothing leaves it before
+      onClose={() => !busy && onClose()}
       onAfterClose={onAfterClose}
       title={sentence`${endWords(member)} for ${member.name}`}
       description={`They read the end in "Your access". When ${groupName} ends, what they wrote stays.`}
       footer={
         <>
-          <DialogCloseButton>Cancel</DialogCloseButton>
+          <DialogCloseButton disabled={busy}>Cancel</DialogCloseButton>
           <Button type="submit" form={`${id}-form`} loading={busy}>
             Save
           </Button>
