@@ -146,14 +146,13 @@ test('the catalog tells the reader which programs they started and completed, an
         ->and($progress('admin'))->toBe(['started_at' => null, 'completed_at' => null]);
 });
 
-test('the catalog gives the drafts too, with their state, to the people who write the programs', function (string $role) {
+test('the catalog gives the drafts and the archived programs too, with their state, to the people who write the programs', function (string $role) {
     programPagesModeratorsManage();
-    // The archive has no place in the catalog yet
-    Program::factory()->archived()->create(['community_id' => $this->community->id]);
+    $archived = Program::factory()->archived()->create(['community_id' => $this->community->id, 'position' => 2]);
 
     $page = programVisit($role, programCatalogUrl())->assertOk()->json('props');
 
-    expect(array_column($page['programs'], 'state', 'cuid'))->toBe([$this->draft->cuid => 'draft', $this->program->cuid => 'published'])
+    expect(array_column($page['programs'], 'state', 'cuid'))->toBe([$this->draft->cuid => 'draft', $this->program->cuid => 'published', $archived->cuid => 'archived'])
         ->and($page['canManage'])->toBeTrue();
 })->with(['owner', 'admin', 'moderator']);
 

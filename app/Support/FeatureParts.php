@@ -59,6 +59,7 @@ final readonly class FeatureParts
                     ApiRoutes::COMMUNITY_PROGRAM_PATH,
                     ApiRoutes::COMMUNITY_PROGRAM_PUBLISH,
                     ApiRoutes::COMMUNITY_PROGRAM_UNPUBLISH,
+                    ApiRoutes::COMMUNITY_PROGRAM_ARCHIVE,
                     ApiRoutes::COMMUNITY_PROGRAM_CHECK,
                     ApiRoutes::COMMUNITY_PROGRAM_TARGETS,
                     ApiRoutes::COMMUNITY_PROGRAM_TARGETS_AT,

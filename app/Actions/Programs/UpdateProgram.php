@@ -3,7 +3,9 @@
 namespace App\Actions\Programs;
 
 use App\Contracts\Programs\UpdatesPrograms;
+use App\Enums\KnowiiProgramState;
 use App\Events\Programs\ProgramsChanged;
+use App\Exceptions\BusinessException;
 use App\Models\Program;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -43,6 +45,9 @@ class UpdateProgram implements UpdatesPrograms
         $saved = DB::transaction(static function () use ($user, $program, $validated, $fields, $expectedVersion, $stages): Program {
             $startsHere = ($validated['start_here_for'] ?? null) !== null;
             $stored = ProgramInputRules::lock($program, $expectedVersion, $startsHere || array_key_exists('next_programs', $validated));
+            if ($startsHere && $stored->state === KnowiiProgramState::Archived) {
+                throw new BusinessException(ProgramInputRules::ARCHIVED_STARTS_NOBODY, errors: ['start_here_for' => [ProgramInputRules::ARCHIVED_STARTS_NOBODY]]);
+            }
             if ($startsHere && $stored->start_here_for === null) {
                 ProgramInputRules::ensureRoomToStartHere($stored->community_id);
             }

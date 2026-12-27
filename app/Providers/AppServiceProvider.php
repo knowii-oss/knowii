@@ -114,6 +114,7 @@ use App\Actions\Posts\CreatePost;
 use App\Actions\Posts\DeletePost;
 use App\Actions\Posts\PinPost;
 use App\Actions\Posts\UpdatePost;
+use App\Actions\Programs\ArchiveProgram;
 use App\Actions\Programs\CreateProgram;
 use App\Actions\Programs\CreateProgramFromCourse;
 use App\Actions\Programs\DeleteProgram;
@@ -276,6 +277,7 @@ use App\Contracts\Posts\CreatesPosts;
 use App\Contracts\Posts\DeletesPosts;
 use App\Contracts\Posts\PinsPosts;
 use App\Contracts\Posts\UpdatesPosts;
+use App\Contracts\Programs\ArchivesPrograms;
 use App\Contracts\Programs\CreatesPrograms;
 use App\Contracts\Programs\CreatesProgramsFromCourses;
 use App\Contracts\Programs\DeletesPrograms;
@@ -531,6 +533,7 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(SavesProgramPaths::class, SaveProgramPath::class);
         app()->singleton(PublishesPrograms::class, PublishProgram::class);
         app()->singleton(UnpublishesPrograms::class, UnpublishProgram::class);
+        app()->singleton(ArchivesPrograms::class, ArchiveProgram::class);
         app()->singleton(DeletesPrograms::class, DeleteProgram::class);
         // The progress of a person in a program (#1864)
         app()->singleton(FollowsPrograms::class, FollowProgram::class);

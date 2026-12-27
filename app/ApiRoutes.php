@@ -426,6 +426,9 @@ final class ApiRoutes
 
     public const COMMUNITY_PROGRAM_UNPUBLISH = self::COMMUNITY_PROGRAM.'/unpublish';
 
+    // Nobody new can start it, and the people who started it go on (#1868)
+    public const COMMUNITY_PROGRAM_ARCHIVE = self::COMMUNITY_PROGRAM.'/archive';
+
     // What the managers should know before people start it (#1867)
     public const COMMUNITY_PROGRAM_CHECK = self::COMMUNITY_PROGRAM.'/check';
 

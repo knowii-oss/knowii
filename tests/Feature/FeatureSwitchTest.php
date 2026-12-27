@@ -158,7 +158,7 @@ dataset('switches', static function (): array {
 
 test('the walk has the programs, and each feature that needs another one', function () {
     expect(FeatureParts::of(KnowiiFeature::Programs)->pages)->toHaveCount(5)
-        ->and(switchRoutes(FeatureParts::of(KnowiiFeature::Programs)))->toHaveCount(26);
+        ->and(switchRoutes(FeatureParts::of(KnowiiFeature::Programs)))->toHaveCount(27);
 });
 
 test('a feature that is off has no page, no route, no job, no command and no live event', function (KnowiiFeature $feature, KnowiiFeature $switch) {
