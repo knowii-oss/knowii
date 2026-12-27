@@ -55,7 +55,7 @@ describe('the mark "Free preview" of a page (#1881, ADR 0086)', () => {
 
     const result = await knowiiApiClient.communities.freePreviews.list('c1', 100, 100);
 
-    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/communities/c1/free-previews?limit=100&offset=100');
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/communities/c1/free-previews?limit=100&offset=100');
     expect(result.ok && result.data.items).toEqual([item]);
     expect(result.ok && result.data.pagination).toMatchObject({ nextOffset: null, totalCount: 101 });
   });
