@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import type { ProgramStep, UserProgram } from '@knowii/common';
-import { knowiiApiClient, PROGRAM_URL, useAppData } from '@knowii/common';
+import { HttpStatus, knowiiApiClient, PROGRAM_URL, useAppData } from '@knowii/common';
 import { FaCircleCheck, FaCircleInfo } from 'react-icons/fa6';
 import { Button, Checkbox, cn, ConfirmDialog, focusInView, useFocusAfterRender } from '@/Components/ui';
 import { pageTitle } from '@/page-title';
@@ -225,12 +225,18 @@ function Gone({
         confirmVariant="primary"
         onConfirm={async () => {
           const result = await knowiiApiClient.communities.programs.leave(program.community.cuid, program.cuid, forget);
-          if (!result.ok) {
+          // The managers deleted the program meanwhile: nothing is left to leave, and the list of now does not have it
+          const isDeleted = !result.ok && result.status === HttpStatus.NOT_FOUND;
+          if (!result.ok && !isDeleted) {
             return PROGRAM_WORDS.didNotWork;
           }
           setAsking(false);
           isLeavingRef.current = true;
-          showToast({ severity: 'success', summary: PROGRAM_WORDS.youLeft });
+          showToast(
+            isDeleted
+              ? { severity: 'info', summary: PROGRAM_WORDS.goneFromYours }
+              : { severity: 'success', summary: PROGRAM_WORDS.youLeft },
+          );
           router.reload({ only: reloads });
           return undefined;
         }}

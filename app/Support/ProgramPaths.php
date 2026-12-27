@@ -11,6 +11,7 @@ use App\Models\CommunityResource;
 use App\Models\Event;
 use App\Models\Page;
 use App\Models\Program;
+use App\Models\ProgramEnrolment;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
 use App\Models\Space;
@@ -47,8 +48,9 @@ final class ProgramPaths
      *
      * @param  Collection<int, Program>  $programs
      * @param  bool  $manages  Whether the reader writes the programs (`ProgramPolicy::manage`) of these communities
+     * @param  Collection<int, ProgramEnrolment>|null  $enrolments  The starts of the reader in these programs, when the caller read them
      */
-    public static function load(User $reader, Collection $programs, bool $manages): void
+    public static function load(User $reader, Collection $programs, bool $manages, ?Collection $enrolments = null): void
     {
         $programs->load('stages.steps');
         $programs->loadMissing('community');
@@ -73,7 +75,7 @@ final class ProgramPaths
         }
 
         // One read of the role for every space and every door: the reading rule, the locked shape and the start ask for it
-        CommunityRoles::withKnownAdminsIn($communities, [$reader->id], static function () use ($reader, $programs, $stages, $ids, $communities, $manages): void {
+        CommunityRoles::withKnownAdminsIn($communities, [$reader->id], static function () use ($reader, $programs, $stages, $ids, $communities, $manages, $enrolments): void {
             $views = self::viewsOf($reader, $ids, $communities, $manages);
             foreach ($stages as $stage) {
                 self::show($reader, $stage, $views, $manages);
@@ -84,7 +86,7 @@ final class ProgramPaths
                 }
             }
 
-            ProgramProgress::load($reader, $programs);
+            ProgramProgress::load($reader, $programs, $enrolments);
             foreach ($programs as $program) {
                 $program->wayIn = ProgramWayIn::of($reader, $program);
             }

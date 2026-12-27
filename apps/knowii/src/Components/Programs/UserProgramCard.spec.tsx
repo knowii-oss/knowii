@@ -136,7 +136,7 @@ describe('the card of a program that the person started (#1864, #1868)', () => {
       vi.mocked(router.reload).mockReset();
       const leave = vi.spyOn(programs, 'leave').mockResolvedValue({ ok: true, message: '', data: undefined });
       const { rerender } = render(cardOf(gone, { showCommunity: true }));
-      const card = screen.getByRole('region', { name: 'This program is not here any more.' });
+      const card = screen.getByRole('region', { name: 'This program is not here now.' });
       expect(card).toHaveTextContent('In Tests');
       expect(card).toHaveTextContent('You started it on 3 October.');
       expect(screen.queryByRole('link')).toBeNull();
@@ -153,6 +153,19 @@ describe('the card of a program that the person started (#1864, #1868)', () => {
       act(() => (document.activeElement as HTMLElement | null)?.blur());
       rerender(cardOf(null));
       await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+    });
+
+    it('goes out of the list when the managers deleted it while the question was open', async () => {
+      vi.mocked(router.reload).mockReset();
+      vi.spyOn(programs, 'leave').mockResolvedValue({ ok: false, status: 404, message: 'Not found', errors: {} });
+      render(cardOf(gone));
+      await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Leave the program' }));
+
+      expect(await screen.findByText('This program is not in your list any more.')).toBeInTheDocument();
+      expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['runningProgram', 'afterProgram'] });
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(screen.queryByText('You left this program.')).toBeNull();
     });
 
     it('stays, and says so in the question, when the server does not answer', async () => {

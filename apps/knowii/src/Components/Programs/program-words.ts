@@ -377,6 +377,8 @@ export const PROGRAM_WORDS = {
   completedList: 'Completed programs',
   leaveGoneTitle: (day: string) => `Leave the program that you started on ${day}?`,
   leaveGoneText: 'It goes out of your list. What you marked as done stays.',
+  // It was deleted while the question was open
+  goneFromYours: 'This program is not in your list any more.',
 
   // After the end
   comesNext: 'What comes next',

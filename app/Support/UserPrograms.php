@@ -47,11 +47,13 @@ final class UserPrograms
      */
     public static function load(User $user, Collection $enrolments): Collection
     {
-        $programs = new Collection($enrolments->map(static fn (ProgramEnrolment $enrolment): Program => $enrolment->program)->all());
+        // A program that was deleted after the starts were read is not in the answer
+        $enrolments = $enrolments->filter(static fn (ProgramEnrolment $enrolment): bool => $enrolment->getRelation('program') instanceof Program && $enrolment->program->getRelation('community') instanceof Community);
+        $programs = new Collection($enrolments->map(static fn (ProgramEnrolment $enrolment): Program => $enrolment->program)->values()->all());
         // Nothing of a draft is read. Its start is a fact of the person
         $here = $programs->reject(static fn (Program $program): bool => $program->isDraft());
         if ($here->isNotEmpty()) {
-            ProgramPaths::load($user, $here->values(), false);
+            ProgramPaths::load($user, $here->values(), false, $enrolments);
         }
         foreach ($enrolments as $enrolment) {
             if ($enrolment->program->isDraft()) {
