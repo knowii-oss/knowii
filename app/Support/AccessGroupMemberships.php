@@ -16,8 +16,8 @@ use Illuminate\Support\Facades\DB;
  * reason why they are in a group (a grant), and one row of `access_group_members` exactly while one of their grants is active.
  * Everything that reads access reads that one row, and never a grant.
  *
- * Each change is one transaction with one order of the locks: the community, the row of the member, the group, then the row
- * of the person in the group, inserted or locked before the grants are read or written. So two changes for one person and
+ * Each change is one transaction with one order of the locks: the community, the account, the row of the member, the group,
+ * then the row of the person in the group, inserted or locked before the grants are read or written. So two changes for one person and
  * group wait for each other, also when no row was there. A reason exists only for a member of the community.
  *
  * The daily prune deletes the reasons that ended long ago (ADR 0030): that changes no access.
@@ -120,11 +120,13 @@ final class AccessGroupMemberships
 
     /**
      * Whether the person is in the community now. Their row stays until the end of the transaction, so a leave or a removal at
-     * the same moment comes before or after the whole change. The owner has no row
+     * the same moment comes before or after the whole change. The owner has no row. The account comes before the member, as the
+     * transfer of the ownership and the deletion of an account take them: the new rows name the account and lock it anyway
      */
     private static function lockMember(int $communityId, int $userId): bool
     {
         Community::query()->whereKey($communityId)->lock('for key share')->first(['id']);
+        User::query()->whereKey($userId)->lock('for key share')->first(['id']);
 
         return CommunityMember::query()->where('community_id', $communityId)->where('user_id', $userId)->lock('for key share')->first(['id']) !== null
             || Community::query()->whereKey($communityId)->where('owner_id', $userId)->exists();

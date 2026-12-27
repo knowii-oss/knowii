@@ -10,6 +10,7 @@ use App\Models\Space;
 use App\Models\User;
 use App\Support\AccessGroupMemberships;
 use App\Support\AccessReason;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
@@ -141,6 +142,23 @@ test('a membership of a join through a link that gives the group has the link as
         ->toBe(['user_id' => $joined->id, 'invite_link_id' => $link->id, 'note' => null]);
 });
 
+test('the memberships are locked before the copy, and the accounts, the links and the groups only after the copy and the indexes', function () {
+    $this->migration->down();
+    $statements = [];
+    DB::listen(static function (QueryExecuted $query) use (&$statements): void {
+        $statements[] = strtolower($query->sql);
+    });
+
+    $this->migration->up();
+
+    $places = static fn (string $pattern): array => array_keys(preg_grep($pattern, $statements) ?: []);
+    $foreign = $places('/^alter table "access_group_grants" .*foreign key/');
+    expect($statements[0])->toBe('lock table access_group_members in share row exclusive mode')
+        ->and($foreign)->toHaveCount(6)
+        ->and(min($foreign))->toBeGreaterThan(max($places('/^insert into access_group_grants/')))
+        ->and(min($foreign))->toBeGreaterThan(max($places('/^create (unique )?index "?access_group_grants/')));
+});
+
 test('the way back gives the flags again, and the tables have the same shape after both ways', function () {
     $shape = reasonTablesShape();
     inGroup($this->club, $this->c['member']);
@@ -162,4 +180,20 @@ test('the way back gives the flags again, and the tables have the same shape aft
 
     $this->migration->up();
     expect(reasonTablesShape())->toBe($shape)->and(membershipsOfNow())->toBe($rows);
+});
+
+test('the way back reads only the reasons that hold', function () {
+    foreach (['member', 'moderator'] as $role) {
+        inGroup($this->club, $this->c[$role]);
+        AccessGroupMemberships::give($this->club, $this->c[$role], AccessReason::rule());
+    }
+    AccessGroupMemberships::releaseRule($this->club->id, $this->c['member']->id);
+    AccessGroupMemberships::takeAway($this->club, $this->c['moderator'], $this->c['owner']);
+
+    $this->migration->down();
+
+    $flags = fn (string $role): array => (array) DB::table('access_group_members')->where('user_id', $this->c[$role]->id)->sole(['manual', 'by_rule']);
+    expect($flags('member'))->toBe(['manual' => true, 'by_rule' => false])
+        ->and($flags('moderator'))->toBe(['manual' => false, 'by_rule' => true]);
+    $this->migration->up();
 });

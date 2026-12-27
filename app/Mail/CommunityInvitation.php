@@ -20,9 +20,9 @@ use Illuminate\Support\Facades\URL;
  * The email of an invitation to a community (#1242), with a signed link valid for CommunityInvitation::VALIDITY_DAYS.
  *
  * The person did not give us their address (GDPR art. 14): the footer says who invited them, who sends the email,
- * where the address comes from, when it is deleted, and where their rights are (#1345). The inviter is not stored on
- * the invitation: the email only shows their name. The sentence about the rights names the privacy policy: it shows only
- * when the instance has that text (#1653).
+ * where the address comes from, when it is deleted, and where their rights are (#1345). The email shows the name
+ * of the inviter. The sentence about the rights names the privacy policy: it shows only when the instance has that text
+ * (#1653).
  *
  * It holds the address of the invited person, so it is encrypted in the queue (ADR 0064). A mail that fails keeps no
  * recipient address (HideMailErrorText).

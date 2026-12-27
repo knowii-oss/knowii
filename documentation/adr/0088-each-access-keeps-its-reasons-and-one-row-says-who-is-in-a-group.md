@@ -20,7 +20,7 @@ A person is in an access group by a row of `access_group_members` with two flags
 6. "Remove from the group" ends the reasons that people of the community gave (`manual`, `invitation`, `invite_link`, `new_member`). A rule, a purchase and a cohort have their own end.
 7. An invitation and an invite link can give a group for a number of days from the day a person accepts it. An import from a file gives none. One person gets one such length for one group.
 8. A pause is not a state of a grant. What pauses ends its grants, and makes new ones when it goes on.
-9. One migration writes a `manual` or a `rule` grant for each flag, and drops the flags. A row of a person who is not in the community is not kept. The old rows have no giver: the screen says "Given before the reasons were kept".
+9. One migration writes a `manual` or a `rule` grant for each flag, and drops the flags. It changes no row: a row of a person who is not in the community stays, with its reason. The old rows have no giver: the screen says "Given before the reasons were kept".
 
 ### Settled with the first slice (2026-12-27)
 
