@@ -55,11 +55,15 @@ describe('Dialog: the space of its sticky actions (#1577)', () => {
       expect(watch).toBeDefined();
       watch?.run();
       expect(document.querySelector('[data-slot="dialog-scroller"]')).toHaveStyle({ '--dialog-actions': '72px' });
+      // The messages of the application go above them on a phone (styles.spec.ts)
+      const forMessages = () => document.documentElement.style.getPropertyValue('--dialog-on-top');
+      expect(forMessages()).toBe('60px');
 
       disconnect.mockClear();
       rerender(dialog());
       expect(disconnect).toHaveBeenCalled();
       expect(document.querySelector<HTMLElement>('[data-slot="dialog-scroller"]')?.style.getPropertyValue('--dialog-actions')).toBe('');
+      expect(forMessages()).toBe('0px');
     } finally {
       height.mockRestore();
       globalThis.ResizeObserver = original;

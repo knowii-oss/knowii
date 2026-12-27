@@ -7,6 +7,14 @@ const MARGIN_PX = 12;
 const scrollerOf = (element: Element) => element.closest<HTMLElement>('[data-slot="dialog-scroller"]');
 
 /**
+ * The messages of the application go above the actions of the dialog on top, on a small screen (styles.css)
+ */
+function placeMessages(gone?: HTMLElement): void {
+  const footers = [...document.querySelectorAll<HTMLElement>('[data-slot="dialog-footer"]')].filter((footer) => footer !== gone);
+  document.documentElement.style.setProperty('--dialog-on-top', `${footers.at(-1)?.offsetHeight ?? 0}px`);
+}
+
+/**
  * Tells the style sheet how high the actions are (`--dialog-actions`): where they are sticky, a field that gets the focus then
  * scrolls to a place above them. Gives the function that stops it.
  */
@@ -17,11 +25,13 @@ export function reserveFooterSpace(footer: HTMLElement): (() => void) | undefine
   }
   const observer = new ResizeObserver(() => {
     scroller.style.setProperty('--dialog-actions', `${footer.offsetHeight + MARGIN_PX}px`);
+    placeMessages();
   });
   observer.observe(footer);
   return () => {
     observer.disconnect();
     scroller.style.removeProperty('--dialog-actions');
+    placeMessages(footer);
   };
 }
 
