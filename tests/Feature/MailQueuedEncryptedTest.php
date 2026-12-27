@@ -8,6 +8,7 @@ use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiNotificationKind;
 use App\Jobs\Middleware\HideMailErrorText;
 use App\Jobs\SendInvitationImportMail;
+use App\Mail\AccountNotice;
 use App\Mail\CommunityInvitation;
 use App\Mail\CommunityOwnershipTransferred;
 use App\Mail\ConfirmNewEmailAddress;
@@ -26,10 +27,12 @@ use App\Mail\ProofLink;
 use App\Mail\ReportHandled;
 use App\Mail\SecondFactorLocked;
 use App\Mail\SignUpAccountExists;
+use App\Mail\StorageNotice;
 use App\Models\Community;
 use App\Models\ModerationCase;
 use App\Models\Notification;
 use App\Models\Report;
+use App\Models\StorageAlert;
 use App\Models\User;
 use App\Notifications\ResetPasswordLink;
 use App\Notifications\VerifyEmailAddress;
@@ -69,7 +72,7 @@ const MAIL_QUEUED_ADDRESS = 'reader.secret@example.com';
 /**
  * The class that stands for an abstract mail class in these tests
  */
-const MAIL_QUEUED_FIXTURES = [NotificationMail::class => TestNotificationMail::class, ModerationMail::class => ContentDecision::class];
+const MAIL_QUEUED_FIXTURES = [NotificationMail::class => TestNotificationMail::class, ModerationMail::class => ContentDecision::class, AccountNotice::class => StorageNotice::class];
 
 beforeEach(function () {
     Carbon::setTestNow(CarbonImmutable::parse('2026-11-24T10:00:00Z'));
@@ -136,6 +139,14 @@ function mailQueuedCase(string $class): Closure
             $case = ModerationCase::factory()->decided(KnowiiModerationContentAction::Removed)->create(['author_id' => $author->id]);
 
             return $queue((new ContentDecision($author, $case))->recordDelivery($author));
+        case StorageNotice::class:
+        case AccountNotice::class:
+            $manager = $account();
+            $full = Community::factory()->create(['owner_id' => $manager->id]);
+            config(['communities.storage_bytes' => 1000]);
+            $alert = StorageAlert::query()->create(['community_id' => $full->id, 'percent' => StorageAlert::FULL, 'used_bytes' => 1000, 'limit_bytes' => 1000]);
+
+            return $queue((new StorageNotice($manager, $alert, $full))->recordDelivery($manager));
         case ReportHandled::class:
             $reporter = $account();
             $case = ModerationCase::factory()->kept()->create();

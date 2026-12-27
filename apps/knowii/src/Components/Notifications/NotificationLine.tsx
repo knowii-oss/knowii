@@ -1,7 +1,7 @@
 import type { MouseEvent } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '@inertiajs/react';
-import { FaEllipsis, FaFlag, FaRegCalendar } from 'react-icons/fa6';
+import { FaEllipsis, FaFlag, FaHardDrive, FaRegCalendar } from 'react-icons/fa6';
 import type { Notification } from '@knowii/common';
 import {
   EVENT_ANSWER_KINDS,
@@ -57,7 +57,7 @@ export interface NotificationLineProps {
 
 /**
  * A line of the Notifications panel (design 5.1): the avatar of the last author (a calendar mark for the lines of an event
- * that the member answered, a flag for a report or a decision on it: they name nobody, #1482, #1480), one sentence, the title, a 2-line
+ * that the member answered, a flag for a report or a decision on it, a disk for a full storage: they name nobody, #1482, #1480, #1909), one sentence, the title, a 2-line
  * excerpt, the space and the time. One link (the sentence, stretched over the line) and real buttons: "Done" on a
  * "Needs you" line, "Stop following" on a thread line of "Following", and a small menu on each line (#1497).
  */
@@ -77,6 +77,8 @@ export function NotificationLine(props: NotificationLineProps) {
   const avatar = notification.actor;
   const isFollowing = notification.level === 2;
   const isAboutReport = MODERATION_KINDS.includes(notification.kind);
+  const isAboutStorage = notification.kind === 'storage';
+  const mark = isAboutReport ? 'report' : isAboutStorage ? 'storage' : EVENT_ANSWER_KINDS.includes(notification.kind) ? 'event' : null;
   const thread = threadOf(notification);
 
   // "Why did I get this?": the reason, shown under the line, with the focus on it so that it is read
@@ -119,15 +121,17 @@ export function NotificationLine(props: NotificationLineProps) {
       }}
       className="relative flex gap-3 rounded-lg px-2 py-3 focus-within:bg-overlay/5 hover:bg-overlay/5"
     >
-      {EVENT_ANSWER_KINDS.includes(notification.kind) || isAboutReport ? (
-        // A line about an event that the member answered (#1482) or about a report (#1480) names nobody: a
+      {mark !== null ? (
+        // A line about an event that the member answered (#1482), a report (#1480) or a storage (#1909) names nobody: a
         // mark, never "Deleted member"
         <span
           aria-hidden="true"
-          data-line-icon={isAboutReport ? 'report' : 'event'}
+          data-line-icon={mark}
           className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-well text-primary"
         >
-          {isAboutReport ? <FaFlag className="size-4" /> : <FaRegCalendar className="size-4" />}
+          {mark === 'report' && <FaFlag className="size-4" />}
+          {mark === 'storage' && <FaHardDrive className="size-4" />}
+          {mark === 'event' && <FaRegCalendar className="size-4" />}
         </span>
       ) : (
         <Avatar name={avatar ? avatar.name : 'Deleted member'} imageUrl={avatar?.avatar_url ?? null} size="sm" />
@@ -178,8 +182,8 @@ export function NotificationLine(props: NotificationLineProps) {
             className="relative z-10 flex flex-col gap-1 rounded-lg border border-border bg-well px-3 py-2 text-sm outline-none focus:outline-2 focus:outline-solid focus:outline-primary"
           >
             <p>{notificationReasonSentence(notification)}</p>
-            {/* No setting turns off a line about a report (#1480) */}
-            {!isAboutReport && (
+            {/* No setting turns off a line about a report (#1480) or a storage (#1909) */}
+            {!isAboutReport && !isAboutStorage && (
               <Link
                 href={props.settingsHref}
                 className="w-fit rounded font-bold underline focus-visible:outline-2 focus-visible:outline-primary"

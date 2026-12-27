@@ -137,15 +137,23 @@ final class StorageUse
             return DB::transaction($write);
         }
 
-        return DB::transaction(static function () use ($community, $user, $kind, $bytes, $write, $ownBytes, $limit): ?Model {
+        // The refusal leaves the transaction as a value: the message to the managers commits with it, then it is thrown
+        $result = DB::transaction(static function () use ($community, $user, $kind, $bytes, $write, $ownBytes, $limit): array|StorageFullException {
             self::lock($community);
             $used = self::of($community);
             if ($used + $bytes > $limit && $bytes > $ownBytes) {
-                throw StorageMessages::refusal($community, $user, $kind, $bytes, $used, $limit);
+                StorageAlerts::check($community, $used, $used, $limit);
+
+                return StorageMessages::refusal($community, $user, $kind, $bytes, $used, $limit);
             }
 
-            return $write();
+            $row = $write();
+            StorageAlerts::check($community, $used, self::of($community), $limit);
+
+            return ['row' => $row];
         });
+
+        return $result instanceof StorageFullException ? throw $result : $result['row'];
     }
 
     /**

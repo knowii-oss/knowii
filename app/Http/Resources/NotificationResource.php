@@ -12,6 +12,7 @@ use App\Models\Page;
 use App\Models\Post;
 use App\Support\ContentPreview;
 use App\Support\ModerationMessages;
+use App\Support\StorageMessages;
 use Illuminate\Http\Request;
 
 /**
@@ -50,9 +51,9 @@ class NotificationResource extends AbstractKnowiiJsonResource
             'others_count' => $notification->getAttributes()['others_count'] ?? 0,
             // The live posts, comments, replies or lessons that a bundled row holds (set by the list)
             'items_count' => $notification->getAttributes()['items_count'] ?? 0,
-            // The whole line, for a line about a report or a decision on a report (#1480): the client writes no sentence of its own. Null
-            // for the other kinds
-            'message' => ModerationMessages::ofLine($notification),
+            // The whole line, for a line about a report or a decision on a report (#1480), and about a full storage (#1909): the
+            // client writes no sentence of its own. Null for the other kinds
+            'message' => ModerationMessages::ofLine($notification) ?? StorageMessages::ofLine($notification),
             // The marker of a deleted post or comment shows nothing of the old content (#1344)
             'title' => self::titleOf($notification),
             'excerpt' => self::excerptOf($notification),
@@ -106,7 +107,7 @@ class NotificationResource extends AbstractKnowiiJsonResource
     /**
      * What the client needs to open the exact item (also used by the "Catch up" lines, #1476)
      *
-     * @return array{post_slug: ?string, post_cuid: ?string, comment_cuid: ?string, chat_message_cuid: ?string, thread_cuid: ?string, resource_cuid: ?string, resource_slug: ?string, page_slug: ?string, event_cuid: ?string, event_slug: ?string, report_cuid: ?string, decision_cuid: ?string, moderation_case_cuid: ?string}
+     * @return array{post_slug: ?string, post_cuid: ?string, comment_cuid: ?string, chat_message_cuid: ?string, thread_cuid: ?string, resource_cuid: ?string, resource_slug: ?string, page_slug: ?string, event_cuid: ?string, event_slug: ?string, report_cuid: ?string, decision_cuid: ?string, moderation_case_cuid: ?string, storage_alert_cuid: ?string}
      */
     public static function targetOf(Notification $notification): array
     {
@@ -135,6 +136,8 @@ class NotificationResource extends AbstractKnowiiJsonResource
             'decision_cuid' => $notification->kind === KnowiiNotificationKind::ModerationDecision ? $notification->moderationCase?->cuid : null,
             // The case that waits for the reader, who may decide on it (#1480): the page of the case opens it
             'moderation_case_cuid' => $notification->kind === KnowiiNotificationKind::ReportNew ? $notification->moderationCase?->cuid : null,
+            // A message about the storage of the community (#1909): the page "Storage" of the community opens it
+            'storage_alert_cuid' => $notification->storageAlert?->cuid,
         ];
     }
 

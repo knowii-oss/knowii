@@ -6,6 +6,8 @@ use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiStorageKind;
 use App\Exceptions\StorageFullException;
 use App\Models\Community;
+use App\Models\Notification;
+use App\Models\StorageAlert;
 use App\Models\User;
 
 /**
@@ -34,6 +36,28 @@ final class StorageMessages
             $isPersonal => 'Your personal communities have no room for new files: together they use '.self::useOfLimit($used, $limit).'. Your text can go without the image.',
             default => 'This community has no room for new files: it uses '.self::useOfLimit($used, $limit).'. Your text can go without the image.',
         }, ['used_bytes' => $used, 'limit_bytes' => $limit, 'storage_url' => route('communities.storage', ['communitySlug' => $community->slug])]);
+    }
+
+    /**
+     * The words of a line about a storage that is nearly full or full, or null for a line of another kind
+     */
+    public static function ofLine(Notification $notification): ?string
+    {
+        return $notification->storageAlert === null ? null : self::ofAlert($notification->storageAlert, $notification->community);
+    }
+
+    /**
+     * The one source of these words: the bell, the list, the API and the subject of the email read them here
+     */
+    public static function ofAlert(StorageAlert $alert, Community $community): string
+    {
+        $isAccount = $alert->user_id !== null;
+        if ($alert->percent === StorageAlert::FULL) {
+            return $isAccount ? 'Your personal communities have no room for new files' : "{$community->name} has no room for new files";
+        }
+        $use = self::useOfLimit($alert->used_bytes, $alert->limit_bytes);
+
+        return $isAccount ? "Your personal communities use {$use} of their storage" : "{$community->name} uses {$use} of its storage";
     }
 
     /**

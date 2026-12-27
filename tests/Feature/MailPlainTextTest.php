@@ -20,15 +20,18 @@ use App\Mail\ProofLink;
 use App\Mail\ReportHandled;
 use App\Mail\SecondFactorLocked;
 use App\Mail\SignUpAccountExists;
+use App\Mail\StorageNotice;
 use App\Models\Community;
 use App\Models\ModerationCase;
 use App\Models\Notification;
 use App\Models\Post;
 use App\Models\Report;
 use App\Models\Space;
+use App\Models\StorageAlert;
 use App\Models\User;
 use App\Notifications\ResetPasswordLink;
 use App\Notifications\VerifyEmailAddress;
+use App\Support\ByteSizes;
 use App\Support\MailBudgetCheck;
 use App\Support\MailStopLink;
 use App\Support\MailText;
@@ -199,6 +202,19 @@ function mailPlainTextCase(string $class): array
                 'values' => 1,
                 'subject' => 'Your report in '.MAIL_PLAIN_TEXT_PRINTED.' was handled',
                 'anchors' => [['See your report', 'https://knowii.test/user/reports?report='.$report->cuid.'#report-'.$report->cuid, true]],
+            ];
+        case StorageNotice::class:
+            $owner = $person();
+            $community = Community::factory()->create(['name' => MAIL_PLAIN_TEXT_TYPED, 'slug' => 'notes', 'owner_id' => $owner->id]);
+            config(['communities.storage_bytes' => 10 * ByteSizes::GB]);
+            $alert = StorageAlert::query()->create(['community_id' => $community->id, 'percent' => StorageAlert::FULL, 'used_bytes' => 10 * ByteSizes::GB, 'limit_bytes' => 10 * ByteSizes::GB]);
+
+            return [
+                'send' => $to(new StorageNotice($owner, $alert, $community)),
+                // Why the email came
+                'values' => 1,
+                'subject' => MAIL_PLAIN_TEXT_PRINTED.' has no room for new files',
+                'anchors' => [['See the files', 'https://knowii.test/community/notes/settings/storage', true]],
             ];
         case NeedsYou::class:
             $reader = User::factory()->withUserProfile()->create();

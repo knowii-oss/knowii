@@ -4,19 +4,20 @@ namespace App\Jobs\Middleware;
 
 use App\Contracts\Mail\ChecksMailBudgets;
 use App\Enums\KnowiiMailDeliveryStatus;
-use App\Mail\ModerationMail;
+use App\Mail\AccountNotice;
 use App\Support\MailQuotaRefusal;
 use Closure;
 use Illuminate\Mail\SendQueuedMailable;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 /**
- * The hold of the emails about a decision on a report (#1480, ADR 0054, ADR 0081). It works as HoldNotificationMail: these
+ * The hold of the emails about a decision on a report (#1480, ADR 0054, ADR 0081) and about the storage of a community (#1909).
+ * It works as HoldNotificationMail: these
  * mails are account mail, but a clean-up can cause many of them, and the last part of the monthly quota is for the sign-in
  * links.
  *
  * While the mail budget holds mail, or when the provider refuses the mail for a quota, the row is `held` and the job ends as
- * done. The message stays in the application. A mail that may not go (ModerationMail::refusal()) ends here too, before the
+ * done. The message stays in the application. A mail that may not go (AccountNotice::refusal()) ends here too, before the
  * rate limit.
  */
 final class HoldModerationMail
@@ -26,7 +27,7 @@ final class HoldModerationMail
     public function handle(object $job, Closure $next): void
     {
         $budget = app(ChecksMailBudgets::class);
-        $mail = $job instanceof SendQueuedMailable && $job->mailable instanceof ModerationMail ? $job->mailable : null;
+        $mail = $job instanceof SendQueuedMailable && $job->mailable instanceof AccountNotice ? $job->mailable : null;
 
         if ($budget->isHeld()) {
             $mail?->endWithout(KnowiiMailDeliveryStatus::Held, self::BUDGET_HELD);

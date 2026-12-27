@@ -175,3 +175,38 @@ describe('the arrival of a line about a decision on a report (#1480)', () => {
     expect(screen.queryByTestId('notification-popup')).not.toBeInTheDocument();
   });
 });
+
+describe('the line about a full storage, for the people who manage the community (#1909)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('shows the words of the server with a link to the page "Storage", names nobody, and has no setting', async () => {
+    const text = 'Knowii has no room for new files';
+    spyOnNotificationApi().list.mockResolvedValue(
+      page([
+        decisionLine('a', {
+          kind: 'storage',
+          reason: 'manages_community',
+          message: text,
+          target: { ...decisionLine('a', {}).target, decision_cuid: null, storage_alert_cuid: 's1' },
+        }),
+      ]),
+    );
+    const user = userEvent.setup();
+    renderBell();
+    await user.click(screen.getByRole('button', { name: /^Notifications/ }));
+
+    expect(await within(panel()).findByRole('link', { name: new RegExp(text) })).toHaveAttribute(
+      'href',
+      '/communities.storage?communitySlug=knowii',
+    );
+    expect(lineOf(text).querySelector('[data-line-icon="storage"]')).toHaveAttribute('aria-hidden', 'true');
+    expect(lineOf(text)).not.toHaveTextContent('Deleted member');
+    await user.click(within(lineOf(text)).getByRole('button', { name: `More for: ${text}` }));
+    expect(screen.queryByRole('menuitem', { name: /Mute/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'Why did I get this?' }));
+    expect(lineOf(text)).toHaveTextContent('You are the owner or an admin of Knowii.');
+    expect(within(lineOf(text)).queryByRole('link', { name: /settings/ })).not.toBeInTheDocument();
+  });
+});

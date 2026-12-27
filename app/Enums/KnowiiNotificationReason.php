@@ -34,4 +34,6 @@ enum KnowiiNotificationReason: string
     case SentReport = 'sent_report';
     // You are of the team that decides about the reports of the community (#1480)
     case ModeratesCommunity = 'moderates_community';
+    // You are the owner or an admin of the community (#1909)
+    case ManagesCommunity = 'manages_community';
 }

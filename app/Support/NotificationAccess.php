@@ -22,7 +22,8 @@ use Illuminate\Support\Facades\Gate;
  *
  * "Can view" is the community membership plus SpacePolicy::view, the one place that knows the rule (ADR 0025, 0041). The
  * lines about a decision on a report (level 0, #1480) follow the role of the person in the case (ModerationNotices), never
- * the membership. The line about a new report stands while its case is open and waits for the person.
+ * the membership. The line about a new report stands while its case is open and waits for the person. The line
+ * about a full storage (#1909) stands while the person manages the community and the storage has a limit.
  */
 final class NotificationAccess
 {
@@ -142,7 +143,7 @@ final class NotificationAccess
     public static function prune(Builder $rows): int
     {
         /** @var Collection<int, Notification> $candidates */
-        $candidates = (clone $rows)->get(['notifications.id', 'notifications.cuid', 'notifications.user_id', 'notifications.community_id', 'notifications.space_id', 'notifications.kind', 'notifications.moderation_case_id']);
+        $candidates = (clone $rows)->get(['notifications.id', 'notifications.cuid', 'notifications.user_id', 'notifications.community_id', 'notifications.space_id', 'notifications.kind', 'notifications.moderation_case_id', 'notifications.storage_alert_id']);
         if ($candidates->isEmpty()) {
             return 0;
         }
@@ -168,6 +169,9 @@ final class NotificationAccess
             $community = $communities->get($row->community_id);
             if ($user === null || $community === null) {
                 return false;
+            }
+            if ($row->storage_alert_id !== null) {
+                return ! StorageAlerts::isFor($user, $community);
             }
             $space = $row->space_id === null ? null : $spaces->get($row->space_id);
 

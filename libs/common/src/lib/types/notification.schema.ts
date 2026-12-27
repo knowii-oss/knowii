@@ -36,6 +36,8 @@ export const notificationKindSchema = z.enum([
   'report_result',
   // A new report on a case that the person may decide on (#1480, level 1)
   'report_new',
+  // The storage of a community that the person manages is nearly full or full (#1909, level 0)
+  'storage',
 ]);
 export type NotificationKind = z.infer<typeof notificationKindSchema>;
 
@@ -60,6 +62,8 @@ export const notificationReasonSchema = z.enum([
   'sent_report',
   // The person may decide on the reports of the community (#1480)
   'moderates_community',
+  // The person is the owner or an admin of the community (#1909)
+  'manages_community',
 ]);
 export type NotificationReason = z.infer<typeof notificationReasonSchema>;
 
@@ -94,6 +98,8 @@ export const notificationTargetSchema = z.object({
   decision_cuid: z.string().nullable().optional(),
   // A line about a new report (#1480): the case, for a person who may decide on it
   moderation_case_cuid: z.string().nullable().optional(),
+  // A line about the storage of the community (#1909): the page "Storage" opens it
+  storage_alert_cuid: z.string().nullable().optional(),
 });
 export type NotificationTarget = z.infer<typeof notificationTargetSchema>;
 
@@ -120,7 +126,8 @@ export const notificationSchema = z.object({
   others_count: z.coerce.number().int(),
   // The live posts, comments, replies or lessons that a bundled row holds
   items_count: z.coerce.number().int(),
-  // The whole line in the words of the server, for a line about a report or a decision on it (#1480); null for the other kinds
+  // The whole line in the words of the server, for a line about a report or a decision on it (#1480) or about a full
+  // storage (#1909); null for the other kinds
   message: z.string().nullable().optional(),
   title: z.string().nullable(),
   excerpt: z.string(),
@@ -281,6 +288,8 @@ export function notificationSentence(notification: Notification, zone?: string |
       return notification.message ?? 'A decision about a report';
     case 'report_new':
       return notification.message ?? 'A new report';
+    case 'storage':
+      return notification.message ?? 'The storage of a community is nearly full';
   }
 }
 
@@ -416,6 +425,9 @@ export function notificationReasonSentence(notification: Pick<Notification, 'rea
       return 'You sent a report.';
     case 'moderates_community':
       return `You moderate ${isolate(notification.community.name)}.`;
+    // [W] #1909
+    case 'manages_community':
+      return `You are the owner or an admin of ${isolate(notification.community.name)}.`;
   }
 }
 

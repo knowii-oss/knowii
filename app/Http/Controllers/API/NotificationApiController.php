@@ -44,9 +44,12 @@ class NotificationApiController extends Controller
      * ability `reports:read` too: without it, no list and no count holds them. A person who may decide on a report of another
      * person gets `report_new` in "Needs you" (#1480): `message` is its whole text, `target.moderation_case_cuid` is the case,
      * and a token needs the ability `moderation:read` too. It goes when the case is closed, or when the person may not decide on
-     * it any more. Each notification holds `reason`, a code that the client turns into the
+     * it any more. The owner and the admins of a community get `storage` when its storage is nearly full or full (#1909): level 0,
+     * `message` is its whole text, `target.storage_alert_cuid` is set, and a token needs the ability `communities:read` too. It
+     * comes again only after the use was under 70 %. Each notification holds `reason`, a code that the client turns into the
      * sentence "Why did I get this?" (`wrote_post`, `wrote_comment`, `mentioned`, `follows_thread`, `space_everything`,
-     * `started_course`, `hosts_event`, `answered_event`, `said_yes`, `asked_replay`, `decision_about_you`, `sent_report`, `moderates_community`), the `follow_reason` of a thread that
+     * `started_course`, `hosts_event`, `answered_event`, `said_yes`, `asked_replay`, `decision_about_you`, `sent_report`, `moderates_community`,
+     * `manages_community`), the `follow_reason` of a thread that
      * the member follows (`wrote`, `replied`, `manual`), `items_count`, the live posts, comments, replies or lessons that a
      * bundled notification holds, `event_starts_at` and `event_ends_at` (the times of the event of a line about an event),
      * `event_change` (`moved`, `details`, `cancelled`, `restored` for `event_changed`, else null) and `can_join` (true for
@@ -109,7 +112,7 @@ class NotificationApiController extends Controller
     /**
      * The number that the bell shows: the "Needs you" notifications that the member did not see, 14 days old at most,
      * after the access check (with a token, the ones about a decision on a report count with `reports:read` only, and the
-     * ones about a new report with `moderation:read` only). The client shows 1 to 9, then "9+", and nothing at zero.
+     * ones about a new report with `moderation:read` only, the ones about a storage with `communities:read` only). The client shows 1 to 9, then "9+", and nothing at zero.
      * `messages` is the number of conversations with new messages for the member (the same cursor as the unread counts of the
      * direct messages), for the title of the browser tab (#1476).
      *

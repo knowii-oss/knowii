@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Enums\KnowiiMailKind;
+use App\Mail\AccountNotice;
 use App\Mail\CommunityInvitation;
 use App\Mail\CommunityOwnershipTransferred;
 use App\Mail\ConfirmNewEmailAddress;
@@ -21,6 +22,7 @@ use App\Mail\ProofLink;
 use App\Mail\ReportHandled;
 use App\Mail\SecondFactorLocked;
 use App\Mail\SignUpAccountExists;
+use App\Mail\StorageNotice;
 use App\Notifications\ResetPasswordLink;
 use App\Notifications\VerifyEmailAddress;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -62,9 +64,12 @@ final class MailKinds
         SecondFactorLocked::class => KnowiiMailKind::Account,
         // About a decision on a report: account mail with the hold of the notification mail (#1480, ADR 0081). The base is
         // never sent: each email has its own kind, which its limit counts
+        AccountNotice::class => KnowiiMailKind::Account,
         ModerationMail::class => KnowiiMailKind::Account,
         ContentDecision::class => KnowiiMailKind::ModerationDecision,
         ReportHandled::class => KnowiiMailKind::ReportResult,
+        // The storage of a community is nearly full or full (#1909)
+        StorageNotice::class => KnowiiMailKind::Storage,
         // To the operator, never to a member
         MailBudgetAlert::class => KnowiiMailKind::Operator,
         IllegalContentReported::class => KnowiiMailKind::Operator,
