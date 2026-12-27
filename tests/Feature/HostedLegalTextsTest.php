@@ -698,3 +698,9 @@ test('the privacy policy tells why you have an access group, who sees it and how
         ->where('html', fn (string $html) => str_contains($html, 'see why you have each group, with the dates, the note and who gave it.')
             && str_contains($html, 'Why you have an access group: while the reason holds, then 365 days after it ends, or until you leave the community, a manager deletes the group, or you delete your account.')));
 });
+
+test('the privacy policy and its template tell that a message about the storage keeps how much it took (#1909)', function () {
+    foreach (['deploy/knowii.net/legal/policy.md', 'resources/legal-templates/policy.md'] as $file) {
+        expect(file_get_contents(base_path($file)))->toContain('When we tell you that the storage of your personal communities is nearly full or full, we keep how much they took, until they take less again.');
+    }
+});
