@@ -42,6 +42,27 @@ describe('MemberIdentity', () => {
     expect(screen.getByRole('link')).toHaveClass('hover:underline', 'focus-visible:underline');
   });
 
+  // jsdom has no layout: the classes are what a test can see. The link covers the avatar, and the whole block on a phone (44 px)
+  it('makes the avatar a part of the link, and the block a target of 44 px on a phone, no wider than its content', () => {
+    render(<MemberIdentity author={ada} communitySlug="garden" />);
+    expect(identity()).toHaveClass('relative', 'w-fit', 'max-w-full', 'max-md:py-1');
+    expect(screen.getByRole('link')).toHaveClass(
+      'before:absolute',
+      'before:-inset-y-0.5',
+      'before:start-0',
+      'before:w-full',
+      'before:content-[""]',
+      'md:before:inset-y-0',
+      'md:before:w-10',
+    );
+  });
+
+  it('gives the name its own direction, and keeps the one of the page on the link: its start is the side of the avatar', () => {
+    render(<MemberIdentity author={{ ...ada, name: 'ليلى حداد' }} communitySlug="garden" />);
+    expect(screen.getByText('ليلى حداد')).toHaveAttribute('dir', 'auto');
+    expect(screen.getByRole('link', { name: 'ليلى حداد' })).not.toHaveAttribute('dir');
+  });
+
   it.each([
     ['left the community', false],
     ['is not known to the reader as a member', undefined],

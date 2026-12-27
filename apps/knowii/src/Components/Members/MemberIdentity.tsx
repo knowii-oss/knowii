@@ -29,7 +29,7 @@ export interface MemberIdentityProps {
 export function MemberIdentity({ author, communitySlug, children, badge, className }: MemberIdentityProps) {
   const name = author?.name ?? 'Deleted member';
   return (
-    <div data-slot="member-identity" className={cn('relative flex min-w-0 items-center gap-2 max-md:py-1', className)}>
+    <div data-slot="member-identity" className={cn('relative flex w-fit max-w-full min-w-0 items-center gap-2 max-md:py-1', className)}>
       <Avatar
         name={author ? name : null}
         imageUrl={author?.avatar_url ?? null}
@@ -39,15 +39,17 @@ export function MemberIdentity({ author, communitySlug, children, badge, classNa
       <div className="flex min-w-0 flex-col md:flex-row md:flex-wrap md:items-baseline md:gap-x-2">
         {author?.can_open ? (
           <Link
-            dir="auto"
             href={route(MEMBER_URL, { communitySlug, username: author.username })}
             className={cn(
-              'min-w-0 rounded text-sm leading-5 font-bold wrap-anywhere text-primary hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-              // The avatar is a part of the link; on a phone, the whole block
+              'min-w-0 rounded text-sm leading-5 font-bold text-primary hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+              // The avatar is a part of the link; on a phone, the whole block. The link keeps the direction of the page, so that its
+              // start is the side of the avatar, also for an Arabic name
               'before:absolute before:-inset-y-0.5 before:start-0 before:w-full before:content-[""] md:before:inset-y-0 md:before:w-10',
             )}
           >
-            {name}
+            <span dir="auto" className="min-w-0 wrap-anywhere">
+              {name}
+            </span>
           </Link>
         ) : (
           <span dir="auto" className="min-w-0 text-sm leading-5 font-bold wrap-anywhere text-primary">
