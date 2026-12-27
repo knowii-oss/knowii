@@ -1,6 +1,6 @@
 # 0062. Invite links: a shared link to join a community, with set access groups and tags
 
-- Status: Accepted. Amended, not built yet, by [0088](0088-each-access-keeps-its-reasons-and-one-row-says-who-is-in-a-group.md): the groups of a link keep the reason "invite link", and a link can give them for a number of days
+- Status: Accepted. Amended by [0088](0088-each-access-keeps-its-reasons-and-one-row-says-who-is-in-a-group.md): the groups of a link keep the reason "invite link". Not built yet: a link can give them for a number of days
 - Date: 2026-11-22
 - Issue: #1391
 - Pull request: #1717

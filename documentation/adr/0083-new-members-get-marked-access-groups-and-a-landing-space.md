@@ -1,6 +1,6 @@
 # 0083. New members get marked access groups and a landing space
 
-- Status: Accepted. Amended, not built yet, by [0088](0088-each-access-keeps-its-reasons-and-one-row-says-who-is-in-a-group.md): the groups of a new member keep the reason "new member"
+- Status: Accepted. Amended by [0088](0088-each-access-keeps-its-reasons-and-one-row-says-who-is-in-a-group.md): the groups of a new member keep the reason "new member"
 - Date: 2026-12-20
 - Issue: #1398
 - Pull request: #1800

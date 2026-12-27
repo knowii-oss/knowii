@@ -1,6 +1,6 @@
 # 0088. Each access keeps its reasons, and one row says who is in a group
 
-- Status: Accepted. Not built yet
+- Status: Accepted. Built: the reasons, their writer, the migration, and who sees them (points 1 to 4, 6 and 9). Not built yet: the ends (point 5), a number of days on an invitation and a link (point 7), purchases and cohorts
 - Date: 2026-12-27
 - Issue: #1452
 - Design: [Access, plans and sales](../design/access-plans-sales/design.md), section 4
@@ -20,7 +20,16 @@ A person is in an access group by a row of `access_group_members` with two flags
 6. "Remove from the group" ends the reasons that people of the community gave (`manual`, `invitation`, `invite_link`, `new_member`). A rule, a purchase and a cohort have their own end.
 7. An invitation and an invite link can give a group for a number of days from the day a person accepts it. An import from a file gives none. One person gets one such length for one group.
 8. A pause is not a state of a grant. What pauses ends its grants, and makes new ones when it goes on.
-9. One migration writes a `manual` or a `rule` grant for each flag, and drops the flags. The old rows have no giver: the screen says "Given before the reasons were kept".
+9. One migration writes a `manual` or a `rule` grant for each flag, and drops the flags. A row of a person who is not in the community is not kept. The old rows have no giver: the screen says "Given before the reasons were kept".
+
+### Settled with the first slice (2026-12-27)
+
+1. A reason exists only for a member of the community. The writer reads the row of the member under a shared lock before it writes a reason, and a leave deletes the reasons and the rows of the person in that community.
+2. An invitation keeps who sent it (`community_invitations.invited_by_id`). For a row of an import it is the person who confirmed the import. This person is the giver of the reason `invitation`.
+3. The same kind of reason again changes nothing: the first giver and the first date stay.
+4. Events go out only when the person enters or leaves the group, not when one of several reasons changes.
+5. A removal that leaves a reason answers with the member and what stays, so a screen can say it. A removal that leaves none answers without a body.
+6. An answer holds at most the 20 newest reasons that ended. The export holds all of them.
 
 ## Consequences
 

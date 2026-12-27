@@ -54,7 +54,7 @@ Other browsers ◀──WebSocket── Reverb ◀── queue worker ◀── 
 ## Authorization
 
 1. Policies (`app/Policies`) hold the rules. The actions call `Gate::forUser($user)->authorize(...)`. Controllers never decide permissions themselves.
-2. Community roles: owner (implicit), admin, moderator, member, with moderator rights that the owner and the admins switch per community ([ADR 0017](../adr/0017-roles-with-configurable-moderator-rights.md), [roles and permissions](roles-and-permissions.md)). Access groups (M2, #1241) add finer access to spaces.
+2. Community roles: owner (implicit), admin, moderator, member, with moderator rights that the owner and the admins switch per community ([ADR 0017](../adr/0017-roles-with-configurable-moderator-rights.md), [roles and permissions](roles-and-permissions.md)). Access groups (M2, #1241) add finer access to spaces. A person is in a group while at least one reason holds (added by a manager, an invitation, an invite link, a group of every new member, a rule), and each reason is kept ([ADR 0088](../adr/0088-each-access-keeps-its-reasons-and-one-row-says-who-is-in-a-group.md)).
 3. The Inertia controllers pass a `permissions` object to the pages. The UI uses it only to show or hide controls. The server checks every action again.
 4. WebSocket channels authorize in `routes/channels.php` with the same rules as the data they carry.
 
