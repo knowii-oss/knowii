@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Dialog as HeadlessDialog, DialogBackdrop, DialogPanel, DialogTitle } from '@headlessui/react';
 import { FaXmark } from 'react-icons/fa6';
 import { cn } from './cn';
-import { useReturnFocus } from './use-return-focus';
+import { KeepFocusInNextDialog, useReturnFocus } from './use-return-focus';
 
 export interface DrawerProps {
   open: boolean;
@@ -26,6 +26,7 @@ export function Drawer({ open, onClose, title, side = 'left', closeLabel = 'Clos
 
   return (
     <HeadlessDialog open={open} onClose={onClose} className="relative z-50">
+      <KeepFocusInNextDialog />
       <DialogBackdrop
         transition
         className="fixed inset-0 bg-black/60 transition-opacity duration-200 ease-out data-closed:opacity-0 motion-reduce:transition-none"

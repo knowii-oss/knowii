@@ -1,6 +1,10 @@
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
-import { useReturnFocus } from './use-return-focus';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { ConfirmDialog } from './ConfirmDialog';
+import { Drawer } from './Drawer';
+import { RETURN_DELAY_MS, useReturnFocus } from './use-return-focus';
 
 function Harness({ open }: { open: boolean }) {
   useReturnFocus(open);
@@ -48,5 +52,41 @@ describe('useReturnFocus (#1301)', () => {
     act(() => vi.advanceTimersByTime(300));
 
     expect(screen.getByRole('button', { name: 'Other' })).toHaveFocus();
+  });
+
+  it('keeps the focus in a question that a press in a drawer opens', async () => {
+    function Page() {
+      const [open, setOpen] = useState(false);
+      const [asks, setAsks] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Spaces
+          </button>
+          <Drawer open={open} onClose={() => setOpen(false)} title="Spaces">
+            <button
+              type="button"
+              onClick={() => {
+                setAsks(true);
+                setOpen(false);
+              }}
+            >
+              Guides
+            </button>
+          </Drawer>
+          <ConfirmDialog open={asks} onClose={() => setAsks(false)} title="Discard your changes?" cancelLabel="Keep editing" />
+        </>
+      );
+    }
+    render(<Page />);
+    await userEvent.click(screen.getByRole('button', { name: 'Spaces' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Guides' }));
+    const question = await screen.findByRole('dialog', { name: 'Discard your changes?' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Guides' })).toBeNull());
+    await act(() => new Promise((resolve) => setTimeout(resolve, RETURN_DELAY_MS)));
+
+    expect(question).toContainElement(document.activeElement as HTMLElement);
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Spaces' })).toHaveFocus());
   });
 });
