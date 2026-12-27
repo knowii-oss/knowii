@@ -242,11 +242,12 @@ function StepRow({
             )}
           >
             {word && <span className="mr-2 inline-block @xl:hidden">{word}</span>}
-            {about}
+            {/* The space is after the words: a label on a line of its own starts where they start */}
+            <span className={cn(label && about && 'mr-2')}>{about}</span>
             {label && (
               <>
                 {about && <span className="sr-only">, </span>}
-                <span className={cn('inline-block', about && 'ml-2')}>
+                <span className="inline-block">
                   <Badge>{label}</Badge>
                 </span>
               </>
