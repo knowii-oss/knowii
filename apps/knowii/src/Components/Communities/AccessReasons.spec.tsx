@@ -151,6 +151,7 @@ describe('the reasons of a member of a group (#1452)', () => {
       `They lose the spaces that only ${isolate('Club')} opens. What they wrote stays, and you can add them again.`,
     );
     expect(remove).not.toHaveBeenCalled();
+    expect(within(question).getByRole('button', { name: 'Remove from the group' })).toHaveClass('bg-danger');
     await userEvent.click(within(question).getByRole('button', { name: 'Remove from the group' }));
 
     expect(await screen.findByText(sentenceText('Ada Lind removed from Club'))).toBeInTheDocument();
@@ -158,6 +159,19 @@ describe('the reasons of a member of a group (#1452)', () => {
     expect(dialog.queryByText('Ada Lind')).toBeNull();
     // The focus goes to the row that takes the place
     await waitFor(() => expect(dialog.getByText('Ben Osei').closest('li')).toHaveFocus());
+  });
+
+  it('lists before the press every reason that goes, when a person with several reasons leaves the group', async () => {
+    const dialog = await openWith(person('u1', 'Ada Lind', [accessReason('manual', { granted_by: mara }), accessReason('new_member')]));
+
+    await userEvent.click(dialog.getByRole('button', { name: 'Remove Ada Lind from the group' }));
+
+    const question = await screen.findByRole('dialog', { name: 'Remove Ada Lind from Club?' });
+    expect(linesOf(within(question).getByRole('list', { name: 'What goes' }))).toEqual([
+      'Added by Mara Okafor, 4 January 2027',
+      'As a new member, 4 January 2027',
+    ]);
+    expect(within(question).queryByRole('list', { name: 'What stays' })).toBeNull();
   });
 
   it('says before the press that a person stays, what goes and what stays; then shows what the server left', async () => {
@@ -176,6 +190,8 @@ describe('the reasons of a member of a group (#1452)', () => {
       'From their account at Atlas Shop, 4 January 2027',
     ]);
     expect((await axe.run(question, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+    // Nobody loses an access: not the red button of a removal
+    expect(within(question).getByRole('button', { name: 'Take away 2 reasons' })).not.toHaveClass('bg-danger');
     await userEvent.click(within(question).getByRole('button', { name: 'Take away 2 reasons' }));
 
     expect(await screen.findByText(sentenceText('Ada Lind stays in Club'))).toBeInTheDocument();
@@ -183,6 +199,8 @@ describe('the reasons of a member of a group (#1452)', () => {
       'From their account at Atlas Shop, 4 January 2027',
     ]);
     expect(dialog.queryByRole('button', { name: 'Remove Ada Lind from the group' })).toBeNull();
+    // The focus goes to the row of the person, who is still there
+    await waitFor(() => expect(dialog.getByText('Ada Lind').closest('li')).toHaveFocus());
   });
 
   it('keeps a person whom another reason holds since the page loaded', async () => {
