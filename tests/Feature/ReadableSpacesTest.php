@@ -7,7 +7,6 @@ use App\Models\Community;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
-use App\Support\AccessGroupMemberships;
 use App\Support\NotificationAccess;
 use App\Support\ReadableSpaces;
 use Illuminate\Database\Eloquent\Collection;
@@ -30,7 +29,7 @@ function readableSpacesFixture(int $copies = 1): array
     $c = communityWithMembers();
     $community = $c['community'];
     $group = AccessGroup::query()->create(['community_id' => $community->id, 'name' => 'Gold']);
-    AccessGroupMemberships::addManual($group, $c['member']);
+    inGroup($group, $c['member']);
     $plain = SpaceGroup::factory()->create(['community_id' => $community->id]);
     $opened = SpaceGroup::factory()->create(['community_id' => $community->id]);
     $opened->accessGroups()->attach($group);
