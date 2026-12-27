@@ -19,6 +19,7 @@ use App\Models\ResourceCapture;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
@@ -366,13 +367,15 @@ test('web pages: the resource page and the API send the same data of a resource 
     expect($resource)->not->toHaveKey('capture')
         ->and($api)->not->toHaveKey('capture')
         ->and(array_keys($resource))->toEqualCanonicalizing(array_keys($api))
-        ->and((string) json_encode($resource))->not->toContain('1200');
+        // The number of words of the capture, as the value of a field: an identifier can hold the same digits
+        ->and(array_values(Arr::dot($resource)))->not->toContain(1200);
 })->with(['visitor', 'outsider']);
 
 test('web pages: a member reads the data of the capture of a resource', function () {
     $props = publicPropsOf(publicReadAs('member', publicWebUrls('public')['resource'])->assertOk());
 
     expect($props['resource']['capture'])->toMatchArray(['word_count' => 1200, 'reading_time' => 6])
+        ->and(array_values(Arr::dot($props['resource'])))->toContain(1200)
         ->and($props['article'])->not->toBeNull();
 });
 
