@@ -188,7 +188,7 @@ export function TryEnd({ community, spaceGroups, beside, quiz = null }: StepEndP
       className="@container mt-4 flex flex-col gap-5 rounded-xl border border-border-strong bg-surface p-4 md:p-6"
     >
       <div className="flex flex-col gap-1">
-        <h2 id={titleId} className="text-xl leading-snug font-extrabold md:text-xl">
+        <h2 id={titleId} className="text-xl leading-snug font-extrabold text-balance md:text-xl">
           {closed && later.length > 0 ? PROGRAM_WORDS.closedNext(stepNumber(program, closed)) : PROGRAM_WORDS.lastFree}
         </h2>
         <p>{PROGRAM_WORDS.hasSteps(program.counts.steps)}</p>
