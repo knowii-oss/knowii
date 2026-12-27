@@ -37,7 +37,8 @@ class KeepPagesOutOfTheBrowserCache
             return $response;
         }
 
-        $response->setVary(array_values(array_unique([...$response->getVary(), ...self::PARTS_OF_A_PAGE])));
+        $named = $response->getVary();
+        $response->setVary(array_values(array_filter(self::PARTS_OF_A_PAGE, static fn (string $header): bool => ! in_array($header, $named, true))), false);
         if (self::isSignedIn($request)) {
             $response->headers->set('Cache-Control', 'no-store, private');
         }
