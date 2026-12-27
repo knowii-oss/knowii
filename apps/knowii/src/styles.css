@@ -229,6 +229,11 @@
     @apply outline-2 outline-offset-2 outline-primary;
   }
 
+  /* The title of a page gets the focus from the code only, for a screen reader: no ring, nothing is to press there */
+  h1:focus-visible {
+    outline: none;
+  }
+
   /* Browser autofill: keep the dark field instead of the light blue default */
   input:-webkit-autofill,
   input:-webkit-autofill:hover,

@@ -4,7 +4,7 @@ import { FaBell } from 'react-icons/fa';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import { NotificationsPanel } from '@/Components/Notifications/NotificationsPanel';
-import { cn, focusTargetClasses, PageHeading } from '@/Components/ui';
+import { PageHeading } from '@/Components/ui';
 
 interface Props {
   // WARNING: aligned with NotificationsPageController.php
@@ -32,7 +32,7 @@ export default function NotificationsPage({ communities }: Props) {
       breadcrumbHome={breadcrumbHome()}
       titleInContent
     >
-      <PageHeading ref={heading} tabIndex={-1} className={cn('mb-6 w-fit rounded-sm', focusTargetClasses)}>
+      <PageHeading ref={heading} tabIndex={-1} className="mb-6 w-fit">
         Notifications
       </PageHeading>
       <NotificationsPanel

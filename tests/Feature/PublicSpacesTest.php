@@ -368,7 +368,7 @@ test('web pages: the resource page and the API send the same data of a resource 
         ->and($api)->not->toHaveKey('capture')
         ->and(array_keys($resource))->toEqualCanonicalizing(array_keys($api))
         // The number of words of the capture, as the value of a field: an identifier can hold the same digits
-        ->and(array_values(Arr::dot($resource)))->not->toContain(1200);
+        ->and(array_values(Arr::dot($resource)))->not->toContain(1200)->not->toContain('1200');
 })->with(['visitor', 'outsider']);
 
 test('web pages: a member reads the data of the capture of a resource', function () {

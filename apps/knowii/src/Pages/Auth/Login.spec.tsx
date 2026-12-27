@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type * as Common from '@knowii/common';
+import { EXPIRED_FORM_ERROR } from '@/Components/LostConnection';
 import LoginPage from './Login';
 
 // The last send of the form: a test answers it. The fields are disabled until `finish`, as with the real form
@@ -19,15 +20,15 @@ vi.mock('@inertiajs/react', async () => {
       return {
         data,
         setData: (key: string, value: unknown) => setState((current) => ({ ...current, [key]: value })),
-        post: (_url: string, options: { onError: () => void }) => {
+        post: (_url: string, options: { onError: (errors: Record<string, string>) => void }) => {
           setProcessing(true);
           sent.refuse = (refused) => {
             setErrors(refused);
-            options.onError();
+            options.onError(refused);
           };
           sent.finish = () => setProcessing(false);
         },
-        reset: vi.fn(),
+        reset: (key: string) => setState((current) => ({ ...current, [key]: initial[key] })),
         processing,
         errors,
       };
@@ -59,6 +60,24 @@ describe('LoginPage after a refusal (#1573)', () => {
     act(() => sent.finish());
 
     await waitFor(() => expect(screen.getByLabelText('Email')).toHaveFocus());
+  });
+
+  it.each([
+    ['empties the password that the server refused', { email: 'Not correct.' }, ''],
+    ['keeps the password of a form that came too late: the server did not check it', { [EXPIRED_FORM_ERROR]: 'Try again.' }, 'secret'],
+  ])('%s', async (_what, errors, password) => {
+    page.props = { oidc: null };
+    render(<LoginPage canResetPassword status="" />);
+    await userEvent.type(screen.getByLabelText('Email'), 'ada@example.com');
+    await userEvent.type(screen.getByLabelText('Password', { exact: true }), 'secret');
+    await userEvent.click(screen.getByRole('button', { name: 'Log in' }));
+    act(() => {
+      sent.refuse(errors);
+      sent.finish();
+    });
+
+    expect(screen.getByLabelText('Password', { exact: true })).toHaveValue(password);
+    expect(screen.getByLabelText('Email')).toHaveValue('ada@example.com');
   });
 
   it.each([
