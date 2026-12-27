@@ -27,7 +27,8 @@ use Illuminate\Support\Facades\Validator;
 
 /**
  * A person marks the steps of a program that they started (#1864, design 4.1). To mark asks for a start and for a step that
- * the person can open now. To take a mark back asks for one thing: that it is their own. The step of a lesson is the lesson
+ * the person can open now. A person who tries the program (#1881) marks its free lessons and pages without a start, and nothing
+ * else. To take a mark back asks for one thing: that it is their own. The step of a lesson is the lesson
  * itself, so a token also needs `pages:read` for it, as on the route of the lesson, and `events:read` for an event, because
  * its start decides on the mark. A whole course has no mark: its lessons say it (#1865).
  *
@@ -42,6 +43,13 @@ class MarkProgramSteps implements MarksProgramSteps
      */
     private const array READ_TO_MARK = [KnowiiProgramStepType::Lesson, KnowiiProgramStepType::Course, KnowiiProgramStepType::Event];
 
+    /**
+     * What a person who tries a program marks
+     */
+    private const array FREE_TO_TRY = [KnowiiProgramStepType::Lesson, KnowiiProgramStepType::Page];
+
+    public const string NOT_TO_TRY = 'You can mark only a lesson or a page of a program that you cannot start';
+
     public const string NOT_STARTED_YET = 'This event did not start yet: you can mark it from its start on';
 
     public const string CANCELLED = 'This event is cancelled';
@@ -49,6 +57,7 @@ class MarkProgramSteps implements MarksProgramSteps
     public const string BY_ITS_LESSONS = 'A course is done when its lessons are done';
 
     /**
+     * @throws AuthorizationException
      * @throws BusinessException
      */
     final public function mark(User $user, Program $program, string $stepCuid): void
@@ -59,12 +68,16 @@ class MarkProgramSteps implements MarksProgramSteps
             if ($step->view?->isOpen !== true) {
                 throw new AuthorizationException(self::CLOSED);
             }
+            // Without a start, the person tries the program (StartedProgram)
+            if ($stored->progress?->startedAt === null && ! in_array($step->view->type, self::FREE_TO_TRY, true)) {
+                throw new AuthorizationException(self::NOT_TO_TRY);
+            }
             // Before what the state of the target says
             self::ensureTokenMarks($user, [$step]);
             self::ensureCanBeMarked($step);
             // Somebody deleted its target meanwhile
             DoneItems::add($user, $stored->community_id, DoableItems::ofSteps([$step]))->hold($step) || self::noStep($stepCuid);
-        });
+        }, orTries: true);
     }
 
     /**
@@ -81,6 +94,7 @@ class MarkProgramSteps implements MarksProgramSteps
     }
 
     /**
+     * @throws AuthorizationException
      * @throws BusinessException
      */
     final public function markStage(User $user, Program $program, string $stageCuid): array

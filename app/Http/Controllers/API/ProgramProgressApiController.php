@@ -33,11 +33,13 @@ class ProgramProgressApiController extends Controller
 
     private const string NO_ABILITY = 'A token without the ability `programs:read`';
 
-    private const string NO_MARK = 'The step is not open for you, or the token cannot mark it: a lesson also needs the ability `pages:read`, and an event `events:read`';
+    private const string NO_MARK = 'The step is not open for you, or the token cannot mark it: a lesson also needs the ability `pages:read`, and an event `events:read`. A person who cannot start the program marks a lesson or a page only';
 
-    private const string NOT_STARTED = 'You did not start the program';
+    private const string CANNOT_START = 'You cannot start the program, or the token has no ability `programs:read`';
 
-    private const string NO_MARK_YET = 'You did not start the program, the event did not start or is cancelled, or the step is a whole course';
+    private const string NOT_STARTED = 'You can start the program, and you did not';
+
+    private const string NO_MARK_YET = 'You can start the program and you did not, the event did not start or is cancelled, or the step is a whole course';
 
     /**
      * Start a published program. What you did before counts at once. A second start changes nothing. `progress` of the answer
@@ -71,7 +73,8 @@ class ProgramProgressApiController extends Controller
     }
 
     /**
-     * Mark a step of a program that you started as done. A step to a lesson marks the lesson itself. A page is then done in
+     * Mark a step of a program that you started as done. When you cannot start the program, you can try it: mark a lesson or
+     * a page that is open for you, without a start. It counts when you start the program later. A step to a lesson marks the lesson itself. A page is then done in
      * every program that has it, and so is an event, a resource or a space. An event can be marked from its start on. A whole
      * course has no mark: it is done when its lessons are done. A step that is done already keeps its date.
      *
@@ -110,7 +113,7 @@ class ProgramProgressApiController extends Controller
      *
      * @throws AuthenticationException
      */
-    #[OpenApiResponse(403, 'The token cannot mark a step of the stage: a lesson and a whole course also need the ability `pages:read`, and an event `events:read`. Nothing is marked', type: self::MESSAGE)]
+    #[OpenApiResponse(403, 'The token cannot mark a step of the stage: a lesson and a whole course also need the ability `pages:read`, and an event `events:read`. Or you cannot start the program. Nothing is marked', type: self::MESSAGE)]
     #[OpenApiResponse(422, self::NOT_STARTED, type: self::MESSAGE)]
     final public function markStage(Request $request, Community $community, Program $program, string $stage): JsonResponse
     {
@@ -145,8 +148,8 @@ class ProgramProgressApiController extends Controller
      *
      * @throws AuthenticationException
      */
-    #[OpenApiResponse(403, self::NO_ABILITY, type: self::MESSAGE)]
-    #[OpenApiResponse(422, 'You did not start the program, or the stage has no result', type: self::MESSAGE)]
+    #[OpenApiResponse(403, self::CANNOT_START, type: self::MESSAGE)]
+    #[OpenApiResponse(422, 'You can start the program and you did not, or the stage has no result', type: self::MESSAGE)]
     final public function markResult(Request $request, Community $community, Program $program, string $stage): JsonResponse
     {
         $user = self::user($request);

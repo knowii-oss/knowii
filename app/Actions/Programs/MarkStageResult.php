@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Support\DoableItems;
 use App\Support\DoneItems;
 use App\Support\StartedProgram;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
@@ -24,6 +25,7 @@ class MarkStageResult implements MarksStageResults
     public const string NO_RESULT = 'This stage has no result';
 
     /**
+     * @throws AuthorizationException
      * @throws BusinessException
      */
     final public function mark(User $user, Program $program, string $stageCuid): void
