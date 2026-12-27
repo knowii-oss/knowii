@@ -38,6 +38,7 @@ import { MemberIdentity } from '@/Components/Members/MemberIdentity';
 import type { ReactionBarHandle } from '@/Components/Reactions/ReactionBar';
 import { ReactionBar } from '@/Components/Reactions/ReactionBar';
 import { RemovalNote } from '@/Components/Reports/RemovalNote';
+import { followSpaceOf } from '@/Components/Notifications/thread-follow-words';
 import { ThreadFollowControl } from '@/Components/Notifications/ThreadFollowControl';
 import type { BreadcrumbItem } from '@/Components/ui';
 import { Checkbox, cn, ErrorBoundary, MarkdownContent, PageHeading, RelativeTime, useFocusAfterRender } from '@/Components/ui';
@@ -159,6 +160,19 @@ export default function PostPage(props: Props) {
       showToast({ severity: 'success', summary: 'Link copied' });
     } catch {
       showToast({ severity: 'error', summary: 'Could not copy the link', detail: url });
+    }
+  };
+
+  /**
+   * The first comment of a member makes them follow the post: the control says it. A choice that they made stays
+   */
+  const followAfterComment = async () => {
+    if (post.follow_state !== null) {
+      return;
+    }
+    const result = await knowiiApiClient.communities.posts.get(community.cuid, space.cuid, post.cuid);
+    if (result.ok) {
+      setPost((current) => ({ ...current, follow_state: result.data.follow_state, follow_reason: result.data.follow_reason }));
     }
   };
 
@@ -286,18 +300,26 @@ export default function PostPage(props: Props) {
               <RemovalNote communityName={community.name} caseCuid={post.removal_case_cuid} />
             )}
             {!isMarker && (
-              <MemberIdentity author={post.author} communitySlug={community.slug}>
-                <RelativeTime date={post.created_at} />
-                {post.edited_at && (
-                  <>
-                    edited <RelativeTime date={post.edited_at} />
-                  </>
+              <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 max-md:mt-1 max-md:gap-y-3">
+                <MemberIdentity author={post.author} communitySlug={community.slug}>
+                  <RelativeTime date={post.created_at} />
+                  {post.edited_at && (
+                    <>
+                      edited <RelativeTime date={post.edited_at} />
+                    </>
+                  )}
+                </MemberIdentity>
+                {community.is_member === true && (
+                  <ThreadFollowControl
+                    communityCuid={community.cuid}
+                    space={followSpaceOf(space, props.spaceGroups)}
+                    kind="post"
+                    cuid={post.cuid}
+                    isOwn={post.author !== null && post.author.cuid === currentUserCuid}
+                    follow={post.follow_state === undefined ? undefined : { state: post.follow_state, reason: post.follow_reason ?? null }}
+                  />
                 )}
-              </MemberIdentity>
-            )}
-            {/* The state of the thread for the member, with Follow, Stop following and Mute this thread (#1497) */}
-            {!isMarker && community.is_member === true && (
-              <ThreadFollowControl communityCuid={community.cuid} spaceCuid={space.cuid} kind="post" cuid={post.cuid} />
+              </div>
             )}
           </header>
 
@@ -327,6 +349,7 @@ export default function PostPage(props: Props) {
           // A marker keeps its comments and takes no new one: no way to comment for a person who is not a member (#1578)
           closed={isMarker}
           canModerate={permissions.canModerate}
+          onCommented={() => void followAfterComment()}
           onCommentsChange={(next, complete, total) => {
             setComments(next);
             setCommentsState({ complete, total });

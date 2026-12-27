@@ -61,6 +61,10 @@ export interface CommentSectionProps {
    * false while some comments are not loaded yet (ADR 0073), and `total` counts every comment of the item
    */
   onCommentsChange?: (comments: Comment[], complete: boolean, total: number) => void;
+  /**
+   * Called after the reader sent a comment or a reply: they can follow the item from now on
+   */
+  onCommented?: () => void;
 }
 
 const countAll = (comments: Comment[]) => comments.reduce((total, comment) => total + 1 + (comment.replies?.length ?? 0), 0);
@@ -523,6 +527,7 @@ export function CommentSection(props: CommentSectionProps) {
       return result.errors['body']?.[0] ?? result.message;
     }
     const created = result.data;
+    props.onCommented?.();
     // The comments of now: a live update may have changed them during the request
     const { ranges: loaded } = latest.current;
     const home =

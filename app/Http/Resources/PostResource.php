@@ -62,6 +62,8 @@ class PostResource extends AbstractKnowiiJsonResource
             // What the current member chose for the thread (#1475): following, muted, stopped, or null. The controllers set it
             // for a whole page with one query (NotificationFollowStates); a resource without it has no such field
             'follow_state' => $this->when($this->relationLoaded('follow'), fn () => $this->follow?->state->value),
+            // Why (#1584): wrote, replied or manual, or null without a row
+            'follow_reason' => $this->when($this->relationLoaded('follow'), fn () => $this->follow?->reason->value),
             'deleted_at' => $this->deleted_at,
             // A marker that a decision of the team left, for its author only ("Removed by the team. See why"): the cuid of the
             // decision. No other reader gets the key (ModerationCases::attachRemovals())

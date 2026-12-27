@@ -6,6 +6,7 @@ use App\Contracts\Notifications\TracksSpaceVisits;
 use App\Support\AuthorLinks;
 use App\Support\CommentThread;
 use App\Support\ModerationCases;
+use App\Support\NotificationFollowStates;
 use App\Support\SpaceAccess;
 use App\Support\SpaceTree;
 use App\Support\UnseenOnPage;
@@ -34,6 +35,8 @@ class PostController extends Controller
 
         JsonResource::withoutWrapping();
         ModerationCases::attachRemovals($request->user(), [$post]);
+        // The follow control of the page has its state with the page (#1584)
+        NotificationFollowStates::attach($request->user(), [$post]);
         $comments = CommentThread::page($post, CommentThread::firstPage(), $request->user());
         // The authors of the page, with one query (#1586)
         AuthorLinks::preload($request, [$post, ...$comments['items']]);

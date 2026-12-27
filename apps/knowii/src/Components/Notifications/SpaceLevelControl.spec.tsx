@@ -15,7 +15,9 @@ describe('the level of a space for the member (#1497)', () => {
     vi.restoreAllMocks();
   });
 
-  const renderControl = (spaceType = 'discussion') => render(<SpaceLevelControl communityCuid="c1" spaceCuid="s1" spaceType={spaceType} />);
+  const changed = vi.fn();
+  const renderControl = (spaceType = 'discussion') =>
+    render(<SpaceLevelControl communityCuid="c1" spaceCuid="s1" spaceType={spaceType} onChanged={changed} />);
 
   it('names the level of the member on its button, and opens the three choices with their sentences', async () => {
     renderControl();
@@ -83,6 +85,8 @@ describe('the level of a space for the member (#1497)', () => {
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
     expect(screen.getByRole('button', { name: 'Notifications: Muted' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /^Muted/ })).toBeChecked();
+    // The page says the level in other places too (#1584)
+    expect(changed).toHaveBeenCalledOnce();
   });
 
   it('keeps the old choice on an error, with an alert and the focus on the choice', async () => {
@@ -98,6 +102,7 @@ describe('the level of a space for the member (#1497)', () => {
     expect(screen.getByRole('radio', { name: /^Only what is for me/ })).toBeChecked();
     expect(everything).toHaveFocus();
     expect(screen.queryByText('Saved')).toBeNull();
+    expect(changed).not.toHaveBeenCalled();
   });
 
   it('has no automated violation (axe), open', async () => {

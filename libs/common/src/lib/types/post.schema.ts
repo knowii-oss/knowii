@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { baseEntitySchema } from './base-entity.schema';
-import { followStateSchema } from './notification-follow.schema';
+import { followReasonSchema, followStateSchema } from './notification-follow.schema';
 import { MAX_LENGTH_POST_BODY, MAX_LENGTH_POST_TITLE, MIN_LENGTH_POST_TITLE } from '../constants';
 
 /**
@@ -50,6 +50,8 @@ export const postSchema = baseEntitySchema.extend({
   space_cuid: z.string(),
   // What the current member chose for the thread (#1497): following, muted, stopped, or null. Present when the server loaded it
   follow_state: followStateSchema.nullable().optional(),
+  // Why (#1584): they wrote the post, they replied, or they chose it. Null when there is no choice
+  follow_reason: followReasonSchema.nullable().optional(),
 });
 export type Post = z.infer<typeof postSchema>;
 

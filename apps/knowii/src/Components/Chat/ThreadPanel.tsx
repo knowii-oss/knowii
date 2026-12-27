@@ -3,7 +3,9 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { FaXmark } from 'react-icons/fa6';
 import type { ChatMessage, PresenceMember } from '@knowii/common';
 import { useAppData } from '@knowii/common';
+import { UNDER_NAME } from '@/Components/Members/MemberIdentity';
 import { TypingIndicator } from '@/Components/Presence/TypingIndicator';
+import type { FollowSpace } from '@/Components/Notifications/thread-follow-words';
 import { ThreadFollowControl } from '@/Components/Notifications/ThreadFollowControl';
 import { Button, cn, Drawer, EmptyState, Spinner, Textarea, useCoarsePointer } from '@/Components/ui';
 import { ChatComposer } from './ChatComposer';
@@ -46,7 +48,7 @@ interface ThreadContentProps {
   takesFocus: () => boolean;
   communityCuid: string;
   // A member of the community of a chat space follows, mutes or stops following a thread (#1497). Absent: no control
-  follow?: { spaceCuid: string } | undefined;
+  follow?: FollowSpace | undefined;
   canWrite: boolean;
   /**
    * The reply field is in the page, out of view while the member may not write
@@ -259,7 +261,21 @@ function ThreadContent({
         <div className="flex flex-col gap-3">
           <ChatMessageItem {...item} idPrefix="thread-message" message={parent} editing={edited?.message.cuid === parent.cuid} />
           {follow && !parent.deleted_at && (
-            <ThreadFollowControl communityCuid={communityCuid} spaceCuid={follow.spaceCuid} kind="message" cuid={parent.cuid} />
+            <ThreadFollowControl
+              communityCuid={communityCuid}
+              space={follow}
+              kind="message"
+              cuid={parent.cuid}
+              isOwn={parent.author !== null && parent.author.cuid === item.currentUserCuid}
+              // The messages of the room do not all have the state: the answer of the server for the thread has it
+              follow={
+                thread.isWhole && parent.follow_state !== undefined
+                  ? { state: parent.follow_state, reason: parent.follow_reason ?? null }
+                  : undefined
+              }
+              // Under the name, as the text of the message
+              className={UNDER_NAME}
+            />
           )}
           <p className="border-b border-border pb-2 text-xs text-muted">
             {parent.reply_count === 1 ? '1 reply' : `${parent.reply_count} replies`}

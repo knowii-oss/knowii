@@ -8,6 +8,7 @@ import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
 import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
 import { HereNowButton } from '@/Components/Presence/HereNowButton';
 import { messageInAddress } from '@/Components/Notifications/notification-link';
+import type { FollowSpace } from '@/Components/Notifications/thread-follow-words';
 import { useTabVisible } from '@/Components/Notifications/use-tab-visible';
 import { TypingIndicator } from '@/Components/Presence/TypingIndicator';
 import { Button, cn, EmptyState, LoadMoreButton, useCoarsePointer, useFocusAfterRender, useMediaQuery } from '@/Components/ui';
@@ -62,7 +63,7 @@ export interface ChatRoomProps {
   // The people of a conversation of direct messages, for the report of a message (#1394). Absent in a chat space
   participants?: Author[] | undefined;
   // A member of the community of a chat space can follow, mute or stop following a thread (#1497)
-  follow?: { spaceCuid: string } | undefined;
+  follow?: FollowSpace | undefined;
   // Why the member cannot write, shown instead of the field (a block, direct messages turned off)
   readOnlyReason?: ReactNode;
   /**

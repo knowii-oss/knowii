@@ -8,7 +8,7 @@ import { ReportContext } from '@/Components/Reports/report-context';
 import PostPage from './Show';
 import { MODERATION_RULES, SPAM_RULE } from '@/test-utils/moderation-rules';
 import { sentenceText } from '@/test-utils/sentence-text';
-import { chooseInMenu } from '@/test-utils/content-menu';
+import { chooseInMenu, menuEntries } from '@/test-utils/content-menu';
 
 // The comments of the page fit in one page (ADR 0073)
 const ONE_PAGE = (comments: Comment[]): Pagination => ({
@@ -150,6 +150,90 @@ async function chooseSpam(dialog: HTMLElement) {
   await userEvent.click(within(dialog).getByRole('button', { name: /Which rule does it break\?/ }));
   await userEvent.click(await screen.findByRole('option', { name: 'Spam' }));
 }
+
+describe('PostPage, the one menu of the post (#1584)', () => {
+  const reactions = [{ emoji: '👍', count: 1, reacted: false }];
+
+  it.each<[string, PostPermissions, Post, string[]]>([
+    ['its author', author, { ...post, reactions }, ['Copy the link', 'See who reacted', 'Edit', 'Delete']],
+    ['a moderator', { ...moderator, canPinPost: true }, { ...post, author: bob }, ['Copy the link', 'Pin', 'Delete']],
+    [
+      'a moderator, on a pinned post',
+      { ...moderator, canPinPost: true },
+      { ...post, author: bob, is_pinned: true },
+      ['Copy the link', 'Unpin', 'Delete'],
+    ],
+    ['a reader', { ...author, canUpdatePost: false, canDeletePost: false }, { ...post, author: bob }, ['Copy the link']],
+  ])('has for %s only what they can do, and the page has no other button for it', async (_case, permissions, shown, entries) => {
+    renderPage([], permissions, shown);
+
+    expect(await menuEntries('this post')).toEqual(entries);
+    expect(screen.queryByRole('button', { name: /^(Edit|Pin|Unpin|Delete|Copy the link|See who reacted)/ })).toBeNull();
+  });
+
+  it('copies the address of the post, without the comment of the link that opened it', async () => {
+    window.history.replaceState(null, '', '/community/tests/space/talk/post/my-plan?comment=c1#comment-c1');
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    renderPage([comment('c1', bob)]);
+
+    await chooseInMenu('this post', 'Copy the link');
+
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/community/tests/space/talk/post/my-plan`);
+    window.history.replaceState(null, '', '/');
+  });
+});
+
+describe('PostPage, the notifications of the post (#1584)', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const member = { cuid: 'c1', slug: 'tests', name: 'Tests', visibility: 'private', is_member: true } as Community;
+  const show = (shown: Partial<Post>, community = member) =>
+    renderPage([], author, { ...post, author: bob, ...shown }, ONE_PAGE([]), community);
+  const send = async () => {
+    vi.spyOn(knowiiApiClient.communities.comments, 'create').mockResolvedValue({ ok: true, message: '', data: comment('n1', ada) });
+    await userEvent.type(screen.getByRole('textbox', { name: 'Write a comment' }), 'n1');
+    await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+    await screen.findByText('n1', { selector: 'p' });
+  };
+
+  it('are in the row of the author, with the state that came with the page', () => {
+    show({ follow_state: 'following', follow_reason: 'manual' });
+
+    const group = screen.getByRole('group', { name: 'Notifications for this post' });
+    expect(within(group).getByRole('button', { name: /^Following\./ })).toBeInTheDocument();
+    expect(group.parentElement).toContainElement(screen.getByText('Bob'));
+  });
+
+  it('are for a member only', () => {
+    show({}, { ...member, is_member: false });
+    expect(screen.queryByRole('group', { name: 'Notifications for this post' })).toBeNull();
+  });
+
+  it('follow the first comment of the member', async () => {
+    const get = vi.spyOn(knowiiApiClient.communities.posts, 'get').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { ...post, title: 'Another title', follow_state: 'following', follow_reason: 'replied' },
+    });
+    show({ follow_state: null, follow_reason: null });
+
+    await send();
+
+    expect(await screen.findByText('You get a notification for new comments, because you replied')).toBeInTheDocument();
+    expect(get).toHaveBeenCalledOnce();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('My plan');
+  });
+
+  it('keep a choice of the member after a comment', async () => {
+    const get = vi.spyOn(knowiiApiClient.communities.posts, 'get');
+    show({ follow_state: 'muted', follow_reason: 'manual' });
+
+    await send();
+
+    expect(screen.getByRole('button', { name: /^Muted\./ })).toBeInTheDocument();
+    expect(get).not.toHaveBeenCalled();
+  });
+});
 
 describe('PostPage, the text of the post (#1593)', () => {
   it('shows the full text, not the excerpt of a list', () => {
