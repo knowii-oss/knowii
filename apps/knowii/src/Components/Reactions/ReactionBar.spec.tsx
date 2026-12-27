@@ -88,6 +88,56 @@ describe('ReactionBar', () => {
     expect(onChanged).toHaveBeenCalledOnce();
   });
 
+  describe('the quick reactions for a mouse (#1584)', () => {
+    const quick = () => document.querySelector('[data-slot="quick-reactions"]') as HTMLElement;
+    const names = () => Array.from(quick().querySelectorAll('button')).map((button) => button.title);
+
+    it('are the ones that nobody used yet, and add one with a click, with the focus where it was', async () => {
+      const toggle = vi.spyOn(knowiiApiClient.communities.reactions, 'toggle').mockResolvedValue({
+        ok: true,
+        message: '',
+        data: [
+          { emoji: '👍', count: 2, reacted: true },
+          { emoji: '🎉', count: 1, reacted: true },
+        ],
+      });
+      renderBar();
+      expect(names()).toEqual(['Love', 'Insightful', 'Funny', 'Celebrate']);
+      screen.getByRole('button', { name: 'Before' }).focus();
+
+      await userEvent.click(within(quick()).getByTitle('Celebrate'));
+
+      expect(toggle).toHaveBeenCalledWith(target, '🎉');
+      expect(await screen.findByRole('button', { name: '🎉: 1 reaction, including yours' })).toBeInTheDocument();
+      expect(names()).toEqual(['Love', 'Insightful', 'Funny']);
+      expect(screen.getByRole('button', { name: 'Before' })).toHaveFocus();
+    });
+
+    // jsdom has no layout and no pointer: the classes are what a test can see
+    it('show for a mouse only while it is on the item, and never take a row of their own', () => {
+      renderBar();
+      expect(quick()).toHaveClass('hidden', 'pointer-fine:md:flex', 'opacity-0', 'group-hover/item:opacity-100');
+      expect(quick()).toHaveClass('min-w-0', 'flex-1', 'h-7', 'overflow-hidden');
+    });
+
+    it('are not for the keyboard and not for a screen reader, which find them first in the picker', async () => {
+      renderBar();
+      expect(quick()).toHaveAttribute('aria-hidden', 'true');
+      expect(screen.queryByRole('button', { name: 'Love' })).toBeNull();
+      screen.getByRole('button', { name: /^👍/ }).focus();
+      await userEvent.tab();
+      expect(quick()).not.toContainElement(document.activeElement as HTMLElement);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Add a reaction to this post' }));
+      expect(quick()).toBeNull();
+    });
+
+    it('are not for a person who cannot react', () => {
+      renderBar(undefined, false);
+      expect(quick()).toBeNull();
+    });
+  });
+
   it('removes the reaction of the member at once, then keeps the server summary', async () => {
     const toggle = vi
       .spyOn(knowiiApiClient.communities.reactions, 'toggle')

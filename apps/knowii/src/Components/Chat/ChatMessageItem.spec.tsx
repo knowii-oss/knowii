@@ -74,6 +74,8 @@ it('starts its text and its row under the name of the author, in the room and in
   expect(under).toHaveClass(UNDER_NAME);
   expect(under).toContainElement(screen.getByRole('button', { name: 'Reply to Ada Lovelace in a thread' }));
   expect(under).toContainElement(screen.getByText('Hello'));
+  // The quick reactions of the row show while the pointer is on the element with this class
+  expect(screen.getByRole('article')).toHaveClass('group/item');
 });
 
 describe('the actions of a member on their own message', () => {

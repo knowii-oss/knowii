@@ -72,7 +72,7 @@ export function CommentItem(props: CommentItemProps) {
       // The target of a link to the comment gets the focus (#1205), and its outline stays until the focus leaves (#1484)
       tabIndex={-1}
       aria-label={isMarker ? 'Deleted comment' : `Comment by ${authorName}`}
-      className="-mx-2 flex scroll-mt-24 flex-col rounded-lg px-2 py-1 transition-colors duration-700 outline-none focus:outline-2 focus:outline-solid focus:outline-primary motion-reduce:transition-none data-[highlighted=true]:bg-secondary/15"
+      className="group/item -mx-2 flex scroll-mt-24 flex-col rounded-lg px-2 py-1 transition-colors duration-700 outline-none focus:outline-2 focus:outline-solid focus:outline-primary motion-reduce:transition-none data-[highlighted=true]:bg-secondary/15"
     >
       <div className="flex min-h-11 items-center justify-between gap-2 pb-0.5 md:min-h-8">
         {isMarker ? (
