@@ -43,7 +43,7 @@ class UploadImage implements UploadsImages
 
         Storage::disk($disk)->put($path, $image['contents'], ['visibility' => 'public']);
         // The smaller versions (#1207): a small image has none
-        $sizes = UploadSizes::store($disk, $path, $image['contents'], $image['width']);
+        $smaller = UploadSizes::store($disk, $path, $image['contents'], $image['width']);
 
         $upload = Upload::create([
             'cuid' => $cuid,
@@ -55,8 +55,9 @@ class UploadImage implements UploadsImages
             'width' => $image['width'],
             'height' => $image['height'],
             'size_bytes' => strlen($image['contents']),
+            'stored_bytes' => strlen($image['contents']) + $smaller['bytes'],
             'alt' => trim($validated['alt']),
-            'sizes' => $sizes,
+            'sizes' => $smaller['widths'],
         ]);
 
         Log::info('Image uploaded', ['upload' => $upload->cuid, 'community' => $community->cuid]);

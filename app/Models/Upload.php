@@ -24,7 +24,8 @@ use Illuminate\Support\Facades\Storage;
  * @property string $mime_type
  * @property int $width
  * @property int $height
- * @property int $size_bytes
+ * @property int $size_bytes The original
+ * @property ?int $stored_bytes The original and its smaller versions (#1909): null when not measured yet (`uploads:measure`)
  * @property string $alt
  * @property list<int>|null $sizes The widths of the smaller versions: empty for a small image, null when not built yet
  * @property Carbon $created_at
@@ -61,7 +62,7 @@ class Upload extends Model
     /**
      * @var list<string>
      */
-    protected $fillable = ['cuid', 'community_id', 'user_id', 'disk', 'path', 'mime_type', 'width', 'height', 'size_bytes', 'alt', 'sizes'];
+    protected $fillable = ['cuid', 'community_id', 'user_id', 'disk', 'path', 'mime_type', 'width', 'height', 'size_bytes', 'stored_bytes', 'alt', 'sizes'];
 
     /**
      * @var list<string>

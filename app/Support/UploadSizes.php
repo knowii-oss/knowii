@@ -24,22 +24,24 @@ final class UploadSizes
      * Write the versions of the image to the disk.
      *
      * @param  string  $contents  The original file, already processed
-     * @return list<int> The widths that exist now (empty when the image is small)
+     * @return array{widths: list<int>, bytes: int} The widths that exist now (none when the image is small), and what they take together
      */
     public static function store(string $disk, string $path, string $contents, int $imageWidth): array
     {
         $widths = self::widthsFor($imageWidth);
         if ($widths === []) {
-            return [];
+            return ['widths' => [], 'bytes' => 0];
         }
 
         $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
         $stored = [];
+        $bytes = 0;
         foreach (ImageProcessor::smallerVersions($contents, $widths, $extension) as $width => $version) {
             Storage::disk($disk)->put(UploadFiles::sizePath($path, $width), $version, ['visibility' => 'public']);
             $stored[] = $width;
+            $bytes += strlen($version);
         }
 
-        return $stored;
+        return ['widths' => $stored, 'bytes' => $bytes];
     }
 }

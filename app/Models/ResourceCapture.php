@@ -87,7 +87,8 @@ class ResourceCapture extends Model
         static::deleted(static function (ResourceCapture $capture) {
             $cuid = CommunityResource::query()->whereKey($capture->community_resource_id)->value('cuid');
             if (is_string($cuid)) {
-                DB::afterCommit(static fn () => Storage::disk(CommunityResourceFiles::disk())->deleteDirectory(CommunityResourceFiles::folder($cuid).'/images'));
+                CommunityResourceFiles::setImagesBytes($capture->community_resource_id, 0);
+                DB::afterCommit(static fn () => Storage::disk(CommunityResourceFiles::disk())->deleteDirectory(CommunityResourceFiles::imagesFolder($cuid)));
             }
         });
     }

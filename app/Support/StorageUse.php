@@ -1,0 +1,58 @@
+<?php
+
+namespace App\Support;
+
+use App\Enums\KnowiiCommunityVisibility;
+use App\Models\Community;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * What the files of a community take (#1909, ADR 0089): the one sum, over its rows. Nothing counts up or down, so the sum is
+ * right after an upload, a delete, a cascade, an import and a restore.
+ *
+ * The images of the community with their smaller versions, the files of its courses and the images of its captured articles
+ * count. Links, text, the picture of an account and the cover of a resource do not. The personal communities of one account
+ * share one storage: each of them gives the sum of all.
+ */
+final class StorageUse
+{
+    /**
+     * The bytes that the files take
+     */
+    public static function of(Community $community): int
+    {
+        return array_sum(self::ofKinds($community));
+    }
+
+    /**
+     * The same, for each kind of file
+     *
+     * @return array{images: int, course_files: int, article_images: int}
+     */
+    public static function ofKinds(Community $community): array
+    {
+        [$in, $target] = self::scope($community);
+
+        /** @var object{images: int, course_files: int, article_images: int} $sums */
+        $sums = DB::selectOne(
+            "SELECT (SELECT coalesce(sum(coalesce(stored_bytes, size_bytes)), 0)::bigint FROM uploads WHERE community_id {$in}) AS images, "
+            ."(SELECT coalesce(sum(size_bytes), 0)::bigint FROM course_materials WHERE size_bytes IS NOT NULL AND community_id {$in}) AS course_files, "
+            ."(SELECT coalesce(sum(captured_images_bytes), 0)::bigint FROM community_resources WHERE captured_images_bytes > 0 AND community_id {$in}) AS article_images",
+            [$target, $target, $target],
+        );
+
+        return ['images' => $sums->images, 'course_files' => $sums->course_files, 'article_images' => $sums->article_images];
+    }
+
+    /**
+     * Which communities share the storage: this one, or every personal community of its owner
+     *
+     * @return array{0: literal-string, 1: int}
+     */
+    private static function scope(Community $community): array
+    {
+        return $community->visibility === KnowiiCommunityVisibility::Personal
+            ? ["IN (SELECT id FROM communities WHERE visibility = 'personal' AND owner_id = ?)", $community->owner_id]
+            : ['= ?', $community->id];
+    }
+}
