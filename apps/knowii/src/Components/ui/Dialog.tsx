@@ -5,7 +5,7 @@ import { FaXmark } from 'react-icons/fa6';
 import type { ButtonProps } from './Button';
 import { Button } from './Button';
 import { cn } from './cn';
-import { openAtTitle, reserveFooterSpace, revealNewErrors } from './dialog-scroll';
+import { openAtTitle, reserveFooterSpace, revealNewErrors, watchPlaceOfMessages } from './dialog-scroll';
 import { hasContent } from './has-content';
 import { useFirstFocus } from './use-first-focus';
 import { KeepFocusInNextDialog, useReturnFocus } from './use-return-focus';
@@ -68,6 +68,7 @@ const watchPanel = (panel: HTMLElement | null) => {
   const stops = [openAtTitle(panel), revealNewErrors(panel)];
   return () => stops.forEach((stop) => stop());
 };
+const watchArea = (area: HTMLElement | null) => (area ? watchPlaceOfMessages(area) : undefined);
 const watchFooter = (footer: HTMLElement | null) => (footer ? reserveFooterSpace(footer) : undefined);
 
 /**
@@ -188,11 +189,11 @@ export function Dialog({
           data-slot="dialog-scroller"
           className="fixed inset-0 w-screen overflow-y-auto [@media(height>=20rem)]:scroll-pb-(--dialog-actions)"
         >
-          <div className="flex min-h-full items-end justify-center sm:items-center sm:p-4">
+          <div ref={watchArea} className="flex min-h-full items-end justify-center sm:items-center sm:p-4">
             <DialogPanel
               ref={watchPanel}
               transition
-              // The place of the messages on a phone (styles.css)
+              // The place of the messages on a phone (dialog-scroll.ts, styles.css)
               data-slot="dialog-panel"
               onFocus={rememberFocus}
               className={cn(

@@ -48,16 +48,26 @@ describe('the styles of a page that fills a small screen (#1582)', () => {
         :root:has([data-fills-screen]):has([data-edits-message]) { --toaster-bottom: min(9rem, 50dvh); }
       }`),
     );
-    expect(css.split('--toaster-bottom:')).toHaveLength(4);
+    expect(css.split('--toaster-bottom:')).toHaveLength(5);
   });
 
   it('puts the messages of the application at the top while a dialog is open, on a phone only, also over a chat', () => {
     const inDialog = css.indexOf(
-      compact(":root:has([data-slot='dialog-panel']:not([data-leave])) { --toaster-top: 0.75rem; --toaster-bottom: auto; } }"),
+      compact(":root:has([data-slot='dialog-panel']:not([data-leave])) { --toaster-top: 0.75rem; --toaster-bottom: auto; }"),
     );
     // After the rule of a chat, which is as specific
     expect(inDialog).toBeGreaterThan(css.lastIndexOf('[data-edits-message]'));
     expect(css.slice(0, inDialog)).toMatch(/@media\(width<\d+(px|rem)\)\{$/);
+  });
+
+  it('puts them above the actions of a dialog that reaches the top, on a phone only', () => {
+    const rule = (selector: string, values: string) => css.indexOf(compact(`${selector} { ${values} }`));
+    const high = rule(
+      ":root:has([data-slot='dialog-panel'][data-reaches-top]:not([data-leave]))",
+      '--toaster-top: auto; --toaster-bottom: calc(var(--dialog-on-top, 0px) + 0.75rem);',
+    );
+    expect(high).toBeGreaterThan(css.indexOf(compact(":root:has([data-slot='dialog-panel']:not([data-leave])) {")));
+    expect(css.slice(0, high)).toMatch(/@media\(width<\d+(px|rem)\)\{[^@]*$/);
   });
 
   it('puts the messages of the application at the left of a chat, as narrow as the navigation, from md up', () => {

@@ -307,12 +307,19 @@
 /*
  * A dialog of a phone is at the bottom of the window, a question over it too, with the words above the actions: the messages
  * go to the top of the window while a dialog is open. One that closes counts as closed, so a message of its action does not
- * move.
+ * move. When the dialog on top reaches the place of the messages, its title and its close button are there: the messages go above
+ * its actions (dialog-scroll.ts gives the mark and the height).
  */
 :root:has([data-slot='dialog-panel']:not([data-leave])) {
   @variant max-sm {
     --toaster-top: 0.75rem;
     --toaster-bottom: auto;
+  }
+}
+:root:has([data-slot='dialog-panel'][data-reaches-top]:not([data-leave])) {
+  @variant max-sm {
+    --toaster-top: auto;
+    --toaster-bottom: calc(var(--dialog-on-top, 0px) + 0.75rem);
   }
 }
 
