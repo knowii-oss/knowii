@@ -17,7 +17,7 @@ import { stubScreen } from '@/test-utils/pointer';
 import { conversationChatBackend, spaceChatBackend } from './chat-backend';
 import { ChatRoom } from './ChatRoom';
 import type { ChatRoomProps } from './ChatRoom';
-import { CHAT_REQUEST_TIMEOUT_MS } from './use-missed-messages';
+import { CATCH_UP_GAP_MS, CHAT_REQUEST_TIMEOUT_MS } from './use-missed-messages';
 import { chooseInMenu } from '@/test-utils/content-menu';
 
 /*
@@ -32,8 +32,8 @@ vi.mock('@inertiajs/react', async (original) => ({
 const chat = knowiiApiClient.communities.chat;
 const conversations = knowiiApiClient.communities.conversations;
 const CHANNEL = 'community.c1.space.s1';
-// The pages of the server are smaller here: the limit of a read is 10 pages, so 50 messages, or fewer in a test that needs a
-// longer log
+// The pages of the server are smaller here. The limit of a read is 10 pages, so 50 messages: a test that needs more messages
+// than a read holds makes the pages smaller, not the log longer. A long log is slow to draw, and a slow test runs out of time
 const PAGE_SIZE = 5;
 let pageSize = PAGE_SIZE;
 
@@ -102,6 +102,8 @@ const line = () => within(log()).queryByRole('separator');
 const said = () => screen.getByRole('region', { name: 'Chat of General' }).querySelector(':scope > [role=status]') as HTMLElement;
 const field = () => screen.getByRole('textbox', { name: 'Message General' });
 const reconnect = (channel = CHANNEL) => act(async () => dropAndReconnect(channel));
+const violations = async () =>
+  (await axe.run(document.body, { rules: { region: { enabled: false }, 'color-contrast': { enabled: false } } })).violations;
 
 /**
  * The next pages come when the test says so, with what the server held at the time of the question
@@ -305,13 +307,19 @@ describe('the messages that were there are those of the server (#1849)', () => {
 });
 
 describe('after a very long time without a connection (#1849)', () => {
+  // A read holds 10 messages from now on
+  const readsHoldTen = () => {
+    pageSize = 1;
+  };
+
   it('gives the focus to the field after the delete of a message that left the list, not to the oldest message (#1585)', async () => {
     server = [message(1), message(2), message(3, {}, 'me')];
     vi.spyOn(chat, 'delete').mockResolvedValue(ok(undefined));
     render(room());
     await chooseInMenu('the message by Me', 'Delete', inMessage('message-m3'));
     const dialog = await screen.findByRole('dialog', { name: 'Delete this message?' });
-    server = [...server, ...range(4, 61)];
+    readsHoldTen();
+    server = [...server, ...range(4, 21)];
     await reconnect();
     expect(document.getElementById('message-m3')).toBeNull();
 
@@ -323,14 +331,15 @@ describe('after a very long time without a connection (#1849)', () => {
 
   it('says "at least" also when the member sent a message before the page knew of the loss', async () => {
     render(room());
-    server = [...range(1, 61), message(62, {}, 'me')];
-    vi.spyOn(chat, 'create').mockResolvedValue(ok(message(62, {}, 'me')));
-    await userEvent.type(field(), 'Text 62{Enter}');
+    readsHoldTen();
+    server = [...range(1, 21), message(22, {}, 'me')];
+    vi.spyOn(chat, 'create').mockResolvedValue(ok(message(22, {}, 'me')));
+    await userEvent.type(field(), 'Text 22{Enter}');
 
     await reconnect();
 
-    expect(shown()).toEqual(texts(13, 62));
-    expect(line()).toHaveTextContent('At least 49 new messages');
+    expect(shown()).toEqual(texts(13, 22));
+    expect(line()).toHaveTextContent('At least 9 new messages');
     expect(log()).toHaveTextContent('The older messages are not shown any more.');
   });
 
@@ -338,16 +347,17 @@ describe('after a very long time without a connection (#1849)', () => {
     vi.useFakeTimers();
     try {
       render(room());
-      server = range(1, 61);
+      readsHoldTen();
+      server = range(1, 21);
       vi.mocked(chat.list).mockResolvedValueOnce(refused(500));
       await reconnect();
-      await comes(message(62));
-      expect(shown()).toEqual([...texts(1, 3), 'Text 62.']);
+      await comes(message(22));
+      expect(shown()).toEqual([...texts(1, 3), 'Text 22.']);
 
       await act(() => vi.advanceTimersByTimeAsync(3000));
       await reconnect();
 
-      expect(shown()).toEqual(texts(13, 62));
+      expect(shown()).toEqual(texts(13, 22));
       expect(log()).toHaveTextContent('The older messages are not shown any more.');
     } finally {
       vi.useRealTimers();
@@ -360,15 +370,16 @@ describe('after a very long time without a connection (#1849)', () => {
       render(room());
       const ends = slowPages();
       await reconnect();
-      server = range(1, 60);
+      readsHoldTen();
+      server = range(1, 20);
       await reconnect();
       vi.mocked(chat.list).mockImplementation((_community, _space, before) => Promise.resolve(pageBefore(before)));
       // The first answer is of the time before the second loss
       await ends[0]?.();
-      await comes(message(61));
+      await comes(message(21));
       await act(() => vi.advanceTimersByTimeAsync(3000));
 
-      expect(shown()).toEqual(texts(12, 61));
+      expect(shown()).toEqual(texts(12, 21));
     } finally {
       vi.useRealTimers();
     }
@@ -378,7 +389,8 @@ describe('after a very long time without a connection (#1849)', () => {
     server = [message(1, {}, 'me'), ...range(2, 3)];
     render(room());
     await chooseInMenu('the message by Me', 'Edit');
-    server = [message(1, deleted), ...range(2, 62)];
+    readsHoldTen();
+    server = [message(1, deleted), ...range(2, 22)];
 
     await reconnect();
 
@@ -387,20 +399,22 @@ describe('after a very long time without a connection (#1849)', () => {
 
   it('holds the messages of the longest read without a gap, says it in words, and "Load older messages" goes on without a gap', async () => {
     render(room());
-    server = range(1, 62);
+    readsHoldTen();
+    server = range(1, 22);
 
     await reconnect();
 
-    expect(shown()).toEqual(texts(13, 62));
-    expect(line()).toHaveTextContent('At least 50 new messages');
+    expect(shown()).toEqual(texts(13, 22));
+    expect(line()).toHaveTextContent('At least 10 new messages');
     expect(log()).toHaveTextContent('The older messages are not shown any more.');
     expect(said()).toHaveTextContent(
-      /^At least 50 new messages came while you were not connected\. The older messages are not shown any more\.$/,
+      /^At least 10 new messages came while you were not connected\. The older messages are not shown any more\.$/,
     );
 
+    pageSize = PAGE_SIZE;
     await userEvent.click(screen.getByRole('button', { name: 'Load older messages' }));
 
-    expect(shown()).toEqual(texts(8, 62));
+    expect(shown()).toEqual(texts(8, 22));
     expect(log()).not.toHaveTextContent('The older messages are not shown any more.');
   });
 
@@ -410,13 +424,14 @@ describe('after a very long time without a connection (#1849)', () => {
     const ends = slowPages();
     await userEvent.click(screen.getByRole('button', { name: 'Load older messages' }));
     vi.mocked(chat.list).mockImplementation((_community, _space, before) => Promise.resolve(pageBefore(before)));
-    server = range(1, 70);
+    readsHoldTen();
+    server = range(1, 30);
     await reconnect();
-    expect(shown()).toEqual(texts(21, 70));
+    expect(shown()).toEqual(texts(21, 30));
 
     await ends[0]?.();
 
-    expect(shown()).toEqual(texts(21, 70));
+    expect(shown()).toEqual(texts(21, 30));
     expect(screen.getByRole('button', { name: 'Load older messages' })).toBeInTheDocument();
   });
 
@@ -426,11 +441,12 @@ describe('after a very long time without a connection (#1849)', () => {
     await chooseInMenu('the message by Me', 'Edit');
     const form = () => screen.queryByRole('textbox', { name: 'Edit your message' });
     await userEvent.type(form() as HTMLElement, ' and more');
-    server = [...server, ...range(4, 62)];
+    readsHoldTen();
+    server = [...server, ...range(4, 22)];
 
     await reconnect();
 
-    expect(shown()).toEqual(texts(13, 62));
+    expect(shown()).toEqual(texts(13, 22));
     expect(form()).toHaveValue('Text 1. and more');
 
     changeOnServer(1, deleted);
@@ -817,21 +833,23 @@ describe('the place of the reader after a lost connection (#1849)', () => {
   });
 
   it.each([
-    ['nothing', 55, null],
-    ['a few messages', 58, '3 new messages'],
+    ['nothing', 15, null],
+    ['a few messages', 18, '3 new messages'],
   ])('stays in a log that is longer than the longest read when they missed %s', async (_missed, last, text) => {
-    server = range(1, 55);
+    // A read holds 10 messages
+    pageSize = 1;
+    server = range(1, 15);
     render(room({ initialMessages: server, hasMore: false }));
     scrollTo(150);
     const before = placeOf('m2');
     server = range(1, last);
     changeOnServer(2, { body_html: '<p>Changed too far up</p>' });
-    changeOnServer(20, { body_html: '<p>Changed</p>' });
+    changeOnServer(10, { body_html: '<p>Changed</p>' });
 
     await reconnect();
 
-    // The read covers the newest 50 messages. The older ones stay as they were
-    expect(shown()).toEqual([...texts(1, 19), 'Changed', ...texts(21, last)]);
+    // The older ones stay as they were
+    expect(shown()).toEqual([...texts(1, 9), 'Changed', ...texts(11, last)]);
     expect(placeOf('m2')).toBe(before);
     expect(line()?.textContent ?? null).toBe(text);
     expect(log()).not.toHaveTextContent('The older messages are not shown any more.');
@@ -841,16 +859,18 @@ describe('the place of the reader after a lost connection (#1849)', () => {
   it('stays when each loss was short, also when more messages than a read holds came in all', async () => {
     vi.useFakeTimers();
     try {
+      // A read holds 10 messages
+      pageSize = 1;
       server = range(1, 10);
       render(room({ initialMessages: server, hasMore: false }));
       scrollTo(150);
       const before = placeOf('m2');
-      server = range(1, 40);
+      server = range(1, 18);
       await reconnect();
       await act(() => vi.advanceTimersByTimeAsync(3000));
-      server = range(1, 70);
+      server = range(1, 26);
       await reconnect();
-      expect(shown()).toEqual(texts(1, 70));
+      expect(shown()).toEqual(texts(1, 26));
       expect(placeOf('m2')).toBe(before);
     } finally {
       vi.useRealTimers();
@@ -886,7 +906,9 @@ describe('the place of the reader after a lost connection (#1849)', () => {
     render(room({ initialMessages: server, hasMore: false }));
     log().scrollTop = 350;
     fireEvent.scroll(log());
-    server = range(1, 62);
+    // A read holds 10 messages
+    pageSize = 1;
+    server = range(1, 22);
 
     await reconnect();
 
@@ -950,15 +972,16 @@ describe('the place of the reader when older messages load', () => {
     vi.mocked(chat.list).mockImplementation((_community, _space, before) => Promise.resolve(pageBefore(before)));
     log().scrollTop = 100;
     fireEvent.scroll(log());
-    // The read cuts the log
-    server = range(1, 70);
+    // The read holds 10 messages: it cuts the log
+    pageSize = 1;
+    server = range(1, 30);
     await reconnect();
-    expect(shown()).toEqual(texts(21, 70));
+    expect(shown()).toEqual(texts(21, 30));
 
     await ends[0]?.();
-    await comes(message(71));
+    await comes(message(31));
 
-    expect(log().scrollTop).toBe(5100);
+    expect(log().scrollTop).toBe(1100);
   });
 
   it('is right after the last page too, and the messages take the focus of the button', async () => {
@@ -1074,6 +1097,17 @@ describe('what the member does during the read (#1849)', () => {
 });
 
 describe('a read that fails (#1849)', () => {
+  // The next read comes after the gap: the test moves the time, it does not wait
+  const nextRead = () => act(() => vi.advanceTimersByTimeAsync(CATCH_UP_GAP_MS));
+  let user: ReturnType<typeof userEvent.setup>;
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('keeps the log, says it once, and reads again with "Try again" from the keyboard', async () => {
     render(room());
     server = range(1, 5);
@@ -1084,17 +1118,14 @@ describe('a read that fails (#1849)', () => {
     expect(shown()).toEqual(texts(1, 3));
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent(/^The newest messages did not load\.$/);
-    expect(
-      (await axe.run(document.body, { rules: { region: { enabled: false }, 'color-contrast': { enabled: false } } })).violations,
-    ).toEqual([]);
 
     // The next failure changes nothing in the alert: a screen reader says it once
     const changes = vi.fn();
     const observer = new MutationObserver(changes);
     observer.observe(alert, { childList: true, characterData: true, subtree: true });
     await reconnect();
-    await waitFor(() => expect(chat.list).toHaveBeenCalledTimes(2), { timeout: 5000 });
-    await act(async () => undefined);
+    await nextRead();
+    expect(chat.list).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('alert')).toBe(alert);
     expect(changes).not.toHaveBeenCalled();
     observer.disconnect();
@@ -1104,15 +1135,27 @@ describe('a read that fails (#1849)', () => {
     const button = screen.getByRole('button', { name: 'Try again' });
     field().focus();
     for (let step = 0; step < 6 && document.activeElement !== button; step++) {
-      await userEvent.tab({ shift: true });
+      await user.tab({ shift: true });
     }
     expect(button).toHaveFocus();
-    await userEvent.keyboard('{Enter}');
+    await user.keyboard('{Enter}');
+    await nextRead();
 
-    await waitFor(() => expect(shown()).toEqual(texts(1, 5)), { timeout: 5000 });
+    expect(shown()).toEqual(texts(1, 5));
     expect(screen.queryByRole('alert')).toBeNull();
     expect(log()).toHaveFocus();
-  }, 20_000);
+  });
+
+  it('is accessible', async () => {
+    vi.useRealTimers();
+    render(room());
+    vi.mocked(chat.list).mockResolvedValue(refused(500));
+
+    await reconnect();
+
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(await violations()).toEqual([]);
+  });
 
   it('is busy and says that it loads after "Try again", and gives the button back after a second failure', async () => {
     render(room());
@@ -1120,14 +1163,15 @@ describe('a read that fails (#1849)', () => {
     await reconnect();
     const button = () => screen.getByRole('button', { name: /Try again/ });
 
-    await userEvent.click(button());
+    await user.click(button());
     expect(screen.getByRole('alert')).toHaveTextContent('Loading the newest messages.');
     expect(button()).toHaveAttribute('aria-busy', 'true');
+    await nextRead();
 
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('The newest messages did not load.'), { timeout: 5000 });
+    expect(screen.getByRole('alert')).toHaveTextContent('The newest messages did not load.');
     expect(chat.list).toHaveBeenCalledTimes(2);
     expect(button()).not.toHaveAttribute('aria-busy', 'true');
-  }, 10_000);
+  });
 
   it('takes the focus to the messages only from "Try again"', async () => {
     render(room());
@@ -1137,10 +1181,11 @@ describe('a read that fails (#1849)', () => {
     expect(document.body).toHaveFocus();
 
     await reconnect();
+    await nextRead();
 
-    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull(), { timeout: 5000 });
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(document.body).toHaveFocus();
-  }, 10_000);
+  });
 
   it('takes the focus from "Try again" to the message field in a room that is still empty', async () => {
     server = [];
@@ -1148,11 +1193,12 @@ describe('a read that fails (#1849)', () => {
     vi.mocked(chat.list).mockResolvedValueOnce(refused(500));
     await reconnect();
     screen.getByRole('button', { name: 'Try again' }).focus();
-    await userEvent.keyboard('{Enter}');
+    await user.keyboard('{Enter}');
+    await nextRead();
 
-    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull(), { timeout: 5000 });
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(field()).toHaveFocus();
-  }, 10_000);
+  });
 
   it.each([403, 404])('says nothing when the server refuses the member (%i)', async (status) => {
     render(room());
@@ -1183,9 +1229,7 @@ describe('what a screen reader hears, and what counts as read (#1849)', () => {
     observer.disconnect();
     expect(said()).toHaveTextContent(/^2 new messages came while you were not connected\.$/);
     await waitFor(() => expect(log()).toHaveAttribute('aria-live', 'polite'));
-    expect(
-      (await axe.run(document.body, { rules: { region: { enabled: false }, 'color-contrast': { enabled: false } } })).violations,
-    ).toEqual([]);
+    expect(await violations()).toEqual([]);
   });
 
   it('hears the same sentence again the next time', async () => {
