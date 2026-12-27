@@ -1,0 +1,38 @@
+{
+  "the first reaction": {
+    "category": "business",
+    "type": "success",
+    "message": "Reactions updated",
+    "data": [{ "emoji": "👍", "count": 1, "reacted": true }]
+  },
+  "who reacted": {
+    "category": "business",
+    "type": "success",
+    "message": "Reactions",
+    "data": [{ "emoji": "👍", "members": [{ "cuid": "u1", "name": "Ada", "username": "ada", "avatar_url": null }] }]
+  },
+  "the emoji of a member who reacted": {
+    "category": "business",
+    "type": "success",
+    "message": "Frequently used emoji",
+    "data": ["👍"]
+  },
+  "the last reaction is taken back": {
+    "category": "business",
+    "type": "success",
+    "message": "Reactions updated",
+    "data": []
+  },
+  "nobody reacted": {
+    "category": "business",
+    "type": "success",
+    "message": "Reactions",
+    "data": []
+  },
+  "the emoji of a member who never reacted": {
+    "category": "business",
+    "type": "success",
+    "message": "Frequently used emoji",
+    "data": []
+  }
+}

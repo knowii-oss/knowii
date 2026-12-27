@@ -4,8 +4,11 @@ namespace Tests;
 
 use App\Support\SafeUrl;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -46,6 +49,22 @@ abstract class TestCase extends BaseTestCase
         Request::setTrustedHosts([]);
 
         parent::tearDown();
+    }
+
+    /**
+     * Each answer of the API that a test gets keeps the rule of EmptyObjects
+     *
+     * @param  Response  $response
+     * @param  Request|null  $request
+     * @return TestResponse<Response>
+     */
+    protected function createTestResponse($response, $request)
+    {
+        if ($response instanceof JsonResponse && $request?->is('api/*')) {
+            $this->assertSame([], EmptyObjects::in((string) $response->getContent()), "Empty objects in the answer of {$request->method()} {$request->path()}");
+        }
+
+        return parent::createTestResponse($response, $request);
     }
 
     /**

@@ -1,12 +1,13 @@
 import { createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
-import { Dialog } from '@/Components/ui';
+import { Dialog, Toaster } from '@/Components/ui';
 import type { ReactionBarHandle } from './ReactionBar';
 import { ReactionBar } from './ReactionBar';
 import type { EmojiData } from '@/Components/Emoji/EmojiPicker';
+import answers from '../../../../../tests/Fixtures/reaction-answers.json';
 
 const target = { communityCuid: 'c', spaceCuid: 's', postCuid: 'p' };
 
@@ -390,6 +391,47 @@ describe('ReactionBar', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Reactions' });
     expect(within(dialog).getByText('Ada, Bob')).toHaveClass('wrap-anywhere');
+  });
+
+  // WARNING: aligned with ReactionTest.php, which compares these answers with the ones of the server
+  describe('with the answers of the server', () => {
+    const serverSays = (name: keyof typeof answers) => {
+      const call = vi.fn().mockResolvedValue(new Response(JSON.stringify(answers[name])));
+      vi.stubGlobal('fetch', call);
+      return call;
+    };
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('takes the last reaction back, without a message', async () => {
+      const call = serverSays('the last reaction is taken back');
+      const onChanged = vi.fn();
+      render(
+        <AppDataProvider>
+          <ReactionBar
+            target={target}
+            initialReactions={[{ emoji: '👍', count: 1, reacted: true }]}
+            canReact
+            onChanged={onChanged}
+            itemLabel="this post"
+          />
+          <Toaster />
+        </AppDataProvider>,
+      );
+
+      await userEvent.click(screen.getByRole('button', { name: /^👍/ }));
+
+      await waitFor(() => expect(onChanged).toHaveBeenCalledExactlyOnceWith([]));
+      expect(call).toHaveBeenCalledOnce();
+      expect(screen.queryByRole('button', { name: /^👍/ })).toBeNull();
+      expect(screen.queryByText('Failed to save the reaction.')).toBeNull();
+    });
+
+    it('lists who reacted', async () => {
+      serverSays('who reacted');
+      const bar = renderBar();
+      act(() => bar.current?.showWhoReacted());
+      expect(await within(await screen.findByRole('dialog', { name: 'Reactions' })).findByText('Ada')).toBeInTheDocument();
+    });
   });
 
   it('shows nothing to people who cannot react when there is no reaction', () => {

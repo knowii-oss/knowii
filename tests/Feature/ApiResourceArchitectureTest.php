@@ -57,6 +57,21 @@ test('the API resources take the model as their only constructor argument', func
     }
 });
 
+test('only a resource reads another resource with toArray(): an answer gets the resource itself, which leaves its absent fields out', function () {
+    $offenders = [];
+    $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname(__DIR__, 2).'/app'));
+    foreach ($files as $file) {
+        if ($file->getExtension() !== 'php' || str_contains($file->getPathname(), '/app/Http/Resources/')) {
+            continue;
+        }
+        if (preg_match('/->toArray\(\s*(\$\w*request|request\(\))/i', (string) file_get_contents($file->getPathname())) === 1) {
+            $offenders[] = $file->getPathname();
+        }
+    }
+
+    expect($offenders)->toBe([]);
+});
+
 test('application code creates resources with toResource() and toResourceCollection()', function () {
     $offenders = [];
     $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname(__DIR__, 2).'/app'));
