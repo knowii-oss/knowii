@@ -223,6 +223,14 @@ class CommunityPolicy
     }
 
     /**
+     * How much the files of the community take, and the largest ones (#1909): the owner and the admins
+     */
+    final public function viewStorage(User $user, Community $community): bool
+    {
+        return CommunityRoles::isOwnerOrAdmin($user, $community);
+    }
+
+    /**
      * Determine whether the user can delete the model.
      */
     final public function delete(User $user, Community $community): bool

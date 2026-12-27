@@ -184,6 +184,9 @@ final class ApiRoutes
     // The setting "New members" (#1398, ADR 0083): the access groups of every new member and the landing space
     public const COMMUNITY_ONBOARDING = self::COMMUNITY.'/onboarding';
 
+    // How much the files of the community take (#1909, ADR 0089): the owner and the admins
+    public const COMMUNITY_STORAGE = self::COMMUNITY.'/storage';
+
     // The "Getting started" card of the current member in the community (#1398, ADR 0083)
     public const COMMUNITY_GETTING_STARTED = self::COMMUNITY.'/getting-started';
 

@@ -18,6 +18,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?int $event_id
  * @property ?int $space_lock_screen_id
  * @property-read Upload $upload
+ * @property-read ?Post $post
+ * @property-read ?Comment $comment
+ * @property-read ?Page $page
+ * @property-read ?ChatMessage $chatMessage
+ * @property-read ?Event $event
+ * @property-read ?SpaceLockScreen $spaceLockScreen
  *
  * @method static \Illuminate\Database\Eloquent\Builder<static>|UploadUsage newModelQuery()
  * @method static \Illuminate\Database\Eloquent\Builder<static>|UploadUsage newQuery()
@@ -48,5 +54,53 @@ class UploadUsage extends Model
     final public function upload(): BelongsTo
     {
         return $this->belongsTo(Upload::class);
+    }
+
+    /**
+     * @return BelongsTo<Post, covariant $this>
+     */
+    final public function post(): BelongsTo
+    {
+        return $this->belongsTo(Post::class);
+    }
+
+    /**
+     * @return BelongsTo<Comment, covariant $this>
+     */
+    final public function comment(): BelongsTo
+    {
+        return $this->belongsTo(Comment::class);
+    }
+
+    /**
+     * @return BelongsTo<Page, covariant $this>
+     */
+    final public function page(): BelongsTo
+    {
+        return $this->belongsTo(Page::class);
+    }
+
+    /**
+     * @return BelongsTo<ChatMessage, covariant $this>
+     */
+    final public function chatMessage(): BelongsTo
+    {
+        return $this->belongsTo(ChatMessage::class);
+    }
+
+    /**
+     * @return BelongsTo<Event, covariant $this>
+     */
+    final public function event(): BelongsTo
+    {
+        return $this->belongsTo(Event::class);
+    }
+
+    /**
+     * @return BelongsTo<SpaceLockScreen, covariant $this>
+     */
+    final public function spaceLockScreen(): BelongsTo
+    {
+        return $this->belongsTo(SpaceLockScreen::class);
     }
 }

@@ -59,9 +59,10 @@ test('a switch never decides who reads: only these files ask for one', function 
     ]);
 });
 
-test('a limit is asked where the room is given, and nowhere else', function () {
+test('a limit is asked where the room is given and where the managers read it, and nowhere else', function () {
     // #1909: how much a community can have never decides who reads or what is deleted
     expect(featureFilesThatHold('/\bFeatures::limit\(|\bKnowiiLimit::/'))->toBe([
+        'app/Support/CommunityStorage.php',
         'app/Support/Features.php',
         'app/Support/StorageUse.php',
     ]);

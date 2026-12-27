@@ -268,6 +268,16 @@ The refusals of the `PUT` come in this order: 404 for an unknown community; 403 
 
 Each access group carries `for_new_members` on the list, the create and the update of the access groups; `PATCH` of a group does not take it. A group that an entitlement rule feeds is never marked: the first rule of a marked group (`PUT .../access-groups/{group}/rules`) clears its mark, and the mark does not come back when the last rule goes.
 
+## The storage of a community
+
+The files of a community can have a limit on an instance ([ADR 0089](../adr/0089-the-storage-of-a-community-is-the-sum-of-its-stored-files.md), #1909). The owner and the admins read the use; nobody else gets a number.
+
+| Route | What it does |
+| ----- | ------------ |
+| `GET /v1/communities/{community}/storage` | `used_bytes` (a sum of now), `limit_bytes`, `left_bytes` and `state` (`room`, `nearly_full` from 80 %, `full` when the largest image finds no room): the last three are null without a limit. `scope` is `community`, or `account` for a personal community: its numbers are of all the personal communities of its owner, and `community_bytes` is what this one takes. `kinds`: `kind` (`images`, `course_files`, `article_images`), `bytes`, `files`. `largest_files`, the 20 largest ones: `kind`, `name`, `bytes`, `place` (`kind`, `title`, `space`, `community` when it is another one, `url`, `others`: how many more places show it), `is_private` (an image of a private conversation: no name and no place) and `goes_on` (an image that nothing shows: when it goes by itself). `unused_images_days`: how old such an image must be. Ability `communities:read` |
+
+An upload (`POST /v1/communities/{community}/uploads`) and a course file (`POST /v1/communities/{community}/spaces/{space}/materials`) that find no room answer 409 with `metadata.reason` set to `storage_full`. The owner and the admins also get `used_bytes` and `limit_bytes` in `metadata`. The same request goes through when somebody made room. Text, links and every other request go on.
+
 ## Getting started
 
 A person who joins a community gets the card "Getting started", with two or three first steps ([ADR 0083](../adr/0083-new-members-get-marked-access-groups-and-a-landing-space.md), #1398). A member reads and changes their own card only; no manager reads it. The state is `open`, `hidden` or `done`.
