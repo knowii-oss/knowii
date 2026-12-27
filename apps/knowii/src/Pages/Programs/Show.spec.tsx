@@ -298,6 +298,11 @@ describe('the page of a person whom the door does not let in (#1867)', () => {
     expect(offer).toHaveAttribute('target', '_blank');
     expect(offer).toHaveAttribute('rel', 'noopener noreferrer');
     expect(screen.queryByRole('button', { name: /Start this program/ })).toBeNull();
+    // The buttons are one row, whatever the length of the title: its line has the full width, after them
+    const line = screen.getByText('Write one note', { selector: 'p > span' }).parentElement;
+    expect(line).toHaveClass('@md:order-1', '@md:w-full');
+    expect(line?.parentElement).toBe(first.parentElement);
+    expect(first.parentElement).toContainElement(offer);
     // One primary button at any time
     expect(primary()).toEqual([first]);
     expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
@@ -351,6 +356,11 @@ describe('the page of a person whom the door does not let in (#1867)', () => {
     expect(space).toHaveAttribute('href', '/spaces.show/tests/advanced');
     expect(space.parentElement).toHaveTextContent('For the space Advanced');
     unmountSpace();
+
+    // Beside an open lesson, its line is under the row too
+    const { unmount: unmountBoth } = outside([programStepOf('c'), ...closed], { way_in: { type: 'locked_space', space: LOCKED } });
+    expect(screen.getByText(/^For the space/).closest('p')).toHaveClass('@md:order-1', '@md:w-full');
+    unmountBoth();
 
     outside(closed, { way_in: { type: 'team' } });
     expect(screen.getByRole('link', { name: 'Ask the team' })).toHaveAttribute('href', '/communities.about/tests');
