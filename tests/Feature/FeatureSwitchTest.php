@@ -131,13 +131,14 @@ function switchPage(TestResponse $answer): array
 }
 
 /**
- * The headers of an answer, without the ones that each answer has for itself: the date, the nonce of the policy, the cookies
+ * The headers of an answer, without the ones that each answer has for itself: the date, the nonce of the policy, the cookies.
+ * The walk compares the storage rule apart
  *
  * @return array<string, list<string|null>>
  */
 function switchHeaders(TestResponse $answer): array
 {
-    $headers = array_diff_key($answer->headers->all(), array_flip(['date', 'content-security-policy', 'set-cookie']));
+    $headers = array_diff_key($answer->headers->all(), array_flip(['date', 'content-security-policy', 'set-cookie', 'cache-control']));
     ksort($headers);
 
     return $headers;
@@ -170,7 +171,10 @@ test('a feature that is off has no page, no route, no job, no command and no liv
             $unknown = str_starts_with($address, '/api/') ? '/api/v1/no-such-thing' : '/community/'.$this->community->slug.'/no-such-thing';
             $answer = switchVisit($role, $method, $address);
             $expected = switchVisit($role, $method, $unknown);
+            // The routes stay registered, so the API knows who is signed in and lets no browser store its answer
+            $storage = str_starts_with($address, '/api/') && $role !== 'visitor' ? ['no-store, private'] : $expected->headers->all('cache-control');
             expect($answer->status())->toBe(404, "{$method} {$address} as {$role}")
+                ->and($answer->headers->all('cache-control'))->toBe($storage, "{$method} {$address} as {$role}")
                 ->and(switchPage($answer))->toBe(switchPage($expected), "{$method} {$address} as {$role}")
                 ->and(switchHeaders($answer))->toBe(switchHeaders($expected), "{$method} {$address} as {$role}");
         }
