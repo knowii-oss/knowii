@@ -19,6 +19,8 @@ import {
 import { ConflictDialog } from './ConflictDialog';
 import { DeleteStageDialog } from './DeleteStageDialog';
 import { DoorFields } from './DoorFields';
+import { FreeLine, freeLineId } from './FreeLine';
+import { FreeStepsDialog } from './FreeStepsDialog';
 import type { CommunityTarget, EditStage, EditStep, PickedTarget } from './path-editor';
 import {
   isStageField,
@@ -49,7 +51,7 @@ import { stepFieldId, stepStageId, stepMoveId, stepTitleId } from './StepEditor'
 import { StepPicker } from './StepPicker';
 import type { EditorPlace } from './use-program-draft';
 import { useProgramDraft } from './use-program-draft';
-import { kindOf, staysFreeText, useFreePreviews } from './use-free-previews';
+import { firstToFree, kindOf, staysFreeText, useFreePreviews } from './use-free-previews';
 
 const menuItem = cn(dropdownMenuItemClasses, 'touch-target');
 
@@ -156,6 +158,9 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
     const step = steps.find((one) => one.cuid !== undefined && one.cuid === line.step);
     if (line.code === 'no_group') {
       goTo('groups');
+    } else if (line.code === 'nothing_to_try') {
+      setView('edit');
+      setChoosing('first');
     } else if (step === undefined) {
       // The person took it out since the save
       goTo('steps');
@@ -168,6 +173,8 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
   const missingAt = (place: string) =>
     editor.stageErrors.get(place) ?? (asked ? missing.find((line) => line.at === place)?.text : undefined);
   const preview = previewOf(draft, stored);
+  const [choosing, setChoosing] = useState<'first' | 'all' | null>(null);
+  const afterChoosing = useRef<string | null>(null);
   const freeText = staysFreeText(steps, free.accessOf);
   const withFree = (text: string) => (freeText === null ? text : `${text} ${freeText}`);
 
@@ -446,6 +453,9 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
                 community={community}
                 free={free}
                 isDraft={!isPublic}
+                freeLine={
+                  <FreeLine id={id} steps={steps} free={free} onFirst={() => setChoosing('first')} onChoose={() => setChoosing('all')} />
+                }
                 stages={stages}
                 steps={steps}
                 factsOf={(stage) => {
@@ -530,6 +540,27 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
             check.answer(yes);
             if (!yes && line !== null) {
               repair(line);
+            }
+          }}
+        />
+
+        <FreeStepsDialog
+          community={community}
+          open={choosing !== null}
+          steps={steps}
+          stages={stages}
+          free={free}
+          first={choosing === 'first' ? firstToFree(steps, free.accessOf) : []}
+          onClose={() => setChoosing(null)}
+          onSaved={() => {
+            afterChoosing.current = freeLineId(id);
+            setChoosing(null);
+          }}
+          onAfterClose={() => {
+            const wanted = afterChoosing.current;
+            afterChoosing.current = null;
+            if (wanted !== null) {
+              window.setTimeout(() => focusOn(wanted), 0);
             }
           }}
         />

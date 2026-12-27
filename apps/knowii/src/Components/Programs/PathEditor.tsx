@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useState } from 'react';
 import type { Community } from '@knowii/common';
 import { MAX_STAGES_PER_PROGRAM } from '@knowii/common';
@@ -22,6 +23,10 @@ export interface PathEditorProps {
    * The free lessons and pages of the program (#1881)
    */
   free: FreePreviews;
+  /**
+   * Under the title: how many steps are free, and the way to change them
+   */
+  freeLine: ReactNode;
   isDraft: boolean;
   stages: EditStage[];
   steps: EditStep[];
@@ -153,6 +158,7 @@ export function PathEditor(props: PathEditorProps) {
           </div>
         )}
       </div>
+      {props.freeLine}
       {steps.length > LONG_PATH && (
         <button
           type="button"
