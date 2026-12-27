@@ -95,6 +95,17 @@ describe('SpacePage', () => {
   });
 
   // jsdom has no layout: the class is what a test can see
+  it('breaks a long word of the title', () => {
+    render(
+      <AppDataProvider>
+        <SpacePage {...props} permissions={{ canManagePages: false, canManageFreePreview: false }} />
+      </AppDataProvider>,
+    );
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveClass('wrap-anywhere');
+  });
+
+  // jsdom has no layout: the class is what a test can see
   it('breaks a long name of an author', () => {
     render(
       <AppDataProvider>
