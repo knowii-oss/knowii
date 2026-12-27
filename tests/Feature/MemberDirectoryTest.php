@@ -834,16 +834,17 @@ test('the member lists are limited per minute and per account, on the page and i
     for ($i = 0; $i < Constants::MEMBER_LISTS_PER_MINUTE; $i++) {
         $this->get(directoryPageUrl($this->community))->assertOk();
     }
-    // The 61st request: 429 with the wait, and no page of the application. The page handles this answer itself
+    // The 61st request: 429 with the wait, and the page of this answer
     $refused = $this->get(directoryPageUrl($this->community))->assertStatus(429);
     expect($refused->headers->get('Retry-After'))->toBe('60')
         ->and($refused->headers->has('X-Inertia'))->toBeFalse()
         ->and((string) $refused->headers->get('Content-Type'))->toStartWith('text/html');
-    // A search visit from the open page gets the same answer: it is not an answer of Inertia, and it holds no member
+    // A search visit from the open page gets the same answer, which holds no list. The open list handles it and stays as it is
     $search = directoryVisit($this->c['member'], $this->community, ['members', 'sort', 'query'], ['query' => 'a'])->assertStatus(429);
     expect($search->headers->get('Retry-After'))->toBe('60')
-        ->and($search->headers->has('X-Inertia'))->toBeFalse()
-        ->and((string) $search->getContent())->not->toContain($this->c['member']->cuid);
+        ->and($search->json('component'))->toBe('Error')
+        ->and($search->json('props.status'))->toBe(429)
+        ->and($search->json('props'))->not->toHaveKeys(['members', 'community']);
     // The page and the API share the budget
     $this->getJson(directoryApiUrl($this->community))->assertStatus(429);
     // A Markdown preview still answers

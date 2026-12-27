@@ -167,7 +167,7 @@ test('every answer has the security headers of the configuration', function (str
     ['web: the redirect of a visitor to the sign-in page', 302],
     ['web: a 404 of a route binding', 404],
     ['web: a 403 of the signature check', 403],
-    ['web: a 419', 302],
+    ['web: a 419', 419],
     ['web: a 429', 429],
     ['web: the 503 of an instance that is not configured', 503],
     ['web: the error page of a 404 of a route binding, as in production', 404],
