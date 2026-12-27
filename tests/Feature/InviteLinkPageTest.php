@@ -11,7 +11,7 @@ use App\Events\Spaces\SpaceTreeChanged;
 use App\Http\Controllers\Inertia\InviteLinkController;
 use App\Http\Middleware\AcceptOnlyTheSessionOnPages;
 use App\Http\Middleware\EndOutdatedSessions;
-use App\Http\Middleware\KeepPagesOutOfTheBrowserCache;
+use App\Http\Middleware\KeepAnswersOutOfTheBrowserCache;
 use App\Http\Middleware\LandOnlyOnOwnHostNames;
 use App\Http\Middleware\StartSessionWithoutTokenAddresses;
 use App\Models\AccessGroup;
@@ -465,7 +465,7 @@ test('the session middleware is the one of the application, with the cache that 
     $router = app('router');
     $start = [
         // Around all the others: the page of their refusal follows the same rule of storage
-        KeepPagesOutOfTheBrowserCache::class,
+        KeepAnswersOutOfTheBrowserCache::class,
         EncryptCookies::class,
         AddQueuedCookiesToResponse::class,
         StartSession::class,
