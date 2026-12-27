@@ -9,7 +9,8 @@ use App\Enums\KnowiiSpaceType;
 use App\Http\Resources\GettingStartedResource;
 use App\Http\Resources\MemberWithRoleResource;
 use App\Http\Resources\NewestPostResource;
-use App\Http\Resources\RunningProgramResource;
+use App\Http\Resources\NextProgramResource;
+use App\Http\Resources\UserProgramResource;
 use App\Models\Community;
 use App\Models\ModerationCase;
 use App\Models\Space;
@@ -79,6 +80,14 @@ class CommunityController extends Controller
         // This lets us use the API Resources classes without the wrapping that is normally applied
         JsonResource::withoutWrapping();
 
+        // Two props ask for the card of the programs: it is read when the first one asks
+        $known = null;
+        $card = static function () use (&$known, $request, $community): ?array {
+            $user = $request->user();
+
+            return $known ??= $user instanceof User ? RunningPrograms::home($user, $community) : null;
+        };
+
         // WARNING: The props passed here must remain aligned with the props expected by the page
         return Jetstream::inertia()->render($request, 'Communities/Show', [
             // WARNING: The props passed here must remain aligned with the props expected by the page
@@ -93,12 +102,12 @@ class CommunityController extends Controller
             'gettingStarted' => static fn (): ?GettingStartedResource => self::gettingStarted($request, static fn (User $user): ?GettingStartedCard => app(UpdatesGettingStarted::class)->showOnPage($user, $community)),
 
             // The program that the member goes on with, or null (#1864): their own progress. A closure, as the card before
-            'runningProgram' => static function () use ($request, $community): ?RunningProgramResource {
-                $user = $request->user();
-                $program = $user instanceof User ? RunningPrograms::latest($user, $community) : null;
-
-                return $program === null ? null : RunningProgramResource::make($program);
-            },
+            'runningProgram' => static fn (): ?UserProgramResource => ($program = $card()['running'] ?? null) === null ? null : UserProgramResource::make($program),
+            // When none runs: the program that the member completed, and the one that comes next (#1868), or null
+            'afterProgram' => static fn (): ?array => ($after = $card()['after'] ?? null) === null ? null : [
+                'completed' => $after['completed']->only(['cuid', 'title']),
+                'next' => NextProgramResource::make($after['next']),
+            ],
 
             'permissions' => $this->getCommunityPermissions($community),
         ]);

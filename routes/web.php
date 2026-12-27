@@ -16,6 +16,7 @@ use App\Http\Controllers\Inertia\MagicLinkController;
 use App\Http\Controllers\Inertia\MemberController;
 use App\Http\Controllers\Inertia\ModerationCasePageController;
 use App\Http\Controllers\Inertia\MyEventsController;
+use App\Http\Controllers\Inertia\MyProgramsController;
 use App\Http\Controllers\Inertia\NotificationSettingsController;
 use App\Http\Controllers\Inertia\NotificationsPageController;
 use App\Http\Controllers\Inertia\OpenIdConnectController;
@@ -106,6 +107,8 @@ Route::middleware([
     // The programs (#1862, ADR 0085): the catalog and the page of one program, for the members; the editor, for the people
     // who write them (#1863)
     Route::middleware('feature:programs')->group(function () {
+        // "Your programs" (#1868): what the person started, in every community
+        Route::get('/programs', [MyProgramsController::class, 'index'])->name('my-programs.index');
         Route::get('/community/{communitySlug}/programs', [ProgramController::class, 'index'])->name('programs.index');
         Route::get('/community/{communitySlug}/programs/new', [ProgramController::class, 'create'])->name('programs.create');
         Route::get('/community/{communitySlug}/program/{programSlug}', [ProgramController::class, 'show'])->name('programs.show');

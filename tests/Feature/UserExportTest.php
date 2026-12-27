@@ -36,6 +36,7 @@ use App\Models\Page;
 use App\Models\Post;
 use App\Models\Program;
 use App\Models\ProgramEnrolment;
+use App\Models\ProgramLink;
 use App\Models\ProgramMark;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
@@ -271,6 +272,10 @@ test('the export holds the programs that the member started and their marks, and
     $closed = Page::factory()->inSpace(Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Pages, 'visibility' => KnowiiSpaceVisibility::Groups]))->create(['title' => 'The closed guide']);
     $program = Program::factory()->published()->create(['community_id' => $f['community']->id, 'title' => 'Notes that work']);
     $draft = Program::factory()->create(['community_id' => $f['community']->id, 'title' => 'The plan of the managers']);
+    // What comes next (#1868): the words of the managers, also when the member cannot see that program
+    foreach ([$draft, $archived = Program::factory()->archived()->create(['community_id' => $f['community']->id, 'title' => 'The old program'])] as $position => $after) {
+        ProgramLink::query()->create(['community_id' => $f['community']->id, 'program_id' => $program->id, 'next_program_id' => $after->id, 'position' => $position, 'for_whom' => 'For the ones who stay']);
+    }
     $stage = ProgramStage::factory()->ofProgram($program)->create(['title' => 'Collect', 'result' => 'Ten notes that lead to each other']);
     $step = ProgramStep::factory()->inStage($stage)->create(['title' => 'The video']);
     $f['community']->users()->updateExistingPivot($f['member']->id, ['role' => 'member']);
@@ -308,6 +313,7 @@ test('the export holds the programs that the member started and their marks, and
         ->and($activity['lessons_done'][0])->toMatchArray(['space' => $lesson->space->cuid, 'space_slug' => null, 'page' => $lesson->cuid, 'page_title' => null])
         ->and($files['activity.json'])->not->toContain('The next plan')->not->toContain('The next result')->not->toContain('the-closed-course')
         ->and($files['activity.json'])->not->toContain('2025-03-02T05')->not->toContain('The plan of the managers')
+        ->and(implode('', $files))->not->toContain('The old program')->not->toContain($archived->cuid)->not->toContain('For the ones who stay')
         ->and($files['README.txt'])->toContain('the programs that you started')->toContain('the stages whose result you said you have');
 });
 

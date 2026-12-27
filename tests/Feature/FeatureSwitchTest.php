@@ -5,6 +5,7 @@ use App\Contracts\AccessGroups\DeletesAccessGroups;
 use App\Contracts\CommunityMembers\JoinsCommunities;
 use App\Contracts\Pages\TracksLessonProgress;
 use App\Contracts\Programs\FollowsPrograms;
+use App\Contracts\Programs\MarksProgramSteps;
 use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiMailKind;
@@ -21,6 +22,8 @@ use App\Models\CommunityResource;
 use App\Models\Event as EventModel;
 use App\Models\Page;
 use App\Models\Program;
+use App\Models\ProgramEnrolment;
+use App\Models\ProgramLink;
 use App\Models\ProgramMark;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
@@ -157,8 +160,8 @@ dataset('switches', static function (): array {
 });
 
 test('the walk has the programs, and each feature that needs another one', function () {
-    expect(FeatureParts::of(KnowiiFeature::Programs)->pages)->toHaveCount(5)
-        ->and(switchRoutes(FeatureParts::of(KnowiiFeature::Programs)))->toHaveCount(28);
+    expect(FeatureParts::of(KnowiiFeature::Programs)->pages)->toHaveCount(6)
+        ->and(switchRoutes(FeatureParts::of(KnowiiFeature::Programs)))->toHaveCount(30);
 });
 
 test('a feature that is off has no page, no route, no job, no command and no live event', function (KnowiiFeature $feature, KnowiiFeature $switch) {
@@ -168,7 +171,12 @@ test('a feature that is off has no page, no route, no job, no command and no liv
 
     foreach (switchRoutes($parts) as [$route, $method, $address]) {
         foreach (['visitor', 'outsider', 'member', 'owner'] as $role) {
-            $unknown = str_starts_with($address, '/api/') ? '/api/v1/no-such-thing' : '/community/'.$this->community->slug.'/no-such-thing';
+            $unknown = match (true) {
+                str_starts_with($address, '/api/') => '/api/v1/no-such-thing',
+                str_starts_with($address, '/community/') => '/community/'.$this->community->slug.'/no-such-thing',
+                // "Your programs" is of no community (#1868)
+                default => '/no-such-thing',
+            };
             $answer = switchVisit($role, $method, $address);
             $expected = switchVisit($role, $method, $unknown);
             // The routes stay registered, so the API knows who is signed in and lets no browser store its answer
@@ -342,6 +350,21 @@ test('the menu, the home and "Getting started" have no program while the switch 
         ->and($off['gettingStarted']['total'])->toBe($on['gettingStarted']['total'] - 1)
         ->and($again['runningProgram'])->toBe($on['runningProgram'])
         ->and($again['gettingStarted'])->toBe($on['gettingStarted']);
+
+    // The dashboard and the entry of the main menu (#1868), and what comes after a program
+    app(MarksProgramSteps::class)->mark($this->c['member'], $this->program, $this->step->cuid);
+    $next = Program::factory()->published()->create(['community_id' => $this->community->id, 'title' => 'Letters']);
+    ProgramStep::factory()->inStage(ProgramStage::factory()->ofProgram($next)->create())->toPage($this->lesson)->create();
+    ProgramLink::query()->create(['community_id' => $this->community->id, 'program_id' => $this->program->id, 'next_program_id' => $next->id, 'position' => 0, 'for_whom' => 'You write']);
+    [$on, $off] = switchOnOffOn(fn (): array => switchVisit('member', 'GET', $home)->assertOk()->json('props'));
+    expect($on['afterProgram']['next']['title'])->toBe('Letters')->and($off['afterProgram'])->toBeNull();
+    switchOn();
+    app(FollowsPrograms::class)->start($this->c['member'], $next);
+    // The same lesson is a step of both: only a start is needed here
+    ProgramEnrolment::query()->where('program_id', $next->id)->update(['completed_at' => null]);
+    [$on, $off] = switchOnOffOn(fn (): array => switchVisit('member', 'GET', route('dashboard'))->assertOk()->json('props'));
+    expect($on)->toMatchArray(['hasPrograms' => true])->toHaveKey('programs.0.title', 'Letters')
+        ->and($off)->toMatchArray(['hasPrograms' => false, 'programs' => []]);
 
     // The people who write the programs lose the entry too
     switchOff();

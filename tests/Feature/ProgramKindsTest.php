@@ -12,7 +12,7 @@ use App\Enums\KnowiiProgramStepKind;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Http\Middleware\HandleInertiaRequests;
-use App\Http\Resources\RunningProgramResource;
+use App\Http\Resources\UserProgramResource;
 use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\CommunityResource;
@@ -889,7 +889,7 @@ test('the home takes the last program that waits, never a draft nor an event tha
     $count = function () use ($latest): int {
         DB::flushQueryLog();
         DB::enableQueryLog();
-        RunningProgramResource::make($latest())->resolve();
+        UserProgramResource::make($latest())->resolve();
 
         return count(DB::getQueryLog());
     };

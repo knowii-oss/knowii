@@ -3,7 +3,6 @@
 namespace App\Http\Resources;
 
 use App\Enums\KnowiiProgramDoor;
-use App\Enums\KnowiiProgramState;
 use App\Models\AccessGroup;
 use App\Models\Program;
 use App\Support\InvitationGrants;
@@ -42,7 +41,7 @@ class ProgramResource extends AbstractKnowiiJsonResource
             // For whom, in the words of the managers. Not null: the program is in the list "Start here"
             'start_here_for' => $program->start_here_for,
             // Nobody new can start it, and the people who started it go on (#1868)
-            'archived' => $program->state === KnowiiProgramState::Archived,
+            'archived' => $program->isArchived(),
             // `closed` comes with the stages only
             'counts' => $this->when($program->counts !== null, fn () => $program->counts?->toArray()),
             'stages' => $this->whenLoaded('stages', fn (Collection $stages) => $stages->toResourceCollection(ProgramStageResource::class)),

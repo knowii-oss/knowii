@@ -51,8 +51,9 @@ final readonly class FeatureParts
         return match ($feature) {
             // Programs (#1861, ADR 0085)
             KnowiiFeature::Programs => new self(
-                pages: ['programs.index', 'programs.create', 'programs.show', 'programs.edit', 'programs.continue'],
+                pages: ['my-programs.index', 'programs.index', 'programs.create', 'programs.show', 'programs.edit', 'programs.continue'],
                 apiPaths: [
+                    ApiRoutes::USER_PROGRAMS,
                     ApiRoutes::COMMUNITY_PROGRAMS,
                     ApiRoutes::COMMUNITY_PROGRAMS_REORDER,
                     ApiRoutes::COMMUNITY_PROGRAM_FROM_COURSE,

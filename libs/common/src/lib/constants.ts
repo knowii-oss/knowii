@@ -90,6 +90,8 @@ export const PROGRAM_URL = 'programs.show';
 export const NEW_PROGRAM_URL = 'programs.create';
 export const EDIT_PROGRAM_URL = 'programs.edit';
 export const PROGRAM_CONTINUE_URL = 'programs.continue';
+// "Your programs" (#1868): what the person started, in every community
+export const MY_PROGRAMS_URL = 'my-programs.index';
 // Direct messages (#1186)
 export const MESSAGES_URL = 'messages.index';
 export const CONVERSATION_URL = 'messages.show';
@@ -379,6 +381,8 @@ export const USER_IDENTITIES_API_PATH = `${API_BASE_PATH}/user/identities`;
 export const USER_FREQUENT_EMOJI_API_PATH = `${API_BASE_PATH}/user/frequent-emoji`;
 // "My events" of the member, in all their communities (#1515). WARNING: aligned with ApiRoutes::USER_EVENTS
 export const USER_EVENTS_API_PATH = `${API_BASE_PATH}/user/events`;
+// "Your programs" of the member, in all their communities (#1868). WARNING: aligned with ApiRoutes::USER_PROGRAMS
+export const USER_PROGRAMS_API_PATH = `${API_BASE_PATH}/user/programs`;
 // The reports that the member sent, in all their communities (#1394, ADR 0081). WARNING: aligned with ApiRoutes::USER_REPORTS
 export const USER_REPORTS_API_PATH = `${API_BASE_PATH}/user/reports`;
 // The decisions about the content or the membership of the member (#1394, slice R2b). WARNING: aligned with ApiRoutes::USER_MODERATION_DECISIONS

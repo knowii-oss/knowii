@@ -4,9 +4,12 @@ namespace App\Http\Controllers\Inertia;
 
 use App\Contracts\Communities\UpdatesGettingStarted;
 use App\Http\Resources\GettingStartedResource;
+use App\Http\Resources\UserProgramResource;
 use App\Models\User;
+use App\Support\AccountPlaces;
 use App\Support\GettingStarted;
 use App\Support\OwnedCommunities;
+use App\Support\UserPrograms;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Routing\Controller;
@@ -40,6 +43,11 @@ class DashboardController extends Controller
             // The "Getting started" card of the newest membership that has an open one, with its community, or null (#1398).
             // A closure: a reload of other props neither reads the steps nor finishes the card
             'gettingStarted' => static fn (): ?GettingStartedResource => self::gettingStarted($request->user()),
+            // The programs of the last activity that the person goes on with (#1868), in all their communities. A person who started
+            // none costs no query more: the main menu asked already
+            'programs' => static fn (): array => ($user = $request->user()) !== null && AccountPlaces::of($request, $user)->hasPrograms
+                ? UserPrograms::onDashboard($user)->toResourceCollection(UserProgramResource::class)->resolve($request) : [],
+            'showCommunity' => static fn (): bool => ($user = $request->user()) !== null && AccountPlaces::of($request, $user)->communities > 1,
         ]);
     }
 

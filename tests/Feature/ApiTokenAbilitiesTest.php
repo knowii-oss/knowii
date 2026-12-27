@@ -135,6 +135,7 @@ test('a token reads the programs with programs:read and writes them with program
 
     Sanctum::actingAs($this->c['owner'], ['programs:read', 'pages:write', 'communities:write']);
     $this->getJson($list)->assertOk();
+    $this->getJson(ApiRoutes::path(ApiRoutes::USER_PROGRAMS))->assertOk();
     $this->getJson($one)->assertOk();
     foreach ($writes as [$method, $url, $body]) {
         $this->json($method, $url, $body)->assertForbidden();
@@ -142,6 +143,7 @@ test('a token reads the programs with programs:read and writes them with program
 
     Sanctum::actingAs($this->c['owner'], ['programs:write', 'communities:read', 'pages:read']);
     $this->getJson($list)->assertForbidden();
+    $this->getJson(ApiRoutes::path(ApiRoutes::USER_PROGRAMS))->assertForbidden();
     $this->getJson($one)->assertForbidden();
     foreach ($writes as [$method, $url, $body]) {
         expect($this->json($method, $url, $body)->status())->not->toBe(403, $method.' '.$url);

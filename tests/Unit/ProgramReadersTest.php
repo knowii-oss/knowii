@@ -51,7 +51,7 @@ test('only these classes read the steps of a program', function () {
         'app/Http/Controllers/Inertia/ProgramController.php',
         'app/Http/Resources/ProgramStageResource.php',
         'app/Http/Resources/ProgramStepResource.php',
-        'app/Http/Resources/RunningProgramResource.php',
+        'app/Http/Resources/UserProgramResource.php',
         'app/Models/ProgramEnrolment.php',
         'app/Models/ProgramMark.php',
         'app/Models/ProgramStage.php',
