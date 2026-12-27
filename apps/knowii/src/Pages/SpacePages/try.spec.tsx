@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
 import { router } from '@inertiajs/react';
 import type { ApiResult, Community, Page, Program, ProgramStep, Space } from '@knowii/common';
 import { AppDataProvider, freePreviewSchema, knowiiApiClient } from '@knowii/common';
@@ -242,5 +243,173 @@ describe('the program beside a free lesson, for a person who tries it (#1881)', 
     startAtTitle('/pages.show/course/page-b?program=notes-that-work');
     render(previewOf(triedOf(programOf([A, B]))));
     expect(document.body).toHaveFocus();
+  });
+});
+
+describe('the end of a free lesson, for a person who tries the program (#1881, design 9.5)', () => {
+  const D = free('d', { title: 'Send it to one person' });
+  const E = free('e', { title: 'Ask one question' });
+  const live = (changes: Partial<ProgramStep> = {}) =>
+    programStepOf('v', {
+      type: 'event',
+      title: 'The first call',
+      target: { type: 'event', cuid: 'v', slug: 'v', space: { cuid: 'live', slug: 'live' } },
+      ...changes,
+    } as never);
+  const wayIn = { type: 'offer', name: 'Gold', url: 'https://example.com/gold' } as Program['way_in'];
+  const doneOf = (steps: ProgramStep[], cuids: string[]) =>
+    steps.map((step) => (cuids.includes(step.cuid) ? { ...step, done: true } : step));
+  const open = (steps: ProgramStep[], cuid = 'a', changes: Partial<Program> = {}) => {
+    window.history.replaceState(null, '', HERE.replace('page-a', `page-${cuid}`));
+    return render(previewOf({ ...triedOf(programOf(steps)), way_in: wayIn, ...changes }, cuid));
+  };
+  /** The server keeps the mark and answers with these steps */
+  const answersWith = (steps: ProgramStep[]) =>
+    vi.spyOn(programs, 'markStep').mockResolvedValue(good({ ...triedOf(programOf(steps)), way_in: wayIn }));
+  const goesOn = () => screen.getByRole('region', { name: 'Go on' });
+  const next = () => document.querySelector<HTMLElement>('[data-next-step]');
+  const textOf = (element: Element | null) => (element?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+  it('leads to the next free step, marks this one with the same press, and that page starts at its title', async () => {
+    const steps = [A, B, C];
+    const mark = answersWith(doneOf(steps, ['a']));
+    open(steps);
+    expect(textOf(next())).toBe('Done, next: Link two notes Lesson, 12 min');
+
+    await userEvent.click(next() as HTMLElement);
+    expect(mark).toHaveBeenCalledWith('c1', 'p1', 'a');
+    const href = '/pages.show/course/page-b?program=notes-that-work';
+    await waitFor(() => expect(router.visit).toHaveBeenCalledWith(href, expect.anything()));
+    // The page that opens
+    window.history.replaceState(null, '', href);
+    render(previewOf(triedOf(programOf(steps)), 'b'));
+    await waitFor(() => expect(document.activeElement?.tagName).toBe('H1'));
+  });
+
+  it('marks nothing twice, and has the way back', () => {
+    open(doneOf([A, B, D], ['b']), 'b');
+    expect(textOf(next())).toBe('Next: Send it to one person Lesson, 10 min');
+    expect(within(goesOn()).getByRole('link', { name: 'Previous: Write one note' })).toHaveAttribute('href', HERE);
+    expect(within(goesOn()).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+  });
+
+  it('opens the page of the program when the next step is closed in the answer', async () => {
+    answersWith([{ ...A, done: true }, closedStepOf('b')]);
+    open([A, B]);
+    await userEvent.click(next() as HTMLElement);
+    await waitFor(() => expect(router.visit).toHaveBeenCalledWith('/programs.show/notes-that-work'));
+    expect(router.visit).toHaveBeenCalledOnce();
+  });
+
+  it('stays on the page when the mark did not work, and tries it again', async () => {
+    const mark = vi.spyOn(programs, 'markStep').mockResolvedValueOnce({ ...refused(0) });
+    open([A, B]);
+    await userEvent.click(next() as HTMLElement);
+
+    expect(await within(goesOn()).findByText('Step 1 is not marked as done.')).toBeInTheDocument();
+    expect(router.visit).not.toHaveBeenCalled();
+    // The way on is open without the mark
+    expect(textOf(next())).toMatch(/^Next: /);
+    mark.mockResolvedValue(good(triedOf(programOf(doneOf([A, B], ['a'])))));
+    await userEvent.click(within(goesOn()).getByRole('button', { name: 'Try again' }));
+    expect(await within(goesOn()).findByText('Step 1 is done')).toBeInTheDocument();
+    expect(document.querySelector('[data-step-control]')).toHaveFocus();
+  });
+
+  it('goes past an open step of another kind, and says so', () => {
+    const { unmount } = open([A, live(), B]);
+    expect(textOf(next())).toContain('Link two notes');
+    expect(goesOn()).toHaveTextContent('Step 2 is an event that you can open too. Open the program');
+    unmount();
+
+    // It is the last thing that they can open
+    open([A, live(), C]);
+    expect(screen.getByRole('region', { name: 'That was the last free step' })).toHaveTextContent(
+      'Step 2 is an event that you can open too.',
+    );
+  });
+
+  it('is the end of the way when nothing free comes after', () => {
+    open([A, B, C], 'b');
+    const end = screen.getByRole('region', { name: 'That was the last free step' });
+    expect(end).toHaveTextContent('This program has 3 steps.');
+    expect(end).toHaveTextContent('You did not do step 1 yet.');
+    expect(within(end).getByRole('link', { name: 'step 1' })).toHaveAttribute('href', HERE);
+    expect(within(end).getByRole('link', { name: 'Back to the program' })).toHaveAttribute('href', '/programs.show/notes-that-work');
+    expect(next()).toBeNull();
+    expect(within(end).getByRole('button', { name: 'Mark as done' })).toBeInTheDocument();
+  });
+
+  it('names three earlier steps at most', () => {
+    const steps = ['a', 'b', 'd', 'e', 'f'].map((cuid) => free(cuid));
+    const { unmount } = open(doneOf(steps, ['a']), 'f');
+    expect(document.body).toHaveTextContent('You did not do step 2, step 3 and step 4 yet.');
+    unmount();
+    open(steps, 'f');
+    expect(document.body).toHaveTextContent('You did not do step 1, step 2, step 3 and other steps yet.');
+  });
+
+  it('stops at a closed step, and lists the later free steps with their titles', () => {
+    const { unmount } = open([A, C, D]);
+    const end = screen.getByRole('region', { name: 'Step 2 is not open for you yet' });
+    const list = within(end).getByRole('list', { name: 'One later step is free too:' });
+    expect(within(list).getByRole('link', { name: 'Step 3: Send it to one person' })).toHaveAttribute(
+      'href',
+      '/pages.show/course/page-d?program=notes-that-work',
+    );
+    unmount();
+
+    open([A, C, D, E, free('f'), free('g')]);
+    expect(within(screen.getByRole('list', { name: 'Four later steps are free too:' })).getAllByRole('listitem')).toHaveLength(3);
+  });
+
+  it.each([
+    ['an offer', { type: 'offer', name: 'Gold', url: 'https://example.com/gold' }],
+    ['a locked space', { type: 'locked_space', space: { name: 'Course', slug: 'course', unlock_url: 'https://example.com/course' } }],
+    ['the team', { type: 'team' }],
+  ])('has the way to get access one time, with %s, and no word on what it opens', (_, way) => {
+    const changes = { way_in: way as Program['way_in'] };
+    for (const [steps, cuid] of [
+      [[A, B, C], 'a'],
+      [[A, B, C], 'b'],
+      [[A, C, D], 'a'],
+    ] as const) {
+      const { unmount } = open([...steps], cuid, changes);
+      const part = document.querySelector<HTMLElement>('[data-step-control]')?.closest('section') as HTMLElement;
+      const all = within(document.body)
+        .getAllByRole('link')
+        .filter((link) => /access|team|Gold/i.test(link.textContent ?? ''));
+      expect(all).toHaveLength(1);
+      expect(part).toContainElement(all[0] as HTMLElement);
+      expect(part.textContent).not.toMatch(/unlock|opens (all|every|the)|all the steps|whole program/i);
+      unmount();
+    }
+  });
+
+  it('takes the mark back, and keeps the focus', async () => {
+    const steps = [A, C];
+    vi.spyOn(programs, 'unmarkStep').mockResolvedValue(good(triedOf(programOf(steps))));
+    open(doneOf(steps, ['a']));
+    expect(screen.getByRole('region', { name: 'That was the last free step' })).toHaveTextContent('What you did stays done.');
+    const undo = screen.getByRole('button', { name: 'Undo' });
+    await userEvent.click(undo);
+    await waitFor(() => expect(undo).toHaveTextContent('Mark as done'));
+    expect(undo).toHaveFocus();
+    expect(document.body).not.toHaveTextContent('What you did stays done.');
+  });
+
+  it('shows none of this to a person who follows the program', () => {
+    render(previewOf(followedOf(programOf([A, C]))));
+    expect(screen.queryByText('That was the last free step')).toBeNull();
+  });
+
+  it.each([
+    ['goes on', [A, live(), B], 'a'],
+    ['stops', [A, C, D], 'a'],
+    ['is the last one', [A, B, C], 'b'],
+  ])('has no accessibility problem when it %s', async (_, steps, cuid) => {
+    const { container } = open(steps, cuid);
+    const { violations } = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } });
+    expect(violations.map(({ id, nodes }) => [id, nodes.map((node) => node.html)])).toEqual([]);
   });
 });

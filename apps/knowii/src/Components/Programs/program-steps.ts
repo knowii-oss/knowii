@@ -429,6 +429,54 @@ export function wayOn(program: Program, step: ProgramStep): WayOn {
   };
 }
 
+export interface TryWay {
+  /**
+   * The next lesson or page, when no required step before it is closed. Null: the way stops here
+   */
+  next: ProgramStep | null;
+  /**
+   * The required step that stops the way. Null: nothing comes after
+   */
+  closed: ProgramStep | null;
+  /**
+   * The free steps after it
+   */
+  later: ProgramStep[];
+  /**
+   * The open steps of another kind that the way goes past
+   */
+  passed: ProgramStep[];
+  previous: ProgramStep | null;
+  /**
+   * The free steps before this one that are not done
+   */
+  left: ProgramStep[];
+}
+
+/**
+ * The way of a person who tries the program, from one free step to the next (#1881, free-preview.md, 9.5). An optional step is on
+ * it only from an optional one, as in `wayOn`. A step that nobody can do now is not on it
+ */
+export function tryWay(program: Program, step: ProgramStep): TryWay {
+  const path = pathOf(program);
+  const at = path.findIndex((other) => other.cuid === step.cuid);
+  const isOnTheWay = (other: ProgramStep) => other.counts !== false && (other.required || !step.required);
+  const before = path.slice(0, at).filter(isOnTheWay);
+  const after = path.slice(at + 1).filter(isOnTheWay);
+  const stop = after.findIndex((other) => other.required && !other.can_open);
+  const near = stop < 0 ? after : after.slice(0, stop);
+  const nextAt = near.findIndex(isFreeText);
+  const isStopped = nextAt < 0 && stop >= 0;
+  return {
+    next: near[nextAt] ?? null,
+    closed: isStopped ? (after[stop] ?? null) : null,
+    later: isStopped ? after.slice(stop).filter((other) => other.required && isFreeText(other)) : [],
+    passed: (nextAt < 0 ? near : near.slice(0, nextAt)).filter((other) => other.required && !isFreeText(other)),
+    previous: before.findLast(isFreeText) ?? null,
+    left: before.filter((other) => other.required && isFreeText(other) && !other.done),
+  };
+}
+
 export interface WayOut extends WayOn {
   /**
    * Where the one large action leads: the next step, or back to the first one that is left. Null: the path ends here

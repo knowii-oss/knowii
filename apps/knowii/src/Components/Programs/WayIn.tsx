@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Link } from '@inertiajs/react';
 import type { Community, Program, ProgramWayIn } from '@knowii/common';
 import { COMMUNITY_ABOUT_URL, safeHttpUrl } from '@knowii/common';
 import { FaArrowUpRightFromSquare } from 'react-icons/fa6';
@@ -33,14 +34,18 @@ export function WayIn({ community, program }: WayInProps) {
   );
 }
 
-type Look = 'primary' | 'secondary';
+type Look = 'primary' | 'secondary' | 'link';
 // A text of the managers can be long: the button grows to more lines
 const wraps = 'h-auto min-h-12 shrink py-2.5 whitespace-normal wrap-anywhere text-center';
+
+// Beside another action that is the main one
+const quietLook =
+  'touch-target max-w-full gap-2 self-start rounded text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 
 /**
  * The way to get access that the server gives (#1867): the offer of the managers, a space that shows locked, or the team
  */
-function GetAccess({ community, wayIn, look }: { community: WayInProps['community']; wayIn: ProgramWayIn; look: Look }) {
+export function GetAccess({ community, wayIn, look }: { community: WayInProps['community']; wayIn: ProgramWayIn; look: Look }) {
   if (wayIn.type === 'offer') {
     const href = safeHttpUrl(wayIn.url);
     return (
@@ -49,7 +54,7 @@ function GetAccess({ community, wayIn, look }: { community: WayInProps['communit
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          className={cn(buttonClasses({ size: 'lg', variant: look }), actionSize, wraps)}
+          className={look === 'link' ? quietLook : cn(buttonClasses({ size: 'lg', variant: look }), actionSize, wraps)}
         >
           <span dir="auto" className="min-w-0">
             {wayIn.name}
@@ -64,7 +69,11 @@ function GetAccess({ community, wayIn, look }: { community: WayInProps['communit
     wayIn.type === 'locked_space'
       ? [lockedSpaceHref(community, wayIn.space), PROGRAM_WORDS.wayIn]
       : [route(COMMUNITY_ABOUT_URL, { communitySlug: community.slug }), PROGRAM_WORDS.askTheTeam];
-  return (
+  return look === 'link' ? (
+    <Link href={href} className={quietLook}>
+      {words}
+    </Link>
+  ) : (
     <LinkButton href={href} size="lg" variant={look} className={actionSize}>
       {words}
     </LinkButton>
@@ -131,6 +140,6 @@ export function OutsideAction({ community, program, wayIn }: WayInProps & { wayI
   );
 }
 
-const Under = ({ children, className }: { children: ReactNode; className?: string }) => (
+export const Under = ({ children, className }: { children: ReactNode; className?: string }) => (
   <p className={cn('max-w-full text-sm wrap-break-word text-muted', className)}>{children}</p>
 );

@@ -14,6 +14,12 @@ const TYPES: Record<ProgramStepType, string> = {
   space: 'Space',
 };
 
+const NUMBERS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+/**
+ * A number at the start of a sentence
+ */
+const inWords = (count: number): string => NUMBERS[count] ?? String(count);
+
 /**
  * What a space is, in a row: "Chat", "Discussion"
  */
@@ -122,9 +128,25 @@ export const PROGRAM_WORDS = {
   tryStep: (type: 'lesson' | 'page', isFirst: boolean, didSome: boolean) =>
     didSome ? `Go on with a free ${type}` : isFirst ? `Try the first ${type}` : `Try a free ${type}`,
   didFree: (types: ('lesson' | 'page')[]) =>
-    `You did every free ${(['lesson', 'page'] as const).filter((type) => types.includes(type)).join(' and ')}. What you did stays done.`,
+    `You did every free ${(['lesson', 'page'] as const).filter((type) => types.includes(type)).join(' and ')}. ${PROGRAM_WORDS.staysDone}`,
 
-  // For a person who tries the program (#1881)
+  // For a person who tries the program (#1881). The end of a free lesson says nothing of what the access opens, because a
+  // program opens nothing, and it has one number: the steps of the program
+  lastFree: 'That was the last free step',
+  closedNext: (number: number) => `Step ${number} is not open for you yet`,
+  hasSteps: (total: number) => `This program has ${countOf(total, 'step')}.`,
+  laterFree: (count: number) => `${inWords(count)} later ${count === 1 ? 'step is' : 'steps are'} free too:`,
+  // "You did not do step 1 and step 2 yet.", each step a link
+  didNot: 'You did not do',
+  andOthers: 'and other steps',
+  yet: 'yet.',
+  stepInText: (number: number) => `step ${number}`,
+  staysDone: 'What you did stays done.',
+  backToProgram: 'Back to the program',
+  openToo: (numbers: number[], type: ProgramStepType) =>
+    numbers.length === 1
+      ? `Step ${numbers[0]} is ${type === 'event' ? 'an' : 'a'} ${TYPES[type].toLowerCase()} that you can open too.`
+      : `You can open steps ${numbers.slice(0, -1).join(', ')} and ${numbers.at(-1)} too.`,
   notAStep: 'This page is not a step of the program any more.',
   canStartNow: (program: string) => sentence`You can start ${program} now.`,
 

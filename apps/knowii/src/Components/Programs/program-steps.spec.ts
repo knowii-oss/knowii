@@ -11,7 +11,8 @@ import {
   stagedOf,
   triedOf,
 } from '@/test-utils/programs';
-import { spaceNameOf } from './StepEnd';
+
+import { spaceNameOf } from './NextButton';
 import type { Place } from './program-steps';
 import {
   aboutOf,
@@ -28,6 +29,7 @@ import {
   stepOfPage,
   stagesWithResults,
   stepPlace,
+  tryWay,
   wayOn,
 } from './program-steps';
 import cases from './step-cases.json';
@@ -434,5 +436,61 @@ describe('the end of a stage (#1865)', () => {
     const event = { starts_at: at, ends_at: at, state: 'draft' as const, has_replay: false };
     const stage = programStageOf('s3', [programStepOf('d', { type: 'event', event })], { title: 'Share', result: 'one talk' });
     expect(stagesWithResults(stagedOf([first, { ...second, result: 'ten links' }, stage])).map(({ cuid }) => cuid)).toEqual(['s1', 's2']);
+  });
+});
+
+describe('the way of a person who tries the program (#1881)', () => {
+  const event = (cuid: string, changes: Partial<ProgramStep> = {}) => programStepOf(cuid, { type: 'event', ...changes });
+  const cuidsOf = (steps: ProgramStep[]) => steps.map(({ cuid }) => cuid);
+  const from = (cuid: string, steps: ProgramStep[]) => {
+    const { next, closed, later, passed, previous, left } = tryWay(
+      triedOf(programOf(steps)),
+      steps.find((step) => step.cuid === cuid) as ProgramStep,
+    );
+    return {
+      next: next?.cuid,
+      closed: closed?.cuid,
+      later: cuidsOf(later),
+      passed: cuidsOf(passed),
+      previous: previous?.cuid,
+      left: cuidsOf(left),
+    };
+  };
+  const nothing = { next: undefined, closed: undefined, later: [], passed: [], previous: undefined, left: [] };
+
+  it('goes from one free step to the next, past an open step of another kind', () => {
+    expect(from('a', [programStepOf('a'), event('v'), programStepOf('b')])).toEqual({ ...nothing, next: 'b', passed: ['v'] });
+  });
+
+  it('stops at a required step that is closed, and knows the free steps after it', () => {
+    const steps = [programStepOf('a'), closedStepOf('c'), event('v'), programStepOf('b'), programStepOf('o', { required: false })];
+    expect(from('a', steps)).toEqual({ ...nothing, closed: 'c', later: ['b'] });
+  });
+
+  it('is not stopped by an optional step that is closed, or by a step that nobody can do now', () => {
+    const steps = [
+      programStepOf('a'),
+      closedStepOf('c', { required: false }),
+      event('v', { can_open: false, counts: false }),
+      programStepOf('b'),
+    ];
+    expect(from('a', steps)).toEqual({ ...nothing, next: 'b' });
+  });
+
+  it('has an optional step on the way only from an optional one', () => {
+    const steps = [
+      programStepOf('a'),
+      programStepOf('o', { required: false }),
+      programStepOf('p', { required: false }),
+      programStepOf('b'),
+    ];
+    expect(from('a', steps).next).toBe('b');
+    expect(from('o', steps).next).toBe('p');
+    expect(from('b', steps).previous).toBe('a');
+  });
+
+  it('knows the free steps before it that are not done', () => {
+    const steps = [programStepOf('a'), programStepOf('b', { done: true }), closedStepOf('c'), event('v'), programStepOf('d')];
+    expect(from('d', steps)).toEqual({ ...nothing, previous: 'b', left: ['a'] });
   });
 });
