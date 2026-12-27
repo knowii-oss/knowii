@@ -35,14 +35,15 @@ export function focusNewPage(): () => void {
       focusOnce(main);
     }
   };
-  if (!main?.closest('[inert]')) {
+  // A menu that closes is still in the document during its transition, also when the page is not inert any more
+  if (!main?.closest('[inert]') && !document.querySelector('[role="dialog"]')) {
     move();
     return () => undefined;
   }
   // The menu that the person used closes, and gives the focus back to its button: after that. A dialog that is still open then
   // is one of the new page
   const timer = setTimeout(() => {
-    if (!main.closest('[inert]')) {
+    if (!main?.closest('[inert]')) {
       move();
     }
   }, RETURN_DELAY_MS + 50);
