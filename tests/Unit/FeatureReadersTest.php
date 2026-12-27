@@ -48,6 +48,7 @@ test('a switch never decides who reads: only these files ask for one', function 
         'app/Http/Middleware/EnsureFeatureExists.php',
         'app/Http/Middleware/HandleInertiaRequests.php',
         'app/Http/Resources/CommunityResource.php',
+        'app/Support/AccountPlaces.php',
         'app/Support/FeatureParts.php',
         'app/Support/Features.php',
         'app/Support/GettingStarted.php',

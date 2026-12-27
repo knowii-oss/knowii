@@ -208,6 +208,14 @@ class Program extends Model
     }
 
     /**
+     * Nobody new can start it, and the people who started it go on (#1868)
+     */
+    final public function isArchived(): bool
+    {
+        return $this->state === KnowiiProgramState::Archived;
+    }
+
+    /**
      * @return array<string, array<string, string|int|Closure>>
      */
     final public function sluggable(): array

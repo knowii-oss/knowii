@@ -367,6 +367,14 @@ test('the calendar file of an event and "My events" are documented, the file as 
         ->and(array_keys($mine['responses'] ?? []))->toContain(200, 400, 401, 403);
 });
 
+test('"Your programs" is documented with its pages, its next step and the program that is a draft again (#1868)', function () {
+    $mine = openApiDocument()['paths']['/v1/user/programs']['get'] ?? [];
+
+    expect(array_column($mine['parameters'] ?? [], 'name'))->toContain('limit', 'offset')
+        ->and(array_keys($mine['responses'] ?? []))->toContain(200, 401, 403, 404)
+        ->and($mine['description'] ?? '')->toContain('`next`')->toContain('`is_here: false`')->toContain('`archived`');
+});
+
 test('the routes of the invitations from a file are documented, the upload as a multipart body with its file (#1390)', function () {
     $paths = openApiDocument()['paths'];
     $base = '/v1/communities/{community}/invitation-imports';
@@ -481,7 +489,7 @@ test('each route of a feature says that it answers 404 when the instance has the
         }
     }
 
-    expect($says)->toEqualCanonicalizing($routes)->toHaveCount(23)
+    expect($says)->toEqualCanonicalizing($routes)->toHaveCount(24)
         ->and($paths['/v1/features']['get']['responses'])->toHaveKey(200);
 });
 

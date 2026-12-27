@@ -63,6 +63,7 @@ use App\Http\Controllers\API\UserBlockApiController;
 use App\Http\Controllers\API\UserEntitlementApiController;
 use App\Http\Controllers\API\UserEventApiController;
 use App\Http\Controllers\API\UserIdentityApiController;
+use App\Http\Controllers\API\UserProgramApiController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix(ApiRoutes::VERSION)->group(function () {
@@ -420,6 +421,9 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
             Route::post(ApiRoutes::COMMUNITY_MEMBER_TAG_MEMBERS, [MemberTagApiController::class, 'addMember'])->middleware('ability:member-tags:write')->middleware('throttle:member-tag-members');
             Route::delete(ApiRoutes::COMMUNITY_MEMBER_TAG_MEMBER, [MemberTagApiController::class, 'removeMember'])->middleware('ability:member-tags:write')->middleware('throttle:member-tag-members');
         });
+
+        // "Your programs" (#1868): what the person started, in every community
+        Route::get(ApiRoutes::USER_PROGRAMS, [UserProgramApiController::class, 'index'])->middleware(['feature:programs', 'ability:programs:read']);
 
         // Programs (#1861, ADR 0085). scopeBindings: a program of another community gives a 404
         Route::middleware('feature:programs')->scopeBindings()->group(function () {

@@ -153,6 +153,9 @@ final class ApiRoutes
     // "My events" (#1515, ADR 0053): the events that the current member answered Yes or Replay only, and the ones they host
     public const USER_EVENTS = 'user/events';
 
+    // "Your programs" (#1868): what the member started, in all their communities
+    public const USER_PROGRAMS = 'user/programs';
+
     // The reports that the current member sent, in all their communities (#1394, ADR 0081)
     public const USER_REPORTS = 'user/reports';
 

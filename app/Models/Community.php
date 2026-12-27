@@ -19,6 +19,7 @@ use Carbon\Carbon;
 use Cviebrock\EloquentSluggable\Sluggable;
 use Database\Factories\CommunityFactory;
 use Illuminate\Database\Eloquent\Attributes\UseResource;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -61,6 +62,7 @@ use Illuminate\Support\Facades\DB;
  * @property-read ?int $users_count
  * @property-read ?int $space_groups_count
  * @property-read ?int $spaces_count
+ * @property-read ?int $programs_count
  *
  * @method static \Database\Factories\CommunityFactory factory($count = null, $state = [])
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Community findSimilarSlugs(string $attribute, array<mixed> $config, string $slug)
@@ -392,6 +394,20 @@ class Community extends Model
     final public function spaces(): HasMany
     {
         return $this->hasMany(Space::class);
+    }
+
+    /**
+     * The communities that the person shares with others: the ones that they own or are a member of. The personal community of an
+     * account is its own place, not a community that it shares
+     *
+     * @param  Builder<Community>  $communities
+     * @return Builder<Community>
+     */
+    final public function scopeSharedWith(Builder $communities, User $user): Builder
+    {
+        return $communities->where('visibility', '!=', KnowiiCommunityVisibility::Personal)->where(static fn (Builder $mine): Builder => $mine
+            ->where('owner_id', $user->id)
+            ->orWhereIn('id', CommunityMember::query()->where('user_id', $user->id)->select('community_id')));
     }
 
     /**

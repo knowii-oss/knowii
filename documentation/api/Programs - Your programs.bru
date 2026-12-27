@@ -1,0 +1,19 @@
+meta {
+  name: Programs - Your programs
+  type: http
+  seq: 278
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/user/programs?limit=20&offset=0
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  "Your programs" (#1868): the programs that you started, in all your communities. The ones that you did not complete come first, then the completed ones, and in each part your last activity first. Each one has its community, the required steps and the ones that you did, and next: the step to go on with, or the event that you wait for. A program that the managers took back to draft has is_here false, its community and the day of your start only. Offset pagination (20 by default, 100 at most). Token ability: programs:read.
+}

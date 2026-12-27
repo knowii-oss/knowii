@@ -3,12 +3,10 @@
 namespace App\Http\Middleware;
 
 use App\Constants;
-use App\Enums\KnowiiCommunityVisibility;
 use App\Http\Resources\UserProfileResource;
-use App\Models\Community;
-use App\Models\CommunityMember;
 use App\Models\User;
 use App\Models\UserProfile;
+use App\Support\AccountPlaces;
 use App\Support\Analytics;
 use App\Support\BrowserHistory;
 use App\Support\Features;
@@ -18,7 +16,6 @@ use App\Support\Newsletter;
 use App\Support\OpenIdConnect;
 use App\Support\SecretAddresses;
 use Closure;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Middleware;
@@ -129,12 +126,9 @@ class HandleInertiaRequests extends Middleware
             // of a community has no row of member there, and counts once also with one. The personal community of an account is
             // its own place, not a community that it shares: it does not count, as in "My events"
             // The closure keeps the user of this moment: a later middleware can change who the request answers for
-            $retVal['communityCount'] = fn () => Community::query()
-                ->where('visibility', '!=', KnowiiCommunityVisibility::Personal)
-                ->where(static fn (Builder $mine) => $mine
-                    ->where('owner_id', $user->id)
-                    ->orWhereIn('id', CommunityMember::query()->where('user_id', $user->id)->select('community_id')))
-                ->count();
+            $retVal['communityCount'] = static fn (): int => AccountPlaces::of($request, $user)->communities;
+            // The entry "Your programs" of the main menu, for a person who started one (#1868): the same query
+            $retVal['hasPrograms'] = static fn (): bool => AccountPlaces::of($request, $user)->hasPrograms;
         }
 
         return $retVal;

@@ -92,6 +92,14 @@ final readonly class ProgramProgress
     }
 
     /**
+     * For a program without its path: a start alone
+     */
+    public static function since(ProgramEnrolment $enrolment): self
+    {
+        return new self($enrolment->started_at, $enrolment->completed_at);
+    }
+
+    /**
      * The same from the columns `started_at` and `completed_at` that a query of programs brought from the start of the reader
      */
     public static function ofRow(Program $program): self
