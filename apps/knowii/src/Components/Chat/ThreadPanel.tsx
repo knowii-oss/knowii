@@ -261,21 +261,23 @@ function ThreadContent({
         <div className="flex flex-col gap-3">
           <ChatMessageItem {...item} idPrefix="thread-message" message={parent} editing={edited?.message.cuid === parent.cuid} />
           {follow && !parent.deleted_at && (
-            <ThreadFollowControl
-              communityCuid={communityCuid}
-              space={follow}
-              kind="message"
-              cuid={parent.cuid}
-              isOwn={parent.author !== null && parent.author.cuid === item.currentUserCuid}
-              // The messages of the room do not all have the state: the answer of the server for the thread has it
-              follow={
-                thread.isWhole && parent.follow_state !== undefined
-                  ? { state: parent.follow_state, reason: parent.follow_reason ?? null }
-                  : undefined
-              }
-              // Under the name, as the text of the message
-              className={UNDER_NAME}
-            />
+            // Under the name, as the text of the message
+            <div className="px-2">
+              <ThreadFollowControl
+                communityCuid={communityCuid}
+                space={follow}
+                kind="message"
+                cuid={parent.cuid}
+                isOwn={parent.author !== null && parent.author.cuid === item.currentUserCuid}
+                // The messages of the room do not all have the state: the answer of the server for the thread has it
+                follow={
+                  thread.isWhole && parent.follow_state !== undefined
+                    ? { state: parent.follow_state, reason: parent.follow_reason ?? null }
+                    : undefined
+                }
+                className={UNDER_NAME}
+              />
+            </div>
           )}
           <p className="border-b border-border pb-2 text-xs text-muted">
             {parent.reply_count === 1 ? '1 reply' : `${parent.reply_count} replies`}

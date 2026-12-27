@@ -151,7 +151,7 @@ export function ThreadFollowControl({ communityCuid, space, kind, cuid, isOwn, f
               align="start"
               label={words.more}
               trigger={<FaChevronDown aria-hidden="true" className="size-3" />}
-              triggerClassName="ms-px h-11 w-9 justify-center rounded-s-none rounded-e-lg bg-overlay/10 hover:bg-overlay/15 focus-visible:outline-2 focus-visible:outline-primary forced-colors:border md:h-8 md:w-8"
+              triggerClassName="ms-px size-11 justify-center rounded-s-none rounded-e-lg bg-overlay/10 hover:bg-overlay/15 focus-visible:outline-2 focus-visible:outline-primary forced-colors:border md:size-8"
             >
               {mute}
             </DropdownMenu>
