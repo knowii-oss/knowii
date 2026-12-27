@@ -1023,6 +1023,13 @@ describe('the last mark, wherever its step is in the path', () => {
       expect(line()).toHaveTextContent('You did everything that is open for you. Go to the end of this page');
     });
 
+    it('has no line for a person who tries the program: they have no end (#1881)', async () => {
+      const { rerender } = show([A, B], 'b', ['a'], { quiz });
+      await pass();
+      rerender(pageOf({ ...withDone([A, B], ['a', 'b']), way_in: { type: 'team' } }, 'b', { quiz }));
+      expect(line()).toBeEmptyDOMElement();
+    });
+
     it('has no line for a quiz that ends nothing, for one that is not passed, and in a program that was complete before', async () => {
       const { rerender, unmount } = show([A, B, F], 'b', ['a'], { quiz });
       await pass();
@@ -1257,6 +1264,8 @@ describe('why a mark did not work, in the words of the application', () => {
   ])('for a %i', async (status, words) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('')));
     vi.spyOn(programs, 'markStep').mockResolvedValue(refusal(status));
+    // The program itself is there
+    vi.spyOn(programs, 'get').mockResolvedValue(good(programOf([A, B])));
     show([A, B], 'a');
     await userEvent.click(nextLink());
 

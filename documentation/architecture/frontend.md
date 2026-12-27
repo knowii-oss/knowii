@@ -246,6 +246,7 @@ The screens of events are in `Components/Events` and `Pages/Events`. Their words
 7. Every word is in `Components/SpacePages/free-preview-words.ts`. The words of a person who tries a program are in `Components/Programs/program-words.ts`.
 8. `isTried(program)` (`program-steps.ts`) is the one question for a person who tries a program: the server gives `way_in` to them only. The path beside a lesson, the marks and the links to the steps are then the ones of a person who follows it. `StepEnd` chooses `TryEnd`, and `tryWay` says where the way goes and where it stops.
 9. `use-program-beside.ts` remembers the program that a person tries by the address of the page, outside the state: when the access comes, the same address shows another component. `startAtTitle(href)` puts the focus on the title of the page that opens next.
+10. `handleRefusedReload` (`Components/Spaces/refused-reload.ts`) is the one answer to a refused reload of a page of a community: the shell and `use-program-progress.ts` give it to `onHttpException`. A plain refusal leads to the home of the community with one message, and a failure of the server keeps the page.
 
 ## The queue of reports (#1394, [ADR 0081](../adr/0081-a-report-opens-a-moderation-case-per-item.md), [design](../design/reports/design.md) 6.4)
 

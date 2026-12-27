@@ -411,6 +411,14 @@ describe('the page of a person whom the door does not let in (#1867)', () => {
     expect(screen.queryByText('Free preview')).toBeNull();
   });
 
+  it('has no control on the check of a whole course: its lessons do it (#1881)', () => {
+    outside([
+      programStepOf('a', { title: 'Write one note', done: true }),
+      programStepOf('b', { title: 'The course', type: 'course', done: true }),
+    ]);
+    expect(screen.getAllByRole('button', { name: /^Undo: / }).map((button) => button.textContent)).toEqual(['Undo: Write one note']);
+  });
+
   it('takes a mark back at the check of the step, also of a closed one, and the focus stays in the row (#1881)', async () => {
     const path = [programStepOf('a', { title: 'Write one note', done: true }), closedStepOf('b', { title: 'Link two notes', done: true })];
     const unmark = vi.spyOn(knowiiApiClient.communities.programs, 'unmarkStep').mockImplementation(async (_community, _program, cuid) => ({
