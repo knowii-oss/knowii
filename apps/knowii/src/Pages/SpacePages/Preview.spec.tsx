@@ -223,7 +223,7 @@ describe('The page of a free lesson', () => {
     expect(await screen.findByText('This lesson is not free any more.')).toBeTruthy();
 
     for (const [status, words] of [
-      [0, 'Could not reach the server'],
+      [0, 'This lesson is not marked as done.'],
       [401, 'This lesson is not marked as done: you are signed out.'],
       [429, PROGRAM_WORDS.tooMany],
       [500, PROGRAM_WORDS.didNotWork],
@@ -232,6 +232,7 @@ describe('The page of a free lesson', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Mark as done' }));
       expect(await screen.findByText(words)).toBeTruthy();
     }
+    expect(screen.getByText('Could not reach the server. Check your connection, then try again.')).toBeTruthy();
     expect(screen.queryByText('The text of the server')).toBeNull();
     expect(screen.getByRole('button', { name: 'Mark as done' })).toBeTruthy();
   });
