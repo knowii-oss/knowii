@@ -5,6 +5,7 @@ import { NEW_DOT_FILL_TOKEN } from './Components/ui/NewDot';
 
 // Read from the disk: Vitest gives an empty string for a CSS import, also with ?raw
 const styles = readFileSync(`${import.meta.dirname}/styles.css`, 'utf8');
+const commentItem = readFileSync(`${import.meta.dirname}/Components/Comments/CommentItem.tsx`, 'utf8');
 
 // The contrast of the color tokens (#1562, #1568, #1613): each text token on each surface where the application uses it,
 // read from styles.css for both themes. WCAG 2 (1.4.3 and 1.4.11): 4.5:1 for text, 3:1 for large text and for the
@@ -171,6 +172,13 @@ describe.each<Theme>(['dark', 'light'])('the contrast of the %s theme', (theme) 
       alpha: 1,
     };
     expect(contrast(token(theme, 'primary'), fill)).toBeGreaterThanOrEqual(TEXT);
+  });
+
+  // The comment that a link names is marked for a moment (CommentItem): the brand fill at 10 % behind its links and mentions
+  it.each(['background', 'surface'])(`gives a link ${TEXT}:1 in a marked comment on %s`, (surface) => {
+    const percent = Number(/data-\[highlighted=true\]:bg-secondary\/(\d+)/.exec(commentItem)?.[1]);
+    const fill: Color = { rgb: blendOn({ rgb: token(theme, 'secondary').rgb, alpha: percent / 100 }, token(theme, surface)), alpha: 1 };
+    expect(contrast(token(theme, 'secondary-text'), fill)).toBeGreaterThanOrEqual(TEXT);
   });
 
   // The fill of the new content dot (NewDot, #1579), a graphical object: on every surface, and on a row of the navigation
