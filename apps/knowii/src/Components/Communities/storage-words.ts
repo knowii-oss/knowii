@@ -46,7 +46,7 @@ export function fileName(file: StorageFile): string {
   if (file.is_private) {
     return 'An image in a private conversation';
   }
-  return file.place === null ? 'An image that nothing shows any more' : 'An image';
+  return file.place === null ? 'An image that nothing shows' : 'An image';
 }
 
 /**

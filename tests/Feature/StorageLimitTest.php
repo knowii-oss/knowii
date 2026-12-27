@@ -86,10 +86,10 @@ function storageOneImage(): int
 /**
  * The disk writes nothing for these paths
  */
-function storageDiskThatFails(string $pattern): void
+function storageDiskThatFails(string $pattern, string $disk = 'public'): void
 {
-    $real = Storage::disk('public');
-    Storage::set('public', new class($real->getDriver(), $real->getAdapter(), $real->getConfig(), $pattern) extends FilesystemAdapter
+    $real = Storage::disk($disk);
+    Storage::set($disk, new class($real->getDriver(), $real->getAdapter(), $real->getConfig(), $pattern) extends FilesystemAdapter
     {
         public function __construct($driver, $adapter, array $config, private readonly string $pattern)
         {
@@ -407,4 +407,15 @@ test('eight people upload at the same moment, and only the files that have room 
             ->and(collect(Storage::disk('public')->allFiles())->sort()->values()->all())
             ->toBe($uploads->flatMap(fn (Upload $upload) => [$upload->path, $upload->sizePath(640), $upload->sizePath(1280)])->sort()->values()->all());
     });
+});
+
+test('a file that finds no room is refused before any work on it', function () {
+    $course = StorageFiles::space($this->community, KnowiiSpaceType::Course);
+    storageLimitAt(0);
+    // A file that is written gives another answer
+    storageDiskThatFails('/./');
+    storageDiskThatFails('/./', 'local');
+
+    storageUploadBy($this->c['member'])->assertStatus(409)->assertJsonPath('metadata.reason', 'storage_full');
+    storageMaterialBy($this->owner, $course)->assertStatus(409)->assertJsonPath('metadata.reason', 'storage_full');
 });

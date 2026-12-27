@@ -78,6 +78,15 @@ test('the files of a community that is gone are found', function () {
     expect(storageCompare())->toBe([0, 1, 0]);
 });
 
+test('the rows of a disk that is not the one of new files are compared too', function () {
+    Storage::fake('archive');
+    DB::table('uploads')->update(['disk' => 'archive']);
+    DB::table('course_materials')->update(['disk' => 'archive']);
+
+    // The two files are on the disks of new files, where no row names them any more
+    expect(storageCompare())->toBe([2, 2, 0]);
+});
+
 test('a row with another size than its files is found, for each kind of file', function () {
     Storage::disk('public')->delete(UploadFiles::sizePath($this->image->path, 640));
     DB::table('course_materials')->update(['size_bytes' => 1]);

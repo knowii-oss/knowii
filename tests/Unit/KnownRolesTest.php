@@ -27,6 +27,7 @@ test('only these classes read with a known role, and none of them changes a role
         'app/Http/Controllers/Inertia/ProgramController.php',
         'app/Http/Resources/CommunityResource.php',
         'app/Support/EventAnswers.php',
+        'app/Support/LargestFiles.php',
         'app/Support/MyEvents.php',
         'app/Support/NotificationAccess.php',
         'app/Support/NotificationMailItems.php',

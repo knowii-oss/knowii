@@ -180,6 +180,23 @@ test('uploads:measure writes the size of the files of before, and a second run f
     expect([DB::table('uploads')->get()->all(), DB::table('community_resources')->get()->all()])->toEqual($before);
 });
 
+test('uploads:measure leaves a size that another code wrote in the meantime', function (string $table, string $column) {
+    StorageFiles::image($this->owner, $this->community);
+    StorageFiles::article($this->library);
+    DB::table($table)->update([$column => null]);
+    $isWritten = false;
+    DB::beforeExecuting(static function (string $query) use (&$isWritten, $table, $column): void {
+        if (! $isWritten && str_starts_with($query, 'update "'.$table.'"')) {
+            $isWritten = true;
+            DB::table($table)->update([$column => 999_999]);
+        }
+    });
+
+    $this->artisan('uploads:measure')->assertSuccessful();
+
+    expect($isWritten)->toBeTrue()->and(DB::table($table)->sole()->{$column})->toBe(999_999);
+})->with([['uploads', 'stored_bytes'], ['community_resources', 'captured_images_bytes']]);
+
 test('uploads:measure names a missing file, leaves its row, and goes on', function () {
     $missing = StorageFiles::image($this->owner, $this->community);
     $other = StorageFiles::image($this->owner, $this->community);

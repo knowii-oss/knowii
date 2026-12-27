@@ -139,7 +139,7 @@ describe('the page "Storage" (#1909)', () => {
 
     expect(files().map(shown)).toEqual([
       'An image in a private conversationOnly the people of the conversation see it6.1 MB',
-      expect.stringMatching(/^An image that nothing shows any moreIt goes by itself in the night of [12] January6\.1 MB$/),
+      expect.stringMatching(/^An image that nothing showsIt goes by itself in the night of [12] January6\.1 MB$/),
     ]);
     expect(within(screen.getByRole('region', { name: 'Largest files' })).queryByRole('link')).not.toBeInTheDocument();
   });

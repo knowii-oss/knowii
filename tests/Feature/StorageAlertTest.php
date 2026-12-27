@@ -4,11 +4,14 @@ use App\ApiRoutes;
 use App\Contracts\CommunityMembers\LeavesCommunities;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiMailDeliveryStatus;
 use App\Enums\KnowiiMailKind;
 use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiStorageKind;
 use App\Events\CommunityMembers\CommunityMembersChanged;
+use App\Events\Notifications\NotificationsChanged;
 use App\Exceptions\StorageFullException;
+use App\Jobs\Middleware\HoldModerationMail;
 use App\Jobs\TellAboutStorage;
 use App\Mail\AccountNotice;
 use App\Mail\StorageNotice;
@@ -20,9 +23,12 @@ use App\Models\Upload;
 use App\Models\User;
 use App\Support\ByteSizes;
 use App\Support\MailKinds;
+use App\Support\NotificationMailGate;
 use App\Support\StorageAlerts;
 use App\Support\StorageUse;
+use Illuminate\Mail\SendQueuedMailable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -287,3 +293,55 @@ test('a token reads the lines with the ability of the communities only', functio
 })->with(['with it' => [['notifications:read', 'communities:read'], 1], 'without it' => [['notifications:read'], 0]]);
 
 test('the sizes of the tests are the ones of the application', fn () => expect(STORAGE_ALERT_GB)->toBe(ByteSizes::GB));
+
+test('an email that waits does not go to an address that gets no mail any more', function () {
+    storageAlertAdd(81);
+    $mail = Mail::queued(StorageNotice::class, fn (StorageNotice $mail): bool => $mail->reader->is($this->owner))->sole();
+
+    $this->owner->forceFill(['email_verified_at' => null])->save();
+
+    expect($mail->refusal($this->owner->refresh()))->toBe(NotificationMailGate::ADDRESS_NOT_VERIFIED);
+});
+
+test('while the mail budget holds mail, the email does not go: its row is held, and the line stays', function () {
+    storageAlertAdd(81);
+    $mail = Mail::queued(StorageNotice::class, fn (StorageNotice $mail): bool => $mail->reader->is($this->owner))->sole();
+    DB::table('mail_usage_months')->insert(['cuid' => 'mailbudgetrowfortestsaac', 'month' => now()->startOfMonth()->toDateString(), 'sent_count' => 0, 'held_until' => now()->addMonth()->startOfMonth(), 'created_at' => now(), 'updated_at' => now()]);
+
+    $isSent = false;
+    (new HoldModerationMail)->handle(new SendQueuedMailable($mail), static function () use (&$isSent): void {
+        $isSent = true;
+    });
+
+    expect($isSent)->toBeFalse()
+        ->and(MailDelivery::query()->where('user_id', $this->owner->id)->sole()->status)->toBe(KnowiiMailDeliveryStatus::Held)
+        ->and(Notification::query()->where('user_id', $this->owner->id)->count())->toBe(1);
+});
+
+test('the open screens hear of a new line, and of a line that goes', function () {
+    Event::fake([NotificationsChanged::class]);
+    $heard = fn (?string $line): int => Event::dispatched(NotificationsChanged::class, fn (NotificationsChanged $event): bool => $event->userCuid === $this->owner->cuid && $event->notificationCuid === $line)->count();
+
+    $file = storageAlertAdd(81);
+    expect($heard(Notification::query()->where('user_id', $this->owner->id)->sole()->cuid))->toBe(1)->and($heard(null))->toBe(0);
+
+    $file->delete();
+    storageAlertAdd(1);
+    expect($heard(null))->toBe(1);
+});
+
+test('the job takes the community, then the account, then the message', function () {
+    storageAlertAdd(81);
+    $alert = StorageAlert::query()->sole();
+    Notification::query()->delete();
+    $locks = [];
+    DB::beforeExecuting(static function (string $query) use (&$locks): void {
+        if (preg_match('/from "(\w+)".* (for (?:no key update|key share|update|share))$/', $query, $found) === 1) {
+            $locks[] = $found[1].' '.$found[2];
+        }
+    });
+
+    StorageAlerts::tell($alert, $this->community);
+
+    expect(array_slice($locks, 0, 3))->toBe(['communities for key share', 'users for no key update', 'storage_alerts for key share']);
+});
