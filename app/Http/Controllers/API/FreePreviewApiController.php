@@ -84,7 +84,7 @@ class FreePreviewApiController extends Controller
         ProgramAccess::ensureMember($user, $community);
         $pages = app(SetsFreePreviews::class)->setMany($user, $community, $request->all());
 
-        return self::success('The free previews are saved', null, array_values($pages->map(static fn (Page $page): array => ['cuid' => $page->cuid, 'page_access' => ProgramPageAccess::of($page)])->all()));
+        return self::successList('The free previews are saved', $pages->map(static fn (Page $page): array => ['cuid' => $page->cuid, 'page_access' => ProgramPageAccess::of($page)])->all());
     }
 
     /**
