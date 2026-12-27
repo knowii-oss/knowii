@@ -66,6 +66,8 @@ describe('the entries', () => {
     ['the same person, on a free lesson', { canManageFreePreview: false, page: free }, ['Copy the link', 'Delete']],
     ['a space that every member reads', { space: { ...course, visibility: 'members' } }, ['Delete']],
     ['a public space', { space: { ...course, visibility: 'public' } }, ['Delete']],
+    ['a public community', { community: { ...community, visibility: 'public' } }, ['Make it a free preview', 'Delete']],
+    ['a community of a kind that this page does not know', { community: { ...community, visibility: 'new' as never } }, ['Delete']],
     ['a personal community', { community: { ...community, visibility: 'personal' } }, ['Delete']],
   ])('of %s', async (_who, props, wanted) => {
     render(menuOf(props));

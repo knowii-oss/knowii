@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { Community, Page, Space } from '@knowii/common';
+import type { Community, CommunityVisibility, Page, Space } from '@knowii/common';
 import { HttpStatus, knowiiApiClient, PAGE_URL, useAppData } from '@knowii/common';
 import { FaEllipsis, FaLink, FaLock, FaTrash, FaUnlock } from 'react-icons/fa6';
 import { useCopyInviteLink } from '@/Components/InviteLinks/use-copy-invite-link';
@@ -14,6 +14,9 @@ import {
   DropdownMenuSeparator,
 } from '@/Components/ui';
 import { FREE_PREVIEW_WORDS } from './free-preview-words';
+
+// The communities that have free previews. WARNING: aligned with PagePolicy::canHoldPreviews
+const SHARED_COMMUNITIES: readonly CommunityVisibility[] = ['private', 'public'];
 
 interface LessonMenuProps {
   community: Pick<Community, 'cuid' | 'slug' | 'name' | 'visibility'>;
@@ -46,7 +49,7 @@ export function LessonMenu({ community, space, page, canManageFreePreview, onDel
   const [changed, setChanged] = useState<'free' | 'closed' | null>(null);
   const kind = space.type === 'course' ? 'lesson' : 'page';
   const isFree = page.free_preview === true;
-  const canChange = canManageFreePreview && space.visibility === 'groups' && community.visibility !== 'personal';
+  const canChange = canManageFreePreview && space.visibility === 'groups' && SHARED_COMMUNITIES.includes(community.visibility);
 
   // The words of a refusal, or nothing
   const write = async (wanted: boolean): Promise<string | undefined> => {
