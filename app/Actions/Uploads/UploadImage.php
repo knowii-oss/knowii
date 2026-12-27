@@ -4,23 +4,29 @@ namespace App\Actions\Uploads;
 
 use App\Constants;
 use App\Contracts\Uploads\UploadsImages;
+use App\Enums\KnowiiStorageKind;
+use App\Exceptions\TechnicalException;
 use App\Models\Community;
 use App\Models\Upload;
 use App\Models\User;
 use App\Support\ImageProcessor;
 use App\Support\PlainText;
+use App\Support\StorageUse;
+use App\Support\UploadFiles;
 use App\Support\UploadSizes;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Throwable;
 use Visus\Cuid2\Cuid2;
 
 class UploadImage implements UploadsImages
 {
     /**
-     * Store an image for a post or a comment: checked, re-encoded (no metadata), scaled down, with its alt text.
+     * Store an image for a post or a comment: checked, re-encoded (no metadata), scaled down, with its alt text. A community
+     * without room refuses it (#1909).
      */
     final public function upload(User $user, Community $community, array $input): Upload
     {
@@ -34,6 +40,9 @@ class UploadImage implements UploadsImages
             'alt' => ['required', 'string', 'min:1', 'max:'.Constants::MAX_LENGTH_UPLOAD_ALT],
         ])->validate();
 
+        // Before the work on the image: a full community answers at once
+        StorageUse::assertRoom($community, $user, KnowiiStorageKind::Images);
+
         $image = ImageProcessor::process($validated['file']->getRealPath());
 
         $cuid = (new Cuid2)->toString();
@@ -41,24 +50,34 @@ class UploadImage implements UploadsImages
         $disk = is_string($disk) && $disk !== '' ? $disk : 'public';
         $path = sprintf('uploads/%s/%s/%s.%s', $community->cuid, now()->format('Y/m'), $cuid, $image['extension']);
 
-        Storage::disk($disk)->put($path, $image['contents'], ['visibility' => 'public']);
-        // The smaller versions (#1207): a small image has none
-        $smaller = UploadSizes::store($disk, $path, $image['contents'], $image['width']);
+        try {
+            if (! Storage::disk($disk)->put($path, $image['contents'], ['visibility' => 'public'])) {
+                throw new TechnicalException('Failed to store the image');
+            }
+            // The smaller versions (#1207): a small image has none
+            $smaller = UploadSizes::store($disk, $path, $image['contents'], $image['width']);
+            $bytes = strlen($image['contents']) + $smaller['bytes'];
 
-        $upload = Upload::create([
-            'cuid' => $cuid,
-            'community_id' => $community->id,
-            'user_id' => $user->id,
-            'disk' => $disk,
-            'path' => $path,
-            'mime_type' => $image['mime_type'],
-            'width' => $image['width'],
-            'height' => $image['height'],
-            'size_bytes' => strlen($image['contents']),
-            'stored_bytes' => strlen($image['contents']) + $smaller['bytes'],
-            'alt' => trim($validated['alt']),
-            'sizes' => $smaller['widths'],
-        ]);
+            $upload = StorageUse::reserve($community, $user, KnowiiStorageKind::Images, $bytes, static fn (): Upload => Upload::create([
+                'cuid' => $cuid,
+                'community_id' => $community->id,
+                'user_id' => $user->id,
+                'disk' => $disk,
+                'path' => $path,
+                'mime_type' => $image['mime_type'],
+                'width' => $image['width'],
+                'height' => $image['height'],
+                'size_bytes' => strlen($image['contents']),
+                'stored_bytes' => $bytes,
+                'alt' => trim($validated['alt']),
+                'sizes' => $smaller['widths'],
+            ]));
+        } catch (Throwable $e) {
+            // No row holds these files: without room, or after an error, they go
+            UploadFiles::delete($disk, $path, null);
+
+            throw $e;
+        }
 
         Log::info('Image uploaded', ['upload' => $upload->cuid, 'community' => $community->cuid]);
 

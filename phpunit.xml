@@ -30,6 +30,8 @@
         <env name="SESSION_ENCRYPT" value="true"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="FEATURES_OFF" value=""/>
+        <env name="COMMUNITY_STORAGE_GB" value=""/>
+        <env name="PERSONAL_STORAGE_GB" value=""/>
         <env name="BROADCAST_DRIVER" value="log"/>
         <env name="BROADCAST_CONNECTION" value="log"/>
     </php>
