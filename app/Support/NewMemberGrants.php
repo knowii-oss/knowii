@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Collection;
  *
  * Each of the three joins (JoinCommunity, AcceptCommunityInvitation for a person who becomes a member now,
  * JoinCommunityThroughInviteLink) reads them in its transaction, right after the insert of the membership, and gives them
- * with the groups of its way in through JoinGrants::apply(), by hand. A join reads the marks of that moment, and nothing
+ * with the groups of its way in through JoinGrants::apply(), with the reason `new_member` (ADR 0088). A join reads the marks of that moment, and nothing
  * gives them again later: a hand removal holds, and a mark added later gives the group to nobody who is a member.
  */
 final class NewMemberGrants

@@ -2,6 +2,8 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\KnowiiAccessReasonKind;
+use App\Models\AccessGroupGrant;
 use App\Models\User;
 use Illuminate\Http\Request;
 
@@ -23,13 +25,11 @@ class AccessGroupMembershipResource extends AbstractKnowiiJsonResource
         /** @var User $user */
         $user = $this->resource;
 
-        $sources = [];
-        if ((bool) $user->getAttribute('membership_manual')) {
-            $sources[] = 'manual';
-        }
-        if ((bool) $user->getAttribute('membership_by_rule')) {
-            $sources[] = 'by_rule';
-        }
+        $kinds = $user->accessGroupGrants->map(static fn (AccessGroupGrant $grant): KnowiiAccessReasonKind => $grant->kind);
+        $sources = [
+            ...($kinds->contains(static fn (KnowiiAccessReasonKind $kind): bool => $kind !== KnowiiAccessReasonKind::Rule) ? ['manual'] : []),
+            ...($kinds->contains(KnowiiAccessReasonKind::Rule) ? ['by_rule'] : []),
+        ];
 
         return [...$user->toResource(AuthorResource::class)->toArray($request), 'sources' => $sources];
     }

@@ -12,6 +12,7 @@ use App\Events\Communities\CommunityCreated;
 use App\Events\Communities\CommunityDeleted;
 use App\Events\Communities\CommunityUpdated;
 use App\Http\Resources\CommunityResource;
+use App\Support\AccessGroupMemberships;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
 use Cviebrock\EloquentSluggable\Sluggable;
@@ -450,11 +451,8 @@ class Community extends Model
             // The community before the memberships, as every action that locks groups or memberships
             self::query()->whereKey($this->id)->lock('for key share')->first(['id']);
             $this->users()->detach($user);
-            // A former member keeps no access group of the community (#1241)
-            DB::table('access_group_members')
-                ->where('user_id', $user->id)
-                ->whereIn('access_group_id', $this->accessGroups()->select('id'))
-                ->delete();
+            // A former member keeps no access group of the community, and no reason for one (#1241, #1452)
+            AccessGroupMemberships::forget($this, $user);
             // Nor a tag of it (#1389, ADR 0060): a member who comes back starts with none
             DB::table('member_tag_members')
                 ->where('user_id', $user->id)

@@ -15,6 +15,7 @@ use App\Jobs\PruneUnviewableNotifications;
 use App\Jobs\ReadEntitlements;
 use App\Jobs\SyncCommunityEntitlementRules;
 use App\Models\AccessGroup;
+use App\Models\AccessGroupGrant;
 use App\Models\AccessGroupMember;
 use App\Models\AccessGroupRule;
 use App\Models\Community;
@@ -24,7 +25,6 @@ use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Models\UserEntitlement;
 use App\Models\UserIdentity;
-use App\Support\AccessGroupMemberships;
 use App\Support\SpaceTree;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
@@ -38,8 +38,8 @@ use Laravel\Jetstream\Jetstream;
 use Laravel\Sanctum\Sanctum;
 
 /*
- * Entitlement rules feed the access groups (#1386, ADR 0047): who manages the rules, the two flags of a membership (`manual`
- * and `by_rule`) in every combination, the sync (on a rule change, on a join), the unlink, the deletion of the account, the
+ * Entitlement rules feed the access groups (#1386, ADR 0047): who manages the rules, the reasons `manual`
+ * and `rule` of a membership (#1452) in every combination, the sync (on a rule change, on a join), the unlink, the deletion of the account, the
  * export, the member list with the source of each membership and `GET /user/entitlements`. The provider is fake (see
  * tests/Pest.php).
  */
@@ -306,21 +306,8 @@ test('GET /user/entitlements needs the ability entitlements:read, which is not i
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The flags of a membership
+// The reasons of a membership
 // ---------------------------------------------------------------------------------------------------------------------
-
-test('a membership that exists already was added by hand: the rows of before the change get manual (#1386)', function () {
-    $this->c['member']->accessGroups()->attach($this->group);
-
-    $row = entRow($this->group, $this->c['member']);
-
-    expect($row?->manual)->toBeTrue()->and($row?->by_rule)->toBeFalse();
-});
-
-test('a row exists while one of the flags is true: the database refuses a row with none (#1386)', function () {
-    expect(fn () => AccessGroupMember::query()->create(['access_group_id' => $this->group->id, 'user_id' => $this->c['member']->id, 'manual' => false, 'by_rule' => false]))
-        ->toThrow(QueryException::class);
-});
 
 test('manual only: added by hand through the API, it stays when the member holds no key (#1386)', function () {
     entRule($this->group, 'example.paid');
@@ -328,8 +315,7 @@ test('manual only: added by hand through the API, it stays when the member holds
     $this->actingAs($this->c['owner'])->postJson(entMembersPath($this->c['community'], $this->group), ['member' => $this->c['member']->cuid])->assertOk();
     entSync($this->c['member']);
 
-    $row = entRow($this->group, $this->c['member']);
-    expect($row?->manual)->toBeTrue()->and($row?->by_rule)->toBeFalse()
+    expect(reasonsFor($this->group, $this->c['member']))->toBe(['manual'])
         ->and(AccessGroupMember::query()->where('user_id', $this->c['member']->id)->count())->toBe(1)
         ->and(entCanView($this->c['member']))->toBeTrue();
 });
@@ -340,12 +326,11 @@ test('rule only: the member holds the key and has no row from a hand add (#1386)
 
     entSync($this->c['member']);
 
-    $row = entRow($this->group, $this->c['member']);
-    expect($row?->manual)->toBeFalse()->and($row?->by_rule)->toBeTrue()
+    expect(reasonsFor($this->group, $this->c['member']))->toBe(['rule'])
         ->and(entCanView($this->c['member']))->toBeTrue();
 });
 
-test('both: a rule after a hand add, and a hand add after a rule, give one row with both flags (#1386)', function () {
+test('both: a rule after a hand add, and a hand add after a rule, give one row and both reasons (#1386)', function () {
     entRule($this->group, 'example.paid');
     entHolds($this->c['member'], ['example.paid']);
     entHolds($this->c['moderator'], ['example.paid'], 'sub-grace');
@@ -359,13 +344,12 @@ test('both: a rule after a hand add, and a hand add after a rule, give one row w
     $this->postJson(entMembersPath($this->c['community'], $this->group), ['member' => $this->c['moderator']->cuid])->assertOk();
 
     foreach (['member', 'moderator'] as $role) {
-        $row = entRow($this->group, $this->c[$role]);
-        expect($row?->manual)->toBeTrue()->and($row?->by_rule)->toBeTrue()
+        expect(reasonsFor($this->group, $this->c[$role]))->toBe(['manual', 'rule'])
             ->and(AccessGroupMember::query()->where('user_id', $this->c[$role]->id)->count())->toBe(1);
     }
 });
 
-test('a manual removal while a rule holds clears manual only: the member stays, and says so on the list (#1386)', function () {
+test('a manual removal while a rule holds ends the manual reason only: the member stays, and says so on the list (#1386)', function () {
     entRule($this->group, 'example.paid');
     entHolds($this->c['member'], ['example.paid']);
     $this->actingAs($this->c['owner'])->postJson(entMembersPath($this->c['community'], $this->group), ['member' => $this->c['member']->cuid])->assertOk();
@@ -373,14 +357,13 @@ test('a manual removal while a rule holds clears manual only: the member stays, 
 
     $this->deleteJson(entMembersPath($this->c['community'], $this->group, $this->c['member']))->assertNoContent();
 
-    $row = entRow($this->group, $this->c['member']);
-    expect($row?->manual)->toBeFalse()->and($row?->by_rule)->toBeTrue()
+    expect(reasonsFor($this->group, $this->c['member']))->toBe(['rule'])
         ->and(entCanView($this->c['member']))->toBeTrue();
     $this->getJson(entMembersPath($this->c['community'], $this->group))->assertOk()->assertJsonPath('data.0.sources', ['by_rule']);
 
     // Removing again by hand changes nothing and is not an error
     $this->deleteJson(entMembersPath($this->c['community'], $this->group, $this->c['member']))->assertNoContent();
-    expect(entRow($this->group, $this->c['member'])?->by_rule)->toBeTrue();
+    expect(reasonsFor($this->group, $this->c['member']))->toBe(['rule']);
 });
 
 test('a manual removal without a rule deletes the row, and a person who is not in the group gives a 404 (#1386)', function () {
@@ -392,7 +375,7 @@ test('a manual removal without a rule deletes the row, and a person who is not i
     $this->deleteJson(entMembersPath($this->c['community'], $this->group, $this->c['member']))->assertNotFound();
 });
 
-test('a rule lost while the member was added by hand keeps the row with manual only (#1386)', function () {
+test('a rule lost while the member was added by hand keeps the row with the manual reason only (#1386)', function () {
     entRule($this->group, 'example.paid');
     entHolds($this->c['member'], ['example.paid']);
     $this->actingAs($this->c['owner'])->postJson(entMembersPath($this->c['community'], $this->group), ['member' => $this->c['member']->cuid])->assertOk();
@@ -401,8 +384,7 @@ test('a rule lost while the member was added by hand keeps the row with manual o
     UserEntitlement::query()->delete();
     entSync($this->c['member']);
 
-    $row = entRow($this->group, $this->c['member']);
-    expect($row?->manual)->toBeTrue()->and($row?->by_rule)->toBeFalse()->and(entCanView($this->c['member']))->toBeTrue();
+    expect(reasonsFor($this->group, $this->c['member']))->toBe(['manual'])->and(entCanView($this->c['member']))->toBeTrue();
 });
 
 test('a rule lost without a hand add deletes the row, and the member loses the space (#1386)', function () {
@@ -444,8 +426,8 @@ test('the groups of a member are the groups with a rule whose key the member hol
 
     entSync($this->c['member']);
 
-    expect(entRow($this->group, $this->c['member'])?->by_rule)->toBeTrue()
-        ->and(entRow($second, $this->c['member'])?->by_rule)->toBeTrue()
+    expect(reasonsFor($this->group, $this->c['member']))->toBe(['rule'])
+        ->and(reasonsFor($second, $this->c['member']))->toBe(['rule'])
         ->and(entRow($third, $this->c['member']))->toBeNull();
 });
 
@@ -527,14 +509,14 @@ test('a new, changed or removed rule runs the sync for the members of the commun
 
     // A new rule
     $this->putJson($url, ['entitlement_keys' => ['example.paid']])->assertOk();
-    expect(entRow($this->group, $this->c['member'])?->by_rule)->toBeTrue()
+    expect(reasonsFor($this->group, $this->c['member']))->toBe(['rule'])
         ->and(entRow($this->group, $this->c['moderator']))->toBeNull()
         ->and(entRow($this->group, $this->c['outsider']))->toBeNull();
 
     // A changed rule
     $this->putJson($url, ['entitlement_keys' => ['example.plus']])->assertOk();
     expect(entRow($this->group, $this->c['member']))->toBeNull()
-        ->and(entRow($this->group, $this->c['moderator'])?->by_rule)->toBeTrue();
+        ->and(reasonsFor($this->group, $this->c['moderator']))->toBe(['rule']);
 
     // A removed rule
     $this->putJson($url, ['entitlement_keys' => []])->assertOk();
@@ -556,7 +538,7 @@ test('the rule change is queued, after the commit, once, and not when nothing ch
 
 test('a rule change keeps the memberships that were added by hand, and works for many members (#1386)', function () {
     $hand = $this->c['moderator'];
-    AccessGroupMemberships::addManual($this->group, $hand);
+    inGroup($this->group, $hand);
     $members = [];
     foreach (range(1, 25) as $i) {
         $user = User::factory()->withUserProfile()->create();
@@ -566,10 +548,10 @@ test('a rule change keeps the memberships that were added by hand, and works for
     }
 
     $this->actingAs($this->c['owner'])->putJson(entRulesPath($this->c['community'], $this->group), ['entitlement_keys' => ['example.paid']])->assertOk();
-    expect(AccessGroupMember::query()->where('by_rule', true)->count())->toBe(25);
+    expect(AccessGroupGrant::query()->active()->where('kind', 'rule')->count())->toBe(25);
 
     $this->putJson(entRulesPath($this->c['community'], $this->group), ['entitlement_keys' => []])->assertOk();
-    expect(AccessGroupMember::query()->count())->toBe(1)->and(entRow($this->group, $hand)?->manual)->toBeTrue();
+    expect(AccessGroupMember::query()->count())->toBe(1)->and(reasonsFor($this->group, $hand))->toBe(['manual']);
 });
 
 test('a person who joins by themselves a community with rules gets the groups of their entitlements (#1386)', function () {
@@ -580,8 +562,7 @@ test('a person who joins by themselves a community with rules gets the groups of
 
     app(JoinsCommunities::class)->join($this->c['outsider'], $this->c['community']);
 
-    $row = entRow($this->group, $this->c['outsider']);
-    expect($row?->by_rule)->toBeTrue()->and($row?->manual)->toBeFalse()
+    expect(reasonsFor($this->group, $this->c['outsider']))->toBe(['rule'])
         ->and($this->provider->reads)->toHaveCount(1)
         ->and(entCanView($this->c['outsider']))->toBeTrue();
 });
@@ -596,8 +577,7 @@ test('a person who joins through an invite link a community with rules gets the 
 
     app(JoinsCommunitiesThroughInviteLinks::class)->join($this->c['outsider'], $link->token);
 
-    $row = entRow($this->group, $this->c['outsider']);
-    expect($row?->by_rule)->toBeTrue()->and($row?->manual)->toBeFalse()
+    expect(reasonsFor($this->group, $this->c['outsider']))->toBe(['rule'])
         ->and($this->provider->reads)->toHaveCount(1);
 });
 
@@ -609,7 +589,7 @@ test('a person who accepts an invitation to a community with rules gets the grou
 
     $this->actingAs($this->c['outsider'])->get(URL::temporarySignedRoute('community-invitations.accept', $invitation->expiresAt(), ['invitation' => $invitation]))->assertRedirect();
 
-    expect(entRow($this->group, $this->c['outsider'])?->by_rule)->toBeTrue();
+    expect(reasonsFor($this->group, $this->c['outsider']))->toBe(['rule']);
 });
 
 test('joining reads nothing when the community has no rules, the person has no connected account, or the community is not listed (#1386)', function (string $case) {
@@ -667,7 +647,7 @@ test('unlinking the account deletes the stored keys and the rule memberships at 
     $other = AccessGroup::query()->create(['community_id' => $this->c['community']->id, 'name' => 'Hand']);
     entRule($this->group, 'example.paid');
     $identity = entHolds($this->c['member'], ['example.paid', 'example.other']);
-    AccessGroupMemberships::addManual($other, $this->c['member']);
+    inGroup($other, $this->c['member']);
     entSync($this->c['member']);
     expect(entCanView($this->c['member']))->toBeTrue();
 
@@ -676,7 +656,7 @@ test('unlinking the account deletes the stored keys and the rule memberships at 
     expect(UserEntitlement::query()->count())->toBe(0)
         ->and(entRow($this->group, $this->c['member']))->toBeNull()
         ->and(entCanView($this->c['member']))->toBeFalse()
-        ->and(entRow($other, $this->c['member'])?->manual)->toBeTrue();
+        ->and(reasonsFor($other, $this->c['member']))->toBe(['manual']);
 });
 
 test('unlinking an account of another issuer keeps the rule memberships of this one (#1386)', function () {
@@ -689,7 +669,7 @@ test('unlinking an account of another issuer keeps the rule memberships of this 
     $this->actingAs($this->c['member'])->withSession(['auth.password_confirmed_at' => time()])->withHeaders(['Referer' => 'http://localhost', 'Origin' => 'http://localhost'])->deleteJson(ApiRoutes::path(ApiRoutes::USER_IDENTITY, [ApiRoutes::PARAM_IDENTITY_CUID => $old->cuid]))->assertNoContent();
 
     expect(entStoredKeysOf($this->c['member']))->toBe(['example.paid'])
-        ->and(entRow($this->group, $this->c['member'])?->by_rule)->toBeTrue();
+        ->and(reasonsFor($this->group, $this->c['member']))->toBe(['rule']);
 });
 
 function entStoredKeysOf(User $user): array
@@ -701,7 +681,7 @@ test('deleting the account deletes the stored keys and the memberships at once (
     entRule($this->group, 'example.paid');
     entHolds($this->c['member'], ['example.paid']);
     entSync($this->c['member']);
-    AccessGroupMemberships::addManual(AccessGroup::query()->create(['community_id' => $this->c['community']->id, 'name' => 'Hand']), $this->c['member']);
+    inGroup(AccessGroup::query()->create(['community_id' => $this->c['community']->id, 'name' => 'Hand']), $this->c['member']);
 
     app(DeletesAccounts::class)->delete($this->c['member']);
 
@@ -729,7 +709,7 @@ test('the member export holds the keys, the date of the check and where each mem
     $identity = entHolds($this->c['member'], ['example.paid', 'example.other']);
     $identity->forceFill(['entitlements_checked_at' => now()])->save();
     $hand = AccessGroup::query()->create(['community_id' => $this->c['community']->id, 'name' => 'Hand']);
-    AccessGroupMemberships::addManual($hand, $this->c['member']);
+    inGroup($hand, $this->c['member']);
     entSync($this->c['member']);
     entHolds($this->c['moderator'], ['somebody.elses.key'], 'sub-grace');
 
@@ -772,8 +752,8 @@ test('the member list of a group returns the source of each membership, never a 
     entRule($this->group, 'example.paid');
     entHolds($this->c['member'], ['example.paid']);
     entSync($this->c['member']);
-    AccessGroupMemberships::addManual($this->group, $this->c['moderator']);
-    AccessGroupMemberships::addManual($this->group, $this->c['admin']);
+    inGroup($this->group, $this->c['moderator']);
+    inGroup($this->group, $this->c['admin']);
     entHolds($this->c['admin'], ['example.paid'], 'sub-admin');
     entSync($this->c['admin']);
 

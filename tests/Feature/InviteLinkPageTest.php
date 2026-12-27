@@ -15,7 +15,6 @@ use App\Http\Middleware\KeepAnswersOutOfTheBrowserCache;
 use App\Http\Middleware\LandOnlyOnOwnHostNames;
 use App\Http\Middleware\StartSessionWithoutTokenAddresses;
 use App\Models\AccessGroup;
-use App\Models\AccessGroupMember;
 use App\Models\Community;
 use App\Models\CommunityJoinBlock;
 use App\Models\InviteLink;
@@ -297,7 +296,7 @@ test('a visitor opens the link, signs up, opens the link of the mail in the same
     ilpageJoin($this->community)->assertRedirect(route('communities.show', ['communitySlug' => 'harbour-of-links']))->assertSessionHasNoErrors();
     expect(session()->has(InviteLinkController::SESSION_KEY))->toBeFalse()
         ->and(ilpageIsMember($grace, $this->community))->toBeTrue()
-        ->and(AccessGroupMember::query()->where('user_id', $grace->id)->where('access_group_id', $this->group->id)->value('manual'))->toBeTrue()
+        ->and(reasonsFor($this->group, $grace))->toBe(['invite_link'])
         ->and(DB::table('member_tag_members')->where('user_id', $grace->id)->pluck('member_tag_id')->all())->toBe([$this->tag->id]);
 });
 

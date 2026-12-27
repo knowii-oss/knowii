@@ -9,6 +9,7 @@ use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\User;
 use App\Support\AccessGroupMemberships;
+use App\Support\AccessReason;
 use App\Support\CommunityRoles;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Gate;
@@ -23,8 +24,8 @@ class AddAccessGroupMember implements AddsAccessGroupMembers
     /**
      * Add a member of the community to an access group (#1241, ADR 0025). The member is named by exactly one of
      * member (user cuid), username or email, so that a sync from another system (the external account service) can
-     * use the email address it knows. Adding a member twice changes nothing. The membership is marked as added by hand
-     * (`manual`): it stays when a rule of the group stops giving it (#1386).
+     * use the email address it knows. Adding a member twice changes nothing. The person gets the reason `manual`, with the
+     * account that adds them (#1452, ADR 0088): they stay when another reason ends, for example an entitlement rule (#1386).
      *
      * The selectors `member` and `username` return the member, and refuse a person who is not a member of the
      * community. The selector `email` returns nothing, and has one result for the caller whether a member of the
@@ -55,8 +56,10 @@ class AddAccessGroupMember implements AddsAccessGroupMembers
         }
 
         $member = self::findMember($community, $field, $validated);
+        // Null too when the member left, or the group was deleted, since the reads above
+        $outcome = $member === null ? null : AccessGroupMemberships::give($group, $member, AccessReason::manual($user->id));
 
-        if ($member === null) {
+        if ($member === null || $outcome === null) {
             if ($byEmail) {
                 Log::info('Access group member not added: no member of the community has the address', ['group' => $group->cuid]);
 
@@ -66,12 +69,11 @@ class AddAccessGroupMember implements AddsAccessGroupMembers
             throw ValidationException::withMessages([$field => 'No member of the community matches']);
         }
 
-        // By hand: the `manual` flag. A member whom a rule already gave the group keeps that source too (#1386, ADR 0047)
-        AccessGroupMemberships::addManual($group, $member);
-
-        Log::info('Access group member added', ['group' => $group->cuid, 'member' => $member->cuid]);
-        AccessGroupsChanged::dispatch($community->cuid);
-        SpaceTreeChanged::dispatch($community->cuid);
+        Log::info('Access group member added', ['group' => $group->cuid, 'member' => $member->cuid, 'was_in_the_group' => $outcome === AccessGroupMemberships::KEPT]);
+        if ($outcome === AccessGroupMemberships::ADDED) {
+            AccessGroupsChanged::dispatch($community->cuid);
+            SpaceTreeChanged::dispatch($community->cuid);
+        }
 
         return $byEmail ? null : $member;
     }

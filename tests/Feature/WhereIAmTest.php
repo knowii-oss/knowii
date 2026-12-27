@@ -629,7 +629,7 @@ test('a space that the member cannot read gives no line', function () {
     expect($content)->not->toContain('Secret');
 
     // A member of the group reads it
-    $this->other->accessGroups()->attach($group, ['manual' => true, 'by_rule' => false]);
+    $this->other->accessGroups()->attach($group);
     wiaAs($this->other);
     expect($this->getJson(wiaCatchUpPath($this->community, wiaSince()))->assertOk()->getContent())->toContain('Secret announcement');
 });

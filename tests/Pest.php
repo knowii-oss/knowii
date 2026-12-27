@@ -13,6 +13,8 @@ use App\Events\Spaces\SpaceTreeChanged;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Mail\FinishSignUp;
 use App\Models\AccessGroup;
+use App\Models\AccessGroupGrant;
+use App\Models\AccessGroupMember;
 use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Community;
@@ -29,6 +31,8 @@ use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Models\UserIdentity;
+use App\Support\AccessGroupMemberships;
+use App\Support\AccessReason;
 use App\Support\NotificationMailWaits;
 use Firebase\JWT\JWT;
 use GuzzleHttp\Handler\MockHandler;
@@ -139,6 +143,29 @@ function communityWithMembers(KnowiiCommunityVisibility $visibility = KnowiiComm
 
     /** @var array{community: Community, owner: User, admin: User, moderator: User, member: User, outsider: User} $users */
     return $users;
+}
+
+/**
+ * Puts a person in an access group with a reason, as the application does (#1452): by hand when no other one is named. The
+ * person must be a member of the community. A test that only reads can attach the member instead
+ */
+function inGroup(AccessGroup $group, User $member, ?AccessReason $reason = null): void
+{
+    expect(AccessGroupMemberships::give($group, $member, $reason ?? AccessReason::manual($group->community->owner_id)))->not->toBeNull();
+}
+
+/**
+ * The kinds of the open reasons of a person for a group, in the order of the alphabet. Checks the rule of the two tables too:
+ * the person is in the group exactly while one reason is active
+ *
+ * @return list<string>
+ */
+function reasonsFor(AccessGroup $group, User $member): array
+{
+    $grants = AccessGroupGrant::query()->where('access_group_id', $group->id)->where('user_id', $member->id);
+    expect(AccessGroupMember::query()->where('access_group_id', $group->id)->where('user_id', $member->id)->count())->toBe($grants->clone()->active()->exists() ? 1 : 0);
+
+    return array_values($grants->whereNull('ended_at')->get()->map(static fn (AccessGroupGrant $grant): string => $grant->kind->value)->sort()->all());
 }
 
 /**

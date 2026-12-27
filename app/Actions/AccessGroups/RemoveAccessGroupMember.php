@@ -17,8 +17,8 @@ class RemoveAccessGroupMember implements RemovesAccessGroupMembers
 {
     /**
      * Remove a member from an access group (#1241): they lose the spaces that only this group opened. A member who is
-     * not in the group gives a 404. Only the "by hand" source goes (#1386, ADR 0047): a member whom an entitlement rule
-     * gives the group stays in it, and the answer is the same.
+     * not in the group gives a 404. Only the reasons that people of the community gave end (#1452, ADR 0088): a member whom
+     * an entitlement rule gives the group stays in it.
      */
     final public function remove(User $user, AccessGroup $group, string $memberCuid): void
     {
@@ -26,16 +26,15 @@ class RemoveAccessGroupMember implements RemovesAccessGroupMembers
         Gate::forUser($user)->authorize('manageAccessGroupMembers', $community);
 
         $member = $group->members()->where('users.cuid', $memberCuid)->first();
-        $outcome = $member === null ? null : AccessGroupMemberships::removeManual($group, $member);
+        $outcome = $member === null ? null : AccessGroupMemberships::takeAway($group, $member, $user);
         if ($outcome === null) {
             throw (new ModelNotFoundException)->setModel(User::class, [$memberCuid]);
         }
 
-        // Only the `manual` flag goes. A member whom a rule gives the group stays in it (#1386, ADR 0047)
-        Log::info('Access group member removed', ['group' => $group->cuid, 'member' => $memberCuid, 'kept_by_rule' => $outcome === AccessGroupMemberships::KEPT_BY_RULE]);
-        AccessGroupsChanged::dispatch($community->cuid);
-        SpaceTreeChanged::dispatch($community->cuid);
+        Log::info('Access group member removed', ['group' => $group->cuid, 'member' => $memberCuid, 'stays' => $outcome === AccessGroupMemberships::KEPT]);
         if ($outcome === AccessGroupMemberships::REMOVED) {
+            AccessGroupsChanged::dispatch($community->cuid);
+            SpaceTreeChanged::dispatch($community->cuid);
             LiveConnections::endFor($member);
         }
     }

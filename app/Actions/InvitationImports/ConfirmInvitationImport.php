@@ -107,7 +107,7 @@ class ConfirmInvitationImport implements ConfirmsInvitationImports
             $queued = [];
             $now = CarbonImmutable::now();
             foreach (array_chunk($valid, self::INSERT_CHUNK) as $chunk) {
-                $ids = self::insertInvitations($community, $chunk, $now);
+                $ids = self::insertInvitations($user, $community, $chunk, $now);
                 foreach ($chunk as [$row, $check]) {
                     $invitationId = $ids[$row->email] ?? null;
                     if ($invitationId === null) {
@@ -165,7 +165,7 @@ class ConfirmInvitationImport implements ConfirmsInvitationImports
      * @param  list<array{0: InvitationImportRow, 1: InvitationImportCheckedRow}>  $chunk
      * @return array<string, int>
      */
-    private static function insertInvitations(Community $community, array $chunk, CarbonImmutable $now): array
+    private static function insertInvitations(User $user, Community $community, array $chunk, CarbonImmutable $now): array
     {
         $emails = array_map(static fn (array $pair): string => $pair[0]->email, $chunk);
         // A new invitation for the same address keeps the choice that the expired one carries (#1396, ADR 0079)
@@ -179,12 +179,12 @@ class ConfirmInvitationImport implements ConfirmsInvitationImports
         $values = [];
         $bindings = [];
         foreach ($chunk as [$row]) {
-            $values[] = '(?, ?, ?, ?, ?, ?, ?)';
-            array_push($bindings, (new Cuid2)->toString(), $community->id, $row->email, $row->role->value ?? KnowiiCommunityMemberRole::Member->value, $row->hidden_from_member_list || isset($carried[$row->email]), $now, $now);
+            $values[] = '(?, ?, ?, ?, ?, ?, ?, ?)';
+            array_push($bindings, (new Cuid2)->toString(), $community->id, $row->email, $row->role->value ?? KnowiiCommunityMemberRole::Member->value, $row->hidden_from_member_list || isset($carried[$row->email]), $user->id, $now, $now);
         }
         // Every value is a binding
         $inserted = DB::select(
-            'insert into community_invitations (cuid, community_id, email, role, hidden_from_member_list, created_at, updated_at) values '.implode(', ', $values)
+            'insert into community_invitations (cuid, community_id, email, role, hidden_from_member_list, invited_by_id, created_at, updated_at) values '.implode(', ', $values)
             .' on conflict (community_id, email) do nothing returning id, email',
             $bindings,
         );

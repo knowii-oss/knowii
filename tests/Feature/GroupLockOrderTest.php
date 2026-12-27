@@ -18,6 +18,7 @@ use App\Models\Post;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Support\AccessGroupMemberships;
+use App\Support\AccessReason;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -25,7 +26,8 @@ use Laravel\Jetstream\Contracts\DeletesUsers;
 
 /*
  * The one order of the locks of an action that locks or writes access groups or memberships (documentation/conventions/
- * rules.md, Data): the row of the community, then the row of a moderation case, then the groups in the order of the id.
+ * rules.md, Data): the row of the community, then the row of a moderation case, then the row of the
+ * member, then the groups in the order of the id, then the row of the person in a group, then their reasons.
  */
 
 beforeEach(function () {
@@ -57,7 +59,7 @@ test('the row of the community comes before a moderation case, the groups and th
     Mail::fake();
     $c = $this->c;
     $community = $this->community;
-    AccessGroupMemberships::addManual($this->first, $c['member']);
+    inGroup($this->first, $c['member']);
     // The owner is a member of another community too: the deletion of the account removes that membership
     communityWithMembers()['community']->users()->attach($c['owner'], ['role' => KnowiiCommunityMemberRole::Member]);
     $space = Space::factory()->create(['community_id' => $community->id, 'space_group_id' => SpaceGroup::factory()->create(['community_id' => $community->id])->id, 'visibility' => KnowiiSpaceVisibility::Members]);
@@ -108,7 +110,7 @@ test('the rules give their groups to a member in the order of the id', function 
     $last = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Moss']);
     $all = [$this->first->id, $middle->id, $last->id];
 
-    $statements = loStatements(fn () => AccessGroupMemberships::setByRule($this->c['member']->id, $all, [$last->id, $this->first->id, $middle->id]));
+    $statements = loStatements(fn () => AccessGroupMemberships::setByRule($this->community->id, $this->c['member']->id, $all, [$last->id, $this->first->id, $middle->id]));
 
     $given = [];
     foreach ($statements as $statement) {
@@ -118,6 +120,27 @@ test('the rules give their groups to a member in the order of the id', function 
     }
     expect($given)->toBe($all);
 });
+
+test('a change of a reason locks the community, the member, the group and the row of the person, in this order', function (string $change) {
+    if ($change === 'take away') {
+        inGroup($this->first, $this->c['member']);
+    }
+    $statements = loStatements(fn () => $change === 'give'
+        ? AccessGroupMemberships::give($this->first, $this->c['member'], AccessReason::manual($this->c['owner']->id))
+        : AccessGroupMemberships::takeAway($this->first, $this->c['member'], $this->c['owner']));
+
+    $steps = [];
+    foreach ($statements as ['sql' => $sql]) {
+        if (preg_match('/^select .* from "(\w+)" .* for (update|key share)$/', $sql, $match) === 1) {
+            $steps[] = $match[1].' '.$match[2];
+        } elseif (preg_match('/^(insert into|update|delete from) "(\w+)"/', $sql, $match) === 1) {
+            $steps[] = $match[2];
+        }
+    }
+    expect(array_values(array_unique($steps)))->toBe($change === 'give'
+        ? ['communities key share', 'community_members key share', 'access_groups key share', 'access_group_members', 'access_group_grants']
+        : ['access_group_members update', 'access_group_grants', 'access_group_members']);
+})->with(['give', 'take away']);
 
 test('the links of a space and of a space group read their groups in the order of the id', function (string $of) {
     $space = Space::factory()->create(['community_id' => $this->community->id, 'space_group_id' => SpaceGroup::factory()->create(['community_id' => $this->community->id])->id, 'visibility' => KnowiiSpaceVisibility::Members]);

@@ -356,7 +356,7 @@ test('the search for the space of the first post has a fixed number of queries',
         return count(DB::getQueryLog());
     };
     $group = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Free tier']);
-    $group->members()->attach($this->person, ['manual' => true]);
+    $group->members()->attach($this->person);
     $add = static function (int $n) use ($group, $policy): void {
         $attributes = ['posting_policy' => $policy, 'position' => $n];
         cardSpace("space-{$n}", $attributes);
@@ -802,7 +802,7 @@ test('the number of queries does not grow with the spaces or with the open cards
     $this->welcome->update(['visibility' => KnowiiSpaceVisibility::Groups]);
     $group = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Free tier']);
     $this->welcome->accessGroups()->attach($group);
-    $group->members()->attach($this->person, ['manual' => true]);
+    $group->members()->attach($this->person);
     cardSpace('second');
     cardSpace('third');
     [$few, $one] = [$count($card), $count($list)];
@@ -881,7 +881,7 @@ test('an open card adds a fixed number of queries to a page', function (string $
     $this->welcome->accessGroups()->attach($group);
     cardLandAt($this->welcome);
     cardJoin();
-    $group->members()->attach($this->person, ['manual' => true]);
+    $group->members()->attach($this->person);
     // The first page of the day also records the visit
     cardPage($path);
     $added = static function () use ($path): int {

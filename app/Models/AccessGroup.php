@@ -76,7 +76,17 @@ class AccessGroup extends Model
      */
     final public function members(): BelongsToMany
     {
-        return $this->belongsToMany(User::class, 'access_group_members')->withPivot('created_at', 'manual', 'by_rule');
+        return $this->belongsToMany(User::class, 'access_group_members')->withPivot('created_at');
+    }
+
+    /**
+     * The reasons of the people in the group, the ended ones too (#1452, ADR 0088)
+     *
+     * @return HasMany<AccessGroupGrant, covariant $this>
+     */
+    final public function grants(): HasMany
+    {
+        return $this->hasMany(AccessGroupGrant::class);
     }
 
     /**
