@@ -50,7 +50,7 @@ trait ApiResponses
      * Success with a list of plain items: an empty list is the JSON list `[]`. `success()` sends an empty array as the
      * JSON object `{}`, which a client that expects a list cannot read.
      *
-     * @param  array<int, array<string, array<int|string, BackedEnum|JsonResource|bool|string|null>|bool|int|string|null>|string>  $items  the keys are dropped
+     * @param  array<int, array<string, array<int|string, BackedEnum|JsonResource|array<string, array<string, string>|bool|string|null>|bool|string|null>|bool|int|string|null>|string>  $items  the keys are dropped
      * @param  array<string, array<string, int|null>>|null  $metadata  the pagination
      */
     final public static function successList(string $message, array $items, ?array $metadata = null): JsonResponse
