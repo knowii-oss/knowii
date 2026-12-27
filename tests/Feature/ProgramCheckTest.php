@@ -433,6 +433,11 @@ test('no lesson that a person without access can try is a line without a step, a
     $steps = checkSteps(($this->space)('Closed course', [$this->gold->id], ['type' => KnowiiSpaceType::Course]), 4);
     expect(checkCall()->assertOk()->json('data'))->toBe([['code' => 'nothing_to_try', 'text' => 'A person without access cannot try any lesson of this program.', 'step' => null, 'asks' => false]]);
 
+    // A web address is open for every person, and it is no lesson
+    $link = ProgramStep::factory()->inStage($this->stage)->create(['position' => 9, 'url' => 'https://example.com', 'title' => 'The video', 'minutes' => 5]);
+    expect(checkTry())->toBe(['nothing_to_try']);
+    $link->delete();
+
     // One free lesson, also far in the path or optional, and one that every member opens are enough
     checkFree($steps[3]);
     expect(checkTry())->toBe(['closed_start']);
@@ -502,6 +507,11 @@ test('the quizzes of the free lessons are one line, and an optional step has its
         ['quiz_not_free', 'Steps 2 and 3 have a quiz. The quizzes are not in the free preview.'],
         ['quiz_not_free', 'The optional step "Go further" has a quiz. The quiz is not in the free preview.'],
     ]);
+
+    // Without a title in the program, the line has the one of the lesson
+    $optional->page->update(['title' => 'Write a letter']);
+    $optional->update(['title' => null]);
+    expect(checkLines()[1])->toBe(['quiz_not_free', 'The optional step "Write a letter" has a quiz. The quiz is not in the free preview.']);
 });
 
 test('a moderator gets no line that asks for a lesson that they cannot open', function () {

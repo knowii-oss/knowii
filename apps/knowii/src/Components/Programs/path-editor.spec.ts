@@ -460,6 +460,23 @@ describe('the program without access', () => {
     expect(step).not.toHaveProperty('resource_type');
   });
 
+  it('keeps the condition of an optional step, and the locked space of a step that the person who writes cannot open', () => {
+    const space = {
+      cuid: 'sp',
+      name: 'Inner circle',
+      slug: 'inner-circle',
+      emoji: '',
+      type: 'course',
+      space_group_cuid: 'g',
+      locked: true,
+    } as const;
+    const [optional, unknown] = stepsIn(
+      outside([managed('a', { ...of('hidden'), required: false, only_if: 'You miss somebody' }), closed('b', { locked_space: space })]),
+    );
+    expect(optional).toMatchObject({ can_open: false, required: false, only_if: 'You miss somebody' });
+    expect(unknown).toMatchObject({ can_open: false, locked_space: { name: 'Inner circle', slug: 'inner-circle' } });
+  });
+
   it('has no step for an event that is a draft', () => {
     const event = {
       target: { type: 'event', cuid: 'ev', slug: 'ev', space: { cuid: 'sp', slug: 'sessions' } },
@@ -480,6 +497,8 @@ describe('the program without access', () => {
     expect(outside(steps, { ...groups, offer })).toMatchObject({ can_start: false, way_in: { type: 'offer', ...offer } });
     expect(outside(steps)).toMatchObject({ can_start: false, way_in: { type: 'locked_space', space: { name: 'Course 2' } } });
     expect(outside(steps.slice(0, 2)).way_in).toEqual({ type: 'team' });
+    // An offer without its words is no offer
+    expect(outside(steps, { ...groups, offer: { ...offer, name: ' ' } }).way_in).toMatchObject({ type: 'locked_space' });
     // With a door for every member they start, and nobody tells them how to get in
     const forAll = outside(steps, { door: 'members' });
     expect(forAll.can_start).toBe(true);

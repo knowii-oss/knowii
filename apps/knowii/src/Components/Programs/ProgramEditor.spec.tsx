@@ -30,6 +30,7 @@ import { draftKey, readDraft } from './stored-draft';
 
 type Listener = (event: { detail: { visit: { only: string[]; except: string[]; url: URL } }; preventDefault: () => void }) => void;
 const routerMock = vi.hoisted(() => ({
+  reload: vi.fn(),
   listeners: new Set<Listener>(),
   on: vi.fn((name: string, listener: Listener) => {
     if (name === 'before') {

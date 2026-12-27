@@ -174,11 +174,18 @@ test('a body of another shape is refused with its place', function (array $pages
     'no page' => [[], 'pages'],
     'a cuid without a mark' => [[['cuid' => 'aaaaaaaaaaaaaaaaaaaaaaaa']], 'pages.0.free_preview'],
     'a mark that is not true or false' => [[['cuid' => 'aaaaaaaaaaaaaaaaaaaaaaaa', 'free_preview' => 'yes']], 'pages.0.free_preview'],
+    'a mark that is a number' => [[['cuid' => 'aaaaaaaaaaaaaaaaaaaaaaaa', 'free_preview' => 1]], 'pages.0.free_preview'],
     'a mark without a cuid' => [[['free_preview' => true]], 'pages.0.cuid'],
     'another field' => [[['cuid' => 'aaaaaaaaaaaaaaaaaaaaaaaa', 'free_preview' => true, 'title' => 'New']], 'pages.0'],
     'the same page two times' => [[['cuid' => 'aaaaaaaaaaaaaaaaaaaaaaaa', 'free_preview' => true], ['cuid' => 'aaaaaaaaaaaaaaaaaaaaaaaa', 'free_preview' => false]], 'pages.1.cuid'],
     'more than the steps of a program' => [array_map(static fn (int $number): array => ['cuid' => str_pad('a'.$number, 24, 'a'), 'free_preview' => true], range(1, Constants::MAX_STEPS_PER_PROGRAM + 1)), 'pages'],
 ]);
+
+test('one request takes as many pages as a program has steps', function () {
+    $pages = Page::factory()->inSpace($this->course)->count(Constants::MAX_STEPS_PER_PROGRAM)->create();
+    previewsChange($this->c['owner'], $pages->mapWithKeys(static fn (Page $page): array => [$page->cuid => false])->all())
+        ->assertOk()->assertJsonCount(Constants::MAX_STEPS_PER_PROGRAM, 'data');
+});
 
 test('the locks are in the order of every other change of a space, whatever the order of the request', function () {
     $locks = [];

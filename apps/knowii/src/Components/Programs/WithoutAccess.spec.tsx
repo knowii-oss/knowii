@@ -101,3 +101,12 @@ it('says that every member can start a program with a door for all', () => {
     ),
   ).toBeInTheDocument();
 });
+
+it('says nothing of a step that lost its target, and only what the page is without a step', () => {
+  const gone = stepOf('b', 'locked', { gone: true, can_open: false, target: null });
+  const { unmount } = show(programOf([stepOf('a', 'free'), gone], GROUPS));
+  expect(screen.getByText(EXPLAINED)).toBeInTheDocument();
+  unmount();
+  show(programOf([], GROUPS));
+  expect(screen.getByText('Its buttons and links do nothing here.')).toBeInTheDocument();
+});
