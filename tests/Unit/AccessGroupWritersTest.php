@@ -39,7 +39,9 @@ function accessGroupFiles(string $pattern): array
 
 test('only these files read who is in a group and why', function () {
     expect(accessGroupFiles('/\b(AccessGroupMember|AccessGroupGrant|access_group_members|access_group_grants)\b/'))->toBe([
+        'app/Actions/Communities/ExportCommunity.php',
         'app/Actions/Entitlements/SyncEntitlementRules.php',
+        'app/Actions/Retention/PruneExpiredData.php',
         'app/Actions/Users/ExportUser.php',
         'app/Http/Controllers/API/AccessGroupApiController.php',
         'app/Models/AccessGroup.php',

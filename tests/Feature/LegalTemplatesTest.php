@@ -116,7 +116,7 @@ test('the template of the privacy policy tells about the member tags, who sees t
     $policy = File::get(legalTemplatesFolder().'/policy.md');
 
     expect($policy)
-        ->toContain('your access groups, the tags that the managers of a community put on you, the lessons')
+        ->toContain('your access groups, and why you have each one (who gave it to you or took it away, whether an invitation, an invite link or your account at a sign-in provider gave it, the dates and a short note), the tags that the managers of a community put on you, the lessons')
         ->toContain('The managers of a community can put tags on you, for example "Founder". A tag is a short name and holds no other text.')
         ->toContain('The members of a community see the tags that its managers chose to show, on your profile and in the member list there. The owner, the administrators and the moderators who manage members see all your tags in that community. Your data export lists all of them.')
         ->toContain('15. Tags: until a manager removes the tag, you leave the community, or you delete your account.');
@@ -126,7 +126,7 @@ test('the template of the privacy policy tells that an invitation can carry acce
     $policy = File::get(legalTemplatesFolder().'/policy.md');
 
     expect($policy)
-        ->toContain('the invitations sent to your email address, with the access groups and the tags that they give when you join,')
+        ->toContain('the invitations sent to your email address, with the person who sent them, and the access groups and the tags that they give when you join,')
         ->toContain('when a manager of a community invites you, they give us your email address, and they can choose the access groups and the tags that you get when you join.');
 });
 
@@ -150,7 +150,7 @@ test('the template of the privacy policy tells about the joins through an invite
     $policy = File::get(legalTemplatesFolder().'/policy.md');
 
     expect($policy)
-        ->toContain('the invitations sent to your email address, with the access groups and the tags that they give when you join, the invite link through which you joined a community, if you used one, and the date, what you read')
+        ->toContain('the invitations sent to your email address, with the person who sent them, and the access groups and the tags that they give when you join, the invite link through which you joined a community, if you used one, and the date, what you read')
         ->toContain('Your data export lists all of them. The owner and the administrators of a community see who joined it through each of its invite links.')
         ->toContain('16. Joins through an invite link: {{retention.invite_link_uses}} after you joined, or until you leave the community, a manager deletes the link, or you delete your account.');
 });
@@ -228,4 +228,10 @@ test('the example file of the sub-processors is not read under its example name'
     $this->useLegalFolder(['subprocessors.example.json' => File::get(legalTemplatesFolder().'/subprocessors.example.json')]);
 
     expect(LegalPages::subprocessors())->toBe([]);
+});
+
+test('the template of the privacy policy tells why a person has an access group, who sees it and how long it is kept (#1452)', function () {
+    expect(File::get(legalTemplatesFolder().'/policy.md'))
+        ->toContain('see why you have each group, with the dates, the note and who gave it. Only the owner and the administrators see that an account at the sign-in provider gives it, and which invite link gave it.')
+        ->toContain('20. Why you have an access group: while the reason holds, then {{retention.ended_grants}} after it ends, or until you leave the community, a manager deletes the group, or you delete your account.');
 });

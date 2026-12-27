@@ -48,6 +48,11 @@ return [
     // account. The count of the link stays
     'invite_link_uses_days' => (int) env('RETENTION_INVITE_LINK_USES_DAYS', 365),
 
+    // A reason for an access group that ended (#1452, ADR 0088): who had the group, why, who gave it and who took it away. It is
+    // deleted this many days after its end. A reason that holds has no period. Both also go when the member leaves the
+    // community or is removed, with the group and with the account
+    'ended_grants_days' => (int) env('RETENTION_ENDED_GRANTS_DAYS', 365),
+
     // Reports and moderation cases (#1394, ADR 0081): a closed case (decided, or closed without a decision) is deleted with
     // its reports this many days after its close: the six months of a contest and a margin. A case that the operator holds
     // for a complaint or a request of an authority stays. An open case closes when its content goes, when nobody may decide

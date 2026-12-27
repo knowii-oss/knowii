@@ -5,6 +5,7 @@ namespace App\Actions\Communities;
 use App\Contracts\Communities\ExportsCommunities;
 use App\Enums\KnowiiReportItemKind;
 use App\Models\AccessGroup;
+use App\Models\AccessGroupGrant;
 use App\Models\AccessGroupRule;
 use App\Models\ChatMessage;
 use App\Models\Comment;
@@ -211,10 +212,12 @@ final class ExportCommunity implements ExportsCommunities
      */
     private function invitations(Community $community): Generator
     {
-        foreach ($community->communityInvitations()->with(['accessGroups', 'memberTags'])->lazyById(self::CHUNK) as $invitation) {
+        foreach ($community->communityInvitations()->with(['accessGroups', 'memberTags', 'invitedBy:id,cuid'])->lazyById(self::CHUNK) as $invitation) {
             yield [
                 'email' => $invitation->email,
                 'role' => $invitation->role->value,
+                // Who sent it: the giver of its access groups (#1452)
+                'invited_by' => $invitation->invitedBy?->cuid,
                 // What the person gets at the join (#1390): the cuids of the groups and the tags of this export
                 'access_groups' => $invitation->accessGroups->map(static fn (AccessGroup $group): string => $group->cuid)->values()->all(),
                 'member_tags' => $invitation->memberTags->map(static fn (MemberTag $tag): string => $tag->cuid)->values()->all(),
@@ -279,13 +282,29 @@ final class ExportCommunity implements ExportsCommunities
      */
     private function accessGroups(Community $community): Generator
     {
-        foreach (AccessGroup::query()->where('community_id', $community->id)->with(['members', 'spaces', 'spaceGroups', 'rules'])->lazyById(self::CHUNK) as $group) {
+        foreach (AccessGroup::query()->where('community_id', $community->id)->with([
+            'members', 'spaces', 'spaceGroups', 'rules',
+            'grants' => static fn ($query) => $query->with(['user:id,cuid', 'grantedBy:id,cuid', 'changedBy:id,cuid', 'endedBy:id,cuid', 'inviteLink:id,cuid'])->orderBy('id'),
+        ])->lazyById(self::CHUNK) as $group) {
             /** @var AccessGroup $group */
             yield [
                 'cuid' => $group->cuid,
                 'name' => $group->name,
                 'description' => $group->description,
                 'members' => $group->members->map(static fn (User $member): string => $member->cuid)->values()->all(),
+                // Why each person is in the group, and the reasons that ended (#1452, ADR 0088)
+                'reasons' => $group->grants->map(fn (AccessGroupGrant $grant): array => [
+                    'user' => $grant->user->cuid,
+                    'kind' => $grant->kind->value,
+                    'granted_by' => $grant->grantedBy?->cuid,
+                    'invite_link' => $grant->inviteLink?->cuid,
+                    'starts_at' => $this->date($grant->starts_at),
+                    'ends_at' => $this->date($grant->ends_at),
+                    'note' => $grant->note,
+                    'changed_by' => $grant->changedBy?->cuid,
+                    'ended_at' => $this->date($grant->ended_at),
+                    'ended_by' => $grant->endedBy?->cuid,
+                ])->values()->all(),
                 'spaces' => $group->spaces->map(static fn (Space $space): string => $space->cuid)->values()->all(),
                 'space_groups' => $group->spaceGroups->map(static fn (SpaceGroup $spaceGroup): string => $spaceGroup->cuid)->values()->all(),
                 // The entitlement keys that give the group (#1386, ADR 0047): the setting of the community
@@ -915,7 +934,7 @@ final class ExportCommunity implements ExportsCommunities
             '',
         ];
         $descriptions = [
-            'community.json' => 'the community, who can join it, the landing space of new members, its members, invitations (with the access groups and the member tags that each gives at the join, and whether it hides the person from the member lists at the join), the imports of invitations from a file with their rows (the address, the role, the names of the groups and the tags, the result and the reason), the people removed who cannot join again by themselves, access groups (and whether every new member gets each), member tags (the name, the color, who sees it and the members who have it), invite links (the name, the state, the end, the maximum and the count of the joins, the access groups and the member tags that each gives, and who joined through it and when; never the address of a link), space groups and spaces',
+            'community.json' => 'the community, who can join it, the landing space of new members, its members, invitations (with who sent each one, the access groups and the member tags that it gives at the join, and whether it hides the person from the member lists at the join), the imports of invitations from a file with their rows (the address, the role, the names of the groups and the tags, the result and the reason), the people removed who cannot join again by themselves, access groups (whether every new member gets each, its members, and why each one is in it: the kind of the reason, who gave it or took it away, the invite link, the dates and the note, and the reasons that ended), member tags (the name, the color, who sees it and the members who have it), invite links (the name, the state, the end, the maximum and the count of the joins, the access groups and the member tags that each gives, and who joined through it and when; never the address of a link), space groups and spaces',
             'posts.json' => 'the posts (Markdown)',
             'comments.json' => 'the comments on posts, on resources and on events (Markdown)',
             'pages.json' => 'the pages and the lessons (Markdown)',

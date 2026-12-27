@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\DB;
  * of the person in the group, inserted or locked before the grants are read or written. So two changes for one person and
  * group wait for each other, also when no row was there. A reason exists only for a member of the community.
  *
+ * The daily prune deletes the reasons that ended long ago (ADR 0030): that changes no access.
+ *
  * The caller sends the events, and only when the person came in or went out (ADDED, REMOVED). A change that keeps the row
  * (KEPT) makes no difference for anybody.
  */

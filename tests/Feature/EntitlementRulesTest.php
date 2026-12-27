@@ -730,8 +730,8 @@ test('the member export holds the keys, the date of the check and where each mem
         ->and(json_encode($account))->not->toContain('somebody.elses.key')
         ->and($readme)->toContain('entitlement keys');
     $groups = collect($memberships['access_groups'])->keyBy('name');
-    expect($groups['Paid members']['added_by_hand'])->toBeFalse()->and($groups['Paid members']['given_by_rule'])->toBeTrue()
-        ->and($groups['Hand']['added_by_hand'])->toBeTrue()->and($groups['Hand']['given_by_rule'])->toBeFalse();
+    expect(array_column($groups['Paid members']['reasons'], 'kind'))->toBe(['rule'])
+        ->and(array_column($groups['Hand']['reasons'], 'kind'))->toBe(['manual']);
 });
 
 test('the community export holds the keys of the rules, no member data of the rules (#1386)', function () {

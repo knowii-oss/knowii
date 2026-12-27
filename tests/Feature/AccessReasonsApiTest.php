@@ -9,7 +9,9 @@ use App\Models\User;
 use App\Support\AccessGroupMemberships;
 use App\Support\AccessReason;
 use App\Support\AccessReasonFor;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Inertia\Testing\AssertableInertia;
 use Laravel\Sanctum\Sanctum;
 
@@ -236,3 +238,62 @@ test('the page "About" gives a person their own groups only, as the API does', f
     expect(count($own))->toBe($role === 'member' ? 1 : 0)
         ->and(html_entity_decode((string) $response->getContent()))->not->toContain(REASON_LINK);
 })->with(['member', 'moderator', 'owner']);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The exports
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * @return array<string, mixed>
+ */
+function reasonsExported(string $command, array $arguments, string $file): array
+{
+    expect(Artisan::call($command, $arguments))->toBe(0);
+    $path = trim(Artisan::output());
+    $zip = new ZipArchive;
+    expect($zip->open($path))->toBeTrue();
+    $content = (string) $zip->getFromName($file);
+    $zip->close();
+    File::delete($path);
+
+    return ['json' => json_decode($content, true), 'text' => $content];
+}
+
+test('the export of a person holds every reason, the ones that ended and those of a group they left, and names no other person', function () {
+    everyReason();
+    AccessGroupMemberships::takeAway($this->group, $this->member, $this->c['admin']);
+    $left = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Qxreason Left']);
+    inGroup($left, $this->member);
+    AccessGroupMemberships::takeAway($left, $this->member, $this->c['admin']);
+    inGroup($left, $this->c['moderator']);
+
+    $export = reasonsExported('users:export', ['email' => $this->member->email], 'memberships.json');
+
+    $groups = collect($export['json']['access_groups'])->keyBy('name');
+    expect($groups->keys()->all())->toBe(['Qxreason Club', 'Qxreason Left'])
+        ->and(array_column($groups['Qxreason Club']['reasons'], 'kind'))->toBe(KnowiiAccessReasonKind::toStringArray())
+        ->and($groups['Qxreason Club']['joined_at'])->not->toBeNull()
+        ->and($groups['Qxreason Club']['reasons'][0]['note'])->toBe(REASON_NOTE)
+        ->and(array_map(is_null(...), array_column($groups['Qxreason Club']['reasons'], 'ended_at')))->toBe([false, false, false, false, true])
+        ->and($groups['Qxreason Left']['joined_at'])->toBeNull()
+        ->and($groups['Qxreason Left']['reasons'])->toHaveCount(1)
+        ->and($groups['Qxreason Left']['community'])->toBe($this->community->cuid)
+        ->and(json_encode($export['json']['access_groups']))->not->toContain(REASON_GIVER)->not->toContain($this->c['admin']->cuid);
+});
+
+test('the export of a community holds the reasons of each group by the identifiers of the people, and who sent an invitation', function () {
+    everyReason();
+    AccessGroupMemberships::takeAway($this->group, $this->member, $this->c['admin']);
+    $this->community->communityInvitations()->create(['email' => 'qx-new@example.com', 'role' => 'member'])->forceFill(['invited_by_id' => $this->c['admin']->id])->save();
+
+    $community = reasonsExported('communities:export', ['slug' => $this->community->slug], 'community.json')['json'];
+
+    $reasons = collect($community['access_groups'][0]['reasons'])->keyBy('kind');
+    expect($reasons->keys()->all())->toBe(KnowiiAccessReasonKind::toStringArray())
+        ->and($reasons->pluck('user')->unique()->all())->toBe([$this->member->cuid])
+        ->and($reasons['invitation'])->toMatchArray(['granted_by' => $this->c['admin']->cuid, 'ended_by' => $this->c['admin']->cuid, 'invite_link' => null, 'changed_by' => null])
+        ->and($reasons['invite_link']['invite_link'])->toBe($this->link->cuid)
+        ->and($reasons['manual']['note'])->toBe(REASON_NOTE)
+        ->and($reasons['rule'])->toMatchArray(['ended_at' => null, 'granted_by' => null])
+        ->and($community['invitations'][0]['invited_by'])->toBe($this->c['admin']->cuid);
+});
