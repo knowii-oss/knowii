@@ -153,7 +153,7 @@ class MemberApiController extends Controller
         $user = $request->user() ?? throw new AuthenticationException;
         Gate::authorize('view', $community);
 
-        return self::success('Your access', null, AccessReasonFor::own($user, $community));
+        return self::successList('Your access', AccessReasonFor::own($user, $community));
     }
 
     /**
