@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
@@ -112,6 +112,34 @@ describe('InvitationGrantsPicker (#1390)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: INVITATION_WORDS.pickerDone }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(last).toEqual({ accessGroups: ['g2'], memberTags: ['t1'], length: { hasEnd: true, value: '14' } });
+  });
+
+  it('does the same as "Done" for Enter in the number of days, and the form around it does not go', async () => {
+    const send = vi.fn((event: React.SubmitEvent) => event.preventDefault());
+    let last: InvitationGrants = NO_INVITATION_GRANTS;
+    render(
+      <form aria-label="Invite" onSubmit={send}>
+        <Harness onValue={(value) => (last = value)} />
+        <button type="submit">Invite</button>
+      </form>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: INVITATION_WORDS.pickerButton }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await userEvent.click(dialog.getByRole('checkbox', { name: 'paid' }));
+    await userEvent.click(dialog.getByRole('radio', { name: 'For a number of days' }));
+    const days = dialog.getByLabelText('Number of days');
+
+    await userEvent.clear(days);
+    await userEvent.type(days, '0{Enter}');
+    expect(dialog.getByRole('alert')).toHaveTextContent('Enter a number of days from 1 to 365');
+    await waitFor(() => expect(days).toHaveFocus());
+
+    await userEvent.clear(days);
+    await userEvent.type(days, '14{Enter}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(last.length).toEqual({ hasEnd: true, value: '14' });
+    expect(send).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole('button', { name: INVITATION_WORDS.pickerButtonWithCount(1) })).toHaveFocus());
   });
 
   it('asks no length where a group cannot come for a number of days, as in an import from a file (#1452)', async () => {

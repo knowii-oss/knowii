@@ -98,7 +98,7 @@ export function InvitationGrantsPicker({
   className,
 }: InvitationGrantsPickerProps) {
   const [open, setOpen] = useState(false);
-  const { fields, refused } = useFocusOnRefusal<HTMLDivElement>();
+  const { fields, refused } = useFocusOnRefusal<HTMLFormElement>();
   const [lengthError, setLengthError] = useState<string | null>(null);
   const id = useId();
   const groups = canGiveAccessGroups ? byName(accessGroups) : [];
@@ -134,6 +134,17 @@ export function InvitationGrantsPicker({
     });
   };
 
+  // Closes the dialog, unless the number of days is wrong
+  const done = () => {
+    const problem = canChooseLength && chosenGroups.length > 0 ? daysError(value.length) : null;
+    setLengthError(problem);
+    if (problem === null) {
+      setOpen(false);
+    } else {
+      refused();
+    }
+  };
+
   return (
     <div className={className}>
       <Button
@@ -150,21 +161,7 @@ export function InvitationGrantsPicker({
         onClose={() => setOpen(false)}
         title={INVITATION_WORDS.pickerTitle}
         description={description}
-        footer={
-          <Button
-            onClick={() => {
-              const problem = canChooseLength && chosenGroups.length > 0 ? daysError(value.length) : null;
-              setLengthError(problem);
-              if (problem === null) {
-                setOpen(false);
-              } else {
-                refused();
-              }
-            }}
-          >
-            {INVITATION_WORDS.pickerDone}
-          </Button>
-        }
+        footer={<Button onClick={done}>{INVITATION_WORDS.pickerDone}</Button>}
       >
         <div className="flex flex-col gap-6">
           {groups.length > 0 && (
@@ -200,7 +197,17 @@ export function InvitationGrantsPicker({
                 })}
               </ul>
               {canChooseLength && chosenGroups.length > 0 && (
-                <div ref={fields} className="mt-3 border-t border-border pt-3">
+                // Enter does the same as "Done". The dialog can be in the form of an invitation or of a link, which must not go
+                <form
+                  ref={fields}
+                  noValidate
+                  className="mt-3 border-t border-border pt-3"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    done();
+                  }}
+                >
                   <AccessLengthField
                     mode="days"
                     length={value.length}
@@ -210,7 +217,7 @@ export function InvitationGrantsPicker({
                     }}
                     error={lengthError}
                   />
-                </div>
+                </form>
               )}
             </fieldset>
           )}
