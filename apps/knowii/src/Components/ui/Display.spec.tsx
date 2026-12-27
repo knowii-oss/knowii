@@ -219,7 +219,8 @@ describe('Toaster', () => {
     const classes = region.className.split(' ');
     // 1rem from the edge, more on a page that has a field there (#1582)
     expect(classes).toContain('bottom-[var(--toaster-bottom,1rem)]');
-    expect(classes.filter((name) => /(^|:)top-/.test(name))).toEqual([]);
+    // At the top only where the style sheet says so: over a dialog on a phone (styles.spec.ts)
+    expect(classes.filter((name) => /(^|:)top-/.test(name))).toEqual(['top-[var(--toaster-top,auto)]']);
     expect(within(region).getByRole('list').className.split(' ')).toEqual(
       expect.arrayContaining(['items-center', 'sm:[align-items:var(--toaster-align,flex-end)]']),
     );

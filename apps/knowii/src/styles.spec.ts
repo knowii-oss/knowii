@@ -51,9 +51,9 @@ describe('the styles of a page that fills a small screen (#1582)', () => {
     expect(css.split('--toaster-bottom:')).toHaveLength(4);
   });
 
-  it('puts the messages of the application above the actions of a dialog, on a phone only, also over a chat', () => {
+  it('puts the messages of the application at the top while a dialog is open, on a phone only, also over a chat', () => {
     const inDialog = css.indexOf(
-      compact(":root:has([role='dialog'] [data-slot='dialog-footer']) { --toaster-bottom: calc(var(--dialog-on-top, 0px) + 0.75rem); } }"),
+      compact(":root:has([data-slot='dialog-panel']:not([data-leave])) { --toaster-top: 0.75rem; --toaster-bottom: auto; } }"),
     );
     // After the rule of a chat, which is as specific
     expect(inDialog).toBeGreaterThan(css.lastIndexOf('[data-edits-message]'));
