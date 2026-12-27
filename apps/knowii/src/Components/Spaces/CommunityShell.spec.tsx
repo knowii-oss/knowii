@@ -271,7 +271,7 @@ describe('CommunityShell for a visitor (#1387)', () => {
 });
 
 // What a page of a community can have, asked again when the access may have changed. The lock page has its free lessons (#1881)
-const SHELL_PROPS = ['community', 'spaceGroups', 'space', 'programs', 'program', 'canManage', 'freePreviews'];
+const SHELL_PROPS = ['community', 'spaceGroups', 'space', 'programs', 'program', 'canManage', 'canManageMembers', 'freePreviews'];
 
 // A space group with a public space: the globe shows to a member only (#1579)
 const publicGroups: NavigationSpaceGroup[] = [
@@ -664,6 +664,40 @@ describe('the shell loads its props again when the access of the member may have
 
     expect(reload).toHaveBeenCalledOnce();
     expect(lastReload()?.only).toEqual(SHELL_PROPS);
+  });
+
+  it('loads the props of the page that follow the space tree too, when the connection comes back and when the space is refused', () => {
+    const page = (treeProps: string[]) => (
+      <AppDataProvider>
+        <CommunityShell community={community} spaceGroups={[]} activeSpaceCuid="s1" treeProps={treeProps}>
+          <SpacePage />
+        </CommunityShell>
+      </AppDataProvider>
+    );
+    const { unmount } = render(page(['access']));
+
+    // The event of the change came while there was no connection
+    emitConnectionState('connected', 'unavailable');
+    emitConnectionState('unavailable', 'connected');
+    expect(lastReload()?.only).toEqual([...SHELL_PROPS, 'access']);
+    unmount();
+
+    // The present list of the page, which changes with its state
+    render(page(['access'])).rerender(page(['page', 'pages']));
+    emitChannelRefused('community.c1.space.s1', 403);
+    expect(lastReload()?.only).toEqual([...SHELL_PROPS, 'page', 'pages']);
+  });
+
+  it('forgets the free lessons that the tab showed when the connection comes back (#1881)', () => {
+    const clearHistory = vi.mocked(router.clearHistory).mockClear();
+    renderSpace();
+    forgetHistoryOfClosedSpaces({ component: 'SpacePages/Preview', props: { community: { cuid: 'c1' }, spaceGroups: [] } });
+
+    emitConnectionState('connected', 'unavailable');
+    expect(clearHistory).not.toHaveBeenCalled();
+    emitConnectionState('unavailable', 'connected');
+    expect(clearHistory).toHaveBeenCalledOnce();
+    forgetHistory();
   });
 
   it('forgets the free lessons that the tab showed at a change of the spaces, before the answer (#1881)', () => {

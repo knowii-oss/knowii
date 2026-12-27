@@ -166,10 +166,10 @@ describe('CommunityAboutPage', () => {
     expect(within(regions[1] as HTMLElement).getByText('1 of 3 steps done.')).toBeInTheDocument();
   });
 
-  it('loads "Your access" again with the navigation, when a group comes or goes', () => {
+  it('loads "Your access", the team and the own role again with the navigation, also what an ended connection missed', () => {
     renderPage('member');
-    // CommunityShell.spec.tsx has the live event
-    expect(screen.getByTestId('shell')).toHaveAttribute('data-tree-props', 'access');
+    // CommunityShell.spec.tsx has the live event and the connection that comes back
+    expect(screen.getByTestId('shell')).toHaveAttribute('data-tree-props', 'access,team,permissions,currentRole');
   });
 
   it('says to the member which groups they have and why (#1452)', () => {

@@ -46,7 +46,7 @@ export const SHELL_RELOAD_GAP_MS = 10_000;
  * What a page of a community shows and an ended live connection can have left behind. Inertia ignores a prop that the page
  * does not have
  */
-const SHELL_PROPS = ['community', 'spaceGroups', 'space', 'programs', 'program', 'canManage', 'freePreviews'];
+const SHELL_PROPS = ['community', 'spaceGroups', 'space', 'programs', 'program', 'canManage', 'canManageMembers', 'freePreviews'];
 
 const NO_PROPS: string[] = [];
 
@@ -68,7 +68,8 @@ export interface CommunityShellProps {
    */
   fillsScreen?: boolean;
   /**
-   * The props of the page that follow the space tree too, beside the ones of the shell. Give the same array at each render
+   * The props of the page that follow the space tree and the access of the member too, beside the ones of the shell: they
+   * load again at a change of the tree, and after the live connection ended. Give the same array at each render
    */
   treeProps?: string[];
   children: ReactNode;
@@ -245,9 +246,16 @@ export function CommunityShell({
   // The access of the member may have changed while no event could come: the server ends the live connection of an
   // account whose access shrinks (ADR 0075), and the channel of the open space can then be refused. The shell loads the
   // community, the navigation and the space again: the server answers with the lock page, the refusal or the space as it
-  // is now. A connection that drops many times loads them once per SHELL_RELOAD_GAP_MS at most, and the last time too
+  // is now. The change of the space tree can be one of the events that did not come: what follows it loads too. A connection
+  // that drops many times loads them once per SHELL_RELOAD_GAP_MS at most, and the last time too
   const reloadShell = useSpacedRun(
-    useCallback((done: () => void) => reloadProps(SHELL_PROPS, done), [reloadProps]),
+    useCallback(
+      (done: () => void) => {
+        forgetFreeLessons(community.cuid);
+        reloadProps([...SHELL_PROPS, ...treeProps], done);
+      },
+      [community.cuid, reloadProps, treeProps],
+    ),
     SHELL_RELOAD_GAP_MS,
   );
   useSocketReconnected(reloadShell, !!user);

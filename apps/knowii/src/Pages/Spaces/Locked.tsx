@@ -19,6 +19,9 @@ interface Props {
   access: LockedAccess[];
 }
 
+// What the lock page says about the access of the member follows with the navigation
+const TREE_PROPS = ['access'];
+
 /**
  * The lock page (#1421, ADR 0082, design 6.2): the answer (403) of every page under a space that the managers show
  * locked, for a member of the community who cannot read it. The same page for the space and for any address under it.
@@ -51,7 +54,13 @@ export default function LockedSpacePage({ community, spaceGroups, space, lockScr
       breadcrumbHome={breadcrumbHome()}
       titleInContent
     >
-      <CommunityShell community={community} spaceGroups={spaceGroups} activeSpaceCuid={space.cuid} contentWidth="readable">
+      <CommunityShell
+        community={community}
+        spaceGroups={spaceGroups}
+        activeSpaceCuid={space.cuid}
+        contentWidth="readable"
+        treeProps={TREE_PROPS}
+      >
         <LockScreen
           lockScreen={current}
           access={access}

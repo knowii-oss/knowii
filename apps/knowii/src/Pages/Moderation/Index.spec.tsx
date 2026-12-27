@@ -5,7 +5,7 @@ import axe from 'axe-core';
 import { router } from '@inertiajs/react';
 import type { Community, ModerationCase } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient, MODERATION_GROUND_LABELS } from '@knowii/common';
-import { emitSocketEvent, fakeEcho } from '@/test-utils/fake-echo';
+import { emitConnectionState, emitSocketEvent, fakeEcho } from '@/test-utils/fake-echo';
 import { sentenceText } from '@/test-utils/sentence-text';
 import ModerationIndexPage from './Index';
 
@@ -275,6 +275,19 @@ describe('the queue of the team (#1394, design 6.4 points 2 to 4)', () => {
 
     act(() => emitSocketEvent('user.u1', 'moderation_cases.changed', { community_cuid: 'c1' }));
     expect(router.reload).toHaveBeenCalledWith(expect.objectContaining({ only: ['cases', 'nextOffset'] }));
+  });
+
+  it.each([
+    ['open', 1],
+    ['closed', 0],
+  ] as const)('loads the %s list again after the live connection ended, or leaves it: %i', (status, times) => {
+    renderPage(status, [line('m1')]);
+    const reloads = () => vi.mocked(router.reload).mock.calls.filter(([options]) => options?.only?.includes('cases'));
+
+    act(() => emitConnectionState('connected', 'unavailable'));
+    expect(reloads()).toHaveLength(0);
+    act(() => emitConnectionState('unavailable', 'connected'));
+    expect(reloads()).toHaveLength(times);
   });
 
   it.each([

@@ -119,11 +119,12 @@ export default function CommunitySettingsPage(props: Props) {
   });
   // The event does not come to the page that made the change: "New members" and "Access groups" tell each other (#1398)
   const accessGroupsChanged = () => setAccessGroupsVersion((version) => version + 1);
-  // The delete of a group ends the live connections of the members (ADR 0075), so its events can miss this page: after a new
-  // connection, the groups and the spaces load again
+  // The delete of a group, and a right or a role that goes, end the live connections (ADR 0075), so their events can miss this
+  // page: after a new connection, everything that an event loads here loads again
   useSocketReconnected(() => {
     accessGroupsChanged();
-    reloadSpaceTree();
+    setMembersVersion((version) => version + 1);
+    router.reload({ only: ['community', 'permissions', 'currentRole', 'spaceGroups'] });
   });
   const canSeeAccessGroups = props.permissions.canManageAccessGroups || props.permissions.canManageAccessGroupMembers;
 

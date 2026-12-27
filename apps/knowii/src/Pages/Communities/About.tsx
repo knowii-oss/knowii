@@ -45,8 +45,9 @@ interface Props {
   access: OwnAccess[];
 }
 
-// "Your access" follows when a group comes or goes, with the navigation
-const TREE_PROPS = ['access'];
+// "Your access" follows when a group comes or goes, with the navigation. The role of the reader ends their live connection when
+// it shrinks: the event of the members does not come then, and the shell loads what it would change
+const TREE_PROPS = ['access', 'team', 'permissions', 'currentRole'];
 
 /**
  * What the current role can do, in the words of the roles and permissions page (ADR 0017)

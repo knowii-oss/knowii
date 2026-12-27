@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import axe from 'axe-core';
 import type { Community, FreePreviewLink, LockedAccess, SpaceLockScreen } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
+import { router } from '@inertiajs/react';
 import LockedSpacePage from './Locked';
 
 const layout = vi.hoisted(() => ({ title: '', breadcrumb: [] as Array<{ label: string; href?: string }> }));
@@ -119,6 +120,16 @@ describe('The lock page (#1421, design 6.2)', () => {
     for (const [options] of sockets.usePresence.mock.calls as unknown as Array<[{ channel: string | null }]>) {
       expect(options.channel === null || !options.channel.includes('.space.')).toBe(true);
     }
+  });
+
+  it('loads what it says about the access again with the navigation', () => {
+    renderPage();
+    const [onTree] = sockets.useSocket.mock.calls
+      .map(([options]) => options as { event: unknown; callback: () => void })
+      .filter(({ event }) => event === 'community.space_tree.changed');
+    onTree?.callback();
+
+    expect(router.reload).toHaveBeenLastCalledWith(expect.objectContaining({ only: expect.arrayContaining(['access']) as string[] }));
   });
 
   it('follows a rename of the space that the reload of the navigation brings, in the heading and the breadcrumb', () => {

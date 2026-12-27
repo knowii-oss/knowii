@@ -241,8 +241,8 @@ describe('the section "New members" of the community settings (#1398, design 6.1
     expect(await within(setting).findByRole('checkbox', { name: 'Alumni' })).not.toBeChecked();
     expect(await within(screen.getByRole('region', { name: 'Access groups' })).findByText('Alumni')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText('Free tier')).toBeNull());
-    // The spaces of the select too
-    expect(router.reload).toHaveBeenCalledWith({ only: ['spaceGroups'] });
+    // The spaces of the select too, and the rights of the reader
+    expect(router.reload).toHaveBeenCalledWith({ only: ['community', 'permissions', 'currentRole', 'spaceGroups'] });
     // The box of the group that went is no change of this page any more
     expect(live.before).toHaveLength(0);
   });
