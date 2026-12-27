@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Constants;
 use App\Models\User;
 use App\Support\ActionProof;
+use App\Support\FeatureParts;
 use App\Support\PlainText;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,6 +25,9 @@ use Laravel\Sanctum\PersonalAccessToken;
  *
  * The creation and the change of a token ask for the proof of the sensitive actions of the account (the middleware
  * `action.proof` of their routes, ADR 0078) and have a limit per account; the deletion asks for nothing.
+ *
+ * The abilities of a feature that this instance does not have are not offered (#1908, ADR 0087). A token that has one keeps it:
+ * the page shows it, and its owner can take it away.
  */
 class ApiTokenController extends JetstreamApiTokenController
 {
@@ -38,6 +42,11 @@ class ApiTokenController extends JetstreamApiTokenController
         /** @var User $user */
         $user = $request->user();
 
+        /** @var list<string> $permissions */
+        $permissions = Jetstream::$permissions;
+        /** @var list<string> $defaults */
+        $defaults = Jetstream::$defaultPermissions;
+
         // WARNING: aligned with the props of the page (Pages/API/Index.tsx, ApiToken)
         return Jetstream::inertia()->render($request, 'API/Index', [
             'tokens' => $user->tokens()->get()->map(static fn (PersonalAccessToken $token): array => [
@@ -48,8 +57,10 @@ class ApiTokenController extends JetstreamApiTokenController
                 'expires_at' => $token->expires_at,
                 'created_at' => $token->created_at,
             ])->all(),
-            'availablePermissions' => Jetstream::$permissions,
-            'defaultPermissions' => Jetstream::$defaultPermissions,
+            'availablePermissions' => self::offered($permissions),
+            'defaultPermissions' => self::offered($defaults),
+            // A token that has one of these shows it as "Off on this instance"
+            'offPermissions' => FeatureParts::abilitiesOff(),
             // The proof that the creation and the change of a token ask for (ADR 0078): a kind, a label and dates, no model
             'actionProof' => ActionProof::pageProp($request, $user),
         ]);
@@ -76,7 +87,9 @@ class ApiTokenController extends JetstreamApiTokenController
 
         /** @var User $user */
         $user = $request->user();
-        $token = $user->createToken($validated['name'], Jetstream::validPermissions($validated['permissions'] ?? []), $expiresAt);
+        /** @var list<string> $wanted */
+        $wanted = Jetstream::validPermissions($validated['permissions'] ?? []);
+        $token = $user->createToken($validated['name'], self::offered($wanted), $expiresAt);
 
         return back()->with('flash', [
             'token' => explode('|', $token->plainTextToken, 2)[1],
@@ -91,7 +104,34 @@ class ApiTokenController extends JetstreamApiTokenController
     {
         abort_unless(self::isTokenId($tokenId), 404);
 
-        return parent::update($request, $tokenId);
+        /** @var array{permissions?: array<array-key, string>} $validated */
+        $validated = $request->validate(['permissions' => ['array'], 'permissions.*' => ['string']]);
+
+        /** @var User $user */
+        $user = $request->user();
+        $token = $user->tokens()->where('id', $tokenId)->firstOrFail();
+        /** @var list<string> $held */
+        $held = $token->abilities ?? [];
+        /** @var list<string> $wanted */
+        $wanted = Jetstream::validPermissions($validated['permissions'] ?? []);
+        // An ability that is off stays when the token has it and the owner did not take it away. Nobody adds one
+        $refused = array_diff(FeatureParts::abilitiesOff(), $held);
+        $token->forceFill([
+            'abilities' => array_values(array_diff($wanted, $refused)),
+        ])->save();
+
+        return back(303);
+    }
+
+    /**
+     * Without the abilities of a feature that this instance does not have
+     *
+     * @param  array<array-key, string>  $abilities
+     * @return list<string>
+     */
+    private static function offered(array $abilities): array
+    {
+        return array_values(array_diff($abilities, FeatureParts::abilitiesOff()));
     }
 
     /**

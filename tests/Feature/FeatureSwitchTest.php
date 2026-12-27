@@ -1,14 +1,23 @@
 <?php
 
 use App\ApiRoutes;
+use App\Contracts\AccessGroups\DeletesAccessGroups;
+use App\Contracts\CommunityMembers\JoinsCommunities;
+use App\Contracts\Pages\TracksLessonProgress;
+use App\Contracts\Programs\FollowsPrograms;
+use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiMailKind;
 use App\Enums\KnowiiModeratorPermission;
 use App\Enums\KnowiiNotificationKind;
+use App\Enums\KnowiiProgramDoor;
+use App\Enums\KnowiiProgramStepKind;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\AccessGroup;
+use App\Models\CommunityResource;
+use App\Models\Event as EventModel;
 use App\Models\Page;
 use App\Models\Program;
 use App\Models\ProgramStage;
@@ -18,11 +27,19 @@ use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Support\FeatureParts;
 use App\Support\Features;
+use App\Support\Landing;
+use Illuminate\Broadcasting\Broadcasters\Broadcaster;
+use Illuminate\Broadcasting\Broadcasters\LogBroadcaster;
+use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route as RouteFacade;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Laravel\Jetstream\Jetstream;
+use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
 
 /*
@@ -219,3 +236,298 @@ test('each route, job, command, mail and event of a feature is in its parts', fu
     // A feature that this version does not have has no part, and one that it has is marked by its words
     expect($parts->words !== [] && $byWord !== [])->toBe($feature->isBuilt());
 })->with(KnowiiFeature::cases());
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The programs in the shared parts of the application
+// ---------------------------------------------------------------------------------------------------------------------
+
+function switchOff(): void
+{
+    config()->set('features.off', ['programs']);
+}
+
+function switchOn(): void
+{
+    config()->set('features.off', []);
+}
+
+/**
+ * What the reader gets with the switch on, off, and on again
+ *
+ * @template T
+ *
+ * @param  Closure(): T  $read
+ * @return array{T, T, T}
+ */
+function switchOnOffOn(Closure $read): array
+{
+    switchOn();
+    $on = $read();
+    switchOff();
+    $off = $read();
+    switchOn();
+
+    return [$on, $off, $read()];
+}
+
+/**
+ * One file of an export, as data
+ *
+ * @param  array<string, string>  $arguments
+ * @return array<string, mixed>
+ */
+function switchExport(string $command, array $arguments, string $file): array
+{
+    expect(Artisan::call($command, $arguments))->toBe(0);
+    $path = trim(Artisan::output());
+    $zip = new ZipArchive;
+    expect($zip->open($path))->toBeTrue();
+    $contents = (string) $zip->getFromName($file);
+    $zip->close();
+    unlink($path);
+
+    return json_decode($contents, true, flags: JSON_THROW_ON_ERROR);
+}
+
+function switchPages(string $route, array $more = []): string
+{
+    return route($route, ['communitySlug' => test()->community->slug, 'program' => 'notes-that-work', ...$more]);
+}
+
+test('the menu, the home and "Getting started" have no program while the switch is off', function () {
+    app(FollowsPrograms::class)->start($this->c['member'], $this->program);
+    DB::table('community_members')->where('user_id', $this->c['member']->id)->update(['getting_started' => 'open']);
+    $home = route('communities.show', ['communitySlug' => $this->community->slug]);
+
+    [$on, $off, $again] = switchOnOffOn(fn (): array => switchVisit('member', 'GET', $home)->assertOk()->json('props'));
+
+    expect($on['community']['shows_programs'])->toBeTrue()
+        ->and($on['runningProgram']['title'])->toBe('Notes that work')
+        ->and(array_column($on['gettingStarted']['steps'], 'key'))->toContain('program')
+        ->and($off['community'])->not->toHaveKey('shows_programs')
+        ->and($off['runningProgram'])->toBeNull()
+        ->and(array_column($off['gettingStarted']['steps'], 'key'))->not->toContain('program')
+        ->and($off['gettingStarted']['total'])->toBe($on['gettingStarted']['total'] - 1)
+        ->and($again['runningProgram'])->toBe($on['runningProgram'])
+        ->and($again['gettingStarted'])->toBe($on['gettingStarted']);
+
+    // The people who write the programs lose the entry too
+    switchOff();
+    expect(switchVisit('owner', 'GET', $home)->json('props.community'))->not->toHaveKey('shows_programs');
+    // And the API gives the same
+    $card = '/'.ApiRoutes::path(ApiRoutes::COMMUNITY_GETTING_STARTED, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid]);
+    expect(array_column(switchVisit('member', 'GET', '/'.ltrim($card, '/'))->assertOk()->json('data.steps'), 'key'))->not->toContain('program');
+});
+
+test('a page that is a step opens without its program while the switch is off, and writes no place in it', function (string $kind) {
+    $group = $this->course->spaceGroup;
+    [$step, $url] = match ($kind) {
+        'a lesson' => [$this->step, switchPages('pages.show', ['spaceSlug' => $this->course->slug, 'pageSlug' => $this->lesson->slug])],
+        'a course' => (function (): array {
+            $step = ProgramStep::factory()->inStage($this->stage)->to(KnowiiProgramStepKind::Space, $this->course)->create(['position' => 1]);
+
+            return [$step, switchPages('spaces.show', ['spaceSlug' => $this->course->slug])];
+        })(),
+        'an event' => (function () use ($group): array {
+            $space = Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Events, 'visibility' => KnowiiSpaceVisibility::Members]);
+            $event = EventModel::factory()->inSpace($space)->create();
+            $step = ProgramStep::factory()->inStage($this->stage)->to(KnowiiProgramStepKind::Event, $event)->create(['position' => 1]);
+
+            return [$step, switchPages('events.show', ['spaceSlug' => $space->slug, 'eventSlug' => $event->slug])];
+        })(),
+        default => (function () use ($group): array {
+            $space = Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Resources, 'visibility' => KnowiiSpaceVisibility::Members]);
+            $resource = CommunityResource::factory()->create(['community_id' => $this->community->id, 'space_id' => $space->id]);
+            $step = ProgramStep::factory()->inStage($this->stage)->to(KnowiiProgramStepKind::Resource, $resource)->create(['position' => 1]);
+
+            return [$step, switchPages('resources.show', ['spaceSlug' => $space->slug, 'resourceSlug' => $resource->slug])];
+        })(),
+    };
+    app(FollowsPrograms::class)->start($this->c['member'], $this->program);
+    $without = str_replace(['?program=notes-that-work', 'program=notes-that-work&'], '', $url);
+    DB::table('program_enrolments')->update(['last_step_id' => null]);
+
+    switchOff();
+    $props = switchVisit('member', 'GET', $url)->assertOk()->json('props');
+    $this->get($url)->assertOk();
+    app()->terminate();
+    expect($props['program'])->toBeNull()
+        ->and($props['inProgram'])->toBeNull()
+        ->and(switchVisit('member', 'GET', $without)->assertOk()->json('props.inProgram'))->toBeNull()
+        ->and(DB::table('program_enrolments')->value('last_step_id'))->toBeNull();
+    if ($kind === 'a lesson') {
+        // The course is beside the lesson again
+        expect($props['progress'])->not->toBeNull();
+    }
+
+    switchOn();
+    expect(switchVisit('member', 'GET', $url)->assertOk()->json('props.program.title'))->toBe('Notes that work')
+        ->and(switchVisit('member', 'GET', $without)->assertOk()->json('props.inProgram.title'))->toBe('Notes that work');
+    // The write of the last step comes after a whole page only
+    app('auth')->forgetGuards();
+    $this->actingAs(User::findOrFail($this->c['member']->id), 'web')->get($url)->assertOk();
+    app()->terminate();
+    expect(DB::table('program_enrolments')->value('last_step_id'))->toBe($step->id);
+})->with(['a lesson', 'a course', 'an event', 'a resource']);
+
+test('the access groups name no program while the switch is off, and the delete of a group tells nobody about one', function () {
+    $this->program->update(['door' => KnowiiProgramDoor::Groups]);
+    $this->program->accessGroups()->attach($this->paid, ['community_id' => $this->community->id]);
+    $list = '/'.ltrim(ApiRoutes::path(ApiRoutes::COMMUNITY_ACCESS_GROUPS, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid]), '/');
+
+    [$on, $off, $again] = switchOnOffOn(fn (): array => switchVisit('owner', 'GET', $list)->assertOk()->json('data.0'));
+    expect(array_column($on['programs'], 'title'))->toBe(['Notes that work'])
+        ->and($off)->not->toHaveKey('programs')
+        ->and($again)->toBe($on);
+
+    // The event goes through its own rule, in the dispatcher of the framework
+    $sent = [];
+    Broadcast::extend('switch-spy', static function () use (&$sent): Broadcaster {
+        return new class($sent) extends LogBroadcaster
+        {
+            /** @param  list<string>  $sent */
+            public function __construct(private array &$sent) {}
+
+            public function broadcast(array $channels, $event, array $payload = []): void
+            {
+                $this->sent[] = $event;
+            }
+        };
+    });
+    config()->set(['broadcasting.default' => 'spy', 'broadcasting.connections.spy' => ['driver' => 'switch-spy']]);
+    $second = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Second']);
+    $this->program->accessGroups()->attach($second, ['community_id' => $this->community->id]);
+
+    switchOff();
+    app(DeletesAccessGroups::class)->delete($this->c['owner'], $this->paid);
+    expect($sent)->not->toBeEmpty()->not->toContain('community.programs.changed');
+    switchOn();
+    app(DeletesAccessGroups::class)->delete($this->c['owner'], $second);
+    expect($sent)->toContain('community.programs.changed');
+});
+
+test('a link of before to a program lands on the home of its community while the switch is off', function () {
+    $this->community->forceFill(['join_policy' => KnowiiCommunityJoinPolicy::Open])->save();
+    $program = '/community/'.$this->community->slug.'/program/notes-that-work';
+    $home = '/community/'.$this->community->slug;
+    $value = Landing::linkValueOf($program);
+    expect(Landing::pathOf($program))->toBe($program);
+
+    switchOff();
+    $session = app('session.store');
+    $request = Request::create('/');
+    $request->setLaravelSession($session);
+    Landing::remember($request, $this->c['member'], Landing::pathOfLinkValue($value));
+    expect(Landing::pathOf($program))->toBe($home)
+        ->and(Landing::pathOfLinkValue($value))->toBe($home)
+        ->and($session->get('url.intended'))->toBe(url($home));
+
+    // The page after a join: the home, and no program is read
+    $person = User::factory()->withUserProfile()->create();
+    app(JoinsCommunities::class)->join($person, $this->community);
+    expect(Landing::afterJoin($person, $this->community, $program))->toBe($home);
+
+    // The sign-in page and the sign-up page do not speak of a program
+    foreach (['login', 'register'] as $page) {
+        app('auth')->forgetGuards();
+        $props = fn (): array => $this->withSession(['url.intended' => url($program)])->get(route($page))->assertOk()->inertiaProps();
+        expect($props()['opensProgram'])->toBeFalse();
+        switchOn();
+        expect($props()['opensProgram'])->toBeTrue();
+        switchOff();
+    }
+});
+
+test('the abilities of a feature that is off are not offered, and a token keeps the ones that it has', function () {
+    $owner = $this->c['owner'];
+    $token = $owner->createToken('Before', ['posts:read', 'programs:read'])->accessToken;
+    $other = $owner->createToken('Other', ['posts:read'])->accessToken;
+    $change = fn (PersonalAccessToken $of, array $permissions) => $this->withSession(['auth.password_confirmed_at' => time()])
+        ->put('/user/api-tokens/'.$of->id, ['permissions' => $permissions])->assertRedirect()->assertSessionHasNoErrors();
+    $page = fn (): array => $this->get(route('api-tokens.index'))->assertOk()->inertiaProps();
+    $this->actingAs($owner);
+
+    expect($page()['availablePermissions'])->toBe(Jetstream::$permissions)
+        ->and($page()['defaultPermissions'])->toBe(Jetstream::$defaultPermissions)
+        ->and($page()['offPermissions'])->toBe([]);
+
+    switchOff();
+    expect($page()['availablePermissions'])->toBe(array_values(array_diff(Jetstream::$permissions, ['programs:read', 'programs:write'])))
+        ->and($page()['defaultPermissions'])->not->toContain('programs:read')
+        ->and($page()['offPermissions'])->toBe(['programs:read', 'programs:write'])
+        ->and($page()['tokens'][0]['abilities'])->toBe(['posts:read', 'programs:read']);
+
+    // A new token, and a token without it, do not get it
+    $this->withSession(['auth.password_confirmed_at' => time()])->post('/user/api-tokens', ['name' => 'New', 'permissions' => ['user:read', 'programs:read', 'programs:write']])->assertSessionHasNoErrors();
+    expect($owner->tokens()->where('name', 'New')->firstOrFail()->abilities)->toBe(['user:read']);
+    $change($other, ['posts:read', 'programs:read']);
+    expect($other->refresh()->abilities)->toBe(['posts:read']);
+
+    // The token keeps it beside another change, gets no second one, and loses it when the owner takes it away
+    $change($token, ['chat:read', 'programs:read', 'programs:write']);
+    expect($token->refresh()->abilities)->toBe(['chat:read', 'programs:read']);
+    $change($token, ['chat:read']);
+    expect($token->refresh()->abilities)->toBe(['chat:read']);
+    $change($token, ['chat:read', 'programs:read']);
+    expect($token->refresh()->abilities)->toBe(['chat:read']);
+
+    switchOn();
+    $change($token, ['chat:read', 'programs:read']);
+    expect($token->refresh()->abilities)->toBe(['chat:read', 'programs:read']);
+});
+
+test('the data of the programs stays while the switch is off, and the exports hold it', function () {
+    app(FollowsPrograms::class)->start($this->c['member'], $this->program);
+    $tables = ['programs', 'program_stages', 'program_steps', 'access_group_program', 'program_enrolments', 'program_marks'];
+    $rows = static fn (): array => array_map(static fn (string $table): array => DB::table($table)->orderByRaw('1')->get()->map(static fn (object $row): array => (array) $row)->all(), array_combine($tables, $tables));
+    $export = fn (): array => [
+        switchExport('users:export', ['email' => $this->c['member']->email], 'activity.json'),
+        switchExport('communities:export', ['slug' => $this->community->slug], 'programs.json'),
+    ];
+    Storage::fake('local');
+    $before = $rows();
+    [$on, $off] = switchOnOffOn($export);
+
+    expect($on[0]['programs'][0]['program_title'])->toBe('Notes that work')
+        ->and($off[0]['programs'])->toBe($on[0]['programs'])
+        ->and($off[1])->toBe($on[1])
+        ->and($off[1]['programs'][0]['title'])->toBe('Notes that work')
+        ->and($rows())->toBe($before);
+
+    // A lesson that the member does meanwhile counts, so the program is right when it is back
+    switchOff();
+    app(TracksLessonProgress::class)->complete($this->c['member'], $this->lesson);
+    switchOn();
+    expect(DB::table('program_enrolments')->value('completed_at'))->not->toBeNull();
+
+    // And a person who leaves takes it with them, also while the switch is off
+    switchOff();
+    $this->community->removeUser($this->c['member']);
+    expect(DB::table('program_enrolments')->count())->toBe(0);
+});
+
+test('a switch changes nothing of what a person reads', function () {
+    $closed = Space::factory()->inGroup($this->course->spaceGroup)->create(['type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Groups]);
+    $shut = Page::factory()->inSpace($closed)->create(['title' => 'Behind the door', 'position' => 0]);
+    $free = Page::factory()->inSpace($closed)->create(['title' => 'A free one', 'position' => 1, 'free_preview' => true]);
+    foreach ([$shut, $free] as $index => $page) {
+        ProgramStep::factory()->inStage($this->stage)->toPage($page)->create(['position' => $index + 1]);
+    }
+    $read = function () use ($closed, $shut, $free): array {
+        $statuses = [];
+        foreach (['visitor', 'outsider', 'member', 'moderator', 'admin', 'owner'] as $role) {
+            foreach ([[$this->course, $this->lesson], [$closed, $shut], [$closed, $free]] as [$space, $page]) {
+                $answer = switchVisit($role, 'GET', route('pages.show', ['communitySlug' => $this->community->slug, 'spaceSlug' => $space->slug, 'pageSlug' => $page->slug]));
+                $statuses["{$role} {$page->title}"] = [$answer->status(), $answer->status() === 200 ? $answer->json('component') : null];
+            }
+        }
+
+        return $statuses;
+    };
+    [$on, $off, $again] = switchOnOffOn($read);
+
+    expect($off)->toBe($on)->and($again)->toBe($on)
+        ->and($on['member First lesson'][0])->toBe(200)
+        ->and($on['member A free one'][1])->toBe('SpacePages/Preview')
+        ->and($on['member Behind the door'])->not->toBe($on['owner Behind the door']);
+});

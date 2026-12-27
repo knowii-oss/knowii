@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiProgramState;
 use App\Models\Community;
 use App\Models\Program;
@@ -22,10 +23,14 @@ final class RunningPrograms
     /**
      * The published program that the person used last and did not complete, when a step is there to go on with. Without one, the
      * last one that waits for an event to come (#1865). One query for a person who has none; with one, the queries of one path
-     * (ProgramPaths)
+     * (ProgramPaths). An instance without programs has none (#1908)
      */
     public static function latest(User $member, Community $community): ?Program
     {
+        if (! Features::exists(KnowiiFeature::Programs)) {
+            return null;
+        }
+
         $enrolments = ProgramEnrolment::query()->where('user_id', $member->id)->where('community_id', $community->id)->whereNull('completed_at')
             ->whereHas('program', static fn ($program) => $program->where('state', KnowiiProgramState::Published))
             ->with('program')->orderByDesc('last_activity_at')->orderByDesc('id')->limit(self::LOOKS_AT)->get();
