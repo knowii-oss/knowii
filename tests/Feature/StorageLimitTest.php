@@ -141,7 +141,10 @@ test('the owner and the admins read how much is used', function (string $who) {
 
     storageUploadBy($this->c[$who])->assertStatus(409)
         ->assertJsonPath('message', 'This community has no room for new files: it uses 10.0 of 10 GB. Your text can go without the image.')
-        ->assertJsonPath('metadata', ['reason' => 'storage_full', 'used_bytes' => 10 * ByteSizes::GB, 'limit_bytes' => 10 * ByteSizes::GB]);
+        ->assertJsonPath('metadata', [
+            'reason' => 'storage_full', 'used_bytes' => 10 * ByteSizes::GB, 'limit_bytes' => 10 * ByteSizes::GB,
+            'storage_url' => route('communities.storage', ['communitySlug' => $this->community->slug]),
+        ]);
 })->with(['owner', 'admin']);
 
 test('somebody who cannot upload gets the refusal of the right, and nothing about the storage', function () {

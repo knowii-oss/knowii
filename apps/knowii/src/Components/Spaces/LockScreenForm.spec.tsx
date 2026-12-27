@@ -411,6 +411,19 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
     expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
   });
 
+  it('shows the sentence of the server when the community has no room for the image (#1909)', async () => {
+    const message = 'This community has no room for new files.';
+    vi.spyOn(knowiiApiClient.communities.uploads, 'image').mockResolvedValue({ ok: false, status: 409, message, errors: {} });
+    const { container } = renderForm();
+
+    await userEvent.upload(
+      container.querySelector('#lock-screen-image-file') as HTMLInputElement,
+      new File(['x'], 'desk.png', { type: 'image/png' }),
+    );
+
+    expect(await screen.findByText(message)).toHaveAttribute('role', 'alert');
+  });
+
   it('uploads a chosen image and sends its upload; "Remove the image" sends none and gives the focus to "Choose an image"', async () => {
     const upload = vi.spyOn(knowiiApiClient.communities.uploads, 'image').mockResolvedValue({
       ok: true,

@@ -576,6 +576,8 @@ export const MAX_INVITATION_IMPORT_COLUMNS = 20;
 export const MAX_INVITATION_IMPORT_CELL_LENGTH = 1000;
 export const INVITATION_IMPORT_RESEND_AFTER_DAYS = 3;
 export const INVITATION_IMPORTS_PER_MINUTE = 5;
+// The reason in the metadata of a 409: a file finds no room. WARNING: aligned with StorageFullException::REASON
+export const STORAGE_FULL_REASON = 'storage_full';
 // The page "Storage" of a community (#1909, routes/web.php)
 export const COMMUNITY_STORAGE_URL = 'communities.storage';
 // The web pages of the invitations from a file (routes/web.php)

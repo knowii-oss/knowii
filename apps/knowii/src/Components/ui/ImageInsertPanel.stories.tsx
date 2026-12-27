@@ -267,6 +267,33 @@ export const TooManyImages: Story = {
 };
 
 /**
+ * There is no room for new files (#1909). The alert says it, the people who can make room get the link, and the button that
+ * goes on has the focus. The image that is uploaded can go in the text without the others.
+ */
+export const NoRoom: Story = {
+  args: {
+    items: [
+      { ...LETTUCES, alt: 'Young lettuces in the bed', status: 'uploaded', url: '/storage/uploads/lettuces.webp' },
+      { ...TOMATOES, alt: 'Tomatoes on their stakes' },
+    ],
+    noRoom: { message: 'This community has no room for new files. Your text can go without the image.', href: '/storage' },
+    onInsertUploaded: fn(),
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('alert')).toHaveTextContent('This community has no room for new files.');
+    await expect(canvas.getByRole('link', { name: 'See what takes the room (in a new tab)' })).toHaveAttribute('target', '_blank');
+    await expect(canvas.queryByRole('button', { name: 'Insert the 2 images' })).toBeNull();
+    const insert = canvas.getByRole('button', { name: 'Insert the image that is uploaded' });
+    await waitFor(() => expect(insert).toHaveFocus());
+    await userEvent.keyboard('{Enter}');
+    await expect(args.onInsertUploaded).toHaveBeenCalledOnce();
+    await userEvent.click(canvas.getByRole('button', { name: 'Go on without the images' }));
+    await expect(args.onCancel).toHaveBeenCalledOnce();
+  },
+};
+
+/**
  * On a phone, the description takes the whole line and the buttons go under it
  */
 export const OnPhone: Story = {

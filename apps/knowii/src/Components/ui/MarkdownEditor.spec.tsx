@@ -315,6 +315,52 @@ describe('MarkdownEditor', () => {
     expect(upload).toHaveBeenCalledTimes(3);
   });
 
+  it('goes on without the image when there is no room, and keeps the text (#1909)', async () => {
+    mockPreviews();
+    const upload = vi.fn().mockResolvedValue({ error: 'This community has no room for new files.', noRoom: { href: null } });
+    const { container } = render(<Harness renderPreview={vi.fn()} images={uploader(upload)} />);
+    await userEvent.type(screen.getByRole('textbox', { name: 'Body' }), 'My text');
+    await userEvent.upload(container.querySelector('input[type=file]') as HTMLInputElement, png('a.png'));
+    const alt = screen.getByRole('textbox', { name: 'Image description (alt text)' });
+    await waitFor(() => expect(alt).toHaveFocus());
+    await userEvent.type(alt, 'First{Enter}');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This community has no room for new files.');
+    expect(screen.queryByRole('link', { name: /See what takes the room/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Insert the image' })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Go on without the image' })).toHaveFocus());
+    await userEvent.keyboard('{Enter}');
+
+    expect(screen.queryByRole('group', { name: 'Add an image' })).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Body' })).toHaveValue('My text');
+    expect(screen.getByRole('textbox', { name: 'Body' })).toHaveFocus();
+  });
+
+  it('sends no other image when there is no room, and inserts the ones that are uploaded (#1909)', async () => {
+    mockPreviews();
+    const upload = vi
+      .fn()
+      .mockResolvedValueOnce({ url: '/storage/uploads/a.webp' })
+      .mockResolvedValueOnce({ error: 'No room for new files.', noRoom: { href: '/community/garden/settings/storage' } });
+    const { container } = render(<Harness renderPreview={vi.fn()} images={uploader(upload)} />);
+    await userEvent.upload(container.querySelector('input[type=file]') as HTMLInputElement, [png('a.png'), png('b.png'), png('c.png')]);
+    const field = (number: number) => screen.getByRole('textbox', { name: `Description of image ${number} of 3 (alt text)` });
+    await waitFor(() => expect(field(1)).toHaveFocus());
+    await userEvent.type(field(1), 'First');
+    await userEvent.type(field(2), 'Second');
+    await userEvent.type(field(3), 'Third{Enter}');
+
+    expect(await screen.findByRole('link', { name: 'See what takes the room (in a new tab)' })).toHaveAttribute(
+      'href',
+      '/community/garden/settings/storage',
+    );
+    expect(upload).toHaveBeenCalledTimes(2);
+    await userEvent.click(screen.getByRole('button', { name: 'Insert the image that is uploaded' }));
+
+    expect(screen.getByRole('textbox', { name: 'Body' })).toHaveValue('![First](/storage/uploads/a.webp)\n');
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(3);
+  });
+
   it('refuses more images than a text can hold (#1207)', async () => {
     mockPreviews();
     const upload = vi.fn();
