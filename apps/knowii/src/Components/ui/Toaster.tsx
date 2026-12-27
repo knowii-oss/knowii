@@ -144,12 +144,13 @@ export function Toaster() {
   // At the bottom on every width (#1795): centered on a phone, at the right from sm up. A message never covers the top
   // bar, the user menu, the panel of the bell or the pop-up of the notifications. A page that has a field at its bottom edge
   // sets --toaster-bottom, and on a large screen --toaster-align and --toaster-width (styles.css), so that a message never
-  // covers its buttons (#1582)
+  // covers its buttons (#1582). While a dialog is open on a phone, the messages are at the top: the dialog is at the bottom,
+  // with the words and the actions of a question
   return (
     <section
       ref={region}
       aria-label="Notifications"
-      className="pointer-events-none fixed inset-x-0 bottom-[var(--toaster-bottom,1rem)] z-60 px-4"
+      className="pointer-events-none fixed inset-x-0 top-[var(--toaster-top,auto)] bottom-[var(--toaster-bottom,1rem)] z-60 px-4"
       onFocus={rememberFocusBefore}
     >
       {/* Not a live region: each toast announces itself, an error as an alert, so that no toast is read twice */}

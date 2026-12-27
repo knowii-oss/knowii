@@ -192,6 +192,8 @@ export function Dialog({
             <DialogPanel
               ref={watchPanel}
               transition
+              // The place of the messages on a phone (styles.css)
+              data-slot="dialog-panel"
               onFocus={rememberFocus}
               className={cn(
                 'w-full rounded-t-xl border border-border bg-surface text-primary shadow-2xl sm:rounded-xl',
