@@ -7,6 +7,7 @@ use App\Contracts\Reports\ClosesModerationCases;
 use App\Contracts\Retention\PrunesExpiredData;
 use App\Enums\KnowiiInvitationImportState;
 use App\Enums\KnowiiModerationCaseStatus;
+use App\Models\AccessGroupGrant;
 use App\Models\CommunityInvitation;
 use App\Models\EmailSuppression;
 use App\Models\Event;
@@ -43,6 +44,7 @@ use Laravel\Sanctum\PersonalAccessToken;
  *   some days after they were written
  * - answers of members to events (#1515, ADR 0053), some days after the end of their event
  * - the records of the joins through an invite link (#1391, ADR 0062), some days after the join
+ * - the reasons for access groups that ended (#1452, ADR 0088), some days after their end
  * - reports (#1394, ADR 0081): an open case whose content went, that nobody may decide or that waited too long closes,
  *   without its copy; a closed case goes with its reports some days after its close. A case that the operator holds stays
  * - community exports (zip files of `php artisan communities:export`, #1353) after their retention period
@@ -120,6 +122,11 @@ final class PruneExpiredData implements PrunesExpiredData
             // Who joined through an invite link (#1391, ADR 0062): the count of the link stays
             'invite_link_uses' => $this->apply(
                 InviteLinkUse::query()->where('created_at', '<', now()->subDays(Retention::inviteLinkUsesDays()))->toBase(),
+                $dryRun
+            ),
+            // The reasons for access groups that ended (#1452, ADR 0088). One that holds stays, and nobody leaves a group here
+            'ended_grants' => $this->apply(
+                AccessGroupGrant::query()->where('ended_at', '<', now()->subDays(Retention::endedGrantsDays()))->toBase(),
                 $dryRun
             ),
             // Reports (#1394, ADR 0081): an open case whose content went, that nobody may decide or that waited too long

@@ -7,6 +7,8 @@ use App\Enums\KnowiiMailDeliveryStatus;
 use App\Enums\KnowiiMailKind;
 use App\Enums\KnowiiNotificationEmailRhythm;
 use App\Events\ModerationCases\ModerationCasesChanged;
+use App\Models\AccessGroup;
+use App\Models\AccessGroupGrant;
 use App\Models\Community;
 use App\Models\CommunityInvitation;
 use App\Models\EmailSuppression;
@@ -81,6 +83,7 @@ test('the periods of the privacy policy come from the configuration (ADR 0030)',
         ->and($periods['notifications_unread'])->toBe('90 days')
         ->and($periods['event_answers'])->toBe('90 days')
         ->and($periods['invite_link_uses'])->toBe('365 days')
+        ->and($periods['ended_grants'])->toBe('365 days')
         ->and($periods['reports'])->toBe('190 days')
         ->and($periods['pending_email'])->toBe('7 days')
         ->and($periods['logs'])->toBe('14 days')
@@ -584,6 +587,27 @@ test('the record of a join through an invite link goes 365 days after the join, 
     config(['retention.invite_link_uses_days' => 30]);
     expect(Retention::periods()['invite_link_uses'])->toBe('30 days')
         ->and(app(PrunesExpiredData::class)->prune()['invite_link_uses'])->toBe(1);
+});
+
+test('the reasons for access groups that ended go 365 days after their end, and the ones that hold stay (#1452)', function () {
+    $this->travelTo(CarbonImmutable::parse('2027-11-23T10:00:00Z'));
+    $c = communityWithMembers();
+    $group = AccessGroup::query()->create(['community_id' => $c['community']->id, 'name' => 'Qxreason Club']);
+    inGroup($group, $c['member']);
+    AccessGroupGrant::query()->update(['starts_at' => now()->subYears(3)]);
+    $ended = fn (string $kind, CarbonImmutable $at): AccessGroupGrant => AccessGroupGrant::query()->create(['community_id' => $c['community']->id, 'access_group_id' => $group->id, 'user_id' => $c['member']->id, 'kind' => $kind, 'starts_at' => now()->subYears(3), 'ended_at' => $at]);
+    $ended('invitation', CarbonImmutable::now()->subDays(365)->subSecond());
+    $recent = $ended('rule', CarbonImmutable::now()->subDays(365)->addSecond());
+
+    expect(app(PrunesExpiredData::class)->prune(dryRun: true)['ended_grants'])->toBe(1)
+        ->and(AccessGroupGrant::query()->count())->toBe(3)
+        ->and(app(PrunesExpiredData::class)->prune()['ended_grants'])->toBe(1)
+        ->and(AccessGroupGrant::query()->whereNotNull('ended_at')->pluck('id')->all())->toBe([$recent->id])
+        ->and(reasonsFor($group, $c['member']))->toBe(['manual']);
+
+    config(['retention.ended_grants_days' => 30]);
+    expect(Retention::periods()['ended_grants'])->toBe('30 days')
+        ->and(app(PrunesExpiredData::class)->prune()['ended_grants'])->toBe(1);
 });
 
 test('the delivery log and the reports of the mail provider go 30 days after they were written (#1478)', function () {

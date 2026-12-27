@@ -122,6 +122,14 @@ final class Retention
     }
 
     /**
+     * A reason for an access group stays this many days after its end (#1452, ADR 0088)
+     */
+    public static function endedGrantsDays(): int
+    {
+        return self::int('retention.ended_grants_days', 365);
+    }
+
+    /**
      * A closed report case (decided, or closed because its content went) stays this many days after its close, with its
      * reports, unless the operator holds it (#1394, ADR 0081)
      */
@@ -217,6 +225,7 @@ final class Retention
             'notifications_unread' => self::count(self::notificationsUnreadDays(), 'day'),
             'event_answers' => self::count(self::eventAnswersDays(), 'day'),
             'invite_link_uses' => self::count(self::inviteLinkUsesDays(), 'day'),
+            'ended_grants' => self::count(self::endedGrantsDays(), 'day'),
             'reports' => self::count(self::reportsDays(), 'day'),
             'pending_email' => self::count(self::pendingEmailDays(), 'day'),
             'mail_deliveries' => self::count(self::mailDeliveriesDays(), 'day'),
