@@ -3,8 +3,10 @@
 namespace App\Events\Programs;
 
 use App\Constants;
+use App\Enums\KnowiiFeature;
 use App\Models\Community;
 use App\Models\Program;
+use App\Support\Features;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
@@ -37,6 +39,14 @@ class ProgramsChanged implements ShouldBroadcast, ShouldDispatchAfterCommit
         if (! $program->isDraft()) {
             self::dispatch($program->community->cuid);
         }
+    }
+
+    /**
+     * An instance without programs tells nobody (#1908), also after a change of something else, as the delete of an access group
+     */
+    public function broadcastWhen(): bool
+    {
+        return Features::exists(KnowiiFeature::Programs);
     }
 
     /**

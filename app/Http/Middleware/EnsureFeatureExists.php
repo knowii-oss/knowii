@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Enums\KnowiiFeature;
+use App\Support\Features;
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Pipeline\Pipeline;
+use Laravel\Jetstream\Http\Middleware\ShareInertiaData;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+
+/**
+ * The routes of a feature that this instance does not have (#1908, ADR 0087): `feature:<name>` answers 404, as an address that
+ * does not exist, for everybody. The routes stay registered, because the image caches them.
+ *
+ * It runs before the sign-in check, the abilities, the limits and the bindings of the route (the priority list of
+ * bootstrap/app.php), so a visitor gets the 404 too and nothing of the address is read.
+ */
+class EnsureFeatureExists
+{
+    /**
+     * @param  Closure(Request): Response  $next
+     */
+    public function handle(Request $request, Closure $next, string $name): Response
+    {
+        if (Features::exists(KnowiiFeature::from($name))) {
+            return $next($request);
+        }
+
+        $refuse = static fn (): never => throw new NotFoundHttpException;
+        if ($request->is('api/*')) {
+            $refuse();
+        }
+
+        // The page of the error shows the menu of a signed-in person from the shared data. Its middleware comes later, so it runs
+        // here first: the same page as for an address that matches no route
+        /** @var Response $response */
+        $response = app(Pipeline::class)->send($request)->through([ShareInertiaData::class, HandleInertiaRequests::class])->then($refuse);
+
+        return $response;
+    }
+}

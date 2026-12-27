@@ -1,0 +1,104 @@
+<?php
+
+namespace App\Support;
+
+use App\ApiRoutes;
+use App\Enums\KnowiiFeature;
+use App\Enums\KnowiiMailKind;
+use App\Enums\KnowiiModeratorPermission;
+use App\Enums\KnowiiNotificationKind;
+use App\Events\Programs\ProgramsChanged;
+use App\Models\ProgramEnrolment;
+use App\Models\ProgramMark;
+use Closure;
+
+/**
+ * What belongs to each feature that an instance can switch off (#1908, ADR 0087): one list for each feature. The tests walk it
+ * with the switch off (tests/Feature/FeatureSwitchTest.php), and fail when a route, a job, a command, a mail or an event of a
+ * feature is not in it. A slice that adds a part to a feature adds it here.
+ */
+final readonly class FeatureParts
+{
+    /**
+     * @param  list<string>  $pages  The names of the routes of routes/web.php
+     * @param  list<string>  $apiPaths  The addresses of routes/api.php (ApiRoutes)
+     * @param  list<class-string>  $jobs  They ask at the start of the run and end
+     * @param  list<class-string>  $commands  The same. Not the ones that end an access, end a payment or delete old data
+     * @param  list<class-string>  $events  The live events: `broadcastWhen()` asks
+     * @param  list<KnowiiNotificationKind>  $notificationKinds
+     * @param  list<KnowiiMailKind>  $mailKinds
+     * @param  list<string>  $abilities  The abilities of an API token
+     * @param  list<KnowiiModeratorPermission>  $rights
+     * @param  list<string>  $words  The words, in small letters, that mark a route or a class as a part of the feature
+     * @param  (Closure(): bool)|null  $holdsPersonalData  Whether the instance stores personal data of the feature
+     */
+    private function __construct(
+        public array $pages = [],
+        public array $apiPaths = [],
+        public array $jobs = [],
+        public array $commands = [],
+        public array $events = [],
+        public array $notificationKinds = [],
+        public array $mailKinds = [],
+        public array $abilities = [],
+        public array $rights = [],
+        public array $words = [],
+        private ?Closure $holdsPersonalData = null,
+    ) {}
+
+    public static function of(KnowiiFeature $feature): self
+    {
+        return match ($feature) {
+            // Programs (#1861, ADR 0085)
+            KnowiiFeature::Programs => new self(
+                pages: ['programs.index', 'programs.create', 'programs.show', 'programs.edit', 'programs.continue'],
+                apiPaths: [
+                    ApiRoutes::COMMUNITY_PROGRAMS,
+                    ApiRoutes::COMMUNITY_PROGRAM_FROM_COURSE,
+                    ApiRoutes::COMMUNITY_PROGRAM,
+                    ApiRoutes::COMMUNITY_PROGRAM_PATH,
+                    ApiRoutes::COMMUNITY_PROGRAM_PUBLISH,
+                    ApiRoutes::COMMUNITY_PROGRAM_UNPUBLISH,
+                    ApiRoutes::COMMUNITY_PROGRAM_CHECK,
+                    ApiRoutes::COMMUNITY_PROGRAM_TARGETS,
+                    ApiRoutes::COMMUNITY_PROGRAM_TARGETS_AT,
+                    ApiRoutes::COMMUNITY_PROGRAM_TARGET_COURSE,
+                    ApiRoutes::COMMUNITY_PROGRAM_ENROLMENT,
+                    ApiRoutes::COMMUNITY_PROGRAM_STEP_MARK,
+                    ApiRoutes::COMMUNITY_PROGRAM_STAGE_MARKS,
+                    ApiRoutes::COMMUNITY_PROGRAM_STAGE_RESULT,
+                ],
+                events: [ProgramsChanged::class],
+                abilities: ['programs:read', 'programs:write'],
+                words: ['program'],
+                holdsPersonalData: static fn (): bool => ProgramEnrolment::query()->exists() || ProgramMark::query()->exists(),
+            ),
+            // Not built yet: the words find the first part that comes without its line here
+            KnowiiFeature::Cohorts => new self(words: ['cohort']),
+            KnowiiFeature::Payments => new self(words: ['payment', 'purchase', 'affiliat']),
+            KnowiiFeature::Recordings => new self(words: ['recording']),
+            KnowiiFeature::Plans, KnowiiFeature::CommunityList, KnowiiFeature::Rooms, KnowiiFeature::CustomDomain, KnowiiFeature::Branding => new self,
+        };
+    }
+
+    /**
+     * Whether the instance stores personal data of the feature, also while it is off: the legal texts then tell about it
+     */
+    public function holdsPersonalData(): bool
+    {
+        return $this->holdsPersonalData !== null && ($this->holdsPersonalData)();
+    }
+
+    /**
+     * The abilities of an API token that belong to a feature that this instance does not have
+     *
+     * @return list<string>
+     */
+    public static function abilitiesOff(): array
+    {
+        return array_merge(...array_map(
+            static fn (KnowiiFeature $feature): array => Features::exists($feature) ? [] : self::of($feature)->abilities,
+            KnowiiFeature::cases(),
+        ));
+    }
+}
