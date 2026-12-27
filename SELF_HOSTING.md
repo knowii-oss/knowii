@@ -474,8 +474,7 @@ The scheduled tasks:
 8. `access:settle`, every minute (#1452): ends the access of a member whose end passed, and opens the access whose start came. An access ends at most about a minute after its time. When the scheduler stopped for some time, the first run does the work of the runs that did not come. `php artisan app:health` names a scheduler that did not run for 5 minutes.
 9. `access:compare`, every day at 02:50 (#1452): compares the access of each member with its reasons. It repairs a difference and writes an error in the log. There is no difference when everything works.
 10. `access:remind`, every 5 minutes (#1452): the reminder before the end of an access, in the application and by email, at 08:00 in the time zone of the member. Each reminder goes once for each end, and none goes for an end that passed. The email needs the worker of the queue `mail`.
-
-8. `storage:compare`, every day at 04:10 (#1909): compares the files of the communities with their rows in the database, and logs how many files are missing, have no row or have another size, with the first 10 paths of each. It leaves out what is younger than one day, and it changes nothing. Run `php artisan storage:compare` to see the numbers.
+11. `storage:compare`, every day at 04:10 (#1909): compares the files of the communities with their rows in the database, and logs how many files are missing, have no row or have another size, with the first 10 paths of each. It leaves out what is younger than one day, and it changes nothing. Run `php artisan storage:compare` to see the numbers.
 
 The periods come from `config/retention.php` (see step 4).
 
