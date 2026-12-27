@@ -13,6 +13,10 @@ export interface SpaceLevelControlProps {
   communityCuid: string;
   spaceCuid: string;
   spaceType: string;
+  /**
+   * The member chose another level: the page says it in other places too (the navigation, the thread of a chat)
+   */
+  onChanged?: () => void;
 }
 
 /**
@@ -23,7 +27,7 @@ export interface SpaceLevelControlProps {
  * It opens from a button that names the current level. A choice is saved at once: the page says "Saved" in a status
  * region; on an error the old choice stays and an alert says "Not saved. Retry." with the focus on the choice.
  */
-export function SpaceLevelControl({ communityCuid, spaceCuid, spaceType }: SpaceLevelControlProps) {
+export function SpaceLevelControl({ communityCuid, spaceCuid, spaceType, onChanged }: SpaceLevelControlProps) {
   const [current, setCurrent] = useState<SpaceLevel | null>(null);
   const [open, setOpen] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -63,6 +67,7 @@ export function SpaceLevelControl({ communityCuid, spaceCuid, spaceType }: Space
     if (result.ok) {
       setCurrent(result.data);
       setSaved(true);
+      onChanged?.();
     } else {
       setFailed(true);
     }

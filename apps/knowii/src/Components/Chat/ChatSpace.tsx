@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import type { ChatMessage, Community, Space } from '@knowii/common';
 import { knowiiApiClient, spacePresenceChannel } from '@knowii/common';
+import type { FollowSpace } from '@/Components/Notifications/thread-follow-words';
 import { ChatRoom } from './ChatRoom';
 import { spaceChatBackend } from './chat-backend';
 
@@ -15,8 +16,8 @@ export interface ChatSpaceProps {
   currentUserCuid: string | null;
   canWrite: boolean;
   canReact: boolean;
-  // A member of the community: the threads can be followed, muted or left (#1497)
-  canFollow?: boolean;
+  // For a member of the community: the threads can be followed, muted or left (#1497)
+  follow?: FollowSpace | undefined;
   /**
    * Presence (#1187): the current user is a member. False for visitors of a public space: no presence for them
    */
@@ -51,7 +52,7 @@ export function ChatSpace(props: ChatSpaceProps) {
       currentUserCuid={props.currentUserCuid}
       canWrite={props.canWrite}
       canReact={props.canReact}
-      follow={props.canFollow ? { spaceCuid: space.cuid } : undefined}
+      follow={props.follow}
       presence={{
         channel: props.presenceEnabled ? spacePresenceChannel(community.cuid, space.cuid) : null,
         visible: props.showsOnlineStatus !== false,

@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { router } from '@inertiajs/react';
 import { FaChevronDown } from 'react-icons/fa6';
 import type { Community, Space } from '@knowii/common';
 import { SPACE_POSTING_POLICY_LABELS, SPACE_TYPE_LABELS } from '@knowii/common';
@@ -78,7 +79,13 @@ export function SpaceHeader({ community, space, folds = false }: SpaceHeaderProp
       <div id={detailsId} className={cn('flex flex-col gap-2', foldedClass)}>
         {/* The level of the space for the member: Everything, Only what is for me, Muted (#1497). Members only, no link space */}
         {community.is_member === true && space.type !== 'link' && (
-          <SpaceLevelControl communityCuid={community.cuid} spaceCuid={space.cuid} spaceType={space.type} />
+          <SpaceLevelControl
+            communityCuid={community.cuid}
+            spaceCuid={space.cuid}
+            spaceType={space.type}
+            // The navigation has the level of each space
+            onChanged={() => router.reload({ only: ['spaceGroups'] })}
+          />
         )}
         <p className="flex flex-wrap gap-2 text-xs text-muted">
           <span className="rounded-full border border-border px-2 py-0.5">{typeLabel.name}</span>

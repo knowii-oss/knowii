@@ -1,130 +1,252 @@
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
+import type { NavigationSpaceGroup } from '@knowii/common';
 import { spyOnFollowApi } from '@/test-utils/notifications';
+import type { ThreadFollowControlProps } from './ThreadFollowControl';
 import { ThreadFollowControl } from './ThreadFollowControl';
+import { followSpaceOf } from './thread-follow-words';
 
-describe('the control of a thread (#1497)', () => {
+vi.mock('@inertiajs/react', () => ({
+  Link: ({ children, href }: { children: ReactNode; href: string }) => <a href={href}>{children}</a>,
+}));
+
+describe('the follow control (#1497, #1584)', () => {
   let api: ReturnType<typeof spyOnFollowApi>;
 
   beforeEach(() => {
     api = spyOnFollowApi();
+    vi.stubGlobal('route', (name: string) => `/${name}`);
   });
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
-  const renderPost = () => render(<ThreadFollowControl communityCuid="c1" spaceCuid="s1" kind="post" cuid="p1" />);
+  const NONE = { state: null, reason: null };
+  const FOLLOWING = { state: 'following', reason: 'manual' } as const;
+  const MUTED = { state: 'muted', reason: 'manual' } as const;
+  const control = (props: Partial<ThreadFollowControlProps> = {}) => (
+    <ThreadFollowControl
+      communityCuid="c1"
+      space={{ cuid: 's1', name: 'Garden talk', muted: false }}
+      kind="post"
+      cuid="p1"
+      isOwn={false}
+      follow={NONE}
+      {...props}
+    />
+  );
+  const show = (props: Partial<ThreadFollowControlProps> = {}) => render(control(props));
+  const group = () => screen.getByRole('group', { name: /^Notifications for this (post|thread)$/ });
+  const button = (name: RegExp | string) => screen.getByRole('button', { name });
+  const open = async (name: RegExp) => {
+    await userEvent.click(button(name));
+    return screen.findByRole('menu');
+  };
+  // The name of each choice and its line
+  const choices = (menu: HTMLElement) =>
+    within(menu)
+      .getAllByRole('menuitem')
+      .map((item) => Array.from(item.querySelectorAll('span span')).map((part) => part.textContent));
 
-  it('shows nothing until the state is known, and reads it once for the thread', () => {
-    api.getPost.mockReturnValue(new Promise(() => undefined));
-    const { container } = renderPost();
+  it('asks nothing: the state comes with the post', () => {
+    show({ follow: FOLLOWING });
 
-    expect(container).toBeEmptyDOMElement();
-    expect(api.getPost).toHaveBeenCalledTimes(1);
-    expect(api.getPost).toHaveBeenCalledWith('c1', 's1', 'p1');
+    expect(button('Following. Change the notifications for this post')).toBeInTheDocument();
+    expect(api.getPost).not.toHaveBeenCalled();
+    expect(api.getMessage).not.toHaveBeenCalled();
   });
 
-  it('shows nothing when the state cannot be read (a person who may not follow it)', async () => {
-    api.getPost.mockResolvedValue({ ok: false, status: 403, message: 'No', errors: {} });
-    const { container } = renderPost();
+  // jsdom has no layout: the class is what a test can see
+  it('keeps its room while the state is not known, then shows it', () => {
+    const { container, rerender } = show({ follow: undefined });
+    expect(container.firstChild).toBeEmptyDOMElement();
+    expect(container.firstChild).toHaveClass('min-h-11', 'md:min-h-8');
 
-    await waitFor(() => expect(api.getPost).toHaveBeenCalled());
-    expect(container).toBeEmptyDOMElement();
+    rerender(control({ follow: FOLLOWING }));
+    expect(button(/^Following/)).toBeInTheDocument();
   });
 
-  it.each([
-    [{ state: 'following', reason: 'wrote' }, 'Following (you wrote this)', 'Stop following', true],
-    [{ state: 'following', reason: 'replied' }, 'Following (you replied)', 'Stop following', true],
-    [{ state: 'following', reason: 'manual' }, 'Following', 'Stop following', true],
-    [{ state: null, reason: null }, 'Not following', 'Follow', true],
-    [{ state: 'stopped', reason: 'replied' }, 'Not following', 'Follow', true],
-    [{ state: 'muted', reason: 'manual' }, 'Muted', 'Follow', false],
-  ] as const)('says %j as "%s", with "%s" (mute offered: %s)', async (state, text, action, canMute) => {
-    api.getPost.mockResolvedValue(api.follow(state.state, state.reason));
-    renderPost();
+  describe('its words', () => {
+    const STOP_POST = 'Only when someone replies to you or mentions you';
+    const STOP_OWN = 'Only comments on your post, replies to you and mentions';
+    const STOP_THREAD = 'Only when someone mentions you';
+    const NOTHING = 'Nothing, also when someone mentions you';
 
-    const group = await screen.findByRole('group', { name: 'Notifications for this thread' });
-    expect(group).toHaveTextContent(text);
-    expect(screen.getByRole('button', { name: action })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Mute this thread' }) !== null).toBe(canMute);
+    it.each([
+      ['post', false, STOP_POST],
+      ['post', true, STOP_OWN],
+      ['message', false, STOP_THREAD],
+      ['message', true, STOP_THREAD],
+    ] as const)('say what the choices of a %s give (own: %s)', async (kind, isOwn, without) => {
+      const thing = kind === 'post' ? 'post' : 'thread';
+      const { unmount } = show({ kind, isOwn, follow: FOLLOWING });
+      expect(choices(await open(/^Following\./))).toEqual([
+        ['Stop following', without],
+        [`Mute this ${thing}`, NOTHING],
+      ]);
+      unmount();
+
+      show({ kind, isOwn, follow: MUTED });
+      expect(choices(await open(/^Muted\./))).toEqual([
+        ['Follow', `A notification for ${kind === 'message' ? 'new replies' : isOwn ? 'new comments and replies' : 'new comments'}`],
+        ['Unmute', without],
+      ]);
+    });
+
+    it.each([
+      ['post', false, { state: 'following', reason: 'wrote' }, 'You get a notification for new comments, because you wrote this'],
+      ['post', false, { state: 'following', reason: 'replied' }, 'You get a notification for new comments, because you replied'],
+      ['post', false, FOLLOWING, 'You get a notification for new comments'],
+      ['message', false, FOLLOWING, 'You get a notification for new replies'],
+      ['post', false, NONE, 'Get a notification for new comments'],
+      ['post', false, { state: 'stopped', reason: 'replied' }, 'Get a notification for new comments'],
+      ['post', true, { state: 'stopped', reason: 'manual' }, 'You still get a notification for comments on your post'],
+      ['message', true, { state: 'stopped', reason: 'manual' }, 'Get a notification for new replies'],
+      ['post', false, MUTED, 'You get no notification from this post'],
+      ['message', false, MUTED, 'You get no notification from this thread'],
+    ] as const)('say what the member gets now: %s (own: %s) %j', (kind, isOwn, follow, hint) => {
+      show({ kind, isOwn, follow });
+      expect(within(group()).getByText(hint)).toBeInTheDocument();
+    });
   });
 
-  it('follows, then stops, then mutes, and says the new state in a status region', async () => {
-    renderPost();
-    const user = userEvent.setup();
+  it('follows, stops, mutes and ends the mute, says each state, and keeps the focus in the control', async () => {
+    show();
+    const status = () => screen.getByRole('status');
 
-    await user.click(await screen.findByRole('button', { name: 'Follow' }));
+    await userEvent.click(button('Follow'));
     expect(api.followPost).toHaveBeenCalledWith('c1', 's1', 'p1');
-    expect(await screen.findByRole('button', { name: 'Stop following' })).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Following');
+    await waitFor(() => expect(button(/^Following\./)).toHaveFocus());
+    expect(status()).toHaveTextContent('Following');
 
-    api.stopPost.mockResolvedValue(api.follow('stopped', 'manual'));
-    await user.click(screen.getByRole('button', { name: 'Stop following' }));
+    // With the keyboard alone from here
+    await userEvent.keyboard('{Enter}');
+    await screen.findByRole('menu');
+    await userEvent.keyboard('{Enter}');
     expect(api.stopPost).toHaveBeenCalledWith('c1', 's1', 'p1');
-    expect(await screen.findByRole('button', { name: 'Follow' })).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Not following');
+    await waitFor(() => expect(button('Follow')).toHaveFocus());
+    expect(status()).toHaveTextContent('Not following');
 
-    await user.click(screen.getByRole('button', { name: 'Mute this thread' }));
+    await userEvent.tab();
+    expect(button('More choices for the notifications of this post')).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    expect(choices(await screen.findByRole('menu'))).toEqual([['Mute this post', 'Nothing, also when someone mentions you']]);
+    await userEvent.keyboard('{Enter}');
     expect(api.mutePost).toHaveBeenCalledWith('c1', 's1', 'p1');
-    await waitFor(() => expect(screen.getByRole('group')).toHaveTextContent('Muted'));
-    expect(screen.queryByRole('button', { name: 'Mute this thread' })).toBeNull();
-    expect(screen.getByRole('status')).toHaveTextContent('Muted');
+    await waitFor(() => expect(button(/^Muted\./)).toHaveFocus());
+    expect(status()).toHaveTextContent('Muted');
+
+    await userEvent.click(within(await open(/^Muted\./)).getByRole('menuitem', { name: /^Unmute/ }));
+    expect(api.stopPost).toHaveBeenCalledTimes(2);
+    expect(await screen.findByRole('button', { name: 'Follow' })).toBeInTheDocument();
   });
 
   it('works on a chat thread by its first message', async () => {
-    render(<ThreadFollowControl communityCuid="c1" spaceCuid="s1" kind="message" cuid="m1" />);
-    const user = userEvent.setup();
+    show({ kind: 'message', cuid: 'm1' });
 
-    await user.click(await screen.findByRole('button', { name: 'Follow' }));
-
-    expect(api.getMessage).toHaveBeenCalledWith('c1', 's1', 'm1');
+    await userEvent.click(button('Follow'));
     expect(api.followMessage).toHaveBeenCalledWith('c1', 's1', 'm1');
-    await user.click(await screen.findByRole('button', { name: 'Mute this thread' }));
+    await screen.findByRole('button', { name: /^Following\./ });
+    await userEvent.click(within(await open(/^Following\./)).getByRole('menuitem', { name: /^Mute this thread/ }));
     expect(api.muteMessage).toHaveBeenCalledWith('c1', 's1', 'm1');
+  });
+
+  it('does not take the focus from a person who moved on during the request', async () => {
+    let answer: (value: ReturnType<typeof api.follow>) => void = () => undefined;
+    api.followPost.mockReturnValue(new Promise((done) => (answer = done)));
+    render(
+      <>
+        {control()}
+        <input aria-label="Another field" />
+      </>,
+    );
+    await userEvent.click(button('Follow'));
+    await userEvent.click(screen.getByRole('textbox'));
+
+    await act(async () => answer(api.follow('following', 'manual')));
+
+    expect(button(/^Following\./)).toBeInTheDocument();
+    expect(screen.getByRole('textbox')).toHaveFocus();
+  });
+
+  it('takes a new state of the page, and keeps the own choice when the page gives the old state again', async () => {
+    const { rerender } = show();
+    await userEvent.click(button('Follow'));
+    await screen.findByRole('button', { name: /^Following\./ });
+
+    // The answer of an earlier request
+    rerender(control({ follow: { ...NONE } }));
+    expect(button(/^Following\./)).toBeInTheDocument();
+
+    rerender(control({ follow: MUTED }));
+    expect(button(/^Muted\./)).toBeInTheDocument();
+  });
+
+  it('says that the whole space is muted, with the way to its setting, and not that a comment gives a notification', () => {
+    show({ space: { cuid: 's1', name: 'Garden talk', muted: true }, follow: FOLLOWING });
+
+    expect(group()).toHaveTextContent('You muted this space, so you get nothing from it.');
+    expect(screen.getByRole('link', { name: 'Notification settings for Garden talk' })).toHaveAttribute(
+      'href',
+      '/profile.notifications#notifications-space-s1',
+    );
+    expect(group()).not.toHaveTextContent('You get a notification');
+  });
+
+  it('reads the level of the space in the navigation', () => {
+    const groups = (level: string) =>
+      [{ spaces: [{ cuid: 's0', locked: true }] }, { spaces: [{ cuid: 's1', notification_level: level }] }] as NavigationSpaceGroup[];
+    const space = { cuid: 's1', name: 'Garden talk' };
+
+    expect(followSpaceOf(space, groups('none'))).toEqual({ ...space, muted: true });
+    expect(followSpaceOf(space, groups('mine')).muted).toBe(false);
+    expect(followSpaceOf({ ...space, cuid: 's0' }, groups('none')).muted).toBe(false);
+    expect(followSpaceOf(space, []).muted).toBe(false);
   });
 
   it('keeps the old state and says "Not saved. Retry." in an alert, with the focus on the button', async () => {
     api.followPost.mockResolvedValue({ ok: false, status: 500, message: 'Failed', errors: {} });
-    renderPost();
-    const user = userEvent.setup();
-
-    const follow = await screen.findByRole('button', { name: 'Follow' });
-    await user.click(follow);
+    show();
+    const follow = button('Follow');
+    await userEvent.click(follow);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Not saved. Retry.');
-    expect(screen.getByRole('group')).toHaveTextContent('Not following');
     expect(follow).toHaveFocus();
 
     api.followPost.mockResolvedValue(api.follow('following', 'manual'));
-    await user.click(follow);
+    await userEvent.click(follow);
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
   it('never uses disabled: a second press while the first waits is ignored', async () => {
-    let resolve: (value: ReturnType<typeof api.follow>) => void = () => undefined;
-    api.followPost.mockReturnValue(new Promise((done) => (resolve = done)));
-    renderPost();
-    const user = userEvent.setup();
-    const follow = await screen.findByRole('button', { name: 'Follow' });
+    let answer: (value: ReturnType<typeof api.follow>) => void = () => undefined;
+    api.followPost.mockReturnValue(new Promise((done) => (answer = done)));
+    show();
+    const follow = button('Follow');
 
-    await user.click(follow);
-    await user.click(follow);
+    await userEvent.click(follow);
+    act(() => follow.click());
 
     expect(follow).not.toBeDisabled();
+    expect(follow).toHaveAttribute('aria-disabled', 'true');
     expect(follow).toHaveAttribute('aria-busy', 'true');
     expect(api.followPost).toHaveBeenCalledTimes(1);
-    await act(async () => resolve(api.follow('following', 'manual')));
+    await act(async () => answer(api.follow('following', 'manual')));
   });
 
-  it('has no automated violation (axe)', async () => {
-    api.getPost.mockResolvedValue(api.follow('following', 'replied'));
-    const { container } = renderPost();
-    await screen.findByRole('group');
+  it.each([
+    ['not followed', NONE, 'More choices'],
+    ['followed', FOLLOWING, 'Following.'],
+    ['muted', MUTED, 'Muted.'],
+  ])('has no automated violation (axe), open, %s', async (_case, follow, name) => {
+    show({ follow });
+    await open(new RegExp(`^${name}`));
 
-    const results = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } });
-
-    expect(results.violations).toEqual([]);
+    const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } });
+    expect(results.violations.map((violation) => violation.id)).toEqual([]);
   });
 });

@@ -34,6 +34,7 @@ import { EventList } from '@/Components/Events/EventList';
 import { PageList } from '@/Components/SpacePages/PageList';
 import { CourseMaterials } from '@/Components/SpacePages/CourseMaterials';
 import { ChatSpace } from '@/Components/Chat/ChatSpace';
+import { followSpaceOf } from '@/Components/Notifications/thread-follow-words';
 
 // The prop that holds the marks "Free preview" (#1881)
 const MARKED_PROPS = ['pages'];
@@ -186,7 +187,7 @@ export default function SpacePage(props: Props) {
             currentUserCuid={page.props.auth.user?.cuid ?? null}
             canWrite={props.permissions.canContribute}
             canReact={props.permissions.canReact}
-            canFollow={community.is_member === true}
+            follow={community.is_member === true ? followSpaceOf(space, props.spaceGroups) : undefined}
             presenceEnabled={community.is_member === true}
             showsOnlineStatus={page.props.auth.user?.show_online_status !== false}
           />

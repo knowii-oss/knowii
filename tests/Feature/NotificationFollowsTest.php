@@ -1525,7 +1525,7 @@ test('a post is created with notify_now through the API, for the people who mode
 
 // The follow state on pages
 
-test('the post and chat thread resources carry the follow state of the current member, null when there is none', function () {
+test('the post and chat thread resources carry the follow state and its reason for the current member, null when there is none', function () {
     $post = flwPost($this->author, $this->space);
     $stopped = flwPost($this->author, $this->space, 'Stopped post', 'Body');
     app(FollowsThreads::class)->stopFollowing($this->plain, $stopped);
@@ -1535,18 +1535,44 @@ test('the post and chat thread resources carry the follow state of the current m
 
     $posts = $this->actingAs($this->plain)->getJson(flwSpacePath(ApiRoutes::COMMUNITY_SPACE_POSTS, $this->community, $this->space))->assertOk()->json('data');
     $byTitle = collect($posts)->keyBy('title');
-    expect($byTitle['A post for the tests']['follow_state'])->toBe('muted')
-        ->and($byTitle['Stopped post']['follow_state'])->toBe('stopped');
+    expect($byTitle['A post for the tests'])->toMatchArray(['follow_state' => 'muted', 'follow_reason' => 'manual'])
+        ->and($byTitle['Stopped post'])->toMatchArray(['follow_state' => 'stopped', 'follow_reason' => 'manual']);
 
-    $this->actingAs($this->author)->getJson(flwThreadPath(ApiRoutes::COMMUNITY_SPACE_POST, $this->community, $this->space, $post))->assertOk()->assertJsonPath('data.follow_state', 'following');
-    $this->actingAs($this->third)->getJson(flwThreadPath(ApiRoutes::COMMUNITY_SPACE_POST, $this->community, $this->space, $post))->assertOk()->assertJsonPath('data.follow_state', null);
+    $this->actingAs($this->author)->getJson(flwThreadPath(ApiRoutes::COMMUNITY_SPACE_POST, $this->community, $this->space, $post))->assertOk()
+        ->assertJsonPath('data.follow_state', 'following')->assertJsonPath('data.follow_reason', 'wrote');
+    $this->actingAs($this->third)->getJson(flwThreadPath(ApiRoutes::COMMUNITY_SPACE_POST, $this->community, $this->space, $post))->assertOk()
+        ->assertJsonPath('data.follow_state', null)->assertJsonPath('data.follow_reason', null);
 
     $messages = $this->actingAs($this->author)->getJson(flwSpacePath(ApiRoutes::COMMUNITY_SPACE_MESSAGES, $this->community, $this->chat))->assertOk()->json('data');
     $thread = $this->actingAs($this->author)->getJson(flwThreadPath(ApiRoutes::COMMUNITY_SPACE_MESSAGE_THREAD, $this->community, $this->chat, $root))->assertOk()->json('data');
-    expect(collect($messages)->firstWhere('cuid', $root->cuid)['follow_state'])->toBe('following')
-        ->and($thread['message']['follow_state'])->toBe('following')
+    expect(collect($messages)->firstWhere('cuid', $root->cuid))->toMatchArray(['follow_state' => 'following', 'follow_reason' => 'wrote'])
+        ->and($thread['message'])->toMatchArray(['follow_state' => 'following', 'follow_reason' => 'wrote'])
         // A reply has no thread of its own
-        ->and($thread['replies'][0])->not->toHaveKey('follow_state');
+        ->and($thread['replies'][0])->not->toHaveKey('follow_state')
+        ->and($thread['replies'][0])->not->toHaveKey('follow_reason');
+});
+
+test('the post page has the follow state of its reader and the reason (#1584)', function () {
+    $post = flwPost($this->author, $this->space);
+    flwComment($this->replier, $post);
+    $address = "/community/{$this->community->slug}/space/{$this->space->slug}/post/{$post->slug}";
+    $state = fn (?string $state, ?string $reason) => fn ($page) => $page->component('Posts/Show')
+        ->where('post.follow_state', $state)->where('post.follow_reason', $reason);
+
+    $this->actingAs($this->author)->get($address)->assertInertia($state('following', 'wrote'));
+    $this->actingAs($this->replier)->get($address)->assertInertia($state('following', 'replied'));
+    $this->actingAs($this->third)->get($address)->assertInertia($state(null, null));
+    app(FollowsThreads::class)->mute($this->third, $post);
+    $this->get($address)->assertInertia($state('muted', 'manual'));
+});
+
+test('a visitor of a public post gets no follow state', function () {
+    $this->community->update(['visibility' => 'public']);
+    $this->space->update(['visibility' => 'public']);
+    $post = flwPost($this->author, $this->space);
+
+    $this->get("/community/{$this->community->slug}/space/{$this->space->slug}/post/{$post->slug}")
+        ->assertInertia(fn ($page) => $page->component('Posts/Show')->missing('post.follow_state')->missing('post.follow_reason'));
 });
 
 test('the follow state of a page of posts and of messages costs one query, not one per item', function () {

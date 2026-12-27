@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { MAX_LENGTH_CHAT_MESSAGE } from '../constants';
-import { followStateSchema } from './notification-follow.schema';
+import { followReasonSchema, followStateSchema } from './notification-follow.schema';
 import { authorSchema } from './post.schema';
 import { reactionSummarySchema } from './reaction.schema';
 
@@ -24,6 +24,8 @@ export const chatMessageSchema = z.object({
   created_at: z.coerce.date(),
   // What the current member chose for the thread of a first-level message (#1497): following, muted, stopped, or null
   follow_state: followStateSchema.nullable().optional(),
+  // Why (#1584): they wrote it, they replied, or they chose it. Null when there is no choice
+  follow_reason: followReasonSchema.nullable().optional(),
   // Whether the reader may delete it: their own, or one of a person below their rank in a space that they moderate (#1394)
   can_delete: z.boolean().optional(),
 });

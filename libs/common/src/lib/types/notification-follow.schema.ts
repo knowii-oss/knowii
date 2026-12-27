@@ -22,23 +22,6 @@ export const threadFollowSchema = z.object({
 export type ThreadFollow = z.infer<typeof threadFollowSchema>;
 
 /**
- * The words of the thread state (design 2.2.1, 2.2.2): "Following (you wrote this)", "Following (you replied)", "Following",
- * "Not following" and "Muted"
- */
-export function threadFollowLabel(follow: ThreadFollow): string {
-  if (follow.state === 'muted') {
-    return 'Muted';
-  }
-  if (follow.state === 'following') {
-    if (follow.reason === 'wrote') {
-      return 'Following (you wrote this)';
-    }
-    return follow.reason === 'replied' ? 'Following (you replied)' : 'Following';
-  }
-  return 'Not following';
-}
-
-/**
  * How close a member is to a space. WARNING: aligned with KnowiiSpaceNotificationLevel.php
  */
 export const spaceNotificationLevelSchema = z.enum(['all', 'mine', 'none']);

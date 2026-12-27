@@ -23,7 +23,6 @@ import {
   SPACE_NOTIFICATION_LEVEL_LABELS,
   spaceNotificationLevelDescription,
   spaceNotificationLevelsFor,
-  threadFollowLabel,
 } from './notification-follow.schema';
 import { formatEventRange, formatEventSoon, formatEventStart } from '../utils/time-zone.fn';
 
@@ -502,16 +501,7 @@ describe('the "Following" kinds (#1497)', () => {
   });
 });
 
-describe('the words of a thread and of a space level (#1497)', () => {
-  it('names the five states of a thread', () => {
-    expect(threadFollowLabel({ state: 'following', reason: 'wrote' })).toBe('Following (you wrote this)');
-    expect(threadFollowLabel({ state: 'following', reason: 'replied' })).toBe('Following (you replied)');
-    expect(threadFollowLabel({ state: 'following', reason: 'manual' })).toBe('Following');
-    expect(threadFollowLabel({ state: 'stopped', reason: 'replied' })).toBe('Not following');
-    expect(threadFollowLabel({ state: null, reason: null })).toBe('Not following');
-    expect(threadFollowLabel({ state: 'muted', reason: null })).toBe('Muted');
-  });
-
+describe('the words of a space level (#1497)', () => {
   it('offers Everything to a discussion space and a chat space only, and nothing to a link space', () => {
     expect(spaceNotificationLevelsFor('discussion')).toEqual(['all', 'mine', 'none']);
     expect(spaceNotificationLevelsFor('chat')).toEqual(['all', 'mine', 'none']);
