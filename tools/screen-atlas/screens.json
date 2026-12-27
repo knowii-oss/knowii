@@ -1255,7 +1255,8 @@
       "roles": ["member"],
       "component": "Pages/Posts/Show.tsx",
       "steps": [
-        ["click", "role=button[name=\"Edit your comment\"]"],
+        ["click", "role=button[name=\"More actions for the comment by Marc Member\"]"],
+        ["click", "role=menuitem[name=\"Edit\"]"],
         ["wait", 600]
       ]
     },
@@ -1267,7 +1268,11 @@
       "path": "/community/{garden}/space/{spaces.discussion}/post/{posts.mine}",
       "roles": ["member"],
       "component": "Pages/Posts/Show.tsx",
-      "steps": [["click", "role=button[name=\"Delete the comment by Marc Member\"]"], ["waitDialog"]]
+      "steps": [
+        ["click", "role=button[name=\"More actions for the comment by Marc Member\"]"],
+        ["click", "role=menuitem[name=\"Delete\"]"],
+        ["waitDialog"]
+      ]
     },
     {
       "area": "discussion",
@@ -1277,7 +1282,7 @@
       "path": "/community/{garden}/space/{spaces.discussion}/post/{posts.mine}",
       "roles": ["member"],
       "component": "Pages/Posts/Show.tsx",
-      "steps": [["click", "role=button[name=\"Edit\"]"], ["waitDialog"]]
+      "steps": [["click", "role=button[name=\"More actions for this post\"]"], ["click", "role=menuitem[name=\"Edit\"]"], ["waitDialog"]]
     },
     {
       "area": "discussion",
@@ -1287,7 +1292,7 @@
       "path": "/community/{garden}/space/{spaces.discussion}/post/{posts.mine}",
       "roles": ["member"],
       "component": "Pages/Posts/Show.tsx",
-      "steps": [["click", "role=button[name=\"Delete\"]"], ["waitDialog"]]
+      "steps": [["click", "role=button[name=\"More actions for this post\"]"], ["click", "role=menuitem[name=\"Delete\"]"], ["waitDialog"]]
     },
     {
       "area": "discussion",
@@ -1297,7 +1302,7 @@
       "path": "/community/{garden}/space/{spaces.discussion}/post/{posts.mine}",
       "roles": ["owner"],
       "component": "Pages/Posts/Show.tsx",
-      "steps": [["click", "role=button[name=\"Delete\"]"], ["waitDialog"]]
+      "steps": [["click", "role=button[name=\"More actions for this post\"]"], ["click", "role=menuitem[name=\"Delete\"]"], ["waitDialog"]]
     },
     {
       "area": "discussion",
@@ -1320,7 +1325,12 @@
       "path": "/community/{garden}/space/{spaces.discussion}/post/{posts.mine}",
       "roles": ["member"],
       "component": "Pages/Posts/Show.tsx",
-      "steps": [["click", "role=button[name=\"See who reacted to this post\"]"], ["waitDialog"], ["settle"]]
+      "steps": [
+        ["click", "role=button[name=\"More actions for this post\"]"],
+        ["click", "role=menuitem[name=\"See who reacted\"]"],
+        ["waitDialog"],
+        ["settle"]
+      ]
     },
     {
       "area": "discussion",
@@ -1331,7 +1341,8 @@
       "roles": ["member"],
       "component": "Pages/Posts/Show.tsx",
       "steps": [
-        ["click", "role=button[name=\"Copy the link to the comment by Tomas Silva\"]"],
+        ["click", "role=button[name=\"More actions for the comment by Tomas Silva\"]"],
+        ["click", "role=menuitem[name=\"Copy the link\"]"],
         ["wait", 500]
       ],
       "settle": false
@@ -1492,7 +1503,8 @@
       "roles": ["member"],
       "component": "Pages/Spaces/Show.tsx",
       "steps": [
-        ["click", "role=button[name=\"Edit the message by Marc Member\"]"],
+        ["click", "role=button[name=\"More actions for the message by Marc Member\"]"],
+        ["click", "role=menuitem[name=\"Edit\"]"],
         ["wait", 600]
       ]
     },
@@ -1504,7 +1516,11 @@
       "path": "/community/{garden}/space/{spaces.chat}",
       "roles": ["member"],
       "component": "Pages/Spaces/Show.tsx",
-      "steps": [["click", "role=button[name=\"Delete the message by Marc Member\"]"], ["waitDialog"]]
+      "steps": [
+        ["click", "role=button[name=\"More actions for the message by Marc Member\"]"],
+        ["click", "role=menuitem[name=\"Delete\"]"],
+        ["waitDialog"]
+      ]
     },
     {
       "area": "chat",

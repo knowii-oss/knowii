@@ -7,6 +7,7 @@ import { AppDataProvider } from '@knowii/common';
 import { VisitorProvider } from '@/Components/Reader/Reader';
 import { ReportContext } from '@/Components/Reports/report-context';
 import { PostCard } from './PostCard';
+import { menuEntries } from '@/test-utils/content-menu';
 
 vi.mock('@inertiajs/react', () => ({
   usePage: () => ({ props: { auth: { user: null } }, url: '/' }),
@@ -151,13 +152,12 @@ describe('PostCard (#1593)', () => {
     expect(within(card).getAllByRole('heading')).toHaveLength(1);
   });
 
-  it('keeps the actions of a member: react, see who reacted, and the menu', () => {
+  it('keeps the actions of a member: react, and the menu with who reacted', async () => {
     const { card } = show();
 
     expect(within(card).getByRole('button', { name: '👍: 2 reactions, including yours' })).toBeEnabled();
     expect(within(card).getByRole('button', { name: 'Add a reaction to The garden in April' })).toBeInTheDocument();
-    expect(within(card).getByRole('button', { name: 'See who reacted to The garden in April' })).toBeInTheDocument();
-    expect(within(card).getByRole('button', { name: 'More actions for The garden in April' })).toBeInTheDocument();
+    expect(await menuEntries('The garden in April', within(card))).toContain('See who reacted');
   });
 
   it('shows the reactions before the counts: the emoji picker opens under its button and needs the room on its right', () => {

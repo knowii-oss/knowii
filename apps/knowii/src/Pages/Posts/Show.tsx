@@ -21,7 +21,7 @@ import {
   useSocket,
   useTypedPage,
 } from '@knowii/common';
-import { FaPen, FaThumbtack, FaTrash } from 'react-icons/fa6';
+import { FaLink, FaPen, FaRegFaceSmile, FaThumbtack } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
@@ -33,13 +33,14 @@ import { DeleteContentDialog } from '@/Components/Moderation/DeleteContentDialog
 import { ModerationRulesProvider } from '@/Components/Moderation/ModerationRules';
 import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
 import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
+import { ContentMenu } from '@/Components/Content/ContentMenu';
 import { MemberIdentity } from '@/Components/Members/MemberIdentity';
+import type { ReactionBarHandle } from '@/Components/Reactions/ReactionBar';
 import { ReactionBar } from '@/Components/Reactions/ReactionBar';
 import { RemovalNote } from '@/Components/Reports/RemovalNote';
-import { ReportMenu } from '@/Components/Reports/ReportMenu';
 import { ThreadFollowControl } from '@/Components/Notifications/ThreadFollowControl';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Button, Checkbox, cn, ErrorBoundary, MarkdownContent, PageHeading, RelativeTime, useFocusAfterRender } from '@/Components/ui';
+import { Checkbox, cn, ErrorBoundary, MarkdownContent, PageHeading, RelativeTime, useFocusAfterRender } from '@/Components/ui';
 
 interface Props {
   // WARNING: aligned with PostController.php
@@ -65,7 +66,8 @@ export default function PostPage(props: Props) {
   const [deleting, setDeleting] = useState(false);
   // The author reads why the team deletes their post (#1394). It stays the same while the dialog closes on a marker
   const [toldAuthor, setToldAuthor] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const pinning = useRef(false);
+  const reactionBar = useRef<ReactionBarHandle>(null);
   // The comments of the page, for the delete dialog (#1565)
   const [comments, setComments] = useState<Comment[]>(props.comments);
   // Every comment is loaded, and the number of every comment of the post (ADR 0073: the comments are paged)
@@ -149,10 +151,24 @@ export default function PostPage(props: Props) {
     { label: postTitle },
   ];
 
+  const copyLink = async () => {
+    // The address of the post itself: without the comment that a link named
+    const url = `${window.location.origin}${window.location.pathname}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast({ severity: 'success', summary: 'Link copied' });
+    } catch {
+      showToast({ severity: 'error', summary: 'Could not copy the link', detail: url });
+    }
+  };
+
   const togglePin = async () => {
-    setBusy(true);
+    if (pinning.current) {
+      return;
+    }
+    pinning.current = true;
     const result = await knowiiApiClient.communities.posts.pin(community.cuid, space.cuid, post.cuid, !post.is_pinned);
-    setBusy(false);
+    pinning.current = false;
     if (result.ok) {
       setPost((current) => ({ ...current, is_pinned: result.data.is_pinned, pinned_at: result.data.pinned_at }));
       showToast({ severity: 'success', summary: result.data.is_pinned ? 'Post pinned' : 'Post unpinned' });
@@ -220,7 +236,7 @@ export default function PostPage(props: Props) {
       titleInContent
     >
       <CommunityShell community={community} spaceGroups={props.spaceGroups} activeSpaceCuid={space.cuid} contentWidth="readable">
-        <article aria-labelledby="post-title" className="flex flex-col gap-4">
+        <article aria-labelledby="post-title" className="flex flex-col gap-4 pb-4">
           <header className="flex flex-col gap-2 border-b border-border pb-4">
             {post.is_pinned && (
               <p className="flex items-center gap-1 text-xs font-bold text-secondary-text">
@@ -242,7 +258,29 @@ export default function PostPage(props: Props) {
               >
                 {postTitle}
               </PageHeading>
-              {!isMarker && <ReportMenu target={{ kind: 'post', cuid: post.cuid, author: post.author }} />}
+              <ContentMenu
+                className="max-md:-me-2 max-md:-mt-2"
+                label={isMarker ? 'More actions for the deleted post' : 'More actions for this post'}
+                actions={[
+                  !isMarker && { label: 'Copy the link', icon: <FaLink />, onSelect: () => void copyLink() },
+                  // A visitor sees the counts only (#1387)
+                  !isMarker &&
+                    !!page.props.auth.user &&
+                    (post.reactions?.length ?? 0) > 0 && {
+                      label: 'See who reacted',
+                      icon: <FaRegFaceSmile />,
+                      onSelect: () => reactionBar.current?.showWhoReacted(),
+                    },
+                  permissions.canUpdatePost && { label: 'Edit', icon: <FaPen />, onSelect: () => setEditing(true) },
+                  permissions.canPinPost && {
+                    label: post.is_pinned ? 'Unpin' : 'Pin',
+                    icon: <FaThumbtack />,
+                    onSelect: () => void togglePin(),
+                  },
+                ]}
+                report={isMarker ? undefined : { kind: 'post', cuid: post.cuid, author: post.author }}
+                onDelete={canDelete ? askDeletion : undefined}
+              />
             </div>
             {isMarker && post.removal_case_cuid !== undefined && (
               <RemovalNote communityName={community.name} caseCuid={post.removal_case_cuid} />
@@ -261,37 +299,18 @@ export default function PostPage(props: Props) {
             {!isMarker && community.is_member === true && (
               <ThreadFollowControl communityCuid={community.cuid} spaceCuid={space.cuid} kind="post" cuid={post.cuid} />
             )}
-            {(permissions.canUpdatePost || canDelete || permissions.canPinPost) && (
-              <div className="flex flex-wrap gap-2">
-                {permissions.canUpdatePost && (
-                  <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
-                    <FaPen aria-hidden="true" />
-                    Edit
-                  </Button>
-                )}
-                {permissions.canPinPost && (
-                  <Button size="sm" variant="secondary" onClick={togglePin} loading={busy} aria-pressed={post.is_pinned}>
-                    <FaThumbtack aria-hidden="true" />
-                    {post.is_pinned ? 'Unpin' : 'Pin'}
-                  </Button>
-                )}
-                {canDelete && (
-                  <Button size="sm" variant="ghost" onClick={askDeletion}>
-                    <FaTrash aria-hidden="true" />
-                    Delete
-                  </Button>
-                )}
-              </div>
-            )}
           </header>
 
           {!isMarker && (
             <ErrorBoundary variant="block" label="this post">
               <MarkdownContent html={post.body_html ?? ''} />
               <ReactionBar
+                ref={reactionBar}
                 target={{ communityCuid: community.cuid, spaceCuid: space.cuid, postCuid: post.cuid }}
                 initialReactions={post.reactions}
                 canReact={permissions.canComment}
+                // An own reaction does not come back as a live update
+                onChanged={(reactions) => setPost((current) => ({ ...current, reactions }))}
                 itemLabel="this post"
               />
             </ErrorBoundary>

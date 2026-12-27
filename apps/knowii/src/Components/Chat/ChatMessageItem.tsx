@@ -1,9 +1,12 @@
+import { useRef } from 'react';
 import type { Author, ChatMessage, ReactionSummary, ReactionTarget } from '@knowii/common';
-import { FaComments, FaPen, FaTrash } from 'react-icons/fa6';
-import { MemberIdentity } from '@/Components/Members/MemberIdentity';
+import { FaPen, FaRegFaceSmile, FaReply } from 'react-icons/fa6';
+import { ContentMenu } from '@/Components/Content/ContentMenu';
+import { MemberIdentity, UNDER_NAME } from '@/Components/Members/MemberIdentity';
+import type { ReactionBarHandle } from '@/Components/Reactions/ReactionBar';
 import { ReactionBar } from '@/Components/Reactions/ReactionBar';
-import { ReportMenu } from '@/Components/Reports/ReportMenu';
-import { Badge, Button, MarkdownContent, RelativeTime } from '@/Components/ui';
+import { useIsVisitor } from '@/Components/Reader/Reader';
+import { Badge, Button, cn, MarkdownContent, RelativeTime } from '@/Components/ui';
 
 export interface ChatMessageItemProps {
   communitySlug: string;
@@ -44,11 +47,13 @@ export interface ChatMessageItemProps {
 }
 
 /**
- * A message of a chat (#1185): author, time, text, reactions, and the actions of the member (reply in thread, edit,
- * delete). A deleted message is a marker. A line that says that a member left a group conversation has no actions.
+ * A message of a chat (#1185): author, time and text, one row with "Reply" and the reactions, and the menu of the other actions
+ * (#1584). A deleted message is a marker. A line that says that a member left a group conversation has no actions.
  */
 export function ChatMessageItem(props: ChatMessageItemProps) {
   const { message, currentUserCuid } = props;
+  const isVisitor = useIsVisitor();
+  const reactionBar = useRef<ReactionBarHandle>(null);
   const own = message.author !== null && message.author.cuid === currentUserCuid;
 
   // A line of a conversation that says what happened (ADR 0028): no actions, no reactions
@@ -77,73 +82,69 @@ export function ChatMessageItem(props: ChatMessageItemProps) {
       // The target of a link from a notification gets the focus, and its outline stays until the focus leaves (#1484)
       tabIndex={-1}
       aria-label={`Message by ${authorName}`}
-      className="group flex scroll-mt-24 flex-col gap-1 rounded-lg px-2 py-2 outline-none focus:outline-2 focus:outline-solid focus:outline-primary focus-within:bg-overlay/5 hover:bg-overlay/5"
+      className="flex scroll-mt-24 flex-col rounded-lg px-2 py-1 outline-none focus:outline-2 focus:outline-solid focus:outline-primary focus-within:bg-overlay/5 hover:bg-overlay/5"
     >
-      <MemberIdentity
-        author={message.author}
-        communitySlug={props.communitySlug}
-        badge={props.editing && <Badge variant="info">Editing</Badge>}
-      >
-        <RelativeTime date={message.created_at} />
-        {message.edited_at && 'edited'}
-      </MemberIdentity>
-      {/* From md, the text starts under the name */}
-      <div className="flex min-w-0 flex-col gap-1 md:ps-10">
-        <MarkdownContent html={message.body_html ?? ''} className="break-words prose-p:my-1" />
-
-        <div className="flex flex-wrap items-center gap-2">
-          <ReactionBar
-            target={props.reactionTargetFor(message.cuid)}
-            initialReactions={message.reactions}
-            canReact={props.canReact}
-            onChanged={(reactions) => props.onReacted?.(message, reactions)}
-            itemLabel={`the message by ${authorName}`}
+      <header className="flex min-h-11 items-center justify-between gap-2 md:min-h-8">
+        <MemberIdentity
+          author={message.author}
+          communitySlug={props.communitySlug}
+          badge={props.editing && <Badge variant="info">Editing</Badge>}
+        >
+          <RelativeTime date={message.created_at} />
+          {message.edited_at && 'edited'}
+        </MemberIdentity>
+        {!props.editing && (
+          <ContentMenu
+            label={`More actions for the message by ${authorName}`}
+            actions={[
+              !isVisitor &&
+                (message.reactions?.length ?? 0) > 0 && {
+                  label: 'See who reacted',
+                  icon: <FaRegFaceSmile />,
+                  onSelect: () => reactionBar.current?.showWhoReacted(),
+                },
+              own && props.canEditOwn !== false && { label: 'Edit', icon: <FaPen />, onSelect: () => props.onEdit(message) },
+            ]}
+            // The author, or a moderator who ranks above the author (#1394): the server says it per message
+            onDelete={(message.can_delete ?? own) ? () => props.onDelete(message) : undefined}
+            report={
+              props.participants
+                ? {
+                    kind: 'direct_message',
+                    cuid: message.cuid,
+                    author: message.author,
+                    onlyTwoPeople: props.participants.every(
+                      (person) => person.cuid === currentUserCuid || person.cuid === message.author?.cuid,
+                    ),
+                  }
+                : { kind: 'chat_message', cuid: message.cuid, author: message.author }
+            }
           />
+        )}
+      </header>
+      <div data-slot="under-name" className={cn('flex min-w-0 flex-col', UNDER_NAME)}>
+        <MarkdownContent html={message.body_html ?? ''} className="break-words prose-p:my-1" />
+        <ReactionBar
+          ref={reactionBar}
+          target={props.reactionTargetFor(message.cuid)}
+          initialReactions={message.reactions}
+          canReact={props.canReact}
+          onChanged={(reactions) => props.onReacted?.(message, reactions)}
+          itemLabel={`the message by ${authorName}`}
+        >
           {props.onOpenThread && (
-            <Button variant="ghost" size="sm" onClick={(event) => props.onOpenThread?.(message, event.currentTarget)}>
-              <FaComments aria-hidden="true" />
-              Reply in thread
-            </Button>
-          )}
-          {own && props.canEditOwn !== false && !props.editing && (
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => props.onEdit(message)}
-              aria-label={`Edit the message by ${authorName}`}
-              // Found again after a cancel in the thread panel (#1624)
-              data-opens="edit"
+              className="-ms-3 max-md:h-11"
+              aria-label={`Reply to ${authorName} in a thread`}
+              onClick={(event) => props.onOpenThread?.(message, event.currentTarget)}
             >
-              <FaPen aria-hidden="true" />
-              Edit
+              <FaReply aria-hidden="true" className="text-muted" />
+              Reply
             </Button>
           )}
-          {/* The author, or a moderator who ranks above the author (#1394): the server says it per message */}
-          {(message.can_delete ?? own) && !props.editing && (
-            <Button variant="ghost" size="sm" onClick={() => props.onDelete(message)} aria-label={`Delete the message by ${authorName}`}>
-              <FaTrash aria-hidden="true" />
-              Delete
-            </Button>
-          )}
-          {!props.editing && (
-            <ReportMenu
-              label={`More actions for the message by ${authorName}`}
-              target={
-                props.participants
-                  ? {
-                      kind: 'direct_message',
-                      cuid: message.cuid,
-                      author: message.author,
-                      onlyTwoPeople: props.participants.every(
-                        (person) => person.cuid === currentUserCuid || person.cuid === message.author?.cuid,
-                      ),
-                    }
-                  : { kind: 'chat_message', cuid: message.cuid, author: message.author }
-              }
-            />
-          )}
-        </div>
-
+        </ReactionBar>
         {props.onOpenThread && message.reply_count > 0 && <ThreadSummary {...props} />}
       </div>
     </article>

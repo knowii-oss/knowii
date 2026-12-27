@@ -1,19 +1,20 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import type { Comment, CommentSubject, Community, ContentRemovalInput, Pagination, SpaceContentPayload, UnseenLine } from '@knowii/common';
+import type {
+  Comment,
+  CommentSubject,
+  Community,
+  ContentRemovalInput,
+  Pagination,
+  ReactionSummary,
+  SpaceContentPayload,
+  UnseenLine,
+} from '@knowii/common';
 import { COMMENTS_PER_PAGE, HttpStatus, knowiiApiClient, useAppData, useSocket } from '@knowii/common';
-import { FaChevronDown, FaChevronRight, FaLink, FaPen, FaReply, FaTrash } from 'react-icons/fa6';
-import {
-  Button,
-  Checkbox,
-  ErrorBoundary,
-  LoadMoreButton,
-  MarkdownContent,
-  MetaLine,
-  RelativeTime,
-  useFocusAfterRender,
-} from '@/Components/ui';
+import { FaChevronDown, FaChevronRight } from 'react-icons/fa6';
+import { Button, Checkbox, cn, LoadMoreButton, RelativeTime, useFocusAfterRender } from '@/Components/ui';
 import { CommentForm } from './CommentForm';
+import { CommentItem } from './CommentItem';
 import type { LoadedRange } from './comment-pages';
 import { commentsOf, firstMissing, joinRanges, rangeOf } from './comment-pages';
 import { allComments, commentBecomesMarker, commentDeletionLine, commentsAfterDeletion } from './delete-rules';
@@ -23,10 +24,8 @@ import { useNotificationsOptional } from '@/Components/Notifications/Notificatio
 import { DeleteContentDialog } from '@/Components/Moderation/DeleteContentDialog';
 import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
 import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
-import { MemberIdentity } from '@/Components/Members/MemberIdentity';
-import { ReactionBar } from '@/Components/Reactions/ReactionBar';
-import { RemovalNote } from '@/Components/Reports/RemovalNote';
-import { ReportMenu } from '@/Components/Reports/ReportMenu';
+import { contentMenuButton } from '@/Components/Content/ContentMenu';
+import { MemberIdentity, UNDER_NAME } from '@/Components/Members/MemberIdentity';
 import { useIsVisitor } from '@/Components/Reader/Reader';
 import { onHistoryMove } from '../../history-moves';
 import { CommentWayIn } from './CommentWayIn';
@@ -77,16 +76,13 @@ export const commentAnchor = (cuid: string) => `comment-${cuid}`;
 
 const HIGHLIGHT_MILLISECONDS = 2500;
 
-// The buttons that open a form, found again after the form closes (#1624)
-type FormOpener = 'reply' | 'edit';
-
 /**
  * The comment element (author, time and text): the target of the focus after a save (#1624)
  */
 const commentElement = (cuid: string) => document.getElementById(commentAnchor(cuid));
 
-const openerButton = (cuid: string, opener: FormOpener) =>
-  commentElement(cuid)?.querySelector<HTMLButtonElement>(`[data-opens="${opener}"]`);
+// The button that opened the reply form, found again after the form closes (#1624)
+const replyButton = (cuid: string) => commentElement(cuid)?.querySelector<HTMLButtonElement>('[data-opens="reply"]');
 
 const COMMENTS_TITLE_ID = 'comments-title';
 
@@ -553,7 +549,7 @@ export function CommentSection(props: CommentSectionProps) {
     replyOpener.current = null;
     setReplyingTo(null);
     if (opener) {
-      focusAfterRender(() => openerButton(opener, 'reply'));
+      focusAfterRender(() => replyButton(opener));
     }
   };
 
@@ -576,7 +572,17 @@ export function CommentSection(props: CommentSectionProps) {
 
   const cancelEdit = (target: Comment) => {
     setEditing(null);
-    focusAfterRender(() => openerButton(target.cuid, 'edit'));
+    // "Edit" is in the menu of the comment
+    focusAfterRender(() => contentMenuButton(commentElement(target.cuid)));
+  };
+
+  /**
+   * An own reaction does not come back as a live update
+   */
+  const showReactions = (target: Comment, reactions: ReactionSummary) => {
+    const change = (comment: Comment): Comment =>
+      comment.cuid === target.cuid ? { ...comment, reactions } : { ...comment, replies: comment.replies?.map(change) };
+    changeComments((threads) => threads.map(change));
   };
 
   const askDeletion = (comment: Comment) => {
@@ -648,103 +654,42 @@ export function CommentSection(props: CommentSectionProps) {
 
   const renderComment = (comment: Comment, topLevel: Comment) => {
     const isAuthor = currentUserCuid !== null && comment.author?.cuid === currentUserCuid;
-    const authorName = comment.author ? comment.author.name : 'Deleted member';
-    // The marker of a deleted comment that still has replies of other people (#1344, #1565)
-    const isMarker = comment.deleted_at !== null;
     return (
-      <article
+      <CommentItem
         id={commentAnchor(comment.cuid)}
-        // The target of a link to the comment gets the focus (#1205), and its outline stays until the focus leaves (#1484)
-        tabIndex={-1}
-        aria-label={isMarker ? 'Deleted comment' : `Comment by ${authorName}`}
-        className="-mx-2 flex scroll-mt-24 flex-col gap-1 rounded-lg px-2 py-1 transition-colors duration-700 outline-none focus:outline-2 focus:outline-solid focus:outline-primary motion-reduce:transition-none data-[highlighted=true]:bg-secondary/15"
-      >
-        {isMarker ? (
-          <>
-            <p className="text-sm text-muted italic">This comment was deleted.</p>
-            {comment.removal_case_cuid !== undefined && <RemovalNote communityName={community.name} caseCuid={comment.removal_case_cuid} />}
-          </>
-        ) : (
-          <MemberIdentity author={comment.author} communitySlug={community.slug}>
-            <RelativeTime date={comment.created_at} />
-            {comment.edited_at && 'edited'}
-          </MemberIdentity>
-        )}
-        {isMarker ? null : editing === comment.cuid ? (
-          <CommentForm
-            communityCuid={subject.communityCuid}
-            label="Edit your comment"
-            submitLabel="Save"
-            initialBody={comment.body ?? ''}
-            autoFocus
-            onSubmit={(values) => save(comment, values.body)}
-            onCancel={() => cancelEdit(comment)}
-          />
-        ) : (
-          <ErrorBoundary variant="block" label={`the comment by ${authorName}`}>
-            <MarkdownContent html={comment.body_html} className="text-sm" />
-            <ReactionBar
-              target={{ ...subject, commentCuid: comment.cuid }}
-              initialReactions={comment.reactions}
-              canReact={canComment}
-              itemLabel={`the comment by ${authorName}`}
+        comment={comment}
+        community={community}
+        subject={subject}
+        isAuthor={isAuthor}
+        canComment={canComment}
+        // A marker goes only with its replies: a moderator only. The rank decides for the others (#1394)
+        canDelete={comment.deleted_at !== null ? canModerate : (comment.can_delete ?? isAuthor)}
+        hasToggle={comment === topLevel && (comment.replies?.length ?? 0) > 0}
+        editForm={
+          editing === comment.cuid && (
+            <CommentForm
+              communityCuid={subject.communityCuid}
+              label="Edit your comment"
+              submitLabel="Save"
+              initialBody={comment.body ?? ''}
+              autoFocus
+              onSubmit={(values) => save(comment, values.body)}
+              onCancel={() => cancelEdit(comment)}
             />
-          </ErrorBoundary>
-        )}
-        {editing !== comment.cuid && (
-          <div className="flex flex-wrap gap-1">
-            {canComment && (
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-label={isMarker ? 'Reply in the thread of the deleted comment' : `Reply to ${authorName}`}
-                data-opens="reply"
-                onClick={() => openReply(comment, topLevel)}
-              >
-                <FaReply aria-hidden="true" />
-                Reply
-              </Button>
-            )}
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-label={isMarker ? 'Copy the link to the deleted comment' : `Copy the link to the comment by ${authorName}`}
-              onClick={() => void copyLink(comment)}
-            >
-              <FaLink aria-hidden="true" />
-              Copy the link
-            </Button>
-            {isAuthor && (
-              <Button size="sm" variant="ghost" aria-label="Edit your comment" data-opens="edit" onClick={() => setEditing(comment.cuid)}>
-                <FaPen aria-hidden="true" />
-                Edit
-              </Button>
-            )}
-            {/* A marker goes only with its replies: a moderator only. The rank decides for the others (#1394) */}
-            {(isMarker ? canModerate : (comment.can_delete ?? isAuthor)) && (
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-label={isMarker ? 'Delete this empty comment' : `Delete the comment by ${authorName}`}
-                onClick={() => askDeletion(comment)}
-              >
-                <FaTrash aria-hidden="true" />
-                Delete
-              </Button>
-            )}
-            {!isMarker && (
-              <ReportMenu
-                label={`More actions for the comment by ${authorName}`}
-                target={{ kind: 'comment', cuid: comment.cuid, author: comment.author }}
-              />
-            )}
-          </div>
-        )}
-      </article>
+          )
+        }
+        onReply={() => openReply(comment, topLevel)}
+        onCopyLink={() => void copyLink(comment)}
+        onEdit={() => setEditing(comment.cuid)}
+        onDelete={() => askDeletion(comment)}
+        onReacted={(reactions) => showReactions(comment, reactions)}
+      />
     );
   };
 
   const total = totalOf(comments, counted);
+  // Only a comment with replies closes
+  const threads = comments.filter((comment) => (comment.replies?.length ?? 0) > 0);
   // Where the comments of a hole come: after the last thread before it
   const holes = new Map<string, number>();
   ranges.slice(0, -1).forEach((range, index) => {
@@ -768,16 +713,23 @@ export function CommentSection(props: CommentSectionProps) {
         >
           {total === 0 ? 'Comments' : total === 1 ? '1 comment' : `${total} comments`}
         </h2>
-        {comments.length > 0 && (
+        {threads.length > 0 && (
           <div className="flex gap-1">
-            <Button size="sm" variant="ghost" disabled={collapsed.size === 0} onClick={() => changeCollapsed(new Set())}>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="max-md:h-11"
+              disabled={collapsed.size === 0}
+              onClick={() => changeCollapsed(new Set())}
+            >
               Expand all
             </Button>
             <Button
               size="sm"
               variant="ghost"
-              disabled={comments.every((comment) => collapsed.has(comment.cuid))}
-              onClick={() => changeCollapsed(new Set(comments.map((comment) => comment.cuid)))}
+              className="max-md:h-11"
+              disabled={threads.every((comment) => collapsed.has(comment.cuid))}
+              onClick={() => changeCollapsed(new Set(threads.map((comment) => comment.cuid)))}
             >
               Collapse all
             </Button>
@@ -794,7 +746,7 @@ export function CommentSection(props: CommentSectionProps) {
 
       {comments.length === 0 && <p className="text-sm text-muted">No comments yet.</p>}
 
-      <ol className="flex flex-col gap-5">
+      <ol className="flex flex-col gap-3 md:gap-4">
         {comments.map((comment) => {
           const authorName = comment.deleted_at !== null ? 'a deleted comment' : (comment.author?.name ?? 'a deleted member');
           const replyCount = comment.replies?.length ?? 0;
@@ -804,25 +756,27 @@ export function CommentSection(props: CommentSectionProps) {
           const hole = holes.get(comment.cuid);
           return (
             <Fragment key={comment.cuid}>
-              <li className="flex gap-1">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  iconOnly
-                  aria-expanded={!isCollapsed}
-                  aria-controls={threadId}
-                  aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} the thread of ${authorName}`}
-                  onClick={() => toggleThread(comment.cuid)}
-                >
-                  {isCollapsed ? <FaChevronRight aria-hidden="true" /> : <FaChevronDown aria-hidden="true" />}
-                </Button>
+              <li className="relative">
+                {/* At the end of the header, before the menu. The same button in an open and in a closed thread, so that it keeps
+                    the focus */}
+                {(replyCount > 0 || isCollapsed) && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    iconOnly
+                    className="absolute end-8 top-1 z-10 text-muted max-md:end-9 max-md:size-11"
+                    aria-expanded={!isCollapsed}
+                    aria-controls={threadId}
+                    aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} the thread of ${authorName}`}
+                    onClick={() => toggleThread(comment.cuid)}
+                  >
+                    {isCollapsed ? <FaChevronRight aria-hidden="true" /> : <FaChevronDown aria-hidden="true" />}
+                  </Button>
+                )}
                 {isCollapsed ? (
-                  <div id={threadId} className="flex min-h-8 items-center">
+                  <div id={threadId} className="flex min-h-13 items-center py-1 pe-20 md:min-h-10">
                     {comment.deleted_at !== null ? (
-                      <MetaLine>
-                        <span className="font-bold text-primary">Deleted comment</span>
-                        {repliesText}
-                      </MetaLine>
+                      <p className={cn('text-sm text-muted italic', UNDER_NAME)}>Deleted comment · {repliesText}</p>
                     ) : (
                       <MemberIdentity author={comment.author} communitySlug={community.slug}>
                         <RelativeTime date={comment.created_at} />
@@ -831,7 +785,7 @@ export function CommentSection(props: CommentSectionProps) {
                     )}
                   </div>
                 ) : (
-                  <div id={threadId} className="flex min-w-0 flex-1 flex-col gap-3">
+                  <div id={threadId} className="flex min-w-0 flex-col gap-1">
                     {renderComment(comment, comment)}
                     {(replyCount > 0 || replyingTo === comment.cuid) && (
                       <div className="relative">
@@ -840,13 +794,13 @@ export function CommentSection(props: CommentSectionProps) {
                           type="button"
                           tabIndex={-1}
                           aria-hidden="true"
-                          className="group absolute top-0 bottom-0 left-0 w-4 cursor-pointer"
+                          className="group absolute start-0 top-0 bottom-0 w-4 cursor-pointer md:start-2"
                           onClick={() => toggleThread(comment.cuid)}
                         >
-                          <span className="absolute top-0 bottom-0 left-0 w-0.5 bg-border group-hover:bg-secondary" />
+                          <span className="absolute start-0 top-0 bottom-0 w-0.5 bg-border group-hover:bg-secondary md:start-1.5" />
                         </button>
                         <ol
-                          className="flex flex-col gap-3 pl-6"
+                          className={cn('flex flex-col gap-1 ps-4', UNDER_NAME)}
                           aria-label={
                             comment.deleted_at !== null ? 'Replies to the deleted comment' : `Replies to the comment by ${authorName}`
                           }
@@ -855,7 +809,7 @@ export function CommentSection(props: CommentSectionProps) {
                             <li key={reply.cuid}>{renderComment(reply, comment)}</li>
                           ))}
                           {replyingTo === comment.cuid && (
-                            <li>
+                            <li className="py-2">
                               <CommentForm
                                 communityCuid={subject.communityCuid}
                                 label={`Reply to ${comment.author?.name ?? 'the comment'}`}

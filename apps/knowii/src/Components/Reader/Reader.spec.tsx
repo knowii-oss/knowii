@@ -1,9 +1,11 @@
+import { createRef } from 'react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import type { Comment, Community, CourseMaterial } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { CommentSection } from '@/Components/Comments/CommentSection';
 import { PostComposer } from '@/Components/Posts/PostComposer';
+import type { ReactionBarHandle } from '@/Components/Reactions/ReactionBar';
 import { ReactionBar } from '@/Components/Reactions/ReactionBar';
 import { CourseMaterials } from '@/Components/SpacePages/CourseMaterials';
 import { emitSocketEvent } from '@/test-utils/fake-echo';
@@ -130,10 +132,13 @@ describe('the pages of a visitor (#1387)', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('keeps who reacted for a signed-in reader', () => {
+  it('keeps who reacted for a signed-in reader', async () => {
+    vi.spyOn(knowiiApiClient.communities.reactions, 'whoReacted').mockResolvedValue({ ok: true, message: '', data: [] });
+    const bar = createRef<ReactionBarHandle>();
     render(
       <AppDataProvider>
         <ReactionBar
+          ref={bar}
           target={{ communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' }}
           initialReactions={[{ emoji: '👍', count: 3, reacted: false }]}
           canReact={false}
@@ -142,7 +147,8 @@ describe('the pages of a visitor (#1387)', () => {
       </AppDataProvider>,
     );
 
-    expect(screen.getByRole('button', { name: 'See who reacted to this post' })).toBeInTheDocument();
+    act(() => bar.current?.showWhoReacted());
+    expect(await screen.findByRole('dialog', { name: 'Reactions' })).toBeInTheDocument();
   });
 
   it('lists the materials of a course with "Sign in to download" in place of the download', async () => {

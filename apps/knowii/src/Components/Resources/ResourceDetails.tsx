@@ -3,8 +3,8 @@ import type { CommunityResource } from '@knowii/common';
 import { resourceLevelSchemaOptions, resourceTypeSchemaOptions, safeHttpUrl, useAppData } from '@knowii/common';
 import { FaArrowUpRightFromSquare, FaLink, FaRotateRight } from 'react-icons/fa6';
 import { Button, buttonClasses, cn, MetaLine, RelativeTime } from '@/Components/ui';
+import { ContentMenu } from '@/Components/Content/ContentMenu';
 import { MemberIdentity } from '@/Components/Members/MemberIdentity';
-import { ReportMenu } from '@/Components/Reports/ReportMenu';
 import { CaptureStatus } from './CaptureStatus';
 import { ResourceTypeIcon } from './ResourceTypeIcon';
 
@@ -82,7 +82,7 @@ export function ResourceDetails({
           <h1 dir="auto" className="min-w-0 text-2xl leading-7 font-extrabold tracking-tight wrap-anywhere sm:text-3xl sm:leading-9">
             {name}
           </h1>
-          <ReportMenu target={{ kind: 'resource', cuid: resource.cuid, author: curator ?? null }} />
+          <ContentMenu report={{ kind: 'resource', cuid: resource.cuid, author: curator ?? null }} />
         </div>
         {(host || page.published_at) && (
           <p className="flex items-center gap-2 text-sm text-muted">

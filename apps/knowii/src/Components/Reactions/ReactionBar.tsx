@@ -1,13 +1,22 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import type { ReactNode, Ref } from 'react';
+import { useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { ReactionSummary, ReactionTarget, WhoReacted } from '@knowii/common';
 import { knowiiApiClient, MAX_REACTION_EMOJI_PER_ITEM, reactionEmojiSchema, useAppData } from '@knowii/common';
-import { FaFaceSmile, FaPlus } from 'react-icons/fa6';
+import { FaRegFaceSmile } from 'react-icons/fa6';
 import { useIsVisitor } from '@/Components/Reader/Reader';
-import { Button, cn, Dialog, Spinner } from '@/Components/ui';
+import { cn, Dialog, Spinner } from '@/Components/ui';
 import type { EmojiPickerCloseReason, EmojiPickerProps } from '@/Components/Emoji/EmojiPicker';
 import { EmojiPicker } from '@/Components/Emoji/EmojiPicker';
 
+export interface ReactionBarHandle {
+  /**
+   * Opens the list of who reacted: "See who reacted" is in the menu of the item (ContentMenu)
+   */
+  showWhoReacted: () => void;
+}
+
 export interface ReactionBarProps {
+  ref?: Ref<ReactionBarHandle>;
   target: ReactionTarget;
   /**
    * The summary from the server. Entries without an emoji are ignored.
@@ -24,6 +33,10 @@ export interface ReactionBarProps {
    */
   itemLabel: string;
   /**
+   * What comes first in the row: "Reply"
+   */
+  children?: ReactNode;
+  /**
    * For tests: loads the emoji data of the picker
    */
   loadEmojiData?: EmojiPickerProps['loadData'];
@@ -39,10 +52,11 @@ function toSummary(input: ReactionBarProps['initialReactions']): ReactionSummary
 }
 
 /**
- * The reactions of a post, a comment or a message: one toggle button per emoji in use (aria-pressed), an emoji picker
- * to add any other emoji (#1204), and the list of who reacted. Updates at once, and goes back if the server refuses.
+ * The row under a post, a comment or a message (#1584): "Reply", the button that opens the emoji picker (#1204), then one toggle
+ * button per emoji in use (aria-pressed). Updates at once, and goes back if the server refuses. The list of who reacted opens
+ * from the menu of the item.
  */
-export function ReactionBar({ target, initialReactions, canReact, onChanged, itemLabel, loadEmojiData }: ReactionBarProps) {
+export function ReactionBar({ ref, target, initialReactions, canReact, onChanged, itemLabel, children, loadEmojiData }: ReactionBarProps) {
   const { showToast } = useAppData();
   const isVisitor = useIsVisitor();
   const [reactions, setReactions] = useState<ReactionSummary>(() => toSummary(initialReactions));
@@ -114,10 +128,10 @@ export function ReactionBar({ target, initialReactions, canReact, onChanged, ite
     }
   };
 
-  const total = reactions.reduce((sum, reaction) => sum + reaction.count, 0);
+  useImperativeHandle(ref, () => ({ showWhoReacted: () => void openWhoReacted() }));
 
-  if (total === 0 && !canReact) {
-    return null;
+  if (reactions.length === 0 && !canReact) {
+    return children ?? null;
   }
 
   // A visitor sees the counts only (#1387): no button, no picker, and no list of who reacted
@@ -139,9 +153,40 @@ export function ReactionBar({ target, initialReactions, canReact, onChanged, ite
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Reactions to ${itemLabel}`}>
-      {reactions.map((reaction) => {
-        return (
+    <div className="flex flex-wrap items-center gap-x-1 max-md:min-h-11">
+      {children}
+      <div
+        role="group"
+        aria-label={`Reactions to ${itemLabel}`}
+        // Without a button before it, the icon starts where the text starts
+        className={cn('flex flex-wrap items-center gap-1.5', !children && canReact && '-ms-2 max-md:-ms-3.5')}
+      >
+        {canReact && (
+          <div className="relative">
+            <button
+              ref={pickerTrigger}
+              type="button"
+              aria-label={`Add a reaction to ${itemLabel}`}
+              title="Add a reaction"
+              aria-haspopup="dialog"
+              aria-expanded={pickerOpen}
+              onClick={() => (pickerOpen ? closePicker() : setPickerOpen(true))}
+              className="flex size-8 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-overlay/10 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary max-md:size-11"
+            >
+              <FaRegFaceSmile aria-hidden="true" className="size-4" />
+            </button>
+            {pickerOpen && (
+              <EmojiPicker
+                onPick={pick}
+                onClose={closePicker}
+                opener={pickerTrigger}
+                reacted={reacted}
+                {...(loadEmojiData ? { loadData: loadEmojiData } : {})}
+              />
+            )}
+          </div>
+        )}
+        {reactions.map((reaction) => (
           <button
             key={reaction.emoji}
             type="button"
@@ -151,7 +196,9 @@ export function ReactionBar({ target, initialReactions, canReact, onChanged, ite
             disabled={!canReact}
             onClick={() => toggle(reaction.emoji)}
             className={cn(
-              'flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2 text-sm transition-colors',
+              'relative flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2 text-sm transition-colors',
+              // On a phone, the target is as high as the other ones of the row
+              'max-md:before:absolute max-md:before:inset-x-0 max-md:before:-inset-y-[9px] max-md:before:content-[""]',
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default',
               reaction.reacted ? 'border-secondary-text bg-secondary/15 font-bold' : 'border-border hover:bg-overlay/10',
             )}
@@ -159,40 +206,8 @@ export function ReactionBar({ target, initialReactions, canReact, onChanged, ite
             <span aria-hidden="true">{reaction.emoji}</span>
             <span aria-hidden="true">{reaction.count}</span>
           </button>
-        );
-      })}
-
-      {canReact && (
-        <div className="relative">
-          <button
-            ref={pickerTrigger}
-            type="button"
-            aria-label={`Add a reaction to ${itemLabel}`}
-            aria-haspopup="dialog"
-            aria-expanded={pickerOpen}
-            onClick={() => (pickerOpen ? closePicker() : setPickerOpen(true))}
-            className="flex h-7 cursor-pointer items-center gap-1 rounded-full border border-border px-2 text-muted hover:bg-overlay/10 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
-          >
-            <FaFaceSmile aria-hidden="true" />
-            <FaPlus aria-hidden="true" className="size-2.5" />
-          </button>
-          {pickerOpen && (
-            <EmojiPicker
-              onPick={pick}
-              onClose={closePicker}
-              opener={pickerTrigger}
-              reacted={reacted}
-              {...(loadEmojiData ? { loadData: loadEmojiData } : {})}
-            />
-          )}
-        </div>
-      )}
-
-      {total > 0 && (
-        <Button size="sm" variant="ghost" onClick={openWhoReacted} aria-label={`See who reacted to ${itemLabel}`}>
-          {plural(total)}
-        </Button>
-      )}
+        ))}
+      </div>
 
       <Dialog open={whoReacted.open} onClose={() => setWhoReacted({ open: false, data: null })} size="sm" title="Reactions">
         {whoReacted.data === null ? (

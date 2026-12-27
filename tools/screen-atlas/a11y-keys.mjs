@@ -146,9 +146,12 @@ try {
       await page.waitForTimeout(600);
       await f('picker after Escape');
       // who reacted
-      const who = page.locator('role=button[name="See who reacted to this post"]');
+      await focusOn('role=button[name="More actions for this post"]');
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(300);
+      const who = page.locator('role=menuitem[name="See who reacted"]');
       if (await who.count()) {
-        await who.first().focus();
+        await page.keyboard.press('s');
         await page.keyboard.press('Enter');
         await page.waitForTimeout(1200);
         await f('who open');
@@ -172,7 +175,10 @@ try {
       await page.waitForTimeout(500);
       await f('reply after Escape');
       // copy link toast
-      await focusOn('role=button[name="Copy the link to the comment by Tomas Silva"]');
+      await focusOn('role=button[name="More actions for the comment by Tomas Silva"]');
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(300);
+      await page.keyboard.press('c');
       await page.keyboard.press('Enter');
       await page.waitForTimeout(500);
       await f('after copy');
@@ -215,7 +221,10 @@ try {
       await page.keyboard.press('Escape');
       await page.waitForTimeout(800);
       await f('thread after Escape');
-      await focusOn('role=button[name="Edit the message by Marc Member"]');
+      await focusOn('role=button[name="More actions for the message by Marc Member"]');
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(300);
+      await page.keyboard.press('e');
       await page.keyboard.press('Enter');
       await page.waitForTimeout(700);
       await f('edit open');
@@ -319,9 +328,12 @@ try {
           ),
         ),
       );
-      const del = page.locator('role=button[name="Delete the comment by Marc Member"]').last();
-      await del.focus();
-      await f('delete button');
+      const menu = page.locator('role=button[name="More actions for the comment by Marc Member"]').last();
+      await menu.focus();
+      await f('menu button');
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(300);
+      await page.keyboard.press('d');
       await page.keyboard.press('Enter');
       await page.waitForTimeout(800);
       await f('dialog');

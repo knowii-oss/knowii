@@ -163,7 +163,17 @@ export function PostList({ community, space, initialPosts, canContribute, canRea
           {posts.map((post) => (
             <li key={post.cuid}>
               <ErrorBoundary variant="block" label={`the post "${post.title}"`}>
-                <PostCard post={post} href={href(post)} communityCuid={community.cuid} communitySlug={community.slug} canReact={canReact} />
+                <PostCard
+                  post={post}
+                  href={href(post)}
+                  communityCuid={community.cuid}
+                  communitySlug={community.slug}
+                  canReact={canReact}
+                  // An own reaction does not come back as a live update
+                  onReacted={(reactions) =>
+                    setPosts((current) => current.map((item) => (item.cuid === post.cuid ? { ...item, reactions } : item)))
+                  }
+                />
               </ErrorBoundary>
             </li>
           ))}

@@ -8,7 +8,7 @@ import type { Community, NavigationSpaceGroup } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient, useSocket } from '@knowii/common';
 import { router } from '@inertiajs/react';
 import { emitChannelRefused, emitConnectionState, emitSocketEvent, fakeEcho, resetFakeEcho } from '@/test-utils/fake-echo';
-import { ReportMenu } from '@/Components/Reports/ReportMenu';
+import { ContentMenu } from '@/Components/Content/ContentMenu';
 import { Toaster } from '@/Components/ui';
 import { forgetHistory, forgetHistoryOfClosedSpaces } from '@/history-spaces';
 import { SPACE_CONTENT_ID } from '@/Components/SkipLink';
@@ -215,7 +215,7 @@ describe('CommunityShell, the report dialog of its pages (#1394)', () => {
     render(
       <AppDataProvider>
         <CommunityShell community={{ ...community, visibility: 'private', is_member: true }} spaceGroups={[]}>
-          <ReportMenu target={{ kind: 'post', cuid: 'p1', author: { name: 'Bruno Author', username: 'bruno' } }} />
+          <ContentMenu report={{ kind: 'post', cuid: 'p1', author: { name: 'Bruno Author', username: 'bruno' } }} />
         </CommunityShell>
       </AppDataProvider>,
     );

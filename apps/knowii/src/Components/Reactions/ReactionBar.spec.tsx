@@ -1,8 +1,10 @@
+import { createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Dialog } from '@/Components/ui';
+import type { ReactionBarHandle } from './ReactionBar';
 import { ReactionBar } from './ReactionBar';
 import type { EmojiData } from '@/Components/Emoji/EmojiPicker';
 
@@ -24,11 +26,21 @@ const emojiData: EmojiData = {
 const loadEmojiData = () => Promise.resolve(emojiData);
 
 function renderBar(initial = [{ emoji: '👍', count: 2, reacted: true }], canReact = true) {
+  const bar = createRef<ReactionBarHandle>();
   render(
     <AppDataProvider>
-      <ReactionBar target={target} initialReactions={initial} canReact={canReact} itemLabel="this post" loadEmojiData={loadEmojiData} />
+      <button type="button">Before</button>
+      <ReactionBar
+        ref={bar}
+        target={target}
+        initialReactions={initial}
+        canReact={canReact}
+        itemLabel="this post"
+        loadEmojiData={loadEmojiData}
+      />
     </AppDataProvider>,
   );
+  return bar;
 }
 
 describe('ReactionBar', () => {
@@ -48,7 +60,8 @@ describe('ReactionBar', () => {
     const group = screen.getByRole('group', { name: 'Reactions to this post' });
     expect(within(group).getByRole('button', { name: '👍: 2 reactions, including yours' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(group).getByRole('button', { name: '😄: 1 reaction' })).toHaveAttribute('aria-pressed', 'false');
-    expect(within(group).getByRole('button', { name: 'See who reacted to this post' })).toHaveTextContent('3 reactions');
+    // The button that adds one comes first, so that the picker has its room
+    expect(within(group).getAllByRole('button')[0]).toHaveAccessibleName('Add a reaction to this post');
   });
 
   it('tells its page the summary of the server after a change, and nothing when the server refuses (#1849)', async () => {
@@ -182,7 +195,7 @@ describe('ReactionBar', () => {
 
     expect(screen.queryByRole('dialog', { name: 'Choose a reaction' })).not.toBeInTheDocument();
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByRole('button', { name: 'See who reacted to this post' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: /^👍/ })).toHaveFocus();
   });
 
   it('stays open when Shift+Tab goes to its button, and closes when the focus goes on before it (#1567)', async () => {
@@ -200,7 +213,7 @@ describe('ReactionBar', () => {
     await userEvent.tab({ shift: true });
 
     expect(screen.queryByRole('dialog', { name: 'Choose a reaction' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^👍/ })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Before' })).toHaveFocus();
   });
 
   it('closes with Enter or a click on its button, without opening again (#1567)', async () => {
@@ -292,7 +305,7 @@ describe('ReactionBar', () => {
     expect(toggle).not.toHaveBeenCalled();
   });
 
-  it('lists who reacted', async () => {
+  it('lists who reacted when the menu of the item asks for it (#1584)', async () => {
     vi.spyOn(knowiiApiClient.communities.reactions, 'whoReacted').mockResolvedValue({
       ok: true,
       message: '',
@@ -306,9 +319,11 @@ describe('ReactionBar', () => {
         },
       ],
     });
-    renderBar();
+    const bar = renderBar();
+    // The row has no button for it: it stays short
+    expect(screen.queryByRole('button', { name: /who reacted/ })).toBeNull();
 
-    await userEvent.click(screen.getByRole('button', { name: 'See who reacted to this post' }));
+    act(() => bar.current?.showWhoReacted());
 
     const dialog = await screen.findByRole('dialog', { name: 'Reactions' });
     expect(within(dialog).getByText('Ada, Bob')).toHaveClass('wrap-anywhere');

@@ -1,11 +1,14 @@
+import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { ChatMessage } from '@knowii/common';
 import { ChatMessageItem } from './ChatMessageItem';
 import type { ChatMessageItemProps } from './ChatMessageItem';
 import { sentenceText } from '@/test-utils/sentence-text';
+import { UNDER_NAME } from '@/Components/Members/MemberIdentity';
+import { menuEntries } from '@/test-utils/content-menu';
 
-vi.mock('@/Components/Reactions/ReactionBar', () => ({ ReactionBar: () => null }));
+vi.mock('@/Components/Reactions/ReactionBar', () => ({ ReactionBar: ({ children }: { children?: ReactNode }) => children }));
 
 const message: ChatMessage = {
   cuid: 'm1',
@@ -63,26 +66,35 @@ it('keeps the space of a comment above a message that a link opens (#1393)', () 
   expect(screen.getByRole('article', { name: 'Message by Ada Lovelace' })).toHaveClass('scroll-mt-24');
 });
 
+// jsdom has no layout: the one class is what a test can see. The comments have the same test
+it('starts its text and its row under the name of the author, in the room and in a thread (#1584)', () => {
+  renderItem({ onOpenThread: vi.fn() });
+
+  const under = document.querySelector('[data-slot="under-name"]') as HTMLElement;
+  expect(under).toHaveClass(UNDER_NAME);
+  expect(under).toContainElement(screen.getByRole('button', { name: 'Reply to Ada Lovelace in a thread' }));
+  expect(under).toContainElement(screen.getByText('Hello'));
+});
+
 describe('the actions of a member on their own message', () => {
-  it('offers the edit and the delete in a chat space', () => {
+  const item = 'the message by Ada Lovelace';
+
+  it('offers the edit and the delete in a chat space', async () => {
     renderItem();
 
-    expect(screen.getByRole('button', { name: 'Edit the message by Ada Lovelace' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Delete the message by Ada Lovelace' })).toBeInTheDocument();
+    expect(await menuEntries(item)).toEqual(['Edit', 'Delete']);
   });
 
-  it('offers the delete only in a conversation where the member may no longer write', () => {
+  it('offers the delete only in a conversation where the member may no longer write', async () => {
     renderItem({ canEditOwn: false });
 
-    expect(screen.queryByRole('button', { name: 'Edit the message by Ada Lovelace' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Delete the message by Ada Lovelace' })).toBeInTheDocument();
+    expect(await menuEntries(item)).toEqual(['Delete']);
   });
 
-  it('offers the delete on the message of another person when the server says so, by the rank of the author (#1394)', () => {
+  it('offers the delete on the message of another person when the server says so, by the rank of the author (#1394)', async () => {
     renderItem({ currentUserCuid: 'someone-else', message: { ...message, can_delete: true } });
 
-    expect(screen.getByRole('button', { name: 'Delete the message by Ada Lovelace' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Edit/ })).not.toBeInTheDocument();
+    expect(await menuEntries(item)).toEqual(['Delete']);
   });
 
   it('offers nothing on the message of another member', () => {

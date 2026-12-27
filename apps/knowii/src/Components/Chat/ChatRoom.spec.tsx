@@ -12,6 +12,7 @@ import { spaceChatBackend } from './chat-backend';
 import { ROOM_HEIGHT } from './use-room-top';
 import { ChatRoom } from './ChatRoom';
 import type { ChatRoomProps } from './ChatRoom';
+import { chooseInMenu, menuButton } from '@/test-utils/content-menu';
 
 // The room writes the open thread in the address (use-thread-address.ts)
 vi.mock('@inertiajs/react', async (original) => ({
@@ -71,7 +72,7 @@ const messageField = () => screen.getByRole('textbox', { name: 'Message Ada' });
 const editField = () => screen.getByRole('textbox', { name: 'Edit your message' });
 const item = (id: string) => within(document.getElementById(id) as HTMLElement);
 const startEdit = async (id: string) => {
-  await userEvent.click(item(id).getByRole('button', { name: 'Edit the message by Me' }));
+  await chooseInMenu('the message by Me', 'Edit', item(id));
   return editField();
 };
 
@@ -403,7 +404,7 @@ describe('the focus after the delete of a message (#1585)', () => {
       // The first message of the thread loads again after the delete of a reply
       return ok(!isReply && id.startsWith('thread') ? (withThread.initialMessages[0] as ChatMessage) : gone(cuid, isReply ? 'm1' : null));
     });
-    await userEvent.click(item(id).getByRole('button', { name: 'Delete the message by Me' }));
+    await chooseInMenu('the message by Me', 'Delete', item(id));
     const dialog = await screen.findByRole('dialog', { name: 'Delete this message?' });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete this message?' })).not.toBeInTheDocument());
@@ -443,10 +444,10 @@ describe('the focus after the delete of a message (#1585)', () => {
     await waitFor(() => expect(document.getElementById('thread-message-m1')).toHaveFocus());
   });
 
-  it('goes back to the "Delete" button after "Cancel", and says nothing', async () => {
+  it('goes back to the button of the menu after "Cancel", and says nothing', async () => {
     render(room());
-    const button = item('message-m1').getByRole('button', { name: 'Delete the message by Me' });
-    await userEvent.click(button);
+    const button = menuButton('the message by Me', item('message-m1'));
+    await chooseInMenu('the message by Me', 'Delete', item('message-m1'));
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
 
     await waitFor(() => expect(button).toHaveFocus());
@@ -464,7 +465,7 @@ describe('the focus after the delete of a message (#1585)', () => {
   });
 
   const asks = async (id: string) => {
-    await userEvent.click(item(id).getByRole('button', { name: 'Delete the message by Me' }));
+    await chooseInMenu('the message by Me', 'Delete', item(id));
     return screen.findByRole('dialog', { name: 'Delete this message?' });
   };
   const three = { initialMessages: [message('m1', 'One'), message('m2', 'Two'), message('m3', 'Three')] };

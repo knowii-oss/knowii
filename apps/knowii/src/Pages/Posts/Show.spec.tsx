@@ -8,6 +8,7 @@ import { ReportContext } from '@/Components/Reports/report-context';
 import PostPage from './Show';
 import { MODERATION_RULES, SPAM_RULE } from '@/test-utils/moderation-rules';
 import { sentenceText } from '@/test-utils/sentence-text';
+import { chooseInMenu } from '@/test-utils/content-menu';
 
 // The comments of the page fit in one page (ADR 0073)
 const ONE_PAGE = (comments: Comment[]): Pagination => ({
@@ -137,7 +138,8 @@ describe('the post page on a phone (#1873)', () => {
 });
 
 async function openDeleteDialog() {
-  await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  await userEvent.click(screen.getByRole('button', { name: /^More actions for (this|the deleted) post$/ }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
   return screen.findByRole('dialog', { name: 'Delete this post?' });
 }
 
@@ -178,18 +180,16 @@ describe('PostPage, the menu "Report this post" (#1394)', () => {
     );
 
   it('reports the post', async () => {
-    const user = userEvent.setup();
     inShell({ ...post, author: bob });
 
-    await user.click(screen.getByRole('button', { name: 'More actions' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Report this post' }));
+    await chooseInMenu('this post', 'Report this post');
 
     expect(report).toHaveBeenCalledExactlyOnceWith({ kind: 'post', cuid: 'p1', author: bob }, expect.any(HTMLElement));
   });
 
   it('is not on a marker', () => {
     inShell({ ...post, author: null, deleted_at: now });
-    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^More actions/ })).not.toBeInTheDocument();
   });
 });
 
@@ -339,8 +339,7 @@ describe('PostPage, the delete that keeps the comments of other people (#1565)',
     await waitFor(() => expect(title).toHaveFocus());
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     // Nobody edits, comments or deletes the marker again
-    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^More actions for (this|the deleted) post$/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('form', { name: 'Write a comment' })).not.toBeInTheDocument();
   });
 

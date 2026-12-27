@@ -7,7 +7,7 @@ import { AppDataProvider, knowiiApiClient, useAppData } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import type { ReportTarget } from './report-context';
 import { ReportDialogProvider } from './ReportDialogProvider';
-import { ReportMenu } from './ReportMenu';
+import { ContentMenu } from '@/Components/Content/ContentMenu';
 import { ReportProfileButton } from './ReportProfileButton';
 
 const page = vi.hoisted(() => ({
@@ -71,7 +71,7 @@ function tree(target: ReportTarget | null, of: Community, itemStays = true) {
           <h1>General</h1>
           {itemStays && (
             <article id="item-1" tabIndex={-1}>
-              {target && <ReportMenu target={target} />}
+              {target && <ContentMenu report={target} />}
             </article>
           )}
           <OtherMessage />
@@ -134,7 +134,7 @@ describe('the menu "More actions" with "Report this <kind>" (#1394, design 6.1)'
   });
 
   it('does not show outside a community page', () => {
-    render(<ReportMenu target={post} />);
+    render(<ContentMenu report={post} />);
     expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument();
   });
 });

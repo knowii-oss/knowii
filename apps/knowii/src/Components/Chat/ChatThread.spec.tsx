@@ -17,6 +17,7 @@ import type { ChatRoomProps } from './ChatRoom';
 import { THREAD_COLUMN_QUERY } from './thread-column';
 import { forgetTextsOfClosedSpaces, forgetTextsOfCommunity } from './typed-texts';
 import { ROOM_HEIGHT } from './use-room-top';
+import { chooseInMenu } from '@/test-utils/content-menu';
 
 /*
  * The thread of a chat (#1582): a column beside the room on a large screen, else a drawer, with the address that follows it
@@ -652,10 +653,7 @@ describe('the text of a reply belongs to its thread, and is never lost (#1582)',
     render(room());
     await open('m1');
     const edit = () => screen.getByRole('textbox', { name: 'Edit your message' });
-    const start = () =>
-      userEvent.click(
-        within(document.getElementById('thread-message-r11') as HTMLElement).getByRole('button', { name: 'Edit the message by Me' }),
-      );
+    const start = () => chooseInMenu('the message by Me', 'Edit', within(document.getElementById('thread-message-r11') as HTMLElement));
     await start();
     await userEvent.type(edit(), ', changed');
 
@@ -913,7 +911,7 @@ describe('the focus of a thread (#1582)', () => {
     await close();
     expect(opener('m1')).toHaveFocus();
 
-    const replyInThread = inRoom('m3').getByRole('button', { name: 'Reply in thread' });
+    const replyInThread = inRoom('m3').getByRole('button', { name: /in a thread$/ });
     await userEvent.click(replyInThread);
     await goInHistory(-1);
     expect(replyInThread).toHaveFocus();
@@ -975,7 +973,7 @@ describe('the focus of a thread (#1582)', () => {
     vi.spyOn(chat, 'update').mockReturnValue(new Promise((resolve) => (answer = () => resolve(ok({ ...first, body: 'First question!' })))));
     render(room());
     await open('m2');
-    await userEvent.click(inRoom('m1').getByRole('button', { name: 'Edit the message by Me' }));
+    await chooseInMenu('the message by Me', 'Edit', inRoom('m1'));
     await userEvent.keyboard('!{Enter}');
     await userEvent.click(replyField());
 
@@ -1011,9 +1009,7 @@ describe('Escape and the column (#1582)', () => {
   it('ends an edit in it, and leaves it open', async () => {
     render(room());
     await open('m1');
-    await userEvent.click(
-      within(document.getElementById('thread-message-r11') as HTMLElement).getByRole('button', { name: 'Edit the message by Me' }),
-    );
+    await chooseInMenu('the message by Me', 'Edit', within(document.getElementById('thread-message-r11') as HTMLElement));
 
     await userEvent.keyboard('{Escape}');
 
@@ -1054,7 +1050,7 @@ describe('Escape and the column (#1582)', () => {
     vi.spyOn(knowiiApiClient.communities.reactions, 'whoReacted').mockResolvedValue(ok([]));
     render(room());
     await open('m1');
-    await userEvent.click(within(column()).getByRole('button', { name: /^See who reacted/ }));
+    await chooseInMenu('the message by Ada', 'See who reacted', within(document.getElementById('thread-message-r11') as HTMLElement));
     const dialog = await screen.findByRole('dialog', { name: 'Reactions' });
     await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
 
@@ -1073,9 +1069,7 @@ describe('the edit of another reply (#1582)', () => {
     render(room());
     await open('m1');
     const edit = (cuid: string) =>
-      userEvent.click(
-        within(document.getElementById(`thread-message-${cuid}`) as HTMLElement).getByRole('button', { name: 'Edit the message by Me' }),
-      );
+      chooseInMenu('the message by Me', 'Edit', within(document.getElementById(`thread-message-${cuid}`) as HTMLElement));
     await edit('r11');
 
     await edit('r12');
@@ -1091,7 +1085,7 @@ describe('the edit of the first message of a thread (#1582)', () => {
     render(room());
     await open('m1');
 
-    await userEvent.click(inRoom('m1').getByRole('button', { name: 'Edit the message by Me' }));
+    await chooseInMenu('the message by Me', 'Edit', inRoom('m1'));
     expect(screen.getAllByRole('textbox', { name: 'Edit your message' })).toHaveLength(1);
     expect(screen.getByRole('region', { name: 'Chat of General' })).toContainElement(
       screen.getByRole('textbox', { name: 'Edit your message' }),
@@ -1100,9 +1094,7 @@ describe('the edit of the first message of a thread (#1582)', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Edit your message' }), '?');
 
     // The same edit goes on in the thread, with its text
-    await userEvent.click(
-      within(document.getElementById('thread-message-m1') as HTMLElement).getByRole('button', { name: 'Edit the message by Me' }),
-    );
+    await chooseInMenu('the message by Me', 'Edit', within(document.getElementById('thread-message-m1') as HTMLElement));
     const form = screen.getByRole('textbox', { name: 'Edit your message' });
     expect(column()).toContainElement(form);
     expect(form).toHaveValue('First question?');

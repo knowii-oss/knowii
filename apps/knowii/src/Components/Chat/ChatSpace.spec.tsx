@@ -8,6 +8,7 @@ import { stubPointer } from '@/test-utils/pointer';
 import { emitPresenceHere, emitSocketEvent, emitWhisper, joinedPresenceChannels, sentWhispers } from '@/test-utils/fake-echo';
 import { ChatSpace } from './ChatSpace';
 import { WithModerationRules } from '@/test-utils/moderation-rules';
+import { chooseInMenu, menuButton } from '@/test-utils/content-menu';
 
 // The room writes the open thread in the address (use-thread-address.ts)
 vi.mock('@inertiajs/react', async (original) => ({
@@ -235,7 +236,7 @@ describe('ChatSpace', () => {
       });
       const panel = await openThread();
 
-      await userEvent.click(within(panel).getByRole('button', { name: 'Edit the message by Me' }));
+      await chooseInMenu('the message by Me', 'Edit', within(panel));
       await userEvent.type(within(panel).getByLabelText('Edit your message'), ', better{Enter}');
 
       expect(update).toHaveBeenCalledWith('c1', 's1', 'r1', { body: 'My answer, better' });
@@ -245,19 +246,19 @@ describe('ChatSpace', () => {
       expect(within(panel).queryByLabelText('Edit your message')).not.toBeInTheDocument();
     });
 
-    it('puts the focus back on the "Edit" button after Cancel and after Escape, and the panel stays open', async () => {
+    it('puts the focus back on the button of the menu after Cancel and after Escape, and the panel stays open', async () => {
       const panel = await openThread();
 
-      await userEvent.click(within(panel).getByRole('button', { name: 'Edit the message by Me' }));
+      await chooseInMenu('the message by Me', 'Edit', within(panel));
       await userEvent.click(within(panel).getByRole('button', { name: 'Cancel' }));
       expect(within(panel).queryByLabelText('Edit your message')).not.toBeInTheDocument();
-      await waitFor(() => expect(within(panel).getByRole('button', { name: 'Edit the message by Me' })).toHaveFocus());
+      await waitFor(() => expect(menuButton('the message by Me', within(panel))).toHaveFocus());
 
-      await userEvent.click(within(panel).getByRole('button', { name: 'Edit the message by Me' }));
+      await chooseInMenu('the message by Me', 'Edit', within(panel));
       expect(within(panel).getByLabelText('Edit your message')).toHaveFocus();
       await userEvent.keyboard('{Escape}');
       expect(within(panel).queryByLabelText('Edit your message')).not.toBeInTheDocument();
-      await waitFor(() => expect(within(panel).getByRole('button', { name: 'Edit the message by Me' })).toHaveFocus());
+      await waitFor(() => expect(menuButton('the message by Me', within(panel))).toHaveFocus());
       expect(screen.getByRole('dialog', { name: 'Thread' })).toBeInTheDocument();
     });
   });
@@ -280,7 +281,7 @@ describe('ChatSpace', () => {
     });
 
     const startEdit = async () => {
-      await userEvent.click(screen.getByRole('button', { name: 'Edit the message by Me' }));
+      await chooseInMenu('the message by Me', 'Edit');
       return editField();
     };
 
@@ -322,13 +323,14 @@ describe('ChatSpace', () => {
       expect(await startEditOf(0)).toHaveValue('Mine too');
       expect(screen.getAllByText('Editing')).toHaveLength(1);
     });
-    // The message in edit has no "Edit": the first one is of the other message
+    // The message in edit has no menu: the first one is of the other message
     const startEditOf = async (index: number) => {
-      const button = screen.getAllByRole('button', { name: 'Edit the message by Me' })[index];
+      const button = screen.getAllByRole('button', { name: 'More actions for the message by Me' })[index];
       if (!button) {
-        throw new Error('No "Edit" button');
+        throw new Error('No menu');
       }
       await userEvent.click(button);
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }));
       return editField();
     };
 
@@ -414,7 +416,7 @@ describe('ChatSpace', () => {
       const panel = await screen.findByRole('dialog', { name: 'Thread' });
       await within(panel).findByText('An answer');
 
-      await userEvent.click(within(panel).getByRole('button', { name: 'Edit the message by Me' }));
+      await chooseInMenu('the message by Me', 'Edit', within(panel));
 
       expect(within(panel).getByRole('textbox', { name: 'Edit your message' })).toHaveFocus();
       expect(document.querySelectorAll('#edit-m1')).toHaveLength(1);
@@ -489,7 +491,7 @@ describe('ChatSpace', () => {
     vi.spyOn(knowiiApiClient.communities.chat, 'get').mockResolvedValue({ ok: false, status: 404, message: '', errors: {} });
     renderChat([message('m1', 'Mine', 'me', { can_delete: true })]);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Delete the message by Me' }));
+    await chooseInMenu('the message by Me', 'Delete');
     const dialog = await screen.findByRole('dialog', { name: 'Delete this message?' });
     expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
@@ -505,7 +507,7 @@ describe('ChatSpace', () => {
     vi.spyOn(knowiiApiClient.communities.chat, 'get').mockResolvedValue({ ok: false, status: 404, message: '', errors: {} });
     renderChat([message('m1', 'Buy now', 'ada', { can_delete: true })]);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Delete the message by Ada' }));
+    await chooseInMenu('the message by Ada', 'Delete');
     const dialog = await screen.findByRole('dialog', { name: 'Delete this message?' });
     expect(dialog).toHaveTextContent('Ada will read the rule and your note in their account.');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));

@@ -18,6 +18,7 @@ import { conversationChatBackend, spaceChatBackend } from './chat-backend';
 import { ChatRoom } from './ChatRoom';
 import type { ChatRoomProps } from './ChatRoom';
 import { CHAT_REQUEST_TIMEOUT_MS } from './use-missed-messages';
+import { chooseInMenu } from '@/test-utils/content-menu';
 
 /*
  * What a room does after a lost connection (#1849): it reads what it missed, without a gap, and the reader keeps their place
@@ -308,7 +309,7 @@ describe('after a very long time without a connection (#1849)', () => {
     server = [message(1), message(2), message(3, {}, 'me')];
     vi.spyOn(chat, 'delete').mockResolvedValue(ok(undefined));
     render(room());
-    await userEvent.click(inMessage('message-m3').getByRole('button', { name: 'Delete the message by Me' }));
+    await chooseInMenu('the message by Me', 'Delete', inMessage('message-m3'));
     const dialog = await screen.findByRole('dialog', { name: 'Delete this message?' });
     server = [...server, ...range(4, 61)];
     await reconnect();
@@ -376,7 +377,7 @@ describe('after a very long time without a connection (#1849)', () => {
   it('closes an open edit whose message left the log and was deleted in that time', async () => {
     server = [message(1, {}, 'me'), ...range(2, 3)];
     render(room());
-    await userEvent.click(screen.getByRole('button', { name: 'Edit the message by Me' }));
+    await chooseInMenu('the message by Me', 'Edit');
     server = [message(1, deleted), ...range(2, 62)];
 
     await reconnect();
@@ -422,7 +423,7 @@ describe('after a very long time without a connection (#1849)', () => {
   it('keeps an open edit whose message left the log, and closes it when that message is deleted', async () => {
     server = [message(1, {}, 'me'), ...range(2, 3)];
     render(room());
-    await userEvent.click(screen.getByRole('button', { name: 'Edit the message by Me' }));
+    await chooseInMenu('the message by Me', 'Edit');
     const form = () => screen.queryByRole('textbox', { name: 'Edit your message' });
     await userEvent.type(form() as HTMLElement, ' and more');
     server = [...server, ...range(4, 62)];
@@ -483,7 +484,7 @@ describe('the open thread after a lost connection (#1849)', () => {
     vi.mocked(chat.thread).mockReturnValueOnce(new Promise((resolve) => (end = () => resolve(ok(answer)))));
     return () => act(async () => end());
   };
-  const openThread = () => userEvent.click(inMessage('message-m1').getByRole('button', { name: 'Reply in thread' }));
+  const openThread = () => userEvent.click(inMessage('message-m1').getByRole('button', { name: /in a thread$/ }));
 
   beforeEach(() => {
     server = [first, ...range(2, 3)];
@@ -1034,7 +1035,7 @@ describe('what the member does during the read (#1849)', () => {
     server = [message(1, {}, 'me'), ...range(2, 3)];
     render(room());
     await userEvent.type(field(), 'My text');
-    await userEvent.click(screen.getByRole('button', { name: 'Edit the message by Me' }));
+    await chooseInMenu('the message by Me', 'Edit');
     const form = screen.getByRole('textbox', { name: 'Edit your message' });
     await userEvent.type(form, ' and more');
     changeOnServer(1, { reactions: [{ emoji: '🎉', count: 1, reacted: false }] });

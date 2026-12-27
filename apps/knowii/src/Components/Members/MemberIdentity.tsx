@@ -22,6 +22,12 @@ export interface MemberIdentityProps {
 }
 
 /**
+ * The text of a comment and of a message starts under the name of its author (#1584): past the avatar and its gap. On a phone
+ * it takes the whole width. The one place of this class
+ */
+export const UNDER_NAME = 'md:ps-10';
+
+/**
  * Who wrote something, the same everywhere: the avatar, the name, the date. The name leads to the page of the member when
  * the server says that the reader can open it (`can_open`): not for a visitor, a person who left or a deleted account.
  * On a phone, the date is under the name, and the whole block is the link (44 px).
