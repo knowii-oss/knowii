@@ -22,8 +22,8 @@ use Illuminate\Support\Facades\Gate;
  * The largest files of a storage, each one with the place where a person deletes it (#1909).
  *
  * The policies of the items decide which place this reader sees. An image of a private conversation counts, so it is in the list,
- * with its size only: no text, no link, no date and nobody's name, also for the owner of the community (ADR 0028). Its
- * alternative text stays out also when another place shows the same image: its author wrote it for the conversation.
+ * with its size only: no text, no link, no date and nobody's name, also for the owner of the community (ADR 0028). Every image is
+ * named by its place, in the same way: its alternative text is not in the list. A course file and an article have a name.
  *
  * @phpstan-type StoragePlace array{kind: KnowiiStoragePlace, title: string|null, space: string, community: string|null, url: string, others: int}
  * @phpstan-type LargestFile array{kind: KnowiiStorageKind, name: string|null, bytes: int, place: StoragePlace|null, is_private: bool, goes_on: CarbonImmutable|null}
@@ -54,7 +54,7 @@ final readonly class LargestFiles
     private function images(): array
     {
         $uploads = Upload::query()->whereIn('community_id', $this->communities)
-            ->orderByRaw('coalesce(stored_bytes, size_bytes) DESC')->limit(Constants::MAX_LARGEST_FILES)->get();
+            ->orderByRaw('coalesce(stored_bytes, size_bytes) DESC')->orderBy('id')->limit(Constants::MAX_LARGEST_FILES)->get();
         [$usages, $counts] = $this->usagesOf($uploads);
 
         $files = [];
@@ -66,7 +66,7 @@ final readonly class LargestFiles
 
             $files[] = [
                 'kind' => KnowiiStorageKind::Images,
-                'name' => $place !== null && $private === 0 ? $upload->alt : null,
+                'name' => null,
                 'bytes' => $upload->stored_bytes ?? $upload->size_bytes,
                 'place' => $place,
                 'is_private' => $isUsed && $place === null,
