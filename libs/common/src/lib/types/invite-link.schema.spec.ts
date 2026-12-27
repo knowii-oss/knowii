@@ -19,6 +19,7 @@ const link = {
   max_uses: 100,
   uses_count: 3,
   access_groups: [{ cuid: 'g1', name: 'Cohort', fed_by_rule: false }],
+  access_days: null,
   member_tags: [
     { cuid: 't1', name: 'Buyer', color: 'teal', visibility: 'members', members_count: null, created_at: '2026-11-22T10:00:00.000000Z' },
   ],
@@ -26,12 +27,13 @@ const link = {
   updated_at: '2026-11-23T10:00:00.000000Z',
 } as const;
 
-const form = { name: 'Course buyers', access_groups: [], member_tags: [], expires_at: null, max_uses: null };
+const form = { name: 'Course buyers', access_groups: [], access_days: null, member_tags: [], expires_at: null, max_uses: null };
 
 describe('inviteLinkSchema (#1391)', () => {
   it('reads a link of the API, with or without an end and a maximum', () => {
     expect(inviteLinkSchema.parse(link)).toEqual(link);
     expect(inviteLinkSchema.parse({ ...link, expires_at: null, max_uses: null }).max_uses).toBeNull();
+    expect(inviteLinkSchema.parse({ ...link, access_days: 30 }).access_days).toBe(30);
   });
 
   it('knows the four states and the three states of a person of the server, and refuses another value', () => {

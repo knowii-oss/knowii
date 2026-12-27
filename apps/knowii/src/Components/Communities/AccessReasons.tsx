@@ -1,16 +1,19 @@
 import type { ReactNode } from 'react';
 import type { AccessGroup, AccessGroupMember, AccessReason, CommunityRole, OwnAccess } from '@knowii/common';
-import { isolate, MAX_ENDED_ACCESS_REASONS } from '@knowii/common';
+import { accessEndInWords, isolate, MAX_ENDED_ACCESS_REASONS } from '@knowii/common';
 import { FaChevronDown, FaKey } from 'react-icons/fa6';
-import { Card, CardBody, CardHeader, ConfirmDialog, sentence } from '@/Components/ui';
+import { Card, CardBody, CardHeader, cn, ConfirmDialog, sentence, useAccountTimeZone } from '@/Components/ui';
 
 /**
  * The reasons for access, in words (#1452, ADR 0088, design 4.5). The server leaves out what the reader may not see
  */
-const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+function useDay(): (iso: string) => string {
+  const timeZone = useAccountTimeZone() ?? undefined;
+  return (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone });
+}
 
 /** For the people who manage the members */
-function reasonWords(reason: AccessReason): string {
+export function reasonWords(reason: AccessReason): string {
   const giver = reason.granted_by ? isolate(reason.granted_by.name) : null;
   switch (reason.kind) {
     case 'manual':
@@ -44,6 +47,8 @@ function ownReasonWords(reason: AccessReason): string {
 }
 
 function Reason({ words, reason }: { words: string; reason: AccessReason }) {
+  const zone = useAccountTimeZone();
+  const day = useDay();
   return (
     <li className="wrap-anywhere">
       {words}
@@ -51,6 +56,11 @@ function Reason({ words, reason }: { words: string; reason: AccessReason }) {
         <span className="text-muted">
           , <span className="whitespace-nowrap">{day(reason.starts_at)}</span>
         </span>
+      )}
+      {reason.ends_at && (
+        <>
+          {reason.starts_at && ','} <span className="whitespace-nowrap">until {accessEndInWords(reason.ends_at, zone)}</span>
+        </>
       )}
       {reason.note && (
         <span dir="auto" className="block text-muted">
@@ -85,6 +95,7 @@ export function whyTheyStay(staying: AccessReason[]): string {
 }
 
 export function EndedReasons({ reasons }: { reasons: AccessReason[] }) {
+  const day = useDay();
   return (
     <details className="group text-sm">
       <summary className="inline-flex min-h-6 cursor-pointer list-none items-center gap-2 text-muted hover:text-primary [&::-webkit-details-marker]:hidden">
@@ -142,7 +153,9 @@ export function RemoveQuestion(props: {
       description={
         stays
           ? 'You can take away what the team gave. The rest has its own end, so nothing changes in what they can read.'
-          : `They lose the spaces that only ${isolate(group.name)} opens. What they wrote stays, and you can add them again.`
+          : member?.reads_every_space
+            ? 'They still read every space, because of their role in the community. You can add them again.'
+            : `They lose the spaces that only ${isolate(group.name)} opens. What they wrote stays, and you can add them again.`
       }
       confirmLabel={stays ? (going.length === 1 ? 'Take away 1 reason' : `Take away ${going.length} reasons`) : 'Remove from the group'}
       confirmVariant={stays ? 'primary' : 'danger'}
@@ -166,9 +179,27 @@ export function RemoveQuestion(props: {
 }
 
 /**
+ * What the person reads about an end or a start of an access (design 4.3). No countdown, and no word about "losing"
+ */
+export function ownAccessWords(group: string, state: OwnAccess['state'], at: string, zone: string | null): string {
+  const name = isolate(group);
+  switch (state) {
+    case 'holds':
+      return `You have ${name} until ${accessEndInWords(at, zone)}. What you wrote stays.`;
+    case 'starts':
+      return `${name} opens for you on ${accessEndInWords(at, zone)}.`;
+    case 'ended':
+      return `Your access to ${name} ended on ${accessEndInWords(at, zone)}. What you wrote and what you did stays.`;
+    case 'had':
+      return `You had ${name} until ${accessEndInWords(at, zone)}. An invitation gives it for a number of days once. Ask the team if you need it again.`;
+  }
+}
+
+/**
  * The groups of the person and why they have each one: only their own (design 4.3, 4.5)
  */
 export function YourAccess({ access, role }: { access: OwnAccess[]; role: CommunityRole }) {
+  const zone = useAccountTimeZone();
   if (access.length === 0) {
     return null;
   }
@@ -176,22 +207,35 @@ export function YourAccess({ access, role }: { access: OwnAccess[]; role: Commun
     <Card as="section" aria-labelledby="your-access-title">
       <CardHeader title={<span id="your-access-title">Your access</span>} icon={<FaKey aria-hidden="true" />} />
       <CardBody className="flex flex-col gap-3">
-        <p className="text-sm text-muted">
-          {role === 'owner' || role === 'admin'
-            ? `You read every space, because you are ${role === 'owner' ? 'the owner' : 'an admin'}. These groups count again when your role changes.`
-            : 'These groups open more spaces for you. You keep a group while one of its reasons holds.'}
-        </p>
+        {access.some(({ state }) => state === 'holds') && (
+          <p className="text-sm text-muted">
+            {role === 'owner' || role === 'admin'
+              ? `You read every space, because you are ${role === 'owner' ? 'the owner' : 'an admin'}. These groups count again when your role changes.`
+              : 'These groups open more spaces for you. You keep a group while one of its reasons holds.'}
+          </p>
+        )}
         <ul className="flex flex-col divide-y divide-border">
-          {access.map(({ group, reasons }) => (
+          {access.map(({ group, reasons, state, at }) => (
             <li key={group.cuid} className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0">
               <span dir="auto" className="font-bold wrap-anywhere">
                 {group.name}
               </span>
-              <ul className={listClasses(reasons.length)} aria-label={`Why you have ${group.name}`}>
-                {reasons.map((reason, at) => (
-                  <Reason key={at} words={ownReasonWords(reason)} reason={reason} />
-                ))}
-              </ul>
+              {at !== null && <p className="wrap-anywhere">{ownAccessWords(group.name, state, at, zone)}</p>}
+              {reasons.length > 0 && (
+                <ul
+                  className={cn(listClasses(reasons.length), state !== 'holds' && 'text-muted')}
+                  aria-label={`Why you have ${group.name}`}
+                >
+                  {reasons.map((reason, index) => (
+                    // The sentence above says this end already
+                    <Reason
+                      key={index}
+                      words={ownReasonWords(reason)}
+                      reason={reasons.length === 1 && reason.ends_at === at ? { ...reason, ends_at: null } : reason}
+                    />
+                  ))}
+                </ul>
+              )}
             </li>
           ))}
         </ul>

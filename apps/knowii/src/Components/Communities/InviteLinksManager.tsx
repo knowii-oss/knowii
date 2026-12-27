@@ -96,7 +96,14 @@ function InviteLinkRow({ communityCuid, link, onChanged, onEdit, onUses, onDelet
           ) : (
             <>
               <span className="font-bold">{INVITE_LINK_WORDS.gives}</span>
-              {givenGroups.length > 0 && <span className="wrap-anywhere">{givenGroups.map((group) => group.name).join(', ')}</span>}
+              {givenGroups.length > 0 && (
+                <span className="wrap-anywhere">
+                  {INVITE_LINK_WORDS.givesGroups(
+                    givenGroups.map((group) => group.name),
+                    link.access_days,
+                  )}
+                </span>
+              )}
               <MemberTagList tags={link.member_tags} />
             </>
           )}

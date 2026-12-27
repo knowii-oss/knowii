@@ -27,6 +27,7 @@ import {
 } from '@/Components/ui';
 import type { AccessGroupNote, InvitationGrants } from '@/Components/Communities/InvitationGrantsPicker';
 import { InvitationGrantsPicker, NO_INVITATION_GRANTS } from '@/Components/Communities/InvitationGrantsPicker';
+import { daysError, daysOf, lengthOfDays, NO_END } from '@/Components/Communities/AccessEnd';
 import { INVITE_LINK_WORDS } from './invite-link-words';
 import { useCopyInviteLink } from './use-copy-invite-link';
 
@@ -130,7 +131,11 @@ export function InviteLinkFormDialog({
   const [grants, setGrants] = useState<InvitationGrants>(() =>
     link === null
       ? NO_INVITATION_GRANTS
-      : { accessGroups: link.access_groups.map((group) => group.cuid), memberTags: link.member_tags.map((tag) => tag.cuid) },
+      : {
+          accessGroups: link.access_groups.map((group) => group.cuid),
+          memberTags: link.member_tags.map((tag) => tag.cuid),
+          length: lengthOfDays(link.access_days),
+        },
   );
   const [grantsChanged, setGrantsChanged] = useState(false);
   // A group that a rule on an entitlement feeds, as the choices or the link know it: a link never gives it. The choices
@@ -151,6 +156,12 @@ export function InviteLinkFormDialog({
   const { fields, refused } = useFocusOnRefusal<HTMLFormElement>();
 
   const onSubmit = form.handleSubmit(async (values) => {
+    const lengthProblem = grants.accessGroups.length > 0 ? daysError(grants.length) : null;
+    if (lengthProblem !== null) {
+      setGrantsError(lengthProblem);
+      refused();
+      return;
+    }
     let expiresAt: string | null = null;
     if (values.ends_date !== '' && values.ends_time !== '') {
       const instant = zonedDateTimeToIso(values.ends_date, values.ends_time, zone);
@@ -171,6 +182,7 @@ export function InviteLinkFormDialog({
       // The picker cannot add a group with a rule that the link does not store, and a group that the choices do not know
       // (a list that did not load) stays: the server checks the list
       access_groups: grants.accessGroups,
+      access_days: grants.accessGroups.length > 0 ? daysOf(grants.length) : null,
       member_tags: grants.memberTags,
       expires_at: expiresAt,
       max_uses: maxText === '' ? null : Number(maxText),
@@ -197,6 +209,7 @@ export function InviteLinkFormDialog({
         ...(groupsChanged ? { access_groups: body.access_groups } : {}),
         ...(tagsChanged ? { member_tags: body.member_tags } : {}),
         max_uses: body.max_uses,
+        ...(body.access_days !== link.access_days ? { access_days: body.access_days } : {}),
         ...(endChanged ? { expires_at: body.expires_at } : {}),
       });
     }
@@ -214,7 +227,7 @@ export function InviteLinkFormDialog({
         } else if (field === 'expires_at') {
           form.setError('ends_date', { message });
           shown = true;
-        } else if (field === 'access_groups' || field === 'member_tags') {
+        } else if (field === 'access_groups' || field === 'access_days' || field === 'member_tags') {
           setGrantsError(message);
           shown = true;
         }
@@ -244,6 +257,14 @@ export function InviteLinkFormDialog({
       ? { text: INVITE_LINK_WORDS.fedByRuleStored, canCheck: true }
       : { text: INVITE_LINK_WORDS.fedByRuleShort, canCheck: false };
   };
+
+  // A group that the choices do not know has its name on the link
+  const givenNames = [
+    ...accessGroups,
+    ...(link?.access_groups.filter(({ cuid }) => !accessGroups.some((group) => group.cuid === cuid)) ?? []),
+  ]
+    .filter((group) => grants.accessGroups.includes(group.cuid) && !fedByRule(group.cuid))
+    .map((group) => group.name);
 
   const busy = form.formState.isSubmitting;
 
@@ -317,6 +338,7 @@ export function InviteLinkFormDialog({
             memberTags={memberTags}
             canGiveAccessGroups={canGiveAccessGroups}
             canGiveMemberTags={canGiveMemberTags}
+            canChooseLength
             value={grants}
             onChange={(value) => {
               // The picker gives only the items that it shows: a group or a tag that the choices do not know (a list that
@@ -327,6 +349,7 @@ export function InviteLinkFormDialog({
                   ...current.accessGroups.filter((cuid) => !accessGroups.some((group) => group.cuid === cuid)),
                 ],
                 memberTags: [...value.memberTags, ...current.memberTags.filter((cuid) => !memberTags.some((tag) => tag.cuid === cuid))],
+                length: value.accessGroups.length > 0 ? value.length : NO_END,
               }));
               setGrantsChanged(true);
               setGrantsError(null);
@@ -336,6 +359,11 @@ export function InviteLinkFormDialog({
             tagLimitText={INVITE_LINK_WORDS.tagLimit}
             aria-describedby={warningId}
           />
+          {givenNames.length > 0 && (
+            <p className="wrap-anywhere">
+              {INVITE_LINK_WORDS.givesGroups(givenNames, daysError(grants.length) === null ? daysOf(grants.length) : null)}
+            </p>
+          )}
           <p id={warningId} className="text-sm text-muted">
             {INVITE_LINK_WORDS.warning}
           </p>

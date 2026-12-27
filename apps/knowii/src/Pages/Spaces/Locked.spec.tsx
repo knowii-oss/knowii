@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import axe from 'axe-core';
-import type { Community, FreePreviewLink, SpaceLockScreen } from '@knowii/common';
+import type { Community, FreePreviewLink, LockedAccess, SpaceLockScreen } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
 import LockedSpacePage from './Locked';
 
@@ -78,7 +78,7 @@ const lockScreen: SpaceLockScreen = {
   ways_in: [{ name: 'Buy the course', text: 'Lifetime access', url: 'https://shop.example.com/course' }],
 };
 
-const pageOf = (freePreviews: FreePreviewLink[], screenOfSpace = lockScreen) => (
+const pageOf = (freePreviews: FreePreviewLink[], screenOfSpace = lockScreen, access: LockedAccess[] = []) => (
   <AppDataProvider>
     <LockedSpacePage
       community={community}
@@ -86,6 +86,7 @@ const pageOf = (freePreviews: FreePreviewLink[], screenOfSpace = lockScreen) => 
       space={screenOfSpace.space}
       lockScreen={screenOfSpace}
       freePreviews={freePreviews}
+      access={access}
     />
   </AppDataProvider>
 );
@@ -127,6 +128,7 @@ describe('The lock page (#1421, design 6.2)', () => {
           community={community}
           spaceGroups={[]}
           freePreviews={[]}
+          access={[]}
           space={{ ...lockScreen.space, name: 'Expert course' }}
           lockScreen={lockScreen}
         />
@@ -145,6 +147,7 @@ describe('The lock page (#1421, design 6.2)', () => {
           community={community}
           spaceGroups={[]}
           freePreviews={[]}
+          access={[]}
           space={{ ...lockScreen.space, name: 'Expert course' }}
           lockScreen={{ ...lockScreen, title: 'Join the course' }}
         />
@@ -153,6 +156,14 @@ describe('The lock page (#1421, design 6.2)', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Join the course' })).toBeInTheDocument();
     expect(screen.getByText('Expert course')).toBeInTheDocument();
+  });
+
+  it('says that the access of the reader ended (#1452)', () => {
+    render(pageOf([], lockScreen, [{ group: { cuid: 'g1', name: 'Club' }, state: 'ended', at: '2020-01-28T12:00:00+00:00' }]));
+
+    expect(
+      screen.getByText(/^Your access to .*Club.* ended on 28 January 2020.*\. What you wrote and what you did stays\.$/),
+    ).toBeInTheDocument();
   });
 
   it('offers no "Join", no composer and no count: the reader is a member already', () => {
@@ -171,6 +182,7 @@ describe('The lock page (#1421, design 6.2)', () => {
           community={community}
           spaceGroups={[]}
           freePreviews={[]}
+          access={[]}
           space={link}
           lockScreen={{ ...lockScreen, space: link, title: 'Partner shop' }}
         />

@@ -35,7 +35,7 @@ describe('entitlementKeysError (#1386)', () => {
 });
 
 describe('accessGroupMemberSchema (#1452)', () => {
-  const member = { cuid: 'u1', name: 'Ada', username: 'ada', avatar_url: null };
+  const member = { cuid: 'u1', name: 'Ada', username: 'ada', avatar_url: null, ends_at: null, reads_every_space: false };
   const hidden = {
     cuid: null,
     kind: 'other',
@@ -60,7 +60,10 @@ describe('accessGroupMemberSchema (#1452)', () => {
     };
     const parsed = accessGroupMemberSchema.parse({ ...member, reasons: [invited, hidden], ended_reasons: [] });
     expect(parsed.reasons.map((reason) => reason.kind)).toEqual(['invitation', 'other']);
-    expect(ownAccessSchema.parse({ group: { cuid: 'g1', name: 'Club' }, reasons: [invited] }).reasons).toHaveLength(1);
+    expect(
+      ownAccessSchema.parse({ group: { cuid: 'g1', name: 'Club' }, state: 'holds', at: null, reasons: [invited] }).reasons,
+    ).toHaveLength(1);
+    expect(ownAccessSchema.safeParse({ group: { cuid: 'g1', name: 'Club' }, state: 'soon', at: null, reasons: [] }).success).toBe(false);
   });
 
   it('refuses a member without reasons and an unknown kind', () => {

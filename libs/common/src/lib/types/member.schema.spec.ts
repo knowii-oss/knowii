@@ -13,6 +13,7 @@ const invitation = {
   bounce_type: null,
   hidden_from_member_list: false,
   access_groups: [{ cuid: 'g1', name: 'Paid' }],
+  access_days: null,
   member_tags: [
     {
       cuid: 't1',

@@ -16,7 +16,8 @@ export const INVITATION_WORDS = {
   managersOnly: 'managers only',
   tagLimit: (limit: number) => `An invitation holds at most ${limit} tags`,
   // A row of "Pending invitations"
-  pendingAccessGroups: (names: string) => `Access groups: ${names}`,
+  pendingAccessGroups: (names: string, days: number | null = null) =>
+    `Access groups: ${names}${days === null ? '' : `, for ${days === 1 ? '1 day' : `${days} days`}`}`,
   // The invitation carries the choice to be hidden from the member list (ADR 0079), which the privacy policy says that
   // the managers see (#1795)
   pendingHidden: 'Hidden from the member list at the join',

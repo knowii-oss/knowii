@@ -1,5 +1,6 @@
 import type { Notification } from '@knowii/common';
 import {
+  COMMUNITY_ABOUT_URL,
   COMMUNITY_STORAGE_URL,
   EVENT_URL,
   MODERATION_CASE_URL,
@@ -25,6 +26,11 @@ export const commentHash = (cuid: string) => `comment-${cuid}`;
  * The anchor of a chat message in the page: `#message-{cuid}`, like `#comment-{cuid}` for the comments (#1205)
  */
 export const messageAnchor = (cuid: string) => `message-${cuid}`;
+
+/**
+ * The part "Your access" of the page about a community (#1452). WARNING: aligned with ItemAddress::ofOwnAccess()
+ */
+export const YOUR_ACCESS_ANCHOR = 'your-access-title';
 
 /**
  * The query parameter of a chat space that opens the thread of a message: `?thread={cuid}`
@@ -65,6 +71,7 @@ export const messageInAddress = (): string | null => itemInAddress(messageAnchor
  *    query is in alphabetical order, so that the router keeps the fragment
  * 8. a new report (#1480): the page of its case, which needs no space
  * 9. a full storage (#1909): the page "Storage" of the community, which needs no space
+ * 10. the end of an access (#1452): "Your access" on the page about the community, which needs no space
  *
  * The server builds the same addresses for its emails (ItemAddress.php): one table of cases tests both. The ones of point 7
  * are in ModerationMessages.php.
@@ -85,6 +92,9 @@ export function notificationHref(notification: Pick<Notification, 'community' | 
   }
   if (target.storage_alert_cuid) {
     return route(COMMUNITY_STORAGE_URL, { communitySlug: community.slug });
+  }
+  if (target.access_group_cuid) {
+    return `${route(COMMUNITY_ABOUT_URL, { communitySlug: community.slug })}#${YOUR_ACCESS_ANCHOR}`;
   }
   if (!space) {
     return null;

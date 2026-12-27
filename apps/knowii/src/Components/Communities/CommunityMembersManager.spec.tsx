@@ -75,6 +75,7 @@ const invitation: CommunityInvitation = {
   bounce_type: null,
   hidden_from_member_list: false,
   access_groups: [],
+  access_days: null,
   member_tags: [],
 };
 
@@ -351,7 +352,13 @@ describe('CommunityMembersManager', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Invite' }));
     await waitFor(() =>
-      expect(create).toHaveBeenLastCalledWith('c1', { email: 'ada@example.com', role: 'member', access_groups: [], member_tags: [] }),
+      expect(create).toHaveBeenLastCalledWith('c1', {
+        email: 'ada@example.com',
+        role: 'member',
+        access_groups: [],
+        member_tags: [],
+        access_days: null,
+      }),
     );
     await waitFor(() => expect(screen.getByLabelText('Invite by email')).toHaveValue(''));
   });
@@ -586,6 +593,7 @@ describe('CommunityMembersManager: the groups and the tags of an invitation (#13
     await userEvent.click(await screen.findByRole('button', { name: 'Access groups and tags' }));
     const dialog = await screen.findByRole('dialog', { name: 'Access groups and tags' });
     await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Paid' }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'For a number of days' }));
     await userEvent.click(within(dialog).getByRole('checkbox', { name: /^Onboarded ?\(managers only\)$/ }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
     // The dialog gives the focus back to its button after its leave transition: wait for it, so that the late return
@@ -601,6 +609,7 @@ describe('CommunityMembersManager: the groups and the tags of an invitation (#13
         role: 'member',
         access_groups: ['g1'],
         member_tags: ['t2'],
+        access_days: 30,
       }),
     );
     expect(await screen.findByRole('button', { name: 'Access groups and tags' })).toBeInTheDocument();
@@ -615,6 +624,7 @@ describe('CommunityMembersManager: the groups and the tags of an invitation (#13
         {
           ...invitation,
           access_groups: [{ cuid: 'g1', name: 'Paid' }],
+          access_days: 30,
           member_tags: [tag('t2', 'Onboarded', 'managers')],
           hidden_from_member_list: true,
         },
@@ -627,7 +637,7 @@ describe('CommunityMembersManager: the groups and the tags of an invitation (#13
     );
 
     const list = await screen.findByRole('list', { name: 'Pending invitations' });
-    expect(await within(list).findByText('Access groups: Paid')).toBeInTheDocument();
+    expect(await within(list).findByText('Access groups: Paid, for 30 days')).toBeInTheDocument();
     expect(within(within(list).getByRole('list', { name: 'Tags' })).getByText('Onboarded')).toBeInTheDocument();
     expect(within(list).getByText(INVITATION_WORDS.pendingHidden)).toBeInTheDocument();
 

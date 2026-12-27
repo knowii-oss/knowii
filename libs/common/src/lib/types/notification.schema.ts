@@ -1,3 +1,4 @@
+import { accessEndInWords } from '../utils/access-end.fn';
 import { z } from 'zod';
 import { isolate } from '../utils/isolate.fn';
 import type { DateInput } from '../utils/time-zone.fn';
@@ -38,6 +39,9 @@ export const notificationKindSchema = z.enum([
   'report_new',
   // The storage of a community that the person manages is nearly full or full (#1909, level 0)
   'storage',
+  // The access of the person to a group ends in some days, or ended (#1452, level 1)
+  'access_ends_soon',
+  'access_ended',
 ]);
 export type NotificationKind = z.infer<typeof notificationKindSchema>;
 
@@ -64,6 +68,8 @@ export const notificationReasonSchema = z.enum([
   'moderates_community',
   // The person is the owner or an admin of the community (#1909)
   'manages_community',
+  // The person has an access with an end, or had it (#1452)
+  'has_access',
 ]);
 export type NotificationReason = z.infer<typeof notificationReasonSchema>;
 
@@ -74,6 +80,12 @@ export const eventChangeSchema = z.enum(['moved', 'details', 'cancelled', 'resto
 export type EventChange = z.infer<typeof eventChangeSchema>;
 
 const namedSchema = z.object({ cuid: z.string(), slug: z.string(), name: z.string() });
+
+/**
+ * The group and the end of a line about the end of an access (#1452). WARNING: aligned with NotificationResource::accessOf
+ */
+export const endingAccessSchema = z.object({ group: z.object({ cuid: z.string(), name: z.string() }), ends_at: z.string().nullable() });
+export type EndingAccess = z.infer<typeof endingAccessSchema>;
 
 /**
  * What the client needs to open the exact item of a notification or of a line of the "Catch up" card.
@@ -100,6 +112,8 @@ export const notificationTargetSchema = z.object({
   moderation_case_cuid: z.string().nullable().optional(),
   // A line about the storage of the community (#1909): the page "Storage" opens it
   storage_alert_cuid: z.string().nullable().optional(),
+  // A line about the end of an access (#1452): the group, which "Your access" names
+  access_group_cuid: z.string().nullable().optional(),
 });
 export type NotificationTarget = z.infer<typeof notificationTargetSchema>;
 
@@ -141,6 +155,8 @@ export const notificationSchema = z.object({
   event_change: eventChangeSchema.nullable().optional(),
   // The 1-hour reminder of an event with a meeting address says "Join" (#1482); false for the other kinds
   can_join: z.boolean().optional(),
+  // The group and the end of a line about the end of an access (#1452); null for the other kinds
+  access: endingAccessSchema.nullable().optional(),
   seen_at: z.coerce.date().nullable(),
   read_at: z.coerce.date().nullable(),
   created_at: z.coerce.date(),
@@ -221,6 +237,11 @@ export const EVENT_ANSWER_KINDS: readonly NotificationKind[] = [
 export const MODERATION_KINDS: readonly NotificationKind[] = ['moderation_decision', 'report_result', 'report_new'];
 
 /**
+ * The lines about the end of an access (#1452): they name nobody, and the line shows a key in place of a picture
+ */
+export const ACCESS_KINDS: readonly NotificationKind[] = ['access_ends_soon', 'access_ended'];
+
+/**
  * The word of the marker of an unread line, shown before its sentence: no sentence starts with it (#1799)
  */
 export const NOTIFICATION_NEW_MARKER = 'New';
@@ -237,6 +258,7 @@ export const NOTIFICATION_NEW_MARKER = 'New';
  *    <title>", "Cancelled: <title>", "Back on: <title>, <start>"; "Tomorrow, 17:00 Central European Standard Time: <title>"
  *    for a reminder (the day in words when it is today or tomorrow); "The replay of <title> is ready". No name, no count.
  * 5. For a report or a decision on it (#1480): the words of the server, as they come
+ * 6. For the end of an access (#1452): "Your access to <group> ends on 28 January", "Your access to <group> ended on 28 January"
  *
  * No sentence starts with the word of the marker of an unread line (`NOTIFICATION_NEW_MARKER`, #1799). A name and a title
  * keep the direction of their own letters (isolate()).
@@ -290,7 +312,25 @@ export function notificationSentence(notification: Notification, zone?: string |
       return notification.message ?? 'A new report';
     case 'storage':
       return notification.message ?? 'The storage of a community is nearly full';
+    case 'access_ends_soon':
+    case 'access_ended':
+      return accessEndSentence(notification, zone);
   }
+}
+
+/**
+ * The sentence of a line about the end of an access (#1452), in the zone of the reader: a line of the list, or of the
+ * "Catch up" card [W]
+ */
+export function accessEndSentence(
+  line: { kind: NotificationKind; access?: EndingAccess | null | undefined },
+  zone?: string | null,
+): string {
+  const verb = line.kind === 'access_ended' ? 'ended' : 'ends';
+  if (!line.access?.ends_at) {
+    return verb === 'ended' ? 'Your access to a group ended' : 'Your access to a group ends soon';
+  }
+  return `Your access to ${isolate(line.access.group.name)} ${verb} on ${accessEndInWords(line.access.ends_at, zone)}`;
 }
 
 /**
@@ -428,6 +468,9 @@ export function notificationReasonSentence(notification: Pick<Notification, 'rea
     // [W] #1909
     case 'manages_community':
       return `You are the owner or an admin of ${isolate(notification.community.name)}.`;
+    // [W] #1452
+    case 'has_access':
+      return `The team of ${isolate(notification.community.name)} gave you an access with an end.`;
   }
 }
 
@@ -457,11 +500,14 @@ export const catchUpLineSchema = z.object({
   author: authorSchema.nullable(),
   date: z.coerce.date(),
   target: notificationTargetSchema,
-  // A line about an event that the member answered (#1482): what happened. Null for the other lines
+  // A line about an event that the member answered (#1482) or about the end of an access (#1452): what happened. Null for the
+  // other lines
   notification_kind: notificationKindSchema.nullable().optional(),
   event_change: eventChangeSchema.nullable().optional(),
   event_starts_at: z.coerce.date().nullable().optional(),
   event_ends_at: z.coerce.date().nullable().optional(),
+  // A line about the end of an access (#1452). Null for the other lines
+  access: endingAccessSchema.nullable().optional(),
 });
 export type CatchUpLine = z.infer<typeof catchUpLineSchema>;
 
@@ -489,7 +535,7 @@ export const NO_TEXT_TO_PREVIEW = 'No text to preview';
  */
 export function catchUpLineHeadline(
   line: Pick<CatchUpLine, 'title' | 'excerpt'> &
-    Partial<Pick<CatchUpLine, 'message' | 'notification_kind' | 'event_change' | 'event_starts_at' | 'event_ends_at'>>,
+    Partial<Pick<CatchUpLine, 'message' | 'notification_kind' | 'event_change' | 'event_starts_at' | 'event_ends_at' | 'access'>>,
   zone?: string | null,
 ): string {
   // A line about an event that the member answered says what happened (#1482): "Cancelled: <title>"
@@ -499,6 +545,9 @@ export function catchUpLineHeadline(
     if (sentence) {
       return sentence;
     }
+  }
+  if (kind && ACCESS_KINDS.includes(kind)) {
+    return accessEndSentence({ kind, access: line.access }, zone);
   }
   return line.message || line.title || line.excerpt || NO_TEXT_TO_PREVIEW;
 }

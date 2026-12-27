@@ -1,4 +1,4 @@
-import type { Community, FreePreviewLink, LockedSpace, NavigationSpaceGroup, SpaceLockScreen } from '@knowii/common';
+import type { Community, FreePreviewLink, LockedSpace, NavigationSpaceGroup, LockedAccess, SpaceLockScreen } from '@knowii/common';
 import { COMMUNITY_URL, lockedSpaceEmoji } from '@knowii/common';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
@@ -16,6 +16,7 @@ interface Props {
   lockScreen: SpaceLockScreen;
   // The free lessons of the space (#1881, ADR 0086): the reloads of the navigation read them again (CommunityShell)
   freePreviews: FreePreviewLink[];
+  access: LockedAccess[];
 }
 
 /**
@@ -24,7 +25,7 @@ interface Props {
  * No composer, no list, no count, no member, no "Join": the reader is a member already. It joins no channel of the space:
  * the community channel of `CommunityShell` reloads it, and when the access comes the server answers with the space.
  */
-export default function LockedSpacePage({ community, spaceGroups, space, lockScreen, freePreviews }: Props) {
+export default function LockedSpacePage({ community, spaceGroups, space, lockScreen, freePreviews, access }: Props) {
   const emoji = lockedSpaceEmoji(space);
   // The reload of CommunityShell sends `space` again, not `lockScreen`: the lock screen shows the space of now, and a
   // title that is the name of the space (no title written) follows a rename
@@ -51,7 +52,12 @@ export default function LockedSpacePage({ community, spaceGroups, space, lockScr
       titleInContent
     >
       <CommunityShell community={community} spaceGroups={spaceGroups} activeSpaceCuid={space.cuid} contentWidth="readable">
-        <LockScreen lockScreen={current} communitySlug={community.slug} tryFirst={{ communityName: community.name, pages: freePreviews }} />
+        <LockScreen
+          lockScreen={current}
+          access={access}
+          communitySlug={community.slug}
+          tryFirst={{ communityName: community.name, pages: freePreviews }}
+        />
       </CommunityShell>
     </AppLayout>
   );

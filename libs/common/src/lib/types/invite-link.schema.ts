@@ -51,6 +51,7 @@ export const inviteLinkSchema = z.object({
   max_uses: z.number().int().nullable(),
   uses_count: z.number().int(),
   access_groups: z.array(inviteLinkAccessGroupSchema),
+  access_days: z.number().int().nullable(),
   member_tags: z.array(memberTagSchema),
   created_at: z.string(),
   updated_at: z.string(),
@@ -121,6 +122,7 @@ export const inviteLinkFormSchema = z.object({
         .refine((name) => !/\p{Cf}/u.test(name), { error: 'Remove the invisible characters from the name' }),
     ),
   access_groups: z.array(z.string()).max(MAX_ACCESS_GROUPS_PER_COMMUNITY),
+  access_days: z.number().int().nullable(),
   member_tags: z.array(z.string()).max(MAX_MEMBER_TAGS_PER_MEMBER),
   expires_at: z.string().nullable(),
   max_uses: z

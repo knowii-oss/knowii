@@ -598,6 +598,10 @@ export const COMMUNITY_API_PARAM_ACCESS_GROUP = '{accessGroupCuid}';
 export const COMMUNITY_ACCESS_GROUP_API_PATH = `${COMMUNITY_ACCESS_GROUPS_API_PATH}/${COMMUNITY_API_PARAM_ACCESS_GROUP}`;
 export const COMMUNITY_ACCESS_GROUP_MEMBERS_API_PATH = `${COMMUNITY_ACCESS_GROUP_API_PATH}/members`;
 export const COMMUNITY_ACCESS_GROUP_MEMBER_API_PATH = `${COMMUNITY_ACCESS_GROUP_MEMBERS_API_PATH}/${COMMUNITY_API_PARAM_MEMBER}`;
+// The reasons of the members for their access groups, one by one (#1452, ADR 0088)
+export const COMMUNITY_API_PARAM_ACCESS_GRANT = '{accessGrantCuid}';
+export const COMMUNITY_ACCESS_GRANTS_API_PATH = `${COMMUNITY_API_PATH}/access-grants`;
+export const COMMUNITY_ACCESS_GRANT_API_PATH = `${COMMUNITY_ACCESS_GRANTS_API_PATH}/${COMMUNITY_API_PARAM_ACCESS_GRANT}`;
 export const COMMUNITY_ACCESS_GROUP_SPACE_GROUPS_API_PATH = `${COMMUNITY_ACCESS_GROUP_API_PATH}/space-groups`;
 // The entitlement keys that give an access group (#1386, ADR 0047)
 export const COMMUNITY_ACCESS_GROUP_RULES_API_PATH = `${COMMUNITY_ACCESS_GROUP_API_PATH}/rules`;
@@ -641,6 +645,9 @@ export const MAX_LENGTH_ACCESS_GROUP_NAME = 64;
 export const MAX_LENGTH_ACCESS_GROUP_DESCRIPTION = 500;
 // WARNING: aligned with MAX_ACCESS_GROUPS_PER_COMMUNITY (Constants.php)
 export const MAX_ACCESS_GROUPS_PER_COMMUNITY = 50;
+// The dates of an access (#1452, ADR 0088). WARNING: aligned with MAX_ACCESS_DAYS and MAX_ACCESS_YEARS (Constants.php)
+export const MAX_ACCESS_DAYS = 365;
+export const MAX_ACCESS_YEARS = 10;
 // Invite links (#1391, ADR 0062). WARNING: aligned with ApiRoutes.php and Constants.php
 export const COMMUNITY_INVITE_LINKS_API_PATH = `${COMMUNITY_API_PATH}/invite-links`;
 export const COMMUNITY_API_PARAM_INVITE_LINK = '{inviteLinkCuid}';
