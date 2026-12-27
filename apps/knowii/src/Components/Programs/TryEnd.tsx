@@ -161,8 +161,12 @@ export function TryEnd({ community, spaceGroups, beside, quiz = null }: StepEndP
           href={hrefOf(next)}
           space={spaceNameOf(spaceGroups, next, step)}
           waits={goingOn !== null}
-          // Closed meanwhile, and nothing was left to mark: the page of the program says what is open now
-          onRefused={() => router.visit(programHref)}
+          // Closed meanwhile, and nothing was left to mark: the page of the program says what is open now. No page shows the
+          // refusal, so the history of the tab is forgotten here (history-spaces.ts)
+          onRefused={() => {
+            router.clearHistory();
+            router.visit(programHref);
+          }}
           onPress={(event, href) => {
             // With a key or the middle button, the next step opens in another tab
             goesOnAfter.current = event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);

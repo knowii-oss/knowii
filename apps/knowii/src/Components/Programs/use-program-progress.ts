@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import type { ApiResult, Community, Program, ProgramStage, ProgramStep } from '@knowii/common';
-import { COMMUNITY_URL, knowiiApiClient, PROGRAM_CONTINUE_URL, useAppData } from '@knowii/common';
-import type { RefusedAnswer } from '@/Components/Spaces/refused-reload';
-import { handleRefusedReload, reloadWorked } from '@/Components/Spaces/refused-reload';
+import { knowiiApiClient, PROGRAM_CONTINUE_URL, useAppData } from '@knowii/common';
+import { answersOfReload } from '@/Components/Spaces/refused-reload';
 import { useFocusAfterRender } from '@/Components/ui';
 import { cameFromHistory } from '@/history-moves';
 import type { Refusal } from './mark-refusal';
@@ -170,16 +169,13 @@ export function useProgramProgress(
     }
     isStale.current = false;
     readAt.current = changes.current;
-    const path = window.location.pathname;
     router.reload({
       only: lessonsToo.current ? ['program', 'progress'] : ['program'],
       onCancelToken: (token) => {
         reading.current = token;
       },
-      onSuccess: reloadWorked,
       // The space of the page can close before its live event comes
-      onHttpException: (response: RefusedAnswer) =>
-        handleRefusedReload(response, { homeHref: route(COMMUNITY_URL, { communitySlug: community.slug }), path, showToast }),
+      ...answersOfReload(community.slug, showToast),
       onFinish: () => {
         reading.current = null;
       },

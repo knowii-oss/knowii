@@ -1332,7 +1332,7 @@ describe('why a mark did not work, in the words of the application', () => {
     expect(screen.queryByText('The text of the server')).toBeNull();
     expect(screen.queryByText('This page is not a step of your program any more.')).toBeNull();
     expect(screen.getByText(/Lesson 2 of 3/)).toBeInTheDocument();
-    expect(router.reload).toHaveBeenCalledWith({ only: ['progress', 'done', 'inProgram'] });
+    expect(router.reload).toHaveBeenCalledWith(expect.objectContaining({ only: ['progress', 'done', 'inProgram'] }));
     expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
   });
 });
@@ -1422,7 +1422,7 @@ describe('what stays on the page (#1866)', () => {
     expect(await screen.findByText('This page is not a step of your program any more.')).toBeInTheDocument();
     expect(screen.getByText(/Lesson 2 of 3/)).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Go on' })).toBeNull();
-    expect(router.reload).toHaveBeenCalledWith({ only: ['progress', 'done', 'inProgram'] });
+    expect(router.reload).toHaveBeenCalledWith(expect.objectContaining({ only: ['progress', 'done', 'inProgram'] }));
     expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
   });
 

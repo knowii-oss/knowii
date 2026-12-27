@@ -202,6 +202,20 @@ describe('the program beside a free lesson, for a person who tries it (#1881)', 
     expect(await screen.findAllByText('You no longer have access to this page.')).toHaveLength(1);
   });
 
+  it('leaves the page with one message when the server refuses it after the program is gone', async () => {
+    vi.spyOn(programs, 'get').mockResolvedValue(refused(404));
+    const { rerender } = render(previewOf(triedOf(programOf([A, B]))));
+    rerender(previewOf(null));
+    const reload = vi.mocked(router.reload).mock.calls.at(-1)?.[0] as unknown as {
+      only: string[];
+      onHttpException: (response: { status: number; data: unknown }) => unknown;
+    };
+    expect(reload.only).toEqual(['progress', 'done', 'inProgram']);
+    act(() => void expect(reload.onHttpException({ status: 404, data: { component: 'Error' } })).toBe(false));
+    expect(router.visit).toHaveBeenCalledExactlyOnceWith('/communities.show', expect.objectContaining({ replace: true }));
+    expect(await screen.findAllByText('You no longer have access to this page.')).toHaveLength(1);
+  });
+
   it.each([
     ['the page of its space', pageOf],
     ['the same page', previewOf],
@@ -227,6 +241,31 @@ describe('the program beside a free lesson, for a person who tries it (#1881)', 
 
     expect(await screen.findByText('This page is not a step of the program any more.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open the program' })).toBeInTheDocument();
+  });
+
+  it('says that the page is not a step to a person who started meanwhile and cannot start any more', async () => {
+    const started = followedOf(programOf([B]));
+    vi.spyOn(programs, 'get').mockResolvedValue(good({ ...started, can_start: false, way_in: null }));
+    const { rerender } = render(previewOf(triedOf(programOf([A, B]))));
+    rerender(previewOf(null));
+    expect(await screen.findByText('This page is not a step of the program any more.')).toBeInTheDocument();
+  });
+
+  it('says one time that the page could not refresh, and again after a read that worked', () => {
+    render(previewOf(triedOf(programOf([A, B]))));
+    act(() => void window.dispatchEvent(new Event('focus')));
+    const { onHttpException, onSuccess } = vi.mocked(router.reload).mock.calls.at(-1)?.[0] as unknown as {
+      onHttpException: (response: { status: number; data: unknown }) => unknown;
+      onSuccess: () => void;
+    };
+    const fail = () => act(() => void expect(onHttpException({ status: 503, data: '' })).toBe(false));
+    const messages = () => screen.getAllByText('This page could not refresh. It stays as it is.');
+    fail();
+    fail();
+    expect(messages()).toHaveLength(1);
+    onSuccess();
+    fail();
+    expect(messages()).toHaveLength(2);
   });
 
   it.each([
@@ -388,6 +427,21 @@ describe('the end of a free lesson, for a person who tries the program (#1881, d
     expect(await screen.findByRole('button', { name: 'Mark as done' })).toBeInTheDocument();
   });
 
+  it('marks the step again after the person took the mark back in another tab', async () => {
+    const steps = [A, B];
+    const mark = answersWith(doneOf(steps, ['a']));
+    const { rerender } = open(steps);
+    await userEvent.click(screen.getByRole('button', { name: 'Mark as done' }));
+    await screen.findByRole('button', { name: 'Undo' });
+    // The page reads the program again: the first read asks for the one after the mark
+    for (const read of [triedOf(programOf(steps)), triedOf(programOf(steps))]) {
+      act(() => void window.dispatchEvent(new Event('focus')));
+      rerender(previewOf({ ...read, way_in: wayIn }));
+    }
+    await userEvent.click(await screen.findByRole('button', { name: 'Mark as done' }));
+    await waitFor(() => expect(mark).toHaveBeenCalledTimes(2));
+  });
+
   it('takes a double click as one press', async () => {
     const steps = [A, B];
     const mark = answersWith(doneOf(steps, ['a']));
@@ -489,12 +543,14 @@ describe('the end of a free lesson, for a person who tries the program (#1881, d
     expect(screen.getByRole('region', { name: 'Step 2 is not open for you yet' })).toBeInTheDocument();
   });
 
-  it('opens the page of the program when "Next" is refused and nothing was left to mark', () => {
+  it.each([403, 404])('opens the page of the program when "Next" is refused (%i) and nothing was left to mark', (status) => {
     open(doneOf([A, B], ['a']));
     const answer = refusals.get('/pages.show/course/page-b?program=notes-that-work');
     expect(answer?.({ status: 500 })).toBeUndefined();
     expect(router.visit).not.toHaveBeenCalled();
-    expect(answer?.({ status: 403 })).toBe(false);
+    expect(router.clearHistory).not.toHaveBeenCalled();
+    expect(answer?.({ status })).toBe(false);
+    expect(router.clearHistory).toHaveBeenCalledOnce();
     expect(router.visit).toHaveBeenCalledExactlyOnceWith('/programs.show/notes-that-work');
   });
 
