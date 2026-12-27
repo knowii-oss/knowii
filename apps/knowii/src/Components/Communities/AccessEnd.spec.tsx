@@ -161,8 +161,99 @@ describe('"Members of Club" with the dates (#1452)', () => {
 
     await waitFor(() => expect(update).toHaveBeenCalledWith('c1', 'reason-manual', { ends_at: '2027-02-28T22:59:59.000Z' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Change the end for Ada Lind' })).toBeNull());
-    expect(list).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(dialog.getByText('Ada Lind').closest('li')).toHaveFocus());
+    // The row has the answer of the server, and the list does not load again
+    expect(dialog.queryByText(/until 28 January/)).toBeNull();
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts the focus on the first field when Enter in "Last day" adds the person', async () => {
+    const { dialog } = await openWith(ada([accessReason('manual')]));
+    const add = vi
+      .spyOn(members, 'add')
+      .mockResolvedValue({ ok: true, message: '', data: { ...ada([accessReason('manual')]), cuid: 'u2' } });
+    const who = dialog.getByLabelText('Username or email');
+
+    await userEvent.type(who, 'bo');
+    await userEvent.click(dialog.getByRole('radio', { name: 'Until a date' }));
+    await chooseDay(dialog.getByLabelText('Last day'), '2027-02-28');
+    await userEvent.type(dialog.getByLabelText('Last day'), '{Enter}');
+
+    await waitFor(() => expect(add).toHaveBeenCalledOnce());
+    await waitFor(() => expect(who).toHaveFocus());
+  });
+
+  describe('in a long list', () => {
+    const person = (n: number, day = 10 + n): AccessGroupMember => {
+      const end = `2027-01-${String(day)}T22:59:59+00:00`;
+      return { ...ada([accessReason('manual', { ends_at: end })], end), cuid: `u${n}`, name: `Person ${n}` };
+    };
+    const pageOf = (items: AccessGroupMember[], offset: number, nextOffset: number | null) => {
+      const answer = answerWith(...items);
+      return { ...answer, data: { items, pagination: { ...answer.data.pagination, offset, nextOffset, totalCount: 5 } } };
+    };
+    const open = async (...pages: ReturnType<typeof pageOf>[]) => {
+      const list = vi.spyOn(members, 'list');
+      pages.forEach((page) => list.mockResolvedValueOnce(page));
+      render(
+        <AppDataProvider>
+          <AccountTimeZoneProvider value="Europe/Brussels">
+            <GroupMembersDialog communityCuid="c1" group={club} byEmail onClose={() => undefined} />
+          </AccountTimeZoneProvider>
+        </AppDataProvider>,
+      );
+      const dialog = within(await screen.findByRole('dialog', { name: 'Members of Club' }));
+      await dialog.findByText('Person 1');
+      return { dialog, list };
+    };
+    const change = async (dialog: Awaited<ReturnType<typeof open>>['dialog'], n: number, answer: AccessGroupMember) => {
+      vi.spyOn(knowiiApiClient.communities.accessGrants, 'update').mockResolvedValue({ ok: true, message: '', data: answer });
+      await userEvent.click(dialog.getByRole('button', { name: `Change the end for Person ${n}` }));
+      const inside = within(await screen.findByRole('dialog', { name: `Change the end for Person ${n}` }));
+      await userEvent.click(inside.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: `Change the end for Person ${n}` })).toBeNull());
+    };
+    const names = (dialog: Awaited<ReturnType<typeof open>>['dialog']) =>
+      dialog.getAllByText(/^Person \d$/).map((name) => name.textContent);
+
+    it('changes the row in its place, also on a later page', async () => {
+      const { dialog, list } = await open(pageOf([person(1), person(2)], 0, 2), pageOf([person(3), person(4)], 2, 4));
+      await userEvent.click(dialog.getByRole('button', { name: 'Show more' }));
+      await dialog.findByText('Person 4');
+
+      await change(dialog, 3, person(3, 30));
+
+      expect(names(dialog)).toEqual(['Person 1', 'Person 2', 'Person 3', 'Person 4']);
+      await waitFor(() => expect(dialog.getByText('Person 3').closest('li')).toHaveFocus());
+      expect(dialog.getByText('Person 3').closest('li')).toHaveTextContent('30 January');
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(dialog.getByRole('button', { name: 'Show more' })).toBeInTheDocument();
+    });
+
+    it.each([
+      ['without an end', null],
+      ['with a later end', '2027-03-20T22:59:59+00:00'],
+    ])('takes a person out of "Ends in the next 30 days" %s, and skips nobody after it', async (_what, end) => {
+      const { dialog, list } = await open(
+        pageOf([person(1)], 0, null),
+        pageOf([person(1), person(2)], 0, 2),
+        // The next page of the server has one that shows already
+        pageOf([person(2), person(3)], 1, null),
+      );
+      await userEvent.click(dialog.getByRole('checkbox', { name: 'Ends in the next 30 days' }));
+      await dialog.findByText('Person 2');
+
+      await change(dialog, 1, { ...person(1), reasons: [accessReason('manual', { ends_at: end })], ends_at: end });
+      expect(names(dialog)).toEqual(['Person 2']);
+      await waitFor(() => expect(dialog.getByText('Person 2').closest('li')).toHaveFocus());
+      expect(list).toHaveBeenCalledTimes(2);
+
+      await userEvent.click(dialog.getByRole('button', { name: 'Show more' }));
+      await dialog.findByText('Person 3');
+      expect(list).toHaveBeenLastCalledWith('c1', 'g1', 20, 1, expect.any(String));
+      expect(names(dialog)).toEqual(['Person 2', 'Person 3']);
+      await waitFor(() => expect(dialog.getByText('Person 3').closest('li')).toHaveFocus());
+    });
   });
 
   it('takes an end away, and shows a refusal of the server in the dialog', async () => {
