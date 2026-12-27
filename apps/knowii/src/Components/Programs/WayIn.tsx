@@ -88,14 +88,13 @@ export function OutsideAction({ community, program, wayIn }: WayInProps & { wayI
       : undefined);
   const href = other && stepHref(community, other, program);
   const didAll = texts.length > 0 && left === undefined;
-  const forSpace = wayIn.type === 'locked_space' && <Under>{PROGRAM_WORDS.forTheSpace(wayIn.space.name)}</Under>;
   if (!other || href === undefined) {
     return (
       <div className="flex flex-col items-start gap-3">
         {didAll && <p className="font-bold">{PROGRAM_WORDS.didFree(texts.map(({ type }) => (type === 'lesson' ? type : 'page')))}</p>}
         <div className="flex w-full flex-col items-start gap-2">
           <GetAccess community={community} wayIn={wayIn} look="primary" />
-          {forSpace}
+          {wayIn.type === 'locked_space' && <Under>{PROGRAM_WORDS.forTheSpace(wayIn.space.name)}</Under>}
         </div>
       </div>
     );
@@ -109,28 +108,29 @@ export function OutsideAction({ community, program, wayIn }: WayInProps & { wayI
         )
       : PROGRAM_WORDS.openFirstStep;
   return (
-    <div className="flex flex-col gap-x-3 gap-y-5 @md:flex-row @md:flex-wrap @md:items-start">
-      <div className="flex min-w-0 flex-col items-start gap-2">
-        {other.type === 'link' ? (
-          <a href={href} target="_blank" rel="noopener noreferrer" className={cn(buttonClasses({ size: 'lg' }), actionSize)}>
-            {words} <span className="sr-only">(opens in a new tab)</span>
-          </a>
-        ) : (
-          <LinkButton href={href} size="lg" className={actionSize} onClick={() => startAtTitle(href)}>
-            {words}
-          </LinkButton>
-        )}
-        <Under>
-          <span dir="auto">{other.title}</span>
-          {other.minutes !== null && `, ${timeText(other.minutes)}`}
-        </Under>
-      </div>
-      <div className="flex min-w-0 flex-col items-start gap-2">
+    // The two buttons are one row, and the lines are under it. In a narrow place, the line of the step is between them
+    <div className="flex flex-col items-start gap-x-3 gap-y-2 @md:flex-row @md:flex-wrap">
+      {other.type === 'link' ? (
+        <a href={href} target="_blank" rel="noopener noreferrer" className={cn(buttonClasses({ size: 'lg' }), actionSize)}>
+          {words} <span className="sr-only">(opens in a new tab)</span>
+        </a>
+      ) : (
+        <LinkButton href={href} size="lg" className={actionSize} onClick={() => startAtTitle(href)}>
+          {words}
+        </LinkButton>
+      )}
+      <Under className="@md:order-1 @md:w-full">
+        <span dir="auto">{other.title}</span>
+        {other.minutes !== null && `, ${timeText(other.minutes)}`}
+      </Under>
+      <div className="mt-3 flex w-full max-w-full min-w-0 @md:mt-0 @md:w-auto">
         <GetAccess community={community} wayIn={wayIn} look="secondary" />
-        {forSpace}
       </div>
+      {wayIn.type === 'locked_space' && <Under className="@md:order-1 @md:w-full">{PROGRAM_WORDS.forTheSpace(wayIn.space.name)}</Under>}
     </div>
   );
 }
 
-const Under = ({ children }: { children: ReactNode }) => <p className="max-w-full text-sm wrap-break-word text-muted">{children}</p>;
+const Under = ({ children, className }: { children: ReactNode; className?: string }) => (
+  <p className={cn('max-w-full text-sm wrap-break-word text-muted', className)}>{children}</p>
+);
