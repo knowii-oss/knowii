@@ -51,7 +51,7 @@ export function PostCard({ post, href, communityCuid, communitySlug, canReact, o
   const reactionBar = useRef<ReactionBarHandle>(null);
 
   return (
-    <Card as="article" aria-labelledby={headingId} className="flex flex-col gap-2 p-4">
+    <Card as="article" aria-labelledby={headingId} className="group/item flex flex-col gap-2 p-4">
       <header className="flex flex-col gap-2">
         {post.is_pinned && (
           <p className="flex items-center gap-1 text-xs font-bold text-secondary-text">

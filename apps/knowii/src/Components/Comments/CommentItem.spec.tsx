@@ -83,6 +83,11 @@ describe('a comment (#1584)', () => {
     expect(under).toContainElement(screen.getByRole('button', { name: 'Reply to Bob' }));
   });
 
+  // The quick reactions of the row show while the pointer is on the element with this class
+  it('shows its quick reactions while the pointer is on it', () => {
+    expect(show()).toHaveClass('group/item');
+  });
+
   it.each<[string, Partial<CommentItemProps>, string[]]>([
     ['a reader', {}, ['Copy the link']],
     ['a reader, with reactions', { comment: liked }, ['Copy the link', 'See who reacted']],

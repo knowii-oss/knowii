@@ -158,6 +158,8 @@ describe('PostCard (#1593)', () => {
     expect(within(card).getByRole('button', { name: '👍: 2 reactions, including yours' })).toBeEnabled();
     expect(within(card).getByRole('button', { name: 'Add a reaction to The garden in April' })).toBeInTheDocument();
     expect(await menuEntries('The garden in April', within(card))).toContain('See who reacted');
+    // The quick reactions show while the pointer is on the card
+    expect(card).toHaveClass('group/item');
   });
 
   it('shows the reactions before the counts: the emoji picker opens under its button and needs the room on its right', () => {

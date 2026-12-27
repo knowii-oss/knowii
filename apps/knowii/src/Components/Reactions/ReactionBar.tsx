@@ -1,7 +1,7 @@
 import type { ReactNode, Ref } from 'react';
 import { useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { ReactionSummary, ReactionTarget, WhoReacted } from '@knowii/common';
-import { knowiiApiClient, MAX_REACTION_EMOJI_PER_ITEM, reactionEmojiSchema, useAppData } from '@knowii/common';
+import { knowiiApiClient, MAX_REACTION_EMOJI_PER_ITEM, QUICK_REACTIONS, reactionEmojiSchema, useAppData } from '@knowii/common';
 import { FaRegFaceSmile } from 'react-icons/fa6';
 import { useIsVisitor } from '@/Components/Reader/Reader';
 import { cn, Dialog, Spinner } from '@/Components/ui';
@@ -55,6 +55,9 @@ function toSummary(input: ReactionBarProps['initialReactions']): ReactionSummary
  * The row under a post, a comment or a message (#1584): "Reply", the button that opens the emoji picker (#1204), then one toggle
  * button per emoji in use (aria-pressed). Updates at once, and goes back if the server refuses. The list of who reacted opens
  * from the menu of the item.
+ *
+ * With a mouse, the quick reactions that nobody used yet show after them while the pointer is on the item (`group/item` on
+ * its element). They are a shortcut: the keyboard, a finger and a screen reader find the same ones first in the picker.
  */
 export function ReactionBar({ ref, target, initialReactions, canReact, onChanged, itemLabel, children, loadEmojiData }: ReactionBarProps) {
   const { showToast } = useAppData();
@@ -70,6 +73,7 @@ export function ReactionBar({ ref, target, initialReactions, canReact, onChanged
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickerTrigger = useRef<HTMLButtonElement>(null);
+  const quick = QUICK_REACTIONS.filter(({ emoji }) => !reactions.some((reaction) => reaction.emoji === emoji));
   const reacted = useMemo(() => new Set(reactions.filter((reaction) => reaction.reacted).map((reaction) => reaction.emoji)), [reactions]);
 
   const toggle = async (emoji: string) => {
@@ -153,7 +157,7 @@ export function ReactionBar({ ref, target, initialReactions, canReact, onChanged
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-x-1 max-md:min-h-11">
+    <div className="group/reactions flex flex-wrap items-center gap-x-1 max-md:min-h-11">
       {children}
       <div
         role="group"
@@ -207,6 +211,29 @@ export function ReactionBar({ ref, target, initialReactions, canReact, onChanged
             <span aria-hidden="true">{reaction.count}</span>
           </button>
         ))}
+        {canReact && !pickerOpen && quick.length > 0 && (
+          // They take the room that is left on the row, and never a new row: the ones without room are cut
+          <span
+            aria-hidden="true"
+            data-slot="quick-reactions"
+            className="hidden h-7 min-w-0 flex-1 flex-wrap overflow-hidden opacity-0 transition-opacity group-hover/item:opacity-100 group-hover/reactions:opacity-100 motion-reduce:transition-none pointer-fine:md:flex"
+          >
+            {quick.map(({ emoji, name }) => (
+              <button
+                key={emoji}
+                type="button"
+                tabIndex={-1}
+                title={name}
+                // The focus stays where it is: the button goes away with its reaction
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => void toggle(emoji)}
+                className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-sm hover:bg-overlay/10"
+              >
+                {emoji}
+              </button>
+            ))}
+          </span>
+        )}
       </div>
 
       <Dialog open={whoReacted.open} onClose={() => setWhoReacted({ open: false, data: null })} size="sm" title="Reactions">
