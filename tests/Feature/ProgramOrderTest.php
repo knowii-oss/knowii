@@ -6,8 +6,11 @@ use App\Contracts\Programs\ReordersPrograms;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Events\Programs\ProgramsChanged;
 use App\Models\Program;
+use App\Models\ProgramStage;
+use App\Models\ProgramStep;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
@@ -70,6 +73,25 @@ test('a list that is not every program that is not archived, exactly once, chang
     'no texts' => [fn () => [1, 2, 3], 400, 'programs.0'],
     'more than a community holds' => [fn () => array_map(strval(...), range(1, 51)), 400],
 ]);
+
+test('the order, the list of what comes next and a new publication hold the row of the community: no other request changes its programs meanwhile', function () {
+    $held = function (Closure $change): array {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $change();
+        DB::disableQueryLog();
+
+        return array_values(array_filter(array_column(DB::getQueryLog(), 'query'), static fn (string $query): bool => str_contains($query, 'from "communities"') && str_ends_with($query, ' for update')));
+    };
+    $url = fn (string $rest = ''): string => ApiRoutes::path(ApiRoutes::COMMUNITY_PROGRAM, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid, ApiRoutes::PARAM_PROGRAM => $this->old->cuid]).$rest;
+    foreach ([$this->old, $this->notes] as $program) {
+        ProgramStep::factory()->inStage(ProgramStage::factory()->ofProgram($program)->create())->create();
+    }
+
+    expect($held(fn () => orderCall([$this->letters->cuid, $this->draft->cuid, $this->notes->cuid])->assertOk()))->toHaveCount(1)
+        ->and($held(fn () => $this->patchJson($url(), ['next_programs' => [['program' => $this->notes->cuid, 'for_whom' => 'For you']]])->assertOk()))->toHaveCount(1)
+        ->and($held(fn () => $this->postJson($url('/publish'))->assertOk()))->toHaveCount(1);
+});
 
 test('a refused list says what to send', function () {
     orderCall([$this->notes->cuid])->assertUnprocessable()->assertJsonPath('errors.programs', [ReorderPrograms::INCOMPLETE_LIST]);

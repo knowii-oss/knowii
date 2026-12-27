@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_LENGTH_PROGRAM_NEXT_FOR_WHOM } from '@knowii/common';
 import { nextProgramOf, programOf } from '@/test-utils/programs';
+import type { ProgramDraft } from './path-editor';
 import type { NextRow } from './program-next';
 import { isSameNext, newNextRow, nextChanges, nextErrorsOf, nextInput, nextOf, nextShown, refusedNext } from './program-next';
-import { EMPTY_DRAFT, draftOf, mergeMine } from './path-editor';
+import { afterSave, differences, EMPTY_DRAFT, draftOf, mergeMine, yoursOf } from './path-editor';
+import { readDraft } from './stored-draft';
 
 const [letters, page, choir] = nextOf(
   programOf([], {
@@ -88,5 +90,31 @@ describe('the programs that come next, in the editor (#1868)', () => {
       words: { title: 'Mine' },
     });
     expect(draftOf(programOf([])).next).toEqual([]);
+  });
+
+  it('is a line of its own in the question of two managers, with what this person did', () => {
+    const [saved, theirs, mine] = [[letters], [letters, page], []].map((next) => ({ ...EMPTY_DRAFT, next })) as [
+      ProgramDraft,
+      ProgramDraft,
+      ProgramDraft,
+    ];
+    const lines = differences(saved, theirs);
+    expect(lines).toMatchObject([{ part: 'next', what: "The part 'What comes next'" }]);
+    expect(lines[0]?.items.map(({ text }) => plain(text))).toEqual(['added One page: You start']);
+    expect(yoursOf('next', saved, mine).map(plain)).toEqual(['removed Letters: You write']);
+  });
+
+  it('keeps what the person changed in it while the save ran', () => {
+    const sent = { ...EMPTY_DRAFT, next: [letters] };
+    const answer = draftOf(programOf([], { next_programs: [nextProgramOf('l', { title: 'Letters', for_whom: 'You write' })] }));
+    expect(afterSave(sent, { ...sent, next: [letters, page] }, answer).now.next).toEqual([letters, page]);
+    expect(afterSave(sent, sent, answer).now.next).toMatchObject([{ key: 'l' }]);
+  });
+
+  it('reads a draft that the browser kept before this part was there: nothing that the person typed is lost', () => {
+    const { next: _next, ...old } = { ...EMPTY_DRAFT, words: { ...EMPTY_DRAFT.words, title: 'Typed before' } };
+    window.sessionStorage.setItem('old', JSON.stringify({ version: 1, state: 'draft', base: old, draft: old }));
+    expect(readDraft('old')).toMatchObject({ base: { next: [] }, draft: { next: [], words: { title: 'Typed before' } } });
+    window.sessionStorage.removeItem('old');
   });
 });
