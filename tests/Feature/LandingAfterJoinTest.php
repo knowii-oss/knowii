@@ -22,7 +22,6 @@ use App\Models\Program;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
-use App\Support\AccessGroupMemberships;
 use App\Support\Landing;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\URL;
@@ -195,7 +194,7 @@ test('the page after a join reads the groups and the memberships of the account 
 
     // The relations of this request are loaded, then a group comes by another way
     expect($this->person->accessGroups)->toBeEmpty();
-    AccessGroupMemberships::addManual($staff, $this->person);
+    inGroup($staff, $this->person);
 
     expect(afterJoinTarget($this->person))->toBe(AFTER_JOIN_WELCOME);
 });

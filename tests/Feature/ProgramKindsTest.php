@@ -27,7 +27,6 @@ use App\Models\ProgramStep;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
-use App\Support\AccessGroupMemberships;
 use App\Support\ProgramCompletion;
 use App\Support\ProgramPaths;
 use App\Support\ProgramProgress;
@@ -1115,7 +1114,7 @@ function kindProgramOnHold(AccessGroup $group): void
 
 test('the catalog takes the same number of queries for 1 and for 20 programs with steps on hold, at most 2 more than without', function (string $role) {
     $group = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Gold']);
-    AccessGroupMemberships::addManual($group, $this->c['member']);
+    inGroup($group, $this->c['member']);
     $catalog = function () use ($role): int {
         app('auth')->forgetGuards();
         $this->actingAs(kindMember($role), 'web');
@@ -1145,7 +1144,7 @@ test('the catalog takes the same number of queries for 1 and for 20 programs wit
 
 test('the numbers of the catalog are the ones of the path, for a step on hold behind each kind of door', function (string $role, int $steps) {
     $group = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Gold']);
-    AccessGroupMemberships::addManual($group, $this->c['member']);
+    inGroup($group, $this->c['member']);
     kindProgramOnHold($group);
     $manages = $role !== 'member';
     $read = static fn (): Collection => Program::query()->where('id', '!=', test()->program->id)->get();
