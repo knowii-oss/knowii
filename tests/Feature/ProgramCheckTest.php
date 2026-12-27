@@ -13,6 +13,7 @@ use App\Models\Program;
 use App\Models\ProgramMark;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
+use App\Models\Quiz;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
@@ -121,6 +122,7 @@ test('two spaces that are closed for the same group are two lines', function () 
     expect(checkLines())->toBe([
         ['closed', 'Step 1 is not open for the people of Silver: it is in Review table, a space for other groups.'],
         ['closed', 'Step 2 is not open for the people of Silver: it is in Workshop, a space for other groups.'],
+        ['nothing_to_try', 'A person without access cannot try any lesson of this program.'],
     ]);
 });
 
@@ -316,6 +318,8 @@ test('a question about the steps that the moderator can open counts no other ste
 
     expect(checkLines('moderator'))->toBe([
         ['nobody_completes', 'Nobody who starts by this group can complete this program: step 1 is closed for them.'],
+        // The free lessons of a space that they cannot open are steps that they can: this line is true for the whole path
+        ['nothing_to_try', 'A person without access cannot try any lesson of this program.'],
         ['unknown', 'You cannot open step 2, so this check says nothing about it.'],
     ]);
 });
@@ -405,12 +409,126 @@ test('a free lesson does not open the step of its whole course', function () {
     expect(checkLines())->toBe([['nobody_completes', 'Nobody who starts by this group can complete this program: step 1 is closed for them.']]);
 });
 
+// ---------------------------------------------------------------------------------------------------------------------
+// What a person without access can try (#1881, design free-preview.md, 9.2)
+// ---------------------------------------------------------------------------------------------------------------------
+
+function checkFree(ProgramStep ...$steps): void
+{
+    Page::query()->whereKey(array_map(static fn (ProgramStep $step): ?int => $step->page_id, $steps))->update(['free_preview' => true]);
+}
+
+/**
+ * The codes of the three lines about the preview
+ *
+ * @return list<string>
+ */
+function checkTry(string $role = 'owner'): array
+{
+    return array_values(array_intersect(array_column(checkLines($role), 0), ['nothing_to_try', 'closed_start', 'quiz_not_free']));
+}
+
+test('no lesson that a person without access can try is a line without a step, and it stops nothing', function () {
+    checkDoor($this->gold);
+    $steps = checkSteps(($this->space)('Closed course', [$this->gold->id], ['type' => KnowiiSpaceType::Course]), 4);
+    expect(checkCall()->assertOk()->json('data'))->toBe([['code' => 'nothing_to_try', 'text' => 'A person without access cannot try any lesson of this program.', 'step' => null, 'asks' => false]]);
+
+    // One free lesson, also far in the path or optional, and one that every member opens are enough
+    checkFree($steps[3]);
+    expect(checkTry())->toBe(['closed_start']);
+    $steps[3]->update(['required' => false]);
+    expect(checkTry())->toBe([]);
+    Page::query()->update(['free_preview' => false]);
+    checkSteps($this->open);
+    expect(checkTry())->toBe([]);
+});
+
+test('without a lesson near the start that can be free, the line is not there', function () {
+    checkDoor($this->gold);
+    $events = ($this->space)('Sessions', [$this->gold->id], ['type' => KnowiiSpaceType::Events]);
+    foreach (range(1, 3) as $number) {
+        checkStepTo(KnowiiProgramStepKind::Event, Event::factory()->inSpace($events)->create(['title' => 'Session '.$number, 'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour()]));
+    }
+    checkSteps(($this->space)('Closed course', [$this->gold->id], ['type' => KnowiiSpaceType::Course]));
+    expect(checkTry())->toBe([]);
+
+    // The lesson is the third step now
+    ProgramStep::query()->where('position', 0)->update(['required' => false]);
+    expect(checkTry())->toBe(['nothing_to_try']);
+});
+
+test('a free lesson after a closed first step is a line at the first step', function () {
+    checkDoor($this->gold);
+    $steps = checkSteps(($this->space)('Closed course', [$this->gold->id], ['type' => KnowiiSpaceType::Course]), 4);
+    checkFree($steps[2], $steps[3]);
+    expect(checkCall()->assertOk()->json('data'))->toBe([['code' => 'closed_start', 'text' => 'Step 1 is closed for a person without access, and step 3 is free. Make step 1 free too, so they start at the beginning.', 'step' => $steps[0]->cuid, 'asks' => false]]);
+
+    checkFree($steps[0]);
+    expect(checkTry())->toBe([]);
+});
+
+test('with a first step that nobody can make free, the line about the start is not there', function () {
+    checkDoor($this->gold);
+    checkStepTo(KnowiiProgramStepKind::Event, Event::factory()->inSpace(($this->space)('Sessions', [$this->gold->id], ['type' => KnowiiSpaceType::Events]))->create(['starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour()]));
+    checkFree(checkSteps(($this->space)('Closed course', [$this->gold->id], ['type' => KnowiiSpaceType::Course]))[0]);
+
+    expect(checkLines())->toBe([]);
+});
+
+test('with the door for every member nobody tries, and only the line about the quiz stays', function () {
+    $this->program->update(['door' => 'members']);
+    $steps = checkSteps(($this->space)('Closed course', [$this->gold->id], ['type' => KnowiiSpaceType::Course]), 3);
+    expect(checkTry())->toBe([]);
+    checkFree($steps[1]);
+    expect(checkTry())->toBe([]);
+    Quiz::query()->create(['community_id' => $this->community->id, 'page_id' => $steps[1]->page_id, 'pass_mark' => 100]);
+    expect(checkTry())->toBe(['quiz_not_free']);
+});
+
+test('the quizzes of the free lessons are one line, and an optional step has its own', function () {
+    checkDoor($this->gold);
+    $steps = checkSteps(($this->space)('Closed course', [$this->gold->id], ['type' => KnowiiSpaceType::Course]), 4);
+    [$optional] = checkSteps($steps[0]->page->space, 1, ['required' => false, 'title' => 'Go further']);
+    [$open] = checkSteps($this->open);
+    foreach ([$steps[1], $steps[2], $steps[3], $optional, $open] as $step) {
+        Quiz::query()->create(['community_id' => $this->community->id, 'page_id' => $step->page_id, 'pass_mark' => 100]);
+    }
+    checkFree($steps[0], $steps[1]);
+    // Step 3 and 4 are closed, and a lesson that every member opens gives its quiz
+    expect(checkCall()->assertOk()->json('data'))->toBe([['code' => 'quiz_not_free', 'text' => 'Step 2 has a quiz. The quiz is not in the free preview.', 'step' => $steps[1]->cuid, 'asks' => false]]);
+
+    checkFree($steps[2], $optional);
+    expect(checkLines())->toBe([
+        ['quiz_not_free', 'Steps 2 and 3 have a quiz. The quizzes are not in the free preview.'],
+        ['quiz_not_free', 'The optional step "Go further" has a quiz. The quiz is not in the free preview.'],
+    ]);
+});
+
+test('a moderator gets no line that asks for a lesson that they cannot open', function () {
+    checkDoor($this->gold);
+    $steps = checkSteps(($this->space)('Closed course', [$this->gold->id], ['type' => KnowiiSpaceType::Course]), 3);
+    expect(checkTry('moderator'))->toBe([])->and(checkTry())->toBe(['nothing_to_try']);
+    checkFree($steps[1]);
+    expect(checkTry('moderator'))->toBe([])->and(checkTry())->toBe(['closed_start']);
+
+    // Their first step is step 2: they read nothing of step 1
+    $team = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Team']);
+    $team->members()->attach($this->c['moderator']);
+    $room = ($this->space)('Team room', [$team->id]);
+    $steps[1]->update(['page_id' => Page::factory()->inSpace($room)->create()->id]);
+    checkFree($steps[2]);
+    expect(checkTry('moderator'))->toBe([])->and(checkTry())->toBe(['closed_start']);
+});
+
 test('the check takes the same number of queries for each number of steps and of groups', function (string $role, int $most) {
     checkDoor($this->gold);
     $queries = [];
     foreach ([2, 40] as $more) {
         checkSteps($this->open, $more);
-        checkSteps(($this->space)('Room '.$more, [$this->gold->id]), $more);
+        foreach (checkSteps(($this->space)('Room '.$more, [$this->gold->id]), $more) as $step) {
+            checkFree($step);
+            Quiz::query()->create(['community_id' => $this->community->id, 'page_id' => $step->page_id, 'pass_mark' => 100]);
+        }
         DB::flushQueryLog();
         DB::enableQueryLog();
         checkCall($role)->assertOk();
@@ -420,5 +538,5 @@ test('the check takes the same number of queries for each number of steps and of
     }
 
     expect($queries[1])->toBe($queries[0])->and($queries[0])->toBeLessThanOrEqual($most);
-    // The routes of the programs ask for the rights of a moderator with 6 queries more
-})->with([['owner', 15], ['moderator', 21]]);
+    // One query reads the quizzes of the free lessons. The routes of the programs ask for the rights of a moderator with 6 more
+})->with([['owner', 16], ['moderator', 22]]);
