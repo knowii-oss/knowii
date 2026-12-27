@@ -276,6 +276,29 @@ describe('"Members of Club" with the dates (#1452)', () => {
       expect(names(dialog)).toEqual(['Person 1', 'Person 2', 'Person 3']);
     });
 
+    it.each([
+      ['people who show already', [person(1), person(2)]],
+      ['nobody', []],
+    ])('puts the focus on the last row when the last page has only %s', async (_what, items) => {
+      const { dialog } = await open(pageOf([person(1), person(2)], 0, 2), pageOf(items, 2, null));
+      await userEvent.click(dialog.getByRole('button', { name: 'Show more' }));
+
+      await waitFor(() => expect(dialog.queryByRole('button', { name: 'Show more' })).toBeNull());
+      expect(names(dialog)).toEqual(['Person 1', 'Person 2']);
+      await waitFor(() => expect(dialog.getByText('Person 2').closest('li')).toHaveFocus());
+    });
+
+    it('puts the focus on the first field when "Show more" brings nobody to an empty list', async () => {
+      const { dialog } = await open(pageOf([person(1)], 0, null), pageOf([person(1)], 0, 1), pageOf([], 0, null));
+      await userEvent.click(dialog.getByRole('checkbox', { name: 'Ends in the next 30 days' }));
+      await dialog.findByRole('button', { name: 'Show more' });
+      await change(dialog, 1, { ...person(1), reasons: [accessReason('manual')], ends_at: null });
+      await userEvent.click(dialog.getByRole('button', { name: 'Show more' }));
+
+      expect(await dialog.findByText(/^No access to this group ends/)).toBeInTheDocument();
+      await waitFor(() => expect(dialog.getByLabelText('Username or email')).toHaveFocus());
+    });
+
     it('does not say that nobody is left while "Show more" has other people', async () => {
       const { dialog } = await open(pageOf([person(1)], 0, null), pageOf([person(1)], 0, 1));
       await userEvent.click(dialog.getByRole('checkbox', { name: 'Ends in the next 30 days' }));
