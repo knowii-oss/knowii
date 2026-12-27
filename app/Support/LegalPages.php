@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\KnowiiFeature;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -24,6 +25,7 @@ use stdClass;
  *   the label of the sign-in provider (#1643). `{{cookies.session}}` shows the name of the session cookie of the
  *   instance (#1342). `{{operator}}`, `{{contact}}` and `{{site}}` show who runs the instance, its contact address and
  *   the host of its address (#1653).
+ * - `{{#feature programs}}...{{/feature}}` shows its words only on an instance that has the feature (#1908): featureBlocks().
  */
 final class LegalPages
 {
@@ -155,7 +157,30 @@ final class LegalPages
     }
 
     /**
-     * Replaces the placeholders. An unknown placeholder stays visible, so that the operator sees it on the page.
+     * The blocks of a feature (#1908, ADR 0087): the words show while the instance has the feature, and also while it stores
+     * personal data of it, because the data stays when a feature goes off and the text tells what the instance holds. A block
+     * is inside a line or over lines (a mark alone on its line leaves no empty line), and never in another block. A block of an
+     * unknown feature stays as it is, so that the operator sees it on the page.
+     */
+    private static function featureBlocks(string $markdown): string
+    {
+        $markdown = (string) preg_replace('/^[ \t]*(\{\{(?:#feature [a-z_]+|\/feature)\}\})[ \t]*\R/m', '$1', $markdown);
+        /** @var array<string, bool> $shown One read for each feature */
+        $shown = [];
+
+        return (string) preg_replace_callback('/\{\{#feature ([a-z_]+)\}\}(.*?)\{\{\/feature\}\}/s', static function (array $block) use (&$shown): string {
+            $feature = KnowiiFeature::tryFrom($block[1]);
+            if ($feature === null) {
+                return $block[0];
+            }
+            $shown[$feature->value] ??= Features::exists($feature) || FeatureParts::of($feature)->holdsPersonalData();
+
+            return $shown[$feature->value] ? $block[2] : '';
+        }, $markdown);
+    }
+
+    /**
+     * Shows the blocks of the features that are here, and replaces the placeholders. An unknown placeholder stays visible, so that the operator sees it on the page.
      */
     public static function fillPlaceholders(string $markdown): string
     {
@@ -190,7 +215,7 @@ final class LegalPages
 
                 return $values[$match[1]] ?? $match[0];
             },
-            $markdown
+            self::featureBlocks($markdown)
         );
     }
 
