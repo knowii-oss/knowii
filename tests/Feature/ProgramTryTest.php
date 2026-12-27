@@ -134,6 +134,23 @@ test('without a start, only a person who tries marks a step', function (string $
     expect([LessonProgress::query()->count(), ProgramMark::query()->count()])->toBe([0, 0]);
 })->with(['in the group', 'every member', 'archived', 'a manager']);
 
+test('a person who started marks every kind of step, also after they left the group', function () {
+    $this->gold->members()->attach($this->c['member']);
+    tryCall('PUT', '/enrolment')->assertOk();
+    $this->gold->members()->detach($this->c['member']);
+
+    foreach (['event', 'web address'] as $step) {
+        tryMark($step)->assertOk();
+    }
+    tryMark('closed lesson')->assertForbidden()->assertJsonPath('message', MarkProgramSteps::CLOSED);
+});
+
+test('a closed step says that it is closed, whatever its kind', function () {
+    Space::query()->whereKey($this->steps['event']->event->space_id)->update(['visibility' => KnowiiSpaceVisibility::Groups]);
+
+    tryMark('event')->assertForbidden()->assertJsonPath('message', MarkProgramSteps::CLOSED);
+});
+
 test('a person outside the community gets the answer of an unknown program', function () {
     $this->c['stranger'] = User::factory()->create();
 
