@@ -26,7 +26,7 @@ use Laravel\Jetstream\Contracts\DeletesUsers;
 
 /*
  * The one order of the locks of an action that locks or writes access groups or memberships (documentation/conventions/
- * rules.md, Data): the row of the community, then the row of a moderation case, then the row of the
+ * rules.md, Data): the row of the community, then the row of a moderation case, then the account, then the row of the
  * member, then the groups in the order of the id, then the row of the person in a group, then their reasons.
  */
 
@@ -121,7 +121,7 @@ test('the rules give their groups to a member in the order of the id', function 
     expect($given)->toBe($all);
 });
 
-test('a change of a reason locks the community, the member, the group and the row of the person, in this order', function (string $change) {
+test('a change of a reason locks the community, the account, the member, the group and the row of the person, in this order', function (string $change) {
     if ($change === 'take away') {
         inGroup($this->first, $this->c['member']);
     }
@@ -138,7 +138,7 @@ test('a change of a reason locks the community, the member, the group and the ro
         }
     }
     expect(array_values(array_unique($steps)))->toBe($change === 'give'
-        ? ['communities key share', 'community_members key share', 'access_groups key share', 'access_group_members', 'access_group_grants']
+        ? ['communities key share', 'users key share', 'community_members key share', 'access_groups key share', 'access_group_members', 'access_group_grants']
         : ['access_group_members update', 'access_group_grants', 'access_group_members']);
 })->with(['give', 'take away']);
 
