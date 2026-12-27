@@ -230,6 +230,10 @@ describe('CourseMaterials', () => {
 
     // aria-disabled keeps the focus on the button when the material reaches the end of the list
     expect(await screen.findByRole('button', { name: 'Move "Cheat sheet" up' })).toHaveAttribute('aria-disabled', 'true');
+    // 44 px on a phone
+    for (const name of ['Move "Cheat sheet" up', 'Move "Cheat sheet" down', 'Edit "Cheat sheet"', 'Delete "Cheat sheet"']) {
+      expect(screen.getByRole('button', { name })).toHaveClass('max-md:size-11');
+    }
     await userEvent.click(screen.getByRole('button', { name: 'Move "Cheat sheet" down' }));
     await waitFor(() => expect(reorder).toHaveBeenCalledWith('c1', 'sp1', null, ['l1', 'f1']));
     await waitFor(() =>

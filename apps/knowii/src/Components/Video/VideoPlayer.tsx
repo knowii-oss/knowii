@@ -57,7 +57,7 @@ export function VideoPlayer({ video, title }: VideoPlayerProps) {
             href={original}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-1 underline underline-offset-2 hover:text-primary"
+            className="touch-target gap-1 underline underline-offset-2 hover:text-primary"
           >
             <FaArrowUpRightFromSquare aria-hidden="true" />
             Watch on {provider}

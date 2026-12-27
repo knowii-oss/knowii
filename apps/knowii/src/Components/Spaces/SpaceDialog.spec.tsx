@@ -346,6 +346,20 @@ describe('SpaceDialog for a space with free previews (#1881)', () => {
     expect(words()).toBe('');
   });
 
+  it('brings the sentence into view when it appears, and not at each change after it', async () => {
+    const scrolled = vi.fn();
+    vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (this: HTMLElement, options) {
+      scrolled(this.textContent, options);
+    });
+    show({ free_previews_count: 1 });
+    await choose('Members only');
+    const sentence = 'Every member can then open the whole space, so its free preview goes.';
+    expect(scrolled.mock.calls.filter(([text]) => text === sentence)).toEqual([[sentence, { block: 'nearest' }]]);
+    await choose('Public: anyone can read');
+    expect(scrolled.mock.calls.filter(([text]) => text === sentence)).toHaveLength(1);
+    vi.restoreAllMocks();
+  });
+
   it('says nothing for a space that every member reads already', async () => {
     show({ visibility: 'members' });
     await choose('Public: anyone can read');

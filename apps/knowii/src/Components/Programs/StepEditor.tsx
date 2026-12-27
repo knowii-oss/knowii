@@ -126,7 +126,7 @@ export function StepEditor({
             id={stepTitleId(step)}
             aria-expanded={open}
             aria-controls={open ? panelId : undefined}
-            className="max-w-full cursor-pointer rounded text-left font-bold wrap-break-word after:absolute after:inset-0 after:content-['']"
+            className="max-w-full scroll-mt-14 cursor-pointer rounded text-left font-bold wrap-break-word after:absolute after:inset-0 after:content-['']"
             onClick={() => onOpen(!open)}
           >
             <span dir="auto">{title}</span>
@@ -364,6 +364,8 @@ function StepFields({
             allowedCharacters={/^\d+$/}
             maxLength={4}
             wrapperClassName="mt-1"
+            // The label above it stays in view when the check of the program gives it the focus
+            className="scroll-mt-14"
             invalid={errorOf('minutes') !== undefined}
             value={step.minutes}
             aria-describedby={describedBy('minutes', `${id('minutes')}-help`)}
