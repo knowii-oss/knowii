@@ -1,5 +1,5 @@
 import type { StorageFile, StorageKind } from '@knowii/common';
-import { bytesInWords } from '@knowii/common';
+import { bytesInWords, isolate } from '@knowii/common';
 
 /**
  * The words of the storage of a community (#1909)
@@ -55,7 +55,7 @@ export function fileName(file: StorageFile): string {
 export function placeName(place: NonNullable<StorageFile['place']>): string {
   switch (place.kind) {
     case 'comment':
-      return place.title === null ? 'A comment' : `A comment on "${place.title}"`;
+      return place.title === null ? 'A comment' : `A comment on "${isolate(place.title)}"`;
     case 'chat_message':
       return 'A message in the chat';
     case 'lock_screen':
@@ -65,7 +65,7 @@ export function placeName(place: NonNullable<StorageFile['place']>): string {
     case 'article':
       return 'Open the article';
     default:
-      return place.title ?? place.space;
+      return isolate(place.title ?? place.space);
   }
 }
 
@@ -74,8 +74,8 @@ export function placeName(place: NonNullable<StorageFile['place']>): string {
  */
 export function placeDetails({ space, community, others }: NonNullable<StorageFile['place']>): string {
   return [
-    space,
-    community === null ? null : `in ${community}`,
+    isolate(space),
+    community === null ? null : `in ${isolate(community)}`,
     others > 0 ? `and ${others} more ${others === 1 ? 'place' : 'places'}` : null,
   ]
     .filter((part) => part !== null)

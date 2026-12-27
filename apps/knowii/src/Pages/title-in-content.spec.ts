@@ -17,6 +17,7 @@ const PAGES: Record<string, boolean> = {
   Dashboard: false,
   Error: true,
   'Events/Form': true,
+  'Communities/Storage': true,
   'Events/Index': true,
   'Events/Show': true,
   'InviteLinks/Show': true,
