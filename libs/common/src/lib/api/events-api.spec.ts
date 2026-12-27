@@ -1,7 +1,12 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import reactionAnswers from '../../../../../tests/Fixtures/reaction-answers.json';
 import { knowiiApiClient } from './knowii-api-client';
 import type { EventRequest } from './communities/event-request.schema';
+
+// The answers of the server (ReactionTest.php)
+const reactionAnswers = JSON.parse(
+  readFileSync(`${import.meta.dirname}/../../../../../tests/Fixtures/reaction-answers.json`, 'utf8'),
+) as Record<'the first reaction' | 'who reacted', unknown>;
 
 // The shape that EventResource.php sends
 const event = {
