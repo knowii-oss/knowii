@@ -5,22 +5,10 @@ import type { ApiResult, Community, NavigationSpaceGroup, Page } from '@knowii/c
 import { PAGE_URL } from '@knowii/common';
 import { FaArrowLeft, FaCheck, FaCircleCheck } from 'react-icons/fa6';
 import { Button, cn, useAccountTimeZone } from '@/Components/ui';
+import { NextButton, quietLink, spaceNameOf } from './NextButton';
 import { aboutOf, endOfStage, isOver, stepHref, wayOut, withStepDone } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
-import {
-  EndAction,
-  EndWords,
-  lastWords,
-  NextButton,
-  onlyLeftWords,
-  OpenedWords,
-  Passed,
-  quietLink,
-  QuietNext,
-  spaceNameOf,
-  StageEnd,
-  WayOn,
-} from './StepEnd';
+import { EndAction, EndWords, lastWords, onlyLeftWords, OpenedWords, Passed, QuietNext, StageEnd, WayOn } from './StepEnd';
 import type { ProgramBeside } from './use-program-beside';
 import { useStepWay } from './use-step-way';
 

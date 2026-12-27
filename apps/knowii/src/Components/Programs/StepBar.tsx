@@ -9,7 +9,8 @@ import { PROGRAM_WORDS } from './program-words';
 import { OutlineRows, placeOf } from './ProgramOutline';
 import { ProgramProgressBar } from './ProgramProgressBar';
 import { ResultMark } from './ResultMark';
-import { EndAction, EndWords, lastWords, OpenedWords, Passed, spaceNameOf, WayOn } from './StepEnd';
+import { spaceNameOf } from './NextButton';
+import { EndAction, EndWords, lastWords, OpenedWords, Passed, WayOn } from './StepEnd';
 import type { ProgramBeside } from './use-program-beside';
 import { useStepWay } from './use-step-way';
 

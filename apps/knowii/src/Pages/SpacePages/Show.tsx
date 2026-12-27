@@ -28,7 +28,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { EndLink, StepEnd } from '@/Components/Programs/StepEnd';
-import { openLeft } from '@/Components/Programs/program-steps';
+import { isTried, openLeft } from '@/Components/Programs/program-steps';
 import { LessonEnd } from '@/Components/Programs/LessonEnd';
 import { programCrumb } from '@/Components/Programs/program-crumb';
 import type { InProgram } from '@/Components/Programs/InProgramLine';
@@ -365,6 +365,7 @@ export default function SpacePage(props: Props) {
                   beside &&
                   answered?.hadToDo &&
                   quizToDo === null &&
+                  !isTried(beside.program) &&
                   openLeft(beside.program).length === 0 && <EndLink program={beside.program} />
                 }
                 actions={
