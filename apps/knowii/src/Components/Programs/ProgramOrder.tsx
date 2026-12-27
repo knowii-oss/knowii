@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { router } from '@inertiajs/react';
 import type { Community, Program } from '@knowii/common';
 import { knowiiApiClient, useAppData } from '@knowii/common';
 import { FaArrowDown, FaArrowUp } from 'react-icons/fa6';
@@ -52,6 +53,10 @@ export function ProgramOrder({ community, groups, onOrder }: ProgramOrderProps) 
         onOrder(saved);
         setSaid('');
         showToast({ severity: 'error', summary: PROGRAM_WORDS.notMoved });
+        // Another manager made or archived a program: the next move needs the list of now
+        if (result.status !== 0) {
+          router.reload({ only: ['programs', 'canManage'] });
+        }
       } else {
         saved = sent;
       }
