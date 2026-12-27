@@ -1,0 +1,29 @@
+meta {
+  name: Free previews - Change several
+  type: http
+  seq: 297
+}
+
+patch {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/free-previews
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "pages": [
+      { "cuid": "<page cuid>", "free_preview": true },
+      { "cuid": "<another page cuid>", "free_preview": false }
+    ]
+  }
+}
+
+docs {
+  Makes several lessons and pages free previews and closes others in one request (#1881), also of several spaces: all changes are stored, or none. 1 to 100 pages, each one time. The answer has the cuid and the page_access of each page, in the order of the request. The people who manage the spaces, for pages that they read. 422 with the place (pages.1) for a page that the caller cannot open or that does not exist, for a page that every member reads already and for a section, and at pages when a space would have more than 20 free previews. Ability communities:write.
+}
