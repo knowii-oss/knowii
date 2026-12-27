@@ -586,6 +586,18 @@ test('a program that a person tries is beside a lesson only when the lesson is t
         ->and($answer->getContent())->not->toContain('The whole course');
 })->with(['course', 'closed']);
 
+test('a person who started follows the program also after they left the group: the visit is written', function () {
+    $gold = besideDoor();
+    $gold->members()->attach($this->c['member']);
+    besideStart();
+    $gold->members()->detach($this->c['member']);
+    $answer = besideVisit(besideUrl($this->shut->page))->assertOk();
+
+    expect($answer->json('props.program.slug'))->toBe('notes-that-work')
+        ->and($answer->json('props.program.way_in'))->toBeNull()
+        ->and(besideEnrolment()->last_step_id)->toBe($this->shut->id);
+});
+
 test('beside a space, an event and a resource there is no program that the person tries', function () {
     besideDoor();
     ProgramStep::factory()->inStage($this->stage)->to(KnowiiProgramStepKind::Space, $this->guides)->create(['position' => 9]);
