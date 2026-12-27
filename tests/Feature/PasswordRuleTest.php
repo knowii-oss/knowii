@@ -82,7 +82,7 @@ function passwordRuleSignUpToken(): string
     }
     test()->post('/register', ['name' => 'New Member', 'email' => 'new-member@example.com'])->assertSessionHasNoErrors();
     if (config('queue.default') !== 'sync') {
-        Artisan::call('queue:work', ['connection' => config('queue.default'), '--stop-when-empty' => true, '--queue' => 'default', '--sleep' => 0, '--tries' => 1]);
+        Artisan::call('queue:work', ['connection' => config('queue.default'), '--stop-when-empty' => true, '--memory' => 0, '--queue' => 'default', '--sleep' => 0, '--tries' => 1]);
     }
     $token = signUpLinkToken('new-member@example.com');
     expect($token)->toBeString();
