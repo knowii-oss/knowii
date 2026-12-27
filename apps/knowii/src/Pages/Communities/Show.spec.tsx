@@ -123,7 +123,10 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
 
   it('loads what the open spaces give to the home again with the navigation', () => {
     renderHome();
-    expect(screen.getByTestId('shell')).toHaveAttribute('data-tree-props', 'permissions,recentResources,nextEvents,runningProgram');
+    expect(screen.getByTestId('shell')).toHaveAttribute(
+      'data-tree-props',
+      'permissions,recentResources,nextEvents,runningProgram,afterProgram',
+    );
   });
 
   it('gives "See the team" 44 px on a touch screen', () => {
