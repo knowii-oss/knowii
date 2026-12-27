@@ -1,6 +1,6 @@
 import { router } from '@inertiajs/react';
 import type { ToastMessage } from '@knowii/common';
-import { HttpStatus } from '@knowii/common';
+import { COMMUNITY_URL, HttpStatus } from '@knowii/common';
 import { isCurrentUrl } from '@/Components/ui';
 
 /**
@@ -103,4 +103,16 @@ export function handleRefusedReload(
     });
   }
   return false;
+}
+
+/**
+ * What a reload that nobody asked for does with its answer, for the options of a reload that starts now
+ */
+export function answersOfReload(communitySlug: string, showToast: (toast: ToastMessage) => void) {
+  const path = window.location.pathname;
+  return {
+    onSuccess: reloadWorked,
+    onHttpException: (response: RefusedAnswer) =>
+      handleRefusedReload(response, { homeHref: route(COMMUNITY_URL, { communitySlug }), path, showToast }),
+  };
 }

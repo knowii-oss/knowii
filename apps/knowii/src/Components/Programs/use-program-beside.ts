@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { router } from '@inertiajs/react';
 import type { Community, Page, Program, ProgramStep } from '@knowii/common';
 import { useAppData } from '@knowii/common';
+import { answersOfReload } from '@/Components/Spaces/refused-reload';
 import { pageTitle } from '@/page-title';
 import { showWhyGone } from './mark-refusal';
 import type { Place } from './program-steps';
@@ -89,8 +90,8 @@ export function useProgramBeside(
       if (!hasLeft && !wasTrying.current) {
         void showWhyGone(showToast, community, lastCuid.current);
       }
-      // The program had the progress of the lesson, and the own mark of a free one (`done`)
-      router.reload({ only: ['progress', 'done', 'inProgram'] });
+      // The program had the progress of the lesson, and the own mark of a free one (`done`). The lesson can close at the same time
+      router.reload({ only: ['progress', 'done', 'inProgram'], ...answersOfReload(community.slug, showToast) });
       // The outline and the end of the step are gone, with the focus that they had
       if (document.activeElement === document.body) {
         pageTitle()?.focus();

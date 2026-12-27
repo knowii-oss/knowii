@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { HttpNetworkError } from '@inertiajs/core';
+import { HttpNetworkError, HttpResponseError } from '@inertiajs/core';
 import { http, router } from '@inertiajs/react';
 import type { ChatMessage, Post, ProgramStep } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
@@ -62,6 +62,8 @@ interface Answer {
   // The address of the page, when the server sends the reader to another one than the address of the visit
   url?: string;
   props: Record<string, unknown>;
+  // 200, when it is not there
+  status?: number;
 }
 
 const sharedProps = (account: string) => ({
@@ -284,11 +286,14 @@ beforeAll(async () => {
       const only = config.headers?.['X-Inertia-Partial-Data'];
       const props = typeof only === 'string' ? Object.fromEntries(only.split(',').map((key) => [key, answer.props[key]])) : answer.props;
 
-      return Promise.resolve({
-        status: 200,
+      const response = {
+        status: answer.status ?? 200,
         headers: { 'x-inertia': 'true' },
         data: JSON.stringify(pageAt(answer.url ?? url.pathname, { ...answer, props })),
-      });
+      };
+      return response.status < 400
+        ? Promise.resolve(response)
+        : Promise.reject(new HttpResponseError(`Request failed with status ${response.status}`, response, url.href));
     },
   });
 
@@ -455,6 +460,12 @@ describe('the focus after a change of page', () => {
     await reload();
     expect(await title('Space plans')).toHaveFocus();
     expect(scrollTo).toHaveBeenCalledOnce();
+
+    // It closes a second time
+    answers.set(spaceUrl('plans'), lockPage('plans'));
+    await reload();
+    await title('Space plans is closed');
+    expect(scrollTo).toHaveBeenCalledTimes(2);
   });
 
   it('goes to the title of a free lesson that its space opens now, and the reader keeps their place', async () => {
@@ -510,6 +521,20 @@ describe('the focus after a change of page', () => {
     await userEvent.click(screen.getByRole('link', { name: 'Previous: Lesson a' }));
     expect(await title('Lesson a')).toHaveFocus();
     mark.mockRestore();
+  });
+
+  it('goes to the title of the program when "Next" is refused, and the tab forgets its history', async () => {
+    const lesson = (cuid: string, done = false) => programStepOf(cuid, { free_preview: true, title: `Lesson ${cuid}`, done });
+    const steps = [lesson('a', true), lesson('b')];
+    answers.set(programUrl, triedProgram(steps));
+    await visit(lessonUrl('a'), freeLesson('a', steps));
+    answers.set(lessonUrl('b'), { ...lockPage('course'), status: 403 });
+    expect(order).not.toContain('clear');
+
+    await userEvent.click(await screen.findByRole('link', { name: /^Next: Lesson b/ }));
+    await waitFor(() => expect(window.location.pathname).toBe(programUrl));
+    expect(await screen.findByRole('heading', { level: 1, name: /Notes that work/ })).toHaveFocus();
+    expect(order).toContain('clear');
   });
 
   it('stays where it is after a partial reload, a change of a filter and a form that stays on its page', async () => {

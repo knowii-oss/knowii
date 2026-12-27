@@ -504,6 +504,12 @@ describe('the way of a person who tries the program (#1881)', () => {
     expect(from('o', steps)).toEqual({ ...nothing, closed: 'c', later: ['q', 'b'], previous: 'a', left: ['a'] });
   });
 
+  it('names no closed step while the way goes on, and no later step that nobody can do now', () => {
+    const steps = [programStepOf('a'), programStepOf('b'), closedStepOf('c'), programStepOf('d', { counts: false }), programStepOf('e')];
+    expect(from('a', steps)).toEqual({ ...nothing, next: 'b' });
+    expect(from('b', steps)).toEqual({ ...nothing, closed: 'c', later: ['e'], previous: 'a', left: ['a'] });
+  });
+
   it('knows the free steps before it that are not done', () => {
     const steps = [programStepOf('a'), programStepOf('b', { done: true }), closedStepOf('c'), event('v'), programStepOf('d')];
     expect(from('d', steps)).toEqual({ ...nothing, previous: 'b', left: ['a'] });
