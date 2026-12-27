@@ -201,7 +201,7 @@ final class ProgramPaths
                     continue;
                 }
                 $isSpaceHidden = ! $readable->has($space->id) && ! $locked->has($space->id);
-                $views[$column][$target->id] = $canOpen ? ProgramStepView::open($type, $target, $isSpaceHidden) : ProgramStepView::closed($type, $locked->get($space->id));
+                $views[$column][$target->id] = $canOpen ? ProgramStepView::open($type, $target, $isSpaceHidden, isFreePreview: $target instanceof Page && ! $readable->has($space->id)) : ProgramStepView::closed($type, $locked->get($space->id));
             }
         }
 

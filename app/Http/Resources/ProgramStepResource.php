@@ -52,6 +52,8 @@ class ProgramStepResource extends AbstractKnowiiJsonResource
             'did_lessons' => $this->when(! $view->isOpen && ($step->course->done ?? 0) > 0, true),
             // False: nobody can do it now, so it has no number and the totals leave it out. No key else
             'counts' => $this->when($step->isOnHold() || $view->isDraft(), false),
+            // An open lesson or page: whether only its free preview opens it for the reader (#1881). No key for another kind
+            'free_preview' => $this->when($view->page() !== null, $view->isFreePreview),
             // Only for a space that its managers show locked, to a person who sees it so (ADR 0082)
             'locked_space' => $this->whenNotNull($view->lockedSpace?->toResource(LockedSpaceResource::class)),
             ...$this->ofTheReader($step, $view, $targetTitle),

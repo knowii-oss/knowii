@@ -4,8 +4,9 @@ use App\Constants;
 
 /*
  * One place says who reads a free lesson (#1881, ADR 0086): `PagePolicy::preview`, with the same rule for the database in
- * PreviewAccess. Every other file that names the column writes it, shows the mark to the people who manage the pages, or says for
- * them which steps of a program are open (ProgramCheck).
+ * PreviewAccess. Every other file that names the column writes it, shows the mark to the people who manage the pages, says for
+ * them which steps of a program are open (ProgramCheck), or says of an open step that only its free preview opens it
+ * (ProgramStepResource).
  */
 
 test('only these files name the mark of a free preview', function () {
@@ -27,7 +28,9 @@ test('only these files name the mark of a free preview', function () {
         'app/Actions/Communities/ExportCommunity.php',
         'app/Actions/Pages/SetFreePreview.php',
         'app/Actions/Spaces/UpdateSpace.php',
+        'app/Http/Controllers/API/ProgramApiController.php',
         'app/Http/Resources/PageResource.php',
+        'app/Http/Resources/ProgramStepResource.php',
         'app/Models/Page.php',
         'app/Policies/PagePolicy.php',
         'app/Support/PreviewAccess.php',

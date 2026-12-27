@@ -71,6 +71,8 @@ export const programStepSchema = z.object({
   required: z.boolean(),
   only_if: z.string().nullable(),
   can_open: z.boolean(),
+  // An open lesson or page: whether only its free preview opens it for this reader (#1881)
+  free_preview: z.boolean().optional(),
   target: programStepTargetSchema.nullish(),
   // A closed step in a space that its managers show locked
   locked_space: lockedSpaceSchema.optional(),
