@@ -1057,7 +1057,8 @@ describe('Escape and the column (#1582)', () => {
     await userEvent.keyboard('{Escape}');
 
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Reactions' })).toBeNull());
-    expect(column()).toBeInTheDocument();
+    // The dialog gives the page behind it back a moment after it is gone
+    expect(await screen.findByRole('region', { name: 'Thread' })).toBeInTheDocument();
   });
 });
 

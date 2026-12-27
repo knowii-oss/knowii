@@ -1,10 +1,10 @@
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useId, useImperativeHandle, useMemo, useRef } from 'react';
 import type { CommentForm as CommentFormValues } from '@knowii/common';
 import { COMMENT_EDITOR_ROWS, commentFormSchema, knowiiApiClient, MAX_LENGTH_COMMENT_BODY } from '@knowii/common';
-import { Button, cn, InputError, MarkdownEditor } from '@/Components/ui';
+import { Button, InputError, MarkdownEditor } from '@/Components/ui';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
 
@@ -30,9 +30,9 @@ export interface CommentFormProps {
    */
   label: string;
   /**
-   * The label is above the field, for all to see: a reply says who it answers (#1584)
+   * The label above the field, for all to see: a reply says who it answers (#1584). Else the label is for screen readers only
    */
-  showLabel?: boolean;
+  shownLabel?: ReactNode;
   submitLabel: string;
   initialBody?: string;
   /**
@@ -60,7 +60,7 @@ export function CommentForm({
   ref,
   communityCuid,
   label,
-  showLabel = false,
+  shownLabel,
   submitLabel,
   initialBody = '',
   startsWithName = false,
@@ -142,8 +142,8 @@ export function CommentForm({
       className="flex flex-col gap-2"
       aria-label={label}
     >
-      <label htmlFor={`${id}-body`} className={cn(showLabel ? 'text-sm font-bold wrap-anywhere' : 'sr-only')}>
-        {label}
+      <label htmlFor={`${id}-body`} className={shownLabel ? 'text-sm font-bold wrap-anywhere' : 'sr-only'}>
+        {shownLabel ?? label}
       </label>
       <Controller
         name="body"

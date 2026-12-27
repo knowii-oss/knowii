@@ -12,7 +12,7 @@ import type {
 } from '@knowii/common';
 import { COMMENTS_PER_PAGE, HttpStatus, knowiiApiClient, useAppData, useSocket } from '@knowii/common';
 import { FaChevronDown, FaChevronRight } from 'react-icons/fa6';
-import { Button, Checkbox, cn, LoadMoreButton, RelativeTime, useFocusAfterRender } from '@/Components/ui';
+import { Button, Checkbox, cn, LoadMoreButton, RelativeTime, sentence, useFocusAfterRender } from '@/Components/ui';
 import type { CommentFormHandle } from './CommentForm';
 import { CommentForm } from './CommentForm';
 import { CommentItem } from './CommentItem';
@@ -568,8 +568,7 @@ export function CommentSection(props: CommentSectionProps) {
   const replyStart = ({ thread, target }: { thread: string; target: Comment }) =>
     target.cuid === thread || !target.author || target.author.cuid === currentUserCuid ? '' : `@${target.author.username} `;
 
-  const replyLabel = (target: Comment) =>
-    `Reply to ${target.deleted_at !== null ? 'a deleted comment' : (target.author?.name ?? 'a deleted member')}`;
+  const repliedTo = (target: Comment) => (target.deleted_at !== null ? 'a deleted comment' : (target.author?.name ?? 'a deleted member'));
 
   const save = async (target: Comment, body: string): Promise<string | null> => {
     const result = await knowiiApiClient.communities.comments.update(subject, target.cuid, { body });
@@ -832,8 +831,8 @@ export function CommentSection(props: CommentSectionProps) {
                                 key={replying.target.cuid}
                                 ref={replyForm}
                                 communityCuid={subject.communityCuid}
-                                label={replyLabel(replying.target)}
-                                showLabel
+                                label={`Reply to ${repliedTo(replying.target)}`}
+                                shownLabel={sentence`Reply to ${repliedTo(replying.target)}`}
                                 submitLabel="Reply"
                                 initialBody={replyStart(replying)}
                                 startsWithName={replyStart(replying) !== ''}
