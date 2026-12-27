@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { STORAGE_FULL_REASON } from '../constants';
 
 /**
  * The storage of a community (#1909, ADR 0089), for its owner and its admins
@@ -62,3 +63,9 @@ export const communityStorageSchema = z.object({
   unused_images_days: z.number().int(),
 });
 export type CommunityStorage = z.infer<typeof communityStorageSchema>;
+
+/**
+ * The `metadata` of a file that finds no room. The address of the page "Storage" is for the people who see the storage only.
+ * WARNING: aligned with StorageFullException.php
+ */
+export const storageFullSchema = z.object({ reason: z.literal(STORAGE_FULL_REASON), storage_url: z.string().optional() });

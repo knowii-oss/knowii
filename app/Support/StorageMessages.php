@@ -33,7 +33,7 @@ final class StorageMessages
             $isFile => 'This file needs '.ByteSizes::inWords($bytes).', and '.($isPersonal ? 'your personal communities have ' : 'this community has ').$left.' left.',
             $isPersonal => 'Your personal communities have no room for new files: together they use '.self::useOfLimit($used, $limit).'. Your text can go without the image.',
             default => 'This community has no room for new files: it uses '.self::useOfLimit($used, $limit).'. Your text can go without the image.',
-        }, ['used_bytes' => $used, 'limit_bytes' => $limit]);
+        }, ['used_bytes' => $used, 'limit_bytes' => $limit, 'storage_url' => route('communities.storage', ['communitySlug' => $community->slug])]);
     }
 
     /**

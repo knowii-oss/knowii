@@ -3,7 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { FaBold, FaCode, FaFont, FaImage, FaItalic, FaLink, FaListOl, FaListUl, FaQuoteRight, FaVideo } from 'react-icons/fa6';
 import { countMarkdownImages, markdownImage, MAX_IMAGES_PER_CONTENT, MAX_IMAGES_PER_INSERT, parseVideoUrl } from '@knowii/common';
 import { cn } from './cn';
-import type { PendingImageItem } from './ImageInsertPanel';
+import type { ImageInsertPanelProps, PendingImageItem } from './ImageInsertPanel';
 import { imageAltId, ImageInsertPanel } from './ImageInsertPanel';
 import { MarkdownContent } from './MarkdownContent';
 import type { MarkdownFormat, TextSelection } from './markdown-format';
@@ -75,9 +75,10 @@ export interface MentionSuggestion {
 
 export interface ImageUploader {
   /**
-   * Returns the URL of the stored image, or an error message
+   * Returns the URL of the stored image, or an error message. `noRoom`: no other image finds room either (#1909), and `href`
+   * is the page that shows what takes the room, for the people who can open it
    */
-  upload: (file: File, alt: string) => Promise<{ url: string } | { error: string }>;
+  upload: (file: File, alt: string) => Promise<{ url: string } | { error: string; noRoom?: { href: string | null } }>;
   maxSizeBytes: number;
   acceptedTypes: readonly string[];
 }
@@ -93,6 +94,8 @@ interface PendingImages {
   busy: boolean;
   // A problem with the whole insert
   message: string | null;
+  // There is no room for new files (#1909)
+  noRoom?: ImageInsertPanelProps['noRoom'];
 }
 
 export interface MentionSource {
@@ -345,7 +348,7 @@ export function MarkdownEditor({
   /**
    * Upload the images that wait, one after the other, then write them in the text, one per line: images that follow
    * each other form a gallery. Nothing goes in the text before every upload worked; a second try uploads only the
-   * images that failed.
+   * images that failed. Without room for new files, the next images are not sent, and the member chooses how to go on.
    */
   const insertImages = async () => {
     if (!images || !pendingImages || pendingImages.busy) {
@@ -374,6 +377,12 @@ export function MarkdownEditor({
     }
 
     const show = (busy: boolean) => setPendingImages({ items, position, busy, message: null });
+    // The text can differ from the one at the start of the uploads: nothing that the member wrote meanwhile is lost.
+    // The images then go where the caret is now, not in the middle of the new words
+    const positionNow = () => {
+      const current = latestValue.current;
+      return current === value ? position : Math.min(textareaRef.current?.selectionStart ?? current.length, current.length);
+    };
     for (const item of items) {
       if (item.status === 'uploaded') {
         continue;
@@ -381,6 +390,12 @@ export function MarkdownEditor({
       items = items.map((other) => (other.id === item.id ? { ...other, status: 'uploading', error: null } : other));
       show(true);
       const result = await images.upload(item.file, item.alt.trim());
+      if ('error' in result && result.noRoom) {
+        items = items.map((other) => (other.id === item.id ? { ...other, status: 'waiting' } : other));
+        const noRoom = { message: result.error, href: result.noRoom.href };
+        setPendingImages({ items, position: positionNow(), busy: false, message: null, noRoom });
+        return;
+      }
       items = items.map((other) =>
         other.id !== item.id
           ? other
@@ -394,11 +409,15 @@ export function MarkdownEditor({
       return;
     }
 
-    const markdown = items.map((item) => markdownImage(item.alt.trim(), item.url ?? '')).join('\n');
-    // The text can differ from the one at the start of the uploads: nothing that the member wrote meanwhile is lost.
-    // The images then go where the caret is now, not in the middle of the new words
+    writeImages(items, positionNow());
+  };
+
+  /**
+   * Write the uploaded images in the text, and close the panel
+   */
+  const writeImages = (items: PendingImageItem[], at: number) => {
+    const markdown = items.flatMap((item) => (item.url === null ? [] : [markdownImage(item.alt.trim(), item.url)])).join('\n');
     const current = latestValue.current;
-    const at = current === value ? position : Math.min(textareaRef.current?.selectionStart ?? current.length, current.length);
     const before = current.slice(0, at);
     const after = current.slice(at);
     const prefix = before === '' || before.endsWith('\n') ? '' : '\n';
@@ -776,7 +795,9 @@ export function MarkdownEditor({
             items={pendingImages.items}
             busy={pendingImages.busy}
             message={pendingImages.message}
-            onChange={(items) => setPendingImages({ ...pendingImages, items, message: null })}
+            noRoom={pendingImages.noRoom ?? null}
+            onInsertUploaded={() => writeImages(pendingImages.items, pendingImages.position)}
+            onChange={(items) => setPendingImages({ ...pendingImages, items, message: null, noRoom: null })}
             onInsert={() => void insertImages()}
             onCancel={cancelImages}
           />

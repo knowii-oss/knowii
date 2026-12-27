@@ -235,7 +235,7 @@ import {
   programTargetCourseSchema,
   programTargetsSchema,
 } from '../types/program.schema';
-import type { ApiReplaceResult, ApiResult } from './api-result';
+import type { ApiMetadataResult, ApiReplaceResult, ApiResult } from './api-result';
 import { apiPageRequest, apiPageRequestWith, apiPath, apiReplaceRequest, apiRequest, apiRequestWith, fieldErrors } from './api-result';
 import type { EventRequest, EventScope, EventUpdateRequest } from './communities/event-request.schema';
 import type { EventState, SpaceEvent } from '../types/event.schema';
@@ -1526,9 +1526,10 @@ export const knowiiApiClient = {
     },
     uploads: {
       /**
-       * Upload an image with its alt text (multipart). The server re-encodes it and scales it down.
+       * Upload an image with its alt text (multipart). The server re-encodes it and scales it down. A refusal holds its
+       * `metadata`: `storageFullSchema` tells that the community has no room (#1909).
        */
-      image: async (communityCuid: string, file: File, alt: string): Promise<ApiResult<Upload>> => {
+      image: async (communityCuid: string, file: File, alt: string): Promise<ApiMetadataResult<Upload>> => {
         const failure = 'Failed to upload the image.';
         const body = new FormData();
         body.append('file', file);
@@ -1545,7 +1546,7 @@ export const knowiiApiClient = {
           const message = typeof envelope['message'] === 'string' && envelope['message'] !== '' ? envelope['message'] : failure;
           const parsed = uploadSchema.safeParse(envelope['data']);
           if (!response.ok || !parsed.success) {
-            return { ok: false, status: response.status, message, errors: {} };
+            return { ok: false, status: response.status, message, errors: {}, metadata: envelope['metadata'] };
           }
           return { ok: true, message, data: parsed.data };
         } catch {

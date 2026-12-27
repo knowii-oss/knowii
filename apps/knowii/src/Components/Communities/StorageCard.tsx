@@ -14,13 +14,16 @@ export function StorageCard({ community }: { community: Pick<Community, 'cuid' |
   const [storage, setStorage] = useState<CommunityStorage | null>(null);
   const [status, setStatus] = useState<'loading' | 'loaded' | 'failed' | 'retrying'>('loading');
 
-  const load = useCallback(async () => {
-    const result = await knowiiApiClient.communities.storage(community.cuid);
-    if (result.ok) {
-      setStorage(result.data);
-    }
-    setStatus(result.ok ? 'loaded' : 'failed');
-  }, [community.cuid]);
+  const load = useCallback(
+    () =>
+      knowiiApiClient.communities.storage(community.cuid).then((result) => {
+        if (result.ok) {
+          setStorage(result.data);
+        }
+        setStatus(result.ok ? 'loaded' : 'failed');
+      }),
+    [community.cuid],
+  );
   useEffect(() => {
     void load();
   }, [load]);

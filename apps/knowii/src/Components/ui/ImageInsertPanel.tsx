@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { FaArrowDown, FaArrowUp, FaCircleCheck, FaXmark } from 'react-icons/fa6';
 import { MAX_LENGTH_UPLOAD_ALT } from '@knowii/common';
 import { Button } from './Button';
+import { Callout } from './Callout';
 import { Spinner } from './Spinner';
 import { TextInput } from './TextInput';
 
@@ -30,6 +31,15 @@ export interface ImageInsertPanelProps {
    * A problem with the whole insert (too many images for the text, files left out)
    */
   message: string | null;
+  /**
+   * There is no room for new files (#1909): what the server says, and the page that shows what takes the room, for the people
+   * who can open it. The text goes on without the images that found no room.
+   */
+  noRoom?: { message: string; href: string | null } | null;
+  /**
+   * With `noRoom`: insert the images that are uploaded, without the others
+   */
+  onInsertUploaded?: () => void;
   onChange: (items: PendingImageItem[]) => void;
   onInsert: () => void;
   onCancel: () => void;
@@ -45,7 +55,25 @@ export const imageAltId = (baseId: string, itemId: string) => `${baseId}-image-a
  * text, which is also the caption in the gallery), the state of the upload, and buttons to reorder or remove.
  * One image keeps the short form; several get a numbered list.
  */
-export function ImageInsertPanel({ baseId, items, busy, message, onChange, onInsert, onCancel }: ImageInsertPanelProps) {
+export function ImageInsertPanel({
+  baseId,
+  items,
+  busy,
+  message,
+  noRoom,
+  onInsertUploaded,
+  onChange,
+  onInsert,
+  onCancel,
+}: ImageInsertPanelProps) {
+  const uploaded = items.filter((item) => item.url !== null).length;
+  // "Insert" goes away with the refusal: the button that takes its place gets the focus
+  const goOn = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (noRoom) {
+      goOn.current?.focus();
+    }
+  }, [noRoom]);
   const several = items.length > 1;
   const list = useRef<HTMLOListElement>(null);
   // The button to focus again after an image moved: React moves its DOM node, and the browser drops the focus
@@ -242,16 +270,41 @@ export function ImageInsertPanel({ baseId, items, busy, message, onChange, onIns
           {message}
         </p>
       )}
-      <div className="flex justify-end gap-2">
-        <Button size="sm" variant="secondary" aria-disabled={busy || undefined} onClick={() => !busy && onCancel()}>
-          Cancel
-        </Button>
-        {/* aria-busy, not loading: each image shows its own upload spinner and status, and the spinner of loading would
+      {noRoom && (
+        <div role="alert">
+          <Callout tone="warning">
+            <p>{noRoom.message}</p>
+            {noRoom.href !== null && (
+              <a href={noRoom.href} target="_blank" rel="noopener" className="simple-link touch-target mt-1 inline-block font-bold">
+                See what takes the room <span className="sr-only">(in a new tab)</span>
+              </a>
+            )}
+          </Callout>
+        </div>
+      )}
+      {noRoom ? (
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button ref={uploaded === 0 ? goOn : null} size="sm" variant={uploaded === 0 ? 'primary' : 'secondary'} onClick={onCancel}>
+            {several ? 'Go on without the images' : 'Go on without the image'}
+          </Button>
+          {uploaded > 0 && (
+            <Button ref={goOn} size="sm" onClick={onInsertUploaded}>
+              {uploaded === 1 ? 'Insert the image that is uploaded' : `Insert the ${uploaded} images that are uploaded`}
+            </Button>
+          )}
+        </div>
+      ) : (
+        <div className="flex justify-end gap-2">
+          <Button size="sm" variant="secondary" aria-disabled={busy || undefined} onClick={() => !busy && onCancel()}>
+            Cancel
+          </Button>
+          {/* aria-busy, not loading: each image shows its own upload spinner and status, and the spinner of loading would
             add a second one and change the name of the button */}
-        <Button size="sm" aria-busy={busy || undefined} onClick={() => !busy && onInsert()}>
-          {several ? `Insert the ${items.length} images` : 'Insert the image'}
-        </Button>
-      </div>
+          <Button size="sm" aria-busy={busy || undefined} onClick={() => !busy && onInsert()}>
+            {several ? `Insert the ${items.length} images` : 'Insert the image'}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

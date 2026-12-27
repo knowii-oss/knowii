@@ -213,6 +213,22 @@ describe('CourseMaterials', () => {
     expect(await screen.findByRole('link', { name: /Workbook/ })).toBeInTheDocument();
   });
 
+  it('keeps the form open with the sentence of the server when the community has no room for the file (#1909)', async () => {
+    vi.spyOn(knowiiApiClient.communities.materials, 'list').mockResolvedValue({ ok: true, message: '', data: [] });
+    const message = 'This file needs 48 KB, and this community has 12 KB left.';
+    vi.spyOn(knowiiApiClient.communities.materials, 'addFile').mockResolvedValue({ ok: false, status: 409, message, errors: {} });
+    renderMaterials(true, [{ pageCuid: 'lesson' }]);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Add a material' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add a material' });
+    const file = new File(['%PDF-1.4'], 'Workbook.pdf', { type: 'application/pdf' });
+    await userEvent.upload(within(dialog).getByLabelText('File', { selector: 'input[type="file"]' }), file);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(message);
+    expect(within(dialog).getByLabelText('Title')).toHaveValue('Workbook');
+  });
+
   it('moves, edits and deletes a material (#1336)', async () => {
     const reorder = vi.spyOn(knowiiApiClient.communities.materials, 'reorder').mockResolvedValue({
       ok: true,

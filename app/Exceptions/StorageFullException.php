@@ -14,7 +14,8 @@ final class StorageFullException extends ConflictException
     public const string REASON = 'storage_full';
 
     /**
-     * @param  array{used_bytes: int, limit_bytes: int}|null  $numbers  For the people who see the storage only
+     * @param  array{used_bytes: int, limit_bytes: int, storage_url: string}|null  $numbers  For the people who see the storage only.
+     *                                                                                       WARNING: aligned with storageFullSchema
      */
     public function __construct(string $message, ?array $numbers = null)
     {
