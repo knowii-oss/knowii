@@ -1,6 +1,6 @@
 # 0025. Access groups open spaces to some members, managed by hand or by a sync through the API
 
-- Status: Accepted, amended by [0082](0082-a-space-for-access-groups-can-show-locked.md) (point 5 is replaced: the managers can show a space to the members without access, with a lock; alternative 3 is taken)
+- Status: Accepted, amended by [0082](0082-a-space-for-access-groups-can-show-locked.md) (point 5 is replaced: the managers can show a space to the members without access, with a lock; alternative 3 is taken). Amended, not built yet, by [0091](0091-a-community-sells-through-an-offer-and-the-provider-is-read.md): a purchase gives a reason for a group (consequence 1)
 - Names (2026-11-18, #1643): the provider is any external account service; the Knowii account is one instance of it.
 - Date: 2026-11-09
 - Issue: #1241

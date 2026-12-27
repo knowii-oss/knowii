@@ -1,6 +1,6 @@
 # 0082. A space for access groups can show locked to the members without access, with a lock screen that its managers write
 
-- Status: Accepted, amended in place on 2026-12-26 (#1881, [ADR 0086](0086-a-page-can-be-a-free-preview-by-its-own-reading-rule.md): points 9 and 12, the free lessons)
+- Status: Accepted, amended in place on 2026-12-26 (#1881, [ADR 0086](0086-a-page-can-be-a-free-preview-by-its-own-reading-rule.md): points 9 and 12, the free lessons). Amended, not built yet, by [0091](0091-a-community-sells-through-an-offer-and-the-provider-is-read.md): the platform can sell, so an offer with a price can be a way in beside the links (the context, point 8 and alternative 8)
 - Date: 2026-12-19
 - Issue: #1421
 - Pull request: #1796

@@ -4,7 +4,7 @@ Status: APPROVED on 2026-12-19 (the four questions of section 10 answered as rec
 
 This design covers points 1, 2 and 5 of #1421, the reduced scope that the owner decided on 2026-12-19: the setting and the lock in the navigation, the lock screen with its ways in, and the tests that a locked space gives nothing else away. Point 3 (the outline of a course on the lock screen) and point 4 (the lock screen for visitors of a public community) come later; section 9 says where each one attaches.
 
-The need behind the issue is general: a community where some spaces are open to some members only (paid, or for a team) wants the other members to know that these spaces exist and how to get in. The platform does not sell: a way in is a name, a short text and a link to any address. Nothing in this design is made for one community.
+The need behind the issue is general: a community where some spaces are open to some members only (paid, or for a team) wants the other members to know that these spaces exist and how to get in. The platform did not sell when this was approved: a way in is a name, a short text and a link to any address. An offer of the community can come beside them ([Access, plans and sales](../access-plans-sales/design.md), 6.2, approved and not built). Nothing in this design is made for one community.
 
 ## 1. What exists today
 

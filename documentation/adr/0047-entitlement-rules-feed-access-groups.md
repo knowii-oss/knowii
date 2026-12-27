@@ -1,6 +1,6 @@
 # 0047. The entitlements of the sign-in provider feed the access groups, in real time
 
-- Status: Accepted
+- Status: Accepted. Amended, not built yet, by [0088](0088-each-access-keeps-its-reasons-and-one-row-says-who-is-in-a-group.md): the two flags of point 14 become one row for each reason, and the readers keep their one row (alternative 5)
 - See also: [the contract of an external account service](../architecture/external-account-service.md)
 - Date: 2026-11-16
 - Issue: #1386
