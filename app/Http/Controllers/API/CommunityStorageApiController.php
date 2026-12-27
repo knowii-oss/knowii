@@ -35,6 +35,6 @@ class CommunityStorageApiController extends Controller
     {
         Gate::authorize('viewStorage', $community);
 
-        return self::success('Storage of the community', null, new CommunityStorageResource(CommunityStorage::for($community, $request->user() ?? throw new AuthenticationException)));
+        return self::success('Storage of the community', null, CommunityStorageResource::make(CommunityStorage::for($community, $request->user() ?? throw new AuthenticationException)));
     }
 }
