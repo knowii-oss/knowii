@@ -48,7 +48,7 @@ const signIn = () => ({ label: PROGRAM_WORDS.signIn, href: route(LOGIN_URL) });
 export function refusalToast(refusal: Refusal, what: string): ToastMessage {
   switch (refusal.status) {
     case 0:
-      return { severity: 'error', ...LOST_CONNECTION };
+      return { severity: 'error', summary: what, detail: refusalText(refusal) };
     case HttpStatus.UNAUTHORIZED:
       return {
         severity: 'error',

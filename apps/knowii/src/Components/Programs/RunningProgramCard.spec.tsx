@@ -165,7 +165,8 @@ describe('the program of a member on the community home (#1864)', () => {
       const mark = vi.spyOn(programs, 'markStep').mockResolvedValue({ ok: false, status: 0, message: 'x', errors: {} });
       await open();
       await press();
-      expect(await screen.findByText('Could not reach the server')).toBeInTheDocument();
+      expect(await screen.findByText('This step is not marked as done.')).toBeInTheDocument();
+      expect(screen.getByText(/^Could not reach the server\. /)).toBeInTheDocument();
       expect(router.reload).not.toHaveBeenCalled();
 
       mark.mockResolvedValue({ ok: false, status: 404, message: 'Not found', errors: {} });

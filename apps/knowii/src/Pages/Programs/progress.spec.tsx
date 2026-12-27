@@ -299,14 +299,14 @@ describe('a started program (#1864)', () => {
     expect(screen.getByText('0 of 4 steps done')).toBeInTheDocument();
   });
 
-  it('says what to do when the server does not answer', async () => {
+  it('says what did not happen, and what to do, when the server does not answer', async () => {
     vi.spyOn(programs, 'markStep').mockResolvedValue({ ok: false, status: 0, message: 'Could not mark the step', errors: {} });
     show(followedOf(programOf(steps)));
 
     await userEvent.click(markOf('Write one note'));
 
-    expect(await screen.findByText('Could not reach the server')).toBeInTheDocument();
-    expect(screen.getByText('Check your connection, then try again.')).toBeInTheDocument();
+    expect(await screen.findByText('Step 1 is not marked as done.')).toBeInTheDocument();
+    expect(screen.getByText(LOST)).toBeInTheDocument();
     // Nobody knows whether the mark arrived: the page shows what it knows
     expect(markOf('Write one note')).toBeInTheDocument();
   });
