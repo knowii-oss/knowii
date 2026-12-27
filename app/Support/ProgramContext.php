@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Contracts\Programs\FollowsPrograms;
 use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiProgramState;
 use App\Enums\KnowiiSpaceType;
 use App\Http\Resources\ProgramResource;
@@ -48,14 +49,15 @@ final readonly class ProgramContext
     /**
      * One query, whatever the person started, and none for a visitor; a few more when this step or one before it is an
      * event or a space (StepsOnHold). A program that is unknown, a draft, of another community
-     * or not started by a person who can start it gives the same answer as no program.
+     * or not started by a person who can start it gives the same answer as no program, and so does each one on an instance
+     * without programs (#1908).
      *
      * @param  array<array-key, array<array-key, string>|string|null>|string|null  $slug  The address, as the person wrote it
      * @param  bool  $isPreview  The person reads the page as a free preview only: the course of the lesson is closed (#1881)
      */
     public static function of(?User $reader, Community $community, Page|Event|CommunityResource|Space $item, array|string|null $slug, bool $isPreview = false): self
     {
-        if ($reader === null || $community->visibility === KnowiiCommunityVisibility::Personal || ($item instanceof Event && $item->isDraft())) {
+        if (! Features::exists(KnowiiFeature::Programs) || $reader === null || $community->visibility === KnowiiCommunityVisibility::Personal || ($item instanceof Event && $item->isDraft())) {
             return new self;
         }
         // A byte that is not text is no slug: the database refuses it

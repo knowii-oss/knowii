@@ -2,12 +2,14 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiModerationGround;
 use App\Models\Community;
 use App\Models\ModerationCase;
 use App\Models\User;
 use App\Support\CommunityRoles;
 use App\Support\Conversations;
+use App\Support\Features;
 use App\Support\InstanceValues;
 use App\Support\InvitationGrants;
 use App\Support\ModerationCases;
@@ -47,11 +49,12 @@ class CommunityResource extends AbstractKnowiiJsonResource
         }
 
         // With one read of the role: whether the person reads the queue of the reports ("delete content" and, with a token,
-        // `moderation:read`), and whether they see the entry "Programs" (null: the token has no `programs:read`)
+        // `moderation:read`), and whether they see the entry "Programs" (null: the token has no `programs:read`, or the instance
+        // has no programs, #1908)
         [$readsCases, $showsPrograms] = $this->serializeLargeFields
             ? CommunityRoles::withKnownReader($user, $community, static fn (): array => [
                 InvitationGrants::tokenAllows($user, 'moderation:read') && Gate::forUser($user)->allows('viewAny', [ModerationCase::class, $community]),
-                InvitationGrants::tokenAllows($user, 'programs:read') ? ProgramAccess::showsPrograms($user, $community) : null,
+                Features::exists(KnowiiFeature::Programs) && InvitationGrants::tokenAllows($user, 'programs:read') ? ProgramAccess::showsPrograms($user, $community) : null,
             ])
             : [false, null];
 

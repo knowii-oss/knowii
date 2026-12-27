@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Constants;
 use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiSpaceType;
 use App\Models\Community;
 use App\Models\Program;
@@ -376,7 +377,8 @@ final class Landing
      * The name and the parameters of a route of ROUTES or of JOIN_ROUTES, or null: no route, a route that is in no list, or a
      * parameter that holds another character than the ones of a slug, or that is longer than a slug. Every slug of the
      * application is made of these characters (the slugs that the models make from a name, and the marker of a deleted
-     * post).
+     * post). On an instance without programs, the page of a program is the home of its community (#1908): a link of a mail
+     * from before never lands on an address that does not exist.
      *
      * @return array{name: string, parameters: array<string, string>}|null
      */
@@ -395,6 +397,10 @@ final class Landing
             }
 
             $parameters[$parameter] = $value;
+        }
+
+        if ($name === self::PROGRAM_ROUTE && ! Features::exists(KnowiiFeature::Programs)) {
+            return ['name' => self::HOME_ROUTE, 'parameters' => array_intersect_key($parameters, [self::COMMUNITY_PARAMETER => true])];
         }
 
         return ['name' => $name, 'parameters' => $parameters];

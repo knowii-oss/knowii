@@ -9,6 +9,7 @@ use App\Contracts\AccessGroups\RemovesAccessGroupMembers;
 use App\Contracts\AccessGroups\SetsAccessGroupRules;
 use App\Contracts\AccessGroups\SetsAccessGroupSpaceGroups;
 use App\Contracts\AccessGroups\UpdatesAccessGroups;
+use App\Enums\KnowiiFeature;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\AccessGroupMembershipResource;
 use App\Http\Resources\AuthorResource;
@@ -16,6 +17,7 @@ use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\Program;
 use App\Models\User;
+use App\Support\Features;
 use App\Support\InvitationGrants;
 use App\Support\OidcEntitlements;
 use App\Support\Pagination;
@@ -53,7 +55,7 @@ class AccessGroupApiController extends Controller
         Gate::authorize('viewAccessGroups', $community);
 
         $user = $request->user() ?? throw new AuthenticationException;
-        $showsPrograms = Gate::allows('manage', [Program::class, $community]) && InvitationGrants::tokenAllows($user, 'programs:read');
+        $showsPrograms = Features::exists(KnowiiFeature::Programs) && Gate::allows('manage', [Program::class, $community]) && InvitationGrants::tokenAllows($user, 'programs:read');
 
         $groups = $community->accessGroups()->withCount(['members', 'spaces', 'spaceGroups'])->with('spaceGroups')->orderBy('name')
             // The keys that give a group are for the people who manage the groups, in a community that may use rules (#1386, ADR 0047)
