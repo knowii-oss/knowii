@@ -114,19 +114,15 @@ function joinMarkedGroup(string $name, bool $marked = true): AccessGroup
 }
 
 /**
- * The access groups of a person, by name, each with its flags ("by hand", "by rule")
+ * The access groups of a person, by name, each with its open reasons
  *
  * @return list<string>
  */
 function joinGroupsOf(User $user): array
 {
     /** @var list<string> $groups */
-    $groups = DB::table('access_group_members')
-        ->join('access_groups', 'access_groups.id', '=', 'access_group_members.access_group_id')
-        ->where('access_group_members.user_id', $user->id)
-        ->orderBy('access_groups.name')
-        ->get(['access_groups.name', 'access_group_members.manual', 'access_group_members.by_rule'])
-        ->map(static fn (object $row): string => $row->name.($row->manual ? ' by hand' : '').($row->by_rule ? ' by rule' : ''))
+    $groups = $user->accessGroups()->orderBy('access_groups.name')->get()
+        ->map(static fn (AccessGroup $group): string => $group->name.': '.implode(', ', reasonsFor($group, $user)))
         ->all();
 
     return $groups;
@@ -424,7 +420,7 @@ test('after joining, the member reads the members-only spaces (#1486)', function
 // New members get the marked access groups (#1398, ADR 0083)
 // ---------------------------------------------------------------------------------------------------------------------
 
-test('an open join gives the marked access groups by hand, and no other group (#1398)', function () {
+test('an open join gives the marked access groups, and no other group (#1398)', function () {
     joinCommunityOpen();
     joinMarkedGroup('Qxjoin Free');
     joinMarkedGroup('Qxjoin Welcome');
@@ -432,7 +428,7 @@ test('an open join gives the marked access groups by hand, and no other group (#
 
     $this->actingAs($this->c['outsider'])->postJson(joinCommunityPath($this->c['community']))->assertCreated();
 
-    expect(joinGroupsOf($this->c['outsider']))->toBe(['Qxjoin Free by hand', 'Qxjoin Welcome by hand']);
+    expect(joinGroupsOf($this->c['outsider']))->toBe(['Qxjoin Free: new_member', 'Qxjoin Welcome: new_member']);
 });
 
 test('each join reads the marks in its transaction: after the lock of the community and the insert of the membership, before the carried choice (#1398, design 3.4.2)', function (string $way) {
@@ -459,8 +455,10 @@ test('each join reads the marks in its transaction: after the lock of the commun
     joinBy($way, $person);
 
     $in = ' at level '.($outside + 1);
-    expect($steps)->toBe(['lock the community'.$in, 'insert the membership'.$in, 'read the marks'.$in, 'give the groups'.$in, 'apply the carried choice'.$in])
-        ->and(joinGroupsOf($person))->toBe(['Qxjoin Free by hand']);
+    // The writer of the reasons has a transaction of its own, inside the one of the join (#1452)
+    $nested = ' at level '.($outside + 2);
+    expect($steps)->toBe(['lock the community'.$in, 'insert the membership'.$in, 'read the marks'.$in, 'lock the community'.$nested, 'give the groups'.$nested, 'apply the carried choice'.$in])
+        ->and(joinGroupsOf($person))->toBe(['Qxjoin Free: new_member']);
 })->with(JOIN_WAYS_OF_A_NEW_MEMBER);
 
 test('a marked group of another community never comes, at each way to join (#1398)', function (string $way) {
@@ -471,7 +469,7 @@ test('a marked group of another community never comes, at each way to join (#139
 
     joinBy($way, $person);
 
-    expect(joinGroupsOf($person))->toBe(['Qxjoin Free by hand']);
+    expect(joinGroupsOf($person))->toBe(['Qxjoin Free: new_member']);
 })->with(JOIN_WAYS_OF_A_NEW_MEMBER);
 
 test('the events of the groups go out one time each, after the commit of the join, at each way to join (#1398)', function (string $way) {
@@ -489,7 +487,7 @@ test('the events of the groups go out one time each, after the commit of the joi
     joinBy($way, $person);
 
     expect($levels)->toBe(['AccessGroupsChanged at level '.$outside, 'SpaceTreeChanged at level '.$outside])
-        ->and(joinGroupsOf($person))->toBe(['Qxjoin Free by hand']);
+        ->and(joinGroupsOf($person))->toBe(['Qxjoin Free: new_member']);
 })->with(JOIN_WAYS_OF_A_NEW_MEMBER);
 
 test('a marked group that an entitlement rule feeds is not given by the mark (#1398, design 3.3.3)', function () {
@@ -502,7 +500,7 @@ test('a marked group that an entitlement rule feeds is not given by the mark (#1
 
     app(JoinsCommunities::class)->join($this->c['outsider'], $this->c['community']);
 
-    expect(joinGroupsOf($this->c['outsider']))->toBe(['Qxjoin Free by hand']);
+    expect(joinGroupsOf($this->c['outsider']))->toBe(['Qxjoin Free: new_member']);
 });
 
 test('an open join with marks sends AccessGroupsChanged and SpaceTreeChanged one time each; without a mark it sends none (#1398)', function () {
@@ -528,7 +526,7 @@ test('a person who leaves and joins again gets the marks of that moment (#1398, 
     $person = $this->c['outsider'];
     joinMarkedGroup('Qxjoin Free');
     app(JoinsCommunities::class)->join($person, $community);
-    expect(joinGroupsOf($person))->toBe(['Qxjoin Free by hand']);
+    expect(joinGroupsOf($person))->toBe(['Qxjoin Free: new_member']);
 
     app(LeavesCommunities::class)->leave(User::query()->findOrFail($person->id), $community->refresh());
     expect(joinGroupsOf($person))->toBe([]);
@@ -536,7 +534,7 @@ test('a person who leaves and joins again gets the marks of that moment (#1398, 
     joinMarkedGroup('Qxjoin Welcome');
     app(JoinsCommunities::class)->join(User::query()->findOrFail($person->id), $community->refresh());
 
-    expect(joinGroupsOf($person))->toBe(['Qxjoin Free by hand', 'Qxjoin Welcome by hand']);
+    expect(joinGroupsOf($person))->toBe(['Qxjoin Free: new_member', 'Qxjoin Welcome: new_member']);
 });
 
 test('a person whom a manager removed gets the marks when they may join again and join (#1398, design 3.6.2)', function () {
@@ -552,7 +550,7 @@ test('a person whom a manager removed gets the marks when they may join again an
     $this->app['auth']->forgetGuards();
     $this->actingAs(User::query()->findOrFail($member->id))->postJson(joinCommunityPath($community))->assertCreated();
 
-    expect(joinGroupsOf($member))->toBe(['Qxjoin Free by hand']);
+    expect(joinGroupsOf($member))->toBe(['Qxjoin Free: new_member']);
 });
 
 test('a hand removal after the join holds: no later request gives the group back (#1398, design 3.6.1)', function () {
@@ -561,7 +559,7 @@ test('a hand removal after the join holds: no later request gives the group back
     $person = $this->c['outsider'];
     $free = joinMarkedGroup('Qxjoin Free');
     $this->actingAs($person)->postJson(joinCommunityPath($community))->assertCreated();
-    expect(joinGroupsOf($person))->toBe(['Qxjoin Free by hand']);
+    expect(joinGroupsOf($person))->toBe(['Qxjoin Free: new_member']);
 
     $this->app['auth']->forgetGuards();
     $this->actingAs($this->c['admin'])

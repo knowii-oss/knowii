@@ -210,7 +210,6 @@ test('an imported invitation that carries the choice gives the marked groups and
     $given = DB::table('access_group_members')
         ->join('access_groups', 'access_groups.id', '=', 'access_group_members.access_group_id')
         ->where('access_group_members.user_id', $ada->id)
-        ->where('access_group_members.manual', true)
         ->orderBy('access_groups.name')
         ->pluck('access_groups.name')
         ->all();

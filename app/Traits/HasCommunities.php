@@ -4,6 +4,7 @@ namespace App\Traits;
 
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Models\AccessGroup;
+use App\Models\AccessGroupGrant;
 use App\Models\Community;
 use App\Models\CommunityMember;
 use App\Models\MemberTag;
@@ -69,7 +70,18 @@ trait HasCommunities
      */
     final public function accessGroups(): BelongsToMany
     {
-        return $this->belongsToMany(AccessGroup::class, 'access_group_members')->withPivot('created_at', 'manual', 'by_rule');
+        return $this->belongsToMany(AccessGroup::class, 'access_group_members')->withPivot('created_at');
+    }
+
+    /**
+     * The reasons of the user for their access groups, in all communities, the ended ones too (#1452, ADR 0088). An answer
+     * goes through AccessReasons, which decides who reads what
+     *
+     * @return HasMany<AccessGroupGrant, covariant $this>
+     */
+    final public function accessGroupGrants(): HasMany
+    {
+        return $this->hasMany(AccessGroupGrant::class);
     }
 
     /**

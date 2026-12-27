@@ -7,16 +7,13 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * The membership of one person in one access group (#1241, ADR 0025). One row per member and group, with the source of
- * the membership (#1386, ADR 0047): `manual` (added by hand or by the API) and `by_rule` (an entitlement rule gives it).
- * The row exists while one of the two is true, so the reading rule of ADR 0041 and the member counts never change.
- * Never serialized.
+ * The membership of one person in one access group (#1241, ADR 0025): the one row that decides who reads. It exists exactly
+ * while one of the reasons of the person for the group holds (AccessGroupGrant, #1452, ADR 0088), and only
+ * AccessGroupMemberships writes it. Never serialized.
  *
  * @property-read int $id
  * @property int $access_group_id
  * @property int $user_id
- * @property bool $manual
- * @property bool $by_rule
  * @property Carbon $created_at
  * @property-read AccessGroup $accessGroup
  * @property-read User $user
@@ -43,8 +40,6 @@ class AccessGroupMember extends Model
         // WARNING: When new fields are added, this list should be updated!
         'access_group_id',
         'user_id',
-        'manual',
-        'by_rule',
     ];
 
     /**
@@ -62,8 +57,6 @@ class AccessGroupMember extends Model
     final public function casts(): array
     {
         return [
-            'manual' => 'boolean',
-            'by_rule' => 'boolean',
             'created_at' => 'datetime',
         ];
     }

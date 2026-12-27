@@ -18,21 +18,26 @@ use Illuminate\Support\Facades\Log;
  * fails the whole join, and nothing stays. The caller reads the groups and the tags in that transaction with a shared
  * lock (as AcceptCommunityInvitation, or InvitationGrants::lockPresent), so a group or a tag that is gone is not given.
  *
- * Groups go through AccessGroupMemberships::addManual (the membership is by hand, `manual`), tags through
- * MemberTagAssignments::add: the one writer of each table. A tag past the limit of 20 tags of a member is skipped with a
- * log line: the join never fails for a tag. A person who is a member already gets them too, and keeps their role.
+ * Groups go through AccessGroupMemberships::give, tags through MemberTagAssignments::add: the one writer of each table. A
+ * group has the reason of its way in (the invitation, the link), and the reason `new_member` when it is one of the groups of
+ * every new member: a group that both give gets both reasons, so the end of one leaves the other (#1452, ADR 0088). A tag
+ * past the limit of 20 tags of a member is skipped with a log line: the join never fails for a tag. A person who is a member
+ * already gets them too, and keeps their role.
  *
- * After the commit, when a group was given: AccessGroupsChanged and SpaceTreeChanged, one time each (the navigation of
- * the member shows the spaces of the groups). No broadcast for a tag (ADR 0060 decision 20).
+ * After the commit, when the person came into a group: AccessGroupsChanged and SpaceTreeChanged, one time each (the
+ * navigation of the member shows the spaces of the groups). No broadcast for a tag (ADR 0060 decision 20).
  */
 final class JoinGrants
 {
     /**
      * @param  iterable<AccessGroup>  $accessGroups  Groups of the community
      * @param  iterable<MemberTag>  $memberTags  Tags of the community
-     * @return bool Whether a group was given
+     * @param  bool  $isNew  The person becomes a member now: the groups with the mark have the reason `new_member`
+     * @param  ?AccessReason  $given  The reason of the way in, for the groups that it gives itself
+     * @param  list<int>  $givenIds  The ids of these groups
+     * @return bool Whether the person came into a group
      */
-    public static function apply(Community $community, User $member, iterable $accessGroups, iterable $memberTags): bool
+    public static function apply(Community $community, User $member, iterable $accessGroups, iterable $memberTags, bool $isNew, ?AccessReason $given = null, array $givenIds = []): bool
     {
         $gaveGroup = false;
         foreach ($accessGroups as $group) {
@@ -40,8 +45,13 @@ final class JoinGrants
             if ($group->community_id !== $community->id) {
                 continue;
             }
-            AccessGroupMemberships::addManual($group, $member);
-            $gaveGroup = true;
+            $reasons = [
+                ...($given !== null && in_array($group->id, $givenIds, true) ? [$given] : []),
+                ...($isNew && $group->isForNewMembers() ? [AccessReason::newMember()] : []),
+            ];
+            foreach ($reasons as $reason) {
+                $gaveGroup = AccessGroupMemberships::give($group, $member, $reason) === AccessGroupMemberships::ADDED || $gaveGroup;
+            }
         }
 
         foreach ($memberTags as $tag) {

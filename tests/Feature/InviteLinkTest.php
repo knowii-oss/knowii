@@ -19,6 +19,7 @@ use App\Events\Spaces\SpaceTreeChanged;
 use App\Exceptions\BusinessException;
 use App\Exceptions\InviteLinkUnusableException;
 use App\Models\AccessGroup;
+use App\Models\AccessGroupGrant;
 use App\Models\AccessGroupMember;
 use App\Models\AccessGroupRule;
 use App\Models\Community;
@@ -339,7 +340,7 @@ test('a maximum set at or below the count makes the link full', function () {
 // The join
 // ---------------------------------------------------------------------------------------------------------------------
 
-test('a person who joins through a link becomes a member with the groups by hand and the tags, the count goes up and the join is recorded', function () {
+test('a person who joins through a link becomes a member with the groups and the tags, the count goes up and the join is recorded', function () {
     $link = ilLink($this->community, [$this->cohort, $this->team], [$this->buyer, $this->note]);
     $updatedAt = $link->updated_at->toIso8601String();
     $this->travel(5)->minutes();
@@ -348,8 +349,9 @@ test('a person who joins through a link becomes a member with the groups by hand
 
     expect($joined->id)->toBe($this->community->id)
         ->and(CommunityRoles::roleName(User::query()->findOrFail($this->newcomer->id), $this->community->fresh()))->toBe('member')
-        ->and(AccessGroupMember::query()->where('user_id', $this->newcomer->id)->orderBy('access_group_id')->get(['access_group_id', 'manual', 'by_rule'])->map(static fn ($row): array => [$row->access_group_id, $row->manual, $row->by_rule])->all())
-        ->toBe([[$this->cohort->id, true, false], [$this->team->id, true, false]])
+        ->and(AccessGroupMember::query()->where('user_id', $this->newcomer->id)->orderBy('access_group_id')->pluck('access_group_id')->all())->toBe([$this->cohort->id, $this->team->id])
+        ->and(reasonsFor($this->cohort, $this->newcomer))->toBe(['invite_link'])
+        ->and(AccessGroupGrant::query()->where('user_id', $this->newcomer->id)->pluck('invite_link_id')->all())->toBe([$link->id, $link->id])
         ->and(DB::table('member_tag_members')->where('user_id', $this->newcomer->id)->orderBy('member_tag_id')->pluck('member_tag_id')->all())->toBe([$this->buyer->id, $this->note->id]);
 
     $fresh = $link->fresh();
@@ -441,7 +443,8 @@ test('a join through a link gives the marked groups and the groups of the link, 
 
     $rows = AccessGroupMember::query()->where('user_id', $this->newcomer->id)->orderBy('access_group_id')->get();
     expect($rows->pluck('access_group_id')->all())->toBe([$this->cohort->id, $this->team->id, $free->id])
-        ->and($rows->every(fn (AccessGroupMember $row) => $row->manual && ! $row->by_rule))->toBeTrue();
+        ->and(reasonsFor($this->team, $this->newcomer))->toBe(['invite_link'])
+        ->and(reasonsFor($free, $this->newcomer))->toBe(['new_member']);
     Event::assertDispatchedTimes(AccessGroupsChanged::class, 1);
     Event::assertDispatchedTimes(SpaceTreeChanged::class, 1);
 })->with(['the action', 'the API']);
@@ -758,8 +761,11 @@ test('the tables refuse a maximum under 1 and a negative count, and keep one rec
 });
 
 test('the migration of the invite links goes down and up again', function () {
+    // The reasons for access name a link (#1452): their migration goes down before this one
+    $reasons = require database_path('migrations/2026_12_30_100000_keep_the_reasons_of_an_access.php');
     $migration = require database_path('migrations/2026_11_23_100000_create_invite_links_tables.php');
 
+    $reasons->down();
     $migration->down();
     expect(Schema::hasTable('invite_links'))->toBeFalse()
         ->and(Schema::hasTable('invite_link_access_groups'))->toBeFalse()
@@ -767,5 +773,6 @@ test('the migration of the invite links goes down and up again', function () {
         ->and(Schema::hasTable('invite_link_uses'))->toBeFalse();
 
     $migration->up();
+    $reasons->up();
     expect(Schema::hasTable('invite_links'))->toBeTrue()->and(Schema::hasTable('invite_link_uses'))->toBeTrue();
 });

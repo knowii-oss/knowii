@@ -10,10 +10,12 @@ use App\Enums\KnowiiInviteLinkStatus;
 use App\Events\CommunityMembers\CommunityMembersChanged;
 use App\Exceptions\BusinessException;
 use App\Exceptions\InviteLinkUnusableException;
+use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\InviteLink;
 use App\Models\InviteLinkUse;
 use App\Models\User;
+use App\Support\AccessReason;
 use App\Support\CarriedMemberListChoice;
 use App\Support\EntitlementReads;
 use App\Support\InviteLinkTexts;
@@ -112,10 +114,11 @@ class JoinCommunityThroughInviteLink implements JoinsCommunitiesThroughInviteLin
 
                 // Read in the transaction with a shared lock: a group or a tag deleted meanwhile is skipped. A group that a
                 // rule fed after the save of the link is not given. The access groups of every new member come with them
-                // (#1398, ADR 0083); a group that the link gives too counts once
-                $groups = NewMemberGrants::lockDefaults($community, array_values($locked->accessGroups->modelKeys()));
+                // (#1398, ADR 0083); a group that the link gives too has both reasons (#1452)
+                $givenIds = array_values($locked->accessGroups->map(static fn (AccessGroup $group): int => $group->id)->all());
+                $groups = NewMemberGrants::lockDefaults($community, $givenIds);
                 $tags = $locked->memberTags()->orderBy('member_tags.id')->sharedLock()->get();
-                JoinGrants::apply($community, $user, $groups, $tags);
+                JoinGrants::apply($community, $user, $groups, $tags, isNew: true, given: AccessReason::inviteLink($locked->id), givenIds: $givenIds);
                 // The choice that an invitation carries applies at every way to join (#1396, ADR 0079)
                 CarriedMemberListChoice::applyAtJoin($community, $user);
 

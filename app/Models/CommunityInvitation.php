@@ -10,6 +10,7 @@ use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Attributes\UseResource;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /**
@@ -24,10 +25,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * @property KnowiiCommunityMemberRole $role
  * @property ?Carbon $bounced_at When the mail provider reported that the invitation email did not arrive (#1478)
  * @property ?KnowiiInvitationBounceType $bounce_type `hard` or `soft` (#1478)
+ * @property ?int $invited_by_id Who sent it: the giver of the access groups that it gives (#1452, ADR 0088). Null: the account is gone
  * @property bool $hidden_from_member_list The join hides the person from the member lists (#1396, ADR 0079): only the import of an audience file sets it
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property-read Community $community
+ * @property-read ?User $invitedBy
  * @property-read Collection<int, AccessGroup> $accessGroups
  * @property-read Collection<int, MemberTag> $memberTags
  *
@@ -70,6 +73,14 @@ class CommunityInvitation extends KnowiiCommunityInvitation
     protected $attributes = [
         'hidden_from_member_list' => false,
     ];
+
+    /**
+     * @return BelongsTo<User, covariant $this>
+     */
+    final public function invitedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'invited_by_id');
+    }
 
     /**
      * The attributes that should be hidden for serialization.

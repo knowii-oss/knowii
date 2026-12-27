@@ -107,6 +107,7 @@ class InviteCommunityMember implements InvitesCommunityMembers
             /** @var CommunityInvitation $invitation */
             $invitation = $community->communityInvitations()->make(['email' => $email, 'role' => $role]);
             $invitation->hidden_from_member_list = $previous->contains('hidden_from_member_list', true);
+            $invitation->invited_by_id = $user->id;
             $invitation->save();
             InvitationGrants::attach($invitation, $groups, $tags);
             InvitationMailCaps::record($user, $community, 1);

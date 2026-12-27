@@ -4,10 +4,12 @@ namespace App\Actions\Users;
 
 use App\Constants;
 use App\Contracts\Users\ExportsUsers;
+use App\Enums\KnowiiAccessReasonKind;
 use App\Enums\KnowiiModerationCaseStatus;
 use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiReportItemKind;
 use App\Models\AccessGroup;
+use App\Models\AccessGroupGrant;
 use App\Models\ChatMessage;
 use App\Models\ChatRead;
 use App\Models\Comment;
@@ -317,15 +319,17 @@ final class ExportUser implements ExportsUsers
      */
     private function accessGroups(User $user): Generator
     {
+        $grants = AccessGroupGrant::query()->active()->where('user_id', $user->id)->get()->groupBy('access_group_id');
         foreach ($user->accessGroups()->get() as $group) {
+            $kinds = array_map(static fn (AccessGroupGrant $grant): KnowiiAccessReasonKind => $grant->kind, $grants->get($group->id)?->all() ?? []);
             yield [
                 'cuid' => $group->cuid,
                 'name' => $group->name,
                 ...$this->place($group->community_id, null),
                 'joined_at' => $this->pivotDate($group),
                 // Where the membership comes from (#1386, ADR 0047): added by hand, given by an entitlement rule, or both
-                'added_by_hand' => $this->pivotFlag($group, 'manual'),
-                'given_by_rule' => $this->pivotFlag($group, 'by_rule'),
+                'added_by_hand' => array_intersect(array_column($kinds, 'value'), array_column(KnowiiAccessReasonKind::givenByPeople(), 'value')) !== [],
+                'given_by_rule' => in_array(KnowiiAccessReasonKind::Rule, $kinds, true),
             ];
         }
     }
@@ -1190,13 +1194,6 @@ final class ExportUser implements ExportsUsers
     /**
      * The date of the pivot row of a many-to-many relation
      */
-    private function pivotFlag(Model $model, string $column): bool
-    {
-        $pivot = $model->relationLoaded('pivot') ? $model->getRelation('pivot') : null;
-
-        return $pivot instanceof Pivot && (bool) $pivot->getAttribute($column);
-    }
-
     private function pivotDate(Model $model, string $column = 'created_at'): ?string
     {
         $pivot = $model->relationLoaded('pivot') ? $model->getRelation('pivot') : null;

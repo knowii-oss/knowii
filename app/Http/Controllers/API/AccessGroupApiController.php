@@ -26,6 +26,7 @@ use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\QueryParameter;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -120,7 +121,8 @@ class AccessGroupApiController extends Controller
             User::query()
                 ->join('access_group_members as memberships', 'memberships.user_id', '=', 'users.id')
                 ->where('memberships.access_group_id', $accessGroup->id)
-                ->select('users.*', 'memberships.manual as membership_manual', 'memberships.by_rule as membership_by_rule')
+                ->select('users.*')
+                ->with(['accessGroupGrants' => static fn (HasMany $grants) => $grants->where('access_group_id', $accessGroup->id)->whereNull('ended_at')])
                 ->orderBy('users.name')
                 ->orderBy('users.id')
         );

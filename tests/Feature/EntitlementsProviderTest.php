@@ -7,12 +7,13 @@ use App\Exceptions\EntitlementsReadException;
 use App\Jobs\ReadEntitlements;
 use App\Jobs\SyncCommunityEntitlementRules;
 use App\Models\AccessGroup;
+use App\Models\AccessGroupGrant;
 use App\Models\AccessGroupMember;
 use App\Models\AccessGroupRule;
 use App\Models\User;
 use App\Models\UserEntitlement;
 use App\Models\UserIdentity;
-use App\Support\AccessGroupMemberships;
+use App\Support\AccessReason;
 use App\Support\ActionProof;
 use App\Support\OidcEntitlements;
 use App\Support\OpenIdConnect;
@@ -216,8 +217,7 @@ test('the keys are replaced as a whole at each read (#1386)', function () {
 test('a 200 runs the sync: the member gets the group of the rule, and loses it when the key goes (#1386)', function () {
     entGrant($this->provider, 'sub-ada', ['example.paid']);
     entRefresh();
-    $row = entMembership();
-    expect($row?->by_rule)->toBeTrue()->and($row?->manual)->toBeFalse();
+    expect(reasonsFor($this->group, $this->c['member']))->toBe(['rule']);
 
     entGrant($this->provider, 'sub-ada', ['something.else']);
     entRefresh();
@@ -229,16 +229,14 @@ test('a 404 deletes the stored keys and removes the rule memberships, and keeps 
     entRefresh();
     $other = AccessGroup::query()->create(['community_id' => $this->c['community']->id, 'name' => 'Hand']);
     $this->c['member']->accessGroups()->attach($other);
-    AccessGroupMember::query()->where('access_group_id', $this->group->id)->where('user_id', $this->c['member']->id)->update(['manual' => true]);
+    inGroup($this->group, $this->c['member']);
 
     unset($this->provider->answers['sub-ada']);
     entRefresh();
 
-    $row = entMembership();
     expect(entStoredKeys())->toBe([])
         ->and($this->identity->fresh()->entitlements_checked_at)->toBeNull()
-        ->and($row?->manual)->toBeTrue()
-        ->and($row?->by_rule)->toBeFalse()
+        ->and(reasonsFor($this->group, $this->c['member']))->toBe(['manual'])
         ->and(AccessGroupMember::query()->where('access_group_id', $other->id)->count())->toBe(1);
 });
 
@@ -252,7 +250,7 @@ test('a network error, a timeout, a 5xx, a 429 or an answer that is not what the
     expect(entRefreshFails()->temporary)->toBeTrue();
 
     expect(entStoredKeys())->toBe(['example.paid'])
-        ->and(entMembership()?->by_rule)->toBeTrue()
+        ->and(reasonsFor($this->group, $this->c['member']))->toBe(['rule'])
         ->and($this->identity->fresh()->entitlements_checked_at?->equalTo($checked))->toBeTrue();
 })->with([
     'a timeout' => ['timeout'],
@@ -668,7 +666,7 @@ test('a sign-in through the provider reads the entitlements and gives the groups
     $this->assertAuthenticatedAs($ada);
     expect(UserIdentity::query()->where('user_id', $ada->id)->first()?->entitlements_checked_at)->not->toBeNull()
         ->and(entStoredKeys($ada))->toBe(['example.paid'])
-        ->and(entMembership($ada)?->by_rule)->toBeTrue();
+        ->and(reasonsFor($this->group, $ada))->toBe(['rule']);
 });
 
 test('a sign-in still works when the provider cannot answer the read (#1386)', function () {
@@ -691,7 +689,7 @@ test('connecting the account from the profile settings reads the entitlements to
     $state = entStartFlow($ada);
     $this->get('/auth/oidc/callback?code=c&state='.$state)->assertRedirect(route('profile.show'));
 
-    expect(entStoredKeys($ada))->toBe(['example.paid'])->and(entMembership($ada)?->by_rule)->toBeTrue();
+    expect(entStoredKeys($ada))->toBe(['example.paid'])->and(reasonsFor($this->group, $ada))->toBe(['rule']);
 });
 
 test('a sign-in without the entitlements feature reads nothing (#1386)', function () {
@@ -733,7 +731,7 @@ test('the nightly run queues a read for every connected account of the provider,
 test('the nightly run reads again what changed without any call, and removes what the provider took away (#1386)', function () {
     entGrant($this->provider, 'sub-ada', ['example.paid']);
     $this->artisan('entitlements:sync')->assertSuccessful();
-    expect(entMembership()?->by_rule)->toBeTrue();
+    expect(reasonsFor($this->group, $this->c['member']))->toBe(['rule']);
 
     // The change call was lost: the provider has nothing for the member now
     entGrant($this->provider, 'sub-ada', []);
@@ -750,26 +748,25 @@ test('removing a community from the list clears its rule memberships at the next
     $hand = AccessGroup::query()->create(['community_id' => $this->c['community']->id, 'name' => 'Hand']);
     AccessGroupRule::query()->create(['access_group_id' => $hand->id, 'entitlement_key' => 'example.paid']);
     entRefresh();
-    AccessGroupMemberships::addManual($hand, $this->c['member']);
+    inGroup($hand, $this->c['member']);
     // Another community that stays listed
     $other = communityWithMembers();
     $otherGroup = AccessGroup::query()->create(['community_id' => $other['community']->id, 'name' => 'Other']);
-    AccessGroupMember::query()->create(['access_group_id' => $otherGroup->id, 'user_id' => $other['member']->id, 'manual' => false, 'by_rule' => true]);
-    expect(AccessGroupMember::query()->where('user_id', $this->c['member']->id)->where('by_rule', true)->count())->toBe(2);
+    inGroup($otherGroup, $other['member'], AccessReason::rule());
+    expect(AccessGroupGrant::query()->active()->where('user_id', $this->c['member']->id)->where('kind', 'rule')->count())->toBe(2);
 
     entConfigure([$other['community']->slug]);
     Queue::fake();
     $this->artisan('entitlements:sync')->assertSuccessful();
 
     expect(entMembership())->toBeNull();
-    $row = AccessGroupMember::query()->where('access_group_id', $hand->id)->first();
-    expect($row?->manual)->toBeTrue()->and($row?->by_rule)->toBeFalse()
-        ->and(AccessGroupMember::query()->where('access_group_id', $otherGroup->id)->first()?->by_rule)->toBeTrue();
+    expect(reasonsFor($hand, $this->c['member']))->toBe(['manual'])
+        ->and(reasonsFor($otherGroup, $other['member']))->toBe(['rule']);
 
     // Nothing listed at all: every community is outside
     entConfigure([]);
     $this->artisan('entitlements:sync')->assertSuccessful();
-    expect(AccessGroupMember::query()->where('by_rule', true)->count())->toBe(0);
+    expect(AccessGroupGrant::query()->active()->where('kind', 'rule')->count())->toBe(0);
 });
 
 test('with the feature off the nightly run clears every rule membership and deletes the stored keys (#1386)', function () {

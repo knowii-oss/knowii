@@ -3,9 +3,10 @@
 namespace App\Actions\Entitlements;
 
 use App\Contracts\Entitlements\SyncsEntitlementRules;
+use App\Enums\KnowiiAccessReasonKind;
 use App\Events\AccessGroups\AccessGroupsChanged;
 use App\Events\Spaces\SpaceTreeChanged;
-use App\Models\AccessGroupMember;
+use App\Models\AccessGroupGrant;
 use App\Models\Community;
 use App\Models\CommunityMember;
 use App\Models\User;
@@ -14,18 +15,20 @@ use App\Support\AccessGroupMemberships;
 use App\Support\LiveConnections;
 use App\Support\OidcEntitlements;
 use App\Support\OpenIdConnect;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
  * Entitlement rules feed the access groups (#1386, ADR 0047). The wanted groups of a member in a community are the groups
- * with a rule whose key the member holds. The result is the `by_rule` flag of the membership: it never touches `manual`,
- * and the reading rule of ADR 0041 (a row in `access_group_members`) does not change.
+ * with a rule whose key the member holds. The result is the reason `rule` of the person in the group (#1452, ADR 0088): it
+ * never touches another reason, and the reading rule of ADR 0041 (a row in `access_group_members`) does not change.
  *
  * - Only a member of the community, only a community that the operator lists, only the keys of the issuer of this instance.
  * - The keys are the ones that were stored (the read at the provider is `RefreshEntitlements`). A member without keys has
  *   no rule membership.
+ * - Only a person who came into a group or went out of one counts as a change.
  * - `AccessGroupsChanged` (the prune of the notifications of ADR 0042 follows from it) and `SpaceTreeChanged` (the
  *   navigation of the open pages) go out once per community that changed.
  * - The log holds cuids and counts, never a key or a subject.
@@ -87,12 +90,12 @@ final class SyncEntitlementRules implements SyncsEntitlementRules
 
     final public function clearMember(User $user): void
     {
-        $communityIds = DB::transaction(function () use ($user): array {
+        $communityIds = DB::transaction(static function () use ($user): array {
             $ids = [];
-            $rows = AccessGroupMember::query()->where('user_id', $user->id)->where('by_rule', true)->with('accessGroup')->lockForUpdate()->get();
-            foreach ($rows as $row) {
-                AccessGroupMemberships::releaseByRule($row);
-                $ids[$row->accessGroup->community_id] = $row->accessGroup->community_id;
+            foreach (self::ruleReasons()->where('user_id', $user->id)->orderBy('access_group_id')->get() as $grant) {
+                if (AccessGroupMemberships::releaseRule($grant->access_group_id, $grant->user_id) === AccessGroupMemberships::REMOVED) {
+                    $ids[$grant->community_id] = $grant->community_id;
+                }
             }
 
             return array_values($ids);
@@ -109,7 +112,7 @@ final class SyncEntitlementRules implements SyncsEntitlementRules
 
     final public function clearUnlisted(): int
     {
-        $query = AccessGroupMember::query()->where('by_rule', true)->with('accessGroup');
+        $query = self::ruleReasons();
         if (OidcEntitlements::enabled()) {
             // A community that is still listed keeps its rule memberships. With an empty list every community is outside
             $query->whereHas('accessGroup.community', static fn ($communities) => $communities->whereNotIn('slug', OidcEntitlements::communitySlugs()));
@@ -119,20 +122,14 @@ final class SyncEntitlementRules implements SyncsEntitlementRules
         $communityIds = [];
         $userIds = [];
         $query->chunkById(self::CHUNK, function (Collection $rows) use (&$cleared, &$communityIds, &$userIds): void {
-            /** @var Collection<int, AccessGroupMember> $rows */
+            /** @var Collection<int, AccessGroupGrant> $rows */
             foreach ($rows as $row) {
-                $communityId = DB::transaction(static function () use ($row): ?int {
-                    $locked = AccessGroupMember::query()->whereKey($row->id)->lockForUpdate()->first();
-                    if ($locked === null || ! $locked->by_rule) {
-                        return null;
-                    }
-                    AccessGroupMemberships::releaseByRule($locked);
-
-                    return $row->accessGroup->community_id;
-                });
-                if ($communityId !== null) {
+                $outcome = AccessGroupMemberships::releaseRule($row->access_group_id, $row->user_id);
+                if ($outcome !== null) {
                     $cleared++;
-                    $communityIds[$communityId] = $communityId;
+                }
+                if ($outcome === AccessGroupMemberships::REMOVED) {
+                    $communityIds[$row->community_id] = $row->community_id;
                     $userIds[$row->user_id] = $row->user_id;
                 }
             }
@@ -167,7 +164,17 @@ final class SyncEntitlementRules implements SyncsEntitlementRules
             }
         }
 
-        return $groupIds !== [] && AccessGroupMemberships::setByRule($userId, $groupIds, $wanted);
+        return $groupIds !== [] && AccessGroupMemberships::setByRule($community->id, $userId, $groupIds, $wanted);
+    }
+
+    /**
+     * The reasons that a rule gives now
+     *
+     * @return Builder<AccessGroupGrant>
+     */
+    private static function ruleReasons(): Builder
+    {
+        return AccessGroupGrant::query()->active()->where('kind', KnowiiAccessReasonKind::Rule);
     }
 
     /**

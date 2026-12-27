@@ -385,15 +385,16 @@ test('the list reads the groups and the tags of a whole page with one query each
 // The join
 // ---------------------------------------------------------------------------------------------------------------------
 
-test('the join gives the groups by hand and the tags of the invitation (#1390)', function () {
+test('the join gives the groups and the tags of the invitation (#1390)', function () {
     $grace = User::factory()->withUserProfile()->create(['email' => 'qx-grace@example.com']);
     $invitation = grantsInvitation($this->community, 'qx-grace@example.com', [$this->paid, $this->alumni], [$this->founder, $this->onboarded]);
 
     $this->actingAs($grace)->get(grantsAcceptUrl($invitation))->assertRedirect(route('communities.show', ['communitySlug' => 'qxcommunity-example']));
 
-    $rows = DB::table('access_group_members')->where('user_id', $grace->id)->orderBy('access_group_id')->get(['access_group_id', 'manual', 'by_rule']);
+    $rows = DB::table('access_group_members')->where('user_id', $grace->id)->orderBy('access_group_id')->get(['access_group_id']);
     expect($rows->pluck('access_group_id')->all())->toBe([$this->paid->id, $this->alumni->id])
-        ->and($rows->every(fn ($row) => $row->manual === true && $row->by_rule === false))->toBeTrue()
+        ->and(reasonsFor($this->paid, $grace))->toBe(['invitation'])
+        ->and(reasonsFor($this->alumni, $grace))->toBe(['invitation'])
         ->and(DB::table('member_tag_members')->where('user_id', $grace->id)->pluck('member_tag_id')->sort()->values()->all())->toBe([$this->founder->id, $this->onboarded->id])
         ->and(CommunityInvitation::query()->whereKey($invitation->id)->exists())->toBeFalse()
         ->and(DB::table('community_invitation_access_groups')->count())->toBe(0)
@@ -442,7 +443,7 @@ test('a person whom a manager removed joins with an invitation: the grants are g
         ->and(CommunityJoinBlock::query()->where('community_id', $this->community->id)->where('user_id', $grace->id)->exists())->toBeFalse();
 });
 
-test('a group that an entitlement rule feeds goes on an invitation, and the join gives it by hand (#1390)', function () {
+test('a group that an entitlement rule feeds goes on an invitation, and the join gives it by the invitation (#1390)', function () {
     AccessGroupRule::query()->create(['access_group_id' => $this->paid->id, 'entitlement_key' => 'example.paid']);
 
     $this->actingAs($this->c['owner'])
@@ -453,9 +454,7 @@ test('a group that an entitlement rule feeds goes on an invitation, and the join
 
     app(AcceptsCommunityInvitations::class)->accept($grace, $this->community->communityInvitations()->sole());
 
-    $row = DB::table('access_group_members')->where('access_group_id', $this->paid->id)->where('user_id', $grace->id)->first(['manual', 'by_rule']);
-    expect($row?->manual)->toBeTrue()
-        ->and($row?->by_rule)->toBeFalse();
+    expect(reasonsFor($this->paid, $grace))->toBe(['invitation']);
 });
 
 test('a member with 20 tags joins; the 21st tag is skipped with one log line without a name (#1390)', function () {
@@ -567,9 +566,11 @@ test('a person who joins by an invitation gets the marked groups and the groups 
 
     $this->actingAs($grace)->get(grantsAcceptUrl($invitation))->assertRedirect(route('communities.show', ['communitySlug' => 'qxcommunity-example']));
 
-    $rows = DB::table('access_group_members')->where('user_id', $grace->id)->orderBy('access_group_id')->get(['access_group_id', 'manual', 'by_rule']);
+    $rows = DB::table('access_group_members')->where('user_id', $grace->id)->orderBy('access_group_id')->get(['access_group_id']);
     expect($rows->pluck('access_group_id')->all())->toBe([$this->paid->id, $this->alumni->id, $free->id])
-        ->and($rows->every(fn ($row) => $row->manual === true && $row->by_rule === false))->toBeTrue()
+        ->and(reasonsFor($this->paid, $grace))->toBe(['invitation', 'new_member'])
+        ->and(reasonsFor($this->alumni, $grace))->toBe(['invitation'])
+        ->and(reasonsFor($free, $grace))->toBe(['new_member'])
         ->and($this->community->getMemberById($grace->id)?->role)->toBe($role);
     Event::assertDispatchedTimes(AccessGroupsChanged::class, 1);
     Event::assertDispatchedTimes(SpaceTreeChanged::class, 1);
