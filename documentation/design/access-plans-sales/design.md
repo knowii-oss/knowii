@@ -1,6 +1,6 @@
 # Access, plans and sales design for the Knowii Platform (2026-12-27)
 
-Status: Approved (2026-12-27). Nothing is built. The numbers and the prices of section 12 are a proposal. Tracking issues: #1903 (switches and plans) and #1899 (sales), with #1908, #1452, #1909, #1910, #1911, #869, #613, #1900, #1901, #335, #1907 and #1912. Order of the work: #1913. Decision records: [ADR 0087](../../adr/0087-one-class-answers-which-features-an-instance-has.md) (switches), [ADR 0088](../../adr/0088-each-access-keeps-its-reasons-and-one-row-says-who-is-in-a-group.md) (reasons), [ADR 0089](../../adr/0089-the-storage-of-a-community-is-the-sum-of-its-stored-files.md) (storage), [ADR 0090](../../adr/0090-plans-are-configuration-and-open-tools-for-the-managers.md) (plans) and [ADR 0091](../../adr/0091-a-community-sells-through-an-offer-and-the-provider-is-read.md) (sales).
+Status: Approved (2026-12-27). Built: slice F1, the switches of an instance (#1908), with the programs as the first feature. The numbers and the prices of section 12 are a proposal. Tracking issues: #1903 (switches and plans) and #1899 (sales), with #1908, #1452, #1909, #1910, #1911, #869, #613, #1900, #1901, #335, #1907 and #1912. Order of the work: #1913. Decision records: [ADR 0087](../../adr/0087-one-class-answers-which-features-an-instance-has.md) (switches), [ADR 0088](../../adr/0088-each-access-keeps-its-reasons-and-one-row-says-who-is-in-a-group.md) (reasons), [ADR 0089](../../adr/0089-the-storage-of-a-community-is-the-sum-of-its-stored-files.md) (storage), [ADR 0090](../../adr/0090-plans-are-configuration-and-open-tools-for-the-managers.md) (plans) and [ADR 0091](../../adr/0091-a-community-sells-through-an-offer-and-the-provider-is-read.md) (sales).
 
 An instance chooses which features exist. A community can pay the instance for a plan. A member can pay a community for an offer. This design says how the three fit together, and what a person keeps when one of them ends.
 
@@ -122,18 +122,18 @@ FEATURES_OFF=programs,payments
 
 ### 3.2 What "off" does
 
-| Place                       | A feature that is off                                                                                                                |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Pages and API routes        | 404, as an address that does not exist. The routes stay registered, and the middleware `feature:<name>` answers before anything else |
-| Menus, settings, cards      | No entry and no empty place. The pages get one shared list, `features`, with the names that are on                                   |
-| Jobs and commands           | They ask at the start of the run and end. The tasks that end an access, end a payment or delete old data always run                  |
-| Notifications and emails    | None is written. The kind is not in the settings. A line of before is not shown                                                      |
-| Live channels, search       | Refused; not in the results                                                                                                          |
-| Tokens and moderator rights | The ability and the right are not offered. A token that has the ability stays valid and gets the 404                                 |
-| Legal texts                 | A block `{{#feature payments}} ... {{/feature}}` shows only with the feature                                                         |
-| Exports                     | **The data is always in them**, of a person and of a community                                                                       |
-| The API document            | It describes the product. A route of a feature says "404 when the instance has this feature off"                                     |
-| What people read            | Nothing changes. The lessons of a program stay in their spaces                                                                       |
+| Place                       | A feature that is off                                                                                                                                                                   |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pages and API routes        | 404, as an address that does not exist. The routes stay registered, and the middleware `feature:<name>` answers before anything else                                                    |
+| Menus, settings, cards      | No entry and no empty place. The pages get one shared list, `features`, with the names that are on                                                                                      |
+| Jobs and commands           | They ask at the start of the run and end. The tasks that end an access, end a payment or delete old data always run                                                                     |
+| Notifications and emails    | None is written. The kind is not in the settings. A line of before is not shown                                                                                                         |
+| Live channels, search       | Refused; not in the results                                                                                                                                                             |
+| Tokens and moderator rights | The ability and the right are not offered. A token that has the ability keeps it and gets the 404. Its page shows the ability as "Off on this instance", and the owner can take it away |
+| Legal texts                 | A block `{{#feature payments}} ... {{/feature}}` shows with the feature, and while the instance still holds personal data of it (8.3)                                                   |
+| Exports                     | **The data is always in them**, of a person and of a community                                                                                                                          |
+| The API document            | It describes the product. A route of a feature says "404 when the instance has this feature off"                                                                                        |
+| What people read            | Nothing changes. The lessons of a program stay in their spaces                                                                                                                          |
 
 The data stays. When the feature is on again, everything is as before.
 
@@ -738,7 +738,7 @@ Each screen works with the keyboard and a screen reader, at 320 px, in both them
 
 ### 8.3 The legal texts
 
-Each change is made in the template and in the hosted text, inside a block of its feature.
+Each change is made in the template and in the hosted text, inside a block of its feature. The block shows while the feature is on, and also while the instance still stores personal data of it: the data stays when a feature goes off, and a text has to name all the data that the instance holds.
 
 | Text                              | What changes                                                                                                                                                  | Slice      |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
