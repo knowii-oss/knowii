@@ -238,6 +238,47 @@ it('knows the marks of the steps that are not saved: from the picker, from its a
   expect(access('new')).toBe('locked');
 });
 
+it('asks for the list again after its own change, when another person changed something at the same time', async () => {
+  const wait = later<ReturnType<typeof answer>>();
+  change.mockReturnValueOnce(wait.promise);
+  const { free, access, step } = open(null, [notSaved('new', 'locked'), notSaved('other', 'free')]);
+  let done: Promise<void> = Promise.resolve();
+  act(() => {
+    done = free().set(step(0), true);
+  });
+  // The list of their change is asked before the answer, so it does not count
+  otherPerson();
+  list.mockResolvedValue(listOf(['new']));
+  wait.give(answer([{ cuid: 'new', free_preview: true }]));
+  await act(() => done);
+  await waitFor(() => expect(access('other')).toBe('hidden'));
+  expect(access('new')).toBe('free');
+  expect(list).toHaveBeenCalledTimes(2);
+});
+
+it('counts a change of a mark, and not a step that comes', () => {
+  const { free, reload } = open(programWith({ a: 'locked' }));
+  reload(programWith({ a: 'locked', b: 'free' }));
+  expect(free().changes).toBe(0);
+  reload(programWith({ a: 'locked', b: 'locked' }));
+  expect(free().changes).toBe(1);
+});
+
+it('takes the words of the last press away when a new one begins', async () => {
+  const { free, step } = open(programWith({ a: 'locked' }));
+  await act(() => free().set(step(0), true));
+  const wait = later<ReturnType<typeof answer>>();
+  change.mockReturnValueOnce(wait.promise);
+  let done: Promise<void> = Promise.resolve();
+  act(() => {
+    done = free().set(step(0), false);
+  });
+  expect(free().notes.get('page-a')).toBeUndefined();
+  wait.give(answer([{ cuid: 'page-a', free_preview: false }]));
+  await act(() => done);
+  expect(free().notes.get('page-a')?.text).toBe('This lesson is not free any more.');
+});
+
 it('asks for no list when each step is saved, and works in a program that was never saved', async () => {
   open(programWith({ a: 'free' }));
   otherPerson();

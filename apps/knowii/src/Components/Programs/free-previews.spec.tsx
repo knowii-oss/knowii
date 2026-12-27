@@ -1,10 +1,11 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
+import { router } from '@inertiajs/react';
 import type { FreePreviewLink, Program, ProgramCheckLine, ProgramPageAccess, ProgramStep } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { closedStepOf, programOf, PROGRAM_COMMUNITY, programStepOf } from '@/test-utils/programs';
+import { closedStepOf, programOf, PROGRAM_COMMUNITY, programStageOf, programStepOf } from '@/test-utils/programs';
 import { ProgramEditor } from './ProgramEditor';
 import { draftOf, newStep } from './path-editor';
 import { draftKey, keepDraft } from './stored-draft';
@@ -59,6 +60,7 @@ const program = (steps: ProgramStep[], changes: Partial<Program> = {}): Program 
     offer: null,
     ...changes,
   });
+const EVENT_STEP: Partial<ProgramStep> = { type: 'event', target: null, page_access: { access: 'hidden' } };
 const line = (code: ProgramCheckLine['code'], text: string, step: string | null = null): ProgramCheckLine => ({
   code,
   text,
@@ -119,6 +121,11 @@ describe('a step', () => {
     }
     // When each step is open to every member, a label on each row says nothing
     rerender(pageOf(program([stepOf('a', 'members'), stepOf('b', 'members')])));
+    expect(steps()).not.toHaveTextContent('open to every member');
+    // Also beside a step that lost its target: the server says nothing of it
+    const { page_access: _access, ...gone } = stepOf('c', 'locked', { gone: true, target: null });
+    rerender(pageOf(program([stepOf('a', 'members'), stepOf('b', 'members'), gone], { version: 5 })));
+    expect(within(steps()).getAllByRole('listitem').length).toBeGreaterThan(2);
     expect(steps()).not.toHaveTextContent('open to every member');
   });
 
@@ -347,6 +354,89 @@ describe('several at once', () => {
     expect(steps()).not.toHaveTextContent('Free preview');
   });
 
+  it('says what a new change did after an "Undo" that did not work', async () => {
+    const { user } = open(program(['a', 'b', 'c', 'd'].map((cuid) => stepOf(cuid, 'locked'))));
+    await user.click(button('Make the first 3 steps free'));
+    await user.click((await dialog()).getByRole('button', { name: 'Make 3 steps free' }));
+    await screen.findByText('3 steps are free now.');
+    let answer: () => void = () => undefined;
+    change.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve({ ok: false, status: 0, message: '', errors: {} });
+        }),
+    );
+    await user.dblClick(button('Undo the change of the free steps'));
+    // The second press does nothing
+    expect(screen.getByText('3 steps are free now.')).toBeInTheDocument();
+    await act(async () => answer());
+    expect(await screen.findByText('The free preview did not change: no connection. Try again.')).toBeInTheDocument();
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.click(button('Change the free steps'));
+    const window = await dialog();
+    await user.click(window.getByRole('checkbox', { name: /Step d/ }));
+    await user.click(window.getByRole('button', { name: 'Make 1 step free' }));
+    expect(await screen.findByText('1 step is free now.')).toBeInTheDocument();
+    expect(screen.queryByText(/did not change/)).toBeNull();
+  });
+
+  it('has the window by stage, with the words of each step, and it does not close while it saves', async () => {
+    const stages = [
+      programStageOf('s1', [stepOf('a', 'locked'), stepOf('gone', 'locked', { gone: true, target: null })], { title: 'Collect' }),
+      programStageOf('s2', [stepOf('b', 'locked', { required: false })], { title: 'Write' }),
+    ];
+    const { user } = open(program([], { stages }));
+    await user.click(button('Choose the free steps'));
+    const window = await dialog();
+    expect(window.getByRole('heading', { name: 'Stage 1: Collect' })).toBeInTheDocument();
+    expect(within(window.getByRole('list', { name: 'Stage 1: Collect' })).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(window.getByRole('list', { name: 'Stage 1: Collect' })).getByRole('listitem')).toHaveTextContent(
+      /1\. Step a.*Lesson, 10 min, in .*Writing course/,
+    );
+    expect(within(window.getByRole('list', { name: 'Stage 2: Write' })).getByRole('listitem')).toHaveTextContent(/^Step b.*\. Optional$/);
+
+    let answer: () => void = () => undefined;
+    change.mockImplementationOnce(
+      (_community, pages) =>
+        new Promise((resolve) => {
+          answer = () => resolve({ ok: true, message: '', data: pages.map(({ cuid }) => ({ cuid, page_access: accessOf('free') })) });
+        }),
+    );
+    await user.click(window.getByRole('checkbox', { name: /Step a/ }));
+    await user.click(window.getByRole('button', { name: 'Make 1 step free' }));
+    await user.keyboard('{Escape}');
+    const isGone = waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 300 });
+    await expect(isGone).rejects.toThrow();
+    await act(async () => answer());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('offers the choice, and not the first three, when none of the first three can be free', () => {
+    open(program([...['a', 'b', 'c'].map((cuid) => stepOf(cuid, 'hidden', EVENT_STEP)), stepOf('d', 'locked')]));
+    expect(button('Choose the free steps')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Make the first 3 steps free' })).toBeNull();
+  });
+
+  it('takes the way back away after a change of one step, and the words of a step after a change of several', async () => {
+    const { user } = open(program(['a', 'b', 'c', 'd'].map((cuid) => stepOf(cuid, 'locked'))));
+    await user.click(button('Make the first 3 steps free'));
+    await user.click((await dialog()).getByRole('button', { name: 'Make 3 steps free' }));
+    await waitFor(() => expect(button('Undo the change of the free steps')).toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.click(row('Step a'));
+    await user.click(freeSwitch());
+    expect(await screen.findByText('This lesson is not free any more.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Undo the change of the free steps' })).toBeNull();
+
+    await user.click(button('Change the free steps'));
+    const window = await dialog();
+    await user.click(window.getByRole('checkbox', { name: /Step a/ }));
+    await user.click(window.getByRole('button', { name: 'Make 1 step free' }));
+    await screen.findByText('1 step is free now.');
+    expect(screen.queryByText('This lesson is not free any more.')).toBeNull();
+  });
+
   it('offers the choice of a short path, and nothing when no step can be free', () => {
     const { rerender } = open(program([stepOf('a', 'locked')]));
     expect(button('Choose the free steps')).toBeInTheDocument();
@@ -383,4 +473,39 @@ describe('the lines of the check', () => {
     await act(async () => undefined);
     expect(check).toHaveBeenCalledTimes(4);
   });
+});
+
+describe('"Without access"', () => {
+  it('shows the page with the words and the marks of now, before a save', async () => {
+    const { user } = open(program([stepOf('a', 'locked'), stepOf('b', 'locked')]));
+    await user.click(row('Step a'));
+    await user.click(freeSwitch());
+    await waitFor(() => expect(freeSwitch()).toBeChecked());
+    await user.type(screen.getByRole('textbox', { name: /^Title in this program/ }), 'My words');
+    await user.click(screen.getByRole('radio', { name: 'Without access' }));
+
+    const page = within(screen.getByRole('article', { name: /Notes that work/ }));
+    expect(screen.getByText(/^This is the page for a member who is in no access group\./)).toBeInTheDocument();
+    expect(page.getByText('You can already open 1 of the 2 steps.')).toBeInTheDocument();
+    expect(page.getByRole('link', { name: 'Try the first lesson' })).toBeInTheDocument();
+    const [first, second] = within(page.getByRole('list', { name: 'Steps' })).getAllByRole('listitem');
+    expect(first).toHaveTextContent(/My words.*Free preview/);
+    expect(second).toHaveTextContent(/^Lesson, not open for you yet.*Writing course/);
+    expect(update).not.toHaveBeenCalled();
+  });
+});
+
+it('asks for the marks of now when the program goes back to draft with changes that are not saved', async () => {
+  const published = program([stepOf('a', 'locked'), stepOf('b', 'locked')], { state: 'published' });
+  vi.spyOn(programs, 'unpublish').mockResolvedValue({ ok: true, message: '', data: { ...published, state: 'draft', version: 5 } });
+  const { user, rerender } = open(published);
+  await user.click(button('Move down: Step a'));
+  // Another person makes the lesson free. The version is the same, so the page keeps the program that the person changes
+  rerender(pageOf(program([stepOf('a', 'free'), stepOf('b', 'locked')], { state: 'published' })));
+  expect(within(item('Step a')).getByText('Free preview')).toBeInTheDocument();
+  await user.click(button('More for this program'));
+  await user.click(await screen.findByRole('menuitem', { name: 'Back to draft' }));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Back to draft' }));
+  await waitFor(() => expect(vi.mocked(router.replace)).toHaveBeenCalled());
+  expect(vi.mocked(router.reload)).toHaveBeenCalledWith({ only: ['program'] });
 });

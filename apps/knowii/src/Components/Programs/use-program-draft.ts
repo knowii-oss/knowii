@@ -242,14 +242,19 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
   };
 
   /**
-   * The address and the page of the history follow the save: a reload and "Back" show the program as it is saved
+   * The address and the page of the history follow the save: a reload and "Back" show the program as it is saved.
+   * `isOlder`: the page had this version before now. A free preview changes no version (#1881), so its marks can be old ones, and
+   * the page asks for them again
    */
   const { slug: communitySlug } = community;
   const stayOn = useCallback(
-    (saved: Program) => {
+    (saved: Program, isOlder = false) => {
       const url = route(EDIT_PROGRAM_URL, { communitySlug, programSlug: saved.slug });
       addressOfNewItem(window.location.pathname, url);
       router.replace({ url, props: (current) => ({ ...current, program: saved }), preserveState: true, preserveScroll: true });
+      if (isOlder) {
+        router.reload({ only: ['program'] });
+      }
     },
     [communitySlug],
   );
@@ -316,7 +321,7 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
     const { saved } = afterSave(base.draft, base.draft, draftOf(now));
     setTheirs(null);
     show({ program: now, draft: saved }, saved, { text: VERSION_OF_NOW });
-    stayOn(now);
+    stayOn(now, true);
   }, [theirs, dirty, conflictOpen, busy, program, base, show, stayOn]);
 
   const fail = (text: string, place?: EditorPlace) => {
@@ -577,7 +582,7 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
     show(from, merged);
     if (changedParts(theirDraft, merged).length === 0) {
       setNote({ kind: 'saved', text: 'This is the version of now' });
-      stayOn(theirs);
+      stayOn(theirs, true);
     } else {
       const ended = await run('save', () =>
         send(merged, from, false, replaces ? 'Saved. Your version replaced the other one' : 'Saved, with the changes from the other place'),
@@ -612,7 +617,7 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
     setBase(({ draft: was }) => ({ program: draftAgain, draft: was }));
     setAsked(false);
     setNote(null);
-    stayOn(draftAgain);
+    stayOn(draftAgain, true);
     return undefined;
   };
 

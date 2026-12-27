@@ -22,7 +22,8 @@ interface FreeLineProps {
  */
 export function FreeLine({ id, steps, free, onFirst, onChoose }: FreeLineProps) {
   const [undoing, setUndoing] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
+  // Of the last change that "Undo" could not take back: a newer change has its own words
+  const [failed, setFailed] = useState<{ turn: number; text: string } | null>(null);
   const { last } = free;
   const counting = steps.filter(counts);
   const isFree = (step: EditStep) => !step.gone && free.accessOf(step)?.access === 'free';
@@ -48,7 +49,8 @@ export function FreeLine({ id, steps, free, onFirst, onChoose }: FreeLineProps) 
       return;
     }
     setUndoing(true);
-    setFailed((await free.setMany(last.back)) ?? null);
+    const text = await free.setMany(last.back);
+    setFailed(text === undefined ? null : { turn: last.turn, text });
     setUndoing(false);
   };
   return (
@@ -79,7 +81,7 @@ export function FreeLine({ id, steps, free, onFirst, onChoose }: FreeLineProps) 
       )}
       <div className={last === null ? 'sr-only' : 'flex w-full flex-wrap items-center gap-x-2'}>
         <p role="status" className="font-bold">
-          {last && <span key={last.turn}>{failed ?? last.text}</span>}
+          {last && <span key={last.turn}>{failed?.turn === last.turn ? failed.text : last.text}</span>}
         </p>
         {last && (
           <Button
