@@ -385,7 +385,7 @@ The delete of the content of another person names the rule that it breaks (#1394
 
 A comment and a chat message carry `can_delete`: true when you may delete it.
 
-The `author` of a post, a comment and a chat message, the `curator` of a resource and the `host` of an event carry `can_open` when you are a member of the community (#1586): true when the person is a member too, so their member page opens. Without the field, or with false, show the name without a link.
+The `author` of a post, a comment and a chat message, the `curator` of a resource and the `host` of an event carry `can_open` when you are a member of the community (#1586): true when the person is a member too, so their member page opens. A token gets the field with the ability `communities:read` only, the one of the member list. Without the field, or with false, show the name without a link.
 
 ## Reports
 
