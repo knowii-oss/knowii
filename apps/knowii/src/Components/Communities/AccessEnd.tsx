@@ -144,7 +144,8 @@ export function ChangeEndDialog(props: {
   open: boolean;
   onClose: () => void;
   onAfterClose: () => void;
-  onSaved: () => void;
+  /** The person with their reasons, as the server gives them now */
+  onSaved: (member: AccessGroupMember) => void;
 }) {
   const { communityCuid, group, member, open, onClose, onAfterClose, onSaved } = props;
   const zone = useZone();
@@ -193,7 +194,7 @@ export function ChangeEndDialog(props: {
       return;
     }
     showToast({ severity: 'success', summary: 'Saved', detail: result });
-    onSaved();
+    onSaved(answer.data);
   };
 
   return (

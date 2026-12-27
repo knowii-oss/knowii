@@ -36,6 +36,20 @@ type LoadState = 'loading' | 'failed' | 'retrying' | 'ready';
 const EMAIL_SELECTOR_MESSAGE = 'Only the owner and the administrators add a member by email address. Use the username.';
 
 /**
+ * The next page starts one earlier: a person who was in the list on the server is not there any more, or stands after it
+ */
+const oneEarlier = (page: Pagination): Pagination => ({
+  ...page,
+  nextOffset: page.nextOffset === null ? null : Math.max(0, page.nextOffset - 1),
+});
+
+/**
+ * The people of a page who are not in the list yet: the list of the ends has another order after a change
+ */
+const notIn = (list: AccessGroupMember[], page: AccessGroupMember[]) =>
+  page.filter(({ cuid }) => list.every((shown) => shown.cuid !== cuid));
+
+/**
  * The members of one group (#1241): add a member of the community by username or email, remove members. Only the owner
  * and the admins add by email address: a moderator adds by username.
  */
@@ -109,7 +123,7 @@ export function GroupMembersDialog(props: { communityCuid: string; group: Access
         return undefined;
       }
       if (result.ok) {
-        setMembers((current) => (offset === 0 ? result.data.items : [...current, ...result.data.items]));
+        setMembers((current) => (offset === 0 ? result.data.items : [...current, ...notIn(current, result.data.items)]));
         setPagination(result.data.pagination);
         setState('ready');
         return result.data;
@@ -131,8 +145,8 @@ export function GroupMembersDialog(props: { communityCuid: string; group: Access
     if (asked === groupChanges.current) {
       setLoadingMore(false);
     }
-    const firstNew = page?.items[0];
-    if (firstNew && page.pagination.nextOffset === null) {
+    const [firstNew] = notIn(members, page?.items ?? []);
+    if (firstNew && page?.pagination.nextOffset === null) {
       // "Show more" goes away with the last members, and the focus with it: the first new row gets it
       focusAfterRender(() => (document.activeElement === document.body ? document.getElementById(focus.rowProps(firstNew.cuid).id) : null));
     }
@@ -195,6 +209,8 @@ export function GroupMembersDialog(props: { communityCuid: string; group: Access
     setWho('');
     setLength(NO_END);
     setError(undefined);
+    // Enter in "Last day": the field goes away with the focus in it. The next person starts at the first field
+    focusAfterRender(() => (document.activeElement === document.body ? document.getElementById('access-group-member') : null));
     // By email the server answers without the member, whether a member of the community has the address or not
     showToast(
       result.data
@@ -206,6 +222,32 @@ export function GroupMembersDialog(props: { communityCuid: string; group: Access
           },
     );
     void load(0);
+  };
+
+  // A person who is not in the list any more: the row that takes their place gets the focus
+  const takeOut = (cuid: string) => {
+    focus.removed(
+      neighbourOf(
+        members.map((item) => item.cuid),
+        cuid,
+      ),
+    );
+    setMembers((current) => current.filter((item) => item.cuid !== cuid));
+    setPagination((current) => current && { ...oneEarlier(current), totalCount: Math.max(0, current.totalCount - 1) });
+  };
+
+  // The row changes in its place, wherever it is in the list, and keeps the focus
+  const changed = (member: AccessGroupMember) => {
+    if (endsBefore !== null && (member.ends_at === null || Date.parse(member.ends_at) >= Date.parse(endsBefore))) {
+      takeOut(member.cuid);
+      return;
+    }
+    focus.removed(member.cuid);
+    setMembers((current) => current.map((item) => (item.cuid === member.cuid ? member : item)));
+    if (endsBefore !== null) {
+      // By their end, the person can have another place on the server, after the rows that show: one of the next ones moved up
+      setPagination((current) => current && oneEarlier(current));
+    }
   };
 
   const remove = async (member: AccessGroupMember) => {
@@ -226,13 +268,7 @@ export function GroupMembersDialog(props: { communityCuid: string; group: Access
       showToast({ severity: 'info', summary: sentence`${member.name} stays in ${group.name}`, detail: whyTheyStay(stays.reasons) });
       return undefined;
     }
-    focus.removed(
-      neighbourOf(
-        members.map((item) => item.cuid),
-        member.cuid,
-      ),
-    );
-    setMembers((current) => current.filter((item) => item.cuid !== member.cuid));
+    takeOut(member.cuid);
     showToast({ severity: 'success', summary: sentence`${member.name} removed from ${group.name}` });
     return undefined;
   };
@@ -318,9 +354,12 @@ export function GroupMembersDialog(props: { communityCuid: string; group: Access
           />
         </div>
       ) : members.length === 0 ? (
-        <p className="mt-4 text-sm text-muted">
-          {endsBefore === null ? 'No members in this group yet.' : `No access to this group ends in the next ${SOON_DAYS} days.`}
-        </p>
+        // The last one of the list can go while "Show more" has other people
+        pagination?.nextOffset == null && (
+          <p className="mt-4 text-sm text-muted">
+            {endsBefore === null ? 'No members in this group yet.' : `No access to this group ends in the next ${SOON_DAYS} days.`}
+          </p>
+        )
       ) : (
         <ul className="mt-4 flex flex-col divide-y divide-border" aria-label={`Members of ${group?.name ?? ''}`}>
           {members.map((member) => (
@@ -390,10 +429,9 @@ export function GroupMembersDialog(props: { communityCuid: string; group: Access
           open={changing.open}
           onClose={() => setChanging((current) => (current ? { ...current, open: false } : null))}
           onAfterClose={focus.onAfterClose}
-          onSaved={() => {
-            focus.removed(changing.member.cuid);
+          onSaved={(member) => {
+            changed(member);
             setChanging((current) => (current ? { ...current, open: false } : null));
-            void load(0);
           }}
         />
       )}
