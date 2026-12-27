@@ -205,7 +205,15 @@ export function YourAccess({ access, role }: { access: OwnAccess[]; role: Commun
   }
   return (
     <Card as="section" aria-labelledby="your-access-title">
-      <CardHeader title={<span id="your-access-title">Your access</span>} icon={<FaKey aria-hidden="true" />} />
+      {/* The link of the reminder opens the page here: the title has room above it */}
+      <CardHeader
+        title={
+          <span id="your-access-title" className="scroll-mt-6">
+            Your access
+          </span>
+        }
+        icon={<FaKey aria-hidden="true" />}
+      />
       <CardBody className="flex flex-col gap-3">
         {access.some(({ state }) => state === 'holds') && (
           <p className="text-sm text-muted">
