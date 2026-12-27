@@ -45,7 +45,7 @@ interface Props {
 }
 
 // What the spaces that the member can open give to the home, and the link to the settings: they follow the navigation
-const TREE_PROPS = ['permissions', 'recentResources', 'nextEvents', 'runningProgram'];
+const TREE_PROPS = ['permissions', 'recentResources', 'nextEvents', 'runningProgram', 'afterProgram'];
 
 export default function CommunityPage(props: Props) {
   useSocket({
