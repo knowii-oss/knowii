@@ -288,6 +288,11 @@ describe('the queue of the team (#1394, design 6.4 points 2 to 4)', () => {
     expect(reloads()).toHaveLength(0);
     act(() => emitConnectionState('unavailable', 'connected'));
     expect(reloads()).toHaveLength(times);
+    // A connection that drops many times loads it once in a while only
+    act(() => reloads()[0]?.[0]?.onFinish?.({} as never));
+    act(() => emitConnectionState('connected', 'unavailable'));
+    act(() => emitConnectionState('unavailable', 'connected'));
+    expect(reloads()).toHaveLength(times);
   });
 
   it.each([

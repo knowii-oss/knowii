@@ -242,9 +242,39 @@ describe('the section "New members" of the community settings (#1398, design 6.1
     expect(await within(screen.getByRole('region', { name: 'Access groups' })).findByText('Alumni')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText('Free tier')).toBeNull());
     // The spaces of the select too, and the rights of the reader
-    expect(router.reload).toHaveBeenCalledWith({ only: ['community', 'permissions', 'currentRole', 'spaceGroups'] });
+    expect(router.reload).toHaveBeenCalledWith(
+      expect.objectContaining({ only: ['community', 'permissions', 'currentRole', 'spaceGroups'] }),
+    );
     // The box of the group that went is no change of this page any more
     expect(live.before).toHaveLength(0);
+  });
+
+  it('loads the members again when the connection comes back, and once for a connection that drops many times', async () => {
+    const roles = vi
+      .spyOn(knowiiApiClient.communities.members, 'list')
+      .mockResolvedValue({ ok: false, status: 503, message: '', errors: {} });
+    vi.mocked(router.reload)
+      .mockClear()
+      .mockImplementationOnce((options) => options?.onFinish?.({} as never));
+    render(
+      <AppDataProvider>
+        <CommunitySettingsPage
+          community={community}
+          spaceGroups={[]}
+          permissions={{ ...permissions, canAddCommunityMembers: true }}
+          currentRole="owner"
+        />
+      </AppDataProvider>,
+    );
+    await waitFor(() => expect(roles).toHaveBeenCalledOnce());
+
+    for (let drop = 0; drop < 3; drop++) {
+      act(() => live.states.forEach((handler) => handler({ previous: 'connected', current: 'unavailable' })));
+      act(() => live.states.forEach((handler) => handler({ previous: 'unavailable', current: 'connected' })));
+    }
+
+    await waitFor(() => expect(roles).toHaveBeenCalledTimes(2));
+    expect(router.reload).toHaveBeenCalledOnce();
   });
 
   it('another person changed the setting meanwhile: the spaces load again', async () => {

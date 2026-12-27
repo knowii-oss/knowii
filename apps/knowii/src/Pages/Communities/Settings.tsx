@@ -20,7 +20,9 @@ import { Divider, PageHeading } from '@/Components/ui';
 import { FaGear } from 'react-icons/fa6';
 import DeleteCommunityForm from '@/Pages/Communities/Partials/DeleteCommunityForm';
 import TransferOwnershipForm from '@/Pages/Communities/Partials/TransferOwnershipForm';
+import { SHELL_RELOAD_GAP_MS } from '@/Components/Spaces/CommunityShell';
 import { SpaceTreeEditor } from '@/Components/Spaces/SpaceTreeEditor';
+import { useSpacedRun } from '@/Components/Spaces/use-spaced-run';
 import { DirectMessagesSetting } from '@/Components/Communities/DirectMessagesSetting';
 import { IndexingSetting } from '@/Components/Communities/IndexingSetting';
 import { JoinPolicySetting } from '@/Components/Communities/JoinPolicySetting';
@@ -120,12 +122,15 @@ export default function CommunitySettingsPage(props: Props) {
   // The event does not come to the page that made the change: "New members" and "Access groups" tell each other (#1398)
   const accessGroupsChanged = () => setAccessGroupsVersion((version) => version + 1);
   // The delete of a group, and a right or a role that goes, end the live connections (ADR 0075), so their events can miss this
-  // page: after a new connection, everything that an event loads here loads again
-  useSocketReconnected(() => {
-    accessGroupsChanged();
-    setMembersVersion((version) => version + 1);
-    router.reload({ only: ['community', 'permissions', 'currentRole', 'spaceGroups'] });
-  });
+  // page: after a new connection, everything that an event loads here loads again. A connection that drops many times loads it
+  // once per SHELL_RELOAD_GAP_MS at most, as the shell of the other pages
+  useSocketReconnected(
+    useSpacedRun((done) => {
+      accessGroupsChanged();
+      setMembersVersion((version) => version + 1);
+      router.reload({ only: ['community', 'permissions', 'currentRole', 'spaceGroups'], onFinish: done });
+    }, SHELL_RELOAD_GAP_MS),
+  );
   const canSeeAccessGroups = props.permissions.canManageAccessGroups || props.permissions.canManageAccessGroupMembers;
 
   const breadcrumbItems: BreadcrumbItem[] = [
