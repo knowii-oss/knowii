@@ -3,12 +3,10 @@
 namespace App\Actions\AccessGroups;
 
 use App\Contracts\AccessGroups\RemovesAccessGroupMembers;
-use App\Events\AccessGroups\AccessGroupsChanged;
-use App\Events\Spaces\SpaceTreeChanged;
 use App\Models\AccessGroup;
 use App\Models\User;
 use App\Support\AccessGroupMemberships;
-use App\Support\LiveConnections;
+use App\Support\AccessNews;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -34,14 +32,8 @@ class RemoveAccessGroupMember implements RemovesAccessGroupMembers
         }
 
         Log::info('Access group member removed', ['group' => $group->cuid, 'member' => $memberCuid, 'stays' => $outcome === AccessGroupMemberships::KEPT]);
-        if ($outcome === AccessGroupMemberships::REMOVED) {
-            AccessGroupsChanged::dispatch($community->cuid);
-            SpaceTreeChanged::dispatch($community->cuid);
-            LiveConnections::endFor($member);
+        AccessNews::tell($community->cuid, $member, $outcome);
 
-            return null;
-        }
-
-        return $member;
+        return $outcome === AccessGroupMemberships::REMOVED ? null : $member;
     }
 }

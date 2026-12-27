@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\KnowiiAccessReasonKind;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -24,7 +25,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?int $invite_link_id Only for `invite_link`
  * @property Carbon $starts_at
  * @property ?Carbon $ends_at Null: no end
+ * @property ?Carbon $ends_set_at When somebody chose this end. The reminder waits for some minutes after it
+ * @property bool $waits_for_start The start did not come yet: AccessGroupMemberships opens it
  * @property ?int $changed_by_id The last person who changed a date or the note
+ * @property ?int $access_days The length that it came with, from an invitation or a link (AccessGroupMemberships::give()). It stays when the end moves
  * @property ?string $note
  * @property ?Carbon $ended_at Null while the reason is not ended
  * @property ?int $ended_by_id The manager who took it away
@@ -62,6 +66,9 @@ class AccessGroupGrant extends Model
         'invite_link_id',
         'starts_at',
         'ends_at',
+        'ends_set_at',
+        'waits_for_start',
+        'access_days',
         'changed_by_id',
         'note',
         'ended_at',
@@ -82,6 +89,8 @@ class AccessGroupGrant extends Model
         'changed_by_id',
         'ended_by_id',
         'reminded_at',
+        'ends_set_at',
+        'waits_for_start',
     ];
 
     /**
@@ -93,9 +102,17 @@ class AccessGroupGrant extends Model
             'kind' => KnowiiAccessReasonKind::class,
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
+            'ends_set_at' => 'datetime',
+            'waits_for_start' => 'boolean',
+            'access_days' => 'integer',
             'ended_at' => 'datetime',
             'reminded_at' => 'datetime',
         ];
+    }
+
+    final public function getRouteKeyName(): string
+    {
+        return 'cuid';
     }
 
     /**
@@ -113,12 +130,39 @@ class AccessGroupGrant extends Model
      *
      * @param  Builder<covariant Model>  $query
      */
-    public static function whereActive(Builder $query): void
+    public static function whereActive(Builder $query, ?CarbonInterface $now = null): void
     {
-        $now = now();
+        $now ??= now();
         $query->whereNull('ended_at')
             ->where('starts_at', '<=', $now)
             ->where(static fn (Builder $end) => $end->whereNull('ends_at')->orWhere('ends_at', '>', $now));
+    }
+
+    /**
+     * The reasons that did not end: the ones that hold now, and the ones that start later
+     *
+     * @param  Builder<covariant Model>  $query
+     */
+    public static function whereOpen(Builder $query): void
+    {
+        $query->whereNull('ended_at')->where(static fn (Builder $end) => $end->whereNull('ends_at')->orWhere('ends_at', '>', now()));
+    }
+
+    /**
+     * The end passed and nobody wrote it yet: AccessGroupMemberships does it within a minute. Every reader of a reason says
+     * that it ended
+     */
+    final public function hasPassed(): bool
+    {
+        return $this->ended_at === null && $this->ends_at !== null && ! $this->ends_at->isFuture();
+    }
+
+    /**
+     * When the reason ended, also when nobody wrote it yet
+     */
+    final public function endedAt(): ?Carbon
+    {
+        return $this->ended_at ?? ($this->hasPassed() ? $this->ends_at : null);
     }
 
     /**

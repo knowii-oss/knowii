@@ -15,6 +15,7 @@ use App\Enums\KnowiiNotificationEmailRhythm;
 use App\Jobs\Middleware\HideMailErrorText;
 use App\Jobs\Middleware\HoldNotificationMail;
 use App\Jobs\Middleware\SkipSuppressedNotificationMail;
+use App\Mail\AccessEndsSoon;
 use App\Mail\CommunityInvitation;
 use App\Mail\CommunityOwnershipTransferred;
 use App\Mail\ConfirmNewEmailAddress;
@@ -154,6 +155,7 @@ test('the kinds of the mails (#1478)', function () {
         ->and(MailKinds::of(MailBudgetAlert::class))->toBe(KnowiiMailKind::Operator)
         ->and(MailKinds::of(IllegalContentReported::class))->toBe(KnowiiMailKind::Operator)
         ->and(MailKinds::of(NewReports::class))->toBe(KnowiiMailKind::NewReport)
+        ->and(MailKinds::of(AccessEndsSoon::class))->toBe(KnowiiMailKind::AccessEndsSoon)
         ->and(MailKinds::of(TestNotificationMail::class))->toBeNull();
 });
 

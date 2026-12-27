@@ -129,6 +129,7 @@ final class ExportUser implements ExportsUsers
                     'access_groups' => $this->accessGroups($user),
                     'member_tags' => $this->memberTags($user),
                     'invitations' => $this->invitations($user),
+                    'invitations_sent' => $this->invitationsSent($user),
                     'invitation_import_rows' => $this->invitationImportRows($user),
                     'join_blocks' => $this->joinBlocks($user),
                     'invite_link_uses' => $this->inviteLinkUses($user),
@@ -338,8 +339,9 @@ final class ExportUser implements ExportsUsers
                     'kind' => $grant->kind->value,
                     'starts_at' => $this->date($grant->starts_at),
                     'ends_at' => $this->date($grant->ends_at),
+                    'access_days' => $grant->access_days,
                     'note' => $grant->note,
-                    'ended_at' => $this->date($grant->ended_at),
+                    'ended_at' => $this->date($grant->endedAt()),
                 ], array_values($grants->get($group->id)?->all() ?? [])),
             ];
         }
@@ -383,12 +385,35 @@ final class ExportUser implements ExportsUsers
                 'email' => $invitation->email,
                 'role' => $invitation->role->value,
                 'access_groups' => $invitation->accessGroups->map(static fn (AccessGroup $group): array => ['cuid' => $group->cuid, 'name' => $group->name])->values()->all(),
+                'access_days' => $invitation->access_days,
                 'member_tags' => $invitation->memberTags->map(static fn (MemberTag $tag): array => ['cuid' => $tag->cuid, 'name' => $tag->name])->values()->all(),
                 // The join hides the member from the member lists (#1396)
                 'hidden_from_member_list' => $invitation->hidden_from_member_list,
                 // A report of the mail provider on the invitation email (#1478): when, and `hard` or `soft`
                 'bounced_at' => $this->date($invitation->bounced_at),
                 'bounce_type' => $invitation->bounce_type?->value,
+                'created_at' => $this->date($invitation->created_at),
+            ];
+        }
+    }
+
+    /**
+     * The invitations that the member sent and that nobody accepted yet (#1452): the address that they gave and what they chose. Never what the mail
+     * provider reported or the choice of an import: both are data of the person whom they invited
+     *
+     * @return Generator<int, Row>
+     */
+    private function invitationsSent(User $user): Generator
+    {
+        foreach (CommunityInvitation::query()->where('invited_by_id', $user->id)->with(['accessGroups', 'memberTags'])->lazyById(self::CHUNK) as $invitation) {
+            yield [
+                'cuid' => $invitation->cuid,
+                ...$this->place($invitation->community_id, null),
+                'email' => $invitation->email,
+                'role' => $invitation->role->value,
+                'access_groups' => $invitation->accessGroups->map(static fn (AccessGroup $group): array => ['cuid' => $group->cuid, 'name' => $group->name])->values()->all(),
+                'access_days' => $invitation->access_days,
+                'member_tags' => $invitation->memberTags->map(static fn (MemberTag $tag): array => ['cuid' => $tag->cuid, 'name' => $tag->name])->values()->all(),
                 'created_at' => $this->date($invitation->created_at),
             ];
         }
@@ -651,7 +676,7 @@ final class ExportUser implements ExportsUsers
     private function notifications(User $user): Generator
     {
         $reports = Report::query()->where('reporter_id', $user->id)->get(['id', 'cuid', 'moderation_case_id'])->keyBy('moderation_case_id');
-        foreach (Notification::query()->where('user_id', $user->id)->with(['post:id,cuid', 'comment:id,cuid', 'chatMessage:id,cuid', 'event:id,cuid', 'moderationCase:id,cuid', 'storageAlert'])->lazyById(self::CHUNK) as $notification) {
+        foreach (Notification::query()->where('user_id', $user->id)->with(['post:id,cuid', 'comment:id,cuid', 'chatMessage:id,cuid', 'event:id,cuid', 'moderationCase:id,cuid', 'storageAlert', 'accessGroupGrant:id,access_group_id', 'accessGroupGrant.accessGroup:id,cuid'])->lazyById(self::CHUNK) as $notification) {
             yield [
                 'cuid' => $notification->cuid,
                 'kind' => $notification->kind->value,
@@ -660,6 +685,7 @@ final class ExportUser implements ExportsUsers
                 'comment' => $notification->comment?->cuid,
                 'chat_message' => $notification->chatMessage?->cuid,
                 'event' => $notification->event?->cuid,
+                'access_group' => $notification->accessGroupGrant?->accessGroup->cuid,
                 'report' => $notification->kind === KnowiiNotificationKind::ReportResult ? $reports->get($notification->moderation_case_id)?->cuid : null,
                 'moderation_decision' => $notification->kind === KnowiiNotificationKind::ModerationDecision ? $notification->moderationCase?->cuid : null,
                 // How much the storage took when the person was told that it is nearly full or full (#1909)
@@ -1384,7 +1410,7 @@ final class ExportUser implements ExportsUsers
         ];
         $descriptions = [
             'account.json' => 'your account and your profile, with the choice of who sees each profile field, and the accounts of other providers that you connected to sign in (the provider, your identifier there and the dates), with the entitlement keys that the provider reported for you and the date of the last check, your time zone, the date of your last visit (a date, no hour), your choice to be in the member lists and your choice of pop-ups, whether the notification emails to your address are stopped after a report of our mail provider (the reason, the date, the address and the count of temporary failures), the groups of notification emails that you stopped (and when, for a stop with the link of an email), the communities whose notification emails you stopped (and when), and when you get notification emails (the rhythm, the quiet hours and the end of a pause)',
-            'memberships.json' => 'your communities, your role and the state of your "Getting started" card in each (`getting_started`: open, hidden by you, or done; empty without a card), the communities you own, your access groups and why you have each one (`reasons`: added by a manager, an invitation, an invite link, a group of every new member, or a rule on your account at the sign-in provider, with the dates and the note, and the ones that ended; `joined_at` is empty for a group that you are not in any more), the tags that the managers of a community put on you (the name, who sees it: the members or the managers only, and the date), the invitations sent to your email address (with the access groups and the member tags that each gives when you join, whether it hides you from the member lists when you join, and whether our mail provider reported that the invitation email could not be delivered), the rows of the imports of invitations from a file with your address (the community, the date, whether the invitation hides you from the member lists, whether the invitation went out and why a row was refused), the communities where a manager removed you and where you cannot join again by yourself, and the invite links through which you joined a community (the community, the cuid and the name of the link, and the date)',
+            'memberships.json' => 'your communities, your role and the state of your "Getting started" card in each (`getting_started`: open, hidden by you, or done; empty without a card), the communities you own, your access groups and why you have each one (`reasons`: added by a manager, an invitation, an invite link, a group of every new member, or a rule on your account at the sign-in provider, with the dates, the number of days when you got it for a time, and the note, and the ones that ended; `joined_at` is empty for a group that you are not in any more), the tags that the managers of a community put on you (the name, who sees it: the members or the managers only, and the date), the invitations sent to your email address (with the access groups and the member tags that each gives when you join, whether it hides you from the member lists when you join, and whether our mail provider reported that the invitation email could not be delivered), the invitations that you sent and that nobody accepted yet (the address, the role, the access groups with the number of days, the tags and the date), the rows of the imports of invitations from a file with your address (the community, the date, whether the invitation hides you from the member lists, whether the invitation went out and why a row was refused), the communities where a manager removed you and where you cannot join again by yourself, and the invite links through which you joined a community (the community, the cuid and the name of the link, and the date)',
             'activity.json' => 'the lessons you marked as done, your quiz results, the programs that you started (with the step that you opened last and the dates), the steps that you marked as done in them, and the stages whose result you said you have, your answers to events (the event by its identifier and its title, and your answer: yes, replay only or no), what you read in chat spaces and conversations, the members you blocked, where you were mentioned, your notifications (kind, community, the items by identifier, with the report that you sent or the decision about you, only the community for a new report that you could decide on, and the dates, never a text), the threads that you follow or muted and the level that you chose for each space, the date when you last visited each space, your API tokens, your sessions, the invitation emails that you sent in the last days (the community and the time), and the record of each email that we sent you (its kind, its state, its dates, the number that our mail provider gave it and the identifiers of the notifications and the conversations that it held, without its subject or its text)',
             'posts.json' => 'your posts (Markdown)',
             'comments.json' => 'your comments (Markdown) on posts, resources and events, with the cuid and the title of what they answer',

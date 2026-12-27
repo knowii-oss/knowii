@@ -220,6 +220,7 @@ final class ExportCommunity implements ExportsCommunities
                 'invited_by' => $invitation->invitedBy?->cuid,
                 // What the person gets at the join (#1390): the cuids of the groups and the tags of this export
                 'access_groups' => $invitation->accessGroups->map(static fn (AccessGroup $group): string => $group->cuid)->values()->all(),
+                'access_days' => $invitation->access_days,
                 'member_tags' => $invitation->memberTags->map(static fn (MemberTag $tag): string => $tag->cuid)->values()->all(),
                 // The choice that the import of an audience file carried (#1396, ADR 0079, which amends ADR 0063 decision
                 // 19): data that the community gave, on the pending invitations only, never on the rows of the imports
@@ -300,9 +301,10 @@ final class ExportCommunity implements ExportsCommunities
                     'invite_link' => $grant->inviteLink?->cuid,
                     'starts_at' => $this->date($grant->starts_at),
                     'ends_at' => $this->date($grant->ends_at),
+                    'access_days' => $grant->access_days,
                     'note' => $grant->note,
                     'changed_by' => $grant->changedBy?->cuid,
-                    'ended_at' => $this->date($grant->ended_at),
+                    'ended_at' => $this->date($grant->endedAt()),
                     'ended_by' => $grant->endedBy?->cuid,
                 ])->values()->all(),
                 'spaces' => $group->spaces->map(static fn (Space $space): string => $space->cuid)->values()->all(),
@@ -360,6 +362,7 @@ final class ExportCommunity implements ExportsCommunities
                 'max_uses' => $link->max_uses,
                 'uses_count' => $link->uses_count,
                 'access_groups' => $link->accessGroups->map(static fn (AccessGroup $group): string => $group->cuid)->values()->all(),
+                'access_days' => $link->access_days,
                 'member_tags' => $link->memberTags->map(static fn (MemberTag $tag): string => $tag->cuid)->values()->all(),
                 'created_at' => $this->date($link->created_at),
                 'uses' => $link->uses->map(fn (InviteLinkUse $use): array => ['user' => $use->user->cuid, 'joined_at' => $this->date($use->created_at)])->values()->all(),
@@ -935,7 +938,7 @@ final class ExportCommunity implements ExportsCommunities
             '',
         ];
         $descriptions = [
-            'community.json' => 'the community, who can join it, the landing space of new members, its members, invitations (with who sent each one, the access groups and the member tags that it gives at the join, and whether it hides the person from the member lists at the join), the imports of invitations from a file with their rows (the address, the role, the names of the groups and the tags, the result and the reason), the people removed who cannot join again by themselves, access groups (whether every new member gets each, its members, and why each one is in it: the kind of the reason, who gave it or took it away, the invite link, the dates and the note, and the reasons that ended), member tags (the name, the color, who sees it and the members who have it), invite links (the name, the state, the end, the maximum and the count of the joins, the access groups and the member tags that each gives, and who joined through it and when; never the address of a link), space groups and spaces',
+            'community.json' => 'the community, who can join it, the landing space of new members, its members, invitations (with who sent each one, the access groups and the member tags that it gives at the join, for how many days it gives the groups (`access_days`, empty without an end), and whether it hides the person from the member lists at the join), the imports of invitations from a file with their rows (the address, the role, the names of the groups and the tags, the result and the reason), the people removed who cannot join again by themselves, access groups (whether every new member gets each, its members, and why each one is in it: the kind of the reason, who gave it or took it away, the invite link, the dates, the number of days that an invitation or a link gave and the note, and the reasons that ended), member tags (the name, the color, who sees it and the members who have it), invite links (the name, the state, the end, the maximum and the count of the joins, the access groups (with the number of days) and the member tags that each gives, and who joined through it and when; never the address of a link), space groups and spaces',
             'posts.json' => 'the posts (Markdown)',
             'comments.json' => 'the comments on posts, on resources and on events (Markdown)',
             'pages.json' => 'the pages and the lessons (Markdown)',

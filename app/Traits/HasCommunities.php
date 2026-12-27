@@ -9,6 +9,7 @@ use App\Models\Community;
 use App\Models\CommunityMember;
 use App\Models\MemberTag;
 use App\Models\Space;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
@@ -85,13 +86,13 @@ trait HasCommunities
     }
 
     /**
-     * The reasons of the user that ended
+     * The reasons of the user that ended, also the ones whose end passed and that nobody wrote yet
      *
      * @return HasMany<AccessGroupGrant, covariant $this>
      */
     final public function endedAccessGroupGrants(): HasMany
     {
-        return $this->accessGroupGrants()->whereNotNull('ended_at');
+        return $this->accessGroupGrants()->where(static fn (Builder $over) => $over->whereNotNull('ended_at')->orWhere('ends_at', '<=', now()));
     }
 
     /**

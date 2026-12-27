@@ -1,6 +1,7 @@
 <?php
 
 use App\ApiRoutes;
+use App\Http\Controllers\API\AccessGrantApiController;
 use App\Http\Controllers\API\AccessGroupApiController;
 use App\Http\Controllers\API\CatchUpApiController;
 use App\Http\Controllers\API\ChatMessageApiController;
@@ -395,6 +396,10 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
             Route::get(ApiRoutes::COMMUNITY_ACCESS_GROUP_MEMBERS, [AccessGroupApiController::class, 'members'])->middleware('ability:groups:read');
             Route::post(ApiRoutes::COMMUNITY_ACCESS_GROUP_MEMBERS, [AccessGroupApiController::class, 'addMember'])->middleware('ability:groups:write')->middleware('throttle:access-group-members');
             Route::delete(ApiRoutes::COMMUNITY_ACCESS_GROUP_MEMBER, [AccessGroupApiController::class, 'removeMember'])->middleware('ability:groups:write')->middleware('throttle:access-group-members');
+            // The reasons of the members, one by one (#1452, ADR 0088): who loses an access soon, the end of one, the removal of one
+            Route::get(ApiRoutes::COMMUNITY_ACCESS_GRANTS, [AccessGrantApiController::class, 'index'])->middleware('ability:groups:read');
+            Route::patch(ApiRoutes::COMMUNITY_ACCESS_GRANT, [AccessGrantApiController::class, 'update'])->middleware('ability:groups:write')->middleware('throttle:access-group-members');
+            Route::delete(ApiRoutes::COMMUNITY_ACCESS_GRANT, [AccessGrantApiController::class, 'destroy'])->middleware('ability:groups:write')->middleware('throttle:access-group-members');
             // An access group opens whole space groups (#1422, ADR 0041)
             Route::get(ApiRoutes::COMMUNITY_ACCESS_GROUP_SPACE_GROUPS, [AccessGroupApiController::class, 'spaceGroups'])->middleware('ability:groups:read');
             Route::put(ApiRoutes::COMMUNITY_ACCESS_GROUP_SPACE_GROUPS, [AccessGroupApiController::class, 'setSpaceGroups'])->middleware('ability:groups:write');

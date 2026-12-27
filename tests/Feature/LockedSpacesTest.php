@@ -24,6 +24,8 @@ use App\Models\Post;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\AccessGroupMemberships;
+use App\Support\AccessReason;
 use App\Support\Markdown;
 use App\Support\SpaceTree;
 use Illuminate\Support\Facades\DB;
@@ -117,7 +119,7 @@ test('row 7: an empty lock screen gives the name of the space as its title, and 
 
     $this->actingAs(lockedReader($this->c['member']))->getJson(lockedScreenPath($this->c['community'], $space->cuid))
         ->assertOk()
-        ->assertExactJsonStructure(['category', 'type', 'message', 'data' => ['space' => LOCKED_SPACE_KEYS, 'title', 'body_html', 'image', 'ways_in']])
+        ->assertExactJsonStructure(['category', 'type', 'message', 'metadata' => ['access'], 'data' => ['space' => LOCKED_SPACE_KEYS, 'title', 'body_html', 'image', 'ways_in']])
         ->assertJsonPath('data.title', 'Advanced course')
         ->assertJsonPath('data.body_html', '')
         ->assertJsonPath('data.image', null)
@@ -431,7 +433,7 @@ test('the lock page names the free lessons of the space, and no other one (#1881
     $props = lockedInertiaPage(lockedPage($this->c['member'], hiddenWeb($this->course->slug), 'inertia')->assertForbidden())['props'];
     $shared = array_keys(lockedInertiaPage(lockedPage($this->c['member'], route('dashboard'), 'inertia')->assertOk())['props']);
 
-    expect(array_values(array_diff(array_keys($props), $shared)))->toEqualCanonicalizing(['community', 'spaceGroups', 'space', 'lockScreen', 'freePreviews'])
+    expect(array_values(array_diff(array_keys($props), $shared)))->toEqualCanonicalizing(['community', 'spaceGroups', 'space', 'lockScreen', 'freePreviews', 'access'])
         ->and($props['freePreviews'])->toBe([
             ['cuid' => $this->lesson->cuid, 'slug' => $this->lesson->slug, 'title' => 'What a text is for', 'type' => 'lesson'],
             ['cuid' => $this->second->cuid, 'slug' => $this->second->slug, 'title' => 'Cut one third', 'type' => 'lesson'],
@@ -1021,4 +1023,34 @@ test('the navigation reads the same number of queries for one locked space and f
     }
 
     expect($queries())->toBe($one);
+});
+
+test('the lock page and the lock screen say to the reader that their access ended or starts later, and never name another group (#1452)', function () {
+    lockedPagesSetUp($this);
+    $community = $this->c['community'];
+    $space = $this->spaces['course'];
+    $member = $this->c['member'];
+    $opening = $space->accessGroups()->firstOrFail();
+    // Another group that opens the space, and a group that the member had and that does not open it
+    $space->accessGroups()->attach(AccessGroup::query()->create(['community_id' => $community->id, 'name' => 'Secret team']));
+    $other = AccessGroup::query()->create(['community_id' => $community->id, 'name' => 'Book club']);
+    $access = fn (): array => lockedInertiaPage(lockedPage($member, hiddenWeb($space->slug), 'inertia')->assertForbidden())['props']['access'];
+
+    expect($access())->toBe([]);
+
+    foreach ([$opening, $other] as $group) {
+        AccessGroupMemberships::give($group, $member, AccessReason::manual($this->c['owner']->id)->until(now()->addDay()));
+    }
+    test()->travel(2)->days();
+    test()->artisan('access:settle')->assertSuccessful();
+
+    $lines = $access();
+    expect($lines)->toHaveCount(1)
+        ->and(array_keys($lines[0]))->toBe(['group', 'state', 'at'])
+        ->and($lines[0]['group'])->toBe(['cuid' => $opening->cuid, 'name' => $opening->name])
+        ->and($lines[0]['state'])->toBe('ended')
+        ->and($this->actingAs(lockedReader($member))->getJson(lockedScreenPath($community, $space->cuid))->assertOk()->json('metadata.access'))->toBe($lines);
+
+    AccessGroupMemberships::give($opening, $member, AccessReason::manual($this->c['owner']->id)->startingAt(now()->addDays(3)));
+    expect($access()[0]['state'])->toBe('starts');
 });

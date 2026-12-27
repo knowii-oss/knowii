@@ -35,11 +35,13 @@ final class JoinGrants
      * @param  bool  $isNew  The person becomes a member now: the groups with the mark have the reason `new_member`
      * @param  ?AccessReason  $given  The reason of the way in, for the groups that it gives itself
      * @param  list<int>  $givenIds  The ids of these groups
-     * @return bool Whether the person came into a group
+     * @return list<int> The groups of the way in that gave nothing: the person had them for a number of days before (#1452)
      */
-    public static function apply(Community $community, User $member, iterable $accessGroups, iterable $memberTags, bool $isNew, ?AccessReason $given = null, array $givenIds = []): bool
+    public static function apply(Community $community, User $member, iterable $accessGroups, iterable $memberTags, bool $isNew, ?AccessReason $given = null, array $givenIds = []): array
     {
-        $gaveGroup = false;
+        $changed = false;
+        $goesOut = false;
+        $hadBefore = [];
         foreach ($accessGroups as $group) {
             // A group of another community never comes this way: the reader of the lists checks it (InvitationGrants)
             if ($group->community_id !== $community->id) {
@@ -50,7 +52,13 @@ final class JoinGrants
                 ...($isNew && $group->isForNewMembers() ? [AccessReason::newMember()] : []),
             ];
             foreach ($reasons as $reason) {
-                $gaveGroup = AccessGroupMemberships::give($group, $member, $reason) === AccessGroupMemberships::ADDED || $gaveGroup;
+                if ($reason->days !== null && AccessGroupMemberships::hadLength($group->id, $member->id)) {
+                    $hadBefore[] = $group->id;
+                }
+                $outcome = AccessGroupMemberships::give($group, $member, $reason);
+                $changed = in_array($outcome, [AccessGroupMemberships::ADDED, AccessGroupMemberships::REMOVED], true) || $changed;
+                // An access whose end passed, which the task of the minute did not settle yet
+                $goesOut = $outcome === AccessGroupMemberships::REMOVED || $goesOut;
             }
         }
 
@@ -66,12 +74,15 @@ final class JoinGrants
             }
         }
 
-        if ($gaveGroup) {
+        if ($changed) {
             // Both events wait for the commit of the join (ShouldDispatchAfterCommit), and are dropped by a rollback
             AccessGroupsChanged::dispatch($community->cuid);
             SpaceTreeChanged::dispatch($community->cuid);
         }
+        if ($goesOut) {
+            LiveConnections::endFor($member);
+        }
 
-        return $gaveGroup;
+        return $hadBefore;
     }
 }

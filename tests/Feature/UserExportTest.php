@@ -651,7 +651,7 @@ test('the export lists the rows of the imports of invitations with the address o
     $keys = array_keys($memberships);
     $rows = $memberships['invitation_import_rows'];
 
-    expect(array_search('invitation_import_rows', $keys, true))->toBe(array_search('invitations', $keys, true) + 1)
+    expect(array_search('invitation_import_rows', $keys, true))->toBe(array_search('invitations_sent', $keys, true) + 1)
         ->and($rows)->toHaveCount(1)
         ->and($rows[0]['email'])->toBe('member@example.com')
         ->and($rows[0]['outcome'])->toBe('sent')

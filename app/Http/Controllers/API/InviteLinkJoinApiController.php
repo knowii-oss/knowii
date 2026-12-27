@@ -56,7 +56,8 @@ class InviteLinkJoinApiController extends Controller
      * member sees it, `metadata.hidden_from_member_list`: whether the join hid the caller from the member lists,
      * because an invitation of their address carried that choice (#1396), and `metadata.landing`: the path of the page to
      * open after the join, the landing space that the managers chose when the caller reads it, else the community home
-     * (#1398). Limited per minute.
+     * (#1398). `metadata.had_access`: the access groups of the link that gave nothing, because the caller had them for a number
+     * of days before (#1452), each with its `group`, its `state` (`holds` or `had`) and `at`, the end. Limited per minute.
      *
      * @throws AuthenticationException
      */
@@ -65,14 +66,17 @@ class InviteLinkJoinApiController extends Controller
         $user = $request->user() ?? throw new AuthenticationException;
         $wasShown = $user->showsInMemberList();
         try {
-            $community = app(JoinsCommunitiesThroughInviteLinks::class)->join($user, $inviteLinkToken);
+            $joined = app(JoinsCommunitiesThroughInviteLinks::class)->join($user, $inviteLinkToken);
         } catch (InviteLinkUnusableException) {
             return self::notFoundIssue(InviteLinkTexts::UNUSABLE);
         }
 
+        $community = $joined->community;
+
         return self::created($community->loadCount('users')->toResource()->withLargeFields(), 'Community joined', [
             'hidden_from_member_list' => $wasShown && ! $user->showsInMemberList(),
             'landing' => Landing::afterJoin($user, $community),
+            'had_access' => $joined->hadAccess,
         ]);
     }
 }

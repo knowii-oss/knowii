@@ -442,6 +442,28 @@ class Constants
 
     public const int MAX_ACCESS_GROUPS_PER_COMMUNITY = 50;
 
+    // The dates of an access (#1452, ADR 0088). WARNING: aligned with constants.ts. The columns `access_days` hold 1 to 365
+    public const int MAX_ACCESS_DAYS = 365;
+
+    // The latest start or end that a manager gives by hand, from now
+    public const int MAX_ACCESS_YEARS = 10;
+
+    // The reminder before the end of an access (#1452, design 4.4): days before the end, for an access of at least that many days
+    // of the calendar, and for a shorter one. A still shorter one has none
+    public const int ACCESS_REMINDER_DAYS = 7;
+
+    public const int ACCESS_REMINDER_FROM_DAYS = 14;
+
+    public const int SHORT_ACCESS_REMINDER_DAYS = 2;
+
+    public const int SHORT_ACCESS_REMINDER_FROM_DAYS = 3;
+
+    // The hour of the reminder, for the person
+    public const int ACCESS_REMINDER_HOUR = 8;
+
+    // A new end has no reminder in its first minutes: a manager can still correct it
+    public const int ACCESS_REMINDER_WAIT_MINUTES = 10;
+
     // Member tags (#1389, ADR 0060). WARNING: aligned with constants.ts. The name column holds 32 characters
     public const int MIN_LENGTH_MEMBER_TAG_NAME = 2;
 
@@ -708,6 +730,9 @@ class Constants
     // app:health fails when a job of the mail queue waits for longer than this and no job of that queue ended in the same
     // time: the mail worker does not run
     public const int MAIL_QUEUE_STALE_MINUTES = 10;
+
+    // `app:health` names a scheduler without a run for this long (#1452)
+    public const int SCHEDULER_STALE_MINUTES = 5;
 
     // A page of the list of notifications
     public const int NOTIFICATIONS_PER_PAGE = 20;

@@ -48,6 +48,10 @@ enum KnowiiNotificationKind: string
     case ReportNew = 'report_new';
     // The storage of a community that the person manages is nearly full or full (#1909, ADR 0089)
     case Storage = 'storage';
+    // The access of the person to a group ends in some days (#1452, ADR 0088, kind 16)
+    case AccessEndsSoon = 'access_ends_soon';
+    // The access of the person to a group ended at its date (#1452, ADR 0088, kind 17)
+    case AccessEnded = 'access_ended';
 
     /**
      * 0 Account, 1 Needs you, 2 Following, 3 Around you (design 2.1).
@@ -56,7 +60,7 @@ enum KnowiiNotificationKind: string
     {
         return match ($this) {
             self::ModerationDecision, self::ReportResult, self::Storage => 0,
-            self::PostComment, self::CommentReply, self::Mention, self::EventComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h, self::EventReplay, self::ReportNew => 1,
+            self::PostComment, self::CommentReply, self::Mention, self::EventComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h, self::EventReplay, self::ReportNew, self::AccessEndsSoon, self::AccessEnded => 1,
             self::ThreadComment, self::ThreadReply, self::SpacePost, self::SpaceChat, self::LessonNew, self::EventNew, self::EventReplayYes => 2,
         };
     }
@@ -67,7 +71,7 @@ enum KnowiiNotificationKind: string
      * group (#1393, ADR 0084). WARNING: aligned with NotificationMailItems::KINDS, which reads what these lines hold. The kinds
      * of events come with the email part of #1482 (T-24 h, T-1 h, the settle time of a change, the calendar file). The kinds of
      * level 0 have no group: their email is account mail, which no choice turns off (App\Mail\AccountNotice). A new report has
-     * none either: its email goes at once and has no switch of its own.
+     * none either: its email goes at once and has no switch of its own. The same for the reminder of the end of an access (#1452).
      */
     final public function emailGroup(): ?KnowiiNotificationEmailGroup
     {
@@ -100,6 +104,16 @@ enum KnowiiNotificationKind: string
     }
 
     /**
+     * The kinds about the end of an access (#1452): their item is the reason that ends
+     *
+     * @return list<self>
+     */
+    final public static function ofAccess(): array
+    {
+        return [self::AccessEndsSoon, self::AccessEnded];
+    }
+
+    /**
      * The ability that a token needs for the lines of the kind, next to `notifications:read`, or null. A line about a decision
      * on a report needs the one of the reports and the decisions themselves, a line about a new report the one of the queue
      * (#1480), and a line about the storage the one of its page (#1909). No `default`: a new kind says it here
@@ -114,7 +128,7 @@ enum KnowiiNotificationKind: string
             self::Storage => 'communities:read',
             self::PostComment, self::CommentReply, self::Mention, self::ThreadComment, self::ThreadReply, self::SpacePost, self::SpaceChat,
             self::LessonNew, self::EventNew, self::EventComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h,
-            self::EventReplay, self::EventReplayYes => null,
+            self::EventReplay, self::EventReplayYes, self::AccessEndsSoon, self::AccessEnded => null,
         };
     }
 
@@ -138,6 +152,7 @@ enum KnowiiNotificationKind: string
             self::ReportResult => KnowiiNotificationReason::SentReport,
             self::ReportNew => KnowiiNotificationReason::ModeratesCommunity,
             self::Storage => KnowiiNotificationReason::ManagesCommunity,
+            self::AccessEndsSoon, self::AccessEnded => KnowiiNotificationReason::HasAccess,
         };
     }
 

@@ -50,7 +50,8 @@ return [
 
     // A reason for an access group that ended (#1452, ADR 0088): who had the group, why, who gave it and who took it away. It is
     // deleted this many days after its end. A reason that holds has no period. Both also go when the member leaves the
-    // community or is removed, with the group and with the account
+    // community or is removed, with the group and with the account. A reason with a number of days stays after a leave, for the
+    // same period: each person gets such a time once for a group (App\Support\AccessGroupMemberships::hadLength())
     'ended_grants_days' => (int) env('RETENTION_ENDED_GRANTS_DAYS', 365),
 
     // Reports and moderation cases (#1394, ADR 0081): a closed case (decided, or closed without a decision) is deleted with

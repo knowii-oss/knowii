@@ -7,9 +7,11 @@ use App\Models\InviteLink;
 use App\Models\User;
 use App\Support\InvitationGrants;
 use App\Support\InviteLinks;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 class UpdateInviteLink implements UpdatesInviteLinks
 {
@@ -17,7 +19,8 @@ class UpdateInviteLink implements UpdatesInviteLinks
      * Change an invite link (#1391, ADR 0062): the owner and the admins. Only the fields of the request change; `access_groups`
      * and `member_tags` replace the lists. Turning it off stops it at once, on again it works again. A maximum at or below
      * the number of joins makes it full. A change of the groups or the tags changes nothing for the people who joined
-     * before. A group that a rule on an entitlement feeds stays when the link stores it, and cannot be added (#1798).
+     * before. The same for `access_days`, the length of the access groups (#1452), which goes when the link has no group any more.
+     * A group that a rule on an entitlement feeds stays when the link stores it, and cannot be added (#1798).
      */
     final public function update(User $user, InviteLink $link, array $input): InviteLink
     {
@@ -43,12 +46,26 @@ class UpdateInviteLink implements UpdatesInviteLinks
         $setsGroups = array_key_exists(InvitationGrants::FIELD_ACCESS_GROUPS, $input);
         $setsTags = array_key_exists(InvitationGrants::FIELD_MEMBER_TAGS, $input);
         $grants = InviteLinkInputRules::grants($user, $community, $input);
+        $setsDays = array_key_exists(InvitationGrants::FIELD_ACCESS_DAYS, $input);
+        // The groups that the link has after the save decide, under its lock
+        $days = $setsDays ? InvitationGrants::readDays($input, true) : null;
+        if ($setsDays && $days !== $link->access_days && ! InvitationGrants::mayGiveAccessGroups($user, $community)) {
+            throw new AuthorizationException(InvitationGrants::CANNOT_GIVE_ACCESS_GROUPS);
+        }
 
-        DB::transaction(static function () use ($link, $changes, $grants, $setsGroups, $setsTags) {
+        $changes = DB::transaction(static function () use ($link, $changes, $grants, $setsGroups, $setsTags, $setsDays, $days): array {
             // The link first, then its groups, as a join takes them: two saves of one link run one after the other, so the
             // groups that the link stores do not change between the check and the write. A link deleted meanwhile is a 404
             InviteLink::query()->whereKey($link->id)->lockForUpdate()->firstOrFail(['id']);
             $present = InviteLinkInputRules::lockGrants($grants, $link);
+            $hasGroups = $setsGroups ? $present[InvitationGrants::FIELD_ACCESS_GROUPS]->isNotEmpty() : $link->accessGroups()->exists();
+            if ($days !== null && ! $hasGroups) {
+                throw ValidationException::withMessages([InvitationGrants::FIELD_ACCESS_DAYS => InvitationGrants::DAYS_WITHOUT_GROUP]);
+            }
+            if ($setsDays || ($setsGroups && ! $hasGroups)) {
+                // The length goes with the last group
+                $changes[InvitationGrants::FIELD_ACCESS_DAYS] = $days;
+            }
             if ($changes !== []) {
                 $link->update($changes);
             }
@@ -62,6 +79,8 @@ class UpdateInviteLink implements UpdatesInviteLinks
             if (($setsGroups || $setsTags) && $changes === []) {
                 $link->touch();
             }
+
+            return $changes;
         });
 
         $fields = array_keys($changes);

@@ -17,12 +17,15 @@ headers {
 
 body:json {
   {
-    "email": "ada@example.com"
+    "email": "ada@example.com",
+    "ends_at": "2027-01-28T22:59:59Z"
   }
 }
 
 docs {
   Adds a member of the community to the group (#1241), named by exactly one of member (user cuid), username or email. Adding a member twice changes nothing, so a sync from another system can send its list again. Owner, admins, moderators with the manage members right. Token ability: groups:write. Only the owner and the admins add by email: a moderator adds by member or username, and a request by email gets 403 (a token follows the role of its account).
+
+  `ends_at` (optional, ISO 8601 with its time zone, in the future and at most 10 years from now) gives the access an end (#1452). A member whom a manager added before gets this end too, and null takes the end away. Without the field, the end stays as it is. `starts_at` (optional) in the future: the member comes into the group at that moment, within a minute.
 
   With email, the answer is 204 with no body, whether a member of the community has the address or not (nothing is added then): the answer never tells who has an address. Read the members of the group to know who is in it.
 

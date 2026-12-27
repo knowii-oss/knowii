@@ -8,6 +8,7 @@ use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiNotificationKind;
 use App\Jobs\Middleware\HideMailErrorText;
 use App\Jobs\SendInvitationImportMail;
+use App\Mail\AccessEndsSoon;
 use App\Mail\AccountNotice;
 use App\Mail\CommunityInvitation;
 use App\Mail\CommunityOwnershipTransferred;
@@ -28,6 +29,7 @@ use App\Mail\ReportHandled;
 use App\Mail\SecondFactorLocked;
 use App\Mail\SignUpAccountExists;
 use App\Mail\StorageNotice;
+use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\ModerationCase;
 use App\Models\Notification;
@@ -165,6 +167,13 @@ function mailQueuedCase(string $class): Closure
             Notification::factory()->forCase($case, $decider, KnowiiNotificationKind::ReportNew)->create(['unseen_since' => now()]);
 
             return $queue(new NewReports($decider));
+        case AccessEndsSoon::class:
+            $user = $account();
+            $community = Community::factory()->create();
+            $community->users()->attach($user, ['role' => 'member']);
+            endingAccess(AccessGroup::query()->create(['community_id' => $community->id, 'name' => 'Qxqueued']), $user, CarbonImmutable::now()->addDays(3));
+
+            return $queue(new AccessEndsSoon($user));
         case TestNotificationMail::class:
             return $queue(new TestNotificationMail('A test notification', $account()));
         case ResetPasswordLink::class:

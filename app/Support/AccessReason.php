@@ -3,10 +3,12 @@
 namespace App\Support;
 
 use App\Enums\KnowiiAccessReasonKind;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 
 /**
  * One reason to give a person an access group (#1452, ADR 0088), for AccessGroupMemberships::give(). It starts now and has no
- * end.
+ * end, unless startingAt(), until() or forDays() say something else.
  */
 final readonly class AccessReason
 {
@@ -14,7 +16,42 @@ final readonly class AccessReason
         public KnowiiAccessReasonKind $kind,
         public ?int $grantedById = null,
         public ?int $inviteLinkId = null,
+        public ?CarbonImmutable $startsAt = null,
+        public ?CarbonImmutable $endsAt = null,
+        /** Whether the giver chose the end, also "no end": then a reason that is there already gets this end */
+        public bool $choosesTheEnd = false,
+        /** A length in days from now. A person gets one length for each group */
+        public ?int $days = null,
     ) {}
+
+    /** Null: now */
+    public function startingAt(?CarbonInterface $start): self
+    {
+        return new self($this->kind, $this->grantedById, $this->inviteLinkId, self::seconds($start), $this->endsAt, $this->choosesTheEnd, $this->days);
+    }
+
+    /** Null: no end */
+    public function until(?CarbonInterface $end): self
+    {
+        return new self($this->kind, $this->grantedById, $this->inviteLinkId, $this->startsAt, self::seconds($end), true);
+    }
+
+    /**
+     * For a number of days, until the end of the last one in the time zone of the person. Null: no end, which also takes away
+     * the end of the same reason that is there already
+     */
+    public function forDays(?int $days): self
+    {
+        return $days === null
+            ? $this->until(null)
+            : new self($this->kind, $this->grantedById, $this->inviteLinkId, $this->startsAt, days: $days);
+    }
+
+    /** The columns keep whole seconds, and the database rounds */
+    private static function seconds(?CarbonInterface $moment): ?CarbonImmutable
+    {
+        return $moment === null ? null : CarbonImmutable::instance($moment)->utc()->startOfSecond();
+    }
 
     /** A manager adds the person, on the screen or with the API */
     public static function manual(int $granterId): self

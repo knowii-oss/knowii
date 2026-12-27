@@ -1,0 +1,21 @@
+meta {
+  name: Access grants - List
+  type: http
+  seq: 299
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/access-grants?ends_before=2027-02-01T00:00:00Z&limit=20&offset=0
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  The reasons for access of the members of a community that did not end (#1452): which member has which `group`, why, and until when. Each line has the `group`, the `member` and the fields of a reason, as in "Access groups - List members". With `ends_before` (ISO 8601 with its time zone), only the reasons that end before that moment, the first end first. Without it, all of them, the oldest first, also the ones that start later. Offset pagination (limit, offset). Token ability: groups:read.
+
+  A line is a reason, not an access: a member keeps a group while one of their reasons holds. A moderator does not read the reasons of an entitlement rule, nor the name of an invite link.
+}

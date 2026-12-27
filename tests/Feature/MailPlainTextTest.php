@@ -4,6 +4,7 @@ use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiNotificationEmailGroup;
 use App\Enums\KnowiiNotificationKind;
+use App\Mail\AccessEndsSoon;
 use App\Mail\CommunityInvitation;
 use App\Mail\CommunityOwnershipTransferred;
 use App\Mail\ConfirmNewEmailAddress;
@@ -21,6 +22,7 @@ use App\Mail\ReportHandled;
 use App\Mail\SecondFactorLocked;
 use App\Mail\SignUpAccountExists;
 use App\Mail\StorageNotice;
+use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\ModerationCase;
 use App\Models\Notification;
@@ -247,6 +249,23 @@ function mailPlainTextCase(string $class): array
                 'subject' => 'Report: Spam in '.MAIL_PLAIN_TEXT_PRINTED,
                 'anchors' => [
                     ['Open the report', 'https://knowii.test/community/'.$community->slug.'/reports/'.$case->cuid, true],
+                    ['Settings', 'https://knowii.test/user/notifications', false],
+                ],
+            ];
+        case AccessEndsSoon::class:
+            $user = $person();
+            $community = Community::factory()->create(['name' => MAIL_PLAIN_TEXT_TYPED]);
+            $community->users()->attach($user, ['role' => 'member']);
+            $group = AccessGroup::query()->create(['community_id' => $community->id, 'name' => MAIL_PLAIN_TEXT_TYPED]);
+            endingAccess($group, $user, CarbonImmutable::parse('2030-01-28T10:00:00Z'));
+
+            return [
+                'send' => $to(new AccessEndsSoon($user)),
+                // The group two times, and the community two times
+                'values' => 4,
+                'subject' => 'Your access to '.MAIL_PLAIN_TEXT_PRINTED.' ends on 28 January 2030, 10:00',
+                'anchors' => [
+                    ['See your access', 'https://knowii.test/community/'.$community->slug.'/about#your-access-title', true],
                     ['Settings', 'https://knowii.test/user/notifications', false],
                 ],
             ];

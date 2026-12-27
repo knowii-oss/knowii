@@ -14,6 +14,7 @@ use App\Models\CommunityJoinBlock;
 use App\Models\User;
 use App\Support\AcceptedInvitation;
 use App\Support\AccessReason;
+use App\Support\AccessReasonFor;
 use App\Support\CarriedMemberListChoice;
 use App\Support\EntitlementReads;
 use App\Support\InvitationGrants;
@@ -62,8 +63,9 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
         }
 
         // 3 attempts: a deadlock or a serialization failure runs the join again. The closure writes only rows; the
-        // events of the join wait for the commit. The closure answers whether the person became a member now
-        $joined = DB::transaction(static function () use ($user, $community, $invitation): bool {
+        // events of the join wait for the commit. The closure answers whether the person became a member now, and the groups that
+        // gave nothing because the person had them for a time before
+        [$joined, $hadBefore] = DB::transaction(static function () use ($user, $community, $invitation): array {
             // The community first, `for key share` as the insert of the membership takes it anyway, then the invitation.
             // A deletion of the community or of an account can still take some rows in another order; the attempts of
             // this transaction cover it
@@ -93,7 +95,7 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
             } else {
                 ['access_groups' => $groups, 'member_tags' => $tags] = InvitationGrants::lockPresent($locked->accessGroups, $locked->memberTags);
             }
-            JoinGrants::apply($community, $user, $groups, $tags, isNew: $joins, given: AccessReason::invitation($locked->invited_by_id), givenIds: $givenIds);
+            $hadBefore = JoinGrants::apply($community, $user, $groups, $tags, isNew: $joins, given: AccessReason::invitation($locked->invited_by_id)->forDays($locked->access_days), givenIds: $givenIds);
             // The choice that an invitation carries applies at every way to join (#1396, ADR 0079): it only hides, and only
             // a person who joins now gets it. A member already chose here. Written in every attempt of the transaction: a
             // new attempt does not trust the model of a rolled back one
@@ -104,7 +106,7 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
             CommunityJoinBlock::query()->where('community_id', $community->id)->where('user_id', $user->id)->delete();
             $locked->delete();
 
-            return $joins;
+            return [$joins, $hadBefore];
         }, 3);
 
         // The memberships and the access groups of this request are loaded again: the person is a member from now on, with
@@ -116,6 +118,6 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
         // A community with entitlement rules gives the person their groups at once (#1386, ADR 0047)
         EntitlementReads::afterJoin($user, $community);
 
-        return new AcceptedInvitation($community, $joined);
+        return new AcceptedInvitation($community, $joined, AccessReasonFor::earlier($user, $community, $hadBefore));
     }
 }

@@ -8,6 +8,7 @@ use App\Exceptions\BusinessException;
 use App\Exceptions\InviteLinkUnusableException;
 use App\Models\InviteLink;
 use App\Models\User;
+use App\Support\AccessReasonFor;
 use App\Support\InviteLinks;
 use App\Support\InviteLinkTexts;
 use App\Support\Landing;
@@ -114,8 +115,8 @@ class InviteLinkController extends Controller
         // The page after a join (#1398, ADR 0083), with one message per join (#1795), the one of the link of an invitation
         // mail: the welcome, or, when an invitation of their address hid the person, the welcome with the words of the
         // hide (#1396)
-        return redirect()->to(Landing::afterJoin($user, $joined))
-            ->with('flash', CommunityInvitationController::joinFlash($joined->name, $wasShown && ! $user->showsInMemberList()));
+        return redirect()->to(Landing::afterJoin($user, $joined->community))
+            ->with('flash', CommunityInvitationController::joinFlash($joined->community->name, $wasShown && ! $user->showsInMemberList(), AccessReasonFor::earlierInWords($joined->hadAccess, $user)));
     }
 
     /**

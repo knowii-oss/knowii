@@ -84,7 +84,7 @@ function ilCreate(User $user, Community $community, array $input): InviteLink
 
 function ilJoin(User $user, string $token): Community
 {
-    return app(JoinsCommunitiesThroughInviteLinks::class)->join($user, $token);
+    return app(JoinsCommunitiesThroughInviteLinks::class)->join($user, $token)->community;
 }
 
 function ilIsMember(User $user, Community $community): bool
@@ -763,8 +763,10 @@ test('the tables refuse a maximum under 1 and a negative count, and keep one rec
 test('the migration of the invite links goes down and up again', function () {
     // The reasons for access name a link (#1452): their migration goes down before this one
     $reasons = require database_path('migrations/2026_12_30_100000_keep_the_reasons_of_an_access.php');
+    $dates = require database_path('migrations/2026_12_31_200000_add_the_length_and_the_reminder_of_an_access.php');
     $migration = require database_path('migrations/2026_11_23_100000_create_invite_links_tables.php');
 
+    $dates->down();
     $reasons->down();
     $migration->down();
     expect(Schema::hasTable('invite_links'))->toBeFalse()
@@ -774,5 +776,6 @@ test('the migration of the invite links goes down and up again', function () {
 
     $migration->up();
     $reasons->up();
+    $dates->up();
     expect(Schema::hasTable('invite_links'))->toBeTrue()->and(Schema::hasTable('invite_link_uses'))->toBeTrue();
 });

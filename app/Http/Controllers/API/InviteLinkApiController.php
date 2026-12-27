@@ -56,9 +56,10 @@ class InviteLinkApiController extends Controller
     #[BodyParameter('max_uses', description: 'The most people who can join through the link (1 to 10000). Null: no maximum', required: false, type: 'int|null', example: 100)]
     #[BodyParameter('access_groups', description: 'Cuids of access groups of the community that a person gets at the join (50 at most). A group that a rule on an entitlement feeds is refused', required: false, type: 'array<string>', example: ['tz4a98xxat96iws9zmbrgj3a'])]
     #[BodyParameter('member_tags', description: 'Cuids of member tags of the community that a person gets at the join (20 at most)', required: false, type: 'array<string>', example: ['pfh0haxfpzowht3oi213cqos'])]
+    #[BodyParameter('access_days', description: 'For how many days a person who joins gets the access groups (1 to 365), until the end of the last day in their time zone. Null: no end. It needs an access group. A person gets one length for each group: a second one gives nothing', required: false, type: 'int|null', example: 30)]
     final public function store(Request $request, Community $community): JsonResponse
     {
-        $link = app(CreatesInviteLinks::class)->create($request->user() ?? throw new AuthenticationException, $community, $request->only(['name', 'active', 'expires_at', 'max_uses', 'access_groups', 'member_tags']));
+        $link = app(CreatesInviteLinks::class)->create($request->user() ?? throw new AuthenticationException, $community, $request->only(['name', 'active', 'expires_at', 'max_uses', 'access_groups', 'access_days', 'member_tags']));
 
         return self::created($link->toResource(), 'Invite link created');
     }
@@ -88,9 +89,10 @@ class InviteLinkApiController extends Controller
     #[BodyParameter('max_uses', description: 'The most people who can join through the link (1 to 10000). Null clears it', required: false, type: 'int|null', example: 100)]
     #[BodyParameter('access_groups', description: 'Cuids of access groups of the community: replaces the list. A group that a rule on an entitlement feeds is refused when the link does not store it yet', required: false, type: 'array<string>', example: ['tz4a98xxat96iws9zmbrgj3a'])]
     #[BodyParameter('member_tags', description: 'Cuids of member tags of the community: replaces the list', required: false, type: 'array<string>', example: ['pfh0haxfpzowht3oi213cqos'])]
+    #[BodyParameter('access_days', description: 'For how many days a person who joins gets the access groups (1 to 365), until the end of the last day in their time zone. Null: no end. It needs an access group. A person gets one length for each group: a second one gives nothing', required: false, type: 'int|null', example: 30)]
     final public function update(Request $request, Community $community, InviteLink $inviteLink): JsonResponse
     {
-        $link = app(UpdatesInviteLinks::class)->update($request->user() ?? throw new AuthenticationException, $inviteLink, $request->only(['name', 'active', 'expires_at', 'max_uses', 'access_groups', 'member_tags']));
+        $link = app(UpdatesInviteLinks::class)->update($request->user() ?? throw new AuthenticationException, $inviteLink, $request->only(['name', 'active', 'expires_at', 'max_uses', 'access_groups', 'access_days', 'member_tags']));
 
         return self::success('Invite link updated', null, $link->toResource());
     }

@@ -200,8 +200,10 @@ test('the migration of the member tags goes down and up again, and changes no ot
     $inviteLinks = require database_path('migrations/2026_11_23_100000_create_invite_links_tables.php');
     // The reasons for access (#1452) name an invite link
     $reasons = require database_path('migrations/2026_12_30_100000_keep_the_reasons_of_an_access.php');
+    $dates = require database_path('migrations/2026_12_31_200000_add_the_length_and_the_reminder_of_an_access.php');
     MemberTagAssignments::add(MemberTag::factory()->create(['community_id' => $this->community->id]), $this->c['member']);
 
+    $dates->down();
     $reasons->down();
     $inviteLinks->down();
     $invitationLinks->down();
@@ -214,6 +216,7 @@ test('the migration of the member tags goes down and up again, and changes no ot
     $invitationLinks->up();
     $inviteLinks->up();
     $reasons->up();
+    $dates->up();
     expect(Schema::hasColumns('member_tags', ['id', 'cuid', 'community_id', 'name', 'color', 'visibility', 'created_at', 'updated_at']))->toBeTrue()
         ->and(Schema::getColumnListing('member_tag_members'))->toEqualCanonicalizing(['id', 'member_tag_id', 'user_id', 'created_at'])
         ->and(array_column(Schema::getIndexes('member_tag_members'), 'columns'))->toContain(['user_id'], ['member_tag_id', 'user_id'])
