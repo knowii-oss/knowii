@@ -33,6 +33,7 @@ const PAGES: Record<string, boolean> = {
   'Profile/Show': true,
   'Programs/Edit': true,
   'Programs/Index': true,
+  'Programs/Mine': true,
   'Programs/Show': true,
   'Reports/Index': true,
   'Resources/Show': true,
