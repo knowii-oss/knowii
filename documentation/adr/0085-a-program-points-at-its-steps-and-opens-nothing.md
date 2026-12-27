@@ -1,6 +1,6 @@
 # 0085. A program points at its steps and opens nothing
 
-- Status: Accepted
+- Status: Accepted. Amended, not built yet, by [0091](0091-a-community-sells-through-an-offer-and-the-provider-is-read.md): paid access also comes from a purchase (the context), and a door for groups can be "people who buy it" (point 7). A program still opens nothing and has no price
 - Date: 2026-12-25
 - Amended: 2026-12-26, points 6 and 11 (#1881, [ADR 0086](0086-a-page-can-be-a-free-preview-by-its-own-reading-rule.md): a free lesson); point 11 (#1864: the undo of the last mark within one day, what moves the step that was open last, the order of the locks; #1865: the locks of every kind of item)
 - Issue: #1835

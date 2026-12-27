@@ -13,7 +13,7 @@ Decided by the owner, and respected here:
 1. The first version serves the member who does not know where to start. The managers get only the tools that this page needs. Cohorts come second.
 2. A program is an object of a community, above the spaces. Its steps point at what exists. Nothing is copied. A lesson done once is done everywhere.
 3. A program has stages, and a stage has steps. A stage has a short text and one result that proves it is done. Only the required steps count. A program with one stage shows no stage title.
-4. Two doors: every member, or the members of access groups. A person outside the groups sees the page with its stages, and the link to the offer when there is one. The platform sells nothing.
+4. Two doors: every member, or the members of access groups. A person outside the groups sees the page with its stages, and the link to the offer when there is one. The platform sold nothing when this was decided. The owner decided on 2026-12-27 that a community can sell: a door for groups can then be "people who buy it", and the program still has no price ([Access, plans and sales](../access-plans-sales/design.md), 6.6, approved and not built).
 5. A cohort is one run of a program, with the newest content. When it ends, its people keep all of it to read, and its spaces close for new posts.
 6. The live sessions of a cohort happen in rooms inside the platform (#1412). The order of the build is programs, rooms, cohorts.
 7. The bar is a world class experience. The scope gets smaller before the quality gets lower.
@@ -739,7 +739,7 @@ After S4, a team can give one real path to one real member, and after S6 the pro
 13. **A program as files** (#1837), **copies of programs** (#1450), **a personal path** (#1524).
 14. **Tools and events for other programs**: the MCP server (#1189) gets "list my programs", "my next step" and "mark a step" from section 7. The webhooks (#1426) can say "program published" and "program completed".
 
-Not planned: certificates, points, streaks, badges, reminders about a pause, locks in a program, prices.
+Not planned: certificates, points, streaks, badges, reminders about a pause, locks in a program, a price on a program. An offer sells the group of its door ([Access, plans and sales](../access-plans-sales/design.md), 6.6, approved and not built).
 
 ## 14. Choices
 
@@ -777,34 +777,34 @@ The choices about the free preview and about "Join" from a link are in [free-pre
 
 ## 15. The existing issues
 
-| Issue | Title in short                                     | What happens                                                                                                                                                             |
-| ----- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| #1835 | Epic: programs and cohorts                         | Stays the epic, with one issue for each slice                                                                                                                            |
-| #335  | Manage community billing                           | Close: the platform sells nothing. Paid access comes from the entitlements ([ADR 0047](../../adr/0047-entitlement-rules-feed-access-groups.md)), and the offer is a link |
-| #613  | Integrate Stripe                                   | Close, for the same reason                                                                                                                                               |
-| #869  | Selling access to a community                      | Close, for the same reason. What stays is an entitlement that lets a person in: a point of #838                                                                          |
-| #838  | Request to join a public community                 | Changed: one queue for "ask to join" and "ask for access to a program"                                                                                                   |
-| #1189 | MCP server                                         | Linked: the routes of section 7                                                                                                                                          |
-| #1334 | Uploaded lesson videos                             | Linked, not needed                                                                                                                                                       |
-| #1410 | Courses overview                                   | Changed: a list of the courses. It takes "Continue", the closed line and the counts of this design                                                                       |
-| #1412 | Live rooms                                         | Linked: the design after this one (11.4)                                                                                                                                 |
-| #1413 | Events: places, waitlist, public page, paid events | Changed: the paid events go, and the waitlist shares the queue of #838                                                                                                   |
-| #1418 | AI agents for a community                          | Linked: an agent reads a path through `ProgramPaths`, with the rights of the person who asks                                                                             |
-| #1426 | Webhooks                                           | Linked: two events of programs, later                                                                                                                                    |
-| #1440 | Comments on lessons                                | Linked: the same comments with and without a program                                                                                                                     |
-| #1441 | Courses: drip, order, video completion             | Changed: the watching of a video goes. The dates and the locks stay a matter of the course                                                                               |
-| #1443 | Recurring events, calendar                         | Linked: the sessions of a cohort are events                                                                                                                              |
-| #1450 | Duplicate a space                                  | Changed: a cohort needs no copy of a course. The use that stays is a space of the same shape for a new cohort                                                            |
-| #1452 | End date of a group membership                     | Linked: the end date of the access of a cohort                                                                                                                           |
-| #1453 | Captions and transcripts                           | Linked, no change                                                                                                                                                        |
-| #1459 | Course dashboard, with names                       | Changed: counts without names. Names exist only for the hosts of a cohort, after the notice                                                                              |
-| #1460 | Quiz options                                       | Changed: the free text with feedback becomes the result of a stage or a step (11.3). The rest stays                                                                      |
-| #1461 | Course spaces: draft state, publish step           | Linked: a draft course is one more closed step. The waitlist goes to #838                                                                                                |
-| #1482 | Notifications of events                            | Linked: a session has the reminders of its event                                                                                                                         |
-| #1524 | Personal knowledge layer                           | Linked: a personal path                                                                                                                                                  |
-| #1810 | Lock screen with the outline of a course           | Linked: it stays, for a course alone                                                                                                                                     |
-| #1811 | Lock screen for visitors                           | Linked: it decides the rule for visitors for both                                                                                                                        |
-| #1837 | Take a course along                                | Linked: a program uses the same export, for the steps that the person reads                                                                                              |
-| #1838 | Library of templates by the members                | Linked: an item can become a kind of step later                                                                                                                          |
-| #1881 | Free preview lessons                               | Its own design: [free-preview.md](free-preview.md)                                                                                                                       |
-| #1883 | "Join" from a link to a program                    | The same design, section 13                                                                                                                                              |
+| Issue | Title in short                                     | What happens                                                                                                                                                  |
+| ----- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| #1835 | Epic: programs and cohorts                         | Stays the epic, with one issue for each slice                                                                                                                 |
+| #335  | Manage community billing                           | Changed on 2026-12-27: the sales of a community and the record of its payments ([Access, plans and sales](../access-plans-sales/design.md), 6.8 and 6.9)      |
+| #613  | Integrate Stripe                                   | Changed on 2026-12-27: the first provider for the offers of a community (the same design, 6.3)                                                                |
+| #869  | Selling access to a community                      | Changed on 2026-12-27: offers and purchases, which give access groups. The program keeps its door (the same design, 6.1 to 6.6)                               |
+| #838  | Request to join a public community                 | Changed: one queue for "ask to join" and "ask for access to a program"                                                                                        |
+| #1189 | MCP server                                         | Linked: the routes of section 7                                                                                                                               |
+| #1334 | Uploaded lesson videos                             | Linked, not needed                                                                                                                                            |
+| #1410 | Courses overview                                   | Changed: a list of the courses. It takes "Continue", the closed line and the counts of this design                                                            |
+| #1412 | Live rooms                                         | Linked: the design after this one (11.4)                                                                                                                      |
+| #1413 | Events: places, waitlist, public page, paid events | Changed: the paid events go, and the waitlist shares the queue of #838. A paid event is not in the first version of the sales (section 13 of the same design) |
+| #1418 | AI agents for a community                          | Linked: an agent reads a path through `ProgramPaths`, with the rights of the person who asks                                                                  |
+| #1426 | Webhooks                                           | Linked: two events of programs, later                                                                                                                         |
+| #1440 | Comments on lessons                                | Linked: the same comments with and without a program                                                                                                          |
+| #1441 | Courses: drip, order, video completion             | Changed: the watching of a video goes. The dates and the locks stay a matter of the course                                                                    |
+| #1443 | Recurring events, calendar                         | Linked: the sessions of a cohort are events                                                                                                                   |
+| #1450 | Duplicate a space                                  | Changed: a cohort needs no copy of a course. The use that stays is a space of the same shape for a new cohort                                                 |
+| #1452 | End date of a group membership                     | Linked: the end date of the access of a cohort                                                                                                                |
+| #1453 | Captions and transcripts                           | Linked, no change                                                                                                                                             |
+| #1459 | Course dashboard, with names                       | Changed: counts without names. Names exist only for the hosts of a cohort, after the notice                                                                   |
+| #1460 | Quiz options                                       | Changed: the free text with feedback becomes the result of a stage or a step (11.3). The rest stays                                                           |
+| #1461 | Course spaces: draft state, publish step           | Linked: a draft course is one more closed step. The waitlist goes to #838                                                                                     |
+| #1482 | Notifications of events                            | Linked: a session has the reminders of its event                                                                                                              |
+| #1524 | Personal knowledge layer                           | Linked: a personal path                                                                                                                                       |
+| #1810 | Lock screen with the outline of a course           | Linked: it stays, for a course alone                                                                                                                          |
+| #1811 | Lock screen for visitors                           | Linked: it decides the rule for visitors for both                                                                                                             |
+| #1837 | Take a course along                                | Linked: a program uses the same export, for the steps that the person reads                                                                                   |
+| #1838 | Library of templates by the members                | Linked: an item can become a kind of step later                                                                                                               |
+| #1881 | Free preview lessons                               | Its own design: [free-preview.md](free-preview.md)                                                                                                            |
+| #1883 | "Join" from a link to a program                    | The same design, section 13                                                                                                                                   |

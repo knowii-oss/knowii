@@ -1,0 +1,35 @@
+# 0090. Plans are configuration and open tools for the managers
+
+- Status: Accepted. Not built yet
+- Date: 2026-12-27
+- Issue: #1910, #1911
+- Design: [Access, plans and sales](../design/access-plans-sales/design.md), sections 5.2 to 5.6
+
+## Context
+
+An operator can offer plans to the communities of an instance: a free one and paid ones, with features and limits. Another operator wants none. A community that stops paying has members, who did nothing, and some of them pay the community. [ADR 0055](0055-instance-values-come-from-configuration.md) keeps the values of one instance out of the code.
+
+## Decision
+
+1. The plans are a JSON file of the instance (`PLANS_FILE`): the features, the limits, whether a community can be private, the prices, the packs, and the exemptions with a reason and an optional end. No file means no plans: every community has everything that is on.
+2. The code names no plan and no community. It asks for a feature or a limit: `Features::allows`, `Features::limit`, `Features::canBePrivate`. A mistake in the file stops the start.
+3. **A plan opens tools for the managers. It never decides who reads.** No rule of reading asks about a plan.
+4. The check is in the action, after the role, in the transaction that writes. A refusal is a 403 with the code `plan_required` or `limit_reached`. It names the plan to a manager only.
+5. A community has a plan by an exemption, by hand (`community_plan_grants`, with a reason) or by a purchase (`plan_purchases`). The largest one counts. One writer, `CommunityPlan::settle`, stores the result in three columns: `plan_key`, what the reasons give now; `kept_plan_key`, what the community had before a loss; and `plan_lost_on`, the day of the loss. The last two are written only when the community falls to a plan without a feature, or without the rule `private`, that it had.
+6. The whole end of a plan is computed from this date and two settings (14 and 60 days). First only reminders, and the kept plan works. Then nobody new joins a private community, the sales stop, and the managers make nothing that needs the plan. Then the subscriptions of the members end, each on its paid date.
+7. The platform never opens a private community, deletes nothing, and demotes nobody. A smaller plan with too much in it is possible: what is new waits. Every plan has every kind of space.
+8. A plan has a price for a month and for a year, and the platform takes no share of a sale.
+
+## Consequences
+
+1. The operator changes a price or a limit without a release, by a deployment of the file.
+2. A line that is taken out by mistake starts 14 days of reminders, and nothing else.
+3. What a member reads, writes and finishes does not depend on the payment of the community.
+4. A test walks each day of the end with a clock, and compares what every member can read before and after.
+
+## Alternatives considered
+
+1. Plans in the database with an administration screen: no such screen exists, and the file can move into one later behind the same class.
+2. A plan as an access group of the community: it would mix two relations, and a payment of the community could change who reads.
+3. A stored state for each step of the end, moved by a job: a job that did not run would leave a community in the wrong step. A date cannot.
+4. A share of each sale: decided against by the owner.
