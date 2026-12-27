@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { AccessGroup, AccessGroupMember, AccessReason } from '@knowii/common';
@@ -233,6 +233,7 @@ describe('"Members of Club" with the dates (#1452)', () => {
     it.each([
       ['without an end', null],
       ['with a later end', '2027-03-20T22:59:59+00:00'],
+      ['with the end that is the limit', '2027-02-09T23:30:00+00:00'],
     ])('takes a person out of "Ends in the next 30 days" %s, and skips nobody after it', async (_what, end) => {
       const { dialog, list } = await open(
         pageOf([person(1)], 0, null),
@@ -245,6 +246,7 @@ describe('"Members of Club" with the dates (#1452)', () => {
 
       await change(dialog, 1, { ...person(1), reasons: [accessReason('manual', { ends_at: end })], ends_at: end });
       expect(names(dialog)).toEqual(['Person 2']);
+      expect(dialog.getByRole('status')).toHaveTextContent('4 people');
       await waitFor(() => expect(dialog.getByText('Person 2').closest('li')).toHaveFocus());
       expect(list).toHaveBeenCalledTimes(2);
 
@@ -254,6 +256,58 @@ describe('"Members of Club" with the dates (#1452)', () => {
       expect(names(dialog)).toEqual(['Person 2', 'Person 3']);
       await waitFor(() => expect(dialog.getByText('Person 3').closest('li')).toHaveFocus());
     });
+
+    it('keeps the row of a new end in the next 30 days, and skips nobody after it', async () => {
+      const { dialog, list } = await open(
+        pageOf([person(1)], 0, null),
+        pageOf([person(1), person(2)], 0, 2),
+        // On the server, the person stands at the end now
+        pageOf([person(3), person(1, 30)], 1, null),
+      );
+      await userEvent.click(dialog.getByRole('checkbox', { name: 'Ends in the next 30 days' }));
+      await dialog.findByText('Person 2');
+
+      await change(dialog, 1, person(1, 30));
+      expect(names(dialog)).toEqual(['Person 1', 'Person 2']);
+      expect(dialog.getByRole('status')).toHaveTextContent('5 people');
+      await userEvent.click(dialog.getByRole('button', { name: 'Show more' }));
+      await dialog.findByText('Person 3');
+      expect(list).toHaveBeenLastCalledWith('c1', 'g1', 20, 1, expect.any(String));
+      expect(names(dialog)).toEqual(['Person 1', 'Person 2', 'Person 3']);
+    });
+
+    it('does not say that nobody is left while "Show more" has other people', async () => {
+      const { dialog } = await open(pageOf([person(1)], 0, null), pageOf([person(1)], 0, 1));
+      await userEvent.click(dialog.getByRole('checkbox', { name: 'Ends in the next 30 days' }));
+      await dialog.findByRole('button', { name: 'Show more' });
+
+      await change(dialog, 1, { ...person(1), reasons: [accessReason('manual')], ends_at: null });
+      expect(dialog.queryByText('Person 1')).toBeNull();
+      expect(dialog.queryByText(/^No access to this group ends/)).toBeNull();
+      expect(dialog.getByRole('button', { name: 'Show more' })).toBeInTheDocument();
+    });
+  });
+
+  it('stays open while it saves, so a late answer finds the list that it belongs to', async () => {
+    const { dialog } = await openWith(ada([accessReason('manual', { ends_at: END })], END));
+    let answer: () => void = () => undefined;
+    vi.spyOn(knowiiApiClient.communities.accessGrants, 'update').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve({ ok: true, message: '', data: ada([accessReason('manual')]) });
+        }),
+    );
+    await userEvent.click(dialog.getByRole('button', { name: 'Change the end for Ada Lind' }));
+    const change = await screen.findByRole('dialog', { name: 'Change the end for Ada Lind' });
+    await userEvent.click(within(change).getByRole('button', { name: 'Save' }));
+
+    expect(within(change).getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await userEvent.keyboard('{Escape}');
+    const isGone = waitFor(() => expect(change).not.toBeInTheDocument(), { timeout: 400 });
+    await expect(isGone).rejects.toThrow();
+    await act(async () => answer());
+    await waitFor(() => expect(change).not.toBeInTheDocument());
+    expect(dialog.queryByText(/Ends 28 January/)).toBeNull();
   });
 
   it('takes an end away, and shows a refusal of the server in the dialog', async () => {
