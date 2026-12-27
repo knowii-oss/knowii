@@ -85,7 +85,11 @@ function Rows({ community, programs, labelledBy, label }: NextProgramsProps & { 
 /**
  * What the reader did in it, or that it is not open for them: a link never looks like an open door that is closed
  */
-function Note({ program: { can_start, progress } }: { program: NextProgram }) {
+function Note({ program: { can_start, progress, state } }: { program: NextProgram }) {
+  // For the people who write the programs only: a member does not get this row
+  if (state === 'draft' || state === 'archived') {
+    return <p className="pt-0.5 text-sm font-bold text-muted">{PROGRAM_WORDS.nextHidden(state)}</p>;
+  }
   const isStarted = progress.started_at !== null;
   if (!isStarted && can_start) {
     return null;

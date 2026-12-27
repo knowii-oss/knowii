@@ -39,7 +39,7 @@ function TheProgram({ community, spaceGroups, program: loaded }: Props) {
   const titleId = useId();
   const stage = program.stages?.[0];
   const { started_at: startedAt, completed_at: completedAt } = program.progress ?? {};
-  const isAtItsEnd = Boolean(completedAt) || (Boolean(startedAt) && nextStepOf(program) === null);
+  const isAtItsEnd = Boolean(completedAt) || (Boolean(startedAt) && (program.progress?.done ?? 0) > 0 && nextStepOf(program) === null);
   return (
     <AppLayout
       browserPageTitle={`${program.title} - ${community.name}`}
