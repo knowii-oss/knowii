@@ -1,6 +1,6 @@
 # 0093. A place in a room ends with the access
 
-- Status: Proposed. Not built yet
+- Status: Accepted (approved on 2026-12-27). Not built yet
 - Date: 2026-12-27
 - Issue: #1412
 - Design: [Live rooms, recordings and replays](../design/rooms/design.md), sections 4.1 and 15
@@ -12,18 +12,19 @@ A place in a room is given once, and the voices go on without asking our server 
 
 ## Decision
 
-1. One function ends places: `App\Support\RoomPlaces::check(session)`. It asks the media server who is there, asks `EventPolicy::joinRoom` for each person, and removes the ones for whom it is false.
-2. It runs at three moments: after each call of `LiveConnections` (a job of the queue `broadcasts`, after the commit), when the media server says that something happened in the session, and each minute.
-3. For the accounts that changed and may not be there, the removal is called also when they are not in the session: it makes every earlier place of that person in that session worthless.
-4. The end of a sign-in (a sign-out, a new password, "Log out other browsers", a deleted account) ends every place of the account, with no question.
-5. A removal that got no answer is tried again after 1, 5 and 15 seconds, then each minute until it is answered.
+1. One function ends places: `App\Support\RoomPlaces::check(session)`. It takes the people who are there and the ones who were there or got a place in the last 12 minutes, asks `EventPolicy::joinRoom` for each, and removes the ones for whom it is false. The recorder is known by the row of the recording, and only by it.
+2. It runs at four moments: after each call of `LiveConnections` (one job for each open session on the queue `broadcasts`, after the commit), after a change of an answer, of the readers, of the host or of the state of the event, when the media server says that something happened in the session, and each minute.
+3. `AnswerEvent`, `UpdateEvent` and `SetEventState` send that job themselves. The delete of an event, a space or a community ends the session.
+4. The removal is called also for a person who is not in the session: it makes every earlier place of that person in that session worthless.
+5. The end of a sign-in (a sign-out, a new password, "Log out other browsers", a deleted account) ends every place of the account, with no question.
+6. A removal that got no answer is tried again after 1, 5 and 15 seconds, then each minute until it is answered.
 
 ## Consequences
 
-1. A new change of access that follows ADR 0075 reaches the rooms without a line of code for them.
+1. A new change of access that follows ADR 0075 reaches the rooms without a line of code for them. A new change of an event that decides who gets in sends the job.
 2. A block or a new online status interrupts no conversation, because the right is asked again.
 3. A dated access ends in a room at most about a minute after its time, as everywhere.
-4. A test walks every caller of `LiveConnections` with a person in a room.
+4. A test walks every caller of `LiveConnections` and every action of point 3 with a person in a room.
 
 ## Alternatives considered
 

@@ -687,7 +687,7 @@ Stored states: `draft`, `open` (people can enter), `closed` (nobody new). "Start
 ### 11.4 Sessions and rooms
 
 1. A live session is an event, with its date, answers, calendar file, notes and replay (ADR 0053). #1443 brings the series.
-2. A room belongs to an event or to a space, never to a cohort: `rooms` with `event_id` or `space_id`, exactly one (ADR 0014). The [rooms design](../rooms/design.md) (proposed on 2026-12-27) needs no table `rooms`: a room is the place of an event, and one of a space comes later (its section 5).
+2. A room belongs to an event or to a space, never to a cohort: `rooms` with `event_id` or `space_id`, exactly one (ADR 0014). The [rooms design](../rooms/design.md) (approved on 2026-12-27) needs no table `rooms`: a room is the place of an event, and one of a space comes later (its section 5).
 3. Who enters a room asks `EventPolicy` or `SpacePolicy`. The end of an access ends the place in the room, where `LiveConnections` ends the live connections today (ADR 0075).
 4. An instance without a media server has no rooms, and an event keeps its meeting address.
 5. Who was in a room is not stored. The design of the rooms decides the words of the privacy policy on recordings before any build.

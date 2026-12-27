@@ -1,6 +1,6 @@
 # 0095. Only a person who says yes is in a recording
 
-- Status: Proposed. Not built yet
+- Status: Accepted (approved on 2026-12-27). Not built yet
 - Date: 2026-12-27
 - Issue: #1412
 - Design: [Live rooms, recordings and replays](../design/rooms/design.md), sections 7.2, 7.3 and 7.6
@@ -13,12 +13,12 @@ A voice and a picture are personal data. A yes counts only when it is given befo
 
 1. **A track is stored only while its person has said yes for this event. No answer is a no.** The recorder leaves the others out, so nobody is muted and nobody waits for an answer.
 2. A person who said no speaks, shows the camera and shares like everybody else. The replay is silent there, and says that some people chose not to be recorded.
-3. The notice comes before the answer, at the door or in the room: what is recorded, who can watch, how long it stays. It has a version. A notice that changed asks again.
-4. Our server writes the answer on the media server. The page cannot.
+3. The notice comes before the answer, at the door or in the room: what is recorded, that a machine writes down what is said, who can watch and read, how long the replay and the raw files stay. It has a version. A notice that changed asks again.
+4. Our server writes the answer on the media server. The page cannot. After a new connection the page sends it again with the new place.
 5. The mark "Recorded" is on every screen before the first track is stored, and it goes only after the recorder said that it stopped.
 6. A recording needs somebody in the room who can run the session.
-7. The proof of a yes is kept with the replay: the person, the time and the version. A no is not kept.
-8. The host publishes each replay by hand. A person can take themselves out: their parts and lines go at once, and the film is made again without them while the parts exist. After that, the host cuts the passage or deletes the replay.
+7. The proof of a yes is kept with the recording, also after the account is deleted: the time and the version. A no is not kept.
+8. The host publishes each replay by hand. A person can take themselves out: their parts and lines go at once, and the film is made again without them while the parts exist. After that, the host has 7 days to cut the passage or to delete the replay. Then the replay goes offline by itself until they do.
 
 ## Consequences
 

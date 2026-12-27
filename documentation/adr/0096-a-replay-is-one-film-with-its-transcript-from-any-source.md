@@ -1,6 +1,6 @@
 # 0096. A replay is one film with its transcript, whatever its source
 
-- Status: Proposed. Not built yet
+- Status: Accepted (approved on 2026-12-27). Not built yet
 - Date: 2026-12-27
 - Issue: #1412
 - Design: [Live rooms, recordings and replays](../design/rooms/design.md), sections 7.6, 8, 9 and 11
@@ -11,9 +11,9 @@ An event has a replay link today. Communities use other meeting tools, their fil
 
 ## Decision
 
-1. An event has one replay, a row of `replays`: a film from a recording, a film from a file, or a link. The page, the player, the text and the publication are the same for all. It exists without rooms.
+1. An event has one replay, a row of `replays`: a film from a recording, a film from a file, or a link. The page, the player, the text and the publication are the same for all. It exists without rooms. `replays` is the one place that says if there is a replay: `events.replay_url` moves there.
 2. A film is one private file. Each request asks `EventPolicy::viewReplay`. The web server sends it from the local disk (`X-Accel-Redirect`), or the player follows a signed address of a storage service (`REPLAYS_DISK`).
-3. A large file comes in pieces through the API, and counts in the storage from its first piece.
+3. A large file comes in pieces through the API. Its whole size is reserved in the storage by the first request. The pieces are in no backup.
 4. The transcript is a list of lines with a start, an end, a speaker and a text. The captions are made from the lines, and nothing else holds the text.
 5. The speech model runs on the server of the instance, behind an interface, after the session. The name of a speaker comes from the file of their microphone. No voice is compared with another one.
 6. The text says that a machine wrote it. A person can correct each line, and a corrected line is not overwritten.
@@ -23,7 +23,7 @@ An event has a replay link today. Communities use other meeting tools, their fil
 ## Consequences
 
 1. A community can change its meeting tool, and its members see no difference.
-2. The replays and the texts are built before the rooms and are useful alone.
+2. The page of the replay is built without the rooms. The text and the upload of a film come after the first community has its rooms.
 3. No company outside the instance receives a voice.
 4. The backups of the instance grow with the films.
 
