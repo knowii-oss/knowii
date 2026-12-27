@@ -174,6 +174,28 @@ describe('ReactionBar', () => {
     expect(await screen.findByRole('button', { name: '👍: 2 reactions, including yours' })).toBeInTheDocument();
   });
 
+  it('says that the server cannot be reached when there is no answer', async () => {
+    vi.spyOn(knowiiApiClient.communities.reactions, 'toggle').mockResolvedValue({
+      ok: false,
+      status: 0,
+      message: 'Failed to save the reaction.',
+      errors: {},
+    });
+    render(
+      <AppDataProvider>
+        <ReactionBar target={target} initialReactions={[{ emoji: '👍', count: 2, reacted: true }]} canReact itemLabel="this post" />
+        <Toaster />
+      </AppDataProvider>,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: /^👍/ }));
+
+    expect(await screen.findByText('Could not reach the server')).toBeInTheDocument();
+    expect(screen.getByText('Check your connection, then try again.')).toBeInTheDocument();
+    expect(screen.queryByText('Failed to save the reaction.')).toBeNull();
+    expect(screen.getByRole('button', { name: '👍: 2 reactions, including yours' })).toBeInTheDocument();
+  });
+
   it('adds any emoji with the keyboard: search, arrows, Enter; the focus goes back to the button (#1204)', async () => {
     const toggle = vi
       .spyOn(knowiiApiClient.communities.reactions, 'toggle')
