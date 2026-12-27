@@ -158,6 +158,20 @@ test('a "nearly full" whose job runs after "full" tells nobody', function () {
         ->and(storageAlertMails())->toEqualCanonicalizing([$this->owner->email.': 100', $this->c['admin']->email.': 100']);
 });
 
+test('a full storage takes the line about itself only, and another storage still says that it is nearly full', function () {
+    $other = fn (string $name): Community => Community::factory()->create(['owner_id' => $this->owner->id, 'name' => $name]);
+    storageAlertAdd(81, $other('The Reading Room'));
+    storageAlertAdd(81);
+    storageAlertAdd(19);
+    storageAlertAdd(81, $other('The Workshop'));
+
+    expect(storageAlertLines($this->owner->refresh()))->toBe([
+        'The Workshop uses 8.1 of 10 GB of its storage',
+        'The Note Garden has almost no room for new files',
+        'The Reading Room uses 8.1 of 10 GB of its storage',
+    ]);
+});
+
 test('a jump from under 80 % to full tells about the full storage only', function () {
     storageAlertAdd(60);
     storageAlertAdd(40);
