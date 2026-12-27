@@ -9,6 +9,8 @@ export const BUILD_TIMESTAMP = Date.now();
  */
 export const MIN_ACTION_TIME = 250;
 export const DEFAULT_TOAST_LIFE = 3000;
+// A message that explains why the person is here, or why nothing was saved: they need the time to read it
+export const LONG_TOAST_LIFE = 8000;
 export const MAX_VISIBLE_TOASTS = 5;
 
 /**

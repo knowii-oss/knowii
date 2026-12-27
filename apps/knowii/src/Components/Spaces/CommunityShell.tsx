@@ -7,6 +7,7 @@ import {
   COMMUNITY_URL,
   communityOnlineChannel,
   knowiiApiClient,
+  LONG_TOAST_LIFE,
   MEMBERS_URL,
   MESSAGES_URL,
   MODERATION_CASES_URL,
@@ -32,7 +33,7 @@ import { ModerationRulesProvider } from '@/Components/Moderation/ModerationRules
 import { ReportDialogProvider } from '@/Components/Reports/ReportDialogProvider';
 import { forgetFreeLessons } from '@/history-spaces';
 import type { RefusedAnswer } from './refused-reload';
-import { handleRefusedReload, LOST_ACCESS_TOAST_LIFE, reloadWorked } from './refused-reload';
+import { handleRefusedReload, reloadWorked } from './refused-reload';
 import { SpaceNavigation } from './SpaceNavigation';
 import { useSpacedRun } from './use-spaced-run';
 
@@ -136,7 +137,7 @@ export function CommunityShell({
           if (isFreeNow && !toldFree.current) {
             toldFree.current = true;
             const { space, page } = answer.props as unknown as Pick<FreePreview, 'space'> & { page: Pick<FreePreview, 'type'> };
-            showToast({ severity: 'info', summary: FREE_PREVIEW_WORDS.lostAccess(page.type, space.name), life: LOST_ACCESS_TOAST_LIFE });
+            showToast({ severity: 'info', summary: FREE_PREVIEW_WORDS.lostAccess(page.type, space.name), life: LONG_TOAST_LIFE });
           }
           reloadWorked();
         },

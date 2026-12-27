@@ -1,5 +1,5 @@
 import type { ApiResult, Community, Program, ProgramStep, ToastMessage } from '@knowii/common';
-import { HttpStatus, knowiiApiClient, LOGIN_URL, PROGRAM_URL, PROGRAMS_URL } from '@knowii/common';
+import { HttpStatus, knowiiApiClient, LOGIN_URL, LONG_TOAST_LIFE, PROGRAM_URL, PROGRAMS_URL } from '@knowii/common';
 import { LOST_CONNECTION } from '@/Components/LostConnection';
 import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
 import { isTried } from './program-steps';
@@ -44,20 +44,23 @@ export function refusalText({ status, message }: Refusal): string {
 const signIn = () => ({ label: PROGRAM_WORDS.signIn, href: route(LOGIN_URL) });
 
 /**
+ * It says why nothing changed, and nothing else on the page does: it stays longer than a usual message
+ *
  * @param what What did not happen, as a sentence: "Step 1 is not marked as done."
  */
 export function refusalToast(refusal: Refusal, what: string): ToastMessage {
   switch (refusal.status) {
     case 0:
-      return { severity: 'error', summary: what, detail: refusalText(refusal) };
+      return { severity: 'error', summary: what, detail: refusalText(refusal), life: LONG_TOAST_LIFE };
     case HttpStatus.UNAUTHORIZED:
       return {
         severity: 'error',
         summary: PROGRAM_WORDS.signedOut(what),
         action: signIn(),
+        life: LONG_TOAST_LIFE,
       };
     default:
-      return { severity: 'error', summary: refusalText(refusal) };
+      return { severity: 'error', summary: refusalText(refusal), life: LONG_TOAST_LIFE };
   }
 }
 

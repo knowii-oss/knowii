@@ -190,6 +190,21 @@ describe('LostConnection', () => {
     expect(onSuccess).not.toHaveBeenCalled();
   });
 
+  it('gives the time to read the message of a form that came too late, also on the page of the sign-in', async () => {
+    const words = 'This page was open for too long. Nothing is saved yet: try again.';
+    const late = { ...page, props: { errors: { [EXPIRED_FORM_ERROR]: words } } };
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true });
+    try {
+      await visit(() => Promise.resolve({ status: 200, data: JSON.stringify(late), headers: { 'x-inertia': 'true' } }), { method: 'post' });
+      act(() => vi.advanceTimersByTime(7000));
+      expect(screen.getByText(words)).toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(2000));
+      expect(screen.queryByText(words)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('leaves the page as it is at a limit and at a failure of a load in the background, which hears of it, and shows every other refusal', async () => {
     const refused = (status: number) => () =>
       Promise.reject(

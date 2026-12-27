@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import type { ActiveVisit } from '@inertiajs/core';
 import { HttpNetworkError } from '@inertiajs/core';
 import { router } from '@inertiajs/react';
-import { HttpStatus, useAppData } from '@knowii/common';
+import { HttpStatus, LONG_TOAST_LIFE, useAppData } from '@knowii/common';
 import { isServerFailure } from '@/Components/Spaces/refused-reload';
 
 export const LOST_CONNECTION = {
@@ -79,7 +79,7 @@ export function LostConnection() {
       router.on('error', (event) => {
         const expired = event.detail.errors[EXPIRED_FORM_ERROR];
         if (typeof expired === 'string') {
-          showToast({ severity: 'error', summary: expired });
+          showToast({ severity: 'error', summary: expired, life: LONG_TOAST_LIFE });
         }
       }),
       router.on('httpException', (event) => {

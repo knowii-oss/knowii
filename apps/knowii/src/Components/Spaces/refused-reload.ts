@@ -1,17 +1,12 @@
 import { router } from '@inertiajs/react';
 import type { ToastMessage } from '@knowii/common';
-import { COMMUNITY_URL, HttpStatus } from '@knowii/common';
+import { COMMUNITY_URL, HttpStatus, LONG_TOAST_LIFE } from '@knowii/common';
 import { isCurrentUrl } from '@/Components/ui';
 
 /**
  * What the shell says when the page that was open is refused to the member (#1817)
  */
 export const LOST_ACCESS_TEXT = 'You no longer have access to this page.';
-
-/**
- * How long the message stays: it explains why the member is on another page, as a message after a redirect
- */
-export const LOST_ACCESS_TOAST_LIFE = 8000;
 
 /**
  * What the shell says when the server fails at a reload that nobody asked for: the page stays, with what the person typed
@@ -92,7 +87,7 @@ export function handleRefusedReload(
   // Two reloads can be refused one after the other, and the member may be on another page already: one message
   if (!isLeaving && isStillHere) {
     isLeaving = true;
-    showToast({ severity: 'info', summary: LOST_ACCESS_TEXT, life: LOST_ACCESS_TOAST_LIFE });
+    showToast({ severity: 'info', summary: LOST_ACCESS_TEXT, life: LONG_TOAST_LIFE });
     router.visit(homeHref, {
       replace: true,
       // Also when the visit failed: the next refusal then tries again. A question of the page before the visit ("Keep editing")

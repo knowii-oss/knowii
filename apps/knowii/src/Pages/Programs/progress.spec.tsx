@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { router } from '@inertiajs/react';
@@ -91,6 +91,20 @@ describe('before the start (#1864)', () => {
     expect(screen.queryByText('Leave this program')).toBeNull();
     expect(router.reload).not.toHaveBeenCalled();
     expect(await violations()).toEqual([]);
+  });
+
+  it('gives the time to read why the start did not work', async () => {
+    vi.spyOn(programs, 'start').mockResolvedValue(refusal(403));
+    show(followedOf(programOf(steps), { started_at: null }));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true });
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Start this program' }));
+      expect(await screen.findByText('You cannot do this any more.')).toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(7000));
+      expect(screen.getByText('You cannot do this any more.')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('counts what the person did already, and shows it on the rows without a control', async () => {
