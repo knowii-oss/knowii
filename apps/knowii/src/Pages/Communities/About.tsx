@@ -45,6 +45,9 @@ interface Props {
   access: OwnAccess[];
 }
 
+// "Your access" follows when a group comes or goes, with the navigation
+const TREE_PROPS = ['access'];
+
 /**
  * What the current role can do, in the words of the roles and permissions page (ADR 0017)
  */
@@ -130,7 +133,7 @@ export default function CommunityAboutPage(props: Props) {
         ) : null
       }
     >
-      <CommunityShell community={community} spaceGroups={props.spaceGroups}>
+      <CommunityShell community={community} spaceGroups={props.spaceGroups} treeProps={TREE_PROPS}>
         <div className="flex flex-col gap-4 md:gap-6">
           <PageHeading id="about-title">
             About <span dir="auto">{community.name}</span>

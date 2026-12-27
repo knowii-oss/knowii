@@ -34,7 +34,11 @@ vi.mock('@/Layouts/AppLayout', () => ({
 }));
 
 vi.mock('@/Components/Spaces/CommunityShell', () => ({
-  CommunityShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  CommunityShell: ({ children, treeProps }: { children: React.ReactNode; treeProps?: string[] }) => (
+    <div data-testid="shell" data-tree-props={treeProps?.join()}>
+      {children}
+    </div>
+  ),
 }));
 
 beforeAll(() => {
@@ -160,6 +164,12 @@ describe('CommunityAboutPage', () => {
     expect(regions[0]).toHaveAccessibleName('About Tests');
     expect(regions[1]).toHaveAccessibleName('Getting started');
     expect(within(regions[1] as HTMLElement).getByText('1 of 3 steps done.')).toBeInTheDocument();
+  });
+
+  it('loads "Your access" again with the navigation, when a group comes or goes', () => {
+    renderPage('member');
+    // CommunityShell.spec.tsx has the live event
+    expect(screen.getByTestId('shell')).toHaveAttribute('data-tree-props', 'access');
   });
 
   it('says to the member which groups they have and why (#1452)', () => {
