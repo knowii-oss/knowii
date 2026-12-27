@@ -17,18 +17,25 @@ type CommunityAddress = Pick<Community, 'slug'>;
 /**
  * The address of a step: the page or the lesson in its space, or the web address of a link. Undefined for a closed step, and
  * for an address that is not http or https. For a person who started the program, the page of the step has the program beside
- * it (#1866)
+ * it (#1866). For a person who tries it, only a lesson and a page have it (#1881)
  */
 export function stepHref(
   community: CommunityAddress,
   { target }: ProgramStep,
-  program?: Pick<Program, 'slug' | 'progress'>,
+  program?: Pick<Program, 'slug' | 'progress' | 'way_in'>,
 ): string | undefined {
   if (!target) {
     return undefined;
   }
-  return hrefOfTarget(community, target, program?.progress?.started_at ? { program: program.slug } : {});
+  const isBeside = Boolean(program?.progress?.started_at) || (target.type === 'page' && isTried(program));
+  return hrefOfTarget(community, target, program && isBeside ? { program: program.slug } : {});
 }
+
+/**
+ * Whether the reader tries the program (#1881, free-preview.md, 2): they did not start it, and its door does not let them in. The
+ * server says it, with the way to get access
+ */
+export const isTried = (program: Pick<Program, 'way_in'> | null | undefined): boolean => Boolean(program?.way_in);
 
 /**
  * The address of what a step points at

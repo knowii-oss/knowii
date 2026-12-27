@@ -62,7 +62,7 @@ function TheCard({
       if (left !== null) {
         showToast(leftToast(community, left));
       } else {
-        void showRefusal(showToast, result, markRefusalToast(result, PROGRAM_WORDS.notMarked(PROGRAM_WORDS.thisStep(null))));
+        void showRefusal(showToast, result, markRefusalToast(result, PROGRAM_WORDS.notMarked(PROGRAM_WORDS.thisStep(null)), next));
         if (!isOutdated(result)) {
           setMarking(false);
           return;

@@ -519,3 +519,105 @@ test('a program with the whole closed course as a step is not beside a free less
     $open = besideVisit(besideUrl($lesson, ['program' => 'whole-course']))->assertOk();
     expect($open->json('component'))->toBe('SpacePages/Show')->and($open->json('props.program.slug'))->toBe('whole-course');
 })->with([true, false]);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The program beside the page, for a person who tries it (#1881, design free-preview.md, 5.3 and rules 14 to 16)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * The door of the program lets the people of a new group in, and the lesson of the closed course is free
+ */
+function besideDoor(?Program $program = null): AccessGroup
+{
+    $program ??= test()->program;
+    $gold = AccessGroup::query()->create(['community_id' => $program->community_id, 'name' => 'Gold '.$program->id]);
+    $program->update(['door' => 'groups']);
+    $program->accessGroups()->sync([$gold->id => ['community_id' => $program->community_id]]);
+    Page::query()->toBase()->where('id', test()->shut->page_id)->update(['free_preview' => true]);
+
+    return $gold;
+}
+
+test('a person who tries has the program beside a free lesson and beside an open page, and nothing is written', function (string $target, string $component) {
+    besideDoor();
+    $answer = besideVisit(besideUrl($this->{$target}->page))->assertOk();
+
+    expect($answer->json('component'))->toBe($component)
+        ->and($answer->json('props.program.slug'))->toBe('notes-that-work')
+        ->and($answer->json('props.program.way_in'))->toBe(['type' => 'team'])
+        ->and($answer->json('props.program.stages.0.steps.*.can_open'))->toBe([true, true, true, true, true])
+        ->and($answer->json('props.program.stages.0.steps.*.free_preview'))->toBe([false, false, true, null, false])
+        ->and($answer->json('props.inProgram'))->toBeNull()
+        ->and(ProgramEnrolment::query()->count())->toBe(0);
+})->with([['shut', 'SpacePages/Preview'], ['page', 'SpacePages/Show'], ['lesson', 'SpacePages/Show']]);
+
+test('without the parameter, the page says nothing of a program that the person tries', function (string $target) {
+    besideDoor();
+    $answer = besideVisit(besideUrl($this->{$target}->page, []))->assertOk();
+
+    expect([$answer->json('props.program'), $answer->json('props.inProgram')])->toBe([null, null]);
+})->with(['shut', 'page']);
+
+test('the program of the address is beside the page for nobody else without a start', function (string $case) {
+    $gold = besideDoor();
+    $role = in_array($case, ['the owner', 'an admin'], true) ? ['the owner' => 'owner', 'an admin' => 'admin'][$case] : 'member';
+    match ($case) {
+        'a person in the group' => $gold->members()->attach($this->c['member']),
+        'a program for every member' => $this->program->update(['door' => 'members']),
+        'an archived program' => $this->program->update(['state' => KnowiiProgramState::Archived]),
+        'a draft' => $this->program->update(['state' => KnowiiProgramState::Draft]),
+        'a page that is not a step any more' => $this->page->delete(),
+        'the owner', 'an admin' => null,
+    };
+    $answer = besideVisit(besideUrl($this->page->page), $role)->assertOk();
+
+    expect([$answer->json('props.program'), $answer->json('props.inProgram')])->toBe([null, null]);
+})->with(['a person in the group', 'a program for every member', 'an archived program', 'a draft', 'a page that is not a step any more', 'the owner', 'an admin']);
+
+test('a program that a person tries is beside a lesson only when the lesson is the step', function (string $course) {
+    $lesson = Page::factory()->inSpace($this->{$course})->create(['title' => 'The free one', 'position' => 5]);
+    $program = Program::factory()->published()->create(['community_id' => $this->community->id, 'slug' => 'whole-course', 'title' => 'The whole course']);
+    ProgramStep::factory()->inStage(ProgramStage::factory()->ofProgram($program)->create())->to(KnowiiProgramStepKind::Space, $this->{$course})->create();
+    besideDoor($program);
+    Page::query()->toBase()->where('id', $lesson->id)->update(['free_preview' => true]);
+    $answer = besideVisit(besideUrl($lesson, ['program' => 'whole-course']))->assertOk();
+
+    expect([$answer->json('props.program'), $answer->json('props.inProgram')])->toBe([null, null])
+        ->and($answer->getContent())->not->toContain('The whole course');
+})->with(['course', 'closed']);
+
+test('beside a space, an event and a resource there is no program that the person tries', function () {
+    besideDoor();
+    ProgramStep::factory()->inStage($this->stage)->to(KnowiiProgramStepKind::Space, $this->guides)->create(['position' => 9]);
+
+    expect(ProgramContext::of($this->c['member'], $this->community, $this->guides, 'notes-that-work')->program)->toBeNull();
+    besideStart(role: 'owner');
+    expect(ProgramContext::of($this->c['owner'], $this->community, $this->guides, 'notes-that-work')->program?->slug)->toBe('notes-that-work');
+});
+
+test('the program of the address wins over a started one, which has its line when the person can start the first', function () {
+    besideStart(besideOther('second', $this->page->page));
+    $gold = besideDoor();
+    $answer = besideVisit(besideUrl($this->page->page))->assertOk();
+    expect([$answer->json('props.program.slug'), $answer->json('props.inProgram')])->toBe(['notes-that-work', null]);
+
+    $gold->members()->attach($this->c['member']);
+    $answer = besideVisit(besideUrl($this->page->page))->assertOk();
+    expect([$answer->json('props.program'), $answer->json('props.inProgram.slug')])->toBe([null, 'second']);
+});
+
+test('a program that a person tries costs a fixed number of queries, whatever its steps and their starts', function () {
+    besideDoor();
+    $visit = fn (array $query = ['program' => 'notes-that-work']) => besideVisit(besideUrl($this->page->page, $query))->assertOk();
+    $visit();
+    $without = besideQueries(static fn () => $visit(['program' => 'unknown']));
+    expect(besideQueries(static fn () => $visit([])))->toBe($without);
+    $one = besideQueries(static fn () => $visit());
+    for ($more = 0; $more < 18; $more++) {
+        besideStep($this->guides);
+        besideStep($this->closed);
+    }
+    besideStart(besideOther('second', $this->page->page));
+
+    expect(besideQueries(static fn () => $visit()))->toBe($one)->and($one - $without)->toBeLessThanOrEqual(18);
+});

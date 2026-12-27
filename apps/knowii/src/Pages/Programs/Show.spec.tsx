@@ -290,7 +290,8 @@ describe('the page of a person whom the door does not let in (#1867)', () => {
     expect(screen.getByText('You can already open 2 of the 3 steps.')).toBeInTheDocument();
     expect(screen.queryByText(/not open for you yet$/, { selector: 'header *' })).toBeNull();
     const first = screen.getByRole('link', { name: 'Try the first lesson' });
-    expect(first).toHaveAttribute('href', '/pages.show/tests/course/page-a');
+    // The path is beside the lesson, and its title gets the focus (#1881)
+    expect(first).toHaveAttribute('href', '/pages.show/tests/course/page-a/notes-that-work');
     expect(first.parentElement).toHaveTextContent('Write one note, 12 min');
     const offer = screen.getByRole('link', { name: 'See what Gold gives you (opens in a new tab)' });
     expect(offer).toHaveAttribute('href', OFFER.url);
