@@ -537,6 +537,8 @@ export const COMMUNITY_MEMBERSHIP_ACCESS_API_PATH = `${COMMUNITY_MEMBERSHIP_API_
 export const COMMUNITY_JOIN_POLICY_API_PATH = `${COMMUNITY_API_PATH}/join-policy`;
 // The setting "New members" (#1398, ADR 0083): the access groups of every new member and the landing space. WARNING: aligned with ApiRoutes.php
 export const COMMUNITY_ONBOARDING_API_PATH = `${COMMUNITY_API_PATH}/onboarding`;
+// How much the files of the community take (#1909)
+export const COMMUNITY_STORAGE_API_PATH = `${COMMUNITY_API_PATH}/storage`;
 // The "Getting started" card of the current member (#1398, ADR 0083). WARNING: aligned with ApiRoutes.php
 export const COMMUNITY_GETTING_STARTED_API_PATH = `${COMMUNITY_API_PATH}/getting-started`;
 // Search engines may index the public spaces (#1487). WARNING: aligned with ApiRoutes.php
@@ -574,6 +576,8 @@ export const MAX_INVITATION_IMPORT_COLUMNS = 20;
 export const MAX_INVITATION_IMPORT_CELL_LENGTH = 1000;
 export const INVITATION_IMPORT_RESEND_AFTER_DAYS = 3;
 export const INVITATION_IMPORTS_PER_MINUTE = 5;
+// The page "Storage" of a community (#1909, routes/web.php)
+export const COMMUNITY_STORAGE_URL = 'communities.storage';
 // The web pages of the invitations from a file (routes/web.php)
 export const INVITATION_IMPORTS_URL = 'invitation-imports.index';
 export const INVITATION_IMPORT_URL = 'invitation-imports.show';

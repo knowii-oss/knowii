@@ -54,6 +54,7 @@ import {
   COMMUNITY_JOIN_POLICY_API_PATH,
   COMMUNITY_GETTING_STARTED_API_PATH,
   COMMUNITY_ONBOARDING_API_PATH,
+  COMMUNITY_STORAGE_API_PATH,
   COMMUNITY_INDEXING_API_PATH,
   COMMUNITY_JOIN_BLOCKS_API_PATH,
   COMMUNITY_JOIN_BLOCK_API_PATH,
@@ -211,6 +212,8 @@ import type { InstanceFeatures } from '../types/instance-feature.schema';
 import { instanceFeaturesSchema } from '../types/instance-feature.schema';
 import type { Onboarding, OnboardingInput } from '../types/onboarding.schema';
 import { onboardingSchema } from '../types/onboarding.schema';
+import type { CommunityStorage } from '../types/community-storage.schema';
+import { communityStorageSchema } from '../types/community-storage.schema';
 import type { MemberTag, MemberTagForm, MemberTagMemberInput } from '../types/member-tag.schema';
 import { memberTagSchema } from '../types/member-tag.schema';
 import type {
@@ -594,6 +597,11 @@ export const knowiiApiClient = {
         z.array(ownAccessSchema),
         'Failed to load your access groups.',
       ),
+    /**
+     * How much the files of the community take, and the largest ones (owner and admins, #1909)
+     */
+    storage: (communityCuid: string): Promise<ApiResult<CommunityStorage>> =>
+      apiRequest('get', communityPath(COMMUNITY_STORAGE_API_PATH, communityCuid), communityStorageSchema, 'Failed to load the storage.'),
     /**
      * The "Getting started" card of the current member in the community (#1398, ADR 0083). A read writes nothing
      */

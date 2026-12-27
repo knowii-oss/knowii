@@ -61,7 +61,22 @@ test('only the owner and the admins read the storage', function (string $who, bo
     'owner' => ['owner', true], 'admin' => ['admin', true], 'moderator' => ['moderator', false], 'member' => ['member', false], 'outsider' => ['outsider', false],
 ]);
 
+test('the page gives the owner and the admins what the API gives, and nobody else opens it', function (string $who, bool $reads) {
+    storageRow('A photo', 5000);
+
+    $page = $this->actingAs($this->c[$who])->get(route('communities.storage', ['communitySlug' => $this->community->slug]))->assertStatus($reads ? 200 : 403);
+
+    if ($reads) {
+        $page->assertInertia(fn (AssertableInertia $inertia) => $inertia->component('Communities/Storage')
+            ->where('storage', storageAnswer($this->c[$who])->json('data'))->where('community.cuid', $this->community->cuid));
+    }
+})->with([
+    'owner' => ['owner', true], 'admin' => ['admin', true], 'moderator' => ['moderator', false], 'member' => ['member', false], 'outsider' => ['outsider', false],
+]);
+
 test('a visitor reads nothing', function () {
+    $this->get(route('communities.storage', ['communitySlug' => $this->community->slug]))->assertRedirect(route('login'));
+
     $this->getJson(ApiRoutes::path(ApiRoutes::COMMUNITY_STORAGE, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid]))->assertUnauthorized();
 });
 
@@ -235,8 +250,11 @@ test('an image of a private conversation gives its size and nothing else, to the
         ['kind' => 'images', 'name' => null, 'bytes' => 9000, 'place' => null, 'is_private' => true, 'goes_on' => null],
     ]);
     $message = ChatMessage::query()->firstOrFail();
-    expect($answer->getContent())->not->toContain('MARKER-PRIVATE')->not->toContain($upload->cuid)->not->toContain($message->cuid)
-        ->not->toContain((string) $message->conversation?->cuid)->not->toContain($upload->path)->not->toContain($this->c['member']->profile->username);
+    $page = $this->get(route('communities.storage', ['communitySlug' => $this->community->slug]))->assertOk()->getContent();
+    foreach ([$answer->getContent(), $page] as $text) {
+        expect($text)->not->toContain('MARKER-PRIVATE')->not->toContain($upload->cuid)->not->toContain($message->cuid)
+            ->not->toContain((string) $message->conversation?->cuid)->not->toContain($upload->path)->not->toContain($this->c['member']->profile->username);
+    }
 })->with(['owner', 'admin']);
 
 test('an image that a post and a private conversation show has the place of the post, without its text and without the private one', function () {
