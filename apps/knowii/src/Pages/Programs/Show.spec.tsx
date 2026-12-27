@@ -275,16 +275,16 @@ describe('the page of a program (#1862)', () => {
 });
 
 describe('the page of a person whom the door does not let in (#1867)', () => {
-  const OFFER = { type: 'offer', name: 'See what Gold gives you', url: 'https://example.com/gold' } as const;
+  const WAY_IN = { type: 'link', name: 'See what Gold gives you', url: 'https://example.com/gold' } as const;
   const outside = (steps: Parameters<typeof programOf>[0], changes: Partial<Program> = {}) =>
-    show(programOf(steps, { can_start: false, way_in: OFFER, progress: { started_at: null, completed_at: null, done: 0 }, ...changes }));
+    show(programOf(steps, { can_start: false, way_in: WAY_IN, progress: { started_at: null, completed_at: null, done: 0 }, ...changes }));
   const page = (cuid: string, changes = {}) => programStepOf(cuid, { type: 'page', ...changes });
   const primary = () =>
     within(screen.getByRole('article'))
       .getAllByRole('link')
       .filter((link) => link.className.includes('bg-secondary'));
 
-  it('leads to the first lesson that is open, with the offer of the managers beside it', async () => {
+  it('leads to the first lesson that is open, with the link of the managers beside it', async () => {
     outside([programStepOf('a', { title: 'Write one note', minutes: 12 }), programStepOf('b'), closedStepOf('c')]);
 
     expect(screen.getByText('You can already open 2 of the 3 steps.')).toBeInTheDocument();
@@ -293,16 +293,16 @@ describe('the page of a person whom the door does not let in (#1867)', () => {
     // The path is beside the lesson (#1881)
     expect(first).toHaveAttribute('href', '/pages.show/tests/course/page-a/notes-that-work');
     expect(first.parentElement).toHaveTextContent('Write one note, 12 min');
-    const offer = screen.getByRole('link', { name: 'See what Gold gives you (opens in a new tab)' });
-    expect(offer).toHaveAttribute('href', OFFER.url);
-    expect(offer).toHaveAttribute('target', '_blank');
-    expect(offer).toHaveAttribute('rel', 'noopener noreferrer');
+    const wayIn = screen.getByRole('link', { name: 'See what Gold gives you (opens in a new tab)' });
+    expect(wayIn).toHaveAttribute('href', WAY_IN.url);
+    expect(wayIn).toHaveAttribute('target', '_blank');
+    expect(wayIn).toHaveAttribute('rel', 'noopener noreferrer');
     expect(screen.queryByRole('button', { name: /Start this program/ })).toBeNull();
     // The buttons are one row, whatever the length of the title: its line has the full width, after them
     const line = screen.getByText('Write one note', { selector: 'p > span' }).parentElement;
     expect(line).toHaveClass('@md:order-1', '@md:w-full');
     expect(line?.parentElement).toBe(first.parentElement);
-    expect(first.parentElement).toContainElement(offer);
+    expect(first.parentElement).toContainElement(wayIn);
     // One primary button at any time
     expect(primary()).toEqual([first]);
     expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
@@ -344,7 +344,7 @@ describe('the page of a person whom the door does not let in (#1867)', () => {
     expect(primary()).toEqual([screen.getByRole('link', { name: /See what Gold gives you/ })]);
   });
 
-  it('says so when nothing is open, and leads to the offer, to the space or to the team', () => {
+  it('says so when nothing is open, and leads to the link, to the space or to the team', () => {
     const closed = [closedStepOf('a'), closedStepOf('b')];
     const { unmount } = outside(closed);
     expect(screen.getByText('This program is not open for you yet.')).toBeInTheDocument();
@@ -438,8 +438,8 @@ describe('the page of a person whom the door does not let in (#1867)', () => {
     await waitFor(() => expect(document.getElementById('step-b')).toHaveFocus());
   });
 
-  it('makes no link of an offer that is not http or https', () => {
-    outside([closedStepOf('a')], { way_in: { ...OFFER, url: 'javascript:alert(1)' } });
+  it('makes no link of a way in that is not http or https', () => {
+    outside([closedStepOf('a')], { way_in: { ...WAY_IN, url: 'javascript:alert(1)' } });
 
     expect(within(screen.getByRole('article')).queryByRole('link')).toBeNull();
   });

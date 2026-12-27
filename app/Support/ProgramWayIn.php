@@ -12,16 +12,16 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
- * How a person whom the door does not let in gets access (#1867, design 6.2): the offer of the managers, else the lock screen
+ * How a person whom the door does not let in gets access (#1867, design 6.2): the link of the managers, else the lock screen
  * of the first closed step whose space shows itself locked to them, else the team. It names no group. The page of the program
  * and the end of a free lesson (design free-preview.md, 9.5) use the same object.
  */
 final readonly class ProgramWayIn
 {
     private function __construct(
-        // The words of the managers and an http or https address
-        private ?string $offerName = null,
-        private ?string $offerUrl = null,
+        // The link of the managers: its words and an http or https address
+        private ?string $name = null,
+        private ?string $url = null,
         private ?Space $lockedSpace = null,
     ) {}
 
@@ -35,11 +35,11 @@ final readonly class ProgramWayIn
             return null;
         }
 
-        return self::offerOf($program) ?? new self(lockedSpace: self::firstLockedSpace($program));
+        return self::linkOf($program) ?? new self(lockedSpace: self::firstLockedSpace($program));
     }
 
     /**
-     * For the programs of a list, which have no steps: whether the reader can start each one, and the offer. Never a space or
+     * For the programs of a list, which have no steps: whether the reader can start each one, and the link. Never a space or
      * the team: the page of the program has them. The roles are read once for the whole list
      *
      * @param  Collection<int, Program>  $programs  After ProgramProgress::dates
@@ -50,7 +50,7 @@ final readonly class ProgramWayIn
         $read = static function () use ($reader, $programs): void {
             foreach ($programs as $program) {
                 $program->canStart = $reader->can('start', $program);
-                $program->wayIn = ProgramContext::tries($reader, $program, $program->progress?->startedAt !== null) ? self::offerOf($program) : null;
+                $program->wayIn = ProgramContext::tries($reader, $program, $program->progress?->startedAt !== null) ? self::linkOf($program) : null;
             }
         };
         // The door for every member asks for no role
@@ -60,20 +60,20 @@ final readonly class ProgramWayIn
     /**
      * WARNING: aligned with programWayInSchema (program.schema.ts)
      *
-     * @return array{type: 'offer', name: string, url: string}|array{type: 'locked_space', space: LockedSpaceResource}|array{type: 'team'}
+     * @return array{type: 'link', name: string, url: string}|array{type: 'locked_space', space: LockedSpaceResource}|array{type: 'team'}
      */
     public function toArray(): array
     {
         return match (true) {
-            $this->offerName !== null && $this->offerUrl !== null => ['type' => 'offer', 'name' => $this->offerName, 'url' => $this->offerUrl],
+            $this->name !== null && $this->url !== null => ['type' => 'link', 'name' => $this->name, 'url' => $this->url],
             $this->lockedSpace !== null => ['type' => 'locked_space', 'space' => $this->lockedSpace->toResource(LockedSpaceResource::class)],
             default => ['type' => 'team'],
         };
     }
 
-    private static function offerOf(Program $program): ?self
+    private static function linkOf(Program $program): ?self
     {
-        return $program->offer_name === null || $program->offer_url === null ? null : new self($program->offer_name, $program->offer_url);
+        return $program->way_in_name === null || $program->way_in_url === null ? null : new self($program->way_in_name, $program->way_in_url);
     }
 
     private static function firstLockedSpace(Program $program): ?Space

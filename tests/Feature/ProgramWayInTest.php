@@ -20,11 +20,11 @@ use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 
 /*
- * The way to get access for a person whom the door of a program does not let in (#1867, design 6.2): the offer of the managers,
+ * The way to get access for a person whom the door of a program does not let in (#1867, design 6.2): the link of the managers,
  * else the lock screen of the first closed step whose space shows itself locked, else the team.
  */
 
-const OFFER = ['type' => 'offer', 'name' => 'See what Gold gives you', 'url' => 'https://example.com/gold'];
+const WAY_IN_LINK = ['type' => 'link', 'name' => 'See what Gold gives you', 'url' => 'https://example.com/gold'];
 
 beforeEach(function () {
     $this->c = communityWithMembers();
@@ -44,7 +44,7 @@ beforeEach(function () {
  * @param  array<string, mixed>  $body
  * @param  list<string>  $abilities
  */
-function offerCall(string $method = 'GET', array $body = [], string $role = 'member', array $abilities = ['*'], string $rest = ''): TestResponse
+function wayInCall(string $method = 'GET', array $body = [], string $role = 'member', array $abilities = ['*'], string $rest = ''): TestResponse
 {
     app('auth')->forgetGuards();
     Sanctum::actingAs(User::findOrFail(test()->c[$role]->id), $abilities);
@@ -52,48 +52,48 @@ function offerCall(string $method = 'GET', array $body = [], string $role = 'mem
     return test()->json($method, ApiRoutes::path(ApiRoutes::COMMUNITY_PROGRAM, [ApiRoutes::PARAM_COMMUNITY => test()->community->cuid, ApiRoutes::PARAM_PROGRAM => test()->program->cuid]).$rest, $body);
 }
 
-function giveTheOffer(): void
+function giveTheLink(): void
 {
-    test()->program->update(['offer_name' => OFFER['name'], 'offer_url' => OFFER['url']]);
+    test()->program->update(['way_in_name' => WAY_IN_LINK['name'], 'way_in_url' => WAY_IN_LINK['url']]);
 }
 
-test('the way in is the offer, else the first closed required step whose space shows its lock, else the team', function () {
-    expect(offerCall()->assertOk()->json('data.way_in'))->toBe(['type' => 'team']);
+test('the way in is the link, else the first closed required step whose space shows its lock, else the team', function () {
+    expect(wayInCall()->assertOk()->json('data.way_in'))->toBe(['type' => 'team']);
 
     // A closed space that does not show itself, and an optional step, give no way in
     ($this->step)(['name' => 'Hidden heron', 'show_locked' => false]);
     ($this->step)(['name' => 'Extra emu', 'show_locked' => true], ['required' => false]);
-    $answer = offerCall()->assertOk();
+    $answer = wayInCall()->assertOk();
     expect($answer->json('data.way_in'))->toBe(['type' => 'team'])
         ->and($answer->content())->not->toContain('Hidden heron');
 
     $first = ($this->step)(['name' => 'Writers circle', 'show_locked' => true])->page->space;
     ($this->step)(['name' => 'Later lynx', 'show_locked' => true]);
-    expect(offerCall()->json('data.way_in'))->toBe(['type' => 'locked_space', 'space' => [
+    expect(wayInCall()->json('data.way_in'))->toBe(['type' => 'locked_space', 'space' => [
         'cuid' => $first->cuid, 'name' => 'Writers circle', 'slug' => $first->slug, 'emoji' => $first->emoji ?? '', 'type' => 'pages', 'space_group_cuid' => $this->group->cuid, 'locked' => true,
     ]]);
 
-    giveTheOffer();
-    expect(offerCall()->json('data.way_in'))->toBe(OFFER);
+    giveTheLink();
+    expect(wayInCall()->json('data.way_in'))->toBe(WAY_IN_LINK);
 });
 
 test('the way in names no group', function () {
-    giveTheOffer();
-    expect(offerCall()->assertOk()->content())->not->toContain('Goldfinch')->not->toContain($this->gold->cuid);
+    giveTheLink();
+    expect(wayInCall()->assertOk()->content())->not->toContain('Goldfinch')->not->toContain($this->gold->cuid);
 });
 
 test('a token that does not read the kind of a step gets no space from it', function () {
     ($this->step)(['name' => 'Writers circle', 'show_locked' => true]);
 
-    expect(offerCall(abilities: ['programs:read', 'pages:read'])->assertOk()->json('data.way_in.type'))->toBe('locked_space')
-        ->and(offerCall(abilities: ['programs:read'])->assertOk()->json('data.way_in'))->toBe(['type' => 'team']);
+    expect(wayInCall(abilities: ['programs:read', 'pages:read'])->assertOk()->json('data.way_in.type'))->toBe('locked_space')
+        ->and(wayInCall(abilities: ['programs:read'])->assertOk()->json('data.way_in'))->toBe(['type' => 'team']);
 });
 
 test('only a person who tries gets a way in', function (Closure $change, string $role) {
-    giveTheOffer();
+    giveTheLink();
     $change->call($this);
 
-    $answer = offerCall(role: $role)->assertOk()->json('data');
+    $answer = wayInCall(role: $role)->assertOk()->json('data');
     expect($answer)->toHaveKey('way_in', null);
     $list = $this->getJson(ApiRoutes::path(ApiRoutes::COMMUNITY_PROGRAMS, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid]))->assertOk()->json('data.0');
     expect($list === null ? null : $list['way_in'])->toBeNull();
@@ -101,7 +101,7 @@ test('only a person who tries gets a way in', function (Closure $change, string 
     'a person in the group' => [fn () => $this->gold->members()->attach($this->c['member']), 'member'],
     'a person who started, and lost the group' => [function () {
         $this->gold->members()->attach($this->c['member']);
-        offerCall('PUT', rest: '/enrolment')->assertOk();
+        wayInCall('PUT', rest: '/enrolment')->assertOk();
         $this->gold->members()->detach($this->c['member']);
     }, 'member'],
     'an archived program' => [fn () => $this->program->update(['state' => 'archived']), 'member'],
@@ -126,7 +126,7 @@ test('the person who tries is one definition: a member, a published program, no 
     }
 });
 
-test('the list says who can start, and gives the offer only', function () {
+test('the list says who can start, and gives the link only', function () {
     ($this->step)(['name' => 'Writers circle', 'show_locked' => true]);
     $read = fn (string $role): array => (function () use ($role): array {
         Sanctum::actingAs(User::findOrFail($this->c[$role]->id), ['*']);
@@ -136,8 +136,8 @@ test('the list says who can start, and gives the offer only', function () {
 
     expect($read('member'))->toMatchArray(['can_start' => false, 'way_in' => null])
         ->and($read('owner'))->toMatchArray(['can_start' => true, 'way_in' => null]);
-    giveTheOffer();
-    expect($read('member'))->toMatchArray(['can_start' => false, 'way_in' => OFFER])
+    giveTheLink();
+    expect($read('member'))->toMatchArray(['can_start' => false, 'way_in' => WAY_IN_LINK])
         ->and(json_encode($read('member')))->not->toContain('Goldfinch')
         ->and($read('owner')['way_in'])->toBeNull();
 });
@@ -157,34 +157,34 @@ test('the list takes the same number of queries for each number of programs with
     expect($count())->toBe($one);
 })->with(['owner', 'moderator', 'member']);
 
-test('a save writes the offer, cleans its words, and clears it with the door for every member', function () {
-    $save = fn (array $body): TestResponse => offerCall('PATCH', $body, 'owner');
+test('a save writes the link, cleans its words, and clears it with the door for every member', function () {
+    $save = fn (array $body): TestResponse => wayInCall('PATCH', $body, 'owner');
 
-    $save(['offer_name' => " See  what\u{202E} Gold gives you\n", 'offer_url' => 'https://example.com/gold'])->assertOk()
-        ->assertJsonPath('data.offer', ['name' => 'See what Gold gives you', 'url' => 'https://example.com/gold'])->assertJsonPath('data.version', 2);
-    $save(['title' => 'Notes that stay'])->assertOk()->assertJsonPath('data.offer.name', 'See what Gold gives you');
-    $save(['offer_name' => null, 'offer_url' => ''])->assertOk()->assertJsonPath('data.offer', null);
+    $save(['way_in_name' => " See  what\u{202E} Gold gives you\n", 'way_in_url' => 'https://example.com/gold'])->assertOk()
+        ->assertJsonPath('data.way_in_name', 'See what Gold gives you')->assertJsonPath('data.way_in_url', 'https://example.com/gold')->assertJsonPath('data.version', 2);
+    $save(['title' => 'Notes that stay'])->assertOk()->assertJsonPath('data.way_in_name', 'See what Gold gives you');
+    $save(['way_in_name' => null, 'way_in_url' => ''])->assertOk()->assertJsonPath('data.way_in_name', null)->assertJsonPath('data.way_in_url', null);
 
-    giveTheOffer();
-    $save(['door' => 'members', 'offer_name' => 'Another offer', 'offer_url' => 'https://example.com'])->assertOk()->assertJsonPath('data.offer', null);
-    expect($this->program->fresh()->only(['offer_name', 'offer_url']))->toBe(['offer_name' => null, 'offer_url' => null]);
+    giveTheLink();
+    $save(['door' => 'members', 'way_in_name' => 'Another link', 'way_in_url' => 'https://example.com'])->assertOk()->assertJsonPath('data.way_in_name', null)->assertJsonPath('data.way_in_url', null);
+    expect($this->program->fresh()->only(['way_in_name', 'way_in_url']))->toBe(['way_in_name' => null, 'way_in_url' => null]);
 });
 
-test('a refused offer saves nothing', function (array $body, int $status, string $place, ?string $line = null) {
-    offerCall('PATCH', ['title' => 'Another title', ...$body], 'owner')->assertStatus($status)->assertJsonPath("errors.$place.0", $line ?? fn (string $words) => $words !== '');
-    expect($this->program->fresh()->only(['title', 'offer_name', 'offer_url']))->toBe(['title' => $this->program->title, 'offer_name' => null, 'offer_url' => null]);
+test('a refused link saves nothing', function (array $body, int $status, string $place, ?string $line = null) {
+    wayInCall('PATCH', ['title' => 'Another title', ...$body], 'owner')->assertStatus($status)->assertJsonPath("errors.$place.0", $line ?? fn (string $words) => $words !== '');
+    expect($this->program->fresh()->only(['title', 'way_in_name', 'way_in_url']))->toBe(['title' => $this->program->title, 'way_in_name' => null, 'way_in_url' => null]);
 })->with([
-    'the words without the address' => [['offer_name' => 'See what Gold gives you'], 422, 'offer_url', ProgramDoor::OFFER_WITHOUT_ADDRESS],
-    'the address without the words' => [['offer_url' => 'https://example.com/gold'], 422, 'offer_name', ProgramDoor::OFFER_WITHOUT_WORDS],
-    'words of blanks' => [['offer_name' => "\u{200B} ", 'offer_url' => 'https://example.com/gold'], 422, 'offer_name', ProgramDoor::OFFER_WITHOUT_WORDS],
-    'long words' => [['offer_name' => str_repeat('a', 81), 'offer_url' => 'https://example.com/gold'], 400, 'offer_name'],
-    'a long address' => [['offer_name' => 'Gold', 'offer_url' => 'https://example.com/'.str_repeat('a', 2048)], 400, 'offer_url'],
-    'an address that is not of the web' => [['offer_name' => 'Gold', 'offer_url' => 'javascript:alert(1)'], 400, 'offer_url'],
-    'data' => [['offer_name' => 'Gold', 'offer_url' => 'data:text/html,hello'], 400, 'offer_url'],
-    'no address at all' => [['offer_name' => 'Gold', 'offer_url' => 'gold'], 400, 'offer_url'],
+    'the words without the address' => [['way_in_name' => 'See what Gold gives you'], 422, 'way_in_url', ProgramDoor::WAY_IN_WITHOUT_ADDRESS],
+    'the address without the words' => [['way_in_url' => 'https://example.com/gold'], 422, 'way_in_name', ProgramDoor::WAY_IN_WITHOUT_WORDS],
+    'words of blanks' => [['way_in_name' => "\u{200B} ", 'way_in_url' => 'https://example.com/gold'], 422, 'way_in_name', ProgramDoor::WAY_IN_WITHOUT_WORDS],
+    'long words' => [['way_in_name' => str_repeat('a', 81), 'way_in_url' => 'https://example.com/gold'], 400, 'way_in_name'],
+    'a long address' => [['way_in_name' => 'Gold', 'way_in_url' => 'https://example.com/'.str_repeat('a', 2048)], 400, 'way_in_url'],
+    'an address that is not of the web' => [['way_in_name' => 'Gold', 'way_in_url' => 'javascript:alert(1)'], 400, 'way_in_url'],
+    'data' => [['way_in_name' => 'Gold', 'way_in_url' => 'data:text/html,hello'], 400, 'way_in_url'],
+    'no address at all' => [['way_in_name' => 'Gold', 'way_in_url' => 'gold'], 400, 'way_in_url'],
 ]);
 
-test('a new program gets its offer with its door, and never one alone', function () {
+test('a new program gets its link with its door, and never one alone', function () {
     $create = function (array $body): TestResponse {
         Sanctum::actingAs(User::findOrFail($this->c['owner']->id), ['*']);
 
@@ -192,9 +192,9 @@ test('a new program gets its offer with its door, and never one alone', function
     };
     $door = ['door' => 'groups', 'access_groups' => [$this->gold->cuid]];
 
-    $create([...$door, 'offer_name' => OFFER['name'], 'offer_url' => OFFER['url']])->assertCreated()->assertJsonPath('data.offer', ['name' => OFFER['name'], 'url' => OFFER['url']]);
-    $create([...$door, 'offer_name' => OFFER['name']])->assertUnprocessable()->assertJsonStructure(['errors' => ['offer_url']]);
-    $create(['offer_name' => OFFER['name'], 'offer_url' => OFFER['url']])->assertCreated()->assertJsonPath('data.offer', null);
+    $create([...$door, 'way_in_name' => WAY_IN_LINK['name'], 'way_in_url' => WAY_IN_LINK['url']])->assertCreated()->assertJsonPath('data.way_in_name', WAY_IN_LINK['name'])->assertJsonPath('data.way_in_url', WAY_IN_LINK['url']);
+    $create([...$door, 'way_in_name' => WAY_IN_LINK['name']])->assertUnprocessable()->assertJsonStructure(['errors' => ['way_in_url']]);
+    $create(['way_in_name' => WAY_IN_LINK['name'], 'way_in_url' => WAY_IN_LINK['url']])->assertCreated()->assertJsonPath('data.way_in_name', null)->assertJsonPath('data.way_in_url', null);
 });
 
 test('a step whose event is a draft is in no number and no way in of a member', function () {
@@ -202,14 +202,14 @@ test('a step whose event is a draft is in no number and no way in of a member', 
     $event = Event::factory()->inSpace($space)->create(['state' => 'draft', 'title' => 'Secret session']);
     ProgramStep::factory()->inStage($this->stage)->to(KnowiiProgramStepKind::Event, $event)->create(['position' => 9, 'title' => null]);
 
-    $answer = offerCall()->assertOk();
+    $answer = wayInCall()->assertOk();
     expect($answer->json('data.way_in'))->toBe(['type' => 'team'])
         ->and($answer->json('data.counts.steps'))->toBe(1)
         ->and($answer->content())->not->toContain('Live lemur')->not->toContain('Secret session');
 });
 
 test('"Getting started" names a program only when its door lets the member in', function () {
-    $this->program->update(['start_here_for' => 'You are new', 'offer_name' => OFFER['name'], 'offer_url' => OFFER['url']]);
+    $this->program->update(['start_here_for' => 'You are new', 'way_in_name' => WAY_IN_LINK['name'], 'way_in_url' => WAY_IN_LINK['url']]);
     $step = function (): ?array {
         $method = new ReflectionMethod(GettingStarted::class, 'programStep');
 

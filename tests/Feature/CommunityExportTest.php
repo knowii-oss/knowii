@@ -526,7 +526,7 @@ test('the export holds the programs with their whole path, a draft and a step wi
     $pages = Space::factory()->inGroup(SpaceGroup::query()->where('community_id', $f['community']->id)->firstOrFail())->create(['type' => KnowiiSpaceType::Pages]);
     $page = Page::factory()->inSpace($pages)->create(['title' => 'The guide']);
     $gold = AccessGroup::query()->create(['community_id' => $f['community']->id, 'name' => 'Gold']);
-    $published = Program::factory()->published()->forGroups($gold)->create(['community_id' => $f['community']->id, 'title' => 'Notes that work', 'outcome' => 'Ten notes', 'description' => 'For a start', 'offer_name' => 'See what Gold gives you', 'offer_url' => 'https://example.com/gold']);
+    $published = Program::factory()->published()->forGroups($gold)->create(['community_id' => $f['community']->id, 'title' => 'Notes that work', 'outcome' => 'Ten notes', 'description' => 'For a start', 'way_in_name' => 'See what Gold gives you', 'way_in_url' => 'https://example.com/gold']);
     $stage = ProgramStage::factory()->ofProgram($published)->create(['result' => 'Your first note']);
     $steps = [
         ProgramStep::factory()->inStage($stage)->toPage($page)->create(['position' => 0, 'minutes' => 10]),
@@ -552,7 +552,7 @@ test('the export holds the programs with their whole path, a draft and a step wi
         ->and($rows[0])->toEqual([
             'cuid' => $published->cuid, 'title' => 'Notes that work', 'slug' => $published->slug, 'emoji' => null, 'outcome' => 'Ten notes', 'description' => 'For a start',
             'state' => 'published', 'position' => 0, 'start_here_for' => null,
-            'door' => 'groups', 'access_groups' => [$gold->cuid], 'offer' => ['name' => 'See what Gold gives you', 'url' => 'https://example.com/gold'],
+            'door' => 'groups', 'access_groups' => [$gold->cuid], 'way_in_name' => 'See what Gold gives you', 'way_in_url' => 'https://example.com/gold',
             'published_at' => $dates($published->published_at), 'created_at' => $dates($published->created_at), 'updated_at' => $dates($published->updated_at),
             'stages' => [[
                 'cuid' => $stage->cuid, 'title' => null, 'text' => null, 'result' => 'Your first note',

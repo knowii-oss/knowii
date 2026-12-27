@@ -487,18 +487,21 @@ describe('the program without access', () => {
     ).toEqual(['b']);
   });
 
-  it('gives the way in of the server: the offer, else the first locked space of a required step, else the team', () => {
+  it('gives the way in of the server: the link, else the first locked space of a required step, else the team', () => {
     const steps = [
       managed('a', { ...of('locked', 'Extra'), required: false }),
       managed('b', of('hidden')),
       managed('c', of('locked', 'Course 2')),
     ];
-    const offer = { name: 'Join Gold', url: 'https://example.com/gold' };
-    expect(outside(steps, { ...groups, offer })).toMatchObject({ can_start: false, way_in: { type: 'offer', ...offer } });
+    const link = { way_in_name: 'Join Gold', way_in_url: 'https://example.com/gold' };
+    expect(outside(steps, { ...groups, ...link })).toMatchObject({
+      can_start: false,
+      way_in: { type: 'link', name: 'Join Gold', url: 'https://example.com/gold' },
+    });
     expect(outside(steps)).toMatchObject({ can_start: false, way_in: { type: 'locked_space', space: { name: 'Course 2' } } });
     expect(outside(steps.slice(0, 2)).way_in).toEqual({ type: 'team' });
-    // An offer without its words is no offer
-    expect(outside(steps, { ...groups, offer: { ...offer, name: ' ' } }).way_in).toMatchObject({ type: 'locked_space' });
+    // A link without its words is no link
+    expect(outside(steps, { ...groups, ...link, way_in_name: ' ' }).way_in).toMatchObject({ type: 'locked_space' });
     // With a door for every member they start, and nobody tells them how to get in
     const forAll = outside(steps, { door: 'members' });
     expect(forAll.can_start).toBe(true);

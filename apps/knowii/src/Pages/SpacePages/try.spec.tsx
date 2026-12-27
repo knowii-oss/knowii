@@ -349,7 +349,7 @@ describe('the end of a free lesson, for a person who tries the program (#1881, d
       target: { type: 'event', cuid: 'v', slug: 'v', space: { cuid: 'live', slug: 'live' } },
       ...changes,
     } as never);
-  const wayIn = { type: 'offer', name: 'Gold', url: 'https://example.com/gold' } as Program['way_in'];
+  const wayIn = { type: 'link', name: 'Gold', url: 'https://example.com/gold' } as Program['way_in'];
   const doneOf = (steps: ProgramStep[], cuids: string[]) =>
     steps.map((step) => (cuids.includes(step.cuid) ? { ...step, done: true } : step));
   const open = (steps: ProgramStep[], cuid = 'a', changes: Partial<Program> = {}) => {
@@ -578,7 +578,7 @@ describe('the end of a free lesson, for a person who tries the program (#1881, d
   });
 
   it.each([
-    ['an offer', { type: 'offer', name: 'Gold', url: 'https://example.com/gold' }],
+    ['a link', { type: 'link', name: 'Gold', url: 'https://example.com/gold' }],
     ['a locked space', { type: 'locked_space', space: { name: 'Course', slug: 'course', unlock_url: 'https://example.com/course' } }],
     ['the team', { type: 'team' }],
   ])('has the way to get access one time, with %s, and no word on what it opens', (_, way) => {

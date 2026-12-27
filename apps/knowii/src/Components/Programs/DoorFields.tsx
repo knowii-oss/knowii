@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { AccessGroup, Community, ProgramDoorGroup } from '@knowii/common';
-import { COMMUNITY_SETTINGS_URL, knowiiApiClient, MAX_LENGTH_PROGRAM_OFFER_NAME } from '@knowii/common';
+import { COMMUNITY_SETTINGS_URL, knowiiApiClient, MAX_LENGTH_PROGRAM_WAY_IN_NAME } from '@knowii/common';
 import { Checkbox, InputError, InputLabel, LinkButton, LoadError, Radio, TextInput } from '@/Components/ui';
 import { LineField } from './LineField';
 import type { DoorDraft, DoorErrors } from './program-door';
@@ -20,7 +20,7 @@ export interface DoorFieldsProps {
 const CHOICE = 'flex min-h-11 cursor-pointer items-start gap-3 py-2';
 
 /**
- * Who can start the program, and what its page offers to the others (#1867, design 6.5)
+ * Who can start the program, and the link that its page gives to the others (#1867, design 6.5)
  */
 export function DoorFields({ id, community, door, errors, onChange }: DoorFieldsProps) {
   const forGroups = door.who === 'groups';
@@ -68,35 +68,35 @@ export function DoorFields({ id, community, door, errors, onChange }: DoorFields
         {forGroups && (
           <div className="flex flex-col gap-3 border-t border-border px-3 py-4 @xl:px-4">
             <div>
-              <h3 className="text-base font-extrabold md:text-base">An offer for the others (optional)</h3>
+              <h3 className="text-base font-extrabold md:text-base">A link for the others (optional)</h3>
               <p className="text-sm text-muted">
                 Every member sees the page of the program. The people outside these groups get this link on it. Without a link, they get
                 &quot;How to get access&quot; or &quot;Ask the team&quot;.
               </p>
             </div>
             <LineField
-              id={`${id}-offerName`}
+              id={`${id}-wayInName`}
               label="Words of the link"
               help="Say what is behind the link. For example: See what Gold gives you"
-              value={door.offerName}
-              max={MAX_LENGTH_PROGRAM_OFFER_NAME}
-              error={errors.offerName}
+              value={door.wayInName}
+              max={MAX_LENGTH_PROGRAM_WAY_IN_NAME}
+              error={errors.wayInName}
               className="text-base"
-              onChange={(offerName) => onChange({ offerName })}
+              onChange={(wayInName) => onChange({ wayInName })}
             />
             <div>
-              <InputLabel htmlFor={`${id}-offerUrl`}>Web address</InputLabel>
+              <InputLabel htmlFor={`${id}-wayInUrl`}>Web address</InputLabel>
               <TextInput
-                id={`${id}-offerUrl`}
+                id={`${id}-wayInUrl`}
                 type="url"
                 inputMode="url"
                 wrapperClassName="mt-1"
-                invalid={errors.offerUrl !== undefined}
-                value={door.offerUrl}
-                aria-describedby={errors.offerUrl === undefined ? undefined : `${id}-offerUrl-error`}
-                onChange={(event) => onChange({ offerUrl: event.target.value })}
+                invalid={errors.wayInUrl !== undefined}
+                value={door.wayInUrl}
+                aria-describedby={errors.wayInUrl === undefined ? undefined : `${id}-wayInUrl-error`}
+                onChange={(event) => onChange({ wayInUrl: event.target.value })}
               />
-              <InputError id={`${id}-offerUrl-error`} className="mt-1" message={errors.offerUrl} />
+              <InputError id={`${id}-wayInUrl-error`} className="mt-1" message={errors.wayInUrl} />
             </div>
           </div>
         )}

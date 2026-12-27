@@ -141,7 +141,7 @@ class Constants
     // has MAX_LENGTH_SPACE_URL at most
     public const int MAX_GROUPS_PER_PROGRAM_DOOR = 20;
 
-    public const int MAX_LENGTH_PROGRAM_OFFER_NAME = 80;
+    public const int MAX_LENGTH_PROGRAM_WAY_IN_NAME = 80;
 
     public const int MAX_LENGTH_PROGRAM_STAGE_TITLE = 100;
 

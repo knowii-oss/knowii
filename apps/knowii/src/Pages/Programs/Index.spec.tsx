@@ -128,11 +128,11 @@ describe('the programs of a community (#1862)', () => {
     expect(await violations()).toEqual([]);
   });
 
-  it('puts a program that the person cannot start under "Start here" only with an offer or a start, and says that it is not open (#1867)', async () => {
+  it('puts a program that the person cannot start under "Start here" only with a link or a start, and says that it is not open (#1867)', async () => {
     const closed = { can_start: false, way_in: null, start_here_for: 'You are new', progress: { started_at: null, completed_at: null } };
     show([
       listed('one', 'For Gold only', closed),
-      listed('two', 'With an offer', { ...closed, way_in: { type: 'offer', name: 'See Gold', url: 'https://example.com' } }),
+      listed('two', 'With a link', { ...closed, way_in: { type: 'link', name: 'See Gold', url: 'https://example.com' } }),
       listed('three', 'Started before', { ...closed, progress: { started_at: new Date(), completed_at: null } }),
       listed('four', 'For everybody', { can_start: true, way_in: null }),
     ]);
@@ -142,7 +142,7 @@ describe('the programs of a community (#1862)', () => {
         .getAllByRole('listitem')
         .map((card) => [within(card).getByRole('heading').textContent, card.textContent.endsWith('Not open for you yet')]);
     expect(titlesOf('Start here')).toEqual([
-      ['With an offer', true],
+      ['With a link', true],
       ['Started before', false],
     ]);
     expect(titlesOf('More programs')).toEqual([

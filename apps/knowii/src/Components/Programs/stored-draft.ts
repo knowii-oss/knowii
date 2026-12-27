@@ -36,14 +36,27 @@ const stepSchema = z.object({
   lockedSpace: lockedSpaceSchema.optional(),
 });
 const stageSchema = z.object({ key: z.string(), cuid: z.string().optional(), title: z.string(), text: z.string(), result: z.string() });
+/**
+ * A tab can hold a draft from before #1915, with the link under its old names. Without this, the draft would not be offered
+ */
+const withNewNames = (door: unknown): unknown => {
+  if (typeof door !== 'object' || door === null || !('offerName' in door) || !('offerUrl' in door)) {
+    return door;
+  }
+  const { offerName: wayInName, offerUrl: wayInUrl, ...rest } = door;
+  return { ...rest, wayInName, wayInUrl };
+};
 const draftSchema = z.object({
   words: z.object({ title: z.string(), emoji: z.string(), outcome: z.string(), description: z.string(), start_here_for: z.string() }),
-  door: z.object({
-    who: programDoorSchema,
-    groups: z.array(z.object({ cuid: z.string(), name: z.string() })),
-    offerName: z.string(),
-    offerUrl: z.string(),
-  }),
+  door: z.preprocess(
+    withNewNames,
+    z.object({
+      who: programDoorSchema,
+      groups: z.array(z.object({ cuid: z.string(), name: z.string() })),
+      wayInName: z.string(),
+      wayInUrl: z.string(),
+    }),
+  ),
   stages: z.array(stageSchema).min(1),
   steps: z.array(stepSchema),
 });

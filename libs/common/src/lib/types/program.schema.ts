@@ -182,7 +182,7 @@ export type ProgramDoorGroup = z.infer<typeof programDoorGroupSchema>;
  * itself locked, or the team. WARNING: aligned with ProgramWayIn.php
  */
 export const programWayInSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('offer'), name: z.string(), url: z.string() }),
+  z.object({ type: z.literal('link'), name: z.string(), url: z.string() }),
   z.object({ type: z.literal('locked_space'), space: lockedSpaceSchema }),
   z.object({ type: z.literal('team') }),
 ]);
@@ -206,15 +206,16 @@ export const programSchema = baseEntitySchema.extend({
   stages: z.array(programStageSchema).optional(),
   // Whether this person can start it now
   can_start: z.boolean().optional(),
-  // For a person whom the door does not let in and who did not start. Null for everybody else. In a list, the offer only
+  // For a person whom the door does not let in and who did not start. Null for everybody else. In a list, the link only
   way_in: programWayInSchema.nullish(),
   progress: programProgressSchema.optional(),
   // The next three are for the people who write the programs only, as the state is
   door: programDoorSchema.optional(),
   // Null for a token that does not read the access groups
   access_groups: z.array(programDoorGroupSchema).nullish(),
-  // The link for the people outside the groups
-  offer: z.object({ name: z.string(), url: z.string() }).nullish(),
+  // The link for the people outside the groups: both or none
+  way_in_name: z.string().nullish(),
+  way_in_url: z.string().nullish(),
   state: programStateSchema.optional(),
   version: z.number().int().optional(),
 });
@@ -292,8 +293,8 @@ export interface ProgramInput {
   // The cuids of all its groups
   access_groups?: string[];
   // The link for the others: both or none
-  offer_name?: string | null;
-  offer_url?: string | null;
+  way_in_name?: string | null;
+  way_in_url?: string | null;
   // The path, saved with the words: both or nothing (#1863)
   stages?: ProgramStageInput[];
 }

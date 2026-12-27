@@ -126,12 +126,12 @@ describe('a program (#1861)', () => {
     for (const way_in of [
       null,
       { type: 'team' },
-      { type: 'offer', name: 'See Gold', url: 'https://example.com' },
+      { type: 'link', name: 'See Gold', url: 'https://example.com' },
       { type: 'locked_space', space },
     ]) {
       expect(programSchema.parse({ ...program, can_start: false, way_in }).way_in).toEqual(way_in);
     }
-    expect(programSchema.safeParse({ ...program, way_in: { type: 'offer' } }).success).toBe(false);
+    expect(programSchema.safeParse({ ...program, way_in: { type: 'link' } }).success).toBe(false);
   });
 
   it('reads the program of the community home (#1864)', () => {

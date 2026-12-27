@@ -14,7 +14,7 @@ import { Button, CharacterCount, InputError, InputLabel, TextInput, useFocusAfte
 
 export const WAYS_IN_WORDS = {
   legend: 'Ways in',
-  description: 'The offers, plans or pages that open this space, in their order. A member without access sees each one as a link.',
+  description: 'The plans or pages that open this space, in their order. A member without access sees each one as a link.',
   empty: 'No way in yet. Without one, the lock screen tells members to ask the team.',
   add: 'Add a way in',
   full: `You can add ${MAX_LOCK_SCREEN_WAYS_IN} ways in at most. Remove one to add another.`,
