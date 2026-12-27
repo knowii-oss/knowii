@@ -3,13 +3,14 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { HttpNetworkError } from '@inertiajs/core';
 import { http, router } from '@inertiajs/react';
-import type { ChatMessage, Post } from '@knowii/common';
+import type { ChatMessage, Post, ProgramStep } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import { LOST_CONNECTION } from '@/Components/LostConnection';
 import { emitSocketEvent, fakeEcho } from '@/test-utils/fake-echo';
 import { stubListLayout } from '@/test-utils/list-layout';
 import { spyOnFollowApi } from '@/test-utils/notifications';
 import { stubScreen } from '@/test-utils/pointer';
+import { programOf, programStepOf, triedOf } from '@/test-utils/programs';
 import { startHistoryMoves } from './history-moves';
 import { HISTORY_SPACES_KEY } from './history-spaces';
 import { pageComponents } from './page-components';
@@ -148,6 +149,60 @@ const postPage = (post: string): Answer => ({
   },
 });
 
+// The page of a space that shows locked, and the answer for each address under it
+const lockPage = (space: string): Answer => {
+  const locked = {
+    cuid: space,
+    slug: space,
+    name: `Space ${space}`,
+    emoji: '',
+    type: 'discussion',
+    space_group_cuid: 'group',
+    locked: true,
+  };
+  return {
+    component: 'Spaces/Locked',
+    props: {
+      ...communityProps(['talk'], 'ada'),
+      space: locked,
+      lockScreen: { space: locked, title: `Space ${space} is closed`, body_html: '', image: null, ways_in: [] },
+      freePreviews: [],
+    },
+  };
+};
+
+const programUrl = '/community/harbour/program/notes-that-work';
+const lessonUrl = (cuid: string) => `${spaceUrl('course')}/page/page-${cuid}`;
+
+// The page of a program that the reader cannot start, and a free lesson of it
+const triedProgram = (steps: ProgramStep[]): Answer => ({
+  component: 'Programs/Show',
+  props: { ...communityProps(['plans', 'talk'], 'ada'), program: triedOf(programOf(steps)) },
+});
+const freeLesson = (cuid: string, steps: ProgramStep[]): Answer => ({
+  component: 'SpacePages/Preview',
+  url: `${lessonUrl(cuid)}?program=notes-that-work`,
+  props: {
+    ...triedProgram(steps).props,
+    space: { name: 'Course', slug: 'course', type: 'course', locked: false },
+    page: {
+      cuid: `page-${cuid}`,
+      slug: `page-${cuid}`,
+      title: `Lesson ${cuid}`,
+      type: 'lesson',
+      body_html: `<p>Words of ${cuid}</p>`,
+      video: null,
+      author: null,
+      created_at: '2026-12-01T10:00:00Z',
+      updated_at: '2026-12-01T10:00:00Z',
+    },
+    materials: [],
+    hasQuiz: false,
+    done: false,
+    inProgram: null,
+  },
+});
+
 const pageAt = (url: string, { component, props }: Answer) => ({
   component,
   url,
@@ -200,7 +255,13 @@ let historyListeners: unknown[] = [];
 beforeAll(async () => {
   Object.defineProperty(globalThis, 'route', {
     value: (name: string, params: Record<string, string> = {}) => {
-      const { communitySlug, spaceSlug, postSlug } = params;
+      const { communitySlug, spaceSlug, postSlug, pageSlug, programSlug, program } = params;
+      if (programSlug) {
+        return `${ORIGIN}/community/${communitySlug}/program/${programSlug}`;
+      }
+      if (pageSlug) {
+        return `${ORIGIN}/community/${communitySlug}/space/${spaceSlug}/page/${pageSlug}${program ? `?program=${program}` : ''}`;
+      }
       if (postSlug) {
         return `${ORIGIN}/community/${communitySlug}/space/${spaceSlug}/post/${postSlug}`;
       }
@@ -262,8 +323,10 @@ beforeAll(async () => {
   await act(async () => {
     await import('./main');
   });
-  // The other page of this spec: its modules load here, never in the wait of a test
-  await pageComponents['./Pages/Posts/Show.tsx']?.();
+  // The other pages of this spec: their modules load here, never in the wait of a test
+  await Promise.all(
+    ['Posts/Show', 'Spaces/Locked', 'Programs/Show', 'SpacePages/Preview'].map((name) => pageComponents[`./Pages/${name}.tsx`]?.()),
+  );
   await title('Space plans');
   historyListeners = listen.mock.calls.filter(([type]) => type === 'popstate').map(([, listener]) => listener);
   listen.mockRestore();
@@ -373,6 +436,80 @@ describe('the focus after a change of page', () => {
       await new Promise<void>((resolve) => router.reload({ onFinish: () => resolve() }));
     });
     expect(await title('Post here')).toHaveFocus();
+  });
+
+  it('goes to the title of the lock page that takes the place of an open page, from the top of the window', async () => {
+    const scrollTo = vi.mocked(window.scrollTo);
+    const reload = () => act(async () => void (await new Promise<void>((resolve) => router.reload({ onFinish: () => resolve() }))));
+    scrollTo.mockClear();
+    answers.set(spaceUrl('plans'), lockPage('plans'));
+    await reload();
+    const heading = await title('Space plans is closed');
+    expect(heading).toHaveFocus();
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0);
+    expect(scrollTo.mock.invocationCallOrder[0]).toBeLessThan(focus.mock.invocationCallOrder[0] as number);
+
+    // The same page again, and then the access: the reader keeps their place
+    await reload();
+    answers.set(spaceUrl('plans'), spacePage('plans'));
+    await reload();
+    expect(await title('Space plans')).toHaveFocus();
+    expect(scrollTo).toHaveBeenCalledOnce();
+  });
+
+  it('goes to the title of a free lesson that its space opens now, and the reader keeps their place', async () => {
+    const steps = [programStepOf('a', { free_preview: true })];
+    await visit(lessonUrl('a'), freeLesson('a', steps));
+    await title('Lesson a');
+    vi.mocked(window.scrollTo).mockClear();
+    focus.mockClear();
+
+    const { page, program, inProgram, ...shared } = freeLesson('a', steps).props;
+    answers.set(lessonUrl('a'), {
+      component: 'SpacePages/Show',
+      url: `${lessonUrl('a')}?program=notes-that-work`,
+      props: {
+        ...shared,
+        page: { ...(page as object), title: 'Lesson a of the course' },
+        space: { ...spaceOf('course'), type: 'course' },
+        previous: null,
+        next: null,
+        position: { current: 1, total: 1 },
+        section: null,
+        progress: null,
+        quiz: null,
+        pages: null,
+        program,
+        inProgram,
+        permissions: { canManagePages: false, canManageFreePreview: false },
+      },
+    });
+    await act(async () => {
+      await new Promise<void>((resolve) => router.reload({ onFinish: () => resolve() }));
+    });
+    expect(await title('Lesson a of the course')).toHaveFocus();
+    expect(window.scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('goes to the title after "Try the first lesson", "Done, next:" and "Previous" of a program (#1881)', async () => {
+    const lesson = (cuid: string, done = false) => programStepOf(cuid, { free_preview: true, title: `Lesson ${cuid}`, done });
+    const before = [lesson('a'), lesson('b'), lesson('c')];
+    const after = [lesson('a', true), lesson('b'), lesson('c')];
+    const mark = vi
+      .spyOn(knowiiApiClient.communities.programs, 'markStep')
+      .mockResolvedValue({ ok: true, message: '', data: triedOf(programOf(after)) });
+    await visit(programUrl, triedProgram(before));
+    answers.set(lessonUrl('a'), freeLesson('a', before));
+    answers.set(lessonUrl('b'), freeLesson('b', after));
+
+    await userEvent.click(await screen.findByRole('link', { name: 'Try the first lesson' }));
+    expect(await title('Lesson a')).toHaveFocus();
+    await userEvent.click(screen.getByRole('link', { name: /^Done, next: Lesson b/ }));
+    expect(await title('Lesson b')).toHaveFocus();
+    expect(mark).toHaveBeenCalledOnce();
+    await userEvent.click(screen.getByRole('link', { name: 'Previous: Lesson a' }));
+    expect(await title('Lesson a')).toHaveFocus();
+    mark.mockRestore();
   });
 
   it('stays where it is after a partial reload, a change of a filter and a form that stays on its page', async () => {
