@@ -28,7 +28,7 @@ import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { GettingStartedSection } from '@/Components/Communities/GettingStartedSection';
 import LeaveCommunityButton from '@/Components/Communities/LeaveCommunityButton';
 import { YourAccess } from '@/Components/Communities/AccessReasons';
-import { comeBackSentence, LEAVE_GROUP_CONVERSATIONS } from '@/Components/Communities/membership-texts';
+import { ACCESS_ONCE, comeBackSentence, LEAVE_GROUP_CONVERSATIONS } from '@/Components/Communities/membership-texts';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import type { BreadcrumbItem } from '@/Components/ui';
 import { Avatar, buttonClasses, Card, CardBody, CardHeader, PageHeading, RelativeTime } from '@/Components/ui';
@@ -114,6 +114,7 @@ export default function CommunityAboutPage(props: Props) {
   ];
 
   const visibility = communityVisibilityOptions.find((option) => option.visibility === community.visibility);
+  const hasAccessOnce = props.access.some(({ once, state }) => once && (state === 'holds' || state === 'starts'));
   const canOpenSettings = permissions.canManageCommunity || permissions.canManageSpaces || permissions.canAddCommunityMembers;
 
   return (
@@ -252,11 +253,13 @@ export default function CommunityAboutPage(props: Props) {
                       You lose access to the community and to your course progress. {LEAVE_GROUP_CONVERSATIONS} What you wrote stays.{' '}
                       {/* Whether the member can come back by themselves depends on who can join (#1578) */}
                       {comeBackSentence(community.join_policy)}
+                      {hasAccessOnce && ` ${ACCESS_ONCE}`}
                     </p>
                     <LeaveCommunityButton
                       communityCuid={community.cuid}
                       communityName={community.name}
                       joinPolicy={community.join_policy}
+                      hasAccessOnce={hasAccessOnce}
                       className="mt-4"
                     />
                   </CardBody>

@@ -4,7 +4,7 @@ import { FaRightFromBracket } from 'react-icons/fa6';
 import type { CommunityJoinPolicy } from '@knowii/common';
 import { DASHBOARD_URL, knowiiApiClient, useAppData } from '@knowii/common';
 import { Button, ConfirmDialog, sentence } from '@/Components/ui';
-import { comeBackSentence, LEAVE_GROUP_CONVERSATIONS } from './membership-texts';
+import { ACCESS_ONCE, comeBackSentence, LEAVE_GROUP_CONVERSATIONS } from './membership-texts';
 
 interface Props {
   communityCuid: string;
@@ -13,6 +13,10 @@ interface Props {
    * Who can join: the dialog says whether the member can come back by themselves (#1578)
    */
   joinPolicy: CommunityJoinPolicy | undefined;
+  /**
+   * The member has an access for a number of days, which a new join does not give again
+   */
+  hasAccessOnce: boolean;
   className?: string;
 }
 
@@ -20,7 +24,7 @@ interface Props {
  * A member leaves the community by themselves (#1338), after a confirmation. The owner never sees it: they transfer
  * the ownership first, or delete the community.
  */
-export default function LeaveCommunityButton({ communityCuid, communityName, joinPolicy, className }: Props) {
+export default function LeaveCommunityButton({ communityCuid, communityName, joinPolicy, hasAccessOnce, className }: Props) {
   const { showToast } = useAppData();
   const [confirming, setConfirming] = useState(false);
   // The member left, and the next page loads: the dialog stays busy
@@ -53,6 +57,7 @@ export default function LeaveCommunityButton({ communityCuid, communityName, joi
           LEAVE_GROUP_CONVERSATIONS,
           'What you wrote stays.',
           comeBackSentence(joinPolicy),
+          hasAccessOnce ? ACCESS_ONCE : null,
         ]
           .filter((line) => line !== null)
           .join(' ')}

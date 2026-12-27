@@ -148,6 +148,27 @@ test('a leave and a new join do not start the days again', function (string $way
     ['the end', '2027-06-20T10:00:00Z'],
 ]);
 
+test('"Your access" says that an access for a number of days does not come back, while the person has it', function () {
+    $own = fn (): array => array_map(
+        static fn (array $line): array => [$line['state'], $line['once']],
+        $this->actingAs(User::query()->findOrFail($this->person->id))
+            ->getJson(ApiRoutes::path(ApiRoutes::COMMUNITY_MEMBERSHIP_ACCESS, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid]))->assertOk()->json('data'),
+    );
+    accepted(invited(['access_days' => 30]));
+    expect($own())->toBe([['holds', true]]);
+
+    // An invitation without a length takes the end away: this access has no number of days any more
+    accepted(invited());
+    expect($own())->toBe([['holds', false]]);
+
+    leaves();
+    joined(linkWith(null));
+    expect($own())->toBe([['holds', false]]);
+    leaves();
+    $this->community->users()->attach($this->person, ['role' => 'member']);
+    expect($own())->toBe([['had', false]]);
+});
+
 test('a person whom a manager removed from the community keeps the record too', function () {
     accepted(invited(['access_days' => 30]));
 

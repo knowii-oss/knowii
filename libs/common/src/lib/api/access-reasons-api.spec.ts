@@ -67,7 +67,10 @@ describe('the reasons for access (#1452)', () => {
 
   it('reads the own groups with their reasons', async () => {
     const fetchMock = answer(
-      Response.json({ message: '', data: [{ group: { cuid: 'g1', name: 'Club' }, state: 'holds', at: null, reasons: [reason] }] }),
+      Response.json({
+        message: '',
+        data: [{ group: { cuid: 'g1', name: 'Club' }, state: 'holds', at: null, once: false, reasons: [reason] }],
+      }),
     );
 
     const result = await knowiiApiClient.communities.ownAccess('c1');

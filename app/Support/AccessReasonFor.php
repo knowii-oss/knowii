@@ -32,7 +32,7 @@ use Illuminate\Support\Facades\Gate;
  *
  * @phpstan-type ReasonPerson array{cuid: string, name: string}
  * @phpstan-type Reason array{cuid: ?string, kind: string, granted_by: ?ReasonPerson, invite_link: ?array{cuid: string, name: string}, account: ?string, starts_at: ?string, ends_at: ?string, note: ?string, removable: bool, ended_at: ?string, ended_by: ?ReasonPerson}
- * @phpstan-type OwnAccess array{group: array{cuid: string, name: string}, state: string, at: ?string, reasons: list<Reason>}
+ * @phpstan-type OwnAccess array{group: array{cuid: string, name: string}, state: string, at: ?string, once: bool, reasons: list<Reason>}
  * @phpstan-type EarlierAccess array{group: array{cuid: string, name: string}, state: string, at: string}
  */
 final class AccessReasonFor
@@ -264,12 +264,15 @@ final class AccessReasonFor
     {
         $group = $grants->firstOrFail()->accessGroup;
         $open = $grants->filter(static fn (AccessGroupGrant $grant): bool => $grant->endedAt() === null);
+        // An access for a number of days is given once: it does not come back after a leave or a removal
+        // (AccessGroupMemberships::hadLength()). An invitation without a length can take the end away
+        $once = $open->contains(static fn (AccessGroupGrant $grant): bool => $grant->access_days !== null && $grant->ends_at !== null);
         $holding = $open->reject(static fn (AccessGroupGrant $grant): bool => $grant->starts_at->isFuture());
         if ($holding->isNotEmpty()) {
-            return self::line($group, 'holds', self::latestEnd($holding), array_values($holding->map(self::ownReason(...))->all()));
+            return self::line($group, 'holds', self::latestEnd($holding), array_values($holding->map(self::ownReason(...))->all()), $once);
         }
         if ($open->isNotEmpty()) {
-            return self::line($group, 'starts', $open->sortBy('starts_at')->first()?->starts_at);
+            return self::line($group, 'starts', $open->sortBy('starts_at')->first()?->starts_at, once: $once);
         }
 
         $last = $grants->sortByDesc(static fn (AccessGroupGrant $grant) => $grant->endedAt())->firstOrFail();
@@ -287,9 +290,9 @@ final class AccessReasonFor
      * @param  list<Reason>  $reasons
      * @return OwnAccess
      */
-    private static function line(AccessGroup $group, string $state, ?CarbonInterface $at, array $reasons = []): array
+    private static function line(AccessGroup $group, string $state, ?CarbonInterface $at, array $reasons = [], bool $once = false): array
     {
-        return ['group' => ['cuid' => $group->cuid, 'name' => $group->name], 'state' => $state, 'at' => $at?->toIso8601String(), 'reasons' => $reasons];
+        return ['group' => ['cuid' => $group->cuid, 'name' => $group->name], 'state' => $state, 'at' => $at?->toIso8601String(), 'once' => $once, 'reasons' => $reasons];
     }
 
     /**

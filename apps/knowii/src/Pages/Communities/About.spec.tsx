@@ -174,7 +174,7 @@ describe('CommunityAboutPage', () => {
 
   it('says to the member which groups they have and why (#1452)', () => {
     renderPage('member', {}, {}, null, [
-      { group: { cuid: 'g1', name: 'Club' }, state: 'holds', at: null, reasons: [accessReason('new_member')] },
+      { group: { cuid: 'g1', name: 'Club' }, state: 'holds', at: null, once: false, reasons: [accessReason('new_member')] },
     ]);
 
     const card = screen.getByRole('region', { name: 'Your access' });
@@ -313,6 +313,26 @@ describe('CommunityAboutPage', () => {
     expect(dialog).toHaveAccessibleDescription(
       'You lose access to the community, to its access groups and to your course progress. You also leave its group conversations. What you wrote stays. You can join again at any time.',
     );
+  });
+
+  it.each([
+    ['holds', true, true],
+    ['starts', true, true],
+    // These days are over already: the leave takes nothing away
+    ['ended', true, false],
+    ['had', true, false],
+    ['holds', false, false],
+  ] as const)('says whether the access of the member comes back: %s, for a number of days %s', async (state, once, isSaid) => {
+    const access: OwnAccess[] = [{ group: { cuid: 'g1', name: 'Club' }, state, at: '2027-02-03T22:59:59+00:00', once, reasons: [] }];
+    renderPage('member', {}, { join_policy: 'open' }, null, access);
+    const words = 'You can join again at any time. Your access for a number of days does not come back, because each person gets it once.';
+
+    expect(screen.queryAllByText((_text, element) => element?.tagName === 'P' && !!element.textContent?.endsWith(words))).toHaveLength(
+      isSaid ? 1 : 0,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Leave this community' }));
+    const description = (await screen.findByRole('dialog', { name: 'Leave Tests?' })).getAttribute('aria-describedby') ?? '';
+    expect(document.getElementById(description)?.textContent?.endsWith(words)).toBe(isSaid);
   });
 
   it('says that a member of a community by invitation needs a new invitation to come back (#1578)', async () => {
