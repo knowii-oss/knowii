@@ -273,6 +273,8 @@ describe('"Your access" (#1452)', () => {
     const { container } = show('member');
 
     const card = within(screen.getByRole('region', { name: 'Your access' }));
+    // The link of the reminder opens the page at this title
+    expect(document.getElementById('your-access-title')).toHaveClass('scroll-mt-6');
     expect(linesOf(card.getByRole('list', { name: 'Why you have Club' }))).toEqual([
       'The team gave it to you, 4 January 2027Guest speaker',
       'By an invitation of Mara Okafor, 4 January 2027',

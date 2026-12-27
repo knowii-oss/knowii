@@ -169,6 +169,23 @@ test('"Your access" says that an access for a number of days does not come back,
     expect($own())->toBe([['had', false]]);
 });
 
+test('"Your access" says it for the number of days only: not for an end by a manager, and also before a later start', function () {
+    $own = fn (): array => array_map(
+        static fn (array $line): array => [$line['state'], $line['once']],
+        $this->actingAs(User::query()->findOrFail($this->person->id))
+            ->getJson(ApiRoutes::path(ApiRoutes::COMMUNITY_MEMBERSHIP_ACCESS, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid]))->assertOk()->json('data'),
+    );
+    accepted(invited(['access_days' => 30]));
+    AccessGroupGrant::query()->update(['starts_at' => now()->addDay()]);
+    expect($own())->toBe([['starts', true]]);
+    AccessGroupGrant::query()->update(['starts_at' => now()]);
+
+    leaves();
+    $this->community->users()->attach($this->person, ['role' => 'member']);
+    app(AddsAccessGroupMembers::class)->add($this->c['owner'], $this->group, ['member' => $this->person->cuid, 'ends_at' => now()->addMonth()->toIso8601String()]);
+    expect($own())->toBe([['holds', false]]);
+});
+
 test('a person whom a manager removed from the community keeps the record too', function () {
     accepted(invited(['access_days' => 30]));
 
