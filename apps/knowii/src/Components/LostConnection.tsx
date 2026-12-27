@@ -3,6 +3,7 @@ import type { ActiveVisit } from '@inertiajs/core';
 import { HttpNetworkError } from '@inertiajs/core';
 import { router } from '@inertiajs/react';
 import { HttpStatus, useAppData } from '@knowii/common';
+import { isServerFailure } from '@/Components/Spaces/refused-reload';
 
 export const LOST_CONNECTION = {
   summary: 'Could not reach the server',
@@ -13,6 +14,11 @@ export const EMPTY_ANSWER = {
   summary: 'The server gave an empty answer',
   detail: 'Try again.',
 } as const;
+
+/**
+ * WARNING: aligned with ErrorPages::EXPIRED_FORM_ERROR (App\Support\ErrorPages)
+ */
+export const EXPIRED_FORM_ERROR = 'expired_form';
 
 // What a proxy answers when the application behind it does not run
 const NO_APPLICATION = [502, 503, 504];
@@ -25,7 +31,9 @@ const isEmpty = (data: unknown) => typeof data === 'string' && data.trim() === '
  * panel, in the second one. The page on the screen stays, so that the person can try again.
  *
  * Only the visit that the person started speaks. A load in the background (a live update) says nothing, and opens no empty
- * panel. One that the server limits leaves the page as it is, with what the person typed. An error of the code goes on to the console.
+ * panel. One that the server limits or cannot answer (a restart, a maintenance) leaves the page as it is, with what the person typed. An error of the code goes on to the console.
+ *
+ * A form that came too late (419) comes back as an error of the form: the message shows here, also on the pages of the sign-in.
  *
  * In `main.tsx`, next to the toaster: the message shows on every page.
  */
@@ -41,9 +49,9 @@ export function LostConnection() {
         const visit = event.detail.visit as ActiveVisit;
         const { onNetworkError, onHttpException } = visit;
         if (visit.async) {
-          // Nobody asked for this load: the page of a limit (429) does not take the place of the open page
+          // Nobody asked for this load: the page of a limit (429) or of a failure does not take the place of the open page
           visit.onHttpException = (response) => {
-            if (response.status === HttpStatus.TOO_MANY_REQUESTS) {
+            if (response.status === HttpStatus.TOO_MANY_REQUESTS || isServerFailure(response)) {
               ignored.add(response);
             }
             return onHttpException(response);
@@ -67,6 +75,12 @@ export function LostConnection() {
           showToast({ severity: 'error', ...(NO_APPLICATION.includes(response.status) ? LOST_CONNECTION : EMPTY_ANSWER) });
           return false;
         };
+      }),
+      router.on('error', (event) => {
+        const expired = event.detail.errors[EXPIRED_FORM_ERROR];
+        if (typeof expired === 'string') {
+          showToast({ severity: 'error', summary: expired });
+        }
       }),
       router.on('httpException', (event) => {
         if (isEmpty(event.detail.response.data) || ignored.has(event.detail.response)) {

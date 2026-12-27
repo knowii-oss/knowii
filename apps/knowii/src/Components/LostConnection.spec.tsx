@@ -4,7 +4,7 @@ import { HttpNetworkError, HttpResponseError } from '@inertiajs/core';
 import { http, router } from '@inertiajs/react';
 import { AppDataProvider } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
-import { EMPTY_ANSWER, LOST_CONNECTION, LostConnection } from './LostConnection';
+import { EMPTY_ANSWER, EXPIRED_FORM_ERROR, LOST_CONNECTION, LostConnection } from './LostConnection';
 
 /*
  * A visit without an answer, with the real router of Inertia: only the network is replaced
@@ -171,6 +171,51 @@ describe('LostConnection', () => {
     // The person asked for this one: the page says it
     await visit(limited);
     stops.forEach((off) => off());
+    expect(shown).toContain('Error');
+  });
+
+  it('says that a form came too late, and the form hears an error', async () => {
+    const words = 'This page was open for too long. Nothing is saved yet: try again.';
+    const late = { ...page, props: { errors: { [EXPIRED_FORM_ERROR]: words } } };
+    const onError = vi.fn();
+    const onSuccess = vi.fn();
+    await visit(() => Promise.resolve({ status: 200, data: JSON.stringify(late), headers: { 'x-inertia': 'true' } }), {
+      method: 'post',
+      onError,
+      onSuccess,
+    });
+
+    expect(await screen.findByText(words)).toBeInTheDocument();
+    expect(onError).toHaveBeenCalledOnce();
+    expect(onSuccess).not.toHaveBeenCalled();
+  });
+
+  it('leaves the page as it is at a limit and at a failure of a load in the background, which hears of it, and shows every other refusal', async () => {
+    const refused = (status: number) => () =>
+      Promise.reject(
+        new HttpResponseError(
+          `Request failed with status ${status}`,
+          {
+            status,
+            data: JSON.stringify({ ...page, component: 'Error', props: { errors: {}, status } }),
+            headers: { 'x-inertia': 'true' },
+          },
+          PAGE,
+        ),
+      );
+    const shown: string[] = [];
+    const stopListening = router.on('beforeUpdate', (event) => {
+      shown.push(event.detail.page.component);
+    });
+    const onHttpException = vi.fn();
+    for (const status of [429, 500, 503]) {
+      await visit(refused(status), { async: true, onHttpException });
+    }
+    expect(onHttpException).toHaveBeenCalledTimes(3);
+    expect(shown).not.toContain('Error');
+
+    await visit(refused(403), { async: true });
+    stopListening();
     expect(shown).toContain('Error');
   });
 

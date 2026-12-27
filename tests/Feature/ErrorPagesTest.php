@@ -8,10 +8,13 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
+use Illuminate\View\ViewException;
 use Inertia\Inertia;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /*
  * The page of an error, in every environment: the page `Error` of the application, or the page that needs no database and no
@@ -59,6 +62,8 @@ function errorPagesAssertPlainPage(TestResponse $response, int $status): void
         ->toContain('<meta name="robots" content="noindex, nofollow" />')
         ->not->toContain('WORDS-OF-THE-CODE')
         ->not->toContain('data-page')
+        // No address: it can hold a secret
+        ->not->toContain('error-pages-')
         ->and(substr_count($html, '<h1'))->toBe(1)
         ->and(substr_count($html, '<a '))->toBe(2)
         // No other file: not one of the build, nor a picture
@@ -115,6 +120,24 @@ test('without the files of the front-end build, each error has a page of its own
     errorPagesAssertPlainPage($this->get("/error-pages-test/{$status}"), $status);
 })->with(array_keys(ErrorPages::TEXTS));
 
+test('the log says why the application could not give its page', function () {
+    Exceptions::fake();
+    $this->app->usePublicPath(sys_get_temp_dir().'/knowii-no-public-'.bin2hex(random_bytes(4)));
+
+    $this->get('/error-pages-test/404')->assertNotFound();
+
+    Exceptions::assertReported(static fn (ViewException $failure): bool => str_contains($failure->getMessage(), 'manifest'));
+});
+
+test('the page of a failure that comes before the application asks for the encryption of the history only where the browser can do it', function (string $address, bool $encrypts) {
+    config(['inertia.history.encrypt' => true]);
+    $request = Request::create($address, server: ['HTTP_X_INERTIA' => 'true']);
+
+    $page = json_decode((string) ErrorPages::answer($request, 503, new HttpException(503))->getContent(), true);
+
+    expect($page['encryptHistory'] ?? false)->toBe($encrypts);
+})->with([['https://knowii.example/plans', true], ['http://knowii.example/plans', false]]);
+
 test('without a database, a failure has a page of its own', function () {
     $user = User::factory()->withUserProfile()->create();
     Route::middleware('web')->get('/error-pages-no-database', static function () {
@@ -156,7 +179,10 @@ test('the server and the application say the same words, and the page without th
     $page = (string) file_get_contents(resource_path('views/errors/page.blade.php'));
     $styles = (string) file_get_contents(base_path('apps/knowii/src/styles.css'));
     preg_match_all('/--[a-z-]+: (#[0-9a-f]{6}|rgb\([^)]*\));/', $page, $colors);
-    expect(count($colors[1]))->toBeGreaterThan(20);
+    expect(count($colors[1]))->toBeGreaterThan(20)
+        // The theme that the person chose, or else the one of the system
+        ->and($page)->toContain("getItem('knowii-theme')")->toContain('@media (prefers-color-scheme: light)')
+        ->and((string) file_get_contents(resource_path('views/app.blade.php')))->toContain("getItem('knowii-theme')");
     foreach (array_unique($colors[1]) as $color) {
         expect($styles)->toContain($color);
     }
@@ -169,8 +195,7 @@ test('a form of the application that comes too late goes back to its page, which
 
     // A 303: the browser asks for the page with GET, also after a DELETE
     $response->assertStatus(303)->assertRedirect('/dashboard')
-        ->assertSessionHas('flash', ['banner' => ErrorPages::EXPIRED_FORM_MESSAGE, 'bannerStyle' => 'danger']);
-    $this->actingAs($user)->get('/dashboard')->assertInertia(fn ($page) => $page->where('jetstream.flash.banner', ErrorPages::EXPIRED_FORM_MESSAGE));
+        ->assertSessionHasErrors([ErrorPages::EXPIRED_FORM_ERROR => ErrorPages::EXPIRED_FORM_MESSAGE]);
 })->with(['POST', 'PUT', 'DELETE']);
 
 test('the page of a limit says when the person can try again', function () {

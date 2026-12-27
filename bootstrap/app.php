@@ -479,10 +479,11 @@ return Application::configure(basePath: dirname(__DIR__))
                 return $response;
             }
 
-            // A form of the application that came too late: back to its page, which keeps what the person typed. The 303 makes
-            // the browser ask for that page with GET, whatever the method of the form
+            // A form of the application that came too late: back to its page, as an error of the form, so that the form keeps what
+            // the person typed and does not say that it is saved. The 303 makes the browser ask for that page with GET, whatever the
+            // method of the form
             if ($status === 419 && $request->hasHeader('X-Inertia')) {
-                return back(303)->with('flash', ['banner' => ErrorPages::EXPIRED_FORM_MESSAGE, 'bannerStyle' => 'danger']);
+                return back(303)->withErrors([ErrorPages::EXPIRED_FORM_ERROR => ErrorPages::EXPIRED_FORM_MESSAGE]);
             }
 
             return ErrorPages::answer($request, $status, $exception);

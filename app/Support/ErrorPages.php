@@ -33,6 +33,13 @@ final class ErrorPages
     ];
 
     /**
+     * The name of the error of a form that came too late.
+     *
+     * WARNING: aligned with EXPIRED_FORM_ERROR (LostConnection.tsx), which shows its message on every page
+     */
+    public const string EXPIRED_FORM_ERROR = 'expired_form';
+
+    /**
      * What the open page says after a form that it sent too late: the page stays, with what the person typed
      */
     public const string EXPIRED_FORM_MESSAGE = 'This page was open for too long. Nothing is saved yet: try again.';
