@@ -21,6 +21,10 @@ export interface StepListItem {
    */
   about?: string | undefined;
   /**
+   * One fact about the step in a few words, after what it is: "Free preview". Text with a border, never cut
+   */
+  label?: string | undefined;
+  /**
    * The page of the step. Without it, the step is closed for the person: text with a lock, and no link
    */
   href?: string | undefined;
@@ -174,6 +178,7 @@ function StepRow({
   const {
     title,
     about,
+    label,
     href,
     note,
     closedNote,
@@ -228,10 +233,24 @@ function StepRow({
           {word && <span className="-my-1 ml-2 hidden @xl:inline-block">{word}</span>}
         </p>
         {/* In a narrow list, the word is before the type: after the title, it would wrap alone */}
-        {(about || word) && (
-          <p className={cn('min-w-0 text-sm wrap-anywhere text-muted @xl:max-w-64 @xl:text-end', !about && '@xl:hidden')}>
+        {(about || label || word) && (
+          <p
+            className={cn(
+              'min-w-0 text-sm wrap-anywhere text-muted @xl:text-end',
+              label ? '@xl:max-w-80' : '@xl:max-w-64',
+              !about && !label && '@xl:hidden',
+            )}
+          >
             {word && <span className="mr-2 inline-block @xl:hidden">{word}</span>}
             {about}
+            {label && (
+              <>
+                {about && <span className="sr-only">, </span>}
+                <span className={cn('inline-block', about && 'ml-2')}>
+                  <Badge>{label}</Badge>
+                </span>
+              </>
+            )}
           </p>
         )}
         {(note || closedNote || wayIn) && (

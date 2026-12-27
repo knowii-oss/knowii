@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { LockedSpace, Program } from '@knowii/common';
-import { AppDataProvider } from '@knowii/common';
-import { closedStepOf, programOf, PROGRAM_COMMUNITY, programStepOf } from '@/test-utils/programs';
+import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { closedStepOf, programOf, PROGRAM_COMMUNITY, programStepOf, triedOf } from '@/test-utils/programs';
 import ProgramPage from './Show';
 
 vi.mock('@/Layouts/AppLayout', () => ({
@@ -383,6 +383,51 @@ describe('the page of a person whom the door does not let in (#1867)', () => {
     outside(path);
 
     expect(screen.getByText(words)).toBeInTheDocument();
+  });
+
+  it('labels each lesson and page that is open, in the reading order of the row, and no other step (#1881)', () => {
+    outside([
+      programStepOf('a', { title: 'Write one note', free_preview: true }),
+      page('b', { title: 'How it works', free_preview: false }),
+      closedStepOf('c'),
+      programStepOf('d', { title: 'The video', type: 'link', target: LINK }),
+      programStepOf('e', { title: 'More', required: false }),
+    ]);
+
+    const rows = screen.getAllByRole('listitem', { hidden: true }).map((row) => (row.textContent ?? '').replace(/\s/g, ' '));
+    expect(rows.slice(0, 2)).toEqual(['1Write one noteLesson, 10 min, Free preview', '2How it worksPage, 10 min, Free preview']);
+    expect(rows.map((row) => row.includes('Free preview'))).toEqual([true, true, false, false, true]);
+    // They mark a step on its page, not here
+    expect(screen.queryByRole('button', { name: /^Mark as done/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /I know this already/ })).toBeNull();
+  });
+
+  it.each([
+    ['who can start', { can_start: true, way_in: null }],
+    ['who started', { can_start: false, way_in: null, progress: { started_at: new Date(), completed_at: null, done: 0 } }],
+    ['of an archived program', { can_start: false, way_in: null }],
+  ])('shows no label to a person %s', (_, changes) => {
+    outside([programStepOf('a', { free_preview: true })], changes as Partial<Program>);
+    expect(screen.queryByText('Free preview')).toBeNull();
+  });
+
+  it('takes a mark back at the check of the step, also of a closed one, and the focus stays in the row (#1881)', async () => {
+    const path = [programStepOf('a', { title: 'Write one note', done: true }), closedStepOf('b', { title: 'Link two notes', done: true })];
+    const unmark = vi.spyOn(knowiiApiClient.communities.programs, 'unmarkStep').mockImplementation(async (_community, _program, cuid) => ({
+      ok: true,
+      message: '',
+      data: triedOf(programOf(path.map((step) => (step.cuid === cuid ? { ...step, done: false } : step)))),
+    }));
+    const { unmount } = outside(path);
+    await userEvent.click(screen.getByRole('button', { name: 'Undo: Write one note' }));
+    expect(unmark).toHaveBeenCalledWith('c1', 'p1', 'a');
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Write one note' })).toHaveFocus());
+    expect(screen.queryByRole('button', { name: 'Undo: Write one note' })).toBeNull();
+    unmount();
+
+    outside(path);
+    await userEvent.click(screen.getByRole('button', { name: 'Undo: Link two notes' }));
+    await waitFor(() => expect(document.getElementById('step-b')).toHaveFocus());
   });
 
   it('makes no link of an offer that is not http or https', () => {

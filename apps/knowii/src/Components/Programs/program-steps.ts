@@ -38,6 +38,11 @@ export function stepHref(
 export const isTried = (program: Pick<Program, 'way_in'> | null | undefined): boolean => Boolean(program?.way_in);
 
 /**
+ * A lesson or a page that the person can open: a free step for a person who tries the program, whatever opens it (#1881)
+ */
+export const isFreeText = (step: ProgramStep): boolean => (step.type === 'lesson' || step.type === 'page') && step.can_open;
+
+/**
  * The address of what a step points at
  */
 export function hrefOfTarget(
