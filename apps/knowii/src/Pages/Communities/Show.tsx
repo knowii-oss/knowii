@@ -40,6 +40,9 @@ interface Props {
   runningProgram: RunningProgram | null;
 }
 
+// What the spaces that the member can open give to the home, and the link to the settings: they follow the navigation
+const TREE_PROPS = ['permissions', 'recentResources', 'nextEvents', 'runningProgram'];
+
 export default function CommunityPage(props: Props) {
   useSocket({
     channel: {
@@ -98,7 +101,7 @@ export default function CommunityPage(props: Props) {
         </>
       }
     >
-      <CommunityShell community={props.community} spaceGroups={props.spaceGroups}>
+      <CommunityShell community={props.community} spaceGroups={props.spaceGroups} treeProps={TREE_PROPS}>
         <PageHeading dir="auto" className="mb-4 md:mb-6">
           {props.community.name}
         </PageHeading>

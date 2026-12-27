@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import type { Community, ModerationCase, NavigationSpaceGroup } from '@knowii/common';
 import {
@@ -8,14 +8,16 @@ import {
   MODERATION_CASES_STATUS_QUERY_PARAM,
   MODERATION_CASES_URL,
   useSocket,
+  useSocketReconnected,
   useTypedPage,
 } from '@knowii/common';
 import { FaFlag } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
-import { CommunityShell } from '@/Components/Spaces/CommunityShell';
+import { CommunityShell, SHELL_RELOAD_GAP_MS } from '@/Components/Spaces/CommunityShell';
 import { isPlainRefusal, isServerFailure } from '@/Components/Spaces/refused-reload';
+import { useSpacedRun } from '@/Components/Spaces/use-spaced-run';
 import { ModerationCaseList } from '@/Components/Moderation/ModerationCaseList';
 import { MODERATION_WORDS } from '@/Components/Moderation/moderation-words';
 import type { BreadcrumbItem } from '@/Components/ui';
@@ -74,22 +76,30 @@ export default function ModerationIndexPage({ community, spaceGroups, status, ca
   }, [list.items]);
 
   const userChannel = useMemo(() => ({ type: 'user' as const, userCuid: user?.cuid ?? '' }), [user?.cuid]);
+  const reloadCases = useCallback((onFinish?: () => void) => {
+    router.reload({
+      only: ['cases', 'nextOffset'],
+      // The shell reloads at the same moment: it says what happened, and leaves the page when it is refused
+      onHttpException: (response) => (isPlainRefusal(response) || isServerFailure(response) ? false : undefined),
+      onStart: () => setReloading(true),
+      onFinish: () => {
+        setReloading(false);
+        onFinish?.();
+      },
+    });
+  }, []);
   useSocket({
     channel: userChannel,
     event: 'moderation_cases.changed',
     callback: (_event, payload) => {
       if (payload.community_cuid === community.cuid && status === 'open') {
-        router.reload({
-          only: ['cases', 'nextOffset'],
-          // The shell reloads on the same event: it says what happened, and leaves the page when it is refused
-          onHttpException: (response) => (isPlainRefusal(response) || isServerFailure(response) ? false : undefined),
-          onStart: () => setReloading(true),
-          onFinish: () => setReloading(false),
-        });
+        reloadCases();
       }
     },
     enabled: !!user,
   });
+  // The changes of the time without a connection: the shell loads the count again, and the list goes with it
+  useSocketReconnected(useSpacedRun(reloadCases, SHELL_RELOAD_GAP_MS), !!user && status === 'open');
 
   const loadMore = async () => {
     if (loadingMore || list.nextOffset === null) {

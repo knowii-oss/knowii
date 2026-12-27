@@ -27,7 +27,11 @@ vi.mock('ziggy-js', () => ({
 }));
 vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock('@/Components/Spaces/CommunityShell', () => ({
-  CommunityShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  CommunityShell: ({ children, treeProps }: { children: React.ReactNode; treeProps?: string[] }) => (
+    <div data-testid="shell" data-tree-props={treeProps?.join()}>
+      {children}
+    </div>
+  ),
 }));
 
 const community = { cuid: 'c1', slug: 'knowii', name: 'Knowii', visibility: 'private', member_count: 3 } as Community;
@@ -91,6 +95,11 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
     // The home of another community, on the same component
     rerender(homeOf({ ...community, cuid: 'c2', slug: 'other', name: 'Other' }));
     expect(router.reload).toHaveBeenCalledTimes(2);
+  });
+
+  it('loads what the open spaces give to the home again with the navigation', () => {
+    renderHome();
+    expect(screen.getByTestId('shell')).toHaveAttribute('data-tree-props', 'permissions,recentResources,nextEvents,runningProgram');
   });
 
   it('gives "See the team" 44 px on a touch screen', () => {
