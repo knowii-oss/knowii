@@ -236,7 +236,7 @@ export function ReactionBar({ ref, target, initialReactions, canReact, onChanged
         )}
       </div>
 
-      <Dialog open={whoReacted.open} onClose={() => setWhoReacted({ open: false, data: null })} size="sm" title="Reactions">
+      <Dialog open={whoReacted.open} onClose={() => setWhoReacted({ open: false, data: null })} size="sm" title="Reactions" autoFocusClose>
         {whoReacted.data === null ? (
           <Spinner label="Loading the reactions" />
         ) : (

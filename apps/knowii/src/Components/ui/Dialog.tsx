@@ -52,6 +52,11 @@ export interface DialogProps {
    * caller makes itself (onClose after a save, open={false}) never asks.
    */
   hasUnsavedChanges?: boolean | undefined;
+  /**
+   * The close button gets the focus first. For a dialog with nothing to fill in or to press that a menu opens: the menu
+   * gives its button the focus back when it closes, unless a control of the dialog has the focus
+   */
+  autoFocusClose?: boolean;
 }
 
 // React calls it with the panel when the dialog opens, and calls the function that it gives when the dialog is gone
@@ -99,6 +104,7 @@ export function Dialog({
   className,
   onAfterClose,
   hasUnsavedChanges = false,
+  autoFocusClose = false,
 }: DialogProps) {
   useReturnFocus(open);
   // The question "Discard your text?" is open
@@ -196,6 +202,7 @@ export function Dialog({
                 </div>
                 <button
                   type="button"
+                  autoFocus={autoFocusClose}
                   onClick={requestClose}
                   aria-label="Close"
                   className="-mt-2 -mr-3 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-overlay/10 hover:text-primary sm:-mt-1 sm:-mr-2 sm:size-9"

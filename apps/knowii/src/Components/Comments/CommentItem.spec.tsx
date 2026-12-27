@@ -129,7 +129,11 @@ describe('a comment (#1584)', () => {
 
     await chooseInMenu('the comment by Bob', 'See who reacted');
 
-    expect(within(await screen.findByRole('dialog', { name: 'Reactions' })).getByText('Ada')).toBeInTheDocument();
+    const dialog = within(await screen.findByRole('dialog', { name: 'Reactions' }));
+    expect(await dialog.findByText('Ada')).toBeInTheDocument();
+    // The menu gives its button the focus back when it closes: the dialog keeps the focus
+    await new Promise((done) => setTimeout(done, 100));
+    expect(dialog.getByRole('button', { name: 'Close' })).toHaveFocus();
     await userEvent.keyboard('{Escape}');
     await vi.waitFor(() => expect(screen.getByRole('button', { name: 'More actions for the comment by Bob' })).toHaveFocus());
   });
