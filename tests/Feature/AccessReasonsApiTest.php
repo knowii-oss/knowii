@@ -266,6 +266,19 @@ test('the page "About" gives a person their own groups only, as the API does', f
         ->and(html_entity_decode((string) $response->getContent()))->not->toContain(REASON_LINK);
 })->with(['member', 'moderator', 'owner']);
 
+test('a person does not read the note of a reason from before the reasons were kept, a manager does', function () {
+    inGroup($this->group, $this->member);
+    $grant = AccessGroupGrant::query()->where('user_id', $this->member->id)->sole();
+    $grant->forceFill(['note' => 'Given before the reasons were kept'])->save();
+
+    expect(AccessReasonFor::own($this->member, $this->community)[0]['reasons'][0]['note'])->toBeNull();
+    $this->actingAs($this->c['owner'])->getJson(reasonsPath(ApiRoutes::COMMUNITY_ACCESS_GROUP_MEMBERS))->assertOk()
+        ->assertJsonPath('data.0.reasons.0.note', 'Given before the reasons were kept');
+
+    $grant->forceFill(['note' => REASON_NOTE])->save();
+    expect(AccessReasonFor::own($this->member, $this->community)[0]['reasons'][0]['note'])->toBe(REASON_NOTE);
+});
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The exports
 // ---------------------------------------------------------------------------------------------------------------------

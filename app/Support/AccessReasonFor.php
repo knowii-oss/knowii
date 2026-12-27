@@ -305,7 +305,8 @@ final class AccessReasonFor
             'account' => self::account($grant),
             'starts_at' => $grant->starts_at->toIso8601String(),
             'ends_at' => $grant->ends_at?->toIso8601String(),
-            'note' => $grant->note,
+            // The note of the old reasons is about the history of the software: it tells the person nothing
+            'note' => $grant->note === AccessGroupGrant::NOTE_OF_BEFORE ? null : $grant->note,
             'removable' => false,
         ];
     }
