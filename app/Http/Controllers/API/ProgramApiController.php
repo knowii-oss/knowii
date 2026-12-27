@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\API;
 
 use App\Actions\Programs\ProgramInputRules;
+use App\Contracts\Programs\ArchivesPrograms;
 use App\Contracts\Programs\CreatesPrograms;
 use App\Contracts\Programs\CreatesProgramsFromCourses;
 use App\Contracts\Programs\DeletesPrograms;
@@ -95,7 +96,7 @@ class ProgramApiController extends Controller
      * `counts` holds the number of `stages`, of required `steps`, and their time in `minutes`: null when a required step
      * gives no time. `progress` holds the dates of your own start and completion, or null for each. `start_here_for` says for
      * whom the program is a start, or null. `can_start` says whether you can start the program, and `way_in` is its link when
-     * you cannot: `type` (`link`), `name` and `url`, or null.
+     * you cannot: `type` (`link`), `name` and `url`, or null. `archived` says that nobody new can start it.
      *
      * @throws AuthenticationException
      */
@@ -245,7 +246,7 @@ class ProgramApiController extends Controller
     #[OpenApiResponse(409, 'The stored version is not the `expected_version`: nothing was saved, and `data` holds the program of now', type: 'array{message: string, data: '.ProgramResource::class.'}')]
     #[OpenApiResponse(400, self::WRONG_FIELD, type: self::MESSAGE_WITH_ERRORS)]
     #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
-    #[OpenApiResponse(422, 'A published program would lose its outcome (`errors.outcome`) or the last group that can start it (`errors.access_groups`), an access group is not one of the community (`errors.access_groups`), a link misses its words or its address (`errors.way_in_name`, `errors.way_in_url`), "Start here" has 3 programs already (`errors.start_here_for`), a program of `next_programs` is not one of the community, is this one, is in the list twice, or is archived and new in it (`errors.next_programs.0.program`), or a rule refuses the path: `errors` holds the messages by place, for example `stages.0.steps.3.target`', type: self::MESSAGE_WITH_ERRORS)]
+    #[OpenApiResponse(422, 'A published program would lose its outcome (`errors.outcome`) or the last group that can start it (`errors.access_groups`), an access group is not one of the community (`errors.access_groups`), a link misses its words or its address (`errors.way_in_name`, `errors.way_in_url`), "Start here" has 3 programs already or the program is archived (`errors.start_here_for`), a program of `next_programs` is not one of the community, is this one, is in the list twice, or is archived and new in it (`errors.next_programs.0.program`), or a rule refuses the path: `errors` holds the messages by place, for example `stages.0.steps.3.target`', type: self::MESSAGE_WITH_ERRORS)]
     final public function update(Request $request, Community $community, Program $program): JsonResponse
     {
         return self::saved($request, $program, 'Program saved', static fn (User $user): Program => app(UpdatesPrograms::class)
@@ -288,7 +289,8 @@ class ProgramApiController extends Controller
     /**
      * Show a program to the members. It needs an outcome, a step, a required step, no step that lost its target, and with the
      * door `groups` at least one group (`errors.access_groups`). With
-     * several stages, each of them needs a title, a result and a required step. The 422 has a line for each thing that is
+     * several stages, each of them needs a title, a result and a required step. An archived program needs the same, and goes to
+     * the end of the order. The 422 has a line for each thing that is
      * missing, by its place (`outcome`, `stages`, `stages.1.title`). The `version` rises. A second publish changes nothing.
      *
      * @throws AuthenticationException
@@ -316,6 +318,22 @@ class ProgramApiController extends Controller
         $user = self::user($request);
 
         return self::success('Program taken back to draft', null, self::withPath($user, app(UnpublishesPrograms::class)->unpublish($user, $program)));
+    }
+
+    /**
+     * Archive a published program: it leaves the list of the members, "Start here" (`start_here_for` becomes null) and what comes
+     * next after another program, and nobody can start it. The people who started it go on, and its page says that nobody keeps it
+     * up to date. The `version` rises. A second request changes nothing. `POST .../publish` brings it back, at the end of the order.
+     *
+     * @throws AuthenticationException
+     */
+    #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
+    #[OpenApiResponse(422, 'The program is a draft: publish it first', type: self::MESSAGE)]
+    final public function archive(Request $request, Community $community, Program $program): JsonResponse
+    {
+        $user = self::user($request);
+
+        return self::success('Program archived', null, self::withPath($user, app(ArchivesPrograms::class)->archive($user, $program)));
     }
 
     /**

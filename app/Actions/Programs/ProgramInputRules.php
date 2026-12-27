@@ -21,6 +21,8 @@ final class ProgramInputRules
 {
     public const string START_HERE_IS_FULL = '"Start here" has '.Constants::MAX_PROGRAMS_TO_START_HERE.' programs already. Take one out first';
 
+    public const string ARCHIVED_STARTS_NOBODY = 'An archived program has no place in "Start here". Publish it again first';
+
     /**
      * What a request can write of a program, but for its path
      */

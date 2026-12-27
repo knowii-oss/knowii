@@ -1,0 +1,19 @@
+meta {
+  name: Programs - Archive
+  type: http
+  seq: 277
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/archive
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Archives a published program (#1868): nobody new can start it, and the people who started it go on. It leaves the list of the members, "Start here" and what comes next after another program. A draft gives a 422. A second request changes nothing, and Publish brings it back at the end of the order. Owner, admins, moderators with the manage spaces right. Token ability: programs:write.
+}

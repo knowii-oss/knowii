@@ -95,6 +95,8 @@ test('every write operation documents its request body', function () {
         'POST /v1/communities/{community}/programs/{program}/publish',
         // Take it back to draft (#1863): the program is in the path
         'POST /v1/communities/{community}/programs/{program}/unpublish',
+        // Archive it (#1868): the program is in the path
+        'POST /v1/communities/{community}/programs/{program}/archive',
         // Start a program, mark a step, "I know this already" (#1864): the program, the step and the stage are in the path
         'PUT /v1/communities/{community}/programs/{program}/enrolment',
         'PUT /v1/communities/{community}/programs/{program}/steps/{step}/mark',
@@ -479,7 +481,7 @@ test('each route of a feature says that it answers 404 when the instance has the
         }
     }
 
-    expect($says)->toEqualCanonicalizing($routes)->toHaveCount(21)
+    expect($says)->toEqualCanonicalizing($routes)->toHaveCount(22)
         ->and($paths['/v1/features']['get']['responses'])->toHaveKey(200);
 });
 

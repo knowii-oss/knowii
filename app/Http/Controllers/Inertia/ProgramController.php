@@ -25,6 +25,7 @@ use App\Support\ProgramWayIn;
 use App\Support\SpaceTree;
 use App\Support\Visit;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -48,7 +49,7 @@ class ProgramController extends Controller
 {
     /**
      * The published programs, in the order of the managers, with their numbers and without their steps. The people who write
-     * the programs get the drafts too.
+     * the programs get the drafts and the archived ones too.
      */
     public function index(Request $request, string $communitySlug): InertiaResponse
     {
@@ -65,8 +66,7 @@ class ProgramController extends Controller
             ...self::shell($request, $community),
             'programs' => static function () use ($community, $reader, $canManage): ResourceCollection {
                 $manages = $canManage();
-                $states = $manages ? [KnowiiProgramState::Published, KnowiiProgramState::Draft] : [KnowiiProgramState::Published];
-                $programs = $community->programs()->whereIn('state', $states)->orderBy('position')->orderBy('id')->get();
+                $programs = $community->programs()->unless($manages, static fn (Builder $all): Builder => $all->where('state', KnowiiProgramState::Published))->orderBy('position')->orderBy('id')->get();
                 $programs->each(static fn (Program $program) => $program->setRelation('community', $community));
                 ProgramPaths::counts($reader, $programs, $manages);
                 ProgramProgress::dates($reader, $programs);

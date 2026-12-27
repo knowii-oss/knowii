@@ -11,6 +11,7 @@ use App\Contracts\AccessGroups\SetsAccessGroupRules;
 use App\Contracts\AccessGroups\SetsAccessGroupSpaceGroups;
 use App\Contracts\AccessGroups\UpdatesAccessGroups;
 use App\Enums\KnowiiFeature;
+use App\Enums\KnowiiProgramState;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\AccessGroupMembershipResource;
 use App\Http\Resources\AuthorResource;
@@ -48,7 +49,7 @@ class AccessGroupApiController extends Controller
      *
      * `programs` holds the programs that the people of the group can start (`cuid`, `title`, `slug`, `state`), for the people who
      * write the programs only, and for a token with `programs:read`. `has_another_group` says whether another group can start the
-     * program too. After the delete of the group, the programs stay, and nobody new can start one that has no other group.
+     * program too. An archived program is not in it: nobody can start it. After the delete of the group, the programs stay, and nobody new can start one that has no other group.
      *
      * @throws AuthenticationException
      */
@@ -62,7 +63,7 @@ class AccessGroupApiController extends Controller
         $groups = $community->accessGroups()->withCount(['members', 'spaces', 'spaceGroups'])->with('spaceGroups')->orderBy('name')
             // The keys that give a group are for the people who manage the groups, in a community that may use rules (#1386, ADR 0047)
             ->when(self::showsRules($community), static fn ($query) => $query->with('rules'))
-            ->when($showsPrograms, static fn ($query) => $query->with(['programs' => static fn (BelongsToMany $programs) => $programs->withCount('accessGroups')->orderBy('position')->orderBy('programs.id')]))
+            ->when($showsPrograms, static fn ($query) => $query->with(['programs' => static fn (BelongsToMany $programs) => $programs->withCount('accessGroups')->where('programs.state', '!=', KnowiiProgramState::Archived)->orderBy('position')->orderBy('programs.id')]))
             ->get();
 
         return self::success('Access groups', null, $groups->toResourceCollection());
