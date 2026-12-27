@@ -470,6 +470,11 @@ return Application::configure(basePath: dirname(__DIR__))
             // form does not say that it is saved. The error of a form that came too late (below) goes on to the sign-in page too
             if ($exception instanceof AuthenticationException && $response instanceof RedirectResponse && $request->hasHeader('X-Inertia')) {
                 if (! $request->isMethodSafe()) {
+                    // The words of a session that ended in this request (App\Support\EndedSession) say more: they stay
+                    if (in_array('errors', (array) $request->session()->get('_flash.new', []), true)) {
+                        return $response;
+                    }
+
                     return $response->withErrors([ErrorPages::EXPIRED_FORM_ERROR => ErrorPages::EXPIRED_FORM_MESSAGE]);
                 }
                 $request->session()->keep(['errors']);
