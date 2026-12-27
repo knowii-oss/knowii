@@ -35,6 +35,9 @@ class ChatMessageApiController extends Controller
     /**
      * The first-level messages of a chat space, oldest first in the page. Without `before`, the newest page; with
      * `before` (a message cuid), the page of older messages before it. `metadata.has_more` says whether older ones exist.
+     *
+     * `can_open` of the `author` says whether the member page of this person opens. A member of the community gets it; a
+     * token needs the ability `communities:read` for it, as for the member list. Without it, the field is absent.
      */
     #[QueryParameter('before', description: 'The cuid of a message: return the messages before it', type: 'string')]
     final public function index(Request $request, Community $community, Space $space): JsonResponse
@@ -61,6 +64,9 @@ class ChatMessageApiController extends Controller
 
     /**
      * One message (a live update loads it again).
+     *
+     * `can_open` of the `author` says whether the member page of this person opens. A member of the community gets it; a
+     * token needs the ability `communities:read` for it, as for the member list. Without it, the field is absent.
      */
     final public function show(Request $request, Community $community, Space $space, ChatMessage $message): JsonResponse
     {
@@ -73,6 +79,9 @@ class ChatMessageApiController extends Controller
 
     /**
      * The thread of a message: the message and its replies, oldest first.
+     *
+     * `can_open` of the `author` says whether the member page of this person opens. A member of the community gets it; a
+     * token needs the ability `communities:read` for it, as for the member list. Without it, the field is absent.
      */
     final public function thread(Request $request, Community $community, Space $space, ChatMessage $message): JsonResponse
     {

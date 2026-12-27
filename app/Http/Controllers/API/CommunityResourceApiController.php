@@ -34,6 +34,9 @@ class CommunityResourceApiController extends Controller
     /**
      * List the resources of a resources space, newest first. Offset pagination (ADR 0011). Lists never carry the
      * captured content: get one resource for it.
+     *
+     * `can_open` of the `curator` says whether the member page of this person opens. A member of the community gets it; a
+     * token needs the ability `communities:read` for it, as for the member list. Without it, the field is absent.
      */
     #[QueryParameter('limit', description: 'Number of resources (default 10, maximum 100)', type: 'int', example: 10)]
     #[QueryParameter('offset', description: 'Number of resources to skip (default 0)', type: 'int', example: 0)]
@@ -48,6 +51,9 @@ class CommunityResourceApiController extends Controller
 
     /**
      * Get a resource of a resources space, with its large field: the captured Markdown (ADR 0018).
+     *
+     * `can_open` of the `curator` says whether the member page of this person opens. A member of the community gets it; a
+     * token needs the ability `communities:read` for it, as for the member list. Without it, the field is absent.
      */
     final public function show(Request $request, Community $community, Space $space, CommunityResource $resource): JsonResponse
     {

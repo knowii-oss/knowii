@@ -38,6 +38,9 @@ class PostApiController extends Controller
      * words as plain text, 200 characters at most, without the pictures, the videos and the code blocks), `images_count`,
      * `videos_count`, and `thumbnail_url` (the smallest version of its first picture, null when that picture is not an
      * upload of this instance).
+     *
+     * `can_open` of the `author` says whether the member page of this person opens. A member of the community gets it; a
+     * token needs the ability `communities:read` for it, as for the member list. Without it, the field is absent.
      */
     #[QueryParameter('limit', description: 'Number of posts (default 10, maximum 100)', type: 'int', example: 10)]
     #[QueryParameter('offset', description: 'Number of posts to skip (default 0)', type: 'int', example: 0)]
@@ -58,6 +61,9 @@ class PostApiController extends Controller
      * a space that is not public, of a chat space or of another community, nor the marker of a deleted post. A visitor
      * and a signed-in person who is not a member get it when the community has a public space that is not a chat space:
      * 404 to a visitor and 403 to the signed-in person otherwise. A member gets the same list.
+     *
+     * `can_open` of the `author` says whether the member page of this person opens. A member of the community gets it; a
+     * token needs the ability `communities:read` for it, as for the member list. Without it, the field is absent.
      */
     final public function newest(Request $request, Community $community): JsonResponse
     {
@@ -90,6 +96,9 @@ class PostApiController extends Controller
      * Get a post, with its HTML (`body_html`), the fields of the list and the number of its comments. A member of the
      * community also gets its Markdown source (`body`), which the editor needs; a visitor and a person who is not a member do
      * not (ADR 0044).
+     *
+     * `can_open` of the `author` says whether the member page of this person opens. A member of the community gets it; a
+     * token needs the ability `communities:read` for it, as for the member list. Without it, the field is absent.
      */
     final public function show(Request $request, Community $community, Space $space, Post $post): JsonResponse
     {

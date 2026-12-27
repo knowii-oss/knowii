@@ -37,6 +37,9 @@ class CommentApiController extends Controller
      * every comment of the item. `metadata.unseenNotifications` holds the lines of your notifications that you did not see
      * and whose last comment is on this page (`cuid` and `updated_at`): send them to `POST /notifications/seen` when the
      * page is on screen. It is empty for a visitor, and for a token without the ability `notifications:read`.
+     *
+     * `can_open` of an `author` says whether the member page of this person opens. A member of the community gets it; a
+     * token needs the ability `communities:read` for it, as for the member list. Without it, the field is absent.
      */
     #[QueryParameter('limit', description: 'Comments per answer, the replies counted (1 to 100, default 100)', type: 'int', example: 100)]
     #[QueryParameter('offset', description: 'Comments to skip, the replies counted (default 0)', type: 'int', example: 0)]

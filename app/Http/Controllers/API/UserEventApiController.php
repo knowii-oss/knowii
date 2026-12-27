@@ -29,6 +29,9 @@ class UserEventApiController extends Controller
      * address and the place only when you may see them, your own answer, never the answer of another member. Offset
      * pagination (ADR 0011).
      *
+     * `can_open` of the `host` says whether the member page of this person opens. A token needs the ability
+     * `communities:read` for it, as for the member list. Without it, the field is absent.
+     *
      * @throws AuthenticationException
      */
     #[QueryParameter('scope', description: 'upcoming (default) or past', type: 'string', example: 'upcoming')]

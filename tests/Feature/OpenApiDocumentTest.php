@@ -435,3 +435,26 @@ test('every operation documents the 429 of the limits, and every write but an up
         ->and($codes('/v1/ping', 'get'))->toContain(429)->not->toContain(413)
         ->and($codes('/v1/user/avatar', 'post'))->toContain(429)->not->toContain(413);
 });
+
+test('each answer with an author says which ability a token needs for "can_open" (#1586)', function (string $path) {
+    $operation = openApiDocument()['paths']['/v1'.$path]['get'] ?? [];
+
+    expect(($operation['summary'] ?? '').' '.($operation['description'] ?? ''))->toContain('`can_open`')->toContain('`communities:read`');
+})->with([
+    '/communities/{community}/newest-posts',
+    '/communities/{community}/spaces/{space}/posts',
+    '/communities/{community}/spaces/{space}/posts/{post}',
+    '/communities/{community}/spaces/{space}/posts/{post}/comments',
+    '/communities/{community}/spaces/{space}/messages',
+    '/communities/{community}/spaces/{space}/messages/{message}',
+    '/communities/{community}/spaces/{space}/messages/{message}/thread',
+    '/communities/{community}/spaces/{space}/resources',
+    '/communities/{community}/spaces/{space}/resources/{resource}',
+    '/communities/{community}/spaces/{space}/resources/{resource}/comments',
+    '/communities/{community}/spaces/{space}/events',
+    '/communities/{community}/spaces/{space}/events/{event}',
+    '/communities/{community}/spaces/{space}/events/{event}/comments',
+    '/communities/{community}/conversations/{conversation}/messages',
+    '/communities/{community}/events',
+    '/user/events',
+]);

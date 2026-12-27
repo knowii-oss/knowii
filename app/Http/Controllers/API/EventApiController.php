@@ -53,6 +53,9 @@ class EventApiController extends Controller
      * then the next start first. `past`: the events that ended, the newest start first. A cancelled event stays in the
      * list with its state. A draft is listed only for its host, the owner and the admins. Offset pagination (ADR 0011).
      * Lists never carry the description: get one event for it.
+     *
+     * `can_open` of the `host` says whether the member page of this person opens. A member of the community gets it; a
+     * token needs the ability `communities:read` for it, as for the member list. Without it, the field is absent.
      */
     #[QueryParameter('scope', description: 'upcoming (default) or past', type: 'string', example: 'upcoming')]
     #[QueryParameter('limit', description: 'Number of events (default 10, maximum 100)', type: 'int', example: 10)]
@@ -80,6 +83,9 @@ class EventApiController extends Controller
      * gets the events spaces of their navigation. A visitor and a signed-in person who is not a member get the public
      * events spaces, when the community has a public page: 404 to a visitor and 403 to the signed-in person otherwise.
      * Offset pagination (ADR 0011).
+     *
+     * `can_open` of the `host` says whether the member page of this person opens. A member of the community gets it; a
+     * token needs the ability `communities:read` for it, as for the member list. Without it, the field is absent.
      */
     #[QueryParameter('limit', description: 'Number of events (default 10, maximum 100)', type: 'int', example: 10)]
     #[QueryParameter('offset', description: 'Number of events to skip (default 0)', type: 'int', example: 0)]
@@ -105,6 +111,9 @@ class EventApiController extends Controller
      * who cannot see the event (a draft of another host), a visitor too, gets 404, with the body of an event that does not
      * exist: the same answer as every other route of an event (ADR 0053, "The answers and the places", point 3). A
      * space that the reader cannot read answers before the event is read (`SpaceAccess`).
+     *
+     * `can_open` of the `host` says whether the member page of this person opens. A member of the community gets it; a
+     * token needs the ability `communities:read` for it, as for the member list. Without it, the field is absent.
      */
     final public function show(Request $request, Community $community, Space $space, Event $event): JsonResponse
     {

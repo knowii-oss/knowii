@@ -193,7 +193,7 @@ class CommunityResource extends Model
      */
     final public function curator(): BelongsTo
     {
-        return $this->belongsTo(UserProfile::class, 'curator_id');
+        return $this->belongsTo(UserProfile::class, 'curator_id')->with('user');
     }
 
     /**
