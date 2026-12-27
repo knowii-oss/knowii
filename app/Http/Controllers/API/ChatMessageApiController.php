@@ -98,8 +98,8 @@ class ChatMessageApiController extends Controller
         AuthorLinks::preload($request, [$message, ...$replies]);
 
         return self::success('Thread', null, [
-            'message' => $message->load(['author', 'reactions'])->toResource()->toArray(request()),
-            'replies' => $replies->toResourceCollection()->toArray(request()),
+            'message' => $message->load(['author', 'reactions'])->toResource(),
+            'replies' => $replies->toResourceCollection(),
         ]);
     }
 

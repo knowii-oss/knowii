@@ -67,7 +67,7 @@ class UserApiController extends Controller
             ->pluck('emoji')
             ->all();
 
-        return self::success('Frequently used emoji', null, $emoji);
+        return self::successList('Frequently used emoji', $emoji);
     }
 
     /**

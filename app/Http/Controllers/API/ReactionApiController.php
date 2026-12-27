@@ -18,6 +18,7 @@ use App\Models\Space;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -72,7 +73,7 @@ class ReactionApiController extends Controller
     {
         Gate::authorize('view', $comment);
 
-        return self::success('Reactions', null, self::whoReacted($comment));
+        return self::whoReacted($comment);
     }
 
     /**
@@ -103,7 +104,7 @@ class ReactionApiController extends Controller
         EventPublication::assertVisible($request->user() ?? throw new AuthenticationException, $event);
         Gate::authorize('view', $comment);
 
-        return self::success('Reactions', null, self::whoReacted($comment));
+        return self::whoReacted($comment);
     }
 
     /**
@@ -113,7 +114,7 @@ class ReactionApiController extends Controller
     {
         Gate::authorize('view', $post);
 
-        return self::success('Reactions', null, self::whoReacted($post));
+        return self::whoReacted($post);
     }
 
     /**
@@ -123,7 +124,7 @@ class ReactionApiController extends Controller
     {
         Gate::authorize('view', $comment);
 
-        return self::success('Reactions', null, self::whoReacted($comment));
+        return self::whoReacted($comment);
     }
 
     /**
@@ -144,7 +145,7 @@ class ReactionApiController extends Controller
     {
         Gate::authorize('view', $space);
 
-        return self::success('Reactions', null, self::whoReacted($message));
+        return self::whoReacted($message);
     }
 
     /**
@@ -165,7 +166,7 @@ class ReactionApiController extends Controller
     {
         Gate::authorize('view', $conversation);
 
-        return self::success('Reactions', null, self::whoReacted($message));
+        return self::whoReacted($message);
     }
 
     /**
@@ -186,22 +187,20 @@ class ReactionApiController extends Controller
     {
         $summary = app(TogglesReactions::class)->toggle($request->user() ?? throw new AuthenticationException, $reactable, $request->only(['emoji']));
 
-        return self::success('Reactions updated', null, $summary);
+        return self::successList('Reactions updated', $summary);
     }
 
     /**
      * The members per emoji, in the order of the first reaction with each emoji (#1204)
-     *
-     * @return list<array{emoji: string, members: array<int, array<string, mixed>>}>
      */
-    private static function whoReacted(Post|Comment|ChatMessage $reactable): array
+    private static function whoReacted(Post|Comment|ChatMessage $reactable): JsonResponse
     {
-        return array_values($reactable->reactions()->with('user')->orderBy('created_at')->orderBy('id')->get()
+        return self::successList('Reactions', $reactable->reactions()->with('user')->orderBy('created_at')->orderBy('id')->get()
             ->groupBy('emoji')
-            ->map(fn ($ofEmoji, $emoji) => [
+            ->map(fn (Collection $ofEmoji, $emoji) => [
                 'emoji' => (string) $emoji,
-                'members' => $ofEmoji->map(fn (Reaction $reaction) => $reaction->user->toResource(AuthorResource::class)->toArray(request()))->values()->all(),
+                'members' => $ofEmoji->map(fn (Reaction $reaction) => $reaction->user->toResource(AuthorResource::class))->values()->all(),
             ])
-            ->all());
+            ->values()->all());
     }
 }

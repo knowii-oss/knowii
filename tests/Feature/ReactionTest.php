@@ -13,6 +13,7 @@ use App\Support\Emoji;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 
 beforeEach(function () {
@@ -150,3 +151,25 @@ test('the five former kinds become their emoji (#1204)', function () {
         expect(Emoji::isAllowed($quick))->toBeTrue();
     }
 });
+
+// WARNING: aligned with reactions-api.spec.ts and ReactionBar.spec.tsx, where the client reads the same answers
+test('the full answers about reactions are the ones that the client reads', function (string $item) {
+    $answers = json_decode((string) file_get_contents(base_path('tests/Fixtures/reaction-answers.json')), true, flags: JSON_THROW_ON_ERROR);
+    $ada = $this->c['member'];
+    $ada->forceFill(['cuid' => 'u1', 'name' => 'Ada', 'username' => 'ada'])->save();
+    $path = match ($item) {
+        'post' => reactionsPath($this->post),
+        'comment' => reactionsPath($this->post, $this->comment),
+    };
+
+    // The JSON itself: an empty list and an empty object are the same thing for assertJson()
+    $says = fn (TestResponse $answer, string $case) => expect($answer->assertOk()->getContent())->toBe(json_encode($answers[$case]), $case);
+    $this->actingAs($ada);
+
+    $says($this->postJson($path, ['emoji' => '👍']), 'the first reaction');
+    $says($this->getJson($path), 'who reacted');
+    $says($this->getJson('/api/v1/user/frequent-emoji'), 'the emoji of a member who reacted');
+    $says($this->postJson($path, ['emoji' => '👍']), 'the last reaction is taken back');
+    $says($this->getJson($path), 'nobody reacted');
+    $says($this->getJson('/api/v1/user/frequent-emoji'), 'the emoji of a member who never reacted');
+})->with(['post', 'comment']);

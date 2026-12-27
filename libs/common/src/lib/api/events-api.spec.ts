@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import reactionAnswers from '../../../../../tests/Fixtures/reaction-answers.json';
 import { knowiiApiClient } from './knowii-api-client';
 import type { EventRequest } from './communities/event-request.schema';
 
@@ -389,8 +390,10 @@ describe('the calls of the comments of an event (#1516)', () => {
     );
     await run({ data: comment }, () => knowiiApiClient.communities.comments.update(subject, 'k1', { body: 'Changed' }));
     await run(null, () => knowiiApiClient.communities.comments.delete(subject, 'k1'), 204);
-    await run({ data: [] }, () => knowiiApiClient.communities.reactions.toggle({ ...subject, commentCuid: 'k1' }, '👍'));
-    await run({ data: [] }, () => knowiiApiClient.communities.reactions.whoReacted({ ...subject, commentCuid: 'k1' }));
+    await run(reactionAnswers['the first reaction'], () =>
+      knowiiApiClient.communities.reactions.toggle({ ...subject, commentCuid: 'k1' }, '👍'),
+    );
+    await run(reactionAnswers['who reacted'], () => knowiiApiClient.communities.reactions.whoReacted({ ...subject, commentCuid: 'k1' }));
 
     expect(calls).toEqual([
       // One page of the comments (ADR 0073)
