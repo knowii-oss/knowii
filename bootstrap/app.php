@@ -466,6 +466,15 @@ return Application::configure(basePath: dirname(__DIR__))
                 }
             }
 
+            // A form of the application after the end of the session: the sign-in page opens, as an error of the form, so that the
+            // form does not say that it is saved. The error of a form that came too late (below) goes on to the sign-in page too
+            if ($exception instanceof AuthenticationException && $response instanceof RedirectResponse && $request->hasHeader('X-Inertia')) {
+                if (! $request->isMethodSafe()) {
+                    return $response->withErrors([ErrorPages::EXPIRED_FORM_ERROR => ErrorPages::EXPIRED_FORM_MESSAGE]);
+                }
+                $request->session()->keep(['errors']);
+            }
+
             // The page without access (#1561), the lock page of a space (#1421) and the stop page of a notification email (#1478)
             // are their own answer, in every environment
             if ($exception instanceof NoAccessException || $exception instanceof LockedSpaceException || $request->routeIs('mail.stop.*')) {

@@ -203,6 +203,15 @@ test('a form of the application that comes too late goes back to its page, which
         ->assertSessionHasErrors([ErrorPages::EXPIRED_FORM_ERROR => ErrorPages::EXPIRED_FORM_MESSAGE]);
 })->with(['POST', 'PUT', 'DELETE']);
 
+test('a form that comes after the end of the session is an error of the form, on the sign-in page', function () {
+    $this->from('/user/profile')->put('/user/password', [], errorPagesVisit())
+        ->assertRedirect('/login')
+        ->assertSessionHasErrors([ErrorPages::EXPIRED_FORM_ERROR => ErrorPages::EXPIRED_FORM_MESSAGE]);
+
+    // The page of the form asks for a sign-in too: the error goes on to the sign-in page
+    $this->get('/user/profile', errorPagesVisit())->assertRedirect('/login')->assertSessionHas('errors');
+});
+
 test('the page of a limit says when the person can try again', function () {
     RateLimiter::for('error-pages', static fn (Request $request): Limit => Limit::perMinute(1)->by('error-pages'));
     Route::middleware(['web', 'throttle:error-pages'])->get('/error-pages-limit', static fn () => 'ok');
