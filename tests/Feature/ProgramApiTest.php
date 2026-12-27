@@ -165,7 +165,7 @@ test('from the first title to the members: create, save the path, publish, read,
         ->and($read['published_at'])->not->toBeNull()
         ->and($read['stages'][0]['steps'])->toBe([[
             'cuid' => $saved->json('data.stages.0.steps.0.cuid'), 'type' => 'page', 'title' => 'The guide', 'minutes' => 10, 'required' => true, 'only_if' => null, 'can_open' => true,
-            'target' => ['type' => 'page', 'cuid' => $page->cuid, 'slug' => $page->slug, 'space' => ['cuid' => $this->space->cuid, 'slug' => $this->space->slug]], 'done' => false, 'is_new' => false,
+            'target' => ['type' => 'page', 'cuid' => $page->cuid, 'slug' => $page->slug, 'space' => ['cuid' => $this->space->cuid, 'slug' => $this->space->slug]], 'free_preview' => false, 'done' => false, 'is_new' => false,
         ]]);
 
     programCall($role, 'DELETE', programUrl($cuid))->assertNoContent();
