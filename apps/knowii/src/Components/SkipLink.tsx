@@ -10,6 +10,16 @@ export const MAIN_CONTENT_ID = 'main-content';
 export const SPACE_CONTENT_ID = 'space-content';
 
 /**
+ * Gives the focus to a part of the page that no person can reach with the keyboard, for this one time: with a lasting tabindex,
+ * a click on any text in it would give it the focus. The page does not move.
+ */
+export function focusOnce(element: HTMLElement): void {
+  element.tabIndex = -1;
+  element.addEventListener('blur', () => element.removeAttribute('tabindex'), { once: true });
+  element.focus({ preventScroll: true });
+}
+
+/**
  * "Skip to content" (#1598, WCAG 2.4.1): the first stop of the keyboard on a page, visible only while it has the focus. It
  * gives the focus to the content, after the bars and the navigation of the spaces: the next Tab is the first control there.
  */
@@ -21,10 +31,7 @@ export function SkipLink() {
     }
     // The address stays as it is: its part after "#" names a comment or a message
     event.preventDefault();
-    // Only for this focus: with a lasting tabindex, a click on any text of the page would give the focus to the content
-    content.tabIndex = -1;
-    content.addEventListener('blur', () => content.removeAttribute('tabindex'), { once: true });
-    content.focus({ preventScroll: true });
+    focusOnce(content);
     content.scrollIntoView({ block: 'start' });
   };
 
