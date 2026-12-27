@@ -143,6 +143,11 @@ class Constants
 
     public const int MAX_LENGTH_PROGRAM_WAY_IN_NAME = 80;
 
+    // The programs that come after one, and the words that say for whom each one is (#1868)
+    public const int MAX_NEXT_PROGRAMS = 3;
+
+    public const int MAX_LENGTH_PROGRAM_NEXT_FOR_WHOM = 160;
+
     public const int MAX_LENGTH_PROGRAM_STAGE_TITLE = 100;
 
     public const int MAX_LENGTH_PROGRAM_STAGE_TEXT = 500;

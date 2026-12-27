@@ -48,6 +48,8 @@ class ProgramResource extends AbstractKnowiiJsonResource
             // How a person gets access whom the door does not let in (#1867), null for the others. In a list, the link only
             'way_in' => $this->when($program->canStart !== null, fn () => $program->wayIn?->toArray()),
             'progress' => $this->when($program->progress !== null, fn () => $program->progress?->toArray()),
+            // What comes next (#1868), after NextPrograms::load only: a list has none
+            'next_programs' => $this->when($program->next !== null, fn () => $program->next?->toResourceCollection(NextProgramResource::class)),
             // For the people who write the programs only
             'state' => $this->when($program->readerManages, fn () => $program->state->value),
             'version' => $this->when($program->readerManages, fn () => $program->version),

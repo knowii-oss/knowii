@@ -91,6 +91,16 @@ final readonly class ProgramProgress
         }
     }
 
+    /**
+     * The same from the columns `started_at` and `completed_at` that a query of programs brought from the start of the reader
+     */
+    public static function ofRow(Program $program): self
+    {
+        [$startedAt, $completedAt] = [$program->getAttribute('started_at'), $program->getAttribute('completed_at')];
+
+        return new self($startedAt instanceof Carbon ? $startedAt : null, $completedAt instanceof Carbon ? $completedAt : null);
+    }
+
     public function isComplete(Program $program): bool
     {
         return $this->done !== null && $this->done > 0 && $this->done === $program->counts?->steps;

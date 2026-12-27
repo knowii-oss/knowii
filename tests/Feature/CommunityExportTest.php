@@ -27,6 +27,7 @@ use App\Models\Page;
 use App\Models\Post;
 use App\Models\Program;
 use App\Models\ProgramEnrolment;
+use App\Models\ProgramLink;
 use App\Models\ProgramMark;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
@@ -541,7 +542,8 @@ test('the export holds the programs with their whole path, a draft and a step wi
         $steps[] = ProgramStep::factory()->inStage($stage)->to($kind, $target)->create(['position' => 3 + $index, 'title' => null, 'minutes' => null]);
     }
     $none = ['page' => null, 'space' => null, 'event' => null, 'resource' => null, 'url' => null, 'title' => null, 'minutes' => null, 'required' => true, 'only_if' => null];
-    Program::factory()->create(['community_id' => $f['community']->id, 'title' => 'Still a draft', 'position' => 1]);
+    $draft = Program::factory()->create(['community_id' => $f['community']->id, 'title' => 'Still a draft', 'position' => 1]);
+    ProgramLink::query()->create(['community_id' => $f['community']->id, 'program_id' => $published->id, 'next_program_id' => $draft->id, 'position' => 0, 'for_whom' => 'If you want an answer']);
     Program::factory()->published()->create(['title' => 'Secret of the other community']);
 
     $files = runCommunityExport($f['community']);
@@ -554,6 +556,7 @@ test('the export holds the programs with their whole path, a draft and a step wi
             'cuid' => $published->cuid, 'title' => 'Notes that work', 'slug' => $published->slug, 'emoji' => null, 'outcome' => 'Ten notes', 'description' => 'For a start',
             'state' => 'published', 'position' => 0, 'start_here_for' => null,
             'door' => 'groups', 'access_groups' => [$gold->cuid], 'way_in_name' => 'See what Gold gives you', 'way_in_url' => 'https://example.com/gold',
+            'next_programs' => [['program' => $draft->cuid, 'for_whom' => 'If you want an answer']],
             'published_at' => $dates($published->published_at), 'created_at' => $dates($published->created_at), 'updated_at' => $dates($published->updated_at),
             'stages' => [[
                 'cuid' => $stage->cuid, 'title' => null, 'text' => null, 'result' => 'Your first note',

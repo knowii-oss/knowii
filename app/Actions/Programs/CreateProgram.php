@@ -36,7 +36,7 @@ class CreateProgram implements CreatesPrograms
         Gate::forUser($user)->authorize('manage', [Program::class, $community]);
 
         ProgramInputRules::clean($input);
-        /** @var array{title: string, emoji?: string|null, outcome?: string|null, description?: string|null, start_here_for?: string|null, door?: string, access_groups?: list<string>, way_in_name?: string|null, way_in_url?: string|null} $validated */
+        /** @var array{title: string, emoji?: string|null, outcome?: string|null, description?: string|null, start_here_for?: string|null, door?: string, access_groups?: list<string>, way_in_name?: string|null, way_in_url?: string|null, next_programs?: list<array{program: string, for_whom: string}>} $validated */
         $validated = Validator::make($input, ProgramInputRules::fields(true))->validate();
 
         $stages = array_key_exists('stages', $input) ? ProgramPathInputRules::validate(['stages' => $input['stages']])['stages'] : null;
@@ -71,6 +71,7 @@ class CreateProgram implements CreatesPrograms
             $created->save();
             $created->setRelation('community', $community);
             ProgramDoor::writeGroups($created, $validated['access_groups'] ?? null);
+            ProgramNext::write($created, $validated['next_programs'] ?? null);
             if ($stages !== null) {
                 SaveProgramPath::write($user, $created, $stages);
             }

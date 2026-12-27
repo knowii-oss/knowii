@@ -15,6 +15,7 @@ use App\Models\ProgramStep;
 use App\Models\Space;
 use App\Models\User;
 use App\Support\CommunityRoles;
+use App\Support\NextPrograms;
 use App\Support\NoAccess;
 use App\Support\ProgramAccess;
 use App\Support\ProgramCompletion;
@@ -92,7 +93,7 @@ class ProgramController extends Controller
         // WARNING: aligned with the props of Pages/Programs/Show.tsx
         return Jetstream::inertia()->render($request, 'Programs/Show', [
             ...self::shell($request, $community),
-            'program' => static function () use ($request, $reader, $program, $manages): ProgramResource {
+            'program' => static fn (): ProgramResource => CommunityRoles::withKnownReader($reader, $community, static function () use ($request, $reader, $program, $manages): ProgramResource {
                 $programs = new Collection([$program]);
                 ProgramPaths::load($reader, $programs, $manages);
                 // The managers can take the last open step out: the program is then complete without a mark (#1864)
@@ -101,9 +102,10 @@ class ProgramController extends Controller
                     ProgramCompletion::settleNow($reader, $program);
                     ProgramProgress::load($reader, $programs);
                 }
+                NextPrograms::load($reader, $program, $manages);
 
                 return $program->toResource();
-            },
+            }),
         ]);
     }
 
@@ -131,6 +133,7 @@ class ProgramController extends Controller
 
         return self::editor($request, $community, static function () use ($reader, $program): ProgramResource {
             ProgramPaths::load($reader, new Collection([$program]), true);
+            NextPrograms::load($reader, $program, true);
 
             return $program->toResource();
         });

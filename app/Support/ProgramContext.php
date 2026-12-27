@@ -149,6 +149,10 @@ final readonly class ProgramContext
             return null;
         }
         ProgramPaths::load($this->reader, new Collection([$this->program]), false);
+        // The end of the last step says what comes next (#1868). Before it, the page has no place for it
+        if ($this->program->progress?->startedAt !== null && $this->program->progress->next === null) {
+            NextPrograms::load($this->reader, $this->program, false);
+        }
 
         return $this->program->toResource();
     }

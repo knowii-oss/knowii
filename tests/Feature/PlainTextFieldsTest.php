@@ -204,6 +204,15 @@ function plainTextStored(string $field, string $text): array
             $created = app(CreatesPrograms::class)->create($owner, $community, ['title' => 'Notes that work', $key => $text]);
 
             return ['created' => $created->{$key}, 'updated' => app(UpdatesPrograms::class)->update($owner, $created, [$key => $two])->{$key}];
+        case 'the words of a program that comes next':
+            $next = app(CreatesPrograms::class)->create($owner, $community, ['title' => 'Letters']);
+            $entry = static fn (string $words): array => ['next_programs' => [['program' => $next->cuid, 'for_whom' => $words]]];
+            $created = app(CreatesPrograms::class)->create($owner, $community, ['title' => 'Notes that work', ...$entry($text)]);
+            $words = static fn (): ?string => $created->nextLinks()->value('for_whom');
+            $first = $words();
+            app(UpdatesPrograms::class)->update($owner, $created, $entry($two));
+
+            return ['created' => $first, 'updated' => $words()];
         case 'the result of a stage of a program':
         case 'the text of a stage of a program':
             $key = str_contains($field, 'result') ? 'result' : 'text';
@@ -254,6 +263,7 @@ dataset('one-line fields', [
     'the name of an API token',
     'the title of a program',
     'the outcome of a program',
+    'the words of a program that comes next',
     'the result of a stage of a program',
     'the title of a step of a program',
     'the "only if" line of a step of a program',
