@@ -1,6 +1,6 @@
 # Access, plans and sales design for the Knowii Platform (2026-12-27)
 
-Status: Approved (2026-12-27). Built: slice F1, the switches of an instance (#1908), with the programs as the first feature, slice G1, the reasons for access (#1452), slice N1, one meaning of "offer" (#1915), and slice T1, the storage of a community with the limit of the instance (#1909). The numbers and the prices of section 12 are a proposal. Tracking issues: #1903 (switches and plans) and #1899 (sales), with #1908, #1452, #1909, #1910, #1911, #869, #613, #1900, #1901, #335, #1907 and #1912. Order of the work: #1913. Decision records: [ADR 0087](../../adr/0087-one-class-answers-which-features-an-instance-has.md) (switches), [ADR 0088](../../adr/0088-each-access-keeps-its-reasons-and-one-row-says-who-is-in-a-group.md) (reasons), [ADR 0089](../../adr/0089-the-storage-of-a-community-is-the-sum-of-its-stored-files.md) (storage), [ADR 0090](../../adr/0090-plans-are-configuration-and-open-tools-for-the-managers.md) (plans) and [ADR 0091](../../adr/0091-a-community-sells-through-an-offer-and-the-provider-is-read.md) (sales).
+Status: Approved (2026-12-27). Built: slice F1, the switches of an instance (#1908), with the programs as the first feature, slices G1 and G2, the reasons for access and their dates (#1452), slice N1, one meaning of "offer" (#1915), and slice T1, the storage of a community with the limit of the instance (#1909). The numbers and the prices of section 12 are a proposal. Tracking issues: #1903 (switches and plans) and #1899 (sales), with #1908, #1452, #1909, #1910, #1911, #869, #613, #1900, #1901, #335, #1907 and #1912. Order of the work: #1913. Decision records: [ADR 0087](../../adr/0087-one-class-answers-which-features-an-instance-has.md) (switches), [ADR 0088](../../adr/0088-each-access-keeps-its-reasons-and-one-row-says-who-is-in-a-group.md) (reasons), [ADR 0089](../../adr/0089-the-storage-of-a-community-is-the-sum-of-its-stored-files.md) (storage), [ADR 0090](../../adr/0090-plans-are-configuration-and-open-tools-for-the-managers.md) (plans) and [ADR 0091](../../adr/0091-a-community-sells-through-an-offer-and-the-provider-is-read.md) (sales).
 
 An instance chooses which features exist. A community can pay the instance for a plan. A member can pay a community for an offer. This design says how the three fit together, and what a person keeps when one of them ends.
 
@@ -243,6 +243,14 @@ An entitlement that goes away and comes back is one grant that ended and a new o
 1. A reminder goes 7 days before the end: a notification and an email ("Your access to Club ends on 28 January"). An access of less than 14 days gets it 2 days before, one of less than 3 days gets none. None goes when another reason keeps the person in the group, and none for a purchase, which has its own messages (6.8).
 2. At the end: one notification, no email. The row goes, the live connections end, and the notifications of the spaces that closed go, as today.
 3. What the person wrote stays. The progress stays, because they are still a member.
+
+Settled with slice G2:
+
+1. The reminder and the line of the end are of level 1 ("Needs you"). The reminder goes at 08:00 in the time zone of the person. Its email has no group and no switch of its own: the pause, the quiet hours and the stop of a community count.
+2. The reminder waits 10 minutes after a change of the end, so a mistake that is repaired sends nothing. It goes away when the end moves, and the new end has its own one. A scheduler that stopped for some days sends no reminder for an end that passed.
+3. No reminder and no line of the end goes to the owner and the admins: they read every space. A removal by hand sends no line.
+4. The state "Paused" and the purchases come with O2.
+5. The start of a reason and the end of one single reason are in the API only. The screens show a start, and change the end of one reason.
 
 ### 4.5 Who sees the reasons
 
@@ -697,7 +705,7 @@ Each screen works with the keyboard and a screen reader, at 320 px, in both them
 | `GET /features`                                                                                                                                      | None: also for a visitor             | F1     |
 | `GET /communities/{c}/access-groups/{g}/members` with `reasons`; `POST` with `starts_at`, `ends_at`                                                  | `groups:read`, `groups:write`        | G1, G2 |
 | `PATCH`, `DELETE /communities/{c}/access-grants/{grant}`; `GET .../access-grants?ends_before=`                                                       | `groups:write`, `groups:read`        | G2     |
-| `GET /communities/{c}/membership/access` (own reasons)                                                                                               | `communities:read`                   | G2     |
+| `GET /communities/{c}/membership/access` (own reasons)                                                                                               | `communities:read`                   | G1, G2 |
 | `GET /communities/{c}/storage`                                                                                                                       | `communities:read`, owner and admins | T1     |
 | `GET /communities/{c}/plan`; `GET /plans`; `GET /public/communities`                                                                                 | `communities:read`; none; none       | P1, P2 |
 | `GET`, `POST`, `DELETE /instance/communities/{c}/plan-grants`; `PUT /instance/communities/{c}/sales-stop`                                            | `instance:read`, `instance:write`    | P1, S1 |
@@ -742,15 +750,15 @@ Each screen works with the keyboard and a screen reader, at 320 px, in both them
 
 Each change is made in the template and in the hosted text, inside a block of its feature. The block shows while the feature is on, and also while the instance still stores personal data of it: the data stays when a feature goes off, and a text has to name all the data that the instance holds.
 
-| Text                              | What changes                                                                                                                                                  | Slice      |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| Privacy policy, sections 2, 4, 5  | The reasons and dates of an access; purchases; the record of a payment; affiliates; the provider of a community receives the data of a buyer; the two periods | G1, O2, A1 |
-| Terms, section 6 "Price"          | It says that the service is free for now. It gets the plans: the price, the renewal, the end day by day, the 14 days                                          | W1         |
-| Terms, a new section              | Buying from a community: the community is the seller and sets the price, the terms and the refunds; the instance is not a party; the 14 days                  | O2         |
-| Terms, a new section              | Selling: who can sell, what is not sold, the duty to say who sells, and the reasons and the notice before the operator stops the sales                        | O2         |
-| Data processing agreement         | The community is the controller of its sales, and its provider is its own choice. The record of a payment is a duty of the operator                           | O2         |
-| Sub-processors                    | The provider of the plans of the operator, never the provider of a community                                                                                  | W1         |
-| `SELF_HOSTING.md`, `.env.example` | Every setting of this design; the start check; "Before you close an instance"; the guide for a seller of plans                                                | Each       |
+| Text                              | What changes                                                                                                                                                  | Slice          |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| Privacy policy, sections 2, 4, 5  | The reasons and dates of an access; purchases; the record of a payment; affiliates; the provider of a community receives the data of a buyer; the two periods | G1, G2, O2, A1 |
+| Terms, section 6 "Price"          | It says that the service is free for now. It gets the plans: the price, the renewal, the end day by day, the 14 days                                          | W1             |
+| Terms, a new section              | Buying from a community: the community is the seller and sets the price, the terms and the refunds; the instance is not a party; the 14 days                  | O2             |
+| Terms, a new section              | Selling: who can sell, what is not sold, the duty to say who sells, and the reasons and the notice before the operator stops the sales                        | O2             |
+| Data processing agreement         | The community is the controller of its sales, and its provider is its own choice. The record of a payment is a duty of the operator                           | O2             |
+| Sub-processors                    | The provider of the plans of the operator, never the provider of a community                                                                                  | W1             |
+| `SELF_HOSTING.md`, `.env.example` | Every setting of this design; the start check; "Before you close an instance"; the guide for a seller of plans                                                | Each           |
 
 Before other communities than the ones of the operator sell on an instance, its operator asks a tax adviser and a lawyer about: the platform and the VAT of an electronic service, the records of sales, the reports of sellers, the words on the button, and "service" or "content" for the 14 days. `SALES_BY=listed` exists for this time.
 

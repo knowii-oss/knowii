@@ -1,6 +1,6 @@
 # 0088. Each access keeps its reasons, and one row says who is in a group
 
-- Status: Accepted. Built: the reasons, their writer, the migration, and who sees them (points 1 to 4, 6 and 9). Not built yet: the ends (point 5), a number of days on an invitation and a link (point 7), purchases and cohorts
+- Status: Accepted. Built: the reasons, their writer, the migration, and who sees them (points 1 to 4, 6 and 9), and the dates (points 5 and 7). Not built yet: purchases and cohorts
 - Date: 2026-12-27
 - Issue: #1452
 - Design: [Access, plans and sales](../design/access-plans-sales/design.md), section 4
@@ -30,6 +30,15 @@ A person is in an access group by a row of `access_group_members` with two flags
 4. Events go out only when the person enters or leaves the group, not when one of several reasons changes.
 5. A removal that leaves a reason answers with the member and what stays, so a screen can say it. A removal that leaves none answers without a body.
 6. An answer holds at most the 20 newest reasons that ended. The export holds all of them.
+
+### Settled with the dates (2026-12-27)
+
+1. A read never writes. Between the end of a reason and the next run of `access:settle`, at most about a minute, the row still opens the spaces. The writer settles first the one person and group that it is about to change, under its own locks. So a change, a removal or a new reason never works on a reason whose end passed, and never brings one back. "Your access" and the member list show a reason whose end passed as ended.
+2. `access:settle` works on 500 reasons at a time. A run that comes late or twice gives the same rows. The events, the notifications and the end of the live connections go after the commit.
+3. A reason that an invitation or a link gave for a number of days keeps that number (`access_group_grants.access_days`). It is how "one length for one person and one group" is known. A second length gives nothing, also a longer one. An invitation or a link without an end takes the end away. A manager can always give the group again by hand.
+4. A leave ends such a reason and keeps its row for `RETENTION_ENDED_GRANTS_DAYS`. This changes point 1 of the first slice for these reasons only: the other ones are deleted.
+5. A number of days ends at the end of the last day, in the time zone of the person who joins. A date by hand is an instant that the client gives: the screens give the last second of the day, in the time zone of the manager.
+6. The reminder is claimed with one write on the reason, so two runs send one. A new end makes a new reminder possible.
 
 ## Consequences
 

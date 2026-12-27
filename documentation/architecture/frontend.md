@@ -317,7 +317,9 @@ Vitest and Testing Library, in `*.spec.tsx` files next to the component. Test th
 1. `Components/Communities/AccessReasons` holds every word of a reason, for the people who manage the members and for the person. The server leaves out what the reader may not see: the page decides nothing.
 2. `Components/Communities/GroupMembersDialog` lists the members of a group with their reasons and, closed, the reasons that ended. "Remove" shows only when a reason can be taken away. Its question says what goes, what stays, and whether the person stays in the group, before the press.
 3. The answer of the removal is the truth: with a member the person stays, with what the answer says; without one the person goes from the list.
-4. The About page shows "Your access" to a person who is in at least one group (the prop `access`): their groups by name, each with its reasons.
+4. The About page shows "Your access" to a person who is, was or will be in a group (the prop `access`): their groups by name, each with its state in one sentence (`ownAccessWords`) and its reasons. The lock page says the same sentence about a group that opens the space (the prop `access` of `Spaces/Locked`).
+5. `Components/Communities/AccessEnd` holds the field "For how long" (a last day by hand, a number of days for an invitation and a link) and the dialog that changes the end of a reason. The dialog says before the save until when the person has the group. `GroupMembersDialog` lists the ends of the next 30 days with `ends_before`.
+6. Every end goes through `accessEndInWords()` and `endOfDayIso()` (`libs/common/src/lib/utils/access-end.fn.ts`), with the time zone of the account: "28 January" when it is the end of a day for the reader, else "29 January, 07:59". There is no countdown.
 
 ## The "Getting started" card (#1398, [ADR 0083](../adr/0083-new-members-get-marked-access-groups-and-a-landing-space.md), [design](../design/onboarding/design.md) 6.2 to 6.4)
 

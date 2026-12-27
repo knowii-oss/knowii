@@ -195,8 +195,10 @@ The reasons for access ([ADR 0088](../adr/0088-each-access-keeps-its-reasons-and
 
 1. The owner and the admins read every reason of every member of a group: who gave it, the invite link, the dates, the note, and the ones that ended.
 2. A moderator who manages members or spaces reads the same without two things: a rule is "another way", and an invite link has no name.
-3. A person reads their own reasons that hold, on the About page or with `GET /communities/{community}/membership/access` (token ability `communities:read`): the kind, the dates, the note, and the name of who invited them.
+3. A person reads their own reasons that hold, on the About page or with `GET /communities/{community}/membership/access` (token ability `communities:read`): the kind, the dates, the note, and the name of who invited them, and the groups whose access ended in the last 30 days or starts later. The lock page of a space tells it only for the groups that open the space.
 4. Another member reads nothing.
+
+Who may add a person to a group may also give the access a start and an end, change the end and end one reason (`manageAccessGroupMembers`, token ability `groups:write`), only for the reasons that people of the community gave: a rule has its own end.
 
 Only a member of the community gets a group by a rule. A member reads their own keys and the date of the last check in the profile settings or with `GET /user/entitlements` (token ability `entitlements:read`, not in the default set); nobody reads the keys of another member. The change call of the provider (`POST /webhooks/oidc/entitlements`) has no session and no token ability: its proof is the signature of the provider.
 
