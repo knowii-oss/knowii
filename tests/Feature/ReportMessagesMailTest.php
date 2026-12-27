@@ -94,11 +94,13 @@ function rmmDecide(ModerationCase $case, array $body = ['content_action' => 'rem
 
 /**
  * Runs what waits in the queues: the lines, then the emails
+ *
+ * `--memory` 0: the worker runs in the process of the tests, which can hold more than the 128 MB after which a worker stops
  */
 function rmmWork(): void
 {
     foreach (['notifications', 'mail'] as $queue) {
-        Artisan::call('queue:work', ['connection' => 'database', '--stop-when-empty' => true, '--queue' => $queue, '--sleep' => 0, '--tries' => 3]);
+        Artisan::call('queue:work', ['connection' => 'database', '--stop-when-empty' => true, '--memory' => 0, '--queue' => $queue, '--sleep' => 0, '--tries' => 3]);
     }
 }
 
@@ -473,7 +475,7 @@ test('while the mail budget holds mail, no email goes: the row is held, the line
     $case = rmmDecide(rmmCase());
     rmmWork();
     Mail::to('ada@example.com')->queue(new MagicLink('a-token'));
-    Artisan::call('queue:work', ['connection' => 'database', '--stop-when-empty' => true, '--queue' => 'default', '--sleep' => 0]);
+    Artisan::call('queue:work', ['connection' => 'database', '--stop-when-empty' => true, '--memory' => 0, '--queue' => 'default', '--sleep' => 0]);
 
     expect(array_keys(rmmSent()))->toBe(['ada@example.com'])
         ->and(rmmRows())->toBe(['held', 'held'])

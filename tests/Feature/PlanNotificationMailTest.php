@@ -104,7 +104,7 @@ test('a reply goes 10 minutes after it came, also when the row waited for a late
     Carbon::setTestNow($came);
     waitingReply($ada, comment: ['created_at' => now()]);
     expect(pnmPlan()['queued'])->toBeLessThanOrEqual(1);
-    $this->artisan('queue:work', ['connection' => 'database', '--stop-when-empty' => true, '--queue' => 'mail', '--sleep' => 0]);
+    $this->artisan('queue:work', ['connection' => 'database', '--stop-when-empty' => true, '--memory' => 0, '--queue' => 'mail', '--sleep' => 0]);
 
     expect(pnmDue($ada))->toBe($goes)
         ->and(MailDelivery::query()->where('status', KnowiiMailDeliveryStatus::Sent)->where('claimed_at', '>', now()->subMinutes(5))->count())->toBe(0);
@@ -140,7 +140,7 @@ test('a reply that comes while the email is in the queue makes no second email (
     waitingReply($ada, comment: ['created_at' => now()]);
     pnmPlan();
 
-    $this->artisan('queue:work', ['connection' => 'database', '--stop-when-empty' => true, '--queue' => 'mail', '--sleep' => 0]);
+    $this->artisan('queue:work', ['connection' => 'database', '--stop-when-empty' => true, '--memory' => 0, '--queue' => 'mail', '--sleep' => 0]);
 
     expect(MailDelivery::query()->where('status', KnowiiMailDeliveryStatus::Sent)->count())->toBe(1)
         ->and(pnmDue($ada))->toBe('2026-11-24T17:00:00Z')

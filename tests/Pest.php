@@ -572,7 +572,7 @@ function signUpThroughLink(array $fields): TestResponse
     $form = array_intersect_key($fields, array_flip(['name', 'email', 'turnstile_token', 'website']));
     test()->post('/register', $form)->assertSessionHasNoErrors();
     if (config('queue.default') !== 'sync') {
-        Artisan::call('queue:work', ['connection' => config('queue.default'), '--stop-when-empty' => true, '--queue' => 'default', '--sleep' => 0, '--tries' => 1]);
+        Artisan::call('queue:work', ['connection' => config('queue.default'), '--stop-when-empty' => true, '--memory' => 0, '--queue' => 'default', '--sleep' => 0, '--tries' => 1]);
     }
 
     $email = is_string($fields['email'] ?? null) ? mb_strtolower($fields['email']) : '';

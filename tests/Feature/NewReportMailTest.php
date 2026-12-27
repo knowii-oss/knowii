@@ -88,7 +88,7 @@ function nrmReport(?Post $post = null, ?User $by = null, string $reason = 'spam'
 
 function nrmWork(string $queue = 'mail'): void
 {
-    Artisan::call('queue:work', ['connection' => 'database', '--stop-when-empty' => true, '--queue' => $queue, '--sleep' => 0, '--tries' => 3]);
+    Artisan::call('queue:work', ['connection' => 'database', '--stop-when-empty' => true, '--memory' => 0, '--queue' => $queue, '--sleep' => 0, '--tries' => 3]);
 }
 
 /**
