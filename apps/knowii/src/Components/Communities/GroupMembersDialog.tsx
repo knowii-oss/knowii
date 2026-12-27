@@ -145,10 +145,15 @@ export function GroupMembersDialog(props: { communityCuid: string; group: Access
     if (asked === groupChanges.current) {
       setLoadingMore(false);
     }
-    const [firstNew] = notIn(members, page?.items ?? []);
-    if (firstNew && page?.pagination.nextOffset === null) {
-      // "Show more" goes away with the last members, and the focus with it: the first new row gets it
-      focusAfterRender(() => (document.activeElement === document.body ? document.getElementById(focus.rowProps(firstNew.cuid).id) : null));
+    if (page?.pagination.nextOffset === null) {
+      // "Show more" goes away with the last members, and the focus with it: the first new row gets it. When the page brought
+      // nobody new (somebody left the group meanwhile), the last row gets it, and without a row the first field
+      const row = notIn(members, page.items)[0] ?? members.at(-1);
+      focusAfterRender(() =>
+        document.activeElement === document.body
+          ? ((row && document.getElementById(focus.rowProps(row.cuid).id)) ?? document.getElementById('access-group-member'))
+          : null,
+      );
     }
   };
 
