@@ -9,15 +9,31 @@ import {
   PAGE_URL,
 } from '@knowii/common';
 import { FaArrowDown, FaArrowUp, FaArrowUpRightFromSquare, FaChevronDown, FaLock, FaTrash, FaTriangleExclamation } from 'react-icons/fa6';
-import { Button, CharacterCount, Checkbox, cn, InputError, InputLabel, Select, TextInput, useAccountTimeZone } from '@/Components/ui';
+import {
+  Badge,
+  Button,
+  CharacterCount,
+  Checkbox,
+  cn,
+  InputError,
+  InputLabel,
+  Select,
+  TextInput,
+  useAccountTimeZone,
+} from '@/Components/ui';
+import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
+import { FreePreviewField } from './FreePreviewField';
 import type { EditStage, EditStep, StepError, StepField } from './path-editor';
 import { aboutTarget, isOnHold, nameOf, numbersOf, stepsIn, titleOf } from './path-editor';
 import { webAddressIn } from './web-address';
 import { aboutOf, eventState, hostOf, hrefOfTarget } from './program-steps';
 import { PROGRAM_WORDS, timeText } from './program-words';
+import type { FreePreviews } from './use-free-previews';
 
 export interface StepEditorProps {
-  community: Pick<Community, 'slug'>;
+  community: Pick<Community, 'slug' | 'name'>;
+  free: FreePreviews;
+  isDraft: boolean;
   step: EditStep;
   index: number;
   /**
@@ -74,6 +90,8 @@ export function StepEditor({
   onSplit,
   onRemove,
   onReplace,
+  free,
+  isDraft,
 }: StepEditorProps) {
   const panelId = useId();
   const title = titleOf(step);
@@ -86,6 +104,7 @@ export function StepEditor({
     ? PROGRAM_WORDS.aboutStep(step.type, null)
     : `${step.target ? aboutOf(asShown(step, minutes), { zone }) : PROGRAM_WORDS.aboutStep(step.type, minutes, host)}${minutes === null ? ', no time yet' : ''}`;
   const stageAt = stages.findIndex((stage) => stage.key === step.stage);
+  const access = step.gone ? undefined : free.accessOf(step)?.access;
 
   const move = (by: 'up' | 'down'): ReactNode => (
     <Button
@@ -153,7 +172,26 @@ export function StepEditor({
           )}
           {error !== undefined && !open && <p className="text-sm text-danger-text">{error.text}</p>}
         </div>
-        <p className="col-start-2 self-center text-sm wrap-anywhere text-muted @xl:col-start-3 @xl:row-start-1">{about}</p>
+        <p className="col-start-2 self-center text-sm wrap-anywhere text-muted @xl:col-start-3 @xl:row-start-1 @xl:max-w-56 @xl:text-right">
+          {access === 'free' ? (
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 @xl:justify-end">
+              <span>
+                {about}
+                <span className="sr-only">, </span>
+              </span>
+              <Badge variant="success">{FREE_PREVIEW_WORDS.label}</Badge>
+            </span>
+          ) : (
+            <>
+              {about}
+              {free.isMixed && access === 'members' && (
+                <span className="@xl:block">
+                  <span className="@xl:sr-only">, </span>open to every member
+                </span>
+              )}
+            </>
+          )}
+        </p>
         {/* On a narrow list, below the title: each row is then the same, whatever the length of its title */}
         <div className={cn(above, '-mr-1 flex items-center @xl:col-start-4 @xl:row-start-1')}>
           {move('up')}
@@ -191,6 +229,8 @@ export function StepEditor({
           onSplit={onSplit}
           onRemove={onRemove}
           onReplace={onReplace}
+          free={free}
+          isDraft={isDraft}
         />
       )}
     </li>
@@ -265,6 +305,8 @@ function StepFields({
   onSplit,
   onRemove,
   onReplace,
+  free,
+  isDraft,
 }: StepFieldsProps) {
   const isPage = step.type !== 'link';
   const id = (field: StepField) => stepFieldId(step, field);
@@ -352,7 +394,8 @@ function StepFields({
       </div>
       <div
         className={cn(
-          'grid items-start gap-4',
+          // A long title in "Place" must not make the fields wider than the row
+          'grid grid-cols-[minmax(0,1fr)] items-start gap-4',
           stages.length > 1 ? '@xl:grid-cols-[9rem_minmax(0,2fr)_minmax(0,3fr)]' : '@xl:grid-cols-[10rem_minmax(0,1fr)]',
         )}
       >
@@ -433,6 +476,7 @@ function StepFields({
           </div>
         )}
       </div>
+      <FreePreviewField id={id('free')} community={community} step={step} free={free} isDraft={isDraft} />
       {/* A target that is gone, or closed, since it was chosen */}
       <InputError id={`${id('target')}-error`} message={errorOf('target')} />
       <div className="flex flex-wrap items-center gap-2">

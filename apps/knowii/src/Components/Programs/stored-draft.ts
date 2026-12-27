@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { ProgramState } from '@knowii/common';
-import { programDoorSchema, programStepSchema, programStepTypeSchema } from '@knowii/common';
+import { lockedSpaceSchema, programDoorSchema, programPageAccessSchema, programStepSchema, programStepTypeSchema } from '@knowii/common';
 import type { ProgramDraft } from './path-editor';
 
 /*
@@ -31,6 +31,9 @@ const stepSchema = z.object({
   onlyIf: z.string(),
   canOpen: z.boolean(),
   gone: z.boolean(),
+  // Of the moment when the tab kept it. A mark can change after that: use-free-previews.ts asks again
+  access: programPageAccessSchema.optional(),
+  lockedSpace: lockedSpaceSchema.optional(),
 });
 const stageSchema = z.object({ key: z.string(), cuid: z.string().optional(), title: z.string(), text: z.string(), result: z.string() });
 const draftSchema = z.object({

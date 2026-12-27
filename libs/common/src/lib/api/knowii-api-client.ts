@@ -238,6 +238,8 @@ import type { Space, SpaceCreateInput, SpaceForm, SpaceGroup, SpaceGroupForm } f
 import { spaceGroupSchema, spaceSchema } from '../types/space.schema';
 import type { LockScreenUpdateInput, SpaceLockScreen } from '../types/space-lock-screen.schema';
 import { spaceLockScreenSchema } from '../types/space-lock-screen.schema';
+import type { FreePreviewLink } from '../types/free-preview.schema';
+import { freePreviewSchema } from '../types/free-preview.schema';
 import type { Author, Paginated, Pagination, Post, PostCreateInput, PostForm } from '../types/post.schema';
 import { authorSchema, paginationSchema, postSchema } from '../types/post.schema';
 import type { Comment, CommentForm, CommentPage } from '../types/comment.schema';
@@ -1189,6 +1191,15 @@ export const knowiiApiClient = {
      * The free previews (#1881, ADR 0086): what every member of the community reads, also without access to the space
      */
     freePreviews: {
+      /**
+       * The free previews of a community, in the order of its navigation
+       */
+      list: (communityCuid: string, limit: number, offset: number): Promise<ApiResult<Paginated<FreePreviewLink>>> =>
+        apiPageRequest(
+          `${communityPath(COMMUNITY_FREE_PREVIEWS_API_PATH, communityCuid)}?limit=${limit}&offset=${offset}`,
+          freePreviewSchema.pick({ cuid: true, slug: true, title: true, type: true }),
+          'Failed to load the free previews.',
+        ),
       /**
        * Make several lessons and pages free previews and close others, all or none: the people who manage the spaces. The answer
        * has each page in the order of the request

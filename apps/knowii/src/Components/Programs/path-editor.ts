@@ -1,6 +1,8 @@
 import type {
+  LockedSpace,
   Program,
   ProgramInput,
+  ProgramPageAccess,
   ProgramStageInput,
   ProgramStep,
   ProgramStepInput,
@@ -74,6 +76,15 @@ export interface EditStep {
   onlyIf: string;
   canOpen: boolean;
   gone: boolean;
+  /**
+   * What a member without access gets of the target (#1881). It belongs to the target, not to the step: no save sends it. Nothing
+   * for a step that this person cannot open
+   */
+  access?: ProgramPageAccess;
+  /**
+   * The space of a closed step, when its managers show it locked
+   */
+  lockedSpace?: LockedSpace;
 }
 
 /**
@@ -132,6 +143,7 @@ export function newStep(target: PickedTarget, words: Partial<Pick<EditStep, 'own
     ownTitle: '',
     minutes: target.minutes === null ? '' : String(target.minutes),
     textMinutes: target.minutes,
+    ...(target.page_access ? { access: target.page_access } : {}),
     ...words,
   };
 }
@@ -176,6 +188,8 @@ const storedStep = (step: ProgramStep, stage: string): EditStep => ({
   onlyIf: step.only_if ?? '',
   canOpen: step.can_open,
   gone: step.gone === true,
+  ...(step.page_access ? { access: step.page_access } : {}),
+  ...(step.locked_space ? { lockedSpace: step.locked_space } : {}),
 });
 
 /**
@@ -484,7 +498,10 @@ export type PathAction =
    * `keeps`: its steps go to the stage before it, and those of the first stage to the one after it
    */
   | { do: 'remove stage'; stage: string; keeps: boolean }
-  | { do: 'remove'; key: string }
+  /**
+   * `staysFree`: its lesson is a free preview, and the mark is not in the program (#1881)
+   */
+  | { do: 'remove'; key: string; staysFree?: 'lesson' | 'page' | undefined }
   | { do: 'replace'; key: string; step: EditStep }
   | { do: 'edit'; key: string; changes: Partial<EditStep> }
   | { do: 'undo' }
@@ -521,7 +538,7 @@ export const stageBeside = (stages: EditStage[], key: string): EditStage | undef
  */
 const inOrder = (stages: EditStage[], steps: EditStep[]): EditStep[] => stages.flatMap((stage) => stepsIn(steps, stage.key));
 
-const counts = (step: EditStep): boolean => step.required && !step.gone && !isOnHold(step);
+export const counts = (step: EditStep): boolean => step.required && !step.gone && !isOnHold(step);
 
 /**
  * Nobody can do it now, so no total counts it (#1865): an event that is cancelled, over without a replay or still a draft, and
@@ -677,7 +694,12 @@ export function pathReducer(state: PathState, action: PathAction): PathState {
       return changed(state, { stages, steps }, 'the new stage', `Stage ${after + 1} begins here, with ${many}`);
     }
     case 'remove':
-      return changed(state, { steps: state.steps.toSpliced(at, 1) }, `removing ${nameOf(step)}`, `Removed: ${nameOf(step)}`);
+      return changed(
+        state,
+        { steps: state.steps.toSpliced(at, 1) },
+        `removing ${nameOf(step)}`,
+        `Removed: ${nameOf(step)}${action.staysFree === undefined ? '' : `. The ${action.staysFree} stays free.`}`,
+      );
     case 'replace':
       return changed(
         state,
@@ -744,6 +766,7 @@ export function previewOf({ words, stages, steps }: ProgramDraft, stored: Progra
               : {}),
         ...aboutTarget(step),
         ...(isOnHold(step) ? { counts: false } : {}),
+        ...(!step.canOpen && step.lockedSpace ? { locked_space: step.lockedSpace } : {}),
       }));
   const shown = stages
     .flatMap((stage, at) => {
@@ -915,7 +938,7 @@ export function refusedStageWords(errors: Record<string, string[]>, sent: EditSt
 /**
  * `target`: what a step points at, which the person chooses again
  */
-export type StepField = 'url' | 'target' | 'title' | 'minutes' | 'onlyIf';
+export type StepField = 'url' | 'target' | 'title' | 'minutes' | 'onlyIf' | 'free';
 
 export interface StepError {
   field: StepField;

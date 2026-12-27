@@ -1,0 +1,270 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
+import type { FreePreviewLink, Program, ProgramCheckLine, ProgramPageAccess, ProgramStep } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closedStepOf, programOf, PROGRAM_COMMUNITY, programStepOf } from '@/test-utils/programs';
+import { ProgramEditor } from './ProgramEditor';
+import { draftOf, newStep } from './path-editor';
+import { draftKey, keepDraft } from './stored-draft';
+
+/*
+ * The free previews in the editor of a program (#1881, free-preview.md, 9.1): what a creator sees of them, and how they change
+ * them without leaving the editor. The marks themselves are in use-free-previews.spec.ts.
+ */
+
+vi.mock('@inertiajs/react', () => ({
+  router: { on: () => () => undefined, replace: vi.fn(), visit: vi.fn(), reload: vi.fn() },
+  Link: ({ children, preserveState: _state, ...props }: React.ComponentProps<'a'> & { preserveState?: boolean }) => (
+    <a {...props}>{children}</a>
+  ),
+}));
+
+const { programs, freePreviews, accessGroups } = knowiiApiClient.communities;
+const update = vi.spyOn(programs, 'update');
+const check = vi.spyOn(programs, 'check');
+const change = vi.spyOn(freePreviews, 'change');
+const list = vi.spyOn(freePreviews, 'list');
+
+let previousRoute: unknown;
+beforeAll(() => {
+  previousRoute = (globalThis as { route?: unknown }).route;
+  Object.defineProperty(globalThis, 'route', {
+    value: (name: string, params?: Record<string, string>) => `/${[name, ...Object.values(params ?? {})].join('/')}`,
+    writable: true,
+  });
+  Element.prototype.scrollIntoView = vi.fn();
+});
+afterAll(() => {
+  Object.defineProperty(globalThis, 'route', { value: previousRoute, writable: true });
+});
+
+type Access = ProgramPageAccess['access'];
+const accessOf = (access: Access, changes: Partial<ProgramPageAccess> = {}): ProgramPageAccess => ({
+  access,
+  space_name: 'Writing course',
+  can_set_free_preview: access !== 'members',
+  ...changes,
+});
+const stepOf = (cuid: string, access: Access, changes: Partial<ProgramStep> = {}): ProgramStep =>
+  programStepOf(cuid, { own_title: null, target_title: `Step ${cuid}`, gone: false, page_access: accessOf(access), ...changes });
+const program = (steps: ProgramStep[], changes: Partial<Program> = {}): Program =>
+  programOf(steps, {
+    state: 'draft',
+    version: 4,
+    published_at: null,
+    door: 'groups',
+    access_groups: [{ cuid: 'g1', name: 'Gold' }],
+    offer: null,
+    ...changes,
+  });
+const listOf = (cuids: string[]) => ({
+  ok: true as const,
+  message: '',
+  data: {
+    items: cuids.map((cuid): FreePreviewLink => ({ cuid, slug: cuid, title: cuid, type: 'lesson' })),
+    pagination: { limit: 100, offset: 0, previousOffset: null, nextOffset: null, currentPage: 1, pageCount: 1, totalCount: cuids.length },
+  },
+});
+
+let checkLines: ProgramCheckLine[];
+beforeEach(() => {
+  vi.clearAllMocks();
+  window.sessionStorage.clear();
+  checkLines = [];
+  check.mockImplementation(async () => ({ ok: true, message: '', data: checkLines }));
+  vi.spyOn(accessGroups, 'list').mockResolvedValue({ ok: true, message: '', data: [] });
+  list.mockResolvedValue(listOf([]));
+  change.mockImplementation(async (_community, pages) => ({
+    ok: true,
+    message: '',
+    data: pages.map(({ cuid, free_preview }) => ({ cuid, page_access: accessOf(free_preview ? 'free' : 'locked') })),
+  }));
+});
+
+const pageOf = (shown: Program | null) => (
+  <AppDataProvider>
+    <main>
+      <ProgramEditor account="u1" community={PROGRAM_COMMUNITY} program={shown} />
+    </main>
+  </AppDataProvider>
+);
+const open = (shown: Program | null) => ({ user: userEvent.setup(), ...render(pageOf(shown)) });
+
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+const steps = () => screen.getByRole('list', { name: 'Steps' });
+const row = (name: string) => within(steps()).getByRole('button', { name });
+const item = (name: string) => row(name).closest('li') as HTMLElement;
+const freeSwitch = () => screen.getByRole('switch', { name: /^Free preview: / });
+const bar = () => within(screen.getByRole('group', { name: 'Save the program' }));
+const violations = async () => (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations;
+
+describe('a step', () => {
+  it('says what a person without access can open, also when it is closed', () => {
+    const { rerender } = open(program([stepOf('a', 'free'), stepOf('b', 'members'), stepOf('c', 'locked'), stepOf('d', 'hidden')]));
+    expect(within(item('Step a')).getByText('Free preview')).toBeInTheDocument();
+    expect(item('Step b')).toHaveTextContent('open to every member');
+    for (const name of ['Step c', 'Step d']) {
+      expect(item(name)).not.toHaveTextContent(/Free preview|open to every member/);
+    }
+    // When each step is open to every member, a label on each row says nothing
+    rerender(pageOf(program([stepOf('a', 'members'), stepOf('b', 'members')])));
+    expect(steps()).not.toHaveTextContent('open to every member');
+  });
+
+  it('becomes free with one press, without a save, and keeps what the person writes', async () => {
+    const { user } = open(program([stepOf('a', 'locked'), stepOf('b', 'locked')]));
+    await user.click(row('Step a'));
+    await user.type(screen.getByRole('textbox', { name: 'Title', hidden: false }), ' that last');
+    expect(freeSwitch()).toHaveAccessibleDescription(
+      /^Every member of Tests can open this lesson, also in its course and in other programs\. They see the name of its space: .*Writing course.*\. It works at once, also while the program is a draft\.$/,
+    );
+    await user.click(freeSwitch());
+    expect(change).toHaveBeenCalledExactlyOnceWith('c1', [{ cuid: 'page-a', free_preview: true }]);
+    await waitFor(() => expect(freeSwitch()).toBeChecked());
+    expect(freeSwitch()).toHaveFocus();
+    expect(screen.getByText('This lesson is free now.').closest('[role=status]')).not.toBeNull();
+    expect(within(item('Step a')).getAllByText('Free preview').length).toBeGreaterThan(1);
+
+    // The mark is no part of the program: "Undo" of the bar does not have it, and the save does not send it
+    expect(update).not.toHaveBeenCalled();
+    expect(bar().queryByRole('button', { name: /^Undo/ })).toBeNull();
+    expect(await violations()).toEqual([]);
+  });
+
+  it('is not changed by "Undo" of the bar, and "Save" does not send the mark', async () => {
+    const { user } = open(program([stepOf('a', 'locked'), stepOf('b', 'locked')]));
+    await user.click(button('Move down: Step a'));
+    await user.click(row('Step a'));
+    await user.click(freeSwitch());
+    await waitFor(() => expect(freeSwitch()).toBeChecked());
+    await user.click(bar().getByRole('button', { name: /^Undo/ }));
+    expect(within(item('Step a')).getAllByText('Free preview').length).toBeGreaterThan(0);
+
+    await user.click(button('Move down: Step a'));
+    await user.click(button('Save the draft'));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect(JSON.stringify(update.mock.calls[0])).not.toMatch(/free|access"/);
+    expect(change).toHaveBeenCalledTimes(1);
+  });
+
+  it('says why the server refuses, and the limit leads to the free ones of the space', async () => {
+    const full = 'A space has at most 20 free previews. Take one away first.';
+    change.mockResolvedValue({ ok: false, status: 422, message: full, errors: { pages: [full] } });
+    const { user } = open(program([stepOf('a', 'locked')]));
+    await user.click(row('Step a'));
+    await user.click(freeSwitch());
+    expect(await screen.findByText(full)).toBeInTheDocument();
+    expect(freeSwitch()).not.toBeChecked();
+    const link = screen.getByRole('link', { name: /^See the free ones in .*Writing course.* \(opens in a new tab\)$/ });
+    expect(link).toHaveAttribute('href', '/spaces.show/tests/course');
+    expect(link).toHaveAttribute('target', '_blank');
+  });
+
+  it.each<[string, ProgramStep, string | null]>([
+    ['a lesson of a space for every member', stepOf('a', 'members'), 'Every member can open this lesson already.'],
+    ['a page of such a space', stepOf('a', 'members', { type: 'page' }), 'Every member can open this page already.'],
+    [
+      'a free lesson in a space that the person cannot open',
+      stepOf('a', 'free', { page_access: accessOf('free', { can_set_free_preview: false }) }),
+      'Every member can open this lesson. You cannot change this: the lesson is in a space that you cannot open.',
+    ],
+    [
+      'a whole course',
+      stepOf('a', 'locked', {
+        type: 'course',
+        target: { type: 'course', cuid: 'course', slug: 'course', lesson: null },
+        page_access: { access: 'locked', space_name: 'Writing course' },
+      }),
+      'Free preview is for a lesson or a page. Add the lessons of this course as steps to make some of them free.',
+    ],
+    ['a web address', stepOf('a', 'members', { type: 'link', target: { type: 'link', url: 'https://example.com' } }), null],
+    [
+      'a step that the person cannot open',
+      closedStepOf('a', { title: 'Step a', own_title: 'Step a', target_title: null, gone: false }),
+      null,
+    ],
+    ['a lesson that was deleted', stepOf('a', 'locked', { gone: true, target: null }), null],
+  ])('has a reason in the place of the switch: %s', async (_name, step, reason) => {
+    const { user } = open(program([step]));
+    await user.click(row('Step a'));
+    expect(screen.queryByRole('switch', { name: /Free preview/ })).toBeNull();
+    if (reason === null) {
+      expect(item('Step a')).not.toHaveTextContent(/free|already/i);
+    } else {
+      expect(screen.getByText(reason)).toBeInTheDocument();
+    }
+  });
+
+  it('stays free when it leaves the program, and the bar says it', async () => {
+    const { user } = open(program([stepOf('a', 'free'), stepOf('b', 'locked')]));
+    await user.click(row('Step a'));
+    await user.click(button('Remove'));
+    expect(bar().getByRole('status')).toHaveTextContent('Removed: Step a. The lesson stays free.');
+    await user.click(row('Step b'));
+    await user.click(button('Remove'));
+    expect(bar().getByRole('status')).toHaveTextContent(/^Removed: Step b$/);
+  });
+});
+
+it('says that the free lessons stay free before the program goes or is a draft again', async () => {
+  const { user, rerender } = open(program([stepOf('a', 'free')], { state: 'published' }));
+  for (const name of ['Back to draft', 'Delete the program']) {
+    await user.click(button('More for this program'));
+    await user.click(await screen.findByRole('menuitem', { name }));
+    expect(await screen.findByRole('dialog')).toHaveAccessibleDescription(
+      /The free lessons stay free\. You can change this on each of them\./,
+    );
+    await user.click(button('Cancel'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  }
+  rerender(pageOf(program([stepOf('a', 'locked')], { state: 'published', version: 5 })));
+  await user.click(button('More for this program'));
+  await user.click(await screen.findByRole('menuitem', { name: 'Delete the program' }));
+  expect(await screen.findByRole('dialog')).not.toHaveAccessibleDescription(/stay free/);
+});
+
+describe('changes that the tab kept', () => {
+  const page = (cuid: string, access: Access) =>
+    newStep({
+      type: 'page',
+      cuid,
+      slug: cuid,
+      title: `Step ${cuid}`,
+      minutes: 5,
+      space: { cuid: 'course', slug: 'course', name: 'Writing course' },
+      page_access: accessOf(access),
+    });
+
+  it('come back with the marks of now, not with the ones of the moment when the tab kept them', async () => {
+    // At that moment `a` and `new` were closed, and `old` was free. Another person changed all three
+    const before = draftOf(program([stepOf('a', 'locked')]));
+    const kept = {
+      ...before,
+      steps: [...before.steps, { ...page('new', 'locked'), stage: 's1' }, { ...page('old', 'free'), stage: 's1' }],
+    };
+    keepDraft(draftKey('u1', 'c1', 'p1'), { version: 4, state: 'draft', base: before, draft: kept });
+    list.mockResolvedValue(listOf(['page-a', 'new']));
+
+    const { user } = open(program([stepOf('a', 'free')]));
+    await user.click(button('Take them back'));
+    await waitFor(() => expect(within(item('Step new')).getByText('Free preview')).toBeInTheDocument());
+    expect(within(item('Step a')).getByText('Free preview')).toBeInTheDocument();
+    expect(item('Step old')).not.toHaveTextContent('Free preview');
+    expect(list).toHaveBeenCalledExactlyOnceWith('c1', 100, 0);
+    // The switch of a step that is not saved works
+    await user.click(row('Step old'));
+    await user.click(freeSwitch());
+    expect(change).toHaveBeenCalledExactlyOnceWith('c1', [{ cuid: 'old', free_preview: true }]);
+    await waitFor(() => expect(freeSwitch()).toBeChecked());
+  });
+
+  it('are not changes when only a mark is another one', () => {
+    const before = draftOf(program([stepOf('a', 'locked')]));
+    keepDraft(draftKey('u1', 'c1', 'p1'), { version: 4, state: 'draft', base: before, draft: before });
+    open(program([stepOf('a', 'free')]));
+    expect(screen.queryByRole('button', { name: 'Take them back' })).toBeNull();
+    expect(bar().queryByRole('button', { name: /^Undo/ })).toBeNull();
+  });
+});

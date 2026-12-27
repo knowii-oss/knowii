@@ -28,6 +28,12 @@ import {
 import { isSurelyAddress, webAddressIn } from './web-address';
 
 const LINK = { type: 'link', url: 'https://example.com/video' } as const;
+const EVENT = {
+  starts_at: new Date('2020-01-01T10:00:00Z'),
+  ends_at: new Date('2020-01-01T11:00:00Z'),
+  state: 'published',
+  has_replay: true,
+} as const;
 const PAGE: ProgramTarget = {
   type: 'page',
   cuid: 'pg',
@@ -477,12 +483,7 @@ describe('two managers', () => {
 
 describe('every kind of target (#1865)', () => {
   const inLive = { cuid: 't', slug: 'the-target', space: { cuid: 'live', slug: 'live', name: 'Live' } };
-  const event = {
-    starts_at: new Date('2020-01-01T10:00:00Z'),
-    ends_at: new Date('2020-01-01T11:00:00Z'),
-    state: 'published',
-    has_replay: true,
-  } as const;
+  const event = EVENT;
   const TARGETS: PickedTarget[] = [
     { type: 'course', cuid: 't', slug: 'the-target', name: 'The target', emoji: '', lessons_count: 8, minutes: 80 },
     { type: 'event', ...inLive, title: 'The target', minutes: 60, event },

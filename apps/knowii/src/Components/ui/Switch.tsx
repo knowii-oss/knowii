@@ -5,6 +5,10 @@ import { cn } from './cn';
 import { mergeRefs } from './merge-refs';
 
 export interface SwitchProps {
+  /**
+   * Of the switch itself, for a place that gives it the focus
+   */
+  id?: string | undefined;
   checked: boolean;
   /**
    * Called with the new value on a click (also on the label) and on Space. Never called while the switch is busy or
@@ -52,6 +56,7 @@ export interface SwitchProps {
  * the description. The label toggles it too. On a phone (below `md`) the target is 44 px high and wide.
  */
 export function Switch({
+  id,
   checked,
   onChange,
   label,
@@ -98,6 +103,7 @@ export function Switch({
       </div>
       <HeadlessSwitch
         ref={mergedRef}
+        {...(id === undefined ? {} : { id })}
         checked={checked}
         onChange={change}
         aria-busy={busy}

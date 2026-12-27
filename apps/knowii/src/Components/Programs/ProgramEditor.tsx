@@ -49,6 +49,7 @@ import { stepFieldId, stepStageId, stepMoveId, stepTitleId } from './StepEditor'
 import { StepPicker } from './StepPicker';
 import type { EditorPlace } from './use-program-draft';
 import { useProgramDraft } from './use-program-draft';
+import { kindOf, staysFreeText, useFreePreviews } from './use-free-previews';
 
 const menuItem = cn(dropdownMenuItemClasses, 'touch-target');
 
@@ -142,13 +143,15 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
     firstStage.current = stages[0]?.key ?? '';
   });
   const stored = editor.base.program;
-  // Again after each save, by any person
+  // The marks act at once: they are not a part of the draft, of its version or of "Save" (#1881)
+  const free = useFreePreviews({ community, program, steps });
+  // Again after each save and each mark, by any person
   const { follow } = check;
   useEffect(() => {
     if (stored !== null) {
-      follow(stored);
+      follow(stored, free.changes);
     }
-  }, [follow, stored]);
+  }, [follow, stored, free.changes]);
   const repair = (line: ProgramCheckLine) => {
     const step = steps.find((one) => one.cuid !== undefined && one.cuid === line.step);
     if (line.code === 'no_group') {
@@ -156,6 +159,8 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
     } else if (step === undefined) {
       // The person took it out since the save
       goTo('steps');
+    } else if (line.code === 'closed_start') {
+      goTo({ step: step.key, field: 'free' });
     } else {
       goTo(line.code === 'no_minutes' ? { step: step.key, field: 'minutes' } : step.key);
     }
@@ -163,6 +168,8 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
   const missingAt = (place: string) =>
     editor.stageErrors.get(place) ?? (asked ? missing.find((line) => line.at === place)?.text : undefined);
   const preview = previewOf(draft, stored);
+  const freeText = staysFreeText(steps, free.accessOf);
+  const withFree = (text: string) => (freeText === null ? text : `${text} ${freeText}`);
 
   // The rest of the page waits for the answer, so the question has the focus. The region, not a button: no key answers by accident
   const question = useRef<HTMLDivElement>(null);
@@ -196,6 +203,10 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
   }, []);
   const answerKept = (takesBack: boolean) => {
     kept.answer(takesBack);
+    if (takesBack) {
+      // The tab kept the steps that are not saved with the marks of that moment
+      void free.refresh();
+    }
     if (view === 'edit') {
       focusOn(`${id}-title`);
     }
@@ -302,7 +313,12 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
     const next = steps[index + 1] ?? steps[index - 1];
     setOpenStep(null);
     focusOn(next ? stepTitleId(next) : addStepsId(id, step.stage));
-    editor.changePath({ do: 'remove', key: step.key });
+    const kind = kindOf(step);
+    editor.changePath({
+      do: 'remove',
+      key: step.key,
+      staysFree: kind !== null && free.accessOf(step)?.access === 'free' ? kind : undefined,
+    });
   };
 
   const replaced = steps.find((step) => step.key === picker?.replacing);
@@ -428,6 +444,8 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
               <PathEditor
                 id={id}
                 community={community}
+                free={free}
+                isDraft={!isPublic}
                 stages={stages}
                 steps={steps}
                 factsOf={(stage) => {
@@ -582,7 +600,7 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
             }
           }}
           title={PROGRAM_WORDS.backToDraftTitle}
-          description={PROGRAM_WORDS.backToDraftText}
+          description={withFree(PROGRAM_WORDS.backToDraftText)}
           confirmLabel={PROGRAM_WORDS.backToDraft}
           confirmVariant="primary"
           onConfirm={async () => {
@@ -599,7 +617,7 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
           open={deleting}
           onClose={() => setDeleting(false)}
           title="Delete this program?"
-          description={PROGRAM_WORDS.deleteText}
+          description={withFree(PROGRAM_WORDS.deleteText)}
           cannotBeUndone
           confirmLabel="Delete the program"
           onConfirm={editor.remove}
