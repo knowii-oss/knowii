@@ -425,6 +425,7 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
         Route::middleware('feature:programs')->scopeBindings()->group(function () {
             Route::get(ApiRoutes::COMMUNITY_PROGRAMS, [ProgramApiController::class, 'index'])->middleware('ability:programs:read');
             Route::post(ApiRoutes::COMMUNITY_PROGRAMS, [ProgramApiController::class, 'store'])->middleware('ability:programs:write');
+            Route::post(ApiRoutes::COMMUNITY_PROGRAMS_REORDER, [ProgramApiController::class, 'reorder'])->middleware('ability:programs:write');
             // It reads the lessons of the course, as the picker does
             Route::post(ApiRoutes::COMMUNITY_PROGRAM_FROM_COURSE, [ProgramApiController::class, 'storeFromCourse'])->middleware(['ability:programs:write', 'ability:pages:read']);
             Route::get(ApiRoutes::COMMUNITY_PROGRAM, [ProgramApiController::class, 'show'])->middleware('ability:programs:read');

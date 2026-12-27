@@ -8,6 +8,7 @@ use App\Contracts\Programs\CreatesPrograms;
 use App\Contracts\Programs\CreatesProgramsFromCourses;
 use App\Contracts\Programs\DeletesPrograms;
 use App\Contracts\Programs\PublishesPrograms;
+use App\Contracts\Programs\ReordersPrograms;
 use App\Contracts\Programs\SavesProgramPaths;
 use App\Contracts\Programs\UnpublishesPrograms;
 use App\Contracts\Programs\UpdatesPrograms;
@@ -150,6 +151,24 @@ class ProgramApiController extends Controller
         $program = app(CreatesPrograms::class)->create($user, $community, $request->only([...ProgramInputRules::FIELDS, 'stages']));
 
         return self::created(self::withPath($user, $program), 'Program created');
+    }
+
+    /**
+     * Set the order of the programs, for the members and for the people who write them: every program that is not archived, the drafts
+     * too, exactly once. An archived one stands after the others, and goes to the end when it is published again. A program keeps
+     * its `version`: its place is not a part of it.
+     *
+     * @throws AuthenticationException
+     */
+    #[BodyParameter('programs', description: 'The cuid of every program that is not archived, exactly once, in the new order', required: true, type: 'list<string>', example: ['tz4a98xxat96iws9zmbrgj3a'])]
+    #[OpenApiResponse(400, self::WRONG_FIELD, type: self::MESSAGE_WITH_ERRORS)]
+    #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
+    #[OpenApiResponse(422, 'A program is missing, archived, unknown or in the list twice (`errors.programs`), and nothing is saved', type: self::MESSAGE_WITH_ERRORS)]
+    final public function reorder(Request $request, Community $community): JsonResponse
+    {
+        app(ReordersPrograms::class)->reorder(self::user($request), $community, $request->only(['programs']));
+
+        return self::success('Programs reordered');
     }
 
     /**

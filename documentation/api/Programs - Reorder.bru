@@ -1,0 +1,26 @@
+meta {
+  name: Programs - Reorder
+  type: http
+  seq: 277
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/reorder
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "programs": ["<cuid of program 2>", "<cuid of program 1>"]
+  }
+}
+
+docs {
+  Sets the order of the programs (#1868): the cuid of every program that is not archived, the drafts too, exactly once (else a 422). The archived ones stand after the others. The version of a program stays. Owner, admins, moderators with the manage spaces right. Token ability: programs:write.
+}
