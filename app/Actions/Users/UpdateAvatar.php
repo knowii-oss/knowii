@@ -5,6 +5,7 @@ namespace App\Actions\Users;
 use App\Constants;
 use App\Contracts\Users\UpdatesAvatars;
 use App\Exceptions\BusinessException;
+use App\Exceptions\TechnicalException;
 use App\Models\User;
 use App\Support\ImageProcessor;
 use Illuminate\Http\UploadedFile;
@@ -24,6 +25,7 @@ class UpdateAvatar implements UpdatesAvatars
      *
      * @throws ValidationException
      * @throws BusinessException When the file is not a readable image
+     * @throws TechnicalException When the disk does not take the file: the avatar of before stays
      */
     final public function update(User $user, array $input): User
     {
@@ -36,9 +38,11 @@ class UpdateAvatar implements UpdatesAvatars
 
         $disk = self::disk();
         $path = sprintf('avatars/%s/%s.%s', $user->cuid, (new Cuid2)->toString(), $image['extension']);
-        Storage::disk($disk)->put($path, $image['contents'], ['visibility' => 'public']);
 
         try {
+            if (! Storage::disk($disk)->put($path, $image['contents'], ['visibility' => 'public'])) {
+                throw new TechnicalException('Failed to store the avatar');
+            }
             $previous = DB::transaction(static function () use ($user, $path): ?string {
                 // A new avatar needs its account: the deletion of the account waits for this lock, or ends first (404)
                 $stored = User::query()->whereKey($user->id)->lock('for no key update')->firstOrFail(['id', 'avatar_path']);
@@ -62,11 +66,18 @@ class UpdateAvatar implements UpdatesAvatars
 
     final public function delete(User $user): User
     {
-        $previous = $user->getAttributes()['avatar_path'] ?? null;
-        if (is_string($previous) && $previous !== '') {
-            Storage::disk(self::disk())->delete($previous);
+        $disk = self::disk();
+        $previous = DB::transaction(static function () use ($user): ?string {
+            // As a new avatar: the one that is stored now goes, also when it came after this model was read
+            $stored = User::query()->whereKey($user->id)->lock('for no key update')->firstOrFail(['id', 'avatar_path']);
+            $user->forceFill(['avatar_path' => $stored->avatar_path])->syncOriginalAttribute('avatar_path');
+            $user->forceFill(['avatar_path' => null])->save();
+
+            return $stored->avatar_path;
+        });
+        if ($previous !== null && $previous !== '') {
+            DB::afterCommit(static fn () => Storage::disk($disk)->delete($previous));
         }
-        $user->forceFill(['avatar_path' => null])->save();
 
         Log::info('Avatar removed', ['user' => $user->cuid]);
 

@@ -437,6 +437,35 @@ describe('several at once', () => {
       await user.click(box(/Step b/));
       expect(window.getByRole('button', { name: 'Make 1 free, take 1 away' })).toBeInTheDocument();
     });
+
+    it('takes the mark away with the next press, and does not name the step for another reason', async () => {
+      const { user, window, box } = await open4();
+      expect(box(/Step b/)).toBeInvalid();
+      let answer: () => void = () => undefined;
+      change.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answer = () => resolve({ ok: false, status: 0, message: '', errors: {} });
+          }),
+      );
+      await user.click(window.getByRole('button', { name: 'Make 2 free, take 1 away' }));
+      expect(box(/Step b/)).toBeValid();
+      expect(window.queryByRole('alert')).toBeNull();
+
+      await act(async () => answer());
+      expect(await window.findByRole('alert')).toHaveTextContent(/no connection/i);
+      expect(window.getByRole('alert')).not.toHaveTextContent('Step b');
+      expect(box(/Step b/)).toBeValid();
+    });
+
+    it('does not say "Try again" when no other step is chosen', async () => {
+      const gone = stepOf('b', 'locked', { type: 'page', target: null, target_title: null, gone: true, can_open: false });
+      const { user, window, box, alert } = await open4(without('b', gone));
+      await user.click(box(/Step a/));
+      await user.click(box(/Step c/));
+      expect(alert).toHaveTextContent(/was deleted, so nothing changed\.$/);
+      expect(window.getByRole('button', { name: 'Done' })).toBeInTheDocument();
+    });
   });
 
   it('follows what another person does with a step that this person did not touch', async () => {
@@ -520,6 +549,20 @@ describe('several at once', () => {
     await expect(isGone).rejects.toThrow();
     await act(async () => answer());
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('keeps the choice and the words of the button while it saves, also when the program loads again', async () => {
+    const { user, rerender } = open(program(['a', 'b'].map((cuid) => stepOf(cuid, 'locked'))));
+    await user.click(button('Choose the free steps'));
+    const window = await dialog();
+    change.mockImplementationOnce(() => new Promise(() => undefined));
+    await user.click(window.getByRole('checkbox', { name: /Step a/ }));
+    await user.click(window.getByRole('button', { name: 'Make 1 step free' }));
+
+    await user.click(window.getByRole('checkbox', { name: /Step b/ }));
+    rerender(pageOf(program([stepOf('a', 'free'), stepOf('b', 'locked')])));
+    expect(window.getByRole('checkbox', { name: /Step b/ })).not.toBeChecked();
+    expect(window.getByRole('button', { name: /Make 1 step free/ })).toBeInTheDocument();
   });
 
   it('offers the choice, and not the first three, when none of the first three can be free', () => {

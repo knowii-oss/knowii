@@ -34,6 +34,10 @@ final class ResourceImages
 
         if ($changes !== []) {
             $resource->update($changes);
+            // Asked after the files are written: when the page is deleted later than this, its deletion takes them
+            if (Resource::query()->whereKey($resource->id)->doesntExist()) {
+                self::deleteAll($resource);
+            }
         }
     }
 

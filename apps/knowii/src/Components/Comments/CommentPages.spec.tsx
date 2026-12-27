@@ -341,7 +341,8 @@ describe('a link to a comment that is not there', () => {
     expect(status).toBeEmptyDOMElement();
 
     await waitFor(() => expect(status).toHaveTextContent('This comment is no longer here.'));
-    expect(scroll.mock.contexts).toEqual([screen.getByRole('heading', { name: '17 comments' })]);
+    // The move comes a moment after the words
+    await waitFor(() => expect(scroll.mock.contexts).toEqual([screen.getByRole('heading', { name: '17 comments' })]));
     // The "#" of the address has its element next to the heading, and not at the end of the comments
     expect([...document.querySelectorAll('#comment-gone')]).toEqual([status]);
     expect(document.body).toHaveFocus();
