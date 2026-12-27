@@ -12,6 +12,7 @@ const page = vi.hoisted(() => ({
   user: null as { cuid: string; name: string; email: string; avatar_url: string | null; time_zone?: string | null } | null,
   catchUp: null as { since: string } | null,
   url: '/community/tests',
+  hasPrograms: undefined as boolean | undefined,
   flash: {} as {
     banner?: string;
     bannerStyle?: 'success' | 'danger';
@@ -56,6 +57,7 @@ vi.mock('@inertiajs/react', () => ({
     props: {
       auth: { user: page.user },
       catchUp: page.catchUp,
+      hasPrograms: page.hasPrograms,
       jetstream: { flash: page.flash, hasApiFeatures: true },
       newsletter: { enabled: false, turnstileSiteKey: null },
     },
@@ -166,6 +168,29 @@ describe('AppLayout for a visitor (#1387)', () => {
 
     expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/dashboard');
     expect(screen.getByRole('link', { name: 'Tests' })).toHaveAttribute('href', '/community/tests');
+  });
+});
+
+describe('"Your programs" in the main menu (#1868)', () => {
+  afterEach(() => {
+    page.hasPrograms = undefined;
+  });
+
+  it.each([
+    ['a person who started one', true],
+    ['a person who started none', false],
+    ['an instance without programs', undefined],
+  ])('is there for %s: %s', async (_who, hasPrograms) => {
+    page.user = { cuid: 'u1', name: 'Ada', email: 'ada@example.com', avatar_url: null };
+    page.hasPrograms = hasPrograms;
+    renderLayout();
+    await userEvent.click(screen.getByRole('button', { name: 'Open the main menu' }));
+
+    const menu = within(await screen.findByRole('dialog'));
+    expect(menu.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
+    expect(menu.queryAllByRole('link', { name: 'Your programs' }).map((link) => link.getAttribute('href'))).toEqual(
+      hasPrograms ? ['/my-programs.index'] : [],
+    );
   });
 });
 

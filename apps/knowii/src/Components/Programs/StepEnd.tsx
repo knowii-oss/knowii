@@ -14,6 +14,7 @@ import {
 import { Button, cn, LinkButton, useAccountTimeZone } from '@/Components/ui';
 import { NextButton, quietLink, spaceNameOf } from './NextButton';
 import { NextEvent } from './NextEvent';
+import { NextPrograms } from './NextPrograms';
 import type { WayOn as WayOnSteps } from './program-steps';
 import {
   aboutOf,
@@ -482,10 +483,18 @@ export function EndAction({ community, program }: { community: StepEndProps['com
   const space = closed.find((step) => step.locked_space)?.locked_space;
   const className = 'w-full max-md:h-11 @md:w-auto @md:self-start';
   if (closed.length === 0) {
+    const comesNext = program.next_programs ?? [];
     return (
-      <LinkButton href={route(PROGRAMS_URL, { communitySlug: community.slug })} variant="secondary" className={className}>
-        {PROGRAM_WORDS.otherPrograms}
-      </LinkButton>
+      <>
+        <NextPrograms community={community} programs={comesNext} />
+        <LinkButton
+          href={route(PROGRAMS_URL, { communitySlug: community.slug })}
+          variant={comesNext.length > 0 ? 'ghost' : 'secondary'}
+          className={comesNext.length > 0 ? 'touch-target -ml-4 self-start' : className}
+        >
+          {PROGRAM_WORDS.otherPrograms}
+        </LinkButton>
+      </>
     );
   }
   return (

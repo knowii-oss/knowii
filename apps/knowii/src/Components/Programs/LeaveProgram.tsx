@@ -47,7 +47,7 @@ export function LeaveProgram({ program, follow }: { program: Program; follow: Pr
           }
         }}
         title={PROGRAM_WORDS.leaveTitle(program.title)}
-        description={PROGRAM_WORDS.leaveText(completedAt)}
+        description={program.archived ? PROGRAM_WORDS.leaveArchivedText : PROGRAM_WORDS.leaveText(completedAt)}
         confirmLabel={PROGRAM_WORDS.leaveConfirm}
         confirmVariant="primary"
         onConfirm={async () => {

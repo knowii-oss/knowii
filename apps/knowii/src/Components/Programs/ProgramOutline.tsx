@@ -5,7 +5,7 @@ import { PAGE_URL, PROGRAM_URL } from '@knowii/common';
 import { FaChevronDown, FaCircleCheck } from 'react-icons/fa6';
 import type { StepOutlineItem } from '@/Components/ui';
 import { cn, StepOutline, useAccountTimeZone } from '@/Components/ui';
-import { eventState, hasStages, isStageDone, numberOf, pathOf, shownSteps, stepHref, stepPlace } from './program-steps';
+import { closedWords, eventState, hasStages, isStageDone, numberOf, pathOf, shownSteps, stepHref, stepPlace } from './program-steps';
 import { dayText, PROGRAM_WORDS, timeText } from './program-words';
 import { ProgramProgressBar } from './ProgramProgressBar';
 import type { ProgramBeside } from './use-program-beside';
@@ -252,15 +252,16 @@ function outlineItem(
   zone: string | null,
 ): StepOutlineItem {
   const href = stepHref(community, step, program);
+  const words = closedWords(program);
   return {
     id: step.cuid,
     // A closed step without words of the managers has its type only
-    title: step.title ?? PROGRAM_WORDS.closedStep(step.type),
+    title: step.title ?? words.step(step.type),
     number: numberOf(program, step),
     about: shortAbout(step, zone),
     href,
     external: step.type === 'link',
-    closedNote: href === undefined && step.title !== null ? PROGRAM_WORDS.closedNote : undefined,
+    closedNote: href === undefined && step.title !== null ? words.note : undefined,
     done: step.done,
   };
 }

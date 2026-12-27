@@ -1,8 +1,9 @@
 import type { Community, Program } from '@knowii/common';
-import { EDIT_PROGRAM_URL } from '@knowii/common';
+import { EDIT_PROGRAM_URL, PROGRAMS_URL } from '@knowii/common';
+import { FaCircleInfo } from 'react-icons/fa6';
 import type { BadgeVariant } from '@/Components/ui';
 import { Badge, buttonClasses, cn, LinkButton } from '@/Components/ui';
-import { firstOpenStep, goneStepsOf, pathOf, stepHost, stagesWithResults } from './program-steps';
+import { firstOpenStep, goneStepsOf, isOverFor, pathOf, stepHost, stagesWithResults } from './program-steps';
 import { PROGRAM_WORDS, timeText } from './program-words';
 import { BeforeStart, ProgramAction } from './ProgramAction';
 import type { ProgramFollow } from './use-program-progress';
@@ -39,6 +40,8 @@ export function ProgramHeader({ community, program, titleId, titleAs: Title = 'h
   const closed = program.counts.closed ?? 0;
   const isCompleted = Boolean(program.progress?.completed_at);
   const isStarted = Boolean(program.progress?.started_at);
+  // Nobody new starts it: nothing on the page asks for it
+  const isOver = isOverFor(program);
   return (
     <header className="flex flex-col gap-6">
       <TeamLine community={community} program={program} />
@@ -80,11 +83,25 @@ export function ProgramHeader({ community, program, titleId, titleAs: Title = 'h
           {program.way_in ? (
             <p className="text-muted">{openWords(program)}</p>
           ) : (
-            closed > 0 && <p className="text-muted">{PROGRAM_WORDS.closedSteps(closed)}</p>
+            closed > 0 && !isOver && <p className="text-muted">{PROGRAM_WORDS.closedSteps(closed)}</p>
           )}
         </div>
       </div>
-      {program.way_in ? (
+      {program.archived && (
+        <p className="-mb-2 flex items-start gap-2 font-bold">
+          <FaCircleInfo aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted" />
+          {PROGRAM_WORDS.archivedNote}
+        </p>
+      )}
+      {isOver ? (
+        <LinkButton
+          href={route(PROGRAMS_URL, { communitySlug: community.slug })}
+          variant="secondary"
+          className="touch-target w-full @md:w-auto @md:self-start"
+        >
+          {PROGRAM_WORDS.otherPrograms}
+        </LinkButton>
+      ) : program.way_in ? (
         <OutsideAction community={community} program={program} wayIn={program.way_in} />
       ) : isStarted || program.can_start === true ? (
         <div data-program-action="">
@@ -133,6 +150,7 @@ function TeamLine({ community, program }: Omit<ProgramHeaderProps, 'titleId'>) {
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
         <Badge variant={STATE_VARIANTS[program.state]}>{PROGRAM_WORDS.states[program.state]}</Badge>
         {program.state === 'draft' && <span>{PROGRAM_WORDS.draftNote}</span>}
+        {program.state === 'archived' && <span>{PROGRAM_WORDS.archivedTeamNote}</span>}
         {gone > 0 && <span>{PROGRAM_WORDS.goneSteps(gone)}</span>}
       </p>
       <LinkButton

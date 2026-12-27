@@ -189,6 +189,23 @@ export const programWayInSchema = z.discriminatedUnion('type', [
 export type ProgramWayIn = z.infer<typeof programWayInSchema>;
 
 /**
+ * A program that comes after another one (#1868): the words of the managers that say for whom, and what the reader did in it.
+ * WARNING: aligned with NextProgramResource.php
+ */
+export const nextProgramSchema = z.object({
+  cuid: z.string(),
+  title: z.string(),
+  slug: z.string(),
+  emoji: z.string(),
+  for_whom: z.string(),
+  can_start: z.boolean(),
+  progress: z.object({ started_at: z.coerce.date().nullable(), completed_at: z.coerce.date().nullable() }),
+  // For the people who write the programs only. The members get the published ones only
+  state: programStateSchema.optional(),
+});
+export type NextProgram = z.infer<typeof nextProgramSchema>;
+
+/**
  * A program. WARNING: aligned with ProgramResource.php
  */
 export const programSchema = baseEntitySchema.extend({
@@ -209,6 +226,10 @@ export const programSchema = baseEntitySchema.extend({
   // For a person whom the door does not let in and who did not start. Null for everybody else. In a list, the link only
   way_in: programWayInSchema.nullish(),
   progress: programProgressSchema.optional(),
+  // Nobody new can start it, and the people who started it go on (#1868)
+  archived: z.boolean().optional(),
+  // What comes next, in the order of the managers. Not in a list
+  next_programs: z.array(nextProgramSchema).optional(),
   // The next four are for the people who write the programs only, as the state is
   door: programDoorSchema.optional(),
   // Null for a token that does not read the access groups
@@ -263,20 +284,41 @@ export const programWordsSchema = z.object({
 });
 export type ProgramWords = z.infer<typeof programWordsSchema>;
 
+const communityOfProgramSchema = z.object({ cuid: z.string(), name: z.string(), slug: z.string() });
+
 /**
- * The program that a member goes on with, on the community home (#1864). `next` is an event to come when nothing else is left to
- * do now. WARNING: aligned with RunningProgramResource.php
+ * A program that the person started (#1864, #1868), on the community home, on the dashboard and in "Your programs". One that the
+ * managers took back to draft says nothing of its content. WARNING: aligned with UserProgramResource.php
  */
-export const runningProgramSchema = z.object({
-  cuid: z.string(),
-  title: z.string(),
-  slug: z.string(),
-  emoji: z.string(),
-  steps: z.number().int(),
-  done: z.number().int(),
-  next: programStepSchema,
-});
-export type RunningProgram = z.infer<typeof runningProgramSchema>;
+export const userProgramSchema = z.discriminatedUnion('is_here', [
+  z.object({
+    is_here: z.literal(true),
+    cuid: z.string(),
+    title: z.string(),
+    slug: z.string(),
+    emoji: z.string(),
+    community: communityOfProgramSchema,
+    steps: z.number().int(),
+    done: z.number().int(),
+    // An event to come when nothing else is left to do now. Null: nothing is left that the person can do
+    next: programStepSchema.nullable(),
+    archived: z.boolean(),
+    started_at: z.coerce.date(),
+    completed_at: z.coerce.date().nullable(),
+    new_steps: z.number().int(),
+  }),
+  z.object({ is_here: z.literal(false), cuid: z.string(), community: communityOfProgramSchema, started_at: z.coerce.date() }),
+]);
+export type UserProgram = z.infer<typeof userProgramSchema>;
+
+/**
+ * On the community home, when no program runs (#1868): the program that the member completed last, and the first one after it
+ * that they can start
+ */
+export interface AfterProgram {
+  completed: Pick<Program, 'cuid' | 'title'>;
+  next: NextProgram;
+}
 
 /**
  * The fields of a new program: the title is enough
@@ -295,6 +337,8 @@ export interface ProgramInput {
   // The link for the others: both or none
   way_in_name?: string | null;
   way_in_url?: string | null;
+  // What comes next: the whole list, in its order (#1868)
+  next_programs?: { program: string; for_whom: string }[];
   // The path, saved with the words: both or nothing (#1863)
   stages?: ProgramStageInput[];
 }

@@ -178,9 +178,13 @@ export const PROGRAM_WORDS = {
     [host ?? TYPES[type], ...(minutes === null ? [] : [timeText(minutes)])].join(', '),
   // The title of a closed step without words of the managers: it says nothing of the page
   closedStep: (type: ProgramStepType) => `${TYPES[type]}, not open for you yet`,
+  // An archived program that the person did not start: nothing opens there later, so no "yet" (#1868)
+  closedStepOver: (type: ProgramStepType) => `${TYPES[type]}, not open for you`,
   closedNote: 'Not open for you yet',
+  closedNoteOver: 'Not open for you',
   // For a screen reader, on a closed step whose row does not show the words
   closedAside: 'not open for you yet',
+  closedAsideOver: 'not open for you',
   // The space shows itself locked to this person, so they know its name
   closedPlace: (space: string) => sentence`It is in ${space}`,
   wayIn: 'How to get access',
@@ -353,6 +357,33 @@ export const PROGRAM_WORDS = {
     'Each section became a stage, and each lesson a step. Write what people have at the end of each stage, then publish it. The course does not change.',
   madeWithoutStages: 'Each lesson became a step. Say what people have at the end, then publish it. The course does not change.',
 
+  // What a person started, in every community (#1868)
+  yourPrograms: 'Your programs',
+  allYourPrograms: 'See all your programs',
+  noneStartedTitle: 'You did not start a program yet',
+  noneStarted: 'A program is a guided path through a community.',
+  noneStartedNoWhere: 'A program is a guided path through a community. Your communities have none yet.',
+  communitiesWithPrograms: 'Your communities with programs',
+  seeProgramsOf: (community: string) => sentence`See the programs of ${community}`,
+  completedPrograms: (count?: number) => (count === undefined ? 'Completed' : `Completed (${count})`),
+  startedOn: (day: string) => `You started it on ${day}.`,
+  // "Continue" of a card that is not the first one, for a screen reader
+  ofProgram: (program: string) => sentence`: ${program}`,
+  leaveShort: 'Leave',
+  loadMore: 'Load more',
+  loaded: (count: number) => `${count} more loaded`,
+  completedList: 'Completed programs',
+  leaveGoneTitle: (day: string) => `Leave the program that you started on ${day}?`,
+  leaveGoneText: 'It goes out of your list. What you marked as done stays.',
+
+  // After the end
+  comesNext: 'What comes next',
+  youCompleted: (program: string) => sentence`You completed ${program}.`,
+
+  // An archived program
+  archivedNote: 'This program is not kept up to date any more.',
+  leaveArchivedText: 'What you marked as done stays. You cannot start this program again.',
+
   // The catalog
   startHere: 'Start here',
   morePrograms: 'More programs',
@@ -378,5 +409,24 @@ export const PROGRAM_WORDS = {
   startHereFor: 'Start here: for whom (optional)',
   startHereHelp:
     'It comes first in the catalog, and new members see it. For example: You are new to notes. A community has 3 at most, drafts too. Empty it to take the program out.',
+  nextHelp: 'People see these programs on the page and at the end. Choose 3 at most.',
+  nextNone: 'This community has no other program yet. When it has one, you can put it here.',
+  nextDraft: 'Members see this program here when it is published.',
+  nextArchived: 'This program is archived: members do not see it here. Choose another one.',
+  nextForGroups: 'Only some access groups can start it. The others see "Not open for you yet".',
+  nextFull: (count: number) => `A program has ${count} next programs at most.`,
+  archive: 'Archive the program',
+  archiveTitle: 'Archive this program?',
+  archiveText: (isFirst: boolean) =>
+    `It goes out of the catalog, and nobody new can start it. People who started it go on.${isFirst ? ' Its mark "Start here" goes.' : ''} You can publish it again.`,
+  archivedTeamNote: 'Nobody new can start it.',
+  publishAgain: 'Publish again',
+  archivedPrograms: (count: number) => `Archived (${count})`,
+  changeOrder: 'Change the order',
+  orderDone: 'Done',
+  orderHelp: 'Members see the programs in this order. Each move is saved at once.',
+  moveProgram: (by: 'up' | 'down', program: string) => `Move ${by}: ${isolate(program)}`,
+  isNow: (program: string, at: number, total: number) => `${isolate(program)} is now ${at} of ${total}`,
+  notMoved: 'The order did not change. Try again.',
   goneSteps: (count: number) => (count === 1 ? '1 step lost what it points at.' : `${count} steps lost what they point at.`),
 } as const;

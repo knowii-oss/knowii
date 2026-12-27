@@ -1,0 +1,157 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
+import type { Paginated, UserProgram } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { Toaster } from '@/Components/ui';
+import { userProgramOf } from '@/test-utils/programs';
+import MyProgramsPage from './Mine';
+
+vi.mock('@inertiajs/react', () => ({
+  Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+  router: { reload: vi.fn(), on: vi.fn(() => () => undefined) },
+}));
+vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
+Element.prototype.scrollIntoView = () => undefined;
+
+let previousRoute: unknown;
+beforeAll(() => {
+  previousRoute = (globalThis as { route?: unknown }).route;
+  Object.defineProperty(globalThis, 'route', {
+    value: (name: string, params?: Record<string, string>) => `/${[name, ...Object.values(params ?? {})].join('/')}`,
+    writable: true,
+  });
+});
+afterAll(() => {
+  Object.defineProperty(globalThis, 'route', { value: previousRoute, writable: true });
+});
+beforeEach(() => vi.restoreAllMocks());
+
+const CHOIR = { cuid: 'c2', name: 'Evening Choir', slug: 'choir' };
+const COMPLETED = { next: null, done: 7, completed_at: new Date('2026-12-24T10:00:00Z') };
+const pageOf = (items: UserProgram[], total = items.length, offset = 0): Paginated<UserProgram> =>
+  ({
+    items,
+    pagination: {
+      limit: 20,
+      offset,
+      previousOffset: null,
+      nextOffset: offset + items.length < total ? offset + items.length : null,
+      currentPage: 1,
+      pageCount: 1,
+      totalCount: total,
+    },
+  }) as Paginated<UserProgram>;
+const viewOf = (
+  programs: Paginated<UserProgram>,
+  communities: React.ComponentProps<typeof MyProgramsPage>['communities'] = [],
+  showCommunity = true,
+) => (
+  <AppDataProvider>
+    <MyProgramsPage programs={programs} showCommunity={showCommunity} communities={communities} />
+    <Toaster />
+  </AppDataProvider>
+);
+const violations = async () => (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations;
+const mine = knowiiApiClient.users.programs;
+
+describe('"Your programs" (#1868)', () => {
+  it('has one press to go on for each program, of every community, and the completed ones closed below', async () => {
+    const gone: UserProgram = { is_here: false, cuid: 'p3', community: CHOIR, started_at: new Date('2026-10-03T10:00:00Z') };
+    render(
+      viewOf(
+        pageOf([
+          gone,
+          userProgramOf(),
+          userProgramOf({ cuid: 'p2', title: 'Read music', community: CHOIR }),
+          userProgramOf({ cuid: 'p4', title: 'One good page', ...COMPLETED }),
+        ]),
+      ),
+    );
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Your programs' })).toBeInTheDocument();
+    const list = within(screen.getByRole('list', { name: 'Your programs' }));
+    expect(list.getAllByRole('listitem')).toHaveLength(3);
+    // The first one that can go on has the main action
+    expect(list.getByRole('link', { name: 'Continue' })).toHaveAttribute('href', '/programs.continue/tests/notes-that-work');
+    expect(list.getByRole('link', { name: 'Continue: Read music' })).toHaveAttribute('href', '/programs.continue/choir/notes-that-work');
+    expect(list.getByRole('region', { name: 'Read music' })).toHaveTextContent('In Evening Choir');
+    expect(list.getByRole('button', { name: 'Leave' })).toBeInTheDocument();
+    const fold = screen.getByText('Completed (1)');
+    expect(fold.closest('details')).not.toHaveAttribute('open');
+    await userEvent.click(fold);
+    expect(screen.getByRole('list', { name: 'Completed programs' })).toHaveTextContent('One good page');
+    expect(await violations()).toEqual([]);
+  });
+
+  it('opens "Completed" when nothing runs, and says no community to a person who is in one', () => {
+    render(viewOf(pageOf([userProgramOf(COMPLETED)]), [], false));
+
+    expect(screen.getByText('Completed (1)').closest('details')).toHaveAttribute('open');
+    expect(screen.queryByText('Tests')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Your programs' })).toBeNull();
+  });
+
+  it('says what a program is to a person who started none, with the way to the programs of their communities', async () => {
+    const garden = { cuid: 'c1', name: 'Tests', slug: 'tests', programs_count: 2 };
+    const { rerender } = render(viewOf(pageOf([]), [garden, { ...CHOIR, programs_count: 1 }]));
+    expect(screen.getByText('You did not start a program yet')).toBeInTheDocument();
+    const places = within(screen.getByRole('region', { name: 'Your communities with programs' }));
+    expect(places.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['Tests2 programs', '/programs.index/tests'],
+      ['Evening Choir1 program', '/programs.index/choir'],
+    ]);
+    expect(await violations()).toEqual([]);
+
+    rerender(viewOf(pageOf([]), [garden]));
+    expect(screen.queryByRole('region', { name: 'Your communities with programs' })).toBeNull();
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/programs.index/tests');
+
+    rerender(viewOf(pageOf([]), []));
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.getByText(/Your communities have none yet/)).toBeInTheDocument();
+  });
+
+  it('loads more: the focus goes to the first new program, also when "Completed" holds it, and a mark starts the list again', async () => {
+    const first = pageOf([userProgramOf()], 3);
+    const { rerender } = render(viewOf(first));
+    vi.spyOn(mine, 'list').mockResolvedValueOnce({
+      ok: true,
+      message: '',
+      data: pageOf([userProgramOf(), userProgramOf({ cuid: 'p2', title: 'Read music' })], 3, 0),
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Read music' })).toHaveFocus());
+    expect(mine.list).toHaveBeenCalledWith(1);
+    expect(screen.getByText('1 more loaded')).toHaveAttribute('role', 'status');
+    // The one that is there already shows once
+    expect(within(screen.getByRole('list', { name: 'Your programs' })).getAllByRole('listitem')).toHaveLength(2);
+
+    vi.mocked(mine.list).mockResolvedValueOnce({
+      ok: true,
+      message: '',
+      data: pageOf([userProgramOf({ cuid: 'p4', ...COMPLETED })], 3, 2),
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    await waitFor(() => expect(screen.getByText('Completed (1)')).toHaveFocus());
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+
+    rerender(viewOf(pageOf([userProgramOf({ done: 4 })], 3)));
+    expect(screen.queryByText('Read music')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Load more' })).toBeInTheDocument();
+  });
+
+  it('keeps the list and says so when more do not load', async () => {
+    vi.spyOn(mine, 'list').mockResolvedValue({ ok: false, status: 500, message: 'The text of the server', errors: {} });
+    render(viewOf(pageOf([userProgramOf()], 2)));
+    await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+
+    expect(await screen.findByText('This did not work. Try again in a moment.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Load more' })).toBeInTheDocument();
+  });
+});

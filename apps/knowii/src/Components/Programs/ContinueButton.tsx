@@ -26,13 +26,31 @@ export interface ContinueButtonProps {
    */
   waits?: boolean | undefined;
   className?: string | undefined;
+  /**
+   * "secondary" beside another main action
+   */
+  variant?: 'primary' | 'secondary';
+  /**
+   * The title of the program, for a screen reader, when the page has several of these buttons
+   */
+  of?: string | undefined;
 }
 
 /**
  * "Continue" (#1864, design 4.3): an address that the server resolves at the click, so an old page leads to the right step.
  * A web address opens from here at once, in a new tab: the address of "Continue" never leaves the application
  */
-export function ContinueButton({ community, program, next, onOpenLink, onPress, waits = false, className }: ContinueButtonProps) {
+export function ContinueButton({
+  community,
+  program,
+  next,
+  onOpenLink,
+  onPress,
+  waits = false,
+  className,
+  variant = 'primary',
+  of,
+}: ContinueButtonProps) {
   const size = cn('w-full @md:w-auto', className);
   const href = next.type === 'link' ? stepHref(community, next) : undefined;
   const press = (event: MouseEvent) => {
@@ -45,7 +63,10 @@ export function ContinueButton({ community, program, next, onOpenLink, onPress, 
   const words = (
     <>
       {waits && <Spinner size="sm" label="Loading" />}
-      {PROGRAM_WORDS.continue}
+      <span>
+        {PROGRAM_WORDS.continue}
+        {of !== undefined && <span className="sr-only">{PROGRAM_WORDS.ofProgram(of)}</span>}
+      </span>
     </>
   );
   if (href !== undefined) {
@@ -54,7 +75,7 @@ export function ContinueButton({ community, program, next, onOpenLink, onPress, 
         href={href}
         target="_blank"
         rel="noopener noreferrer"
-        className={cn(buttonClasses({ size: 'lg' }), size)}
+        className={cn(buttonClasses({ size: 'lg', variant }), size)}
         data-continue=""
         aria-busy={waits || undefined}
         onClick={press}
@@ -68,6 +89,7 @@ export function ContinueButton({ community, program, next, onOpenLink, onPress, 
     <LinkButton
       href={route(PROGRAM_CONTINUE_URL, { communitySlug: community.slug, programSlug: program.slug })}
       size="lg"
+      variant={variant}
       className={size}
       data-continue=""
       aria-busy={waits || undefined}

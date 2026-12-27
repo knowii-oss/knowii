@@ -41,6 +41,10 @@ export type InertiaSharedProps<T = NonNullable<unknown>> = T & {
    */
   communityCount?: number;
   /**
+   * The person started a program (#1868): the main menu has "Your programs"
+   */
+  hasPrograms?: boolean;
+  /**
    * The "Catch up" card (#1476): the date of the last visit when it was 7 days old or more, else null
    */
   catchUp?: { since: string } | null;

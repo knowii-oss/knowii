@@ -279,6 +279,8 @@ export const MODERATION_CASE_MAX_OPEN_DAYS = 365;
 export const MODERATION_CASE_EXCERPT_LENGTH = 200;
 // The events of one page of the list of an events space (#1514). WARNING: aligned with SpaceController::EVENTS_PER_PAGE
 export const EVENTS_PER_PAGE = 20;
+// The programs of one page of "Your programs" (#1868). WARNING: aligned with UserPrograms::PER_PAGE
+export const USER_PROGRAMS_PER_PAGE = 20;
 // The names of one load of the list of the answers of an event, for its host, the owner and the admins (#1515)
 export const EVENT_ANSWERS_PER_PAGE = 20;
 // "Next events" on the home and on the public page of a community (#1514). WARNING: aligned with Constants::NEXT_EVENTS

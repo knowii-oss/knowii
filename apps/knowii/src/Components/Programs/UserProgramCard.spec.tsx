@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { router } from '@inertiajs/react';
-import type { RunningProgram } from '@knowii/common';
+import type { UserProgram } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
-import { followedOf, programOf, PROGRAM_COMMUNITY, programStepOf } from '@/test-utils/programs';
-import { RunningProgramCard } from './RunningProgramCard';
+import { followedOf, programOf, programStepOf, userProgramOf } from '@/test-utils/programs';
+import { UserProgramCard } from './UserProgramCard';
 
 vi.mock('@inertiajs/react', () => ({
   Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
@@ -31,28 +31,20 @@ afterAll(() => {
   Object.defineProperty(globalThis, 'route', { value: previousRoute, writable: true });
 });
 
-const running: RunningProgram = {
-  cuid: 'p1',
-  title: 'Notes that work',
-  slug: 'notes-that-work',
-  emoji: '🌱',
-  steps: 7,
-  done: 3,
-  next: programStepOf('a', { title: 'Link two notes', minutes: 9 }),
-};
+const running = userProgramOf();
 
 const { programs } = knowiiApiClient.communities;
-const cardOf = (program: RunningProgram | null) => (
+const cardOf = (program: UserProgram | null, more: { showCommunity?: boolean; isFirst?: boolean } = {}) => (
   <AppDataProvider>
     <main>
       <h1>Tests</h1>
-      <RunningProgramCard community={PROGRAM_COMMUNITY} program={program} />
+      {program && <UserProgramCard program={program} reloads={['runningProgram', 'afterProgram']} isFirst {...more} />}
     </main>
     <Toaster />
   </AppDataProvider>
 );
 
-describe('the program of a member on the community home (#1864)', () => {
+describe('the card of a program that the person started (#1864, #1868)', () => {
   it('names the program and its next step, with one press to go on', async () => {
     render(cardOf(running));
 
@@ -106,10 +98,68 @@ describe('the program of a member on the community home (#1864)', () => {
     expect(screen.getByText('Next:')).toBeInTheDocument();
   });
 
-  it('is not there without a program', () => {
-    const { container } = render(<RunningProgramCard community={PROGRAM_COMMUNITY} program={null} />);
+  it('names its community when the person is in several, and its program in a "Continue" that is not the first', async () => {
+    render(cardOf(running, { showCommunity: true, isFirst: false }));
 
-    expect(container).toBeEmptyDOMElement();
+    expect(screen.getByRole('region', { name: 'Notes that work' })).toHaveTextContent('In Tests');
+    expect(screen.getByRole('link', { name: 'Continue: Notes that work' })).not.toHaveClass('bg-primary');
+    expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+  });
+
+  it('says that an archived program is not kept up to date, and goes on', () => {
+    render(cardOf({ ...running, archived: true }));
+
+    expect(screen.getByText('This program is not kept up to date any more.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Continue' })).toBeInTheDocument();
+  });
+
+  it('says that nothing is open now, and when the program was completed', () => {
+    const { rerender } = render(cardOf({ ...running, next: null }));
+    expect(screen.queryByRole('link', { name: /Continue/ })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Notes that work' })).toHaveTextContent('You did everything that is open for you.');
+
+    rerender(cardOf({ ...running, next: null, done: 7, completed_at: new Date('2026-12-24T10:00:00Z') }));
+    expect(screen.getByRole('region', { name: 'Notes that work' })).toHaveTextContent(/Completed on 24 December/);
+    expect(screen.queryByText(/steps done/)).toBeNull();
+    expect(screen.queryByText(/everything that is open/)).toBeNull();
+  });
+
+  describe('of a program that is a draft again', () => {
+    const gone: UserProgram = { is_here: false, cuid: 'p1', community: running.community, started_at: new Date('2026-10-03T10:00:00Z') };
+
+    it('says that it is not here, without a word of its content, and can be left', async () => {
+      vi.mocked(router.reload).mockReset();
+      const leave = vi.spyOn(programs, 'leave').mockResolvedValue({ ok: true, message: '', data: undefined });
+      const { rerender } = render(cardOf(gone, { showCommunity: true }));
+      const card = screen.getByRole('region', { name: 'This program is not here any more.' });
+      expect(card).toHaveTextContent('In Tests');
+      expect(card).toHaveTextContent('You started it on 3 October.');
+      expect(screen.queryByRole('link')).toBeNull();
+      expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
+      expect(await screen.findByRole('dialog', { name: /^Leave the program that you started on 3\sOctober\?$/ })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Leave the program' }));
+      expect(leave).toHaveBeenCalledWith('c1', 'p1', false);
+      expect(await screen.findByText('You left this program.')).toBeInTheDocument();
+      expect(router.reload).toHaveBeenCalledWith({ only: ['runningProgram', 'afterProgram'] });
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      act(() => (document.activeElement as HTMLElement | null)?.blur());
+      rerender(cardOf(null));
+      await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+    });
+
+    it('stays, and says so in the question, when the server does not answer', async () => {
+      vi.mocked(router.reload).mockReset();
+      vi.spyOn(programs, 'leave').mockResolvedValue({ ok: false, status: 0, message: 'x', errors: {} });
+      render(cardOf(gone));
+      await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Leave the program' }));
+
+      expect(await within(await screen.findByRole('dialog')).findByText('This did not work. Try again in a moment.')).toBeInTheDocument();
+      expect(router.reload).not.toHaveBeenCalled();
+    });
   });
 
   describe('after a web address opened from here', () => {
@@ -141,7 +191,7 @@ describe('the program of a member on the community home (#1864)', () => {
       await press();
       expect(mark).toHaveBeenCalledWith('c1', 'p1', 'v');
       const options = vi.mocked(router.reload).mock.calls[0]?.[0];
-      expect(options?.only).toEqual(['runningProgram']);
+      expect(options?.only).toEqual(['runningProgram', 'afterProgram']);
       rerender(cardOf(running));
       act(() => options?.onFinish?.({} as never));
       expect(screen.queryByText('Did it?')).toBeNull();
