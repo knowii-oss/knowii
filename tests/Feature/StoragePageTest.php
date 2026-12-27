@@ -209,11 +209,11 @@ test('each file has the place where a person deletes it', function () {
     $postUrl = $at('posts.show', $discussion, ['postSlug' => $post->slug]);
     $lessonUrl = $at('pages.show', $course, ['pageSlug' => $lesson->slug]);
     expect(array_map(fn (array $file) => [$file['name'], ...array_values($file['place'])], $files))->toBe([
-        ['In a post', 'post', 'A map of my notes', 'Space of discussion', null, $postUrl, 2],
-        ['In a comment', 'comment', 'A map of my notes', 'Space of discussion', null, $postUrl.'#comment-'.$comment->cuid, 0],
-        ['In a chat', 'chat_message', null, 'Space of chat', null, $at('spaces.show', $chat).'?message='.$message->cuid.'#message-'.$message->cuid, 0],
-        ['In a lock screen', 'lock_screen', null, 'Space of discussion', null, $at('lock-screens.edit', $locked), 0],
-        ['In a lesson', 'page', 'Week 3', 'Space of course', null, $lessonUrl, 0],
+        [null, 'post', 'A map of my notes', 'Space of discussion', null, $postUrl, 2],
+        [null, 'comment', 'A map of my notes', 'Space of discussion', null, $postUrl.'#comment-'.$comment->cuid, 0],
+        [null, 'chat_message', null, 'Space of chat', null, $at('spaces.show', $chat).'?message='.$message->cuid.'#message-'.$message->cuid, 0],
+        [null, 'lock_screen', null, 'Space of discussion', null, $at('lock-screens.edit', $locked), 0],
+        [null, 'page', 'Week 3', 'Space of course', null, $lessonUrl, 0],
         ['Cheat sheet.pdf', 'page', 'Week 3', 'Space of course', null, $lessonUrl, 0],
         ['Cheat sheet.pdf', 'page', 'Basics', 'Space of course', null, $at('spaces.show', $course), 0],
         ['Cheat sheet.pdf', 'course', null, 'Space of course', null, $at('spaces.show', $course), 0],
@@ -266,17 +266,37 @@ test('an image of a private conversation gives its size and nothing else, to the
     }
 })->with(['owner', 'admin']);
 
-test('an image that a post and a private conversation show has the place of the post, without its text and without the private one', function () {
-    $post = Post::factory()->inSpace(StorageFiles::space($this->community, KnowiiSpaceType::Discussion))->create(['title' => 'A post']);
-    storagePrivateImage('MARKER-PRIVATE')->usages()->create(['post_id' => $post->id]);
+test('an image is named by its place', function (string $who) {
+    $space = StorageFiles::space($this->community, KnowiiSpaceType::Discussion);
+    [$first, $second] = [Post::factory()->inSpace($space)->create(['title' => 'First']), Post::factory()->inSpace($space)->create(['title' => 'Second'])];
+    // Two images of one size: the order of the list is the same each time
+    [$image, $other] = [storageRow('MARKER-TEXT', 9000), storageRow('MARKER-TEXT', 9000)];
+    foreach ([$first, $second] as $post) {
+        $image->usages()->create(['post_id' => $post->id]);
+        $other->usages()->create(['post_id' => $post->id]);
+    }
+    $answers = fn (): array => [
+        storageAnswer($this->c[$who])->assertOk()->json(),
+        $this->actingAs($this->c[$who])->get(route('communities.storage', ['communitySlug' => $this->community->slug]))->assertOk()->inertiaProps('storage'),
+    ];
+    $before = $answers();
 
-    $answer = storageAnswer($this->owner)->assertOk()
-        ->assertJsonPath('data.largest_files.0.name', null)
-        ->assertJsonPath('data.largest_files.0.is_private', false)
-        ->assertJsonPath('data.largest_files.0.place.title', 'A post')
-        ->assertJsonPath('data.largest_files.0.place.others', 0);
-    expect($answer->getContent())->not->toContain('MARKER-PRIVATE');
-});
+    expect($before[0]['data']['largest_files'][0])->toMatchArray(['kind' => 'images', 'name' => null, 'is_private' => false, 'goes_on' => null])
+        ->and($before[0]['data']['largest_files'][0]['place'])->toMatchArray(['kind' => 'post', 'title' => 'First', 'others' => 1])
+        ->and($before[0]['data']['largest_files'][1])->toBe($before[0]['data']['largest_files'][0])
+        ->and(json_encode($before))->not->toContain('MARKER');
+
+    $message = privateStorageMessage('MARKER-PRIVATE');
+    $image->usages()->create(['chat_message_id' => $message->id]);
+    expect($answers())->toBe($before);
+
+    // The same when the conversation had the image first
+    $image->usages()->delete();
+    foreach ([['chat_message_id' => $message->id], ['post_id' => $first->id], ['post_id' => $second->id]] as $usage) {
+        $image->usages()->create($usage);
+    }
+    expect($answers())->toBe($before);
+})->with(['owner', 'admin']);
 
 test('an image that nothing shows says in which night it goes, and not its text', function (string $created, string $goes) {
     $this->travelTo('2026-12-28 12:00:00');
