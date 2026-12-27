@@ -20,7 +20,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * A notification (#1474, ADR 0042): one row per recipient, about one item (a post, a comment, a chat message, a
- * lesson, an event or a moderation case, exactly one, ADR 0014). It holds no text of content: the list builds titles and excerpts from the live content.
+ * lesson, an event, a moderation case or a message about a storage, exactly one, ADR 0014). It holds no text of content: the list builds titles and excerpts from the live content.
  *
  * Seen means the line was on screen, read means it was opened or marked done (design 6.1). An open row (not read)
  * bundles the next comments on the same thing; a read row is never opened again.
@@ -38,6 +38,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?int $page_id
  * @property ?int $event_id
  * @property ?int $moderation_case_id The case of a line about a report or a decision on a report (#1480)
+ * @property ?int $storage_alert_id The message of a line about a storage that is nearly full or full (#1909)
  * @property ?KnowiiEventChange $event_change What a line of the kind `event_changed` says (#1482); null for the other kinds
  * @property string $dedupe_key
  * @property ?Carbon $seen_at
@@ -55,6 +56,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property-read ?Page $page
  * @property-read ?Event $event
  * @property-read ?ModerationCase $moderationCase
+ * @property-read ?StorageAlert $storageAlert
  * @property-read Collection<int, User> $bundledActors The authors that a bundled row names (set by the list, not stored)
  * @property-read int $others_count The authors that a bundled row does not name (set by the list, not stored)
  * @property-read int $items_count The live posts, comments, replies or lessons that a bundled row holds (set by the list, not stored)
@@ -125,6 +127,7 @@ class Notification extends Model
         'page_id',
         'event_id',
         'moderation_case_id',
+        'storage_alert_id',
         'event_change',
         'dedupe_key',
         'seen_at',
@@ -147,6 +150,7 @@ class Notification extends Model
         'page_id',
         'event_id',
         'moderation_case_id',
+        'storage_alert_id',
         'dedupe_key',
         'unseen_since',
     ];
@@ -251,6 +255,16 @@ class Notification extends Model
     final public function moderationCase(): BelongsTo
     {
         return $this->belongsTo(ModerationCase::class);
+    }
+
+    /**
+     * The item of a line about a storage that is nearly full or full (#1909): App\Support\StorageMessages gives its words
+     *
+     * @return BelongsTo<StorageAlert, covariant $this>
+     */
+    final public function storageAlert(): BelongsTo
+    {
+        return $this->belongsTo(StorageAlert::class);
     }
 
     /**

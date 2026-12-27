@@ -274,10 +274,11 @@ test('a token reads the kinds that need no other ability, and the others with th
     expect($query->getBindings())->toBe(array_column($kinds, 'value'))
         ->and($query->toSql())->toContain('"kind" in (')->not->toContain('not in');
 })->with([
-    'no other ability' => [['notifications:read'], [KnowiiNotificationKind::ModerationDecision, KnowiiNotificationKind::ReportResult, KnowiiNotificationKind::ReportNew]],
-    'reports:read' => [['notifications:read', 'reports:read'], [KnowiiNotificationKind::ReportNew]],
-    'moderation:read' => [['notifications:read', 'moderation:read'], [KnowiiNotificationKind::ModerationDecision, KnowiiNotificationKind::ReportResult]],
-    'both' => [['notifications:read', 'reports:read', 'moderation:read'], []],
+    'no other ability' => [['notifications:read'], [KnowiiNotificationKind::ModerationDecision, KnowiiNotificationKind::ReportResult, KnowiiNotificationKind::ReportNew, KnowiiNotificationKind::Storage]],
+    'reports:read' => [['notifications:read', 'reports:read'], [KnowiiNotificationKind::ReportNew, KnowiiNotificationKind::Storage]],
+    'moderation:read' => [['notifications:read', 'moderation:read'], [KnowiiNotificationKind::ModerationDecision, KnowiiNotificationKind::ReportResult, KnowiiNotificationKind::Storage]],
+    'communities:read' => [['notifications:read', 'communities:read'], [KnowiiNotificationKind::ModerationDecision, KnowiiNotificationKind::ReportResult, KnowiiNotificationKind::ReportNew]],
+    'all' => [['notifications:read', 'reports:read', 'moderation:read', 'communities:read'], []],
 ]);
 
 test('a decision that is rolled back tells nobody (#1480)', function () {

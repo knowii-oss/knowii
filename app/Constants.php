@@ -323,6 +323,11 @@ class Constants
     public const int STORAGE_NEARLY_FULL_PERCENT = 80;
 
     /**
+     * The managers are told again only after the use was under this share of the limit (#1909)
+     */
+    public const int STORAGE_ALERT_AGAIN_PERCENT = 70;
+
+    /**
      * The largest files that the page "Storage" and the API show (#1909)
      */
     public const int MAX_LARGEST_FILES = 20;

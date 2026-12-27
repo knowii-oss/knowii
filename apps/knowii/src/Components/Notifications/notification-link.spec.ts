@@ -160,6 +160,13 @@ describe('notificationHref (#1484)', () => {
     expect(threadOf(line)).toBeNull();
   });
 
+  it('opens the page "Storage" of the community for a full storage, without a space (#1909)', () => {
+    const line = makeNotification('a', { kind: 'storage', space: null, target: { ...NO_TARGET, storage_alert_cuid: 's1' } });
+
+    expect(notificationHref(line, route)).toBe('/communities.storage/knowii');
+    expect(threadOf(line)).toBeNull();
+  });
+
   it('has no address without a space, or without a target', () => {
     expect(notificationHref(makeNotification('a', { space: null }), route)).toBeNull();
     const empty: NotificationTarget = {

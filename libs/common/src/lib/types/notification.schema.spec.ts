@@ -235,6 +235,27 @@ describe('notificationSentence (#1484)', () => {
     expect(line.target.moderation_case_cuid).toBe('m1');
   });
 
+  it('has words for a full storage, its reason and its message, also when the server gives no words (#1909)', () => {
+    const line = notificationSchema.parse({
+      ...resource,
+      kind: 'storage',
+      level: 0,
+      reason: 'manages_community',
+      message: 'Knowii uses 8.1 of 10 GB of its storage',
+      actor: null,
+      actors: [],
+      title: null,
+      excerpt: '',
+      space: null,
+      target: { ...resource.target, storage_alert_cuid: 's1' },
+    });
+
+    expect(notificationSentence(line)).toBe('Knowii uses 8.1 of 10 GB of its storage');
+    expect(notificationSentence({ ...line, message: null })).toBe('The storage of a community is nearly full');
+    expect(notificationReasonSentence(line)).toBe('You are the owner or an admin of Knowii.');
+    expect(line.target.storage_alert_cuid).toBe('s1');
+  });
+
   it('uses the last author when the bundle has no list, and "Deleted member" without an author', () => {
     expect(notificationActorNames(notification({ actors: [], actor: person('Zoe') }))).toBe('Zoe');
     expect(notificationSentence(notification({ actors: [], actor: null }))).toBe('Deleted member replied to your post');

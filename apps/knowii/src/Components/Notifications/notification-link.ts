@@ -1,5 +1,6 @@
 import type { Notification } from '@knowii/common';
 import {
+  COMMUNITY_STORAGE_URL,
   EVENT_URL,
   MODERATION_CASE_URL,
   POST_URL,
@@ -63,6 +64,7 @@ export const messageInAddress = (): string | null => itemInAddress(messageAnchor
  * 7. a decision on a report (#1480): the report or the decision on "Your reports", which needs no space and no community. The
  *    query is in alphabetical order, so that the router keeps the fragment
  * 8. a new report (#1480): the page of its case, which needs no space
+ * 9. a full storage (#1909): the page "Storage" of the community, which needs no space
  *
  * The server builds the same addresses for its emails (ItemAddress.php): one table of cases tests both. The ones of point 7
  * are in ModerationMessages.php.
@@ -80,6 +82,9 @@ export function notificationHref(notification: Pick<Notification, 'community' | 
   }
   if (target.moderation_case_cuid) {
     return route(MODERATION_CASE_URL, { communitySlug: community.slug, moderationCase: target.moderation_case_cuid });
+  }
+  if (target.storage_alert_cuid) {
+    return route(COMMUNITY_STORAGE_URL, { communitySlug: community.slug });
   }
   if (!space) {
     return null;

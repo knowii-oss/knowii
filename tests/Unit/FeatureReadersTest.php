@@ -64,6 +64,8 @@ test('a limit is asked where the room is given and where the managers read it, a
     expect(featureFilesThatHold('/\bFeatures::limit\(|\bKnowiiLimit::/'))->toBe([
         'app/Support/CommunityStorage.php',
         'app/Support/Features.php',
+        // The messages to the managers: none without a limit
+        'app/Support/StorageAlerts.php',
         'app/Support/StorageUse.php',
     ]);
 });
