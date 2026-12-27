@@ -10,6 +10,7 @@ import type {
   ProgramStepType,
   ProgramTarget,
   ProgramTargetCourse,
+  ProgramWayIn,
   ProgramWords,
 } from '@knowii/common';
 import {
@@ -26,7 +27,7 @@ import {
 } from '@knowii/common';
 import type { DoorDraft } from './program-door';
 import { DOOR_FOR_ALL, doorChanges, doorInput, doorOf, hasNobody, isSameDoor } from './program-door';
-import { eventState } from './program-steps';
+import { eventState, firstWayIn } from './program-steps';
 import { countOf, PROGRAM_WORDS } from './program-words';
 import { webAddressIn } from './web-address';
 
@@ -812,6 +813,71 @@ export function previewOf({ words, stages, steps }: ProgramDraft, stored: Progra
     },
     stages: shown,
   };
+}
+
+/**
+ * What a member who is in no access group gets of a step (#1881, free-preview.md, 9.1). The server says whether it is open for
+ * them (`page_access`): nothing here decides it. A closed step gives its words in the program, its type and its time only, as in
+ * ProgramStepResource.php. An event that is a draft is not there for them
+ */
+function outsideStep(step: EditStep, access: ProgramPageAccess | undefined): EditStep {
+  if (step.gone || step.event?.state === 'draft' || step.type === 'link' || access?.access === 'members' || access?.access === 'free') {
+    return step;
+  }
+  const { key, cuid, stage, type, page, target, url, ownTitle, minutes, required, onlyIf, gone, lockedSpace } = step;
+  const space = page?.space ?? (target && 'space' in target ? target.space : target);
+  // The page draws the name of the space and its address, and nothing else of it
+  const locked: LockedSpace | undefined =
+    access?.access === 'locked' && space !== undefined
+      ? {
+          cuid: space.cuid ?? '',
+          slug: space.slug,
+          name: access.space_name ?? '',
+          emoji: '',
+          type: 'course',
+          space_group_cuid: '',
+          locked: true,
+        }
+      : lockedSpace;
+  return {
+    key,
+    ...(cuid === undefined ? {} : { cuid }),
+    stage,
+    type,
+    pageTitle: null,
+    url,
+    ownTitle,
+    minutes,
+    required,
+    onlyIf,
+    canOpen: false,
+    gone,
+    ...(locked ? { lockedSpace: locked } : {}),
+  };
+}
+
+/**
+ * The program with these words and steps, before a save, as a member gets it who is in no access group. When its door is for
+ * groups, they are the person who tries. WARNING: the way in is aligned with ProgramWayIn.php
+ */
+export function outsideOf(
+  draft: ProgramDraft,
+  stored: Program | null,
+  accessOf: (step: EditStep) => ProgramPageAccess | undefined,
+): Program {
+  const program = previewOf({ ...draft, steps: draft.steps.map((step) => outsideStep(step, accessOf(step))) }, stored);
+  if (draft.door.who === 'members') {
+    return program;
+  }
+  const url = webAddressIn(draft.door.offerUrl);
+  const space = firstWayIn(program);
+  const wayIn: ProgramWayIn =
+    draft.door.offerName.trim() !== '' && url !== null
+      ? { type: 'offer', name: draft.door.offerName.trim(), url }
+      : space
+        ? { type: 'locked_space', space }
+        : { type: 'team' };
+  return { ...program, can_start: false, way_in: wayIn };
 }
 
 /**
