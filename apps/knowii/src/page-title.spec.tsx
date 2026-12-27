@@ -77,6 +77,28 @@ describe('focusNewPage', () => {
     expect(title).not.toHaveFocus();
   });
 
+  it('comes after a menu that is closing, which gives the focus back to its button', () => {
+    vi.useFakeTimers();
+    render(
+      <main>
+        <button>Spaces</button>
+        <div id={SPACE_CONTENT_ID}>
+          <h1>Plans</h1>
+        </div>
+      </main>,
+    );
+    // The menu, during its transition: the page is not inert any more
+    const menu = document.body.appendChild(document.createElement('div'));
+    menu.setAttribute('role', 'dialog');
+    focusNewPage();
+    // The menu is gone: Headless UI gives the focus back
+    vi.advanceTimersByTime(RETURN_DELAY_MS - 50);
+    menu.remove();
+    screen.getByRole('button', { name: 'Spaces' }).focus();
+    vi.advanceTimersByTime(100);
+    expect(screen.getByRole('heading')).toHaveFocus();
+  });
+
   it('does nothing for a page that the person left meanwhile', () => {
     vi.useFakeTimers();
     const { container } = render(
