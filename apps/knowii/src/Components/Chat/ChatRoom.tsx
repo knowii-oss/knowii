@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Author, ApiResult, ChatMessage, ContentRemovalInput, PresenceMember, ReactionSummary } from '@knowii/common';
 import { CONVERSATION_EVENTS, useAppData, usePresence, useSocket, useSocketHeardAgain } from '@knowii/common';
+import { contentMenuButton } from '@/Components/Content/ContentMenu';
 import { DeleteContentDialog } from '@/Components/Moderation/DeleteContentDialog';
 import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
 import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
@@ -692,8 +693,8 @@ export function ChatRoom(props: ChatRoomProps) {
     setEditing({ cuid: message.cuid, place });
   };
 
-  // The focus once the edit field is gone. In the thread panel (#1624): on the saved message, or back on its "Edit"
-  // button after Cancel or Escape. In the room: back in the message field (keyboard flow of #1185, the Up arrow edits). With
+  // The focus once the edit field is gone. In the thread panel (#1624): on the saved message, or back on the button
+  // of its menu after Cancel or Escape. In the room: back in the message field (keyboard flow of #1185, the Up arrow edits). With
   // a finger, or without a message field: on the message, so that the keyboard of a phone does not open again (#1582).
   const stopEditing = (message: ChatMessage, saved: boolean, text: TypedText | null) => {
     texts.endEdit(message.cuid, text);
@@ -713,7 +714,7 @@ export function ChatRoom(props: ChatRoomProps) {
         return field ?? document.getElementById(`message-${message.cuid}`);
       }
       const item = document.getElementById(`thread-message-${message.cuid}`);
-      return saved ? item : item?.querySelector<HTMLElement>('[data-opens="edit"]');
+      return saved ? item : contentMenuButton(item);
     });
   };
 

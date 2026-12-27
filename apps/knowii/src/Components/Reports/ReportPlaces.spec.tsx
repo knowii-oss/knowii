@@ -11,6 +11,7 @@ import { ResourceCard } from '@/Components/Resources/ResourceCard';
 import { ResourceDetails } from '@/Components/Resources/ResourceDetails';
 import type { ReportActions } from './report-context';
 import { ReportContext } from './report-context';
+import { menuEntries } from '@/test-utils/content-menu';
 
 /*
  * Where "Report this <kind>" shows, and what it names (#1394, reports design 6.1). Who sees it is a rule of the provider,
@@ -185,7 +186,7 @@ describe('where a member reports an item (#1394, design 6.1)', () => {
     expect(await reportFrom('More actions', 'Report this resource')).toMatchObject({ kind: 'resource', cuid: 'r1' });
   });
 
-  it('not a marker, not the line of a person who left', () => {
+  it('not a marker, not the line of a person who left', async () => {
     show(
       <>
         {messageItem({ message: { ...message, deleted_at: dates.created_at, body: null, body_html: null, author: null } })}
@@ -200,7 +201,9 @@ describe('where a member reports an item (#1394, design 6.1)', () => {
         />
       </>,
     );
-    expect(screen.queryByRole('button', { name: /^More actions/ })).not.toBeInTheDocument();
+    // The marker of a comment keeps its link
+    expect(screen.getAllByRole('button', { name: /^More actions/ })).toHaveLength(1);
+    expect(await menuEntries('the deleted comment')).toEqual(['Copy the link']);
   });
 });
 

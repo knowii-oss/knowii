@@ -9,6 +9,7 @@ import { CommentSection } from './CommentSection';
 import { Toaster } from '@/Components/ui';
 import { emitSocketEvent } from '@/test-utils/fake-echo';
 import { WithModerationRules } from '@/test-utils/moderation-rules';
+import { chooseInMenu, menuButton, menuEntries } from '@/test-utils/content-menu';
 
 const now = new Date();
 const ada = { cuid: 'ada', name: 'Ada', username: 'ada' };
@@ -123,10 +124,14 @@ describe('CommentSection', () => {
     expect(within(replies).getByText('A reply')).toBeInTheDocument();
   });
 
-  it('lets authors edit and delete their own comments only, unless they moderate', () => {
+  it('lets authors edit and delete their own comments only, unless they moderate', async () => {
     renderSection();
-    expect(screen.getAllByRole('button', { name: 'Edit your comment' })).toHaveLength(1);
-    expect(screen.getAllByRole('button', { name: /^Delete the comment by/ })).toHaveLength(1);
+    expect(await menuEntries('the comment by Ada')).toEqual(['Copy the link', 'Edit', 'Delete']);
+    for (const cuid of ['r1', 'c2']) {
+      expect(await menuEntries('the comment by Bob', within(document.getElementById(`comment-${cuid}`) as HTMLElement))).toEqual([
+        'Copy the link',
+      ]);
+    }
   });
 
   // jsdom has no layout: the class is what a test can see
@@ -140,10 +145,14 @@ describe('CommentSection', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Expand the thread of Ada' }));
   });
 
-  it('lets moderators delete the comments that the server says, by the rank of the author (#1394)', () => {
+  it('lets moderators delete the comments that the server says, by the rank of the author (#1394)', async () => {
     const [first, second] = deletable(initial);
     renderSection({ canModerate: true, currentUserCuid: 'mod', initialComments: [first!, { ...second!, can_delete: false }] });
-    expect(screen.getAllByRole('button', { name: /^Delete the comment by/ })).toHaveLength(2);
+    const entries = (cuid: string, name: string) =>
+      menuEntries(`the comment by ${name}`, within(document.getElementById(`comment-${cuid}`) as HTMLElement));
+    expect(await entries('c1', 'Ada')).toEqual(['Copy the link', 'Delete']);
+    expect(await entries('r1', 'Bob')).toEqual(['Copy the link', 'Delete']);
+    expect(await entries('c2', 'Bob')).toEqual(['Copy the link']);
   });
 
   it('replies to a reply in the thread of its top-level comment', async () => {
@@ -171,7 +180,7 @@ describe('CommentSection', () => {
     const remove = vi.spyOn(knowiiApiClient.communities.comments, 'delete').mockResolvedValue({ ok: true, message: '', data: undefined });
     const onCountChange = renderSection({ initialComments: [comment('c1', ada, 'First'), comment('c2', bob, 'Second')] });
 
-    await userEvent.click(screen.getByRole('button', { name: 'Delete the comment by Ada' }));
+    await chooseInMenu('the comment by Ada', 'Delete');
     const dialog = await screen.findByRole('dialog', { name: 'Delete this comment?' });
     expect(dialog).toHaveAccessibleDescription('This cannot be undone.');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
@@ -189,7 +198,7 @@ describe('CommentSection', () => {
     expect(screen.getByText('Still here')).toBeInTheDocument();
     // No author, no edit, no reactions; the thread stays open to replies
     expect(screen.queryByText('Deleted member')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Edit your comment' })).not.toBeInTheDocument();
+    expect(await menuEntries('the deleted comment')).toEqual(['Copy the link']);
     expect(screen.getByRole('button', { name: 'Reply in the thread of the deleted comment' })).toBeInTheDocument();
   });
 
@@ -346,7 +355,7 @@ describe('CommentSection on an event (#1516)', () => {
     vi.spyOn(knowiiApiClient.communities.comments, 'list').mockResolvedValue({
       ok: true,
       message: '',
-      data: onePage([...before, comment('c3', cleo, 'Live')]),
+      data: onePage([...before, comment('c3', cleo, 'Live', null, [comment('r3', bob, 'A reply', 'c3')])]),
     });
     renderSection({ initialComments: before });
 
@@ -441,7 +450,7 @@ describe('CommentSection focus after a reply or an edit (#1624)', () => {
     });
     renderSection();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Edit your comment' }));
+    await chooseInMenu('the comment by Ada', 'Edit');
     await userEvent.type(screen.getByRole('textbox', { name: 'Edit your comment' }), ', edited');
     await sendWithKeyboard('Save');
 
@@ -482,19 +491,19 @@ describe('CommentSection focus after a reply or an edit (#1624)', () => {
     expect(screen.getByRole('button', { name: 'Reply to Ada' })).toHaveFocus();
   });
 
-  it('puts the focus back on the "Edit" button after Cancel and after Escape', async () => {
+  it('puts the focus back on the button of the menu after Cancel and after Escape', async () => {
     renderSection();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Edit your comment' }));
+    await chooseInMenu('the comment by Ada', 'Edit');
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('form', { name: 'Edit your comment' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Edit your comment' })).toHaveFocus();
+    expect(menuButton('the comment by Ada')).toHaveFocus();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Edit your comment' }));
+    await chooseInMenu('the comment by Ada', 'Edit');
     expect(screen.getByRole('textbox', { name: 'Edit your comment' })).toHaveFocus();
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('form', { name: 'Edit your comment' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Edit your comment' })).toHaveFocus();
+    expect(menuButton('the comment by Ada')).toHaveFocus();
   });
 
   it('puts the focus on the new reply once when the live update comes before the response, never on the comment of another person', async () => {
@@ -610,7 +619,7 @@ describe('CommentSection permalinks and collapsed threads (#1205)', () => {
     renderSection();
 
     const thread = screen.getByRole('list', { name: 'Replies to the comment by Ada' });
-    await userEvent.click(within(thread).getByRole('button', { name: 'Copy the link to the comment by Bob' }));
+    await chooseInMenu('the comment by Bob', 'Copy the link', within(thread));
 
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/community/c/space/s/post/p#comment-r1`);
     expect(document.getElementById('comment-r1')).toHaveAccessibleName('Comment by Bob');
@@ -646,7 +655,8 @@ describe('CommentSection permalinks and collapsed threads (#1205)', () => {
     const collapseAll = screen.getByRole('button', { name: 'Collapse all' });
     await userEvent.click(collapseAll);
     expect(screen.queryByText('First')).not.toBeInTheDocument();
-    expect(screen.queryByText('Second')).not.toBeInTheDocument();
+    // A comment without replies has nothing to close (#1584)
+    expect(screen.getByText('Second')).toBeInTheDocument();
     // Nothing more to collapse: the button keeps the focus, with aria-disabled, until the focus leaves it (#1618)
     expect(collapseAll).toHaveFocus();
     expect(collapseAll).toHaveAttribute('aria-disabled', 'true');
@@ -844,13 +854,14 @@ describe('CommentSection delete that keeps the replies of other people (#1565)',
   const mockDelete = () =>
     vi.spyOn(knowiiApiClient.communities.comments, 'delete').mockResolvedValue({ ok: true, message: '', data: undefined });
 
-  // The "Delete" button of one comment (an author can have a comment and a reply in the same thread)
+  // "Delete" in the menu of one comment (an author can have a comment and a reply in the same thread)
   async function openDeleteDialog(cuid: string) {
     const element = document.getElementById(`comment-${cuid}`);
     if (!element) {
       throw new Error(`No comment ${cuid}`);
     }
-    await userEvent.click(within(element).getByRole('button', { name: /^Delete (the|this empty) comment/ }));
+    await userEvent.click(within(element).getByRole('button', { name: /^More actions/ }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
     return screen.findByRole('dialog', { name: 'Delete this comment?' });
   }
 
@@ -1073,10 +1084,10 @@ describe('CommentSection delete that keeps the replies of other people (#1565)',
     expect(screen.queryByText('Mine')).not.toBeInTheDocument();
   });
 
-  it('lets only a moderator delete a marker', () => {
+  it('lets only a moderator delete a marker', async () => {
     const marker: Comment = { ...comment('m1', ada, '', null, [comment('r9', bob, 'Still here', 'm1')]), author: null, deleted_at: now };
     renderSection({ initialComments: [marker] });
-    expect(screen.queryByRole('button', { name: 'Delete this empty comment' })).not.toBeInTheDocument();
+    expect(await menuEntries('the deleted comment')).toEqual(['Copy the link']);
   });
 
   it('deletes a marker with its replies when a moderator asks', async () => {

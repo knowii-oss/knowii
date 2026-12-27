@@ -12,7 +12,8 @@ for (const [width, height] of [
   const page = await context.newPage();
   await signIn(page, 'member');
   await goto(page, '/community/atlas-garden/space/lounge');
-  await page.locator('role=button[name="Edit the message by Marc Member"]').first().click();
+  await page.locator('role=button[name="More actions for the message by Marc Member"]').first().click();
+  await page.locator('role=menuitem[name="Edit"]').click();
   await page.waitForTimeout(800);
   const m = await page.evaluate(() => {
     const log = document.querySelector('[role=log]');

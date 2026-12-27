@@ -13,6 +13,7 @@ import { stubScreen } from '@/test-utils/pointer';
 import { startHistoryMoves } from './history-moves';
 import { HISTORY_SPACES_KEY } from './history-spaces';
 import { pageComponents } from './page-components';
+import { chooseInMenu } from '@/test-utils/content-menu';
 
 /*
  * The application as main.tsx starts it, with the real pages, router and encryption of the history: only the network, the
@@ -457,7 +458,7 @@ describe('the component of a page follows its space or its item', () => {
     await userEvent.click(about);
     expect(about).toHaveAttribute('aria-expanded', 'true');
     await userEvent.type(screen.getByRole('textbox', { name: 'Message Space talk' }), 'A draft');
-    await userEvent.click(screen.getAllByRole('button', { name: 'Edit the message by Ada' })[0] as HTMLElement);
+    await chooseInMenu('the message by Ada', 'Edit');
     await userEvent.type(screen.getByRole('textbox', { name: 'Edit your message' }), ', changed');
     first.scrollTop = 100;
     fireEvent.scroll(first);
@@ -519,7 +520,7 @@ describe('the component of a page follows its space or its item', () => {
     // The router writes its page in the entry a little after the address
     const saved = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
-    await userEvent.click(screen.getAllByRole('button', { name: 'Reply in thread' })[0] as HTMLElement);
+    await userEvent.click(screen.getAllByRole('button', { name: /in a thread$/ })[0] as HTMLElement);
     expect(window.location.search).toBe('?thread=talk-message-1');
     await userEvent.type(screen.getByRole('textbox', { name: 'Reply in the thread' }), 'A reply');
     // Escape closes a menu of the thread, not the thread

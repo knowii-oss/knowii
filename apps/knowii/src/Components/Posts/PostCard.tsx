@@ -1,10 +1,13 @@
+import { useRef } from 'react';
 import { Link } from '@inertiajs/react';
-import type { Post } from '@knowii/common';
-import { FaThumbtack } from 'react-icons/fa6';
+import type { Post, ReactionSummary } from '@knowii/common';
+import { FaRegFaceSmile, FaThumbtack } from 'react-icons/fa6';
 import { Card, RelativeTime } from '@/Components/ui';
 import { MemberIdentity } from '@/Components/Members/MemberIdentity';
-import { ReportMenu } from '@/Components/Reports/ReportMenu';
+import { ContentMenu } from '@/Components/Content/ContentMenu';
+import type { ReactionBarHandle } from '@/Components/Reactions/ReactionBar';
 import { ReactionBar } from '@/Components/Reactions/ReactionBar';
+import { useIsVisitor } from '@/Components/Reader/Reader';
 
 export interface PostCardProps {
   post: Post;
@@ -12,6 +15,10 @@ export interface PostCardProps {
   communityCuid: string;
   communitySlug: string;
   canReact: boolean;
+  /**
+   * The member reacted, or took a reaction back
+   */
+  onReacted?: ((reactions: ReactionSummary) => void) | undefined;
 }
 
 const countOf = (count: number, one: string, more: string) => `${count} ${count === 1 ? one : more}`;
@@ -37,13 +44,15 @@ function countsOf(post: Post): string {
  * title, then the name of the author for a reader who can open the member page (MemberIdentity).
  * The picture is decorative: the counts say how many pictures and videos the post has.
  */
-export function PostCard({ post, href, communityCuid, communitySlug, canReact }: PostCardProps) {
+export function PostCard({ post, href, communityCuid, communitySlug, canReact, onReacted }: PostCardProps) {
   const headingId = `post-${post.cuid}-title`;
   const counts = countsOf(post);
+  const isVisitor = useIsVisitor();
+  const reactionBar = useRef<ReactionBarHandle>(null);
 
   return (
     <Card as="article" aria-labelledby={headingId} className="flex flex-col gap-2 p-4">
-      <header className="flex flex-col gap-1">
+      <header className="flex flex-col gap-2">
         {post.is_pinned && (
           <p className="flex items-center gap-1 text-xs font-bold text-secondary-text">
             <FaThumbtack aria-hidden="true" />
@@ -61,7 +70,19 @@ export function PostCard({ post, href, communityCuid, communitySlug, canReact }:
             </Link>
           </h2>
           {post.deleted_at === null && (
-            <ReportMenu label={`More actions for ${post.title}`} target={{ kind: 'post', cuid: post.cuid, author: post.author }} />
+            <ContentMenu
+              className="max-md:-me-2 max-md:-mt-2"
+              label={`More actions for ${post.title}`}
+              actions={[
+                !isVisitor &&
+                  (post.reactions?.length ?? 0) > 0 && {
+                    label: 'See who reacted',
+                    icon: <FaRegFaceSmile />,
+                    onSelect: () => reactionBar.current?.showWhoReacted(),
+                  },
+              ]}
+              report={{ kind: 'post', cuid: post.cuid, author: post.author }}
+            />
           )}
         </div>
         <MemberIdentity author={post.author} communitySlug={communitySlug}>
@@ -88,11 +109,13 @@ export function PostCard({ post, href, communityCuid, communitySlug, canReact }:
         </div>
       )}
       {/* The reactions come first: the emoji picker opens under its button, and needs the room on its right */}
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 max-md:-my-2">
         <ReactionBar
+          ref={reactionBar}
           target={{ communityCuid, spaceCuid: post.space_cuid, postCuid: post.cuid }}
           initialReactions={post.reactions}
           canReact={canReact}
+          onChanged={onReacted}
           itemLabel={post.title}
         />
         {counts && <p className="text-xs text-muted">{counts}</p>}

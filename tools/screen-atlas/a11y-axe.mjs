@@ -109,7 +109,8 @@ const screens = {
       'chat-edit',
       g + '/space/lounge',
       [
-        ['click', 'role=button[name="Edit the message by Marc Member"]'],
+        ['click', 'role=button[name="More actions for the message by Marc Member"]'],
+        ['click', 'role=menuitem[name="Edit"]'],
         ['wait', 600],
       ],
     ],
