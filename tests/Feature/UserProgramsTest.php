@@ -10,6 +10,7 @@ use App\Enums\KnowiiSpaceVisibility;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\AccessGroup;
 use App\Models\Community;
+use App\Models\CommunityResource;
 use App\Models\Event;
 use App\Models\Page;
 use App\Models\Program;
@@ -332,12 +333,17 @@ test('each place takes the same number of queries for 1 program and for 10, and 
     expect($none['the home'])->toBe(1);
 
     $step = function (Program $program): void {
-        // Every kind of the reading rule: a hidden space, a locked one, an event and a group for the door
+        // Every kind of step, also in a hidden space and in one that shows its lock
         $group = SpaceGroup::factory()->create(['community_id' => $program->community_id]);
         foreach ([['visibility' => KnowiiSpaceVisibility::Groups], ['visibility' => KnowiiSpaceVisibility::Groups, 'show_locked' => true]] as $space) {
             ProgramStep::factory()->inStage($program->stages()->sole())->toPage(Page::factory()->inSpace(Space::factory()->inGroup($group)->create(['type' => 'pages', ...$space]))->create())->create(['position' => 5]);
         }
         ProgramStep::factory()->inStage($program->stages()->sole())->to(KnowiiProgramStepKind::Event, Event::factory()->inSpace(Space::factory()->inGroup($group)->create(['type' => 'events', 'visibility' => KnowiiSpaceVisibility::Members]))->create())->create(['position' => 6]);
+        $resources = Space::factory()->inGroup($group)->create(['type' => 'resources', 'visibility' => KnowiiSpaceVisibility::Members]);
+        ProgramStep::factory()->inStage($program->stages()->sole())->to(KnowiiProgramStepKind::Resource, CommunityResource::factory()->create(['space_id' => $resources->id]))->create(['position' => 7]);
+        $course = Space::factory()->inGroup($group)->create(['type' => 'course', 'visibility' => KnowiiSpaceVisibility::Members]);
+        Page::factory()->inSpace($course)->create();
+        ProgramStep::factory()->inStage($program->stages()->sole())->to(KnowiiProgramStepKind::Space, $course)->create(['position' => 8]);
     };
     $first = mineProgram('One');
     $step($first);
@@ -349,7 +355,8 @@ test('each place takes the same number of queries for 1 program and for 10, and 
         mineStart($program);
     }
 
-    expect($with())->toBe($one)->and(max($one))->toBeLessThanOrEqual(20);
+    // The numbers of the design, 6.8
+    expect($one)->toBe(['"Your programs"' => 20, 'the dashboard' => 18, 'the home' => 16])->and($with())->toBe($one);
 });
 
 test('the dashboard of a person without a start takes no query more than on an instance without programs', function () {
