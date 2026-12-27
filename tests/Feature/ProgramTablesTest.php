@@ -274,6 +274,22 @@ test('a step of each kind points at one target of its community, once in a progr
         ->and(DB::table('program_steps')->where('community_id', $this->community->id)->count())->toBe(2);
 })->with(array_keys(PROGRAM_TARGET_COLUMNS));
 
+test('a program comes after another one of its community, once and never after itself (#1868)', function () {
+    $make = fn (Community $community): int => Program::factory()->create(['community_id' => $community->id])->id;
+    $next = $make($this->community);
+    $insert = fn (array $values): ?string => programTablesRefusal(fn () => DB::table('program_links')->insert(['community_id' => $this->community->id, 'program_id' => $this->program->id, 'position' => 0, 'for_whom' => 'For you', ...$values]));
+
+    expect($insert(['next_program_id' => $next]))->toBeNull()
+        ->and($insert(['next_program_id' => $next]))->toBe('program_links_program_id_next_program_id_unique')
+        ->and($insert(['next_program_id' => $this->program->id]))->toBe('program_links_itself_check')
+        ->and($insert(['next_program_id' => $make($this->other)]))->toBe('program_links_next_program_id_community_id_foreign')
+        ->and($insert(['next_program_id' => $make($this->other), 'community_id' => $this->other->id]))->toBe('program_links_program_id_community_id_foreign')
+        ->and($insert(['program_id' => $next, 'next_program_id' => $this->program->id]))->toBeNull();
+
+    DB::table('programs')->where('id', $next)->delete();
+    expect(DB::table('program_links')->count())->toBe(0);
+});
+
 test('a mark is of one item of the community, once for a person, and goes with the item (#1865)', function (string $kind) {
     $user = $this->community->users()->firstOrFail();
     [$column, $table] = [...PROGRAM_TARGET_COLUMNS, 'stage' => ['program_stage_id', 'program_stages']][$kind];

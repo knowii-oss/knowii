@@ -151,6 +151,7 @@ test('from the first title to the members: create, save the path, publish, read,
         'cuid' => $cuid, 'title' => 'Notes that work', 'slug' => 'notes-that-work', 'emoji' => '', 'outcome' => null, 'description' => null, 'published_at' => null,
         'created_at' => $created->json('data.created_at'), 'updated_at' => $created->json('data.updated_at'), 'counts' => ['stages' => 0, 'steps' => 0, 'minutes' => null, 'closed' => 0], 'stages' => [], 'state' => 'draft', 'version' => 1,
         'start_here_for' => null, 'door' => 'members', 'access_groups' => [], 'way_in_name' => null, 'way_in_url' => null, 'can_start' => false, 'way_in' => null, 'progress' => ['started_at' => null, 'completed_at' => null, 'done' => 0, 'next_step' => null, 'new_steps' => 0],
+        'next_programs' => [],
     ]);
 
     programCall($role, 'POST', programUrl($cuid, '/publish'))->assertUnprocessable()

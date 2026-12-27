@@ -25,10 +25,11 @@ body:json {
     "door": "groups",
     "access_groups": ["<access group cuid>"],
     "way_in_name": "See what Gold gives you",
-    "way_in_url": "https://example.com/gold"
+    "way_in_url": "https://example.com/gold",
+    "next_programs": [{ "program": "<program cuid>", "for_whom": "If you want an answer to what you write" }]
   }
 }
 
 docs {
-  Creates a program (#1861), a draft at the end of the list. The title is enough; with stages, the program comes with its path (#1863). start_here_for (160 characters) marks it "Start here" and says for whom: 3 programs at most (422, #1864). door says who can start the program (#1867): members, or groups with the cuids of access_groups (20 at most); it opens no step. With groups, way_in_name (80 characters) and way_in_url (http or https) are a link for the members outside the groups: both or none. With members, the groups and the link are cleared. Owner, admins, moderators with the manage spaces right. A community has at most 50 programs, and a personal community has none (422). Returns 201 with the program. Token ability: programs:write.
+  Creates a program (#1861), a draft at the end of the list. The title is enough; with stages, the program comes with its path (#1863). start_here_for (160 characters) marks it "Start here" and says for whom: 3 programs at most (422, #1864). door says who can start the program (#1867): members, or groups with the cuids of access_groups (20 at most); it opens no step. With groups, way_in_name (80 characters) and way_in_url (http or https) are a link for the members outside the groups: both or none. With members, the groups and the link are cleared. Owner, admins, moderators with the manage spaces right. A community has at most 50 programs, and a personal community has none (422). Returns 201 with the program. next_programs (#1868) is what comes next: 3 programs of the community at most, each with the words that say for_whom it is (160 characters). The list replaces the stored one; an archived program cannot come in it (422). Token ability: programs:write.
 }

@@ -24,7 +24,7 @@ final class ProgramInputRules
     /**
      * What a request can write of a program, but for its path
      */
-    public const array FIELDS = ['title', 'emoji', 'outcome', 'description', 'start_here_for', 'door', 'access_groups', 'way_in_name', 'way_in_url'];
+    public const array FIELDS = ['title', 'emoji', 'outcome', 'description', 'start_here_for', 'door', 'access_groups', 'way_in_name', 'way_in_url', 'next_programs'];
 
     public const string FIELD_EXPECTED_VERSION = 'expected_version';
 
@@ -38,6 +38,14 @@ final class ProgramInputRules
     public static function clean(array &$input): void
     {
         PlainText::clean($input, ['title', 'emoji', 'outcome', 'start_here_for', 'way_in_name', 'way_in_url'], ['description']);
+        if (is_array($input['next_programs'] ?? null)) {
+            foreach ($input['next_programs'] as $key => $entry) {
+                if (is_array($entry)) {
+                    PlainText::clean($entry, ['for_whom']);
+                    $input['next_programs'][$key] = $entry;
+                }
+            }
+        }
     }
 
     /**
@@ -56,6 +64,11 @@ final class ProgramInputRules
             'access_groups.*' => ['string'],
             'way_in_name' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_PROGRAM_WAY_IN_NAME],
             'way_in_url' => ['sometimes', 'nullable', 'string', Constants::RULE_WEB_ADDRESS, 'max:'.Constants::MAX_LENGTH_SPACE_URL],
+            // What comes next (#1868): the whole list
+            'next_programs' => ['sometimes', 'array', 'list', 'max:'.Constants::MAX_NEXT_PROGRAMS],
+            'next_programs.*' => ['array:program,for_whom'],
+            'next_programs.*.program' => ['required', 'string'],
+            'next_programs.*.for_whom' => ['required', 'string', 'max:'.Constants::MAX_LENGTH_PROGRAM_NEXT_FOR_WHOM],
         ];
     }
 
@@ -87,13 +100,13 @@ final class ProgramInputRules
      * transaction only
      *
      * @param  int|string|null  $expectedVersion  The version that the client read; null: none was sent
-     * @param  bool  $countsPrograms  The change asks for the number of programs of the community: no other one changes it meanwhile
+     * @param  bool  $holdsPrograms  The change asks for the other programs of the community: no other one changes them meanwhile
      *
      * @throws ConflictException
      */
-    public static function lock(Program $program, int|string|null $expectedVersion = null, bool $countsPrograms = false): Program
+    public static function lock(Program $program, int|string|null $expectedVersion = null, bool $holdsPrograms = false): Program
     {
-        Community::query()->whereKey($program->community_id)->lock($countsPrograms ? 'for update' : 'for key share')->firstOrFail(['id']);
+        Community::query()->whereKey($program->community_id)->lock($holdsPrograms ? 'for update' : 'for key share')->firstOrFail(['id']);
         $stored = Program::query()->whereKey($program->id)->lockForUpdate()->firstOrFail();
         if ($expectedVersion !== null && $stored->version !== (int) $expectedVersion) {
             throw new ConflictException(self::CHANGED_MEANWHILE);

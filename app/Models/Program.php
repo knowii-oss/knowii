@@ -48,6 +48,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property-read Community $community
  * @property-read Collection<int, ProgramStage> $stages
  * @property-read ?int $access_groups_count
+ * @property-read Collection<int, ProgramLink> $nextLinks For the export only: NextPrograms gives a reader their list
  * @property-read Collection<int, AccessGroup> $accessGroups The groups of the door. For the people who write the programs only
  *
  * @method static \Database\Factories\ProgramFactory factory($count = null, $state = [])
@@ -101,6 +102,13 @@ class Program extends Model
     public ?ProgramWayIn $wayIn = null;
 
     /**
+     * What comes next, as the reader of the answer gets it (#1868). Not a column: NextPrograms sets it, and it is null in a list
+     *
+     * @var Collection<int, Program>|null
+     */
+    public ?Collection $next = null;
+
+    /**
      * @var list<string>
      */
     protected $fillable = ['cuid', 'community_id', 'title', 'emoji', 'outcome', 'description', 'state', 'position', 'version', 'published_at', 'start_here_for', 'door', 'way_in_name', 'way_in_url'];
@@ -150,6 +158,17 @@ class Program extends Model
     final public function accessGroups(): BelongsToMany
     {
         return $this->belongsToMany(AccessGroup::class, 'access_group_program')->orderBy('access_groups.name')->orderBy('access_groups.id');
+    }
+
+    /**
+     * What comes next, in the order of the managers (#1868), with the drafts and the archived ones: for the export only. A person
+     * reads it through NextPrograms
+     *
+     * @return HasMany<ProgramLink, covariant $this>
+     */
+    final public function nextLinks(): HasMany
+    {
+        return $this->hasMany(ProgramLink::class)->orderBy('position');
     }
 
     /**

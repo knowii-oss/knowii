@@ -18,6 +18,7 @@ use App\Http\Resources\ProgramResource;
 use App\Models\Community;
 use App\Models\Program;
 use App\Models\User;
+use App\Support\NextPrograms;
 use App\Support\Pagination;
 use App\Support\ProgramAccess;
 use App\Support\ProgramCheck;
@@ -65,6 +66,10 @@ class ProgramApiController extends Controller
     private const string WAY_IN_NAME = 'With `door: groups`: the words of a link for the members outside the groups (80 characters at most, one line), with `way_in_url`. Null for none';
 
     private const string WAY_IN_URL = 'The http or https address of that link, with `way_in_name`. Null for none';
+
+    private const string NEXT_PROGRAMS = 'What comes next after this program: 3 programs at most, in their order, each with the cuid of a `program` of the community and the words that say `for_whom` it is (160 characters at most, one line). The list replaces the one that is stored';
+
+    private const string NEXT_PROGRAMS_TYPE = 'list<array{program: string, for_whom: string}>';
 
     private const string MESSAGE = 'array{message: string}';
 
@@ -133,10 +138,11 @@ class ProgramApiController extends Controller
     #[BodyParameter('access_groups', description: self::ACCESS_GROUPS, required: false, type: 'list<string>', example: ['tz4a98xxat96iws9zmbrgj3a'])]
     #[BodyParameter('way_in_name', description: self::WAY_IN_NAME, required: false, type: 'string|null', example: 'See what Gold gives you')]
     #[BodyParameter('way_in_url', description: self::WAY_IN_URL, required: false, type: 'string|null', example: 'https://example.com/gold')]
+    #[BodyParameter('next_programs', description: self::NEXT_PROGRAMS, required: false, type: self::NEXT_PROGRAMS_TYPE, example: [['program' => 'tz4a98xxat96iws9zmbrgj3a', 'for_whom' => 'If you want an answer to what you write']])]
     #[BodyParameter('stages', description: self::STAGES_WITH_WORDS, required: false, type: self::STAGES_TYPE)]
     #[OpenApiResponse(400, self::WRONG_FIELD, type: self::MESSAGE_WITH_ERRORS)]
     #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
-    #[OpenApiResponse(422, 'The community has 50 programs, it is a personal community, "Start here" has 3 programs already (`errors.start_here_for`), an access group is not one of the community (`errors.access_groups`), a link misses its words or its address (`errors.way_in_name`, `errors.way_in_url`), or a rule refuses the path: `errors` then holds the messages by place', type: 'array{message: string, errors?: array<string, list<string>>}')]
+    #[OpenApiResponse(422, 'The community has 50 programs, it is a personal community, "Start here" has 3 programs already (`errors.start_here_for`), an access group is not one of the community (`errors.access_groups`), a link misses its words or its address (`errors.way_in_name`, `errors.way_in_url`), a program of `next_programs` is not one of the community or is archived (`errors.next_programs.0.program`), or a rule refuses the path: `errors` then holds the messages by place', type: 'array{message: string, errors?: array<string, list<string>>}')]
     final public function store(Request $request, Community $community): JsonResponse
     {
         $user = self::user($request);
@@ -189,6 +195,10 @@ class ProgramApiController extends Controller
      * `type` is `link` (the `name` and the `url` that the managers gave), `locked_space` (the first closed step whose `space`
      * shows itself locked to you) or `team`. It names no access group.
      *
+     * `next_programs` is what comes next, in the order of the managers: the published programs that they name after this one, each
+     * with `for_whom`, `can_start` and your own `progress`. The people who write the programs also get the drafts and the
+     * archived ones there, and the `state` of each.
+     *
      * The people who write the programs also get `state`, `version`, `door` (`members` or `groups`: who can start the program),
      * `access_groups` (the `cuid` and the `name` of each group of the door; null for a token without `groups:read`), `way_in_name`
      * and `way_in_url` (the link for the members outside the door, both or null), and for each step `own_title` (the title as the program
@@ -230,11 +240,12 @@ class ProgramApiController extends Controller
     #[BodyParameter('access_groups', description: self::ACCESS_GROUPS, required: false, type: 'list<string>', example: ['tz4a98xxat96iws9zmbrgj3a'])]
     #[BodyParameter('way_in_name', description: self::WAY_IN_NAME, required: false, type: 'string|null', example: 'See what Gold gives you')]
     #[BodyParameter('way_in_url', description: self::WAY_IN_URL, required: false, type: 'string|null', example: 'https://example.com/gold')]
+    #[BodyParameter('next_programs', description: self::NEXT_PROGRAMS, required: false, type: self::NEXT_PROGRAMS_TYPE, example: [['program' => 'tz4a98xxat96iws9zmbrgj3a', 'for_whom' => 'If you want an answer to what you write']])]
     #[BodyParameter('expected_version', description: self::EXPECTED_VERSION, required: false, type: 'int', example: 3)]
     #[OpenApiResponse(409, 'The stored version is not the `expected_version`: nothing was saved, and `data` holds the program of now', type: 'array{message: string, data: '.ProgramResource::class.'}')]
     #[OpenApiResponse(400, self::WRONG_FIELD, type: self::MESSAGE_WITH_ERRORS)]
     #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
-    #[OpenApiResponse(422, 'A published program would lose its outcome (`errors.outcome`) or the last group that can start it (`errors.access_groups`), an access group is not one of the community (`errors.access_groups`), a link misses its words or its address (`errors.way_in_name`, `errors.way_in_url`), "Start here" has 3 programs already (`errors.start_here_for`), or a rule refuses the path: `errors` holds the messages by place, for example `stages.0.steps.3.target`', type: self::MESSAGE_WITH_ERRORS)]
+    #[OpenApiResponse(422, 'A published program would lose its outcome (`errors.outcome`) or the last group that can start it (`errors.access_groups`), an access group is not one of the community (`errors.access_groups`), a link misses its words or its address (`errors.way_in_name`, `errors.way_in_url`), "Start here" has 3 programs already (`errors.start_here_for`), a program of `next_programs` is not one of the community, is this one, is in the list twice, or is archived and new in it (`errors.next_programs.0.program`), or a rule refuses the path: `errors` holds the messages by place, for example `stages.0.steps.3.target`', type: self::MESSAGE_WITH_ERRORS)]
     final public function update(Request $request, Community $community, Program $program): JsonResponse
     {
         return self::saved($request, $program, 'Program saved', static fn (User $user): Program => app(UpdatesPrograms::class)
@@ -364,7 +375,9 @@ class ProgramApiController extends Controller
 
     private static function withPath(User $user, Program $program): ProgramResource
     {
-        ProgramPaths::load($user, new Collection([$program]), self::manages($user, $program->community));
+        $manages = self::manages($user, $program->community);
+        ProgramPaths::load($user, new Collection([$program]), $manages);
+        NextPrograms::load($user, $program, $manages);
 
         return $program->toResource();
     }
