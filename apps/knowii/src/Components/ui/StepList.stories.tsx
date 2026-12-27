@@ -54,6 +54,18 @@ export const Open: Story = {
 };
 
 /**
+ * A label says one fact about a step, after what it is. It has a border, so it needs no color
+ */
+export const WithLabels: Story = {
+  args: {
+    items: meta.args.items.map((item) => (item.external ? item : { ...item, label: 'Free preview' })),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getAllByText('Free preview')).toHaveLength(2);
+  },
+};
+
+/**
  * A closed step keeps its place. It has the title that the page gives, or words that say what it is
  */
 export const WithClosedSteps: Story = {
