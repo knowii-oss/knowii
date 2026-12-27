@@ -1,6 +1,6 @@
 # Free preview of a program, and "Join" from a link to a program (2026-12-26)
 
-Status: Accepted (2026-12-26). Built: slice J, "Join" from a link (#1883), and two slices of #1881. P1, a free lesson: the rule, the mark, the API, the exports, the page of a free lesson, the lock page, the menu of a lesson and the form of a space. P2a, the member who tries (built 2026-12-27): the label, the path beside a free lesson, its end, and the marks. The slice P2b, the tools of the creator, comes next. Tracking issues: #1881 (free preview) and #1883 ("Join" from a link), part of #1835. Decision records: [ADR 0086](../../adr/0086-a-page-can-be-a-free-preview-by-its-own-reading-rule.md) for the preview, and an amendment of [ADR 0044](../../adr/0044-public-spaces-for-visitors.md) ("Who can join", point 7) for the join. It adds to the [design of the programs](design.md).
+Status: Accepted (2026-12-26). Built: slice J, "Join" from a link (#1883), and the three slices of #1881. P1, a free lesson: the rule, the mark, the API, the exports, the page of a free lesson, the lock page, the menu of a lesson and the form of a space. P2a, the member who tries (built 2026-12-27): the label, the path beside a free lesson, its end, and the marks. P2b, the tools of the creator (built 2026-12-27): the labels and the switch in the editor, several steps at once, the view "Without access", and three lines of the check. Tracking issues: #1881 (free preview) and #1883 ("Join" from a link), part of #1835. Decision records: [ADR 0086](../../adr/0086-a-page-can-be-a-free-preview-by-its-own-reading-rule.md) for the preview, and an amendment of [ADR 0044](../../adr/0044-public-spaces-for-visitors.md) ("Who can join", point 7) for the join. It adds to the [design of the programs](design.md).
 
 A person who cannot start a program can try some of its lessons before they ask for access. The creator of the program chooses which ones. And a link to a program of an open community is a way in: the person joins, and arrives at the program.
 
@@ -205,7 +205,7 @@ The rules of the programs design hold: container queries, both themes, 44 px tar
 
 ### 9.1 The editor of the program
 
-**On a step.** The opened row of a lesson or a page has a switch, "Free preview", with the sentence: "Every member of Writers Club can open this lesson, also in its course and in other programs. They see the name of its space: Writing course." It acts at once, and says "This lesson is free now." or "This lesson is not free any more." with "Undo". It belongs to the lesson, so "Save", the version and the draft state do not touch it. While the program is a draft, one more line says: "The lesson is free as soon as you switch this on, also while the program is a draft."
+**On a step.** The opened row of a lesson or a page has a switch, "Free preview", with the sentence: "Every member of Writers Club can open this lesson, also in its course and in other programs. They see the name of its space: Writing course." It acts at once, and says "This lesson is free now." or "This lesson is not free any more." The switch is its own way back, so it has no "Undo". It belongs to the lesson, so "Save", the version, the draft state and "Undo" of the bar do not touch it. The sentence ends with "It works at once, without "Save"."; while the program is a draft, with "It works at once, also while the program is a draft."; for a step that is not saved, with "It works at once, also before you save the program."
 
 | The step                                                   | In the place of the switch                                                                                   |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -214,38 +214,29 @@ The rules of the programs design hold: container queries, both themes, 44 px tar
 | A whole course                                             | "Free preview is for a lesson or a page. Add the lessons of this course as steps to make some of them free." |
 | Any other step                                             | Nothing                                                                                                      |
 
-A closed row shows the badge "Free preview" after its type and time.
+A closed row shows the badge "Free preview" after its type and time. A step that every member can open shows "open to every member" there, in quiet text, and only when the program has other steps too.
 
-**The shortcut.** Above the path, "Make the first 3 steps free". It shows when no step is free, when the program has more than 3 required steps, and when one of the first 3 can get the mark. It takes the order on the screen, also before the first save. A press opens one dialog:
+**What the server said last counts.** When two people change the same mark, the last answer of the server is on both screens, by the live event. The changes that the tab kept come back with the marks of now.
 
-> **Make the first 3 steps free?**
-> Every member of Writers Club can then open:
->
-> 1. What a note is for
-> 2. Your first ten notes
-> 3. Link two notes
->
-> They also see the name of the space "Writing course".
->
-> "Make them free" "Cancel"
+**The line.** Above the path: "3 of 12 steps are a free preview.", with "Change". When others are open to every member: "3 of 12 steps are a free preview, and 2 more are open to every member." It counts the required steps. With no free step, a button is in its place: "Make the first 3 steps free" when the program has more than 3 required steps and one of the first 3 can get the mark, else "Choose the free steps". Nothing is there when no step can get the mark.
 
-The focus is on "Make them free". A step that every member can open is in the list with "open already". A step that cannot get the mark has its reason: "a course cannot be free", "an event cannot be free", "you cannot open this step". The button says what it does: "Make 2 steps free". All marks are stored, or none.
+**Several at once.** The two open one dialog, "Choose the free steps", with the sentence "Every member of Writers Club can open a free lesson, also in its course and in other programs. They see the name of its space." It has every step of the program in its order, also before the first save, with a checkbox, its type, its time and its space. The steps that are free now are chosen; the shortcut also chooses the first 3. A step that cannot change has its reason in the place of the checkbox: "Open to every member already", "A course cannot be free", "An event cannot be free", "You cannot open this step", "In a space that you cannot open".
 
-**The line**, in the place of the shortcut: "3 of 12 steps are a free preview." When others are open to every member: "3 of 12 steps are a free preview, and 2 more are open to every member." It counts the required steps. With no free step: no line.
+The focus is on the button, and the button says what it does: "Make 2 steps free", "Take 1 free preview away", "Make 2 free, take 1 away", "Done". All changes are stored, or none. After it the line says "2 steps are free now." with "Undo", which takes the whole change back.
 
-**The view "Without access"** is a third value beside "Edit" and "As a member". It shows the page of the program with the words of now, as a person who tries sees it (9.3). The buttons do nothing. A closed step has no state there, as in every answer for a closed step, so it counts in the total. A step that the manager cannot open is shown closed, with one line above the page: "You cannot open step 4, so we show it closed here."
+**The view "Without access"** is a third value beside "Edit" and "As a member". It shows the page of the program with the words of now, as a person who tries sees it (9.3), with the components of that page and the `page_access` of the server: the editor has no second rule of access. Above it: "This is the page for a member who is in no access group. Its buttons and links do nothing here." When every member can start the program, one sentence comes before: "Every member can start this program." A closed step has no state there, as in every answer for a closed step, so it counts in the total. A step that the manager cannot open is shown closed, with one more sentence above the page: "You cannot open step 4, so we show it closed here." On a phone, the menu of the program is beside the title, so the three values have the whole width.
 
-**The words of today** get one sentence when the program has a free step. "Back to draft" and "Delete the program": "The free lessons stay free. You can change this on each lesson." "Remove" on a free step: "Step removed. The lesson stays free."
+**The words of today** get one sentence when the program has a free step. "Back to draft" and "Delete the program": "The free lessons stay free. You can change this on each of them." "Remove" on a free step: "Removed: Link two notes. The lesson stays free."
 
 ### 9.2 The check before the publication
 
-Three lines, added to the check of S7. They stop nothing.
+Three lines, added to the check of S7. They stop nothing. The first two come only when the door is for access groups: with a door for every member, nobody tries. No line speaks of a step that the manager cannot open. The check loads again after each change of a mark.
 
 | Line                                                                                                                      | When                                                                                        | The way to correct            |
 | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------- |
 | "A person without access cannot try any lesson of this program."                                                          | No lesson or page is open for a member in no group, and one of the first 3 can get the mark | "Make the first 3 steps free" |
-| "Step 1 is closed for a person without access, and step 3 is free. Make step 1 free too, so they start at the beginning." | The first required step is closed, a later one is free, and step 1 can get the mark         | "Make step 1 free"            |
-| "Step 2 has a quiz. The quiz is not in the free preview."                                                                 | A free lesson with a quiz                                                                   | "Open step 2"                 |
+| "Step 1 is closed for a person without access, and step 3 is free. Make step 1 free too, so they start at the beginning." | The first required step is closed, a later one is free, and step 1 can get the mark         | "Go to the switch of step 1"  |
+| "Step 2 has a quiz. The quiz is not in the free preview."                                                                 | A free lesson with a quiz                                                                   | The step opens                |
 
 The check asks one method whether a step is open for a group, `isOpenFor(group, step)`. A free lesson is open for every group.
 
@@ -321,7 +312,7 @@ Nothing opens by itself, there is no countdown, and no text says that time runs 
 | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The switch is slow                                          | It shows the new state at once, and is busy until the answer. A second press waits                                                                                                                                                           |
 | The switch does not work                                    | It goes back, with "The free preview did not change. Try again.", or the text of the 422                                                                                                                                                     |
-| The shortcut does not work                                  | The dialog stays open with the reason, for example "You cannot open step 2 any more." Nothing changed                                                                                                                                        |
+| The shortcut does not work                                  | The dialog stays open with the reason, for example "You cannot open this page any more." Nothing changed                                                                                                                                     |
 | The mark is taken away while a person reads                 | The lock page, or the community home with "You no longer have access to this page.", as today                                                                                                                                                |
 | The mark is taken away before "Done, next:"                 | The mark is refused (403): "This lesson is not free any more.", or "This page is not free any more." For a step that its space opened: "This step is not open for you any more." With "Open the program": its page has the way to get access |
 | The next free step was closed in between                    | The page of the program, with the state of now, also when this step was done before                                                                                                                                                          |
@@ -329,7 +320,7 @@ Nothing opens by itself, there is no countdown, and no text says that time runs 
 
 ### 9.8 Keyboard, screen reader, 360 and 1280 px
 
-1. **Focus.** After "Try the first lesson" it is on the title of the lesson. After the switch, the shortcut and an "Undo" it stays on the control. When the shortcut goes, it goes to the line "3 of 12 steps are a free preview."
+1. **Focus.** After "Try the first lesson" it is on the title of the lesson. After the switch and an "Undo" it stays on the control. After the dialog it goes to the line "3 of 12 steps are a free preview."
 2. **Names.** A free step reads "What a note is for, Lesson, 10 min, Free preview". The switch is a `switch` with the name "Free preview: What a note is for" and its sentence as its description. The label is text: no color, no icon alone.
 3. **Live region**: "This lesson is free now.", "3 steps are free now.", "Step 1 is done.", one time each.
 4. **The end block** is a region with its title as its name. Its title gets no focus by itself.
@@ -341,20 +332,22 @@ Nothing opens by itself, there is no countdown, and no text says that time runs 
 
 Paths are under `/api/v1/communities/{community}`, with cuids. The routes of a space keep their binding and their answers.
 
-| Route                                                            | Ability             | What                                                                                                                                                                         | Slice |
-| ---------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `GET /free-previews`                                             | `pages:read`        | The free lessons and pages, paginated: `cuid`, `slug`, `title`, `type`, `space`. `?space=` for one space: an unknown or closed one without a free lesson gives an empty list | P1    |
-| `GET /free-previews/{previewPage}`                               | `pages:read`        | One of them (5.1)                                                                                                                                                            | P1    |
-| `GET /free-previews/{previewPage}/materials/{material}/download` | `pages:read`        | A file **of this lesson**; any other file is a 404. The access is asked at each download                                                                                     | P1    |
-| `PUT /free-previews/{previewPage}/done`                          | `pages:read`        | The own mark on a free lesson. 422 for a page that is not a lesson                                                                                                           | P1    |
-| `DELETE /own-marks/{page}`                                       | `pages:read`        | Take the own mark on a lesson or a page back (section 8, point 4): 204 for each cuid, no body. It is not a binding to a page                                                 | P1    |
-| `PUT`, `DELETE /spaces/{space}/pages/{page}/free-preview`        | `communities:write` | Set the mark, take it away. 200 with the page. A repeat changes nothing                                                                                                      | P1    |
-| `POST`, `DELETE /free-previews`                                  | `communities:write` | `{"pages": ["..."]}`, 20 at most, also of several spaces: set the marks, take them away. All or none                                                                         | P2b   |
+| Route                                                            | Ability             | What                                                                                                                                                                                                                        | Slice |
+| ---------------------------------------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `GET /free-previews`                                             | `pages:read`        | The free lessons and pages, paginated: `cuid`, `slug`, `title`, `type`, `space`. `?space=` for one space: an unknown or closed one without a free lesson gives an empty list                                                | P1    |
+| `GET /free-previews/{previewPage}`                               | `pages:read`        | One of them (5.1)                                                                                                                                                                                                           | P1    |
+| `GET /free-previews/{previewPage}/materials/{material}/download` | `pages:read`        | A file **of this lesson**; any other file is a 404. The access is asked at each download                                                                                                                                    | P1    |
+| `PUT /free-previews/{previewPage}/done`                          | `pages:read`        | The own mark on a free lesson. 422 for a page that is not a lesson                                                                                                                                                          | P1    |
+| `DELETE /own-marks/{page}`                                       | `pages:read`        | Take the own mark on a lesson or a page back (section 8, point 4): 204 for each cuid, no body. It is not a binding to a page                                                                                                | P1    |
+| `PUT`, `DELETE /spaces/{space}/pages/{page}/free-preview`        | `communities:write` | Set the mark, take it away. 200 with the page. A repeat changes nothing                                                                                                                                                     | P1    |
+| `PATCH /free-previews`                                           | `communities:write` | `{"pages": [{"cuid": "...", "free_preview": true}]}`, 1 to 100 pages, each one time, also of several spaces: set some marks and take others away. All or none. The answer has the `cuid` and the `page_access` of each page | P2b   |
+
+`PATCH /free-previews` is one route, and not a `POST` with a `DELETE`: one press in the dialog can add and take away, and two requests could store one half of it.
 
 1. **The binding `{previewPage}`** asks `PreviewAccess`. A page without the mark, one of another community, a section heading and an unknown cuid get the same 404. A person who is not a member gets the 404 of the community, a visitor 401. A member with access to the space reads these routes too, with the same fields.
-2. **The writes**: 403 without the right, 422 for a rule of section 4, 404 for an unknown page. In the list form, a page that the caller cannot read and one that does not exist get the same 422, which names its place: `pages.1`.
+2. **The writes**: 403 without the right, 422 for a rule of section 4, 404 for an unknown page. In the list form, the right is the one to manage the spaces, and a page that the caller cannot read and one that does not exist get the same 422, which names its place: `pages.1`.
 3. `communities:write`, and not `pages:write`: a token that writes lessons cannot open one.
-4. **`page_access`** is one object with the same fields in `ProgramStepResource` and in `ProgramTargetResource`, for the people who manage the programs, on each lesson and page that they can open: `access` (`members`, `free`, `locked` or `hidden`), `can_set_free_preview`, `space_name`. So the editor knows a step that is not saved yet. For the other kinds of step it has `access` only. It is absent on a step that the manager cannot open.
+4. **`page_access`** is one object with the same fields in `ProgramStepResource` and in `ProgramTargetResource`, for the people who manage the programs, on each lesson and page that they can open: `access` (`members`, `free`, `locked` or `hidden`), `can_set_free_preview`, `space_name`. So the editor knows a step that is not saved yet. `space_name` is there for each kind of target, because the page also names the space of a closed course or event. `can_set_free_preview` is for a lesson and a page only. It is absent on a step that the manager cannot open.
 5. **`ProgramStepResource`** gets `free_preview` for each reader: true when the mark alone opens the step for them. It is absent on a closed step, and for a token without `pages:read`. **`PageResource`** gets `free_preview` for the people who manage the pages, and `SpaceResource` gets `free_previews_count` for the people who manage the spaces.
 6. The text of `GET .../lock-screen` points at `GET /free-previews?space=`.
 7. Each route has its OpenAPI text, its Bruno request, its mirror in `libs/common/src/lib/constants.ts`, its limit of requests and its row in `ApiTokenAbilitiesTest`. `previewPage` goes in the list of `SecretAddressesTest`.
@@ -389,9 +382,10 @@ One sentence of the privacy policy changes in P1, because a person can now mark 
 | 18  | A person always takes their own mark back                                    | Mark, take `free_preview` away, take the mark back: on the route, and on the step. The route gives the same 204 for a mark, no mark, a closed lesson and an unknown cuid, and never touches the row of another person. A cuid of another community, and an unknown one: 204, and the mark there stays |
 | 19  | The lock page names the free lessons and no other, also after a change       | The whole props, with two free lessons of five. In the front-end: the list follows the live event and a new connection                                                                                                                                                                                |
 | 20  | The tab forgets a free lesson that is closed                                 | `history-spaces.spec.ts`: two free lessons, both marks taken away, then "Back" asks the server                                                                                                                                                                                                        |
-| 21  | The limits hold                                                              | The 21st mark, also with two requests at the same moment. A list of 21                                                                                                                                                                                                                                |
+| 21  | The limits hold                                                              | The 21st mark, also with two requests at the same moment. A request of several counts what it leaves                                                                                                                                                                                                  |
 | 22  | No text says that the access opens the steps                                 | A spec of the words of 9.3 to 9.5: the block has the total of the page and no other number                                                                                                                                                                                                            |
 | 23  | A program with free steps costs the queries of a program without them        | The count of 6.8 of the programs design                                                                                                                                                                                                                                                               |
+| 24  | "Without access" follows the rule of the server                              | `page_access` says open on exactly the steps that a real member in no group can open: each kind of step, each visibility of a space, marks and doors. The view draws what `page_access` says                                                                                                          |
 
 The release test has the keys and the manual points: [release-test.md](release-test.md), "The free preview" and "Join from a link".
 
@@ -482,7 +476,7 @@ The amended text of "Who can join", point 7, is in [ADR 0044](../../adr/0044-pub
 | **S7**, the check, the door, the offer (#1867) | M    | S5        | Built, with the points below                                                               |
 | **P1**, a free lesson                          | M    | S5        | Built: the menu of a lesson sets the mark, and a course has free lessons without a program |
 | **P2a**, the member who tries                  | M    | S7 and P1 | Built                                                                                      |
-| **P2b**, the tools of the creator              | M    | P2a       | Yes. "Without access" shows the page and the label of P2a                                  |
+| **P2b**, the tools of the creator              | M    | P2a       | Built                                                                                      |
 
 **What S7 builds for the preview**, and no more:
 
@@ -498,7 +492,7 @@ The amended text of "Who can join", point 7, is in [ADR 0044](../../adr/0044-pub
 
 **P2a**: `ProgramContext` (the program for a person who tries), `MarkProgramSteps`, `ProgramStepResource` (`free_preview`), and the parts that ask for a start today: `use-program-beside.ts`, `program-steps.ts` (`stepHref`), `ProgramSteps.tsx`, `use-program-progress.ts`, `mark-refusal.ts`, `ProgramAction.tsx`, `WayIn.tsx`, `StepEnd.tsx`. `LessonEnd` is the end of a lesson of a whole course and does not change. Tests: rules 14 to 18 and 22.
 
-**P2b**: `page_access` in the two resources, the switch, the shortcut and its route, the line, "Without access", the lines of the check. Tests: rules 9, 11 and 21 for the list.
+**P2b**: `ProgramPageAccess` (`page_access` in the resources of a step, a target and a lesson of a target course), the switch, the line, the dialog and its route, "Without access", the lines of the check. Tests: rules 9, 11 and 21 for the route of several, and rule 24.
 
 **J**: `NoAccessException`, `KnowiiNoAccessKind`, `community.schema.ts`, `ProgramController`, `Landing`, `MemberApiController` (the text of `from`), `NoAccess.tsx`, `no-access-texts.ts`, `JoinCommunity.tsx`, `Login.tsx`, `Register.tsx`. Tests: 13.5.
 

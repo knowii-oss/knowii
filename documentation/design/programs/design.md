@@ -6,7 +6,7 @@ A program is a guided path through what a community already has: an outcome, som
 
 Sections 1 to 10 are complete and ready to build. Section 11 has the model of cohorts and rooms only, deep enough to show that the first version blocks nothing of them.
 
-Two parts have their own design, [Free preview, and "Join" from a link](free-preview.md) (accepted 2026-12-26; "Join" from a link, a free lesson and the person who tries are built; the tools of the creator are not): some lessons that a person can try without access (#1881), and the way from a link to a program into an open community (#1883). A line that starts with "With the free preview" or "With #1883" below says what they change here: #1883 and the free preview now, the tools of the creator once they are built.
+Two parts have their own design, [Free preview, and "Join" from a link](free-preview.md) (accepted 2026-12-26; built): some lessons that a person can try without access (#1881), and the way from a link to a program into an open community (#1883). A line that starts with "With the free preview" or "With #1883" below says what they change here.
 
 Decided by the owner, and respected here:
 
@@ -487,7 +487,7 @@ After "Go on editing", "See what changed" stays in the bar until the next save t
 | Stops nothing (S7)               | "Step 8 is not open for the people of Silver: it is in Review table, a space for other groups." "Step 8 is not open for every member: it is in Review table, a space for some groups." "You cannot open steps 2 to 4, so this check says nothing about them." "3 steps have no minutes, so the page shows no total." "The first step takes 90 min. A first step of 30 min or less gets more people going." The lines of 3.6 about events and courses |
 | Asks before the publication (S7) | "Nobody who starts by these groups can complete this program: step 12 is closed for them." When each group misses other steps: "Nobody who is in only one of these groups can complete this program: step 12 is closed for Gold, and steps 5 to 11 are closed for Editors."                                                                                                                                                                          |
 
-With the free preview, the row of a lesson has the switch "Free preview", the editor has "Make the first 3 steps free" and the view "Without access", and the check has three more lines ([free-preview.md](free-preview.md), 9.1 and 9.2). S7 asks one method whether a step is open for a group, so that a free lesson is open for each of them.
+With the free preview, the row of a lesson has the switch "Free preview", the editor changes several steps at once ("Make the first 3 steps free") and has the view "Without access", and the check has three more lines ([free-preview.md](free-preview.md), 9.1 and 9.2). S7 asks one method whether a step is open for a group, so that a free lesson is open for each of them.
 
 The access is computed for each group of the door alone: a step is open for a group when its space is public or for the members, or when the space or its space group has this group. For the required steps that the manager cannot open there is one line and no reason, and these steps change no other line, no number and no question. A change of the groups does not change that line.
 
