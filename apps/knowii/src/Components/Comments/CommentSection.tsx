@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type {
+  ApiResult,
   Comment,
   CommentSubject,
   Community,
@@ -27,6 +28,7 @@ import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
 import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
 import { contentMenuButton } from '@/Components/Content/ContentMenu';
 import { MemberIdentity, UNDER_NAME } from '@/Components/Members/MemberIdentity';
+import { LOST_CONNECTION } from '@/Components/LostConnection';
 import { useIsVisitor } from '@/Components/Reader/Reader';
 import { onHistoryMove } from '../../history-moves';
 import { CommentWayIn } from './CommentWayIn';
@@ -518,13 +520,24 @@ export function CommentSection(props: CommentSectionProps) {
     }
   };
 
+  /**
+   * Says why a comment was not saved, and gives the words for its field: the text stays there
+   */
+  const notSaved = (result: Extract<ApiResult<Comment>, { ok: false }>): string => {
+    if (result.status === 0) {
+      showToast({ severity: 'error', ...LOST_CONNECTION });
+      return `${LOST_CONNECTION.summary}. ${LOST_CONNECTION.detail}`;
+    }
+    showToast({ severity: 'error', summary: result.message });
+    return result.errors['body']?.[0] ?? result.message;
+  };
+
   const create = async (body: string, parentCuid: string | null): Promise<string | null> => {
     // Empty during the request: the same words again are then a change, which a screen reader says
     setPostedText('');
     const result = await knowiiApiClient.communities.comments.create(subject, { body, parent_cuid: parentCuid });
     if (!result.ok) {
-      showToast({ severity: 'error', summary: result.message });
-      return result.errors['body']?.[0] ?? result.message;
+      return notSaved(result);
     }
     const created = result.data;
     props.onCommented?.();
@@ -578,8 +591,7 @@ export function CommentSection(props: CommentSectionProps) {
   const save = async (target: Comment, body: string): Promise<string | null> => {
     const result = await knowiiApiClient.communities.comments.update(subject, target.cuid, { body });
     if (!result.ok) {
-      showToast({ severity: 'error', summary: result.message });
-      return result.errors['body']?.[0] ?? result.message;
+      return notSaved(result);
     }
     const replace = (comment: Comment): Comment =>
       comment.cuid === target.cuid
