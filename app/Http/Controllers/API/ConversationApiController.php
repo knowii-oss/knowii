@@ -94,6 +94,9 @@ class ConversationApiController extends Controller
     /**
      * The messages of a conversation, oldest first in the page. Without `before`, the newest page; with `before` (a
      * message cuid), the older messages before it. `metadata.has_more` says whether older ones exist.
+     *
+     * `can_open` of the `author` says whether the member page of this person opens. A member of the community gets it; a
+     * token needs the ability `communities:read` for it, as for the member list. Without it, the field is absent.
      */
     #[QueryParameter('before', description: 'The cuid of a message: return the messages before it', type: 'string')]
     final public function messages(Request $request, Community $community, Conversation $conversation): JsonResponse

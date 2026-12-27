@@ -10,11 +10,14 @@ use App\Models\Comment;
 use App\Models\CommunityResource;
 use App\Models\Conversation;
 use App\Models\Event as EventModel;
+use App\Models\EventAnswer;
 use App\Models\Post;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\Sanctum;
 
 /*
  * `can_open` of an author (#1586): the reader can open the member page of the author. It is true for a reader and an author
@@ -206,8 +209,13 @@ test('a page asks one query for its authors, and the same number of queries for 
 
         return $users->all();
     };
+    $resource = CommunityResource::factory()->create(['space_id' => $this->library->id, 'community_id' => $this->c['community']->id, 'curator_id' => $this->author->profile->id]);
+    $event = EventModel::factory()->inSpace($this->calendar)->hostedBy($this->author)->create();
     $add = fn (User $author) => match ($place) {
-        'the page of a post' => Comment::factory()->onPost($post)->create(['author_id' => $author->id, 'parent_id' => Comment::factory()->onPost($post)->create(['author_id' => $author->id])->id]),
+        // The thread is by another member than its reply
+        'the page of a post' => Comment::factory()->onPost($post)->create(['author_id' => $author->id, 'parent_id' => Comment::factory()->onPost($post)->create(['author_id' => $this->c['admin']->id])->id]),
+        'the page of a resource' => Comment::factory()->create(['post_id' => null, 'community_resource_id' => $resource->id, 'community_id' => $this->c['community']->id, 'author_id' => $author->id]),
+        'the page of an event' => Comment::factory()->onEvent($event)->create(['author_id' => $author->id]),
         'the comments in the API' => Comment::factory()->onPost($post)->create(['author_id' => $author->id]),
         'a thread' => ChatMessage::factory()->inSpace($this->chat)->create(['author_id' => $author->id, 'parent_id' => $message->id]),
         'the page of a chat' => ChatMessage::factory()->inSpace($this->chat)->create(['author_id' => $author->id]),
@@ -218,6 +226,8 @@ test('a page asks one query for its authors, and the same number of queries for 
     $all = ['limit' => 100];
     $path = match ($place) {
         'the page of a post' => route('posts.show', ['communitySlug' => $this->c['community']->slug, 'spaceSlug' => $this->discussion->slug, 'postSlug' => $post->slug]),
+        'the page of a resource' => route('resources.show', ['communitySlug' => $this->c['community']->slug, 'spaceSlug' => $this->library->slug, 'resourceSlug' => $resource->slug]),
+        'the page of an event' => route('events.show', ['communitySlug' => $this->c['community']->slug, 'spaceSlug' => $this->calendar->slug, 'eventSlug' => $event->slug]),
         'the comments in the API' => alApi(ApiRoutes::COMMUNITY_SPACE_POST_COMMENTS, $this->discussion, [ApiRoutes::PARAM_POST => $post->cuid]),
         'a thread' => alApi(ApiRoutes::COMMUNITY_SPACE_MESSAGE_THREAD, $this->chat, [ApiRoutes::PARAM_MESSAGE => $message->cuid]),
         'the page of a chat' => route('spaces.show', ['communitySlug' => $this->c['community']->slug, 'spaceSlug' => $this->chat->slug]),
@@ -243,11 +253,12 @@ test('a page asks one query for its authors, and the same number of queries for 
     array_map($add, $people(27));
 
     expect($three['authors'])->toBe(1)->and($read())->toBe($three);
-})->with(['the page of a post', 'the comments in the API', 'a thread', 'the page of a chat', 'the resources', 'the events', 'the posts in the API']);
+})->with(['the page of a post', 'the page of a resource', 'the page of an event', 'the comments in the API', 'a thread', 'the page of a chat', 'the resources', 'the events', 'the posts in the API']);
 
 test('the home of a community asks one query for the authors of its resources and its events', function () {
-    alItemsOf($this->author);
-    alItemsOf($this->c['admin']);
+    // The resource and the event are by two different members
+    alItemsOf($this->author)['event']->delete();
+    alItemsOf($this->c['admin'])['resource']->delete();
     $this->actingAs($this->c['member']);
     DB::enableQueryLog();
     $props = $this->get(route('communities.show', ['communitySlug' => $this->c['community']->slug]))->assertOk()->inertiaProps();
@@ -257,3 +268,101 @@ test('the home of a community asks one query for the authors of its resources an
         ->and($props['nextEvents'][0]['host']['can_open'])->toBeTrue()
         ->and($queries)->toHaveCount(1);
 });
+
+test('"My events" answers for each community on its own, with one query for the hosts', function () {
+    $other = communityWithMembers();
+    $other['community']->users()->attach([$this->author->id, $this->c['member']->id], ['role' => 'member']);
+    $space = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $other['community']->id]))->create(['type' => KnowiiSpaceType::Events, 'visibility' => KnowiiSpaceVisibility::Members]);
+    $here = EventModel::factory()->inSpace($this->calendar)->hostedBy($this->author)->create();
+    $there = EventModel::factory()->inSpace($space)->hostedBy($this->author)->create();
+    foreach ([$here, $there] as $event) {
+        EventAnswer::factory()->to($event)->of($this->c['member'])->state(['answer' => 'yes'])->create();
+    }
+    // The host leaves one of the two communities, and the reader stays in both
+    $this->c['community']->users()->detach($this->author->id);
+
+    $this->actingAs($this->c['member']->fresh());
+    DB::enableQueryLog();
+    $hosts = collect($this->getJson(ApiRoutes::path(ApiRoutes::USER_EVENTS))->assertOk()->json('data'))->pluck('host.can_open', 'cuid');
+    $queries = array_filter(array_column(DB::getQueryLog(), 'query'), static fn (string $query): bool => str_contains($query, 'union') && str_contains($query, 'community_members'));
+
+    expect($hosts->all())->toEqual([$here->cuid => false, $there->cuid => true])->and($queries)->toHaveCount(1);
+});
+
+test('each reply of a thread names the first message', function () {
+    $message = alItemsOf($this->author)['message'];
+    $path = alApi(ApiRoutes::COMMUNITY_SPACE_MESSAGE_THREAD, $this->chat, [ApiRoutes::PARAM_MESSAGE => $message->cuid]);
+
+    $this->actingAs($this->c['member'])->getJson($path)->assertOk()
+        ->assertJsonPath('data.message.parent_cuid', null)
+        ->assertJsonPath('data.replies.0.parent_cuid', $message->cuid);
+});
+
+test('the creator of an event has the field too, on the page with one query for the host and the creator', function () {
+    $event = EventModel::factory()->inSpace($this->calendar)->hostedBy($this->author)->create(['created_by' => $this->c['admin']->id]);
+    $url = route('events.show', ['communitySlug' => $this->c['community']->slug, 'spaceSlug' => $this->calendar->slug, 'eventSlug' => $event->slug]);
+    $creator = fn (): mixed => data_get($this->actingAs($this->c['owner']->fresh())->get($url)->assertOk()->inertiaProps(), 'event.created_by.can_open');
+
+    DB::enableQueryLog();
+    expect($creator())->toBeTrue();
+    $queries = array_filter(array_column(DB::getQueryLog(), 'query'), static fn (string $query): bool => str_contains($query, 'union') && str_contains($query, 'community_members'));
+    expect($queries)->toHaveCount(1);
+
+    $this->c['community']->users()->detach($this->c['admin']->id);
+    expect($creator())->toBeFalse();
+});
+
+test('a resource shows the picture of the member who added it, as a post shows the one of its author', function () {
+    $this->author->forceFill(['avatar_path' => 'avatars/x/y.webp'])->save();
+
+    foreach (['a visitor' => null, 'a member' => $this->c['member']] as $who => $reader) {
+        $authors = alAuthorsFor($reader, $items ??= alItemsOf($this->author));
+        foreach (['post', 'resource', 'resources', 'page of the resource'] as $place) {
+            expect($authors[$place]['avatar_url'])->toBe(Storage::disk('public')->url('avatars/x/y.webp'), $who.', '.$place);
+        }
+    }
+});
+
+test('a token gets the field with the ability of the member list only, and the rest of the author in both cases', function (string $kind, string $ability) {
+    $items = alItemsOf($this->author);
+    [$paths, $key] = match ($kind) {
+        'post' => [[
+            alApi(ApiRoutes::COMMUNITY_SPACE_POST, $this->discussion, [ApiRoutes::PARAM_POST => $items['post']->cuid]) => 'data',
+            alApi(ApiRoutes::COMMUNITY_SPACE_POSTS, $this->discussion) => 'data.0',
+        ], 'author'],
+        'comment' => [[alApi(ApiRoutes::COMMUNITY_SPACE_POST_COMMENTS, $this->discussion, [ApiRoutes::PARAM_POST => $items['post']->cuid]) => 'data.0'], 'author'],
+        'chat message' => [[
+            alApi(ApiRoutes::COMMUNITY_SPACE_MESSAGE, $this->chat, [ApiRoutes::PARAM_MESSAGE => $items['message']->cuid]) => 'data',
+            alApi(ApiRoutes::COMMUNITY_SPACE_MESSAGES, $this->chat) => 'data.0',
+            alApi(ApiRoutes::COMMUNITY_SPACE_MESSAGE_THREAD, $this->chat, [ApiRoutes::PARAM_MESSAGE => $items['message']->cuid]) => 'data.replies.0',
+        ], 'author'],
+        'resource' => [[
+            alApi(ApiRoutes::COMMUNITY_SPACE_RESOURCE, $this->library, [ApiRoutes::PARAM_RESOURCE => $items['resource']->cuid]) => 'data',
+            alApi(ApiRoutes::COMMUNITY_SPACE_RESOURCES, $this->library) => 'data.0',
+        ], 'curator'],
+        default => [[
+            alApi(ApiRoutes::COMMUNITY_SPACE_EVENT, $this->calendar, [ApiRoutes::PARAM_EVENT => $items['event']->cuid]) => 'data',
+            alApi(ApiRoutes::COMMUNITY_SPACE_EVENTS, $this->calendar) => 'data.0',
+        ], 'host'],
+    };
+    $read = function (array $abilities) use ($paths, $key): array {
+        app('auth')->forgetGuards();
+        Sanctum::actingAs($this->c['member']->fresh(), $abilities);
+
+        return array_map(fn (string $path, string $item): mixed => $this->getJson($path)->assertOk()->json($item.'.'.$key), array_keys($paths), $paths);
+    };
+
+    $with = $read([$ability, 'communities:read']);
+    $without = $read([$ability]);
+    foreach ($with as $i => $author) {
+        expect($author)->toHaveKey('can_open', true)
+            ->and([...$without[$i], 'can_open' => true])->toBe($author)
+            ->and($without[$i])->not->toHaveKey('can_open');
+    }
+})->with([
+    ['post', 'posts:read'],
+    ['comment', 'posts:read'],
+    ['chat message', 'chat:read'],
+    ['resource', 'resources:read'],
+    ['event', 'events:read'],
+]);

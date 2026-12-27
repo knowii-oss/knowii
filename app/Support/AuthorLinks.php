@@ -12,11 +12,15 @@ use App\Models\Post;
 use App\Models\User;
 use App\Models\UserProfile;
 use Illuminate\Http\Request;
+use Laravel\Sanctum\PersonalAccessToken;
+use Laravel\Sanctum\TransientToken;
 
 /**
  * Whether the reader of a request can open the member page of the author of an item (`can_open` on the author, #1586): the
  * reader and the author are both members of the community of the item now, the owner too (User::belongsToCommunity()). It is
  * the rule of the member page (MemberController::show) for a member. A name is a link only then.
+ *
+ * The answer says who is a member. A token gets it with the ability that the member list needs only (reader()).
  *
  * One query for the reader and all the authors of a page: preload() reads them, and each list of items calls it
  * (HasAuthor). An answer for one item asks for its author alone.
@@ -27,12 +31,13 @@ final class AuthorLinks
     private const string REQUEST_ATTRIBUTE = 'knowii.author-links';
 
     /**
-     * Null when the reader is not a member of the community: the answer then holds no such field
+     * Null when the reader is not a member of the community, or uses a token without the ability of the member list: the
+     * answer then holds no such field
      */
     public static function canOpen(Request $request, int $communityId, User|UserProfile $author): ?bool
     {
-        $reader = $request->user();
-        if (! $reader instanceof User) {
+        $reader = self::reader($request);
+        if ($reader === null) {
             return null;
         }
 
@@ -50,8 +55,8 @@ final class AuthorLinks
      */
     public static function preload(Request $request, iterable $items): void
     {
-        $reader = $request->user();
-        if (! $reader instanceof User) {
+        $reader = self::reader($request);
+        if ($reader === null) {
             return;
         }
 
@@ -62,6 +67,23 @@ final class AuthorLinks
             }
         }
         self::load($request, $reader, $authors);
+    }
+
+    /**
+     * The person who gets the field: null for a visitor, and for a token without `communities:read`, the ability of the
+     * member list. The session of the application has every ability
+     */
+    private static function reader(Request $request): ?User
+    {
+        $user = $request->user();
+        if (! $user instanceof User) {
+            return null;
+        }
+        // A TransientToken (web session) or none, despite the PHPDoc of HasApiTokens
+        /** @var PersonalAccessToken|TransientToken|null $token */
+        $token = $user->currentAccessToken();
+
+        return $token instanceof PersonalAccessToken && ! $token->can('communities:read') ? null : $user;
     }
 
     /**
