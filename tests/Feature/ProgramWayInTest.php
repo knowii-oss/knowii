@@ -157,10 +157,10 @@ test('the list takes the same number of queries for each number of programs with
     expect($count())->toBe($one);
 })->with(['owner', 'moderator', 'member']);
 
-test('a save writes the link, cleans its words, and clears it with the door for every member', function () {
+test('a save writes the link, cleans its words and its address, and clears it with the door for every member', function () {
     $save = fn (array $body): TestResponse => wayInCall('PATCH', $body, 'owner');
 
-    $save(['way_in_name' => " See  what\u{202E} Gold gives you\n", 'way_in_url' => 'https://example.com/gold'])->assertOk()
+    $save(['way_in_name' => " See  what\u{202E} Gold gives you\n", 'way_in_url' => "https://example.com/go\u{200B}ld"])->assertOk()
         ->assertJsonPath('data.way_in_name', 'See what Gold gives you')->assertJsonPath('data.way_in_url', 'https://example.com/gold')->assertJsonPath('data.version', 2);
     $save(['title' => 'Notes that stay'])->assertOk()->assertJsonPath('data.way_in_name', 'See what Gold gives you');
     $save(['way_in_name' => null, 'way_in_url' => ''])->assertOk()->assertJsonPath('data.way_in_name', null)->assertJsonPath('data.way_in_url', null);

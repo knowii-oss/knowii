@@ -40,11 +40,12 @@ const stageSchema = z.object({ key: z.string(), cuid: z.string().optional(), tit
  * A tab can hold a draft from before #1915, with the link under its old names. Without this, the draft would not be offered
  */
 const withNewNames = (door: unknown): unknown => {
-  if (typeof door !== 'object' || door === null || !('offerName' in door) || !('offerUrl' in door)) {
+  if (typeof door !== 'object' || door === null) {
     return door;
   }
-  const { offerName: wayInName, offerUrl: wayInUrl, ...rest } = door;
-  return { ...rest, wayInName, wayInUrl };
+  const { offerName, offerUrl }: { offerName?: unknown; offerUrl?: unknown } = door;
+  // Each name for itself, and a new name wins
+  return { wayInName: offerName, wayInUrl: offerUrl, ...door };
 };
 const draftSchema = z.object({
   words: z.object({ title: z.string(), emoji: z.string(), outcome: z.string(), description: z.string(), start_here_for: z.string() }),

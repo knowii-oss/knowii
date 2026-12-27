@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Programs\ProgramInputRules;
 use App\Support\Landing;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Route as RouteFacade;
@@ -481,3 +482,12 @@ test('each route of a feature says that it answers 404 when the instance has the
     expect($says)->toEqualCanonicalizing($routes)->toHaveCount(21)
         ->and($paths['/v1/features']['get']['responses'])->toHaveKey(200);
 });
+
+test('a save of a program documents each field that it takes', function (string $path, string $method, array $more) {
+    $schema = openApiDocument()['paths'][$path][$method]['requestBody']['content']['application/json']['schema'] ?? [];
+
+    expect(array_keys($schema['properties'] ?? []))->toEqualCanonicalizing([...ProgramInputRules::FIELDS, 'stages', ...$more]);
+})->with([
+    'a new program' => ['/v1/communities/{community}/programs', 'post', []],
+    'a change' => ['/v1/communities/{community}/programs/{program}', 'patch', [ProgramInputRules::FIELD_EXPECTED_VERSION]],
+]);
