@@ -164,6 +164,21 @@ The values that describe one instance come from configuration, never from the co
 8. `resources/legal-templates/` holds seven neutral templates (the six texts, `draft: true`, with `[TODO: ...]` marks, and `subprocessors.example.json`). No file of `app/`, `config/` or `routes/` names that folder: nothing serves it (`tests/Feature/LegalTemplatesTest.php`). `deploy/knowii.net/legal/` holds the texts and the sub-processors of the hosted instance, which its deploy copies to `storage/app/legal/` (`deploy/knowii.net/README.md`).
 9. Tests: the test environment runs with the placeholders. A test that switches to production calls `configuredInstance()` (`tests/Pest.php`) first, else every request answers 503. `Tests\TestCase::setUp()` points `legal.path` at the neutral fixtures of `tests/Fixtures/legal`, so no test reads or writes `storage/app/legal`; a test that needs a missing or a wrong file calls `useLegalFolder()`, which gives it a temporary folder and deletes it afterwards. `tests/Feature/HostedLegalTextsTest.php` points `legal.path` at `deploy/knowii.net/legal` and checks the approved words of the hosted texts (it is skipped when a fork deletes that folder). `tests/Unit/InstanceNeutralNamesTest.php` fails when a value of one instance comes back in the code, the configuration, `resources/` (the views and the templates), the front-end, the tests, `public/humans.txt` or the example environment files. It never reads `deploy/`, and skips only `HostedLegalTextsTest.php`.
 
+## Features that an instance can switch off
+
+An operator names the features that the instance does not have in `FEATURES_OFF` (#1908, [ADR 0087](../adr/0087-one-class-answers-which-features-an-instance-has.md), `SELF_HOSTING.md`, "Features").
+
+1. `App\Enums\KnowiiFeature` lists the names. `needs()` names the feature that another one is a part of. `isBuilt()` says whether this version has the feature: the names are all there from the start, and one that is not built never exists.
+2. `App\Support\Features` is the one answer: `exists(KnowiiFeature)` and `names()`. No other code reads `config/features.php` (`tests/Unit/FeatureReadersTest.php`). An unknown name throws while the configuration loads, so the start of the image stops at its first command.
+3. The middleware `feature:<name>` (`App\Http\Middleware\EnsureFeatureExists`) is on each route of a feature and comes before the sign-in check in the priority list of `bootstrap/app.php`: everybody gets the 404 of an address that does not exist. For a page it runs the middleware of the shared data first, so the error page keeps the menu of a member. The routes stay registered.
+4. `App\Support\FeatureParts::of(feature)` lists what belongs to a feature: pages, addresses of the API, jobs, commands, live events, kinds of messages, abilities and rights. `tests/Feature/FeatureSwitchTest.php` walks it with each switch off, also the switch of a feature that it needs, and fails when a part is missing.
+5. A shared place asks `Features::exists` itself: for the programs, `ProgramContext`, `RunningPrograms`, `GettingStarted`, `CommunityResource`, `AccessGroupApiController`, `Landing::pageOf` (an old link to a program lands on the home of its community) and `ProgramsChanged::broadcastWhen`.
+6. A policy, a rule about who reads a space and an export never ask. The data stays, and a task that ends an access or deletes old data always runs.
+7. A token keeps the abilities of a feature that is off, and its owner can take them away (`ApiTokenController`). Nobody adds one.
+8. A block `{{#feature programs}}...{{/feature}}` of a legal text shows with the feature, or while `FeatureParts::holdsPersonalData()` finds stored data of it (`LegalPages::fillPlaceholders`).
+
+To add a feature: make `isBuilt()` true for it, fill its `FeatureParts`, put `feature:<name>` on its routes, ask `Features::exists` in the shared places, write the blocks of the legal texts, and change its row in `SELF_HOSTING.md`.
+
 ## Types
 
 PHPStan runs at the highest level (`level: max` in `phpstan.neon`), which already refuses an unchecked `mixed` value. The code also keeps the word `mixed` out of its signatures and PHPDoc (#726): a parameter, a return value or an array shape names its real type, a union type or an array shape.
@@ -289,6 +304,8 @@ To export the OpenAPI document to a file, run `php artisan scramble:export`.
 The interactive page uses Stoplight Elements. Scramble loads it from unpkg.com, which the strict CSP blocks ([ADR 0007](../adr/0007-strict-content-security-policy.md)), so `resources/views/vendor/scramble/docs.blade.php` loads a self-hosted copy from `public/vendor/` with the CSP nonce, and stops Font Awesome (bundled in Stoplight) from injecting its CSS. To update the copy, run `scripts/update-api-docs-assets.sh <stoplight version> <font awesome version>` and change the versions in the view. `ApiDocsPageTest` checks that the page loads no third-party origin and that every script and style element has the nonce.
 
 Outside of the local environment, the documentation is only visible to users allowed by the `viewApiDocs` gate.
+
+The document describes the product, not one instance: each route of a feature that an operator can switch off is always in it, and says "404 when the instance has this feature off" (from its middleware `feature:<name>`, #1908).
 
 `tests/Feature/OpenApiDocumentTest.php` exports the document and checks it: every API route has an operation, every operation documents a success response, and every `POST`, `PUT` or `PATCH` documents its request body. Validation lives in the actions, so declare each body field with `#[BodyParameter]` on the controller method.
 

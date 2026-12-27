@@ -1,6 +1,6 @@
 # 0087. One class answers which features an instance has
 
-- Status: Accepted. Not built yet
+- Status: Accepted. Points 1 to 8 are built, with the programs as the first feature. Point 9 comes with the sales (#869)
 - Date: 2026-12-27
 - Issue: #1908
 - Design: [Access, plans and sales](../design/access-plans-sales/design.md), section 3
@@ -13,12 +13,13 @@ An operator wants to run an instance without programs, or without payments. Late
 
 1. `App\Enums\KnowiiFeature` is the list of the features that can be off. Everything is on by default. `FEATURES_OFF` names the ones that are off. An unknown name stops the start of the instance.
 2. `App\Support\Features::exists(feature)` is the one answer. No other code reads the setting. A feature that needs another one is off with it.
-3. Off means: 404 by the middleware `feature:<name>`, no entry in a menu, no message, no ability to choose, no words in the legal texts. The routes stay registered, because the image caches them.
+3. Off means: 404 by the middleware `feature:<name>`, no entry in a menu, no message, no ability to choose, no words in the legal texts. The words of a legal text stay while the instance still stores personal data of the feature, because point 4 keeps the data and the text has to name what the instance holds. The routes stay registered, because the image caches them.
 4. Off never deletes data, and never changes who reads a space. The exports hold the data always.
 5. The tasks that end an access, end a payment or delete old data ask nothing and always run.
-6. `App\Support\FeatureParts` lists the routes, jobs, commands, kinds of messages, abilities and rights of each feature. One test walks it with each feature off.
-7. The switches change with a deployment only. The API reads them (`GET /api/v1/features`) and does not write them.
-8. "No new sales" is not a switch. It is the value `nobody` of the setting that says who sells (`SALES_BY`), and the value of an instance that has plans and does not set it. When payments are off while a purchase is still charging, the instance behaves as "no new sales" until the last one is done, and the health check says so.
+6. A token never holds an ability that its owner cannot see. It keeps an ability of a feature that is off, its page says "Off on this instance", the owner can take it away, and nobody can add it.
+7. `App\Support\FeatureParts` lists the routes, jobs, commands, kinds of messages, abilities and rights of each feature. One test walks it with each feature off.
+8. The switches change with a deployment only. The API reads them (`GET /api/v1/features`) and does not write them.
+9. "No new sales" is not a switch. It is the value `nobody` of the setting that says who sells (`SALES_BY`), and the value of an instance that has plans and does not set it. When payments are off while a purchase is still charging, the instance behaves as "no new sales" until the last one is done, and the health check says so.
 
 ## Consequences
 

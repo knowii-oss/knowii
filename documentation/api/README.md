@@ -60,6 +60,10 @@ A personal API token (created on the "API tokens" page of the user menu) has abi
 | `identities:write`  | Disconnect a provider account (not in the default set)                |
 | `entitlements:read` | Read the entitlement keys that the sign-in provider reported for you and the date of the last check (not in the default set) |
 
+## The features of the instance
+
+An operator can switch features off ([ADR 0087](../adr/0087-one-class-answers-which-features-an-instance-has.md), #1908). `GET /features` (`Features - List`) gives the names of the ones that exist, for example `{ "features": ["programs"] }`. It needs no token. Each route of a feature that is not in the list answers 404, before the check of the token and of its abilities. A token keeps the abilities of a feature that is off. They work again when the feature is back.
+
 ## Member tags
 
 A member tag is a label that the managers of a community put on its members, for example "Founder" ([ADR 0060](../adr/0060-member-tags-labels-on-members.md), #1389). Its visibility is `members` (the members of the community see it on the members who have it) or `managers` (the default: only the owner, the admins and the moderators with the manage members right). A tag of the managers does not exist for another caller: it is in no list, and each route below answers 404 for it, with the body of a cuid that does not exist, also for a token without the abilities of the tags. The refusals of a write come in this order: 404, 403, 400 for a wrong field, then the limit (422).

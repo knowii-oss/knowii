@@ -282,6 +282,8 @@ The application replaces these placeholders. A placeholder that it does not know
 | `{{cookies.session}}`         | The name of the session cookie (`SESSION_COOKIE`)                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `{{sign_in_provider}}`        | The label of the sign-in provider (`OIDC_LABEL`), or "none on this site"                                                                                                                                                                                                                                                                                                                                                                                                   |
 
+A block shows its words only on an instance that has the feature ([Features](#features)): `{{#feature programs}}the programs that you started, {{/feature}}`. It can be a part of a line, or hold whole lines. The words also stay while the instance still stores personal data of the feature, because the data stays when you switch the feature off. A block never holds another block, and a block with an unknown name stays visible on the page.
+
 `subprocessors.json` is a JSON list of objects, one for each third-party service that receives personal data from your instance:
 
 ```json
@@ -364,9 +366,9 @@ An instance has every feature of its version. Switch off what you do not want (#
 3. A switch never changes who reads a space. The lessons of a program stay in their spaces.
 4. An API token keeps the permissions of a feature that is off. Its page says "Off on this instance", and its owner can take them away. Nobody can add them.
 5. A name of a feature that is "Not yet" in your version is accepted: the feature is then off from the release that brings it.
-6. An unknown name stops the start: every artisan command and every request fail with a text that names it, for example `FEATURES_OFF holds an unknown feature: "paymets".` With Docker, the container does not start.
+6. An unknown name stops the start: `php artisan optimize` fails with a text that names it, for example `FEATURES_OFF holds an unknown feature: "paymets".`, and the instance does not answer until the name is right. With Docker, the container does not start.
 7. A change needs `php artisan optimize` and a restart of the processes of step 6, or `docker compose up -d` with Docker, as every other value.
-8. Your legal texts can hold words for one feature only: see "Legal pages", `{{#feature programs}}`.
+8. Your legal texts can hold words for one feature only: see [Legal pages](#legal-pages), `{{#feature programs}}`. When a switch changes the words of a text, change its `updated` date too.
 9. `GET /api/v1/features` gives the list of the features that exist, also to a visitor.
 
 ## 5. Install and build
