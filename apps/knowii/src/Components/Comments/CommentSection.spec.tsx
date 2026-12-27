@@ -1260,6 +1260,23 @@ describe('CommentSection delete that keeps the replies of other people (#1565)',
     await waitFor(() => expect(document.getElementById('comment-c2')).toHaveFocus());
   });
 
+  it('says that the server gave no answer, and the text stays in the field', async () => {
+    vi.spyOn(knowiiApiClient.communities.comments, 'create').mockResolvedValue({
+      ok: false,
+      status: 0,
+      message: 'Failed to publish the comment.',
+      errors: {},
+    });
+    renderSection();
+    const field = screen.getByRole('textbox', { name: 'Write a comment' });
+    await userEvent.type(field, 'My words');
+    await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+
+    expect(await screen.findByText('Could not reach the server. Check your connection, then try again.')).toBeInTheDocument();
+    expect(screen.queryByText('Failed to publish the comment.')).toBeNull();
+    expect(field).toHaveValue('My words');
+  });
+
   it('keeps the question when the server refuses the delete of a comment that is still there', async () => {
     vi.spyOn(knowiiApiClient.communities.comments, 'delete').mockResolvedValue({ ok: false, status: 500, message: 'Failed', errors: {} });
     const list = vi
