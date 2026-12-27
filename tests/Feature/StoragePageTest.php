@@ -13,6 +13,7 @@ use App\Models\Community;
 use App\Models\Conversation;
 use App\Models\Page;
 use App\Models\Post;
+use App\Models\Space;
 use App\Models\SpaceLockScreen;
 use App\Models\Upload;
 use App\Models\User;
@@ -156,6 +157,14 @@ test('the personal communities of an account give the same use, and what each on
     storageAnswer($this->c['member'], $first)->assertForbidden();
 });
 
+test('the largest files of an account are the ones of its personal communities only', function () {
+    storageRow('In a shared community', 9000);
+    $personal = Community::factory()->create(['owner_id' => $this->owner->id, 'visibility' => KnowiiCommunityVisibility::Personal]);
+    storageRow('In the personal one', 10, ['community_id' => $personal->id]);
+
+    storageAnswer($this->owner, $personal)->assertOk()->assertJsonCount(1, 'data.largest_files')->assertJsonPath('data.largest_files.0.bytes', 10);
+});
+
 test('the largest files come first, at most 20 over all the kinds', function () {
     foreach (range(1, 25) as $index) {
         storageRow("Image {$index}", $index * 1000);
@@ -290,12 +299,13 @@ test('an image that nothing shows says in which night it goes, and not its text'
     'before the run of its day' => ['2026-12-28 02:00:00', '2027-01-04T03:30:00.000000Z'],
 ]);
 
-test('the number of requests to the database does not grow with the files', function () {
-    $post = Post::factory()->inSpace(StorageFiles::space($this->community, KnowiiSpaceType::Discussion))->create();
-    $count = function (): int {
+test('the number of requests to the database does not grow with the files', function (string $who, KnowiiSpaceVisibility $visibility) {
+    $space = fn (): Space => tap(StorageFiles::space($this->community, KnowiiSpaceType::Discussion))->update(['visibility' => $visibility]);
+    $post = Post::factory()->inSpace($space())->create();
+    $count = function () use ($who): int {
         DB::flushQueryLog();
         DB::enableQueryLog();
-        storageAnswer($this->owner)->assertOk();
+        storageAnswer($this->c[$who])->assertOk();
         DB::disableQueryLog();
 
         return count(DB::getQueryLog());
@@ -303,8 +313,8 @@ test('the number of requests to the database does not grow with the files', func
     storageRow('One', 100)->usages()->create(['post_id' => $post->id]);
     $one = $count();
     foreach (range(1, 15) as $index) {
-        storageRow("Image {$index}", $index * 1000)->usages()->create(['post_id' => Post::factory()->inSpace($post->space)->create()->id]);
+        storageRow("Image {$index}", $index * 1000)->usages()->create(['post_id' => Post::factory()->inSpace($space())->create()->id]);
     }
 
     expect($count())->toBeLessThanOrEqual($one + 1);
-});
+})->with(['owner', 'admin'], ['members' => [KnowiiSpaceVisibility::Members], 'access groups' => [KnowiiSpaceVisibility::Groups]]);

@@ -635,7 +635,7 @@ test('the legal texts and their templates tell about the emails about a decision
         'Normally we also tell you the decision by email.',
     ]],
     'the privacy policy' => ['policy.md', [
-        'For an email about a decision on a report, we keep which notification it goes with.',
+        'For an email about a decision on a report or about the storage of a community, we keep which notification it goes with.',
         'The emails about a decision on a report stop with them.',
         'the author can get an email with the decision: the title or the first words of the removed content, the name of the community, the rule, the note of the team and how to contest.',
         'each member who sent one can get an email with the kind of content, the name of the community, the result and how to contest. This email does not name the author.',
@@ -701,6 +701,6 @@ test('the privacy policy tells why you have an access group, who sees it and how
 
 test('the privacy policy and its template tell that a message about the storage keeps how much it took (#1909)', function () {
     foreach (['deploy/knowii.net/legal/policy.md', 'resources/legal-templates/policy.md'] as $file) {
-        expect(file_get_contents(base_path($file)))->toContain('When we tell you that the storage of your personal communities is nearly full or full, we keep how much they took, until they take less again.');
+        expect(file_get_contents(base_path($file)))->toContain('When you are the owner or an administrator of a community, the notifications that its storage is nearly full or full (which message, and when you saw it). When they are about your personal communities, we keep how much the files took, until you add a file after they took less again, or until you delete your account.');
     }
 });

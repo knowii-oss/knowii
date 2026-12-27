@@ -45,6 +45,7 @@ use App\Models\Reaction;
 use App\Models\Report;
 use App\Models\Space;
 use App\Models\SpaceGroup;
+use App\Models\StorageAlert;
 use App\Models\Upload;
 use App\Models\User;
 use App\Models\UserProfile;
@@ -479,6 +480,17 @@ test('the export lists the notifications of the member without any text or name 
         ->and($activity['notifications'][0])->not->toHaveKey('actor')
         ->and(json_encode($activity['notifications']))->not->toContain('Secret words')->not->toContain($replier->username)->not->toContain($replier->name)
         ->and($files['README.txt'])->toContain('your notifications');
+});
+
+test('the export gives the numbers of a line about a full storage (#1909)', function () {
+    $f = userExportFixture();
+    $numbers = ['percent' => StorageAlert::NEARLY_FULL, 'used_bytes' => 81, 'limit_bytes' => 100];
+    $alert = StorageAlert::query()->create(['community_id' => $f['community']->id, ...$numbers]);
+    Notification::query()->create(['user_id' => $f['member']->id, 'community_id' => $f['community']->id, 'kind' => KnowiiNotificationKind::Storage, 'storage_alert_id' => $alert->id, 'dedupe_key' => 'storage:'.$alert->id]);
+
+    $lines = json_decode(runUserExport($f['member'])['activity.json'], true)['notifications'];
+
+    expect(collect($lines)->where('kind', 'storage')->sole()['storage'])->toBe($numbers);
 });
 
 test('the export names the report and the decision of the lines about a decision, and the email of each (#1480)', function () {

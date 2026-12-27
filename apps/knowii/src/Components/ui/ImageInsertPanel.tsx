@@ -45,6 +45,9 @@ export interface ImageInsertPanelProps {
   onCancel: () => void;
 }
 
+// The words of these buttons are longer than the panel of a small phone: they take a second line there
+const LONG_BUTTON = 'h-auto min-h-8 max-w-full py-1 whitespace-normal';
+
 /**
  * The id of the description field of an image: the editor gives it the focus
  */
@@ -67,10 +70,13 @@ export function ImageInsertPanel({
   onCancel,
 }: ImageInsertPanelProps) {
   const uploaded = items.filter((item) => item.url !== null).length;
-  // "Insert" goes away with the refusal: the button that takes its place gets the focus
+  // "Insert" goes away with the refusal: the button that takes its place gets the focus. A person who writes in the text while
+  // the images go up keeps it there: the next key must not press the button, and the alert is read anyway
+  const panel = useRef<HTMLDivElement>(null);
   const goOn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (noRoom) {
+    const focused = document.activeElement;
+    if (noRoom && (focused === null || focused === document.body || panel.current?.contains(focused) === true)) {
       goOn.current?.focus();
     }
   }, [noRoom]);
@@ -143,6 +149,7 @@ export function ImageInsertPanel({
 
   return (
     <div
+      ref={panel}
       role="group"
       aria-label={several ? `Add ${items.length} images` : 'Add an image'}
       className="mx-2 mb-2 flex flex-col gap-3 rounded-lg border border-border bg-surface p-3"
@@ -284,11 +291,17 @@ export function ImageInsertPanel({
       )}
       {noRoom ? (
         <div className="flex flex-wrap justify-end gap-2">
-          <Button ref={uploaded === 0 ? goOn : null} size="sm" variant={uploaded === 0 ? 'primary' : 'secondary'} onClick={onCancel}>
+          <Button
+            ref={uploaded === 0 ? goOn : null}
+            size="sm"
+            variant={uploaded === 0 ? 'primary' : 'secondary'}
+            className={LONG_BUTTON}
+            onClick={onCancel}
+          >
             {several ? 'Go on without the images' : 'Go on without the image'}
           </Button>
           {uploaded > 0 && (
-            <Button ref={goOn} size="sm" onClick={onInsertUploaded}>
+            <Button ref={goOn} size="sm" className={LONG_BUTTON} onClick={onInsertUploaded}>
               {uploaded === 1 ? 'Insert the image that is uploaded' : `Insert the ${uploaded} images that are uploaded`}
             </Button>
           )}

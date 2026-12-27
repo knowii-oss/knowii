@@ -89,11 +89,13 @@ final class StorageAlerts
 
     /**
      * One person: the line, the row of the delivery log and the queued email, in one transaction, under the lock of the account.
-     * The message can go at the same moment: its lock comes first, and then there is nothing to tell
+     * The community comes first, as in every action: its deletion takes the message with it, and the new line names both. The
+     * message can go at the same moment: its lock comes before the line, and then there is nothing to tell
      */
     private static function tellOne(StorageAlert $alert, Community $community, int $userId): void
     {
         $line = DB::transaction(static function () use ($alert, $community, $userId): ?Notification {
+            Community::query()->whereKey($community->id)->lock('for key share')->first(['id']);
             $user = User::query()->whereKey($userId)->lock('for no key update')->first();
             if ($user === null
                 || StorageAlert::query()->whereKey($alert->id)->lock('for key share')->first() === null

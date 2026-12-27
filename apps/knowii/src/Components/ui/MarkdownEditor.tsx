@@ -96,6 +96,8 @@ interface PendingImages {
   message: string | null;
   // There is no room for new files (#1909)
   noRoom?: ImageInsertPanelProps['noRoom'];
+  // With `noRoom`: the text that the position is for
+  text?: string;
 }
 
 export interface MentionSource {
@@ -377,12 +379,6 @@ export function MarkdownEditor({
     }
 
     const show = (busy: boolean) => setPendingImages({ items, position, busy, message: null });
-    // The text can differ from the one at the start of the uploads: nothing that the member wrote meanwhile is lost.
-    // The images then go where the caret is now, not in the middle of the new words
-    const positionNow = () => {
-      const current = latestValue.current;
-      return current === value ? position : Math.min(textareaRef.current?.selectionStart ?? current.length, current.length);
-    };
     for (const item of items) {
       if (item.status === 'uploaded') {
         continue;
@@ -393,7 +389,7 @@ export function MarkdownEditor({
       if ('error' in result && result.noRoom) {
         items = items.map((other) => (other.id === item.id ? { ...other, status: 'waiting' } : other));
         const noRoom = { message: result.error, href: result.noRoom.href };
-        setPendingImages({ items, position: positionNow(), busy: false, message: null, noRoom });
+        setPendingImages({ items, position: positionNow(value, position), busy: false, message: null, noRoom, text: latestValue.current });
         return;
       }
       items = items.map((other) =>
@@ -409,7 +405,16 @@ export function MarkdownEditor({
       return;
     }
 
-    writeImages(items, positionNow());
+    writeImages(items, positionNow(value, position));
+  };
+
+  /**
+   * The text can differ from the one that the position is for: nothing that the member wrote meanwhile is lost. The images then
+   * go where the caret is now, not in the middle of the new words
+   */
+  const positionNow = (text: string, position: number): number => {
+    const current = latestValue.current;
+    return current === text ? position : Math.min(textareaRef.current?.selectionStart ?? current.length, current.length);
   };
 
   /**
@@ -796,7 +801,7 @@ export function MarkdownEditor({
             busy={pendingImages.busy}
             message={pendingImages.message}
             noRoom={pendingImages.noRoom ?? null}
-            onInsertUploaded={() => writeImages(pendingImages.items, pendingImages.position)}
+            onInsertUploaded={() => writeImages(pendingImages.items, positionNow(pendingImages.text ?? value, pendingImages.position))}
             onChange={(items) => setPendingImages({ ...pendingImages, items, message: null, noRoom: null })}
             onInsert={() => void insertImages()}
             onCancel={cancelImages}

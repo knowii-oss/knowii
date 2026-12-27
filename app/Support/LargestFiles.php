@@ -41,7 +41,8 @@ final readonly class LargestFiles
     public static function of(Community $community, User $reader): array
     {
         $list = new self($community, StorageUse::communitiesOf($community), $reader);
-        $files = [...$list->images(), ...$list->courseFiles(), ...$list->articles()];
+        // The role of the reader is read once, not for each file
+        $files = CommunityRoles::withKnownReader($reader, $community, static fn (): array => [...$list->images(), ...$list->courseFiles(), ...$list->articles()]);
         usort($files, static fn (array $a, array $b): int => $b['bytes'] <=> $a['bytes']);
 
         return array_slice($files, 0, Constants::MAX_LARGEST_FILES);
