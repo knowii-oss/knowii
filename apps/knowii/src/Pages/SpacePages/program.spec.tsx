@@ -897,6 +897,14 @@ describe('the end of the program (#1866)', () => {
 describe('what comes next, at the end (#1868)', () => {
   const after = { next_programs: [nextProgramOf('p2', { title: 'Letters', for_whom: 'You want to write' })] };
 
+  it('comes with the answer of the last mark', async () => {
+    vi.spyOn(programs, 'markStep').mockResolvedValue(good({ ...withDone([A, B], ['a', 'b']), ...after }));
+    render(pageOf(withDone([A, B], ['a']), 'b'));
+    await userEvent.click(within(end()).getByRole('button', { name: 'Mark as done' }));
+
+    expect(await within(end()).findByRole('region', { name: 'What comes next' })).toHaveTextContent('Letters');
+  });
+
   it('is under what the person reached, before the catalog, and not before the last mark', async () => {
     const { unmount } = render(pageOf({ ...withDone([A, B], ['a']), ...after }, 'b'));
     expect(screen.queryByText('What comes next')).toBeNull();

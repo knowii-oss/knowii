@@ -10,6 +10,7 @@ use App\Http\Resources\ProgramResource;
 use App\Models\Community;
 use App\Models\Program;
 use App\Models\User;
+use App\Support\NextPrograms;
 use App\Support\ProgramPaths;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
@@ -173,11 +174,14 @@ class ProgramProgressApiController extends Controller
     }
 
     /**
-     * The program as this person gets it after the change
+     * The program as this person gets it after the change, with what comes next (#1868): the page puts this answer in the place of
+     * its program
      */
     private static function now(User $user, Program $program): ProgramResource
     {
-        ProgramPaths::load($user, new Collection([$program]), Gate::forUser($user)->allows('manage', [Program::class, $program->community]));
+        $manages = Gate::forUser($user)->allows('manage', [Program::class, $program->community]);
+        ProgramPaths::load($user, new Collection([$program]), $manages);
+        NextPrograms::load($user, $program, $manages);
 
         return $program->toResource();
     }

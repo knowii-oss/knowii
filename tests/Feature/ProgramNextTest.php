@@ -240,6 +240,25 @@ test('the list for a member names no state, and says whether they can start each
     expect(nextPage(nextUrl())['program']['next_programs'][1]['can_start'])->toBeTrue();
 });
 
+test('the answer of each change of the own progress holds what comes next: the page puts it in the place of its program', function () {
+    nextLinks($this->program, ($this->make)(NEXT_SECRET, 'draft'), $this->letters);
+    $mark = '/steps/'.$this->step->cuid.'/mark';
+    $stage = '/stages/'.$this->step->stage->cuid.'/marks';
+
+    foreach ([['PUT', '/enrolment', []], ['PUT', $mark, []], ['DELETE', $mark, []], ['PUT', $stage, []], ['DELETE', $stage, ['steps' => [$this->step->cuid]]]] as [$method, $rest, $body]) {
+        $answer = nextCall($method, $body, 'member', rest: $rest)->assertOk()->assertJsonPath('data.next_programs.*.title', ['Letters that people answer']);
+        expect($answer->getContent())->not->toContain(NEXT_SECRET);
+    }
+});
+
+test('the list says what the reader did in a program, and nothing of another person', function () {
+    nextLinks($this->program, $this->letters);
+    app(FollowsPrograms::class)->start($this->c['admin'], $this->letters);
+    app(FollowsPrograms::class)->start($this->c['moderator'], $this->letters);
+
+    nextCall('GET', role: 'member')->assertOk()->assertJsonCount(1, 'data.next_programs')->assertJsonPath('data.next_programs.0.progress', ['started_at' => null, 'completed_at' => null]);
+});
+
 test('a page of a step has the list only when nothing is left to do, and a list of programs has none', function () {
     nextLinks($this->program, $this->letters);
     $second = ProgramStep::factory()->inStage($this->step->stage)->toPage(Page::factory()->inSpace($this->space)->create())->create(['position' => 1]);
