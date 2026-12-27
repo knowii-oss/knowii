@@ -6,7 +6,6 @@ import { FaArrowUpRightFromSquare } from 'react-icons/fa6';
 import { buttonClasses, cn, LinkButton } from '@/Components/ui';
 import { firstOpenStep, firstWayIn, isCounted, lockedSpaceHref, pathOf, stepHref } from './program-steps';
 import { PROGRAM_WORDS, timeText } from './program-words';
-import { startAtTitle } from './use-program-beside';
 
 export interface WayInProps {
   community: Pick<Community, 'slug'>;
@@ -124,7 +123,7 @@ export function OutsideAction({ community, program, wayIn }: WayInProps & { wayI
           {words} <span className="sr-only">(opens in a new tab)</span>
         </a>
       ) : (
-        <LinkButton href={href} size="lg" className={actionSize} onClick={() => startAtTitle(href)}>
+        <LinkButton href={href} size="lg" className={actionSize}>
           {words}
         </LinkButton>
       )}

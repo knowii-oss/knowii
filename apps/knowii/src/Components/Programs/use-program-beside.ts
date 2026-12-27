@@ -44,14 +44,6 @@ const NO_PROGRAM: Program = {
  */
 let tried: { address: string; program: string } | null = null;
 
-let titleOf: string | null = null;
-/**
- * The page at this address starts with the focus on its title (free-preview.md, 9.8): for "Try the first lesson" and "Done, next:"
- */
-export const startAtTitle = (href: string): void => {
-  titleOf = new URL(href, window.location.href).pathname;
-};
-
 /**
  * The program beside the page, with what the person did now. Null without one: the page is then the page of its space. A
  * program can go while the page is open: a manager took the step out or the person left it in another tab. For a person who tries
@@ -74,13 +66,6 @@ export function useProgramBeside(
   const isTrying = isTried(program);
   const hasLeft = program !== null && !program.progress?.started_at && !isTrying;
   const step = program === null || hasLeft ? null : stepOfPage(program, place);
-
-  useEffect(() => {
-    if (titleOf === window.location.pathname) {
-      pageTitle()?.focus({ preventScroll: true });
-    }
-    titleOf = null;
-  }, []);
 
   const triedCuid = isTrying && step !== null ? program?.cuid : undefined;
   const isGone = loaded === null;
