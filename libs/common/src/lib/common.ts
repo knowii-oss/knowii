@@ -24,6 +24,7 @@ export * from './types/community.schema';
 export * from './types/community-resource.schema';
 export * from './types/http-status.intf';
 export * from './types/identifiable.schema';
+export * from './types/instance-feature.schema';
 export * from './types/jetstream/jetstream-inertia.intf';
 export * from './types/resource.schema';
 export * from './types/new-community-resource.schema';
