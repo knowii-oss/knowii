@@ -6,6 +6,7 @@ import { ChatMessageItem } from './ChatMessageItem';
 import type { ChatMessageItemProps } from './ChatMessageItem';
 import { sentenceText } from '@/test-utils/sentence-text';
 import { UNDER_NAME } from '@/Components/Members/MemberIdentity';
+import { VisitorProvider } from '@/Components/Reader/Reader';
 import { menuEntries } from '@/test-utils/content-menu';
 
 vi.mock('@/Components/Reactions/ReactionBar', () => ({ ReactionBar: ({ children }: { children?: ReactNode }) => children }));
@@ -23,8 +24,8 @@ const message: ChatMessage = {
   created_at: new Date('2026-11-15T10:00:00Z'),
 };
 
-function renderItem(props: Partial<ChatMessageItemProps> = {}) {
-  return render(
+function itemElement(props: Partial<ChatMessageItemProps> = {}) {
+  return (
     <ChatMessageItem
       communitySlug="atlas"
       message={message}
@@ -35,9 +36,11 @@ function renderItem(props: Partial<ChatMessageItemProps> = {}) {
       onEdit={vi.fn()}
       onDelete={vi.fn()}
       {...props}
-    />,
+    />
   );
 }
+
+const renderItem = (props: Partial<ChatMessageItemProps> = {}) => render(itemElement(props));
 
 // jsdom has no layout: the class is what a test can see
 it('breaks a long name of an author', () => {
@@ -102,8 +105,17 @@ describe('the actions of a member on their own message', () => {
   it('offers nothing on the message of another member', () => {
     renderItem({ currentUserCuid: 'someone-else' });
 
-    expect(screen.queryByRole('button', { name: /^Edit/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Delete/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^More actions/ })).toBeNull();
+  });
+
+  it('offers who reacted to a member, and not to a visitor, who sees the counts only (#1387)', async () => {
+    const liked = { ...message, reactions: [{ emoji: '👍', count: 1, reacted: false }] };
+    const { unmount } = renderItem({ message: liked, currentUserCuid: 'someone-else' });
+    expect(await menuEntries(item)).toEqual(['See who reacted']);
+    unmount();
+
+    render(<VisitorProvider value>{itemElement({ message: liked, currentUserCuid: null, canReact: false })}</VisitorProvider>);
+    expect(screen.queryByRole('button', { name: /^More actions/ })).toBeNull();
   });
 });
 

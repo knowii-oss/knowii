@@ -64,6 +64,19 @@ describe('ReactionBar', () => {
     expect(within(group).getAllByRole('button')[0]).toHaveAccessibleName('Add a reaction to this post');
   });
 
+  it('keeps "Reply" for a person who cannot react, also without a reaction (#1584)', () => {
+    render(
+      <AppDataProvider>
+        <ReactionBar target={target} initialReactions={[]} canReact={false} itemLabel="this post">
+          <button type="button">Reply</button>
+        </ReactionBar>
+      </AppDataProvider>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Reply' })).toBeInTheDocument();
+    expect(screen.queryByRole('group')).toBeNull();
+  });
+
   it('tells its page the summary of the server after a change, and nothing when the server refuses (#1849)', async () => {
     const after = [{ emoji: '👍', count: 1, reacted: false }];
     const toggle = vi.spyOn(knowiiApiClient.communities.reactions, 'toggle').mockResolvedValue({ ok: true, message: '', data: after });

@@ -6,6 +6,7 @@ import type { Comment } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { UNDER_NAME } from '@/Components/Members/MemberIdentity';
 import { VisitorProvider } from '@/Components/Reader/Reader';
+import { ReportContext } from '@/Components/Reports/report-context';
 import { chooseInMenu, menuEntries } from '@/test-utils/content-menu';
 import type { CommentItemProps } from './CommentItem';
 import { CommentItem } from './CommentItem';
@@ -34,8 +35,8 @@ const comment: Comment = {
 const marker: Comment = { ...comment, author: null, body: '', body_html: '', deleted_at: date };
 const liked: Comment = { ...comment, reactions: [{ emoji: '👍', count: 1, reacted: false }] };
 
-function show(props: Partial<CommentItemProps> = {}, visitor = false) {
-  render(
+function element(props: Partial<CommentItemProps> = {}, visitor = false) {
+  return (
     <AppDataProvider>
       <VisitorProvider value={visitor}>
         <CommentItem
@@ -55,8 +56,12 @@ function show(props: Partial<CommentItemProps> = {}, visitor = false) {
           {...props}
         />
       </VisitorProvider>
-    </AppDataProvider>,
+    </AppDataProvider>
   );
+}
+
+function show(props: Partial<CommentItemProps> = {}, visitor = false) {
+  render(element(props, visitor));
   return screen.getByRole('article');
 }
 
@@ -110,6 +115,20 @@ describe('a comment (#1584)', () => {
     expect(within(article).queryByRole('group')).toBeNull();
     expect(within(article).getByRole('button', { name: 'Reply in the thread of the deleted comment' })).toBeInTheDocument();
     expect(await menuEntries('the deleted comment')).toEqual(entries);
+  });
+
+  it('is reported by a member, and not once it is a marker', async () => {
+    const entriesOf = async (shown: Comment, item: string) => {
+      const { unmount } = render(
+        <ReportContext.Provider value={{ canReport: () => true, report: vi.fn() }}>{element({ comment: shown })}</ReportContext.Provider>,
+      );
+      const entries = await menuEntries(item);
+      unmount();
+      return entries;
+    };
+
+    expect(await entriesOf(comment, 'the comment by Bob')).toEqual(['Copy the link', 'Report this comment']);
+    expect(await entriesOf(marker, 'the deleted comment')).toEqual(['Copy the link']);
   });
 
   it('shows a visitor the counts and the link of the comment', async () => {

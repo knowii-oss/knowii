@@ -21,6 +21,9 @@ const ONE_PAGE = (comments: Comment[]): Pagination => ({
   totalCount: comments.reduce((count, comment) => count + 1 + (comment.replies?.length ?? 0), 0),
 });
 
+// Who reads the page. Null: a visitor
+const session = vi.hoisted(() => ({ user: { cuid: 'ada' } as { cuid: string } | null }));
+
 vi.mock('@inertiajs/react', () => ({
   Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
     <a href={href} {...props}>
@@ -30,7 +33,7 @@ vi.mock('@inertiajs/react', () => ({
   Head: () => null,
   router: { reload: vi.fn(), visit: vi.fn(), replace: vi.fn() },
   usePage: () => ({
-    props: { auth: { user: { cuid: 'ada' } }, jetstream: { flash: {} }, newsletter: { enabled: false, turnstileSiteKey: null } },
+    props: { auth: session, jetstream: { flash: {} }, newsletter: { enabled: false, turnstileSiteKey: null } },
     url: '/',
   }),
 }));
@@ -152,6 +155,11 @@ async function chooseSpam(dialog: HTMLElement) {
 }
 
 describe('PostPage, the one menu of the post (#1584)', () => {
+  afterEach(() => {
+    session.user = { cuid: 'ada' };
+    vi.restoreAllMocks();
+  });
+
   const reactions = [{ emoji: '👍', count: 1, reacted: false }];
 
   it.each<[string, PostPermissions, Post, string[]]>([
@@ -169,6 +177,36 @@ describe('PostPage, the one menu of the post (#1584)', () => {
 
     expect(await menuEntries('this post')).toEqual(entries);
     expect(screen.queryByRole('button', { name: /^(Edit|Pin|Unpin|Delete|Copy the link|See who reacted)/ })).toBeNull();
+  });
+
+  it('has for a visitor the link only: they see the counts of the reactions (#1387)', async () => {
+    session.user = null;
+    renderPage([], { ...author, canUpdatePost: false, canDeletePost: false, canComment: false }, { ...post, author: bob, reactions });
+
+    expect(await menuEntries('this post')).toEqual(['Copy the link']);
+  });
+
+  it('offers who reacted after the first reaction, which is of the reader', async () => {
+    vi.spyOn(knowiiApiClient.communities.reactions, 'toggle').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: [{ emoji: '🎉', count: 1, reacted: true }],
+    });
+    renderPage([]);
+    await userEvent.click(screen.getByTitle('Celebrate'));
+
+    expect(await screen.findByRole('button', { name: '🎉: 1 reaction, including yours' })).toBeInTheDocument();
+    expect(await menuEntries('this post')).toContain('See who reacted');
+  });
+
+  it('pins the post once when it is asked twice before the answer', async () => {
+    const pin = vi.spyOn(knowiiApiClient.communities.posts, 'pin').mockReturnValue(new Promise(() => undefined));
+    renderPage([], { ...moderator, canPinPost: true }, { ...post, author: bob });
+
+    await chooseInMenu('this post', 'Pin');
+    await chooseInMenu('this post', 'Pin');
+
+    expect(pin).toHaveBeenCalledOnce();
   });
 
   it('copies the address of the post, without the comment of the link that opened it', async () => {
@@ -204,8 +242,14 @@ describe('PostPage, the notifications of the post (#1584)', () => {
     expect(group.parentElement).toContainElement(screen.getByText('Bob'));
   });
 
+  it('say what the author of the post still gets when they do not follow it', () => {
+    show({ author: ada, follow_state: 'stopped', follow_reason: 'manual' });
+    expect(screen.getByText('You still get a notification for comments on your post')).toBeInTheDocument();
+  });
+
   it('are for a member only', () => {
-    show({}, { ...member, is_member: false });
+    // The server says "no choice" to each person who is signed in
+    show({ follow_state: null, follow_reason: null }, { ...member, is_member: false });
     expect(screen.queryByRole('group', { name: 'Notifications for this post' })).toBeNull();
   });
 
