@@ -167,7 +167,7 @@ describe('the history of a tab keeps the pages of one account', () => {
     const { keepDraft, draftKey, readDraft } = await import('./Components/Programs/stored-draft');
     const draft = {
       words: { title: 'Notes', emoji: '', outcome: '', description: '', start_here_for: '' },
-      door: { who: 'members' as const, groups: [], offerName: '', offerUrl: '' },
+      door: { who: 'members' as const, groups: [], wayInName: '', wayInUrl: '' },
       stages: [{ key: 'first', title: '', text: '', result: '' }],
       steps: [],
     };

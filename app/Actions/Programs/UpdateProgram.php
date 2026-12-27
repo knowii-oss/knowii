@@ -17,7 +17,7 @@ class UpdateProgram implements UpdatesPrograms
      * Change the fields of a program (#1861, ADR 0085): the people who manage the spaces of the community. Only the fields of
      * the request change, and null clears one. The address (the slug) stays after a change of the title. A published program
      * keeps an outcome. `start_here_for` puts the program in the list "Start here" (#1864), which stays short.
-     * `door` says who can start it, `access_groups` is the whole list of its groups, and `offer_name` with `offer_url` is the
+     * `door` says who can start it, `access_groups` is the whole list of its groups, and `way_in_name` with `way_in_url` is the
      * link for the others (#1867): the door `members` clears the groups and the link.
      *
      * With `stages`, the request also replaces the path, with the rules of SaveProgramPath: the words and the path are saved
@@ -28,7 +28,7 @@ class UpdateProgram implements UpdatesPrograms
         Gate::forUser($user)->authorize('manage', [Program::class, $program->community]);
 
         ProgramInputRules::clean($input);
-        /** @var array{title?: string, emoji?: string|null, outcome?: string|null, description?: string|null, start_here_for?: string|null, door?: string, access_groups?: list<string>, offer_name?: string|null, offer_url?: string|null, expected_version?: int|string} $validated */
+        /** @var array{title?: string, emoji?: string|null, outcome?: string|null, description?: string|null, start_here_for?: string|null, door?: string, access_groups?: list<string>, way_in_name?: string|null, way_in_url?: string|null, expected_version?: int|string} $validated */
         $validated = Validator::make($input, [...ProgramInputRules::fields(false), ...ProgramInputRules::expectedVersion()])->validate();
         $expectedVersion = $validated[ProgramInputRules::FIELD_EXPECTED_VERSION] ?? null;
         unset($validated[ProgramInputRules::FIELD_EXPECTED_VERSION]);
@@ -48,7 +48,7 @@ class UpdateProgram implements UpdatesPrograms
             // The groups can go by themselves: the managers can still save the rest
             $hadNobody = $stored->hasDoorWithoutGroup();
             $stored->fill($fields);
-            ProgramDoor::setOffer($stored);
+            ProgramDoor::setWayIn($stored);
             $newDoor = ProgramDoor::writeGroups($stored, $validated['access_groups'] ?? null);
             $newPath = $stages !== null && SaveProgramPath::write($user, $stored, $stages);
             ProgramPublication::ensureStaysPublished($stored);

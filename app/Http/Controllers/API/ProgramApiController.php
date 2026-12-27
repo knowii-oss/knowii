@@ -58,13 +58,13 @@ class ProgramApiController extends Controller
 
     private const string DESCRIPTION = 'Plain text of several lines (1000 characters at most)';
 
-    private const string DOOR = 'Who can start the program: `members` for every member (the default), or `groups` for the people of its `access_groups`. It opens no step. With `members`, the groups and the offer are cleared';
+    private const string DOOR = 'Who can start the program: `members` for every member (the default), or `groups` for the people of its `access_groups`. It opens no step. With `members`, the groups and the link are cleared';
 
     private const string ACCESS_GROUPS = 'The cuids of the access groups whose people can start the program, 20 at most, with `door: groups`. One of them is enough for a person. The list replaces the groups that are stored';
 
-    private const string OFFER_NAME = 'With `door: groups`: the words of a link for the members outside the groups (80 characters at most, one line), with `offer_url`. Null for none';
+    private const string WAY_IN_NAME = 'With `door: groups`: the words of a link for the members outside the groups (80 characters at most, one line), with `way_in_url`. Null for none';
 
-    private const string OFFER_URL = 'The http or https address of that link, with `offer_name`. Null for none';
+    private const string WAY_IN_URL = 'The http or https address of that link, with `way_in_name`. Null for none';
 
     private const string MESSAGE = 'array{message: string}';
 
@@ -85,12 +85,12 @@ class ProgramApiController extends Controller
     /**
      * List the programs of the community, in their order, without their steps. A member gets the published ones. The people
      * who write the programs (owner, admins, moderators with the "manage spaces" right) get all of them, with `state`,
-     * `version`, `door`, `access_groups` and `offer`. A person who is not a member gets a 404, and so does everyone in a personal community.
+     * `version`, `door`, `access_groups`, `way_in_name` and `way_in_url`. A person who is not a member gets a 404, and so does everyone in a personal community.
      *
      * `counts` holds the number of `stages`, of required `steps`, and their time in `minutes`: null when a required step
      * gives no time. `progress` holds the dates of your own start and completion, or null for each. `start_here_for` says for
-     * whom the program is a start, or null. `can_start` says whether you can start the program, and `way_in` is its offer when
-     * you cannot: `type` (`offer`), `name` and `url`, or null.
+     * whom the program is a start, or null. `can_start` says whether you can start the program, and `way_in` is its link when
+     * you cannot: `type` (`link`), `name` and `url`, or null.
      *
      * @throws AuthenticationException
      */
@@ -131,12 +131,12 @@ class ProgramApiController extends Controller
     #[BodyParameter('start_here_for', description: self::START_HERE_FOR, required: false, type: 'string|null', example: 'You are new to notes')]
     #[BodyParameter('door', description: self::DOOR, required: false, type: '"members"|"groups"', example: 'groups')]
     #[BodyParameter('access_groups', description: self::ACCESS_GROUPS, required: false, type: 'list<string>', example: ['tz4a98xxat96iws9zmbrgj3a'])]
-    #[BodyParameter('offer_name', description: self::OFFER_NAME, required: false, type: 'string|null', example: 'See what Gold gives you')]
-    #[BodyParameter('offer_url', description: self::OFFER_URL, required: false, type: 'string|null', example: 'https://example.com/gold')]
+    #[BodyParameter('way_in_name', description: self::WAY_IN_NAME, required: false, type: 'string|null', example: 'See what Gold gives you')]
+    #[BodyParameter('way_in_url', description: self::WAY_IN_URL, required: false, type: 'string|null', example: 'https://example.com/gold')]
     #[BodyParameter('stages', description: self::STAGES_WITH_WORDS, required: false, type: self::STAGES_TYPE)]
     #[OpenApiResponse(400, self::WRONG_FIELD, type: self::MESSAGE_WITH_ERRORS)]
     #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
-    #[OpenApiResponse(422, 'The community has 50 programs, it is a personal community, "Start here" has 3 programs already (`errors.start_here_for`), an access group is not one of the community (`errors.access_groups`), a link misses its words or its address (`errors.offer_name`, `errors.offer_url`), or a rule refuses the path: `errors` then holds the messages by place', type: 'array{message: string, errors?: array<string, list<string>>}')]
+    #[OpenApiResponse(422, 'The community has 50 programs, it is a personal community, "Start here" has 3 programs already (`errors.start_here_for`), an access group is not one of the community (`errors.access_groups`), a link misses its words or its address (`errors.way_in_name`, `errors.way_in_url`), or a rule refuses the path: `errors` then holds the messages by place', type: 'array{message: string, errors?: array<string, list<string>>}')]
     final public function store(Request $request, Community $community): JsonResponse
     {
         $user = self::user($request);
@@ -186,12 +186,12 @@ class ProgramApiController extends Controller
      * you only as a free preview, false when you read its space. `can_start` says whether you can start the program.
      *
      * `way_in` says how you get access to a published program that you cannot start and did not start, and is null else. Its
-     * `type` is `offer` (the `name` and the `url` that the managers gave), `locked_space` (the first closed step whose `space`
+     * `type` is `link` (the `name` and the `url` that the managers gave), `locked_space` (the first closed step whose `space`
      * shows itself locked to you) or `team`. It names no access group.
      *
      * The people who write the programs also get `state`, `version`, `door` (`members` or `groups`: who can start the program),
-     * `access_groups` (the `cuid` and the `name` of each group of the door; null for a token without `groups:read`), `offer`
-     * (the `name` and the `url` of the link for the members outside the door, or null), and for each step `own_title` (the title as the program
+     * `access_groups` (the `cuid` and the `name` of each group of the door; null for a token without `groups:read`), `way_in_name`
+     * and `way_in_url` (the link for the members outside the door, both or null), and for each step `own_title` (the title as the program
      * gives it, or null), `target_title` (the title of the target; null for a link and a step that you cannot open) and `gone` (the target was deleted; the members do not get this step).
      * A step that you can open also has `page_access`: what a member in no access group gets of it. `access` is `members` (its
      * space is open for every member), `free` (only its free preview opens it), `locked` (closed, and they see the name of its
@@ -228,13 +228,13 @@ class ProgramApiController extends Controller
     #[BodyParameter('start_here_for', description: self::START_HERE_FOR, required: false, type: 'string|null', example: 'You are new to notes')]
     #[BodyParameter('door', description: self::DOOR, required: false, type: '"members"|"groups"', example: 'groups')]
     #[BodyParameter('access_groups', description: self::ACCESS_GROUPS, required: false, type: 'list<string>', example: ['tz4a98xxat96iws9zmbrgj3a'])]
-    #[BodyParameter('offer_name', description: self::OFFER_NAME, required: false, type: 'string|null', example: 'See what Gold gives you')]
-    #[BodyParameter('offer_url', description: self::OFFER_URL, required: false, type: 'string|null', example: 'https://example.com/gold')]
+    #[BodyParameter('way_in_name', description: self::WAY_IN_NAME, required: false, type: 'string|null', example: 'See what Gold gives you')]
+    #[BodyParameter('way_in_url', description: self::WAY_IN_URL, required: false, type: 'string|null', example: 'https://example.com/gold')]
     #[BodyParameter('expected_version', description: self::EXPECTED_VERSION, required: false, type: 'int', example: 3)]
     #[OpenApiResponse(409, 'The stored version is not the `expected_version`: nothing was saved, and `data` holds the program of now', type: 'array{message: string, data: '.ProgramResource::class.'}')]
     #[OpenApiResponse(400, self::WRONG_FIELD, type: self::MESSAGE_WITH_ERRORS)]
     #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
-    #[OpenApiResponse(422, 'A published program would lose its outcome (`errors.outcome`) or the last group that can start it (`errors.access_groups`), an access group is not one of the community (`errors.access_groups`), a link misses its words or its address (`errors.offer_name`, `errors.offer_url`), "Start here" has 3 programs already (`errors.start_here_for`), or a rule refuses the path: `errors` holds the messages by place, for example `stages.0.steps.3.target`', type: self::MESSAGE_WITH_ERRORS)]
+    #[OpenApiResponse(422, 'A published program would lose its outcome (`errors.outcome`) or the last group that can start it (`errors.access_groups`), an access group is not one of the community (`errors.access_groups`), a link misses its words or its address (`errors.way_in_name`, `errors.way_in_url`), "Start here" has 3 programs already (`errors.start_here_for`), or a rule refuses the path: `errors` holds the messages by place, for example `stages.0.steps.3.target`', type: self::MESSAGE_WITH_ERRORS)]
     final public function update(Request $request, Community $community, Program $program): JsonResponse
     {
         return self::saved($request, $program, 'Program saved', static fn (User $user): Program => app(UpdatesPrograms::class)

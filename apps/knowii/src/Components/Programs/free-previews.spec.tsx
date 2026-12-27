@@ -57,7 +57,8 @@ const program = (steps: ProgramStep[], changes: Partial<Program> = {}): Program 
     published_at: null,
     door: 'groups',
     access_groups: [{ cuid: 'g1', name: 'Gold' }],
-    offer: null,
+    way_in_name: null,
+    way_in_url: null,
     ...changes,
   });
 const EVENT_STEP: Partial<ProgramStep> = { type: 'event', target: null, page_access: { access: 'hidden' } };

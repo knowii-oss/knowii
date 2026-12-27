@@ -41,8 +41,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?Carbon $published_at The first publication
  * @property ?string $start_here_for For whom, in the words of the managers. Not null: the program is in the list "Start here"
  * @property KnowiiProgramDoor $door Who can start it (#1867)
- * @property ?string $offer_name The words of the link for the people whom the door does not let in. With `offer_url`, or null
- * @property ?string $offer_url
+ * @property ?string $way_in_name The words of the link for the people whom the door does not let in. With `way_in_url`, or null
+ * @property ?string $way_in_url
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property-read Community $community
@@ -103,7 +103,7 @@ class Program extends Model
     /**
      * @var list<string>
      */
-    protected $fillable = ['cuid', 'community_id', 'title', 'emoji', 'outcome', 'description', 'state', 'position', 'version', 'published_at', 'start_here_for', 'door', 'offer_name', 'offer_url'];
+    protected $fillable = ['cuid', 'community_id', 'title', 'emoji', 'outcome', 'description', 'state', 'position', 'version', 'published_at', 'start_here_for', 'door', 'way_in_name', 'way_in_url'];
 
     /**
      * @var list<string>

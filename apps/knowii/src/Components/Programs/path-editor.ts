@@ -869,11 +869,11 @@ export function outsideOf(
   if (draft.door.who === 'members') {
     return program;
   }
-  const url = webAddressIn(draft.door.offerUrl);
+  const url = webAddressIn(draft.door.wayInUrl);
   const space = firstWayIn(program);
   const wayIn: ProgramWayIn =
-    draft.door.offerName.trim() !== '' && url !== null
-      ? { type: 'offer', name: draft.door.offerName.trim(), url }
+    draft.door.wayInName.trim() !== '' && url !== null
+      ? { type: 'link', name: draft.door.wayInName.trim(), url }
       : space
         ? { type: 'locked_space', space }
         : { type: 'team' };

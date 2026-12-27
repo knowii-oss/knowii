@@ -36,8 +36,8 @@ class ProgramFactory extends Factory
             'published_at' => null,
             'start_here_for' => null,
             'door' => KnowiiProgramDoor::Members,
-            'offer_name' => null,
-            'offer_url' => null,
+            'way_in_name' => null,
+            'way_in_url' => null,
         ];
     }
 

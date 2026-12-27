@@ -201,7 +201,7 @@ A change of the mark sends `SpaceTreeChanged` after the commit, one time for eac
 
 The rules of the programs design hold: container queries, both themes, 44 px targets, one primary button, no text in an image.
 
-**No text of the interface says that the offer or the access opens a step.** The door of a program opens no space, so some steps can stay closed after it.
+**No text of the interface says that the link or the access opens a step.** The door of a program opens no space, so some steps can stay closed after it.
 
 ### 9.1 The editor of the program
 
@@ -244,7 +244,7 @@ The check asks one method whether a step is open for a group, `isOpenFor(group, 
 
 1. The title, the outcome, the facts, as today. Under them: "You can already open 4 of the 12 steps.", for each kind of step.
 2. **The primary button**, with the title and the time of its step under it: "What a note is for, 10 min".
-3. The way to get access as a secondary button: the offer, else "How to get access" for a space that shows locked, else "Ask the team". Beside the primary one from a container of `@md`, under it below that.
+3. The way to get access as a secondary button: the link of the managers, else "How to get access" for a space that shows locked, else "Ask the team". Beside the primary one from a container of `@md`, under it below that.
 4. The description, then the path.
 
 | The first open lesson or page  | The primary button                                                                     |
@@ -284,7 +284,7 @@ The check asks one method whether a step is open for a group, `isOpenFor(group, 
 >
 > This program has 12 steps.
 >
-> "Get the whole path" (the offer, in the words of the managers)
+> "Get the whole path" (the link, in the words of the managers)
 >
 > "Mark as done" "Back to the program"
 
@@ -470,17 +470,17 @@ The amended text of "Who can join", point 7, is in [ADR 0044](../../adr/0044-pub
 
 **S** and **M** have the sizes of section 12 of the programs design. Each slice has its OpenAPI texts, its Bruno requests, its rows in `documentation/architecture/roles-and-permissions.md` and `backend.md`, its stories, and the state line of this design.
 
-| Slice                                          | Size | After     | Can it ship alone                                                                          |
-| ---------------------------------------------- | ---- | --------- | ------------------------------------------------------------------------------------------ |
-| **J**, "Join" from a link (#1883)              | S    | -         | Yes. It goes well with S7                                                                  |
-| **S7**, the check, the door, the offer (#1867) | M    | S5        | Built, with the points below                                                               |
-| **P1**, a free lesson                          | M    | S5        | Built: the menu of a lesson sets the mark, and a course has free lessons without a program |
-| **P2a**, the member who tries                  | M    | S7 and P1 | Built                                                                                      |
-| **P2b**, the tools of the creator              | M    | P2a       | Built                                                                                      |
+| Slice                                         | Size | After     | Can it ship alone                                                                          |
+| --------------------------------------------- | ---- | --------- | ------------------------------------------------------------------------------------------ |
+| **J**, "Join" from a link (#1883)             | S    | -         | Yes. It goes well with S7                                                                  |
+| **S7**, the check, the door, its link (#1867) | M    | S5        | Built, with the points below                                                               |
+| **P1**, a free lesson                         | M    | S5        | Built: the menu of a lesson sets the mark, and a course has free lessons without a program |
+| **P2a**, the member who tries                 | M    | S7 and P1 | Built                                                                                      |
+| **P2b**, the tools of the creator             | M    | P2a       | Built                                                                                      |
 
 **What S7 builds for the preview**, and no more:
 
-1. The way to get access as one object of the program (`offer`, `locked_space` or `team`), which P2a uses at the end of a free lesson.
+1. The way to get access as one object of the program (`link`, `locked_space` or `team`), which P2a uses at the end of a free lesson.
 2. The page of 9.3 with the two buttons, for a person who tries and the steps that the rule of their space opens. So "Try the first lesson" exists before the mark does. No label, no path beside the step.
 3. `ProgramContext::tries` and `isOpenFor(group, step)`, each as one method.
 

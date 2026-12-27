@@ -42,10 +42,10 @@ const quietLook =
   'touch-target max-w-full gap-2 self-start rounded text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 
 /**
- * The way to get access that the server gives (#1867): the offer of the managers, a space that shows locked, or the team
+ * The way to get access that the server gives (#1867): the link of the managers, a space that shows locked, or the team
  */
 export function GetAccess({ community, wayIn, look }: { community: WayInProps['community']; wayIn: ProgramWayIn; look: Look }) {
-  if (wayIn.type === 'offer') {
+  if (wayIn.type === 'link') {
     const href = safeHttpUrl(wayIn.url);
     return (
       href !== null && (

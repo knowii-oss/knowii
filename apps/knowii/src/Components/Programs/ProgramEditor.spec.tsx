@@ -107,7 +107,7 @@ const three = () => stored([managed('a'), managed('b'), managed('c')]);
  * The program as the server stores it after this body
  */
 function savedAs(before: Program, input: ProgramInput | ProgramChanges): Program {
-  const { stages, expected_version: _version, door, access_groups, offer_name, offer_url, ...words } = input as ProgramChanges;
+  const { stages, expected_version: _version, door, access_groups, way_in_name, way_in_url, ...words } = input as ProgramChanges;
   const old = new Map((before.stages ?? []).flatMap((stage) => stage.steps).map((step) => [step.cuid, step]));
   let made = 0;
   const stepsAfter = (entries: ProgramStepInput[]) =>
@@ -147,7 +147,8 @@ function savedAs(before: Program, input: ProgramInput | ProgramChanges): Program
           door,
           access_groups:
             door === 'members' ? [] : GROUPS.filter(({ cuid }) => access_groups?.includes(cuid)).map(({ cuid, name }) => ({ cuid, name })),
-          offer: door === 'members' || !offer_name || !offer_url ? null : { name: offer_name, url: offer_url },
+          way_in_name: door === 'members' ? null : (way_in_name ?? null),
+          way_in_url: door === 'members' ? null : (way_in_url ?? null),
         }),
   });
 }
@@ -2136,7 +2137,8 @@ describe('who can start the program', () => {
     stored([managed('a')], {
       door: 'groups',
       access_groups: [GOLD],
-      offer: { name: 'See Gold', url: 'https://example.com/gold' },
+      way_in_name: 'See Gold',
+      way_in_url: 'https://example.com/gold',
       ...changes,
     });
 
@@ -2152,8 +2154,8 @@ describe('who can start the program', () => {
     expect(calls.update).toHaveBeenLastCalledWith('c1', 'p1', {
       door: 'groups',
       access_groups: ['g2'],
-      offer_name: 'See Gold',
-      offer_url: 'https://example.com/gold',
+      way_in_name: 'See Gold',
+      way_in_url: 'https://example.com/gold',
       expected_version: 4,
     });
     expect(await violations()).toEqual([]);
@@ -2197,7 +2199,7 @@ describe('who can start the program', () => {
     ['an address without words', '', 'https://example.com', 'Words of the link', 'Write the words of the link.'],
     ['another scheme', 'See Gold', 'javascript:alert(1)', 'Web address', 'Write a web address, for example https://example.com/gold.'],
   ])('refuses %s at its field, and not for a program that is for every member', async (_what, name, url, field, text) => {
-    const { user } = open(stored([managed('a')], { door: 'groups', access_groups: [GOLD], offer: null }));
+    const { user } = open(stored([managed('a')], { door: 'groups', access_groups: [GOLD], way_in_name: null, way_in_url: null }));
     if (name !== '') {
       await user.type(linkWords(), name);
     }
@@ -2217,7 +2219,7 @@ describe('who can start the program', () => {
   });
 
   it('asks for a group before the publication, and leads to the first one', async () => {
-    const { user } = open(stored([managed('a')], { door: 'groups', access_groups: [], offer: null }));
+    const { user } = open(stored([managed('a')], { door: 'groups', access_groups: [], way_in_name: null, way_in_url: null }));
     const first = await group('Editors');
     await user.click(button('Publish'));
     expect(first).toHaveFocus();
@@ -2260,7 +2262,7 @@ describe('who can start the program', () => {
 
   it('says in a conflict what the other place changed, and keeps the other parts of both', async () => {
     const { user } = open(forGold());
-    server = { ...forGold(), version: 5, access_groups: [GOLD, { cuid: 'g1', name: 'Editors' }], offer: null };
+    server = { ...forGold(), version: 5, access_groups: [GOLD, { cuid: 'g1', name: 'Editors' }], way_in_name: null, way_in_url: null };
     await user.type(title(), ' again');
     await user.click(button('Save the draft'));
     const dialog = within(await screen.findByRole('dialog'));
@@ -2271,6 +2273,32 @@ describe('who can start the program', () => {
     await waitFor(() => expect(calls.update).toHaveBeenLastCalledWith('c1', 'p1', { title: 'Notes that work again', expected_version: 5 }));
     await windowIsGone();
     expect(await group('Editors')).toBeChecked();
+  });
+
+  it('gives back a draft that the tab kept with the old names of the link (#1915)', async () => {
+    const { user, unmount } = open(forGold());
+    await user.type(linkWords(), ' today');
+    unmount();
+    const key = draftKey('u1', 'c1', 'p1');
+    const kept = window.sessionStorage.getItem(key) ?? '';
+    const old = kept.replaceAll('"wayInName"', '"offerName"').replaceAll('"wayInUrl"', '"offerUrl"');
+    expect(old).toContain('"offerName":"See Gold today","offerUrl":"https://example.com/gold"');
+    expect(old).not.toContain('wayIn');
+    window.sessionStorage.setItem(key, old);
+
+    const { user: later } = open(forGold());
+    await later.click(button('Take them back'));
+    expect(linkWords()).toHaveValue('See Gold today');
+    expect(address()).toHaveValue('https://example.com/gold');
+    await later.click(button('Save the draft'));
+    await saysOnly('Saved');
+    expect(calls.update).toHaveBeenLastCalledWith('c1', 'p1', {
+      door: 'groups',
+      access_groups: ['g2'],
+      way_in_name: 'See Gold today',
+      way_in_url: 'https://example.com/gold',
+      expected_version: 4,
+    });
   });
 
   it('gives the groups back after a reload of the page', async () => {
@@ -2321,12 +2349,12 @@ describe('the check of the program', () => {
 
   it('is not there for a program without a step, and never says that no group stops nobody', async () => {
     answerCheck(line('no_group', 'No group can start this program.'));
-    const { unmount } = open(stored([], { door: 'groups', access_groups: [], offer: null }));
+    const { unmount } = open(stored([], { door: 'groups', access_groups: [], way_in_name: null, way_in_url: null }));
     await waitFor(() => expect(calls.check).toHaveBeenCalled());
     expect(screen.queryByRole('complementary')).toBeNull();
     unmount();
 
-    open(stored([managed('a')], { door: 'groups', access_groups: [], offer: null }));
+    open(stored([managed('a')], { door: 'groups', access_groups: [], way_in_name: null, way_in_url: null }));
     await says('People who started it go on.');
     expect(box().queryByText('None of this stops you.')).toBeNull();
   });
@@ -2338,7 +2366,9 @@ describe('the check of the program', () => {
       line('no_group', 'No group can start this program.'),
       line('closed', 'Taken out', 'z'),
     );
-    const { user } = open(stored([managed('a'), managed('b'), managed('c')], { door: 'groups', access_groups: [], offer: null }));
+    const { user } = open(
+      stored([managed('a'), managed('b'), managed('c')], { door: 'groups', access_groups: [], way_in_name: null, way_in_url: null }),
+    );
     const editors = await screen.findByRole('checkbox', { name: /^Editors/ });
     await user.click(await lineButton('No minutes'));
     await waitFor(() => expect(screen.getByRole('textbox', { name: /Minutes/ })).toHaveFocus());

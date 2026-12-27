@@ -15,23 +15,23 @@ final class ProgramDoor
 {
     public const string NO_SUCH_GROUP = 'An access group does not exist in this community';
 
-    public const string OFFER_WITHOUT_ADDRESS = 'Write the web address of the link';
+    public const string WAY_IN_WITHOUT_ADDRESS = 'Write the web address of the link';
 
-    public const string OFFER_WITHOUT_WORDS = 'Write the words of the link';
+    public const string WAY_IN_WITHOUT_WORDS = 'Write the words of the link';
 
     /**
      * The link of a program that holds the new values of a save and is not stored yet. A program for every member has none
      *
      * @throws BusinessException
      */
-    public static function setOffer(Program $program): void
+    public static function setWayIn(Program $program): void
     {
         if ($program->door === KnowiiProgramDoor::Members) {
-            $program->fill(['offer_name' => null, 'offer_url' => null]);
+            $program->fill(['way_in_name' => null, 'way_in_url' => null]);
         }
         [$field, $message] = match (true) {
-            $program->offer_name !== null && $program->offer_url === null => ['offer_url', self::OFFER_WITHOUT_ADDRESS],
-            $program->offer_name === null && $program->offer_url !== null => ['offer_name', self::OFFER_WITHOUT_WORDS],
+            $program->way_in_name !== null && $program->way_in_url === null => ['way_in_url', self::WAY_IN_WITHOUT_ADDRESS],
+            $program->way_in_name === null && $program->way_in_url !== null => ['way_in_name', self::WAY_IN_WITHOUT_WORDS],
             default => [null, ''],
         };
         if ($field !== null) {

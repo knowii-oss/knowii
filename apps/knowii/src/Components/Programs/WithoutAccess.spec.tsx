@@ -50,7 +50,7 @@ const show = (program: Program) => {
     <WithoutAccess id="p" community={PROGRAM_COMMUNITY} program={outsideOf(draft, program, (step) => step.access)} steps={draft.steps} />,
   );
 };
-const GROUPS: Partial<Program> = { door: 'groups', access_groups: [{ cuid: 'g', name: 'Gold' }], offer: null };
+const GROUPS: Partial<Program> = { door: 'groups', access_groups: [{ cuid: 'g', name: 'Gold' }], way_in_name: null, way_in_url: null };
 const EXPLAINED = 'This is the page for a member who is in no access group. Its buttons and links do nothing here.';
 
 it('shows the page of a person who tries, and a press on a link stays in the editor', async () => {

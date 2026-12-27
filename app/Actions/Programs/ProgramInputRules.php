@@ -24,7 +24,7 @@ final class ProgramInputRules
     /**
      * What a request can write of a program, but for its path
      */
-    public const array FIELDS = ['title', 'emoji', 'outcome', 'description', 'start_here_for', 'door', 'access_groups', 'offer_name', 'offer_url'];
+    public const array FIELDS = ['title', 'emoji', 'outcome', 'description', 'start_here_for', 'door', 'access_groups', 'way_in_name', 'way_in_url'];
 
     public const string FIELD_EXPECTED_VERSION = 'expected_version';
 
@@ -37,7 +37,7 @@ final class ProgramInputRules
      */
     public static function clean(array &$input): void
     {
-        PlainText::clean($input, ['title', 'emoji', 'outcome', 'start_here_for', 'offer_name', 'offer_url'], ['description']);
+        PlainText::clean($input, ['title', 'emoji', 'outcome', 'start_here_for', 'way_in_name', 'way_in_url'], ['description']);
     }
 
     /**
@@ -54,8 +54,8 @@ final class ProgramInputRules
             'door' => ['sometimes', 'string', Rule::enum(KnowiiProgramDoor::class)],
             'access_groups' => ['sometimes', 'array', 'list', 'max:'.Constants::MAX_GROUPS_PER_PROGRAM_DOOR],
             'access_groups.*' => ['string'],
-            'offer_name' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_PROGRAM_OFFER_NAME],
-            'offer_url' => ['sometimes', 'nullable', 'string', Constants::RULE_WEB_ADDRESS, 'max:'.Constants::MAX_LENGTH_SPACE_URL],
+            'way_in_name' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_PROGRAM_WAY_IN_NAME],
+            'way_in_url' => ['sometimes', 'nullable', 'string', Constants::RULE_WEB_ADDRESS, 'max:'.Constants::MAX_LENGTH_SPACE_URL],
         ];
     }
 

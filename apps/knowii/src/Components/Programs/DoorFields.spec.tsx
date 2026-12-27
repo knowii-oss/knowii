@@ -19,7 +19,7 @@ const GOLD = { cuid: 'g2', name: 'Gold' };
 
 const changed = vi.fn();
 function Fields({ groups = [], who = 'groups' }: Partial<DoorDraft>) {
-  const [door, setDoor] = useState<DoorDraft>({ who, groups, offerName: '', offerUrl: '' });
+  const [door, setDoor] = useState<DoorDraft>({ who, groups, wayInName: '', wayInUrl: '' });
   return (
     <DoorFields
       id="p"
@@ -97,7 +97,7 @@ describe('DoorFields', () => {
       <DoorFields
         id="p"
         community={PROGRAM_COMMUNITY}
-        door={{ who: 'groups', groups, offerName: '', offerUrl: '' }}
+        door={{ who: 'groups', groups, wayInName: '', wayInUrl: '' }}
         errors={{}}
         onChange={changed}
       />

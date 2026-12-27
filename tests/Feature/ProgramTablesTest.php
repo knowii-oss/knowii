@@ -92,7 +92,7 @@ test('the database takes a valid row of each table, also in the words of its lim
     'a draft with a title only' => ['programs', fn () => []],
     'a published program' => ['programs', fn () => ['state' => 'published', 'outcome' => 'Ten notes', 'published_at' => now()]],
     'an archived program' => ['programs', fn () => ['state' => 'archived', 'outcome' => 'Ten notes', 'published_at' => now()]],
-    'a program for groups, with an offer' => ['programs', fn () => ['door' => 'groups', 'offer_name' => 'See what Gold gives you', 'offer_url' => 'https://example.com/gold']],
+    'a program for groups, with a link' => ['programs', fn () => ['door' => 'groups', 'way_in_name' => 'See what Gold gives you', 'way_in_url' => 'https://example.com/gold']],
     'a stage without words' => ['program_stages', fn () => []],
     'a step to a page' => ['program_steps', fn () => ['page_id' => programTablesPage($this->community)->id]],
     'a step that lost its page' => ['program_steps', fn () => ['page_id' => null]],
@@ -107,8 +107,8 @@ test('the database refuses a row that breaks a rule', function (string $table, C
     'a published program without its date' => ['programs', fn () => ['state' => 'published', 'outcome' => 'Ten notes'], 'programs_published_check'],
     'an archived program without an outcome' => ['programs', fn () => ['state' => 'archived', 'published_at' => now()], 'programs_published_check'],
     'a program with another door' => ['programs', fn () => ['door' => 'everyone'], 'programs_door_check'],
-    'an offer without its address' => ['programs', fn () => ['offer_name' => 'See what Gold gives you'], 'programs_offer_check'],
-    'an offer without its words' => ['programs', fn () => ['offer_url' => 'https://example.com/gold'], 'programs_offer_check'],
+    'a link of the door without its address' => ['programs', fn () => ['way_in_name' => 'See what Gold gives you'], 'programs_way_in_check'],
+    'a link of the door without its words' => ['programs', fn () => ['way_in_url' => 'https://example.com/gold'], 'programs_way_in_check'],
     'two programs of a community with one slug' => ['programs', fn () => ['slug' => $this->program->slug], 'programs_community_id_slug_unique'],
     'a program of no community' => ['programs', fn () => ['community_id' => 0], 'programs_community_id_foreign'],
     'a stage of a program of another community' => ['program_stages', fn () => ['community_id' => $this->other->id], 'program_stages_program_id_community_id_foreign'],
@@ -302,4 +302,26 @@ test('the lesson that was open last is of the community, and a deleted one leave
 
     DB::table('pages')->where('id', $lesson->id)->delete();
     expect(DB::table('program_enrolments')->sole())->last_page_id->toBeNull()->program_id->toBe($this->program->id);
+});
+
+test('the names of the link change with their values, up and down (#1915)', function () {
+    $shape = static fn (): array => [
+        array_map(static fn (object $row): string => implode(' | ', (array) $row), DB::select("SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'programs'::regclass ORDER BY 1")),
+        array_map(static fn (object $row): string => implode(' | ', (array) $row), DB::select("SELECT column_name, data_type, character_maximum_length, is_nullable FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'programs' ORDER BY 1")),
+    ];
+    $link = ['See what Gold gives you', 'https://example.com/gold'];
+    $id = programTablesInsert('programs', ['door' => 'groups', 'way_in_name' => $link[0], 'way_in_url' => $link[1]]);
+    $values = static fn (int $id, string $name, string $url): array => array_values((array) DB::table('programs')->where('id', $id)->first([$name, $url]));
+    $before = $shape();
+    expect(implode(' ', $before[1]))->not->toContain('offer');
+
+    $migration = require base_path('database/migrations/2026_12_30_100000_name_the_link_of_a_program.php');
+    $migration->down();
+    expect($values($id, 'offer_name', 'offer_url'))->toBe($link)
+        ->and($values($this->program->id, 'offer_name', 'offer_url'))->toBe([null, null])
+        ->and(programTablesRefusal(fn () => programTablesInsert('programs', ['offer_name' => $link[0]])))->toBe('programs_offer_check');
+    $migration->up();
+    expect($values($id, 'way_in_name', 'way_in_url'))->toBe($link)
+        ->and($values($this->program->id, 'way_in_name', 'way_in_url'))->toBe([null, null])
+        ->and($shape())->toBe($before);
 });

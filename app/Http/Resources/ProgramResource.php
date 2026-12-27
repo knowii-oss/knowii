@@ -45,7 +45,7 @@ class ProgramResource extends AbstractKnowiiJsonResource
             'stages' => $this->whenLoaded('stages', fn (Collection $stages) => $stages->toResourceCollection(ProgramStageResource::class)),
             // Of the reader of the answer only: nobody reads the progress of another person
             'can_start' => $this->when($program->canStart !== null, fn () => $program->canStart),
-            // How a person gets access whom the door does not let in (#1867), null for the others. In a list, the offer only
+            // How a person gets access whom the door does not let in (#1867), null for the others. In a list, the link only
             'way_in' => $this->when($program->canStart !== null, fn () => $program->wayIn?->toArray()),
             'progress' => $this->when($program->progress !== null, fn () => $program->progress?->toArray()),
             // For the people who write the programs only
@@ -54,7 +54,8 @@ class ProgramResource extends AbstractKnowiiJsonResource
             // Who can start it, and the link for the others (#1867). The names of the groups are in no answer to a member
             'door' => $this->when($program->readerManages, fn () => $program->door->value),
             'access_groups' => $this->when($program->readerManages, static fn (): ?array => self::groups($program, $request)),
-            'offer' => $this->when($program->readerManages, static fn (): ?array => $program->offer_name === null ? null : ['name' => $program->offer_name, 'url' => $program->offer_url]),
+            'way_in_name' => $this->when($program->readerManages, fn () => $program->way_in_name),
+            'way_in_url' => $this->when($program->readerManages, fn () => $program->way_in_url),
         ];
     }
 

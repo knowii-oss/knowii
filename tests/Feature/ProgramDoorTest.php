@@ -58,7 +58,7 @@ function storedDoor(?Program $program = null): array
 {
     $program = ($program ?? test()->program)->fresh();
 
-    return [$program->door->value, $program->accessGroups->pluck('name')->all(), $program->offer_name, $program->offer_url];
+    return [$program->door->value, $program->accessGroups->pluck('name')->all(), $program->way_in_name, $program->way_in_url];
 }
 
 test('the door lets in the people of one of its groups, and the people who write the programs', function (?string $group, string $role, bool $starts) {
@@ -141,7 +141,7 @@ test('a member reads no group, no number of groups and no field of the door, in 
     foreach ($read as $answer) {
         $words = json_encode($answer);
         expect($words)->toContain($this->program->cuid);
-        foreach (['Goldfinch', $this->gold->cuid, '"door"', '"access_groups"', '"offer"'] as $secret) {
+        foreach (['Goldfinch', $this->gold->cuid, '"door"', '"access_groups"', '"way_in_name"', '"way_in_url"'] as $secret) {
             expect($words)->not->toContain($secret);
         }
     }
@@ -149,7 +149,7 @@ test('a member reads no group, no number of groups and no field of the door, in 
 
 test('the people who write the programs read the door, and a token needs the ability to read the groups', function (string $role) {
     $groups = [['cuid' => $this->gold->cuid, 'name' => 'Goldfinch'], ['cuid' => $this->silver->cuid, 'name' => 'Silverfish']];
-    doorCall('GET', role: $role)->assertOk()->assertJsonPath('data.door', 'groups')->assertJsonPath('data.access_groups', $groups)->assertJsonPath('data.offer', null);
+    doorCall('GET', role: $role)->assertOk()->assertJsonPath('data.door', 'groups')->assertJsonPath('data.access_groups', $groups)->assertJsonPath('data.way_in_name', null)->assertJsonPath('data.way_in_url', null);
     doorCall('GET', role: $role, abilities: ['programs:read', 'groups:read'])->assertOk()->assertJsonPath('data.access_groups', $groups);
     $answer = doorCall('GET', role: $role, abilities: ['programs:read'])->assertOk()->assertJsonPath('data.door', 'groups')->json('data');
     expect($answer)->toHaveKey('access_groups', null);
@@ -307,7 +307,7 @@ test('a member who follows a program reads no group on the home and beside a ste
         $answer = $this->actingAs(User::findOrFail($this->c['member']->id), 'web')->get($url)->assertOk()->viewData('page')['props'][$prop];
         $words = json_encode($answer);
         expect($words)->toContain($this->program->cuid);
-        foreach (['Goldfinch', $this->gold->cuid, '"door"', '"access_groups"', '"offer"'] as $secret) {
+        foreach (['Goldfinch', $this->gold->cuid, '"door"', '"access_groups"', '"way_in_name"', '"way_in_url"'] as $secret) {
             expect($words)->not->toContain($secret);
         }
     }
