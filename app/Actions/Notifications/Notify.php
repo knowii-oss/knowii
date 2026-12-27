@@ -31,6 +31,7 @@ use App\Support\NotificationItem;
 use App\Support\NotificationMailWaits;
 use App\Support\SpaceNotificationLevels;
 use Closure;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -47,7 +48,8 @@ use LogicException;
  * comment. Nobody is told about their own action, nor about an edit (the update actions never call this), nor when
  * they cannot view the item, nor when they blocked the author. While the member has an unread row for the same thing,
  * a new comment bundles into it (the row says "New" again) instead of adding a row. Mentions do not bundle, and three
- * unread mention rows from one author in an hour are the most a member gets from them.
+ * unread mention rows from one author in an hour are the most a member gets from them: one more mention makes the newest of
+ * these rows "New" again, and causes no email.
  *
  * Level 2, "Following" (#1475), has six kinds, all written by fanOut() in chunks of 500 members, one queued job per chunk
  * (LevelTwoFanOut holds the audience, LevelTwoWriter the bulk writes):
@@ -79,6 +81,15 @@ final class Notify implements Notifies
         update notifications
         set actor_id = :actor, seen_at = null, updated_at = :now,
             unseen_since = case when seen_at is null then least(unseen_since, cast(:older as timestamp)) else cast(:date as timestamp) end
+        where id = :id
+        SQL;
+
+    /**
+     * One more mention of a person who reached the storm cap (renew())
+     */
+    private const string RENEW = <<<'SQL'
+        update notifications
+        set unseen_since = case when seen_at is null then unseen_since end, seen_at = null, updated_at = :now
         where id = :id
         SQL;
 
@@ -307,8 +318,13 @@ final class Notify implements Notifies
             return;
         }
 
-        if ($kind === KnowiiNotificationKind::Mention && $this->mentionCapReached($recipient, $actorId)) {
-            return;
+        if ($kind === KnowiiNotificationKind::Mention) {
+            $lines = $this->unreadMentionsOf($recipient, $actorId);
+            // No more lines, but the newest one is "New" again: an answer that starts with "@username" (#1584) is never silent.
+            // A line that is deleted at this moment leaves its place to a new one
+            if ($lines->count() >= Constants::NOTIFICATIONS_MENTION_CAP && $this->renew($lines->firstOrFail(), $recipient)) {
+                return;
+            }
         }
 
         $dedupeKey = $this->dedupeKey($kind, $item, $column);
@@ -400,9 +416,29 @@ final class Notify implements Notifies
     }
 
     /**
-     * Storm cap (design 6.10.2): a member has 3 unread mention rows from the same author, less than one hour old
+     * A mention over the storm cap: the line is "New" again and moves up the list, with the mention that it has. It causes no
+     * email (ADR 0084): `unseen_since` stays for a line that waits for its email, and it goes for a line that the member saw,
+     * because the mention of that line needs no email any more.
+     *
+     * @return bool whether the line was still there
      */
-    private function mentionCapReached(User $recipient, int $actorId): bool
+    private function renew(Notification $line, User $recipient): bool
+    {
+        $isRenewed = DB::update(self::RENEW, ['now' => now(), 'id' => $line->id]) > 0;
+        if ($isRenewed) {
+            // The mentions of one person can be in several communities
+            NotificationsChanged::dispatch($recipient->cuid, $line->loadMissing('community')->community->cuid, $line->cuid);
+        }
+
+        return $isRenewed;
+    }
+
+    /**
+     * Storm cap (design 6.10.2): the unread mention rows from the same author, less than one hour old, newest first
+     *
+     * @return Collection<int, Notification>
+     */
+    private function unreadMentionsOf(User $recipient, int $actorId): Collection
     {
         return Notification::query()
             ->where('user_id', $recipient->id)
@@ -410,6 +446,7 @@ final class Notify implements Notifies
             ->where('actor_id', $actorId)
             ->whereNull('read_at')
             ->where('created_at', '>', now()->subMinutes(Constants::NOTIFICATIONS_MENTION_CAP_MINUTES))
-            ->count() >= Constants::NOTIFICATIONS_MENTION_CAP;
+            ->orderByDesc('id')
+            ->get();
     }
 }
