@@ -31,8 +31,12 @@ export function ModeratorPermissionsForm({ community, onSaved }: ModeratorPermis
     defaultValues: community.moderator_permissions ?? NO_RIGHTS,
   });
 
+  // Not isDirty: it is false after a reset that keeps the changed fields
+  const hasChanges = Object.keys(form.formState.dirtyFields).length > 0;
+
+  // Another manager saved the rights: the boxes follow, but not one that the person changed and did not save
   useEffect(() => {
-    form.reset(community.moderator_permissions ?? NO_RIGHTS);
+    form.reset(community.moderator_permissions ?? NO_RIGHTS, { keepDirtyValues: true });
   }, [community.moderator_permissions, form]);
 
   const onSubmit = form.handleSubmit(async (data) => {
@@ -81,7 +85,7 @@ export function ModeratorPermissionsForm({ community, onSaved }: ModeratorPermis
             ))}
           </fieldset>
           <div className="flex justify-end">
-            <Button type="submit" disabled={!form.formState.isDirty} loading={form.formState.isSubmitting}>
+            <Button type="submit" disabled={!hasChanges} loading={form.formState.isSubmitting}>
               Save
             </Button>
           </div>

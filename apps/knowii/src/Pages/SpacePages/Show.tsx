@@ -73,6 +73,10 @@ interface Props {
   permissions: { canManagePages: boolean; canManageFreePreview: boolean };
 }
 
+// The props that hold the mark "Free preview" (#1881)
+const MARKED_PROPS = ['page', 'pages'];
+const NO_PROPS: string[] = [];
+
 /**
  * A page of a page space (#1179), or a lesson of a course space with its video (#1188): the text, then links to the
  * previous and the next one, so members read them in order. In a course, members mark the lesson as done, and going
@@ -240,6 +244,8 @@ export default function SpacePage(props: Props) {
         spaceGroups={props.spaceGroups}
         activeSpaceCuid={space.cuid}
         contentWidth={pathOutline ? 'wide' : 'readable'}
+        // The mark "Free preview", which the people who manage the pages see. As at a change of the page: not under an open editor
+        treeProps={props.permissions.canManagePages && !editing && !editingQuiz ? MARKED_PROPS : NO_PROPS}
       >
         {/* The outline comes in the lesson or after it in the code too: the keyboard follows what the eye sees. The lesson
             keeps its place, so a window that changes its width keeps the answers of a quiz */}

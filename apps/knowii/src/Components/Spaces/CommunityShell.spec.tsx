@@ -425,6 +425,23 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
     );
   });
 
+  it('loads the props of the page that follow the space tree with its own', () => {
+    const reload = vi.mocked(router.reload);
+    reload.mockClear();
+    render(
+      <AppDataProvider>
+        <CommunityShell community={{ ...community, is_member: true } as Community} spaceGroups={[]} treeProps={['page', 'pages']}>
+          <p>Content</p>
+        </CommunityShell>
+      </AppDataProvider>,
+    );
+
+    emitSocketEvent('community.c1', 'community.space_tree.changed', { community_cuid: 'c1' });
+    expect(reload).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ only: ['spaceGroups', 'space', 'programs', 'program', 'freePreviews', 'page', 'pages'] }),
+    );
+  });
+
   it('gives the two links one look', () => {
     renderFor();
 

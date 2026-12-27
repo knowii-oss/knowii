@@ -36,7 +36,11 @@ vi.mock('@/Components/SpacePages/QuizEditor', () => ({
 vi.mock('ziggy-js', () => ({ useRoute: () => (name: string) => `/${name}` }));
 vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock('@/Components/Spaces/CommunityShell', () => ({
-  CommunityShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  CommunityShell: ({ children, treeProps }: { children: React.ReactNode; treeProps?: string[] }) => (
+    <div data-testid="shell" data-tree-props={treeProps?.join(' ')}>
+      {children}
+    </div>
+  ),
 }));
 
 beforeAll(() => {
@@ -92,6 +96,22 @@ describe('SpacePage', () => {
     expect(nav.querySelector('a[rel="prev"]')).toHaveAttribute('href', '/page/welcome');
     expect(nav.querySelector('a[rel="next"]')).toHaveAttribute('href', '/page/intro');
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+  });
+
+  it('follows the mark "Free preview" for the people who manage the pages, but not under an open editor', async () => {
+    const pageOf = (canManagePages: boolean) => (
+      <AppDataProvider>
+        <SpacePage {...props} permissions={{ canManagePages, canManageFreePreview: false }} />
+      </AppDataProvider>
+    );
+    const { rerender } = render(pageOf(false));
+    const treeProps = () => screen.getByTestId('shell').dataset['treeProps'];
+    expect(treeProps()).toBe('');
+    rerender(pageOf(true));
+    expect(treeProps()).toBe('page pages');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(treeProps()).toBe('');
   });
 
   // jsdom has no layout: the class is what a test can see

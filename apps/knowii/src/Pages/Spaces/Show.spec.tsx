@@ -38,12 +38,14 @@ vi.mock('@/Components/Spaces/CommunityShell', () => ({
     children,
     fillsScreen,
     contentWidth,
+    treeProps,
   }: {
     children: React.ReactNode;
     fillsScreen?: boolean;
     contentWidth?: string;
+    treeProps?: string[];
   }) => (
-    <div data-testid="shell" data-fills-screen={fillsScreen} data-content-width={contentWidth}>
+    <div data-testid="shell" data-fills-screen={fillsScreen} data-content-width={contentWidth} data-tree-props={treeProps?.join(' ')}>
       {children}
     </div>
   ),

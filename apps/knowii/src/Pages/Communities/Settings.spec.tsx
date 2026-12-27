@@ -296,3 +296,11 @@ describe('the section "New members" of the community settings (#1398, design 6.1
     expect(screen.queryByText('Every new member')).toBeNull();
   });
 });
+
+it('loads the community again after a change of another manager', () => {
+  renderPage();
+  vi.mocked(router.reload).mockClear();
+  act(() => [...live.handlers].find(([event]) => event.endsWith('community.updated'))?.[1]());
+
+  expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['community', 'permissions'] });
+});

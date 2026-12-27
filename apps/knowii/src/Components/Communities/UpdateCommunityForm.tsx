@@ -47,6 +47,8 @@ export function UpdateCommunityForm({ community, onSaved }: UpdateCommunityFormP
   const values = { name: community.name, description: community.description, visibility: community.visibility };
   const form = useForm<NewCommunity>({ resolver: zodResolver(newCommunitySchema), defaultValues: values });
   const { errors } = form.formState;
+  // Not isDirty: it is false after a reset that keeps the changed fields
+  const hasChanges = Object.keys(form.formState.dirtyFields).length > 0;
 
   // A personal community never takes a name, and the current name stays available to its community (ADR 0033)
   const name = form.watch('name');
@@ -57,8 +59,12 @@ export function UpdateCommunityForm({ community, onSaved }: UpdateCommunityFormP
   );
   const nameBlocked = nameStatus === 'checking' || nameStatus === 'taken';
 
+  // Another manager saved the details: the fields follow, but not one that the person changed and did not save
   useEffect(() => {
-    form.reset({ name: community.name, description: community.description, visibility: community.visibility });
+    form.reset(
+      { name: community.name, description: community.description, visibility: community.visibility },
+      { keepDirtyValues: true, keepErrors: true },
+    );
   }, [community.name, community.description, community.visibility, form]);
 
   const { fields, refused } = useFocusOnRefusal<HTMLFormElement>();
@@ -163,7 +169,7 @@ export function UpdateCommunityForm({ community, onSaved }: UpdateCommunityFormP
           </div>
 
           <div className="flex justify-end">
-            <Button type="submit" disabled={!form.formState.isDirty || nameBlocked} loading={form.formState.isSubmitting}>
+            <Button type="submit" disabled={!hasChanges || nameBlocked} loading={form.formState.isSubmitting}>
               Save
             </Button>
           </div>
