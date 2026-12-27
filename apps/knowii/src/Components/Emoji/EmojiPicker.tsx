@@ -86,6 +86,18 @@ function readSkinTone(): number {
 const withTone = (entry: EmojiEntry, tone: number): string => (tone > 0 && entry[3] ? (entry[3][tone - 1] ?? entry[0]) : entry[0]);
 
 /**
+ * The place of an emoji in the results of a search: its name is the text, starts with it, has a word that starts with it, holds
+ * it, or only its keywords do
+ */
+function rankOf(name: string, text: string): number {
+  const at = name.indexOf(text);
+  if (at === 0) {
+    return name === text ? 0 : 1;
+  }
+  return at === -1 ? 4 : ` ${name}`.includes(` ${text}`) ? 2 : 3;
+}
+
+/**
  * Picks any emoji: for a reaction (#1204, ADR 0032), and for a program (#1863). Keyboard first: the focus stays in the search field, the arrows
  * move in the grid (8 columns), Enter picks, Escape closes. Quick reactions and the member's frequently used emoji come
  * first, then the Unicode groups. The skin tone choice stays in the browser. Escape closes it from any control inside it,
@@ -169,12 +181,12 @@ export function EmojiPicker({
   const sections = useMemo<Section[]>(() => {
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (words.length > 0) {
-      const options =
-        data?.groups.flatMap((group) =>
-          group.emoji
-            .filter((entry) => words.every((word) => entry[1].includes(word) || entry[2].includes(word)))
-            .map((entry) => ({ emoji: withTone(entry, tone), name: entry[1] })),
-        ) ?? [];
+      const text = words.join(' ');
+      // The best name first: Enter picks the first result. Two names that are as good keep the order of the groups
+      const options = (data?.groups ?? [])
+        .flatMap((group) => group.emoji.filter((entry) => words.every((word) => entry[1].includes(word) || entry[2].includes(word))))
+        .map((entry) => ({ emoji: withTone(entry, tone), name: entry[1] }))
+        .sort((one, other) => rankOf(one.name.toLowerCase(), text) - rankOf(other.name.toLowerCase(), text));
       return [{ key: 'results', name: 'Search results', options }];
     }
     const result: Section[] = [
