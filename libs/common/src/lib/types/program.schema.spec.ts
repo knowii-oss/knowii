@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { programSchema, programStepSchema, programTargetSchema, runningProgramSchema } from './program.schema';
+import { nextProgramSchema, programSchema, programStepSchema, programTargetSchema, userProgramSchema } from './program.schema';
 
 const step = {
   cuid: 's1',
@@ -143,9 +143,39 @@ describe('a program (#1861)', () => {
     expect(programSchema.safeParse({ ...program, way_in: { type: 'link' } }).success).toBe(false);
   });
 
-  it('reads the program of the community home (#1864)', () => {
-    const running = { cuid: 'pr1', title: 'Notes that work', slug: 'notes-that-work', emoji: '', steps: 4, done: 1, next: step };
-    expect(runningProgramSchema.parse(running)).toEqual(running);
-    expect(runningProgramSchema.safeParse({ ...running, next: null }).success).toBe(false);
+  it('reads a program that the person started, and keeps no word of one that is a draft again (#1868)', () => {
+    const startedAt = new Date('2026-12-21T10:00:00Z');
+    const mine = { cuid: 'pr1', community: { cuid: 'c1', name: 'Garden', slug: 'garden' }, started_at: startedAt };
+    const words = {
+      title: 'Notes that work',
+      slug: 'notes-that-work',
+      emoji: '',
+      steps: 4,
+      done: 1,
+      archived: false,
+      completed_at: null,
+      new_steps: 0,
+    };
+    const running = { ...mine, ...words, is_here: true, next: step };
+    expect(userProgramSchema.parse(running)).toEqual(running);
+    expect(userProgramSchema.parse({ ...running, next: null, completed_at: startedAt.toISOString() })).toMatchObject({
+      next: null,
+      completed_at: startedAt,
+    });
+    expect(userProgramSchema.parse({ ...mine, ...words, is_here: false })).toEqual({ ...mine, is_here: false });
+  });
+
+  it('reads what comes next, with the state for the people who write the programs only (#1868)', () => {
+    const next = {
+      cuid: 'pr2',
+      title: 'Letters',
+      slug: 'letters',
+      emoji: '',
+      for_whom: 'You write',
+      can_start: true,
+      progress: { started_at: null, completed_at: null },
+    };
+    expect(nextProgramSchema.parse(next)).toEqual(next);
+    expect(nextProgramSchema.parse({ ...next, state: 'draft' }).state).toBe('draft');
   });
 });

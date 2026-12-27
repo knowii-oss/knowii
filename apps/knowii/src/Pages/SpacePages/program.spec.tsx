@@ -6,7 +6,7 @@ import { router } from '@inertiajs/react';
 import type { ApiResult, Community, LessonQuiz, NavigationSpaceGroup, Page, Program, ProgramStep, Space } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
-import { closedStepOf, followedOf, programOf, programStageOf, programStepOf, stagedOf } from '@/test-utils/programs';
+import { closedStepOf, followedOf, nextProgramOf, programOf, programStageOf, programStepOf, stagedOf } from '@/test-utils/programs';
 import SpacePage from './Show';
 
 /*
@@ -891,6 +891,25 @@ describe('the end of the program (#1866)', () => {
 
     show([A, closedStepOf('x', { locked_space: WRITERS })], 'a', ['a']);
     expect(within(end()).getAllByRole('link', { name: 'How to get access: Writers circle' })).toHaveLength(1);
+  });
+});
+
+describe('what comes next, at the end (#1868)', () => {
+  const after = { next_programs: [nextProgramOf('p2', { title: 'Letters', for_whom: 'You want to write' })] };
+
+  it('is under what the person reached, before the catalog, and not before the last mark', async () => {
+    const { unmount } = render(pageOf({ ...withDone([A, B], ['a']), ...after }, 'b'));
+    expect(screen.queryByText('What comes next')).toBeNull();
+    unmount();
+
+    render(pageOf({ ...withDone([A, B], ['a', 'b']), ...after }, 'b'));
+    const next = within(end()).getByRole('region', { name: 'What comes next' });
+    expect(next).toHaveTextContent('You want to write');
+    expect(within(next).getByRole('link', { name: 'Letters' })).toHaveAttribute('href', '/programs.show/program-p2');
+    expect(next.compareDocumentPosition(within(end()).getByRole('link', { name: 'See the other programs' }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(await violations()).toEqual([]);
   });
 });
 

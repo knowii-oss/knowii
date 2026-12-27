@@ -23,6 +23,8 @@ import {
   USER_FREQUENT_EMOJI_API_PATH,
   USER_GETTING_STARTED_API_PATH,
   USER_EVENTS_API_PATH,
+  USER_PROGRAMS_API_PATH,
+  USER_PROGRAMS_PER_PAGE,
   CONVERSATION_API_PARAM_CONVERSATION,
   COMMUNITY_CONVERSATIONS_API_PATH,
   COMMUNITY_CONVERSATION_API_PATH,
@@ -75,6 +77,8 @@ import {
   COMMUNITY_API_PARAM_COURSE,
   COMMUNITY_API_PARAM_PROGRAM,
   COMMUNITY_PROGRAM_API_PATH,
+  COMMUNITY_PROGRAM_ARCHIVE_API_PATH,
+  COMMUNITY_PROGRAMS_REORDER_API_PATH,
   COMMUNITY_PROGRAM_PATH_API_PATH,
   COMMUNITY_PROGRAM_CHECK_API_PATH,
   COMMUNITY_PROGRAM_PUBLISH_API_PATH,
@@ -229,6 +233,7 @@ import type {
   ProgramTargetAddress,
   ProgramTargetCourse,
   ProgramTargets,
+  UserProgram,
 } from '../types/program.schema';
 import {
   programCheckLineSchema,
@@ -236,6 +241,7 @@ import {
   programSchema,
   programTargetCourseSchema,
   programTargetsSchema,
+  userProgramSchema,
 } from '../types/program.schema';
 import type { ApiMetadataResult, ApiReplaceResult, ApiResult } from './api-result';
 import { apiPageRequest, apiPageRequestWith, apiPath, apiReplaceRequest, apiRequest, apiRequestWith, fieldErrors } from './api-result';
@@ -1950,6 +1956,23 @@ export const knowiiApiClient = {
           'Failed to take the program back to draft.',
         ),
       /**
+       * Archive a published program (#1868): nobody new can start it, and the people who started it go on
+       */
+      archive: (communityCuid: string, programCuid: string): Promise<ApiResult<Program>> =>
+        apiRequest(
+          'post',
+          programPath(communityCuid, programCuid, COMMUNITY_PROGRAM_ARCHIVE_API_PATH),
+          programSchema,
+          'Failed to archive the program.',
+        ),
+      /**
+       * The order of the catalog (#1868): every program that is not archived, exactly once
+       */
+      reorder: (communityCuid: string, programs: string[]): Promise<ApiResult<void>> =>
+        apiRequest('post', communityPath(COMMUNITY_PROGRAMS_REORDER_API_PATH, communityCuid), null, 'Failed to change the order.', {
+          programs,
+        }),
+      /**
        * What the managers should know before people start the program (#1867). It is about the version that is saved
        */
       check: (communityCuid: string, programCuid: string): Promise<ApiResult<ProgramCheckLine[]>> =>
@@ -2498,6 +2521,14 @@ export const knowiiApiClient = {
           eventSchema,
           'Failed to load your events.',
         ),
+    },
+    /**
+     * The programs that the current member started, in all their communities (#1868): the ones that run first, then the
+     * completed ones, and in each part the last activity first
+     */
+    programs: {
+      list: (offset: number, limit: number = USER_PROGRAMS_PER_PAGE): Promise<ApiResult<Paginated<UserProgram>>> =>
+        apiPageRequest(`${USER_PROGRAMS_API_PATH}?limit=${limit}&offset=${offset}`, userProgramSchema, 'Failed to load your programs.'),
     },
     /**
      * The reports that the current member sent, in all their communities, newest first (#1394)

@@ -9,6 +9,7 @@ import {
   LOGOUT_URL,
   LONG_TOAST_LIFE,
   MY_EVENTS_URL,
+  MY_PROGRAMS_URL,
   NOTIFICATIONS_URL,
   REGISTER_URL,
   removeKeptTextsOfAccount,
@@ -21,6 +22,8 @@ import {
 import type { ToastMessage } from '@knowii/common';
 import { useRoute } from 'ziggy-js';
 import { FaBars, FaBell, FaHome, FaKey, FaRegCalendar, FaRegFlag, FaRegClock, FaSignOutAlt, FaUser } from 'react-icons/fa';
+import { FaRoute } from 'react-icons/fa6';
+import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import PageHeader from '@/Components/PageHeader';
 import ApplicationMark from '@/Components/ApplicationMark';
 import Footer from '@/Components/Footer';
@@ -177,7 +180,12 @@ export default function AppLayout(props: Props) {
                 }
               >
                 <MainMenu
-                  entries={[{ label: 'Dashboard', href: route(DASHBOARD_URL), icon: <FaHome /> }]}
+                  entries={[
+                    { label: 'Dashboard', href: route(DASHBOARD_URL), icon: <FaHome /> },
+                    ...(page.props.hasPrograms
+                      ? [{ label: PROGRAM_WORDS.yourPrograms, href: route(MY_PROGRAMS_URL), icon: <FaRoute /> }]
+                      : []),
+                  ]}
                   currentUrl={page.url}
                   onNavigate={() => setMainMenuVisible(false)}
                 />

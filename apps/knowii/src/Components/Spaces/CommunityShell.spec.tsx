@@ -934,6 +934,16 @@ describe('a reload that the server refuses (#1817)', () => {
     expect(await screen.findByText('You no longer have access to this page.')).toBeInTheDocument();
   });
 
+  it('says that the program is gone, and goes to the catalog, when the managers take it away while the member reads it (#1868)', async () => {
+    renderAt('/community/tests/program/notes-that-work');
+    comeBack();
+    act(() => void reloadAt(-1).onHttpException?.({ status: 404, data: { component: 'Error', props: { status: 404 } } }));
+
+    expect(visit).toHaveBeenCalledExactlyOnceWith('/community/tests/programs', expect.objectContaining({ replace: true }));
+    expect(await screen.findByText('This program is not here any more.')).toBeInTheDocument();
+    expect(screen.queryByText('You no longer have access to this page.')).toBeNull();
+  });
+
   it.each([
     ['the queue of the person', 'user.u1', 'moderation_cases.changed', { community_cuid: 'c1' }],
     ['a direct message', 'user.u1', 'conversation.message.created', {}],

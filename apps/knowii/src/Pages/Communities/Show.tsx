@@ -5,7 +5,8 @@ import type {
   CommunityPermissions,
   CommunityResource,
   GettingStarted,
-  RunningProgram,
+  AfterProgram,
+  UserProgram,
   SpaceEvent,
   NavigationSpaceGroup,
 } from '@knowii/common';
@@ -22,7 +23,8 @@ import type { BreadcrumbItem } from '@/Components/ui';
 import { buttonClasses, Card, CardBody, CardHeader, PageHeading } from '@/Components/ui';
 import { CatchUpCard } from '@/Components/Notifications/CatchUpCard';
 import { NextEvents } from '@/Components/Events/NextEvents';
-import { RunningProgramCard } from '@/Components/Programs/RunningProgramCard';
+import { AfterProgramCard } from '@/Components/Programs/AfterProgramCard';
+import { UserProgramCard } from '@/Components/Programs/UserProgramCard';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import { cameFromHistory } from '@/history-moves';
 
@@ -37,7 +39,9 @@ interface Props {
   // The "Getting started" card of the member, open or finished by this page load, or null (#1398)
   gettingStarted: GettingStarted | null;
   // The program that the member goes on with, or null (#1864)
-  runningProgram: RunningProgram | null;
+  runningProgram: UserProgram | null;
+  // After the last program that runs: what comes next (#1868)
+  afterProgram: AfterProgram | null;
 }
 
 // What the spaces that the member can open give to the home, and the link to the settings: they follow the navigation
@@ -61,7 +65,7 @@ export default function CommunityPage(props: Props) {
   // The member can have done a step, or a line of "Getting started", since the tab kept this page
   useEffect(() => {
     if (cameFromHistory()) {
-      router.reload({ only: ['runningProgram', 'gettingStarted'] });
+      router.reload({ only: ['runningProgram', 'afterProgram', 'gettingStarted'] });
     }
   }, [props.community.cuid]);
 
@@ -109,7 +113,16 @@ export default function CommunityPage(props: Props) {
           {/* First Column */}
           <div className="flex flex-col gap-6 lg:w-4/5">
             {/* The program of the member (#1864): one press to the next step. It is first, because the member came back for it */}
-            <RunningProgramCard community={props.community} program={props.runningProgram} />
+            {props.runningProgram ? (
+              <UserProgramCard
+                key={props.runningProgram.cuid}
+                program={props.runningProgram}
+                reloads={['runningProgram', 'afterProgram']}
+                isFirst
+              />
+            ) : (
+              <AfterProgramCard community={props.community} after={props.afterProgram} />
+            )}
 
             {/* "Getting started" (#1398): the first card of a new member */}
             <GettingStartedCard key={props.community.cuid} card={props.gettingStarted} community={props.community} />

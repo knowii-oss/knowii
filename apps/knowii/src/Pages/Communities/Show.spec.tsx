@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import type { CatchUp, Community, CommunityPermissions, GettingStarted, RunningProgram, SpaceEvent } from '@knowii/common';
+import axe from 'axe-core';
+import type { AfterProgram, CatchUp, Community, CommunityPermissions, GettingStarted, SpaceEvent, UserProgram } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { eventFixture } from '@/test-utils/events';
-import { programStepOf } from '@/test-utils/programs';
+import { nextProgramOf, userProgramOf } from '@/test-utils/programs';
 import { gettingStartedFixture } from '@/test-utils/getting-started';
 import { spyOnNotificationApi } from '@/test-utils/notifications';
 import { NotificationsProvider } from '@/Components/Notifications/NotificationsProvider';
@@ -49,13 +50,15 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
   const renderHome = (
     nextEvents: SpaceEvent[] = [],
     gettingStarted: GettingStarted | null = null,
-    runningProgram: RunningProgram | null = null,
-  ) => render(homeOf(community, nextEvents, gettingStarted, runningProgram));
+    runningProgram: UserProgram | null = null,
+    afterProgram: AfterProgram | null = null,
+  ) => render(homeOf(community, nextEvents, gettingStarted, runningProgram, afterProgram));
   const homeOf = (
     community: Community,
     nextEvents: SpaceEvent[] = [],
     gettingStarted: GettingStarted | null = null,
-    runningProgram: RunningProgram | null = null,
+    runningProgram: UserProgram | null = null,
+    afterProgram: AfterProgram | null = null,
   ) => (
     <AppDataProvider>
       <NotificationsProvider userCuid="u1">
@@ -67,16 +70,37 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
           spaceGroups={[]}
           gettingStarted={gettingStarted}
           runningProgram={runningProgram}
+          afterProgram={afterProgram}
         />
       </NotificationsProvider>
     </AppDataProvider>
   );
 
   it('shows the program that the member goes on with (#1864)', () => {
-    const next = programStepOf('a', { title: 'Link two notes' });
-    renderHome([], null, { cuid: 'p1', title: 'Notes that work', slug: 'notes-that-work', emoji: '', steps: 7, done: 3, next });
+    renderHome([], null, userProgramOf());
 
-    expect(within(screen.getByRole('region', { name: 'Notes that work' })).getByRole('link', { name: 'Continue' })).toBeInTheDocument();
+    const card = screen.getByRole('region', { name: 'Notes that work' });
+    expect(within(card).getByRole('link', { name: 'Continue' })).toBeInTheDocument();
+    // The person is in this community
+    expect(card).not.toHaveTextContent('In Tests');
+  });
+
+  it('says what comes next after the last program, and not while one runs (#1868)', async () => {
+    const after = {
+      completed: { cuid: 'p1', title: 'Notes that work' },
+      next: nextProgramOf('p2', { title: 'Letters', for_whom: 'You want to write' }),
+    };
+    const { unmount } = renderHome([], null, null, after);
+
+    const card = screen.getByRole('region', { name: 'Letters' });
+    expect(card).toHaveTextContent('You completed Notes that work.');
+    expect(card).toHaveTextContent('You want to write');
+    expect(within(card).getByRole('link', { name: 'Open the program' })).toBeInTheDocument();
+    expect((await axe.run(card, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+    unmount();
+
+    renderHome([], null, userProgramOf(), after);
+    expect(screen.queryByText(/You completed/)).toBeNull();
   });
 
   it('reads the cards of the member again when the home comes from the history of the tab', () => {
@@ -89,7 +113,7 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
     vi.spyOn(history, 'cameFromHistory').mockReturnValue(true);
     const { rerender } = renderHome();
     expect(router.reload).toHaveBeenCalledTimes(1);
-    expect(router.reload).toHaveBeenCalledWith({ only: ['runningProgram', 'gettingStarted'] });
+    expect(router.reload).toHaveBeenCalledWith({ only: ['runningProgram', 'afterProgram', 'gettingStarted'] });
     rerender(homeOf(community));
     expect(router.reload).toHaveBeenCalledTimes(1);
     // The home of another community, on the same component
@@ -108,16 +132,7 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
   });
 
   it('shows the program that the member goes on with before "Getting started"', () => {
-    const next = programStepOf('a', { title: 'Link two notes' });
-    renderHome([], gettingStartedFixture(), {
-      cuid: 'p1',
-      title: 'Notes that work',
-      slug: 'notes-that-work',
-      emoji: '',
-      steps: 7,
-      done: 3,
-      next,
-    });
+    renderHome([], gettingStartedFixture(), userProgramOf());
 
     const program = screen.getByRole('region', { name: 'Notes that work' });
     const start = screen.getByRole('region', { name: 'Getting started' });
@@ -222,6 +237,7 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
           spaceGroups={[]}
           gettingStarted={gettingStarted}
           runningProgram={null}
+          afterProgram={null}
         />
       </NotificationsProvider>
     );

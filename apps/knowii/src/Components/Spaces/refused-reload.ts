@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import type { ToastMessage } from '@knowii/common';
 import { COMMUNITY_URL, HttpStatus, LONG_TOAST_LIFE } from '@knowii/common';
+import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { isCurrentUrl } from '@/Components/ui';
 
 /**
@@ -12,6 +13,17 @@ export const LOST_ACCESS_TEXT = 'You no longer have access to this page.';
  * What the shell says when the server fails at a reload that nobody asked for: the page stays, with what the person typed
  */
 export const NOT_REFRESHED_TEXT = 'This page could not refresh. It stays as it is.';
+
+/**
+ * Where the member goes when the open page is gone, and what they read. The page of a program that the managers deleted or took back to
+ * draft leads to the catalog, with the words of the program (#1868): the person lost no access
+ */
+function placeAfter(response: RefusedAnswer, path: string, homeHref: string): { href: string; words: string } {
+  const program = /^(\/community\/[^/]+)\/program\/[^/]+\/?$/.exec(path);
+  return program?.[1] !== undefined && response.status === HttpStatus.NOT_FOUND
+    ? { href: `${program[1]}/programs`, words: PROGRAM_WORDS.programGone }
+    : { href: homeHref, words: LOST_ACCESS_TEXT };
+}
 
 /**
  * An answer of the server that the router gives to `onHttpException`
@@ -56,7 +68,7 @@ export function reloadWorked(): void {
 /**
  * The answer of the server to a reload that nobody asked for, when it is not the page: for `onHttpException`. A refusal says that
  * the access to the open page ended, for example because its space closed. The member then goes to the home of the community and
- * reads why (#1817), and the address of the refused page leaves the history. When the server fails, the page stays with what the
+ * reads why (#1817; `placeAfter` for a program), and the address of the refused page leaves the history. When the server fails, the page stays with what the
  * person typed. The lock page and the page without access show as they are.
  *
  * @param path The path of the page that asked. The member can be on another page when the answer comes
@@ -87,8 +99,9 @@ export function handleRefusedReload(
   // Two reloads can be refused one after the other, and the member may be on another page already: one message
   if (!isLeaving && isStillHere) {
     isLeaving = true;
-    showToast({ severity: 'info', summary: LOST_ACCESS_TEXT, life: LONG_TOAST_LIFE });
-    router.visit(homeHref, {
+    const { href, words } = placeAfter(response, path, homeHref);
+    showToast({ severity: 'info', summary: words, life: LONG_TOAST_LIFE });
+    router.visit(href, {
       replace: true,
       // Also when the visit failed: the next refusal then tries again. A question of the page before the visit ("Keep editing")
       // stops it before it starts, so it gives no second message

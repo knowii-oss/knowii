@@ -2,14 +2,17 @@ import AppLayout from '@/Layouts/AppLayout';
 import { useCallback, useEffect, useState } from 'react';
 import { router } from '@inertiajs/react';
 import CommunityBox from '@/Components/Communities/CommunityBox';
-import type { Community, CommunityVisibility, GettingStarted } from '@knowii/common';
-import { COMMUNITY_URL, communityVisibilityOptions } from '@knowii/common';
+import type { Community, CommunityVisibility, GettingStarted, UserProgram } from '@knowii/common';
+import { MY_PROGRAMS_URL, COMMUNITY_URL, communityVisibilityOptions } from '@knowii/common';
 import { useImmer } from 'use-immer';
 import { useRoute } from 'ziggy-js';
 import { cameFromHistory } from '@/history-moves';
 import { GettingStartedCard } from '@/Components/Communities/GettingStartedCard';
 import CreateCommunityDialog from '@/Components/Communities/CreateCommunityDialog';
 import { FaHome, FaSearch } from 'react-icons/fa';
+import { Link } from '@inertiajs/react';
+import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
+import { UserProgramCard } from '@/Components/Programs/UserProgramCard';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import type { BreadcrumbItem } from '@/Components/ui';
 import { Button, CardGroup, PageHeading, Select, TextInput } from '@/Components/ui';
@@ -31,6 +34,11 @@ interface Props {
    * The "Getting started" card of the newest community that has one, open or finished by this page load, or null (#1398)
    */
   gettingStarted: GettingStarted | null;
+  /**
+   * The 3 programs of the last activity that the person did not complete (#1868)
+   */
+  programs: UserProgram[];
+  showCommunity: boolean;
 }
 
 /**
@@ -52,7 +60,7 @@ export default function DashboardPage(props: Props) {
   // The member can have done a step of "Getting started" since the tab kept this page
   useEffect(() => {
     if (cameFromHistory()) {
-      router.reload({ only: ['gettingStarted'] });
+      router.reload({ only: ['gettingStarted', 'programs'] });
     }
   }, []);
 
@@ -90,6 +98,31 @@ export default function DashboardPage(props: Props) {
     <>
       <AppLayout browserPageTitle="Dashboard" breadcrumbItems={breadcrumbItems}>
         <PageHeading className="mb-4 md:mb-6">Dashboard</PageHeading>
+        {props.programs.length > 0 && (
+          <section aria-labelledby="your-programs" className="mb-8 flex flex-col gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
+              <h2 id="your-programs" className="text-lg font-extrabold md:text-xl">
+                {PROGRAM_WORDS.yourPrograms}
+              </h2>
+              <Link href={route(MY_PROGRAMS_URL)} className="touch-target text-sm underline underline-offset-2">
+                {PROGRAM_WORDS.allYourPrograms}
+              </Link>
+            </div>
+            <ul className="grid grid-cols-1 gap-4 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
+              {props.programs.map((program, at) => (
+                <li key={program.cuid} className="grid min-w-0">
+                  <UserProgramCard
+                    program={program}
+                    reloads={['programs']}
+                    showCommunity={props.showCommunity}
+                    isFirst={at === 0}
+                    level={3}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <div className="mb-8 empty:hidden">
           <GettingStartedCard card={props.gettingStarted} />
         </div>

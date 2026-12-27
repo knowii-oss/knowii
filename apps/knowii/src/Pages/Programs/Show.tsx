@@ -5,8 +5,9 @@ import { FaRoute } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
+import { FoldedNextPrograms } from '@/Components/Programs/NextPrograms';
 import { LeaveProgram } from '@/Components/Programs/LeaveProgram';
-import { hasStages, shownSteps } from '@/Components/Programs/program-steps';
+import { hasStages, isOverFor, nextStepOf, shownSteps } from '@/Components/Programs/program-steps';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { ProgramHeader } from '@/Components/Programs/ProgramHeader';
 import { ProgramStages } from '@/Components/Programs/ProgramStages';
@@ -37,6 +38,8 @@ function TheProgram({ community, spaceGroups, program: loaded }: Props) {
   const { program, follow } = useProgramProgress(community, loaded);
   const titleId = useId();
   const stage = program.stages?.[0];
+  const { started_at: startedAt, completed_at: completedAt } = program.progress ?? {};
+  const isAtItsEnd = Boolean(completedAt) || (Boolean(startedAt) && nextStepOf(program) === null);
   return (
     <AppLayout
       browserPageTitle={`${program.title} - ${community.name}`}
@@ -66,6 +69,8 @@ function TheProgram({ community, spaceGroups, program: loaded }: Props) {
             stage &&
             shownSteps(stage.steps).length > 0 && <ProgramSteps community={community} stage={stage} program={program} follow={follow} />
           )}
+          {/* At the end, it is under the action (`ProgramAction`) */}
+          {!isAtItsEnd && !isOverFor(program) && <FoldedNextPrograms community={community} programs={program.next_programs ?? []} />}
           <LeaveProgram program={program} follow={follow} />
         </article>
       </CommunityShell>

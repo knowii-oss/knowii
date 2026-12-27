@@ -1,4 +1,13 @@
-import type { Community, Program, ProgramCounts, ProgramProgress, ProgramStage, ProgramStep } from '@knowii/common';
+import type {
+  Community,
+  NextProgram,
+  Program,
+  ProgramCounts,
+  ProgramProgress,
+  ProgramStage,
+  ProgramStep,
+  UserProgram,
+} from '@knowii/common';
 
 export const PROGRAM_COMMUNITY = { cuid: 'c1', name: 'Tests', slug: 'tests', visibility: 'private', is_member: true } as Community;
 
@@ -111,3 +120,39 @@ export const triedOf = (program: Program, changes: Partial<Program> = {}): Progr
   const { progress } = followedOf(program);
   return { ...program, can_start: false, way_in: { type: 'team' }, progress: progress && { ...progress, started_at: null }, ...changes };
 };
+
+export type HereProgram = Extract<UserProgram, { is_here: true }>;
+
+/**
+ * A program that the person started, as the cards of the home, the dashboard and "Your programs" get it (#1868)
+ */
+export const userProgramOf = (changes: Partial<HereProgram> = {}): HereProgram => ({
+  is_here: true,
+  cuid: 'p1',
+  title: 'Notes that work',
+  slug: 'notes-that-work',
+  emoji: '🌱',
+  community: { cuid: 'c1', name: 'Tests', slug: 'tests' },
+  steps: 7,
+  done: 3,
+  next: programStepOf('a', { title: 'Link two notes', minutes: 9 }),
+  archived: false,
+  started_at: new Date('2026-12-21T10:00:00Z'),
+  completed_at: null,
+  new_steps: 0,
+  ...changes,
+});
+
+/**
+ * A program after another one, as a member gets it (#1868)
+ */
+export const nextProgramOf = (cuid: string, changes: Partial<NextProgram> = {}): NextProgram => ({
+  cuid,
+  title: `Program ${cuid}`,
+  slug: `program-${cuid}`,
+  emoji: '',
+  for_whom: `For ${cuid}`,
+  can_start: true,
+  progress: { started_at: null, completed_at: null },
+  ...changes,
+});

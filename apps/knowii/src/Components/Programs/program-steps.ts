@@ -200,13 +200,28 @@ export const lockedSpaceHref = (community: CommunityAddress, space: Pick<LockedS
   route(SPACE_URL, { communitySlug: community.slug, spaceSlug: space.slug });
 
 /**
+ * An archived program that the person did not start (#1868): nobody new starts it, so the page asks for nothing and promises nothing
+ */
+export const isOverFor = (program: Pick<Program, 'archived' | 'progress'> | undefined): boolean =>
+  program?.archived === true && !program.progress?.started_at;
+
+/**
+ * The words of a closed step
+ */
+export const closedWords = (program?: Program) =>
+  isOverFor(program)
+    ? { step: PROGRAM_WORDS.closedStepOver, note: PROGRAM_WORDS.closedNoteOver }
+    : { step: PROGRAM_WORDS.closedStep, note: PROGRAM_WORDS.closedNote };
+
+/**
  * A step as the list of the toolkit shows it. A closed step has the words of the managers or, without them, its type only
  */
 export function stepListItem(community: CommunityAddress, step: ProgramStep, program?: Program, clock?: Clock): StepListItem {
   const href = stepHref(community, step, program);
+  const words = closedWords(program);
   const item: StepListItem = {
     id: step.cuid,
-    title: step.title ?? PROGRAM_WORDS.closedStep(step.type),
+    title: step.title ?? words.step(step.type),
     // Without a title, the type is in the place of the title
     about: step.title !== null ? aboutOf(step, clock) : step.did_lessons ? PROGRAM_WORDS.didLessons : undefined,
     // Only a person who can see the draft has the step
@@ -219,9 +234,10 @@ export function stepListItem(community: CommunityAddress, step: ProgramStep, pro
   }
   // Without a title, the line says "not open" already
   const hasTitle = step.title !== null;
-  const space = step.locked_space;
+  // The way in of the space is for a program that the person can start one day
+  const space = isOverFor(program) ? undefined : step.locked_space;
   if (!space) {
-    return { ...item, closedNote: hasTitle ? PROGRAM_WORDS.closedNote : undefined };
+    return { ...item, closedNote: hasTitle ? words.note : undefined };
   }
   return {
     ...item,
@@ -245,6 +261,9 @@ export function closedRuns(items: StepListItem[]): StepListItem[] {
       return item;
     }
     const { closedNote, wayIn, ...row } = item;
+    if (closedNote === PROGRAM_WORDS.closedNoteOver) {
+      return { ...row, closedAside: PROGRAM_WORDS.closedAsideOver };
+    }
     return closedNote === PROGRAM_WORDS.closedNote ? { ...row, closedAside: PROGRAM_WORDS.closedAside } : row;
   });
 }
