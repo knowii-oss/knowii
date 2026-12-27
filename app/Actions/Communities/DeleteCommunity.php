@@ -6,7 +6,6 @@ use App\Contracts\Communities\DeletesCommunities;
 use App\Exceptions\TechnicalException;
 use App\Models\Community;
 use App\Models\User;
-use App\Support\ContentFiles;
 use Exception;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Database\ConcurrencyErrorDetector;
@@ -56,10 +55,9 @@ class DeleteCommunity implements DeletesCommunities
     {
         Log::info('Deleting community', [$community->cuid]);
         app(ValidateCommunityDeletion::class)->validate($user, $community);
-        // Read before the rows go: the files are deleted after (#1265)
-        $files = ContentFiles::ofCommunity($community);
         try {
-            $community->purge();
+            // It gives the files of the rows that go: they are deleted after (#1265)
+            $files = $community->purge();
         } catch (Exception $e) {
             if (app(ConcurrencyErrorDetector::class)->causedByConcurrencyError($e)) {
                 throw $e;

@@ -5,14 +5,18 @@ namespace App\Actions\Spaces;
 use App\Contracts\Spaces\DeletesSpaces;
 use App\Events\Spaces\SpaceTreeChanged;
 use App\Jobs\PruneUnviewableNotifications;
+use App\Models\Community;
 use App\Models\Space;
 use App\Models\User;
 use App\Support\ContentFiles;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 
 class DeleteSpace implements DeletesSpaces
 {
+    private const int ATTEMPTS = 3;
+
     /**
      * Delete a space and everything in it (the content tables cascade on the space).
      */
@@ -26,9 +30,17 @@ class DeleteSpace implements DeletesSpaces
         // A group space stays out of reach of the managers who cannot read it (#1325, ADR 0025)
         Gate::forUser($user)->authorize('view', $space);
 
-        // Read before the rows go: the images of the resources that no community uses any more are deleted after (#1265)
-        $files = ContentFiles::ofSpace($space);
-        $space->delete();
+        $files = DB::transaction(static function () use ($community, $space): ContentFiles {
+            // The order of rules.md: the community, then the space. The deletion of the community ends first, or waits
+            Community::query()->whereKey($community->id)->lock('for key share')->firstOrFail(['id']);
+            // Another delete at the same moment ends first: this one then finds nothing (404)
+            Space::query()->whereKey($space->id)->lockForUpdate()->firstOrFail(['id']);
+            // Under the lock and before the rows go: the list holds every file. The files are deleted after (#1265)
+            $files = ContentFiles::ofSpace($space);
+            $space->delete();
+
+            return $files;
+        }, self::ATTEMPTS);
         $files->deleteAfterCommit();
         // A reported item can go with the space: only the owner and the admins may decide on its case now (#1480)
         PruneUnviewableNotifications::dispatch($community);

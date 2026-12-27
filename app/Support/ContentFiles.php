@@ -19,7 +19,8 @@ use Illuminate\Support\Facades\Storage;
  *
  * The database cascades (community → uploads, spaces → community resources), but the disk does not: the files stay, and
  * once their rows are gone, nothing points to them any more (not even `uploads:prune`, #1201). A cleanup is planned
- * before the delete (it reads the rows) and runs after it.
+ * before the delete (it reads the rows) and runs after it. The list is read in the transaction of the delete, after the lock
+ * of the row that goes: a new file waits for that row, so the list holds every file.
  */
 final class ContentFiles
 {

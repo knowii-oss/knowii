@@ -13,6 +13,7 @@ use App\Events\Communities\CommunityDeleted;
 use App\Events\Communities\CommunityUpdated;
 use App\Http\Resources\CommunityResource;
 use App\Support\AccessGroupMemberships;
+use App\Support\ContentFiles;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
 use Cviebrock\EloquentSluggable\Sluggable;
@@ -495,15 +496,21 @@ class Community extends Model
 
     /**
      * Purge all of the community's resources.
+     *
+     * @return ContentFiles The files of the community, for `deleteAfterCommit()`
      */
-    final public function purge(): void
+    final public function purge(): ContentFiles
     {
         // The community, then its groups in the order of the id, as every action that locks groups or memberships
-        DB::transaction(function () {
+        return DB::transaction(function (): ContentFiles {
             self::query()->whereKey($this->id)->lockForUpdate()->first(['id']);
+            // Under the lock: the list holds every file, a new one waits for the row of the community
+            $files = ContentFiles::ofCommunity($this);
             $this->accessGroups()->orderBy('id')->lockForUpdate()->get(['id']);
             $this->users()->detach();
             $this->delete();
+
+            return $files;
         });
     }
 
