@@ -73,8 +73,8 @@ A space has one of three levels. The word on screen is the same everywhere.
 | Only what is for me | I am told when someone replies to me, mentions me, or writes in a thread that I follow.     | `mine` |
 | Muted               | Nothing from here reaches me, a mention included. The space shows no marker.                | `none` |
 
-1. A thread (a post with its comments, or a chat thread) has three states: "Following", not following, and "Muted". The actions are "Follow", "Stop following" and "Mute this thread".
-2. When I post, comment or reply, I follow that thread. The thread shows "Following (you replied)". One click stops it.
+1. A thread (a post with its comments, or a chat thread) has three states: "Following", not following, and "Muted". The actions are "Follow", "Stop following", "Mute this post" or "Mute this thread", and "Unmute", in one control (#1584).
+2. When I post, comment or reply, I follow that thread. The thread shows "Following", with "because you replied" in the line that says what I get. Its menu stops it.
 3. A mention does not make me follow the thread. I get the mention and nothing more.
 4. A chat space is never set to "Everything" by default.
 5. The most specific choice wins: thread, then space, then the default of the space.
@@ -103,21 +103,21 @@ A space has one of three levels. The word on screen is the same everywhere.
 
 ### 2.5 One name per thing (glossary for every screen, email and document)
 
-| Thing                                        | The only name                            | Never                                                    |
-| -------------------------------------------- | ---------------------------------------- | -------------------------------------------------------- |
-| The bell and its panel                       | Notifications                            | Inbox, Activity                                          |
-| Level 0 and level 1 lines                    | Needs you                                | For you, About you (except the summary block, see below) |
-| Level 2 lines                                | Following                                | Subscribed, Watching                                     |
-| The block of the summary with level 1 items  | About you                                | For you                                                  |
-| The weekly email                             | Weekly summary                           | Digest (allowed in code and in issues only)              |
-| The state of a line that I did not see       | New                                      | Unread                                                   |
-| The button that clears a level 1 line        | Done                                     | Archive, Dismiss                                         |
-| The button that clears the "Following" lines | I am caught up                           | Mark all as read                                         |
-| The card after an absence                    | Catch up                                 | What you missed                                          |
-| The three space levels                       | Everything, Only what is for me, Muted   | Normal, Mentions only, Mute fully                        |
-| Thread actions                               | Follow, Stop following, Mute this thread | Unfollow, Unsubscribe                                    |
-| Phone messages of the installed app          | Phone alerts                             | Push                                                     |
-| The email rhythm setting                     | Email me when I am away                  | Instant email                                            |
+| Thing                                        | The only name                                                    | Never                                                    |
+| -------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------- |
+| The bell and its panel                       | Notifications                                                    | Inbox, Activity                                          |
+| Level 0 and level 1 lines                    | Needs you                                                        | For you, About you (except the summary block, see below) |
+| Level 2 lines                                | Following                                                        | Subscribed, Watching                                     |
+| The block of the summary with level 1 items  | About you                                                        | For you                                                  |
+| The weekly email                             | Weekly summary                                                   | Digest (allowed in code and in issues only)              |
+| The state of a line that I did not see       | New                                                              | Unread                                                   |
+| The button that clears a level 1 line        | Done                                                             | Archive, Dismiss                                         |
+| The button that clears the "Following" lines | I am caught up                                                   | Mark all as read                                         |
+| The card after an absence                    | Catch up                                                         | What you missed                                          |
+| The three space levels                       | Everything, Only what is for me, Muted                           | Normal, Mentions only, Mute fully                        |
+| Thread actions                               | Follow, Stop following, Mute this post, Mute this thread, Unmute | Unfollow, Unsubscribe                                    |
+| Phone messages of the installed app          | Phone alerts                                                     | Push                                                     |
+| The email rhythm setting                     | Email me when I am away                                          | Instant email                                            |
 
 ### 2.6 A member in several communities
 
