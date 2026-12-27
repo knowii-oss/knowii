@@ -4,6 +4,7 @@ use App\Http\Controllers\ActionProofController;
 use App\Http\Controllers\Inertia\CommunityController;
 use App\Http\Controllers\Inertia\CommunityInvitationController;
 use App\Http\Controllers\Inertia\CommunityResourceController;
+use App\Http\Controllers\Inertia\CommunityStorageController;
 use App\Http\Controllers\Inertia\ConversationController;
 use App\Http\Controllers\Inertia\DashboardController;
 use App\Http\Controllers\Inertia\DeleteAccountController;
@@ -90,6 +91,8 @@ Route::middleware([
 
     Route::get('/community/{communitySlug}/about', [CommunityController::class, 'about'])->name('communities.about');
     Route::get('/community/{communitySlug}/settings', [CommunityController::class, 'settings'])->name('communities.settings');
+    // How much the files of the community take, and the largest ones (#1909)
+    Route::get('/community/{communitySlug}/settings/storage', [CommunityStorageController::class, 'show'])->name('communities.storage');
     // Invitations from a file (#1390, ADR 0061): the upload and the earlier imports, then one import
     Route::get('/community/{communitySlug}/settings/invitation-imports', [InvitationImportController::class, 'index'])->name('invitation-imports.index');
     Route::get('/community/{communitySlug}/settings/invitation-imports/{importCuid}', [InvitationImportController::class, 'show'])->name('invitation-imports.show');

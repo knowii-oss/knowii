@@ -7,6 +7,7 @@ import { router } from '@inertiajs/react';
 import { MODERATION_RULES, SPAM_RULE } from '@/test-utils/moderation-rules';
 import { sentenceText } from '@/test-utils/sentence-text';
 import CommunitySettingsPage from './Settings';
+import { storageOf } from '@/Components/Communities/storage-fixtures';
 
 // The live events that the page listens to, and the visits that a guard can stop
 const live = vi.hoisted(() => ({
@@ -303,4 +304,18 @@ it('loads the community again after a change of another manager', () => {
   act(() => [...live.handlers].find(([event]) => event.endsWith('community.updated'))?.[1]());
 
   expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['community', 'permissions'] });
+});
+
+describe('the storage in the community settings (#1909)', () => {
+  it('has the card for the people who see the storage, and nothing for the others', async () => {
+    const read = vi.spyOn(knowiiApiClient.communities, 'storage').mockResolvedValue({ ok: true, message: '', data: storageOf() });
+    const { unmount } = renderPage({ canViewStorage: true });
+    expect(await screen.findByRole('region', { name: 'Storage' })).toHaveTextContent('3.0 GB of 10 GB used');
+    unmount();
+    read.mockClear();
+
+    renderPage({ canViewStorage: false });
+    expect(screen.queryByRole('region', { name: 'Storage' })).not.toBeInTheDocument();
+    expect(read).not.toHaveBeenCalled();
+  });
 });

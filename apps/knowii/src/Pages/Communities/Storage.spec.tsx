@@ -1,0 +1,151 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import axe from 'axe-core';
+import type { Community, CommunityStorage } from '@knowii/common';
+import { AppDataProvider } from '@knowii/common';
+import { fileOf, GB, storageOf } from '@/Components/Communities/storage-fixtures';
+import CommunityStoragePage from './Storage';
+
+vi.mock('@inertiajs/react', () => ({
+  Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+  router: { visit: vi.fn(), reload: vi.fn() },
+}));
+
+vi.mock('@/Layouts/AppLayout', () => ({
+  default: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
+}));
+
+beforeAll(() => {
+  Object.defineProperty(globalThis, 'route', {
+    value: (name: string, params?: Record<string, string>) => `/${name}/${Object.values(params ?? {}).join('/')}`,
+    writable: true,
+  });
+});
+
+const community = { cuid: 'c1', name: 'The Note Garden', slug: 'garden', visibility: 'private' } as Community;
+
+const renderPage = (changes: Partial<CommunityStorage> = {}) =>
+  render(
+    <AppDataProvider>
+      <CommunityStoragePage community={community} storage={storageOf(changes)} />
+    </AppDataProvider>,
+  );
+
+const files = () => within(screen.getByRole('region', { name: 'Largest files' })).getAllByRole('listitem');
+
+describe('the page "Storage" (#1909)', () => {
+  it('says how much is used, by kind, with no warning while there is room', async () => {
+    renderPage();
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Storage' })).toBeInTheDocument();
+    const use = screen.getByRole('region', { name: 'In use' });
+    expect(use).toHaveTextContent('3.0 GB of 10 GB used');
+    expect(
+      within(use)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      'Images in posts, comments, chats, pages and events2,814 images2.0 GB',
+      'Files of courses1 file1.0 GB',
+      'Images of saved articles0 articles0 KB',
+    ]);
+    expect(screen.queryByText(/left/)).not.toBeInTheDocument();
+    expect(
+      (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })).violations,
+    ).toEqual([]);
+  });
+
+  it('says how much is left from 80 %, and what happens when it is full', () => {
+    renderPage({ used_bytes: 8.5 * GB, left_bytes: 1.5 * GB, state: 'nearly_full' });
+
+    expect(screen.getByText('1.5 GB left')).toBeInTheDocument();
+    expect(
+      screen.getByText('Nothing changes until the storage is full. Then nobody can add a file, and everything else goes on.'),
+    ).toBeInTheDocument();
+  });
+
+  it('says that a full community goes on without new files, and how to make room', () => {
+    renderPage({ used_bytes: 10 * GB, left_bytes: 0, state: 'full' });
+
+    expect(screen.getByText('There is no room for new files')).toBeInTheDocument();
+    expect(
+      screen.getByText(/People write, comment, learn and join as before.*Nothing is deleted.*the largest files are below/),
+    ).toBeInTheDocument();
+  });
+
+  it('says nothing about a limit when there is none', () => {
+    const { container } = renderPage({ limit_bytes: null, left_bytes: null, state: null });
+
+    expect(screen.getByRole('region', { name: 'In use' })).toHaveTextContent('3.0 GB used');
+    expect(screen.queryByTestId('storage-bar')).not.toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/limit|left|full| of 10/i);
+  });
+
+  it('says that the personal communities of an account count together', () => {
+    renderPage({ scope: 'account', community_bytes: GB, used_bytes: 10 * GB, left_bytes: 0, state: 'full' });
+
+    expect(screen.getByText('All your personal communities count together. This one takes 1.0 GB.')).toBeInTheDocument();
+    expect(screen.getByText(/You write as before/)).toBeInTheDocument();
+  });
+
+  it('gives each file its place, and when its room comes back', () => {
+    const place = fileOf().place;
+    renderPage({
+      largest_files: [
+        fileOf({ place: place && { ...place, others: 2 } }),
+        fileOf({ place: place && { ...place, kind: 'comment', community: 'My other notes', others: 1 } }),
+        fileOf({
+          kind: 'course_files',
+          name: 'Week 3.pdf',
+          place: place && { ...place, kind: 'course', title: null, space: 'Writing course' },
+        }),
+        fileOf({
+          kind: 'article_images',
+          name: 'A commonplace book',
+          place: place && { ...place, kind: 'article', title: null, space: 'Good reads' },
+        }),
+        fileOf({ name: null }),
+      ],
+    });
+
+    expect(files().map((item) => item.textContent)).toEqual([
+      'A map of my notesAfter one yearIntroductions, and 2 more places6.1 MB',
+      'A map of my notesA comment on "After one year"Introductions, in My other notes, and 1 more place6.1 MB',
+      'Week 3.pdfWhole courseWriting course6.1 MB',
+      'A commonplace bookThe images of the articleOpen the articleGood reads6.1 MB',
+      'An imageAfter one yearIntroductions6.1 MB',
+    ]);
+    expect(within(files()[0] as HTMLElement).getByRole('link')).toHaveAttribute('href', '/posts/after-one-year');
+    expect(
+      screen.getByText(
+        /The room of a course file or an article is back at once\. The room of an image is back in the next night, once the image is 7 days old\./,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('gives an image of a private conversation its size only, and an unused one the night in which it goes', () => {
+    renderPage({
+      largest_files: [
+        fileOf({ name: null, place: null, is_private: true }),
+        fileOf({ name: null, place: null, goes_on: '2027-01-02T03:30:00.000000Z' }),
+      ],
+    });
+
+    expect(files().map((item) => item.textContent)).toEqual([
+      'An image in a private conversationOnly the people of the conversation see it6.1 MB',
+      expect.stringMatching(/^An image that nothing shows any moreIt goes by itself in the night of [12] January6\.1 MB$/),
+    ]);
+    expect(within(screen.getByRole('region', { name: 'Largest files' })).queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('says that there is no file yet', () => {
+    renderPage({ used_bytes: 0, largest_files: [] });
+
+    expect(screen.getByText('No files yet')).toBeInTheDocument();
+    expect(screen.queryByText(/The room of/)).not.toBeInTheDocument();
+  });
+});

@@ -167,6 +167,8 @@ export interface CommunityPermissions {
   canManageOnboarding?: boolean;
   // Owner and admins manage the invite links of a shared community (#1391, ADR 0062)
   canManageInviteLinks?: boolean;
+  // Owner and admins see how much the files take (#1909)
+  canViewStorage?: boolean;
   // Owner and admins let search engines index the public spaces (#1487)
   canManageIndexing?: boolean;
   canUpdateCommunity: boolean;
