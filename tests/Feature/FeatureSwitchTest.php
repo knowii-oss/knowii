@@ -14,12 +14,14 @@ use App\Enums\KnowiiProgramDoor;
 use App\Enums\KnowiiProgramStepKind;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
+use App\Http\Middleware\EndOutdatedSessions;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\AccessGroup;
 use App\Models\CommunityResource;
 use App\Models\Event as EventModel;
 use App\Models\Page;
 use App\Models\Program;
+use App\Models\ProgramMark;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
 use App\Models\Space;
@@ -128,6 +130,19 @@ function switchPage(TestResponse $answer): array
     return $page;
 }
 
+/**
+ * The headers of an answer, without the ones that each answer has for itself: the date, the nonce of the policy, the cookies
+ *
+ * @return array<string, list<string|null>>
+ */
+function switchHeaders(TestResponse $answer): array
+{
+    $headers = array_diff_key($answer->headers->all(), array_flip(['date', 'content-security-policy', 'set-cookie']));
+    ksort($headers);
+
+    return $headers;
+}
+
 // Each feature with each switch that takes it away: its own, and the one of the feature that it needs
 dataset('switches', static function (): array {
     $rows = [];
@@ -156,7 +171,8 @@ test('a feature that is off has no page, no route, no job, no command and no liv
             $answer = switchVisit($role, $method, $address);
             $expected = switchVisit($role, $method, $unknown);
             expect($answer->status())->toBe(404, "{$method} {$address} as {$role}")
-                ->and(switchPage($answer))->toBe(switchPage($expected), "{$method} {$address} as {$role}");
+                ->and(switchPage($answer))->toBe(switchPage($expected), "{$method} {$address} as {$role}")
+                ->and(switchHeaders($answer))->toBe(switchHeaders($expected), "{$method} {$address} as {$role}");
         }
         // Also a token without the ability: nothing says that the address could be there
         if (str_starts_with($address, '/api/')) {
@@ -181,6 +197,18 @@ test('a feature that is off has no page, no route, no job, no command and no liv
         expect((new ReflectionClass($event))->newInstanceWithoutConstructor()->broadcastWhen())->toBeFalse($event);
     }
 })->with('switches');
+
+test('a session that ended gets the answer of an ended session at the address of a feature that is off, as at an unknown one', function () {
+    switchOff();
+    $answers = [];
+    foreach (['programs', 'no-such-thing'] as $page) {
+        $this->withSession([EndOutdatedSessions::SESSION_KEY => 7]);
+        $answer = switchVisit('member', 'GET', '/community/'.$this->community->slug.'/'.$page);
+        $answers[] = [$answer->status(), $answer->headers->get('Location')];
+    }
+
+    expect($answers[0])->toBe([302, route('login')])->and($answers[1])->toBe($answers[0]);
+});
 
 test('with the feature on, no route of it answers as an unknown address', function () {
     foreach (switchRoutes(FeatureParts::of(KnowiiFeature::Programs)) as [$route, $method, $address]) {
@@ -501,9 +529,11 @@ test('the data of the programs stays while the switch is off, and the exports ho
     expect(DB::table('program_enrolments')->value('completed_at'))->not->toBeNull();
 
     // And a person who leaves takes it with them, also while the switch is off
+    ProgramMark::query()->create(['user_id' => $this->c['member']->id, 'community_id' => $this->community->id, 'page_id' => $this->lesson->id, 'marked_at' => now()]);
     switchOff();
     $this->community->removeUser($this->c['member']);
-    expect(DB::table('program_enrolments')->count())->toBe(0);
+    expect(DB::table('program_enrolments')->count())->toBe(0)
+        ->and(DB::table('program_marks')->count())->toBe(0);
 });
 
 test('a switch changes nothing of what a person reads', function () {
@@ -532,6 +562,28 @@ test('a switch changes nothing of what a person reads', function () {
         ->and($on['member Behind the door'])->not->toBe($on['owner Behind the door']);
 });
 
+test('the free previews and the own marks work the same with the switch off', function () {
+    $closed = Space::factory()->inGroup($this->course->spaceGroup)->create(['type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Groups]);
+    $free = Page::factory()->inSpace($closed)->create(['title' => 'A free one', 'position' => 0, 'free_preview' => true]);
+    $list = '/'.ApiRoutes::BASE_PATH.'/communities/'.$this->community->cuid.'/free-previews';
+    $mark = '/'.ApiRoutes::BASE_PATH.'/communities/'.$this->community->cuid.'/own-marks/'.$free->cuid;
+    $use = fn (): array => array_map(static function (array $call): array {
+        [$role, $method, $address, $body] = [...$call, []];
+        app('auth')->forgetGuards();
+        $answer = test()->actingAs(User::findOrFail(test()->c[$role]->id), 'web')->json($method, $address, $body);
+
+        return [$answer->status(), $answer->getContent() === '' ? null : $answer->json('data')];
+    }, [
+        ['member', 'GET', $list], ['member', 'GET', $list.'/'.$free->cuid], ['member', 'PUT', $list.'/'.$free->cuid.'/done'], ['member', 'DELETE', $mark],
+        ['owner', 'PATCH', $list, ['pages' => [['cuid' => $free->cuid, 'free_preview' => true]]]], ['member', 'PATCH', $list, ['pages' => []]],
+    ]);
+    [$on, $off, $again] = switchOnOffOn($use);
+
+    expect($off)->toBe($on)->and($again)->toBe($on)
+        ->and(array_column($on, 0))->toBe([200, 200, 200, 204, 200, 403])
+        ->and($on[4][1][0]['page_access']['access'])->toBe('free');
+});
+
 test('everybody reads the features of the instance, and a page has the same list', function () {
     $address = '/'.ApiRoutes::BASE_PATH.'/'.ApiRoutes::FEATURES;
     foreach ([[[], ['programs']], [['programs'], []]] as [$off, $names]) {
@@ -543,6 +595,7 @@ test('everybody reads the features of the instance, and a page has the same list
         app('auth')->forgetGuards();
         expect($this->get(route('login'))->inertiaProps('features'))->toBe($names);
     }
+    expect(RouteFacade::getRoutes()->match(Request::create($address))->gatherMiddleware())->toContain('throttle:public-reads');
     // A token needs no ability for it
     app('auth')->forgetGuards();
     Sanctum::actingAs($this->c['member'], []);

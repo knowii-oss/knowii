@@ -30,21 +30,31 @@ test('only one class reads the setting of the features', function () {
         ->and(featureFilesThatHold('/env\([\'"]FEATURES_OFF/'))->toBe(['config/features.php']);
 });
 
-test('a switch never decides who reads: no policy and no reading rule names a feature', function () {
-    $asks = featureFilesThatHold('/\bKnowiiFeature\b|\bApp.Support.Features\b|\bFeatureParts\b/');
-    $rules = array_filter($asks, static fn (string $file): bool => str_starts_with($file, 'app/Policies/')
-        || in_array($file, ['app/Support/SpaceReaders.php', 'app/Support/PreviewAccess.php', 'app/Support/ReadableSpaces.php', 'app/Support/SpaceAccess.php'], true));
+test('a switch never decides who reads: only these files ask for one', function () {
+    // An allow list. A policy, a rule about who reads a space, an export and a task that ends an access or deletes data are
+    // never in it: a file that is new here needs a look
+    $asks = array_filter(
+        featureFilesThatHold('/\bKnowiiFeature\b|\bFeatures::|\bFeatureParts\b|\bApp.Support.Features\b/'),
+        // The features of the sign-in package have a class with the same short name
+        static fn (string $file): bool => preg_match('/Laravel.(Fortify|Jetstream).Features\b/', (string) file_get_contents(dirname(__DIR__, 2).'/'.$file)) !== 1,
+    );
 
-    expect(array_values($rules))->toBe([])
-        // The search finds the ones that ask
-        ->and($asks)->toContain('app/Support/Features.php');
-    foreach (['SpaceReaders', 'PreviewAccess', 'ReadableSpaces', 'SpaceAccess'] as $class) {
-        expect(is_file(dirname(__DIR__, 2).'/app/Support/'.$class.'.php'))->toBeTrue();
-    }
-});
-
-test('the exports hold the data of a feature always: they never ask for a switch', function () {
-    $asks = featureFilesThatHold('/\bKnowiiFeature\b|\bFeatureParts\b/');
-
-    expect($asks)->not->toContain('app/Actions/Users/ExportUser.php')->not->toContain('app/Actions/Communities/ExportCommunity.php');
+    expect(array_values($asks))->toBe([
+        'app/Enums/KnowiiFeature.php',
+        'app/Events/Programs/ProgramsChanged.php',
+        'app/Http/Controllers/API/AccessGroupApiController.php',
+        'app/Http/Controllers/API/FeatureApiController.php',
+        'app/Http/Controllers/ApiTokenController.php',
+        'app/Http/Middleware/EnsureFeatureExists.php',
+        'app/Http/Middleware/HandleInertiaRequests.php',
+        'app/Http/Resources/CommunityResource.php',
+        'app/Support/FeatureParts.php',
+        'app/Support/Features.php',
+        'app/Support/GettingStarted.php',
+        'app/Support/Landing.php',
+        'app/Support/LegalPages.php',
+        'app/Support/ProgramContext.php',
+        'app/Support/RunningPrograms.php',
+        'config/features.php',
+    ]);
 });

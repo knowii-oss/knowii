@@ -6,7 +6,7 @@ use App\Enums\KnowiiFeature;
 use App\Support\Features;
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Pipeline\Pipeline;
+use Illuminate\Routing\Pipeline;
 use Laravel\Jetstream\Http\Middleware\ShareInertiaData;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -35,9 +35,10 @@ class EnsureFeatureExists
         }
 
         // The page of the error shows the menu of a signed-in person from the shared data. Its middleware comes later, so it runs
-        // here first: the same page as for an address that matches no route
+        // here first, and the one of the header for the search engines: the same page and the same headers as for an address that
+        // matches no route. The pipeline of the router makes the answer of the error, so that they see it
         /** @var Response $response */
-        $response = app(Pipeline::class)->send($request)->through([ShareInertiaData::class, HandleInertiaRequests::class])->then($refuse);
+        $response = app(Pipeline::class)->send($request)->through([ShareInertiaData::class, HandleInertiaRequests::class, AddRobotsHeader::class])->then($refuse);
 
         return $response;
     }

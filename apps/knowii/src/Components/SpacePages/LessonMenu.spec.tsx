@@ -117,12 +117,15 @@ describe('the question', () => {
     );
   });
 
-  it('names no program on an instance without programs (#1908)', async () => {
+  it.each([
+    ['lesson', 'course'],
+    ['page', 'pages'],
+  ] as const)('names no program on an instance without programs (#1908): a %s', async (kind, type) => {
     shared.features = [];
-    render(menuOf({ space: { ...course, show_locked: false } }));
+    render(menuOf({ space: { ...course, type, show_locked: false } }));
     await pick('Make it a free preview');
-    expect(await screen.findByRole('dialog', { name: 'Make this lesson a free preview?' })).toHaveAccessibleDescription(
-      'Every member of Writers Club can open this lesson. They see the name of its space: Writing course. This space is hidden, so members find the lesson only by its link.',
+    expect(await screen.findByRole('dialog', { name: `Make this ${kind} a free preview?` })).toHaveAccessibleDescription(
+      `Every member of Writers Club can open this ${kind}. They see the name of its space: Writing course. This space is hidden, so members find the ${kind} only by its link.`,
     );
   });
 
