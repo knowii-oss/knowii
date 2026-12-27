@@ -30,21 +30,22 @@ final class ArticleImages
     {
         /** @var FilesystemAdapter $disk */
         $disk = Storage::disk(CommunityResourceFiles::disk());
-        $folder = CommunityResourceFiles::folder($communityResource->cuid).'/images';
+        $folder = CommunityResourceFiles::imagesFolder($communityResource->cuid);
         // A new capture replaces the images of the previous one
         $disk->deleteDirectory($folder);
+        CommunityResourceFiles::setImagesBytes($communityResource->id, 0);
 
         /** @var array<string, string|null> $stored URL of the page => URL of the stored copy (null: not stored) */
         $stored = [];
 
-        $result = preg_replace_callback(self::IMAGE_PATTERN, static function (array $match) use (&$stored, $download, $disk, $folder): string {
+        $result = preg_replace_callback(self::IMAGE_PATTERN, static function (array $match) use (&$stored, $download, $disk, $folder, $communityResource): string {
             $alt = trim(str_replace(['\\[', '\\]'], ['[', ']'], $match[1]));
             $url = $match[2];
 
             if (! array_key_exists($url, $stored)) {
                 // At most CAPTURE_MAX_IMAGES stored, and as many failed tries
                 $stored[$url] = count(array_filter($stored)) < Constants::CAPTURE_MAX_IMAGES && count($stored) < 2 * Constants::CAPTURE_MAX_IMAGES
-                    ? self::storeOne($url, count($stored) + 1, $download, $disk, $folder)
+                    ? self::storeOne($communityResource, $url, count($stored) + 1, $download, $disk, $folder)
                     : null;
             }
 
@@ -61,7 +62,7 @@ final class ArticleImages
     /**
      * @param  Closure(string): ?string  $download
      */
-    private static function storeOne(string $url, int $number, Closure $download, FilesystemAdapter $disk, string $folder): ?string
+    private static function storeOne(CommunityResource $communityResource, string $url, int $number, Closure $download, FilesystemAdapter $disk, string $folder): ?string
     {
         $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
         if (! in_array($scheme, ['http', 'https'], true)) {
@@ -83,6 +84,7 @@ final class ArticleImages
             file_put_contents($source, $bytes);
             $image = ImageProcessor::process($source);
             $path = sprintf('%s/%d.%s', $folder, $number, $image['extension']);
+            CommunityResourceFiles::addImagesBytes($communityResource->id, strlen($image['contents']));
             $disk->put($path, $image['contents'], ['visibility' => 'public']);
 
             return $disk->url($path);

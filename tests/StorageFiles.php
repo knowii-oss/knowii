@@ -1,0 +1,111 @@
+<?php
+
+namespace Tests;
+
+use App\Contracts\CourseMaterials\CreatesCourseMaterials;
+use App\Contracts\Uploads\UploadsImages;
+use App\Enums\KnowiiCourseMaterialKind;
+use App\Enums\KnowiiPageKind;
+use App\Enums\KnowiiResourceType;
+use App\Enums\KnowiiSpaceType;
+use App\Models\Community;
+use App\Models\CommunityResource;
+use App\Models\CourseMaterial;
+use App\Models\Page;
+use App\Models\ResourceCapture;
+use App\Models\Space;
+use App\Models\SpaceGroup;
+use App\Models\Upload;
+use App\Models\User;
+use App\Support\ArticleImages;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+
+/**
+ * Real files for the tests of the storage of a community (#1909): made by the code of the application, and counted on the disk
+ */
+final class StorageFiles
+{
+    public static function space(Community $community, KnowiiSpaceType $type): Space
+    {
+        return Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $community->id]))->create(['type' => $type]);
+    }
+
+    public static function lesson(Space $course): Page
+    {
+        return Page::factory()->inSpace($course)->create(['kind' => KnowiiPageKind::Page]);
+    }
+
+    /**
+     * An image that has both smaller versions
+     */
+    public static function image(User $user, Community $community): Upload
+    {
+        return app(UploadsImages::class)->upload($user, $community, ['file' => UploadedFile::fake()->image('photo.jpg', 1500, 900), 'alt' => 'A photo']);
+    }
+
+    public static function material(User $user, Space $course, ?Page $page = null, int $kilobytes = 20): CourseMaterial
+    {
+        return app(CreatesCourseMaterials::class)->create($user, $course, [
+            'kind' => KnowiiCourseMaterialKind::File->value,
+            'title' => 'Cheat sheet',
+            'page' => $page?->cuid,
+            'file' => self::pdf($kilobytes),
+        ]);
+    }
+
+    /**
+     * The type of a file is read from its content
+     */
+    public static function pdf(int $kilobytes = 20): UploadedFile
+    {
+        return UploadedFile::fake()->createWithContent('Cheat sheet.pdf', "%PDF-1.4\n".str_repeat('0', $kilobytes * 1024));
+    }
+
+    /**
+     * A captured article whose images are stored
+     */
+    public static function article(Space $space, int $images = 2): CommunityResource
+    {
+        $resource = CommunityResource::factory()->create(['space_id' => $space->id, 'type' => KnowiiResourceType::Article, 'curator_id' => null]);
+        ResourceCapture::factory()->create(['community_resource_id' => $resource->id, 'markdown' => self::capture($resource, $images)]);
+
+        return $resource;
+    }
+
+    /**
+     * The images of the text of an article, stored: gives the text with the addresses of the copies
+     */
+    public static function capture(CommunityResource $resource, int $images): string
+    {
+        $markdown = implode("\n\n", array_map(static fn (int $i): string => "Text {$i} ![Chart {$i}](https://cdn.example.com/{$i}.png)", range(1, $images)));
+
+        return ArticleImages::store($resource, $markdown, static fn (): string => self::png());
+    }
+
+    public static function png(): string
+    {
+        ob_start();
+        imagepng(imagecreatetruecolor(200, 150));
+
+        return (string) ob_get_clean();
+    }
+
+    /**
+     * What all the files of the disks take
+     *
+     * @param  list<string>  $disks
+     */
+    public static function bytesOnDisk(array $disks = ['public', 'local']): int
+    {
+        return array_sum(array_map(static fn (string $disk): int => array_sum(array_map(Storage::disk($disk)->size(...), Storage::disk($disk)->allFiles())), $disks));
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function paths(): array
+    {
+        return [...Storage::disk('public')->allFiles(), ...Storage::disk('local')->allFiles()];
+    }
+}

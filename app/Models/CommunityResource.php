@@ -40,6 +40,7 @@ use Illuminate\Support\Facades\DB;
  * @property ?string $capture_failure_reason
  * @property ?int $curator_id
  * @property bool $is_featured
+ * @property ?int $captured_images_bytes The images of the captured article (#1909): null when not measured yet (`uploads:measure`)
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property int $space_id

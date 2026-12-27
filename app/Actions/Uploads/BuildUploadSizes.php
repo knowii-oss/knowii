@@ -61,7 +61,7 @@ final class BuildUploadSizes implements BuildsUploadSizes
         $widths = UploadSizes::widthsFor($info[0]);
         if ($widths === []) {
             if (! $dryRun) {
-                $upload->update(['sizes' => []]);
+                $upload->update(['sizes' => [], ...self::sizeOnDisk($contents)]);
             }
 
             return 'small';
@@ -77,17 +77,27 @@ final class BuildUploadSizes implements BuildsUploadSizes
             $stored = UploadSizes::store($upload->disk, $upload->path, $contents, $info[0]);
         } catch (Throwable $e) {
             Log::warning('Upload sizes: cannot write', ['upload' => $upload->cuid, 'error' => $e->getMessage()]);
-            $stored = [];
+            $stored = ['widths' => [], 'bytes' => 0];
         }
 
-        if ($stored === []) {
+        if ($stored['widths'] === []) {
             $report("Skipped {$upload->path}: the versions could not be built");
 
             return 'skipped';
         }
 
-        $upload->update(['sizes' => $stored]);
+        $upload->update(['sizes' => $stored['widths'], ...self::sizeOnDisk($contents, $stored['bytes'])]);
 
         return 'built';
+    }
+
+    /**
+     * The size of the original and what the image takes with its versions (#1909)
+     *
+     * @return array{size_bytes: int, stored_bytes: int}
+     */
+    private static function sizeOnDisk(string $contents, int $versions = 0): array
+    {
+        return ['size_bytes' => strlen($contents), 'stored_bytes' => strlen($contents) + $versions];
     }
 }
