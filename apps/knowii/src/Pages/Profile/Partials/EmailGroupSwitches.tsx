@@ -20,6 +20,7 @@ export function EmailGroupSwitches(props: EmailSettingsPartProps) {
         <GroupSwitch key={group} group={group} {...props} />
       ))}
       <p className="text-sm">{EMAIL_SETTINGS_WORDS.reports}</p>
+      <p className="text-sm">{EMAIL_SETTINGS_WORDS.access}</p>
     </fieldset>
   );
 }

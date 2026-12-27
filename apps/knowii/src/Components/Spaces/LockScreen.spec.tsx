@@ -152,6 +152,24 @@ describe('The lock screen (#1421, design 6.2)', () => {
     expect(line?.querySelector('[aria-hidden="true"]')).toBeNull();
   });
 
+  it('says which group the reader had, and which one opens for them later (#1452)', async () => {
+    const group = (cuid: string, name: string) => ({ cuid, name });
+    const { container } = render(
+      <LockScreen
+        lockScreen={empty}
+        communitySlug="atlas"
+        access={[
+          { group: group('g1', 'Club'), state: 'ended', at: '2020-01-28T12:00:00+00:00' },
+          { group: group('g2', 'Spring'), state: 'starts', at: '2020-03-02T12:00:00+00:00' },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText(/^Your access to .*Club.* ended on 28 January 2020/)).toBeInTheDocument();
+    expect(screen.getByText(/Spring.* opens for you on 2 March 2020/)).toBeInTheDocument();
+    expect((await axe.run(container, AXE_OPTIONS)).violations).toEqual([]);
+  });
+
   it('a text and no way in: the text, then the team of "About"', async () => {
     const { container } = render(
       <main>

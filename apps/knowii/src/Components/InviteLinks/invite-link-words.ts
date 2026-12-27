@@ -23,6 +23,8 @@ export const INVITE_LINK_WORDS = {
   joinedOfMax: (count: number, max: number) => `${count} of ${max} joined`,
   ends: 'Ends',
   gives: 'Gives',
+  givesGroups: (names: readonly string[], days: number | null) =>
+    `${names.map((name) => isolate(name)).join(', ')}${days === null ? ', without an end' : `, for ${days === 1 ? '1 day' : `${days} days`}`}`,
   givesNothing: 'Gives no access group and no tag',
   fedByRule: (group: string) => `${isolate(group)}: a rule on an entitlement feeds this group, so this link does not give it.`,
   copyLink: 'Copy the link',

@@ -1,9 +1,10 @@
 import { Link } from '@inertiajs/react';
-import type { FreePreviewLink, SpaceLockScreen } from '@knowii/common';
+import type { FreePreviewLink, LockedAccess, SpaceLockScreen } from '@knowii/common';
 import { COMMUNITY_ABOUT_URL, lockedSpaceEmoji, PAGE_URL, safeHttpUrl } from '@knowii/common';
 import { FaArrowRight, FaArrowUpRightFromSquare, FaLock } from 'react-icons/fa6';
 import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
-import { MarkdownContent, PageHeading } from '@/Components/ui';
+import { ownAccessWords } from '@/Components/Communities/AccessReasons';
+import { MarkdownContent, PageHeading, useAccountTimeZone } from '@/Components/ui';
 
 export interface LockScreenProps {
   lockScreen: SpaceLockScreen;
@@ -21,6 +22,10 @@ export interface LockScreenProps {
    */
   headingLevel?: 1 | 2 | 3 | undefined;
   /**
+   * The groups that open the space and that the reader had, or that open for them later (#1452)
+   */
+  access?: LockedAccess[] | undefined;
+  /**
    * The start of the ids of the headings: two lock screens on one page (the editor and its preview) never share an id
    */
   idPrefix?: string | undefined;
@@ -34,8 +39,16 @@ const HEADINGS = { 1: 'h1', 2: 'h2', 3: 'h3', 4: 'h4' } as const;
  * its description, a count, a member or an item. The one exception: the lessons that every member can open (#1881). An empty lock screen still says what to do (design 3.12). One column at
  * every width: the image takes the full width, the ways in stack.
  */
-export function LockScreen({ lockScreen, communitySlug, tryFirst, headingLevel = 1, idPrefix = 'lock-screen' }: LockScreenProps) {
+export function LockScreen({
+  lockScreen,
+  communitySlug,
+  tryFirst,
+  access = [],
+  headingLevel = 1,
+  idPrefix = 'lock-screen',
+}: LockScreenProps) {
   const { space } = lockScreen;
+  const zone = useAccountTimeZone();
   const emoji = lockedSpaceEmoji(space);
   const aboutHref = route(COMMUNITY_ABOUT_URL, { communitySlug });
   const Title = HEADINGS[headingLevel];
@@ -69,6 +82,14 @@ export function LockScreen({ lockScreen, communitySlug, tryFirst, headingLevel =
           <FaLock aria-hidden="true" className="shrink-0" />
           Locked: you do not have access to this space.
         </p>
+        {access.map(
+          ({ group, state, at }) =>
+            at !== null && (
+              <p key={group.cuid} className="wrap-anywhere">
+                {ownAccessWords(group.name, state, at, zone)}
+              </p>
+            ),
+        )}
       </header>
 
       {lockScreen.image && (

@@ -224,6 +224,7 @@ export default function InvitationImportsIndexPage(props: InvitationImportPagePr
               memberTags={props.memberTags}
               canGiveAccessGroups={permissions.canManageAccessGroupMembers}
               canGiveMemberTags={permissions.canAssignMemberTags}
+              canChooseLength={false}
               value={grants}
               onChange={setGrants}
             />

@@ -6,6 +6,7 @@ import { useState } from 'react';
 import type { InvitationAccessGroup, MemberTag } from '@knowii/common';
 import type { InvitationGrants, InvitationGrantsPickerProps } from './InvitationGrantsPicker';
 import { InvitationGrantsPicker, NO_INVITATION_GRANTS } from './InvitationGrantsPicker';
+import { NO_END } from './AccessEnd';
 import { INVITATION_WORDS } from './invitation-words';
 
 const tag = (cuid: string, name: string, visibility: MemberTag['visibility'] = 'members'): MemberTag => ({
@@ -37,6 +38,7 @@ function Harness(
       memberTags={tags}
       canGiveAccessGroups
       canGiveMemberTags
+      canChooseLength
       value={value}
       onChange={(next) => {
         setValue(next);
@@ -80,9 +82,47 @@ describe('InvitationGrantsPicker (#1390)', () => {
     await userEvent.click(within(dialog).getByRole('checkbox', { name: 'paid' }));
     await userEvent.click(within(dialog).getByRole('button', { name: INVITATION_WORDS.pickerDone }));
 
-    expect(last).toEqual({ accessGroups: ['g2'], memberTags: ['t1'] });
+    expect(last).toEqual({ accessGroups: ['g2'], memberTags: ['t1'], length: NO_END });
     const button = await screen.findByRole('button', { name: INVITATION_WORDS.pickerButtonWithCount(2) });
     await waitFor(() => expect(button).toHaveFocus());
+  });
+
+  it('asks for how long only when a group is chosen, and keeps the dialog open for a wrong number of days (#1452)', async () => {
+    let last: InvitationGrants = NO_INVITATION_GRANTS;
+    render(<Harness onValue={(value) => (last = value)} />);
+    await userEvent.click(screen.getByRole('button', { name: INVITATION_WORDS.pickerButton }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Founder' }));
+    expect(within(dialog).queryByRole('group', { name: 'For how long' })).toBeNull();
+
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'paid' }));
+    const length = within(within(dialog).getByRole('group', { name: 'For how long' }));
+    expect(length.getByRole('radio', { name: 'Without an end' })).toBeChecked();
+    await userEvent.click(length.getByRole('radio', { name: 'For a number of days' }));
+    const days = length.getByLabelText('Number of days');
+    expect(days).toHaveValue('30');
+    await userEvent.clear(days);
+    await userEvent.type(days, '366');
+    await userEvent.click(within(dialog).getByRole('button', { name: INVITATION_WORDS.pickerDone }));
+    expect(length.getByRole('alert')).toHaveTextContent('Enter a number of days from 1 to 365');
+    await waitFor(() => expect(days).toHaveFocus());
+
+    await userEvent.clear(days);
+    await userEvent.type(days, '14');
+    await userEvent.click(within(dialog).getByRole('button', { name: INVITATION_WORDS.pickerDone }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(last).toEqual({ accessGroups: ['g2'], memberTags: ['t1'], length: { hasEnd: true, value: '14' } });
+  });
+
+  it('asks no length where a group cannot come for a number of days, as in an import from a file (#1452)', async () => {
+    render(<Harness canChooseLength={false} />);
+    await userEvent.click(screen.getByRole('button', { name: INVITATION_WORDS.pickerButton }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'paid' }));
+
+    expect(within(dialog).queryByRole('group', { name: 'For how long' })).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: INVITATION_WORDS.pickerDone }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('shows one fieldset alone when the reader may give only that', async () => {
@@ -102,7 +142,9 @@ describe('InvitationGrantsPicker (#1390)', () => {
 
   it('holds at most 20 tags: the 21st cannot be checked, and a polite status says why', async () => {
     const many = Array.from({ length: 21 }, (_, index) => tag(`m${index}`, `Tag ${String(index).padStart(2, '0')}`));
-    render(<Harness memberTags={many} initial={{ accessGroups: [], memberTags: many.slice(0, 19).map((item) => item.cuid) }} />);
+    render(
+      <Harness memberTags={many} initial={{ accessGroups: [], memberTags: many.slice(0, 19).map((item) => item.cuid), length: NO_END }} />,
+    );
 
     await userEvent.click(screen.getByRole('button', { name: INVITATION_WORDS.pickerButtonWithCount(19) }));
     const dialog = await screen.findByRole('dialog');
@@ -125,7 +167,7 @@ describe('InvitationGrantsPicker (#1390)', () => {
   it('gives the reason next to a group that cannot be chosen (#1391), and the box is off', async () => {
     render(
       <Harness
-        initial={{ accessGroups: ['g2'], memberTags: [] }}
+        initial={{ accessGroups: ['g2'], memberTags: [], length: NO_END }}
         accessGroupNote={(group) => (group.cuid === 'g2' ? { text: 'A rule gives this group', canCheck: false } : null)}
       />,
     );
@@ -142,7 +184,7 @@ describe('InvitationGrantsPicker (#1390)', () => {
     let last: InvitationGrants | null = null;
     render(
       <Harness
-        initial={{ accessGroups: ['g2'], memberTags: [] }}
+        initial={{ accessGroups: ['g2'], memberTags: [], length: NO_END }}
         onValue={(value) => (last = value)}
         accessGroupNote={(group) => (group.cuid === 'g2' ? { text: 'An entitlement gives this group', canCheck: true } : null)}
       />,
@@ -157,7 +199,7 @@ describe('InvitationGrantsPicker (#1390)', () => {
 
     await userEvent.click(box);
     expect(box).not.toBeChecked();
-    expect(last).toEqual({ accessGroups: [], memberTags: [] });
+    expect(last).toEqual({ accessGroups: [], memberTags: [], length: NO_END });
     await userEvent.click(box);
     expect(box).toBeChecked();
   });

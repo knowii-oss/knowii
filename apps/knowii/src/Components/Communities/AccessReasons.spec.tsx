@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { AccessGroup, AccessGroupMember, AccessReason, CommunityRole, OwnAccess } from '@knowii/common';
 import { AppDataProvider, isolate, knowiiApiClient, MAX_ENDED_ACCESS_REASONS } from '@knowii/common';
-import { Toaster } from '@/Components/ui';
+import { AccountTimeZoneProvider, Toaster } from '@/Components/ui';
 import { accessReason } from '@/test-utils/access-reasons';
 import { sentenceText } from '@/test-utils/sentence-text';
 import { YourAccess } from './AccessReasons';
@@ -23,6 +23,8 @@ const person = (cuid: string, name: string, reasons: AccessReason[], ended: Acce
   avatar_url: null,
   reasons,
   ended_reasons: ended,
+  ends_at: null,
+  reads_every_space: false,
 });
 
 async function openWith(...items: [AccessGroupMember, ...AccessGroupMember[]]) {
@@ -161,6 +163,15 @@ describe('the reasons of a member of a group (#1452)', () => {
     await waitFor(() => expect(dialog.getByText('Ben Osei').closest('li')).toHaveFocus());
   });
 
+  it('says of an owner or an admin that they still read every space (#1452)', async () => {
+    const dialog = await openWith({ ...person('u1', 'Ada Lind', [accessReason('manual')]), reads_every_space: true });
+
+    await userEvent.click(dialog.getByRole('button', { name: 'Remove Ada Lind from the group' }));
+    expect(await screen.findByRole('dialog', { name: 'Remove Ada Lind from Club?' })).toHaveAccessibleDescription(
+      'They still read every space, because of their role in the community. You can add them again.',
+    );
+  });
+
   it('lists before the press every reason that goes, when a person with several reasons leaves the group', async () => {
     const dialog = await openWith(person('u1', 'Ada Lind', [accessReason('manual', { granted_by: mara }), accessReason('new_member')]));
 
@@ -231,6 +242,8 @@ describe('"Your access" (#1452)', () => {
   const access: OwnAccess[] = [
     {
       group: { cuid: 'g1', name: 'Club' },
+      state: 'holds',
+      at: null,
       reasons: [
         accessReason('manual', { note: 'Guest speaker' }),
         accessReason('invitation', { granted_by: mara }),
@@ -239,6 +252,9 @@ describe('"Your access" (#1452)', () => {
         accessReason('rule', { account: 'Atlas Shop' }),
       ],
     },
+  ];
+  const line = (state: OwnAccess['state'], at: string | null, reasons: AccessReason[]): OwnAccess[] => [
+    { group: { cuid: 'g1', name: 'Club' }, state, at, reasons },
   ];
   const show = (role: CommunityRole, shown = access) => render(<YourAccess access={shown} role={role} />);
 
@@ -265,6 +281,38 @@ describe('"Your access" (#1452)', () => {
     expect(
       screen.getByText(`You read every space, because you are ${words}. These groups count again when your role changes.`),
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    ['holds' as const, '2020-01-28T22:59:59+00:00', 'You have Club until 28 January 2020. What you wrote stays.'],
+    ['holds' as const, '2020-01-29T06:59:00+00:00', 'You have Club until 29 January 2020, 07:59. What you wrote stays.'],
+    ['starts' as const, '2020-01-14T17:00:00+00:00', 'Club opens for you on 14 January 2020, 18:00.'],
+    ['ended' as const, '2020-01-28T22:59:59+00:00', 'Your access to Club ended on 28 January 2020. What you wrote and what you did stays.'],
+    [
+      'had' as const,
+      '2020-01-28T22:59:59+00:00',
+      'You had Club until 28 January 2020. An invitation gives it for a number of days once. Ask the team if you need it again.',
+    ],
+  ])('says in the zone of the account that a group %s, %s', (state, at, words) => {
+    render(
+      <AccountTimeZoneProvider value="Europe/Brussels">
+        <YourAccess access={line(state, at, [])} role="member" />
+      </AccountTimeZoneProvider>,
+    );
+    expect(screen.getByRole('listitem').textContent?.replace(/[\u2066-\u2069]/g, '')).toBe(`Club${words}`);
+    expect(screen.queryByText(/^These groups open/) !== null).toBe(state === 'holds');
+  });
+
+  it('says the end of a single reason once, and the end of each of several reasons', () => {
+    const until = (day: string) => accessReason('manual', { ends_at: `2020-01-${day}T12:00:00+00:00` });
+    const { rerender } = show('member', line('holds', '2020-01-28T12:00:00+00:00', [until('28')]));
+    expect(screen.getAllByText(/until 28 January 2020/)).toHaveLength(1);
+
+    rerender(<YourAccess access={line('holds', '2020-01-28T12:00:00+00:00', [until('28'), until('20')])} role="member" />);
+    expect(linesOf(screen.getByRole('list', { name: 'Why you have Club' }))).toEqual([
+      expect.stringMatching(/, until 28 January 2020/),
+      expect.stringMatching(/, until 20 January 2020/),
+    ]);
   });
 
   it('is not there for a person without a group', () => {

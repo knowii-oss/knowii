@@ -37,6 +37,7 @@ const link = (cuid: string, name: string, changes: Partial<InviteLink> = {}): In
   max_uses: null,
   uses_count: 0,
   access_groups: [],
+  access_days: null,
   member_tags: [],
   created_at: '2026-11-23T10:00:00.000000Z',
   updated_at: '2026-11-23T10:00:00.000000Z',
@@ -197,6 +198,7 @@ describe('InviteLinksManager (#1391)', () => {
       expect(create).toHaveBeenCalledWith('c1', {
         name: 'Course buyers',
         access_groups: [],
+        access_days: null,
         member_tags: [],
         expires_at: '2026-12-01T10:00:00+01:00',
         max_uses: 100,
@@ -278,6 +280,51 @@ describe('InviteLinksManager (#1391)', () => {
     // The text of a toast moves into its live region after a moment: the element that was found can be gone
     await screen.findByText(sentenceText('Invite link "Webinar replay" saved'));
     expect(await rowOf('Webinar replay')).toBeInTheDocument();
+  });
+
+  it('gives the groups for a number of days, says it in words, and sends the days alone when only they change (#1452)', async () => {
+    const cohort = link('l5', 'Cohort link', { access_groups: [{ cuid: 'g1', name: 'Cohort', fed_by_rule: false }], access_days: 30 });
+    vi.spyOn(knowiiApiClient.communities.inviteLinks, 'list').mockResolvedValue({ ok: true, message: '', data: [cohort] });
+    const update = vi
+      .spyOn(knowiiApiClient.communities.inviteLinks, 'update')
+      .mockResolvedValue({ ok: true, message: '', data: { ...cohort, access_days: 1 } });
+    renderManager();
+
+    const row = await rowOf('Cohort link');
+    expect(row).toHaveTextContent(/Cohort.*, for 30 days/);
+    await userEvent.click(within(row).getByRole('button', { name: 'Edit the link Cohort link' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit the invite link "Cohort link"' });
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Access groups and tags/ }));
+    const picker = await screen.findByRole('dialog', { name: 'Access groups and tags' });
+    await userEvent.clear(within(picker).getByLabelText('Number of days'));
+    await userEvent.type(within(picker).getByLabelText('Number of days'), '1');
+    await userEvent.click(within(picker).getByRole('button', { name: 'Done' }));
+    expect(await within(dialog).findByText(/Cohort.*, for 1 day$/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(update).toHaveBeenCalledWith('c1', 'l5', { name: 'Cohort link', max_uses: null, access_days: 1 }));
+    await waitFor(async () => expect(await rowOf('Cohort link')).toHaveTextContent(/Cohort.*, for 1 day/));
+  });
+
+  it('sends no length with the last group that goes (#1452)', async () => {
+    const cohort = link('l5', 'Cohort link', { access_groups: [{ cuid: 'g1', name: 'Cohort', fed_by_rule: false }], access_days: 30 });
+    vi.spyOn(knowiiApiClient.communities.inviteLinks, 'list').mockResolvedValue({ ok: true, message: '', data: [cohort] });
+    const update = vi
+      .spyOn(knowiiApiClient.communities.inviteLinks, 'update')
+      .mockResolvedValue({ ok: true, message: '', data: { ...cohort, access_groups: [], access_days: null } });
+    renderManager();
+
+    await userEvent.click(within(await rowOf('Cohort link')).getByRole('button', { name: 'Edit the link Cohort link' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit the invite link "Cohort link"' });
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Access groups and tags/ }));
+    const picker = await screen.findByRole('dialog', { name: 'Access groups and tags' });
+    await userEvent.click(within(picker).getByRole('checkbox', { name: 'Cohort' }));
+    await userEvent.click(within(picker).getByRole('button', { name: 'Done' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith('c1', 'l5', { name: 'Cohort link', max_uses: null, access_groups: [], access_days: null }),
+    );
   });
 
   it('sends no groups and no tags when an edit changes only the name, also when the groups never load', async () => {

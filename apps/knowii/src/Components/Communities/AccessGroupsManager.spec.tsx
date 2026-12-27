@@ -24,7 +24,13 @@ const paid: AccessGroup = {
   created_at: '',
 };
 const ada: Author = { cuid: 'u1', name: 'Ada Lovelace', username: 'ada-lovelace', avatar_url: null };
-const adaMember: AccessGroupMember = { ...ada, reasons: [accessReason('manual')], ended_reasons: [] };
+const adaMember: AccessGroupMember = {
+  ...ada,
+  reasons: [accessReason('manual')],
+  ended_reasons: [],
+  ends_at: null,
+  reads_every_space: false,
+};
 
 const page = (items: AccessGroupMember[]): Paginated<AccessGroupMember> => ({
   items,
@@ -209,7 +215,7 @@ describe('AccessGroupsManager (#1241)', () => {
 
     await userEvent.type(within(dialog).getByLabelText('Username or email'), 'grace@example.com');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
-    await waitFor(() => expect(add).toHaveBeenCalledWith('c1', 'g1', { email: 'grace@example.com' }));
+    await waitFor(() => expect(add).toHaveBeenCalledWith('c1', 'g1', { email: 'grace@example.com', ends_at: null }));
     await waitFor(() => expect(within(dialog).getByLabelText('Username or email')).toHaveValue(''));
     // The text is the same whoever has the address
     expect(
@@ -218,7 +224,7 @@ describe('AccessGroupsManager (#1241)', () => {
 
     await userEvent.type(within(dialog).getByLabelText('Username or email'), '@grace-hopper');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
-    await waitFor(() => expect(add).toHaveBeenLastCalledWith('c1', 'g1', { username: 'grace-hopper' }));
+    await waitFor(() => expect(add).toHaveBeenLastCalledWith('c1', 'g1', { username: 'grace-hopper', ends_at: null }));
     expect(await screen.findByText(sentenceText('Ada Lovelace added to Paid members'))).toBeInTheDocument();
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Remove Ada Lovelace from the group' }));
@@ -273,7 +279,7 @@ describe('AccessGroupsManager (#1241)', () => {
     await userEvent.clear(within(dialog).getByLabelText('Username'));
     await userEvent.type(within(dialog).getByLabelText('Username'), '@ada-lovelace');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
-    await waitFor(() => expect(add).toHaveBeenCalledWith('c1', 'g1', { username: 'ada-lovelace' }));
+    await waitFor(() => expect(add).toHaveBeenCalledWith('c1', 'g1', { username: 'ada-lovelace', ends_at: null }));
   });
 
   it('deletes a group after a confirmation', async () => {
@@ -339,6 +345,8 @@ describe('AccessGroupsManager "Show more" of the members (#657)', () => {
     avatar_url: null,
     reasons: [accessReason('manual')],
     ended_reasons: [],
+    ends_at: null,
+    reads_every_space: false,
   };
   const alan: AccessGroupMember = {
     cuid: 'u3',
@@ -347,6 +355,8 @@ describe('AccessGroupsManager "Show more" of the members (#657)', () => {
     avatar_url: null,
     reasons: [accessReason('manual')],
     ended_reasons: [],
+    ends_at: null,
+    reads_every_space: false,
   };
 
   // The first part of a list that has more
@@ -390,7 +400,7 @@ describe('AccessGroupsManager "Show more" of the members (#657)', () => {
     expect(more).toHaveAttribute('aria-busy', 'true');
     expect(more).toHaveAttribute('aria-disabled', 'true');
     expect(list).toHaveBeenCalledTimes(2);
-    expect(list).toHaveBeenLastCalledWith('c1', 'g1', 20, 20);
+    expect(list).toHaveBeenLastCalledWith('c1', 'g1', 20, 20, null);
 
     await userEvent.click(more);
     more.focus();

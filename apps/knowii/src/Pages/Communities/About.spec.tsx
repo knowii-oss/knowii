@@ -163,7 +163,9 @@ describe('CommunityAboutPage', () => {
   });
 
   it('says to the member which groups they have and why (#1452)', () => {
-    renderPage('member', {}, {}, null, [{ group: { cuid: 'g1', name: 'Club' }, reasons: [accessReason('new_member')] }]);
+    renderPage('member', {}, {}, null, [
+      { group: { cuid: 'g1', name: 'Club' }, state: 'holds', at: null, reasons: [accessReason('new_member')] },
+    ]);
 
     const card = screen.getByRole('region', { name: 'Your access' });
     expect(within(card).getByRole('list', { name: 'Why you have Club' })).toHaveTextContent('You got it when you joined, 4 January 2027');

@@ -138,6 +138,8 @@ export const communityInvitationSchema = z.object({
   // The join hides the person from the member lists (#1396): only the import of an audience file sets it
   hidden_from_member_list: z.boolean(),
   access_groups: z.array(invitationAccessGroupSchema),
+  // For how many days the person gets the access groups, null without an end (#1452)
+  access_days: z.number().int().nullable(),
   member_tags: z.array(memberTagSchema),
 });
 export type CommunityInvitation = z.infer<typeof communityInvitationSchema>;
@@ -177,5 +179,6 @@ export const communityInvitationFormSchema = z.object({
   // Cuids of the access groups and the member tags that the person gets at the join (#1390)
   access_groups: z.array(z.string()).max(MAX_ACCESS_GROUPS_PER_COMMUNITY).optional(),
   member_tags: z.array(z.string()).max(MAX_MEMBER_TAGS_PER_MEMBER).optional(),
+  access_days: z.number().int().nullable().optional(),
 });
 export type CommunityInvitationForm = z.infer<typeof communityInvitationFormSchema>;

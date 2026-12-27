@@ -95,10 +95,12 @@ import {
   COMMUNITY_MEMBER_TAG_MEMBER_API_PATH,
   COMMUNITY_API_PARAM_MEMBER_TAG,
   COMMUNITY_ACCESS_GROUP_API_PATH,
+  COMMUNITY_ACCESS_GRANT_API_PATH,
   COMMUNITY_ACCESS_GROUP_MEMBERS_API_PATH,
   COMMUNITY_ACCESS_GROUP_RULES_API_PATH,
   COMMUNITY_ACCESS_GROUP_SPACE_GROUPS_API_PATH,
   COMMUNITY_ACCESS_GROUP_MEMBER_API_PATH,
+  COMMUNITY_API_PARAM_ACCESS_GRANT,
   COMMUNITY_API_PARAM_ACCESS_GROUP,
   COMMUNITY_UPLOADS_API_PATH,
   COMMUNITY_SPACE_GROUP_API_PATH,
@@ -2240,8 +2242,9 @@ export const knowiiApiClient = {
           groupCuid: string,
           limit: number,
           offset: number,
+          endsBefore?: string | null,
         ): Promise<ApiResult<Paginated<AccessGroupMember>>> => {
-          const url = `${accessGroupPath(communityCuid, groupCuid, COMMUNITY_ACCESS_GROUP_MEMBERS_API_PATH)}?limit=${limit}&offset=${offset}`;
+          const url = `${accessGroupPath(communityCuid, groupCuid, COMMUNITY_ACCESS_GROUP_MEMBERS_API_PATH)}?limit=${limit}&offset=${offset}${endsBefore ? `&ends_before=${encodeURIComponent(endsBefore)}` : ''}`;
           try {
             const response = await fetch(url, { headers: { Accept: 'application/json' } });
             const parsed = z
@@ -2280,6 +2283,22 @@ export const knowiiApiClient = {
             'Failed to remove the member.',
           ),
       },
+    },
+    accessGrants: {
+      /**
+       * Change the end of one reason that a person gave (#1452); null takes it away
+       */
+      update: (communityCuid: string, grantCuid: string, input: { ends_at: string | null }): Promise<ApiResult<AccessGroupMember>> =>
+        apiRequest(
+          'patch',
+          apiPath(COMMUNITY_ACCESS_GRANT_API_PATH, {
+            [SPACE_API_PARAM_COMMUNITY]: communityCuid,
+            [COMMUNITY_API_PARAM_ACCESS_GRANT]: grantCuid,
+          }),
+          accessGroupMemberSchema,
+          'The end did not change. Try again.',
+          input,
+        ),
     },
     reactions: {
       /**

@@ -210,3 +210,44 @@ describe('the line about a full storage, for the people who manage the community
     expect(within(lineOf(text)).queryByRole('link', { name: /settings/ })).not.toBeInTheDocument();
   });
 });
+
+describe('the line about the end of an access (#1452)', () => {
+  beforeEach(() => {
+    spyOnNotificationApi().list.mockResolvedValue(
+      page([
+        makeNotification('a', {
+          kind: 'access_ends_soon',
+          reason: 'has_access',
+          space: null,
+          actor: null,
+          actors: [],
+          title: null,
+          excerpt: '',
+          access: { group: { cuid: 'g1', name: 'Club' }, ends_at: '2027-01-28T10:00:00+00:00' },
+          target: { ...newReport('a').target, moderation_case_cuid: null, access_group_cuid: 'g1' },
+        }),
+      ]),
+    );
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('opens "Your access", shows a key and no name, and says why', async () => {
+    const user = userEvent.setup();
+    renderBell();
+    await user.click(screen.getByRole('button', { name: /^Notifications/ }));
+    const line = (await within(panel()).findByText(/^Your access to Club ends on/)).closest('li') as HTMLElement;
+
+    expect(within(line).getByRole('link', { name: /^(New )?Your access to Club ends on/ })).toHaveAttribute(
+      'href',
+      '/communities.about?communitySlug=knowii#your-access-title',
+    );
+    expect(line.querySelector('[data-line-icon="access"]')).toHaveAttribute('aria-hidden', 'true');
+    expect(line).not.toHaveTextContent('Deleted member');
+    await user.click(within(line).getByRole('button', { name: /^More for: Your access to Club/ }));
+    expect(screen.queryByRole('menuitem', { name: /Mute/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'Why did I get this?' }));
+    expect(line).toHaveTextContent('The team of Knowii gave you an access with an end.');
+  });
+});

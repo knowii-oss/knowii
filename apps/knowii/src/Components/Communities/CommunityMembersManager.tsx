@@ -56,6 +56,7 @@ import { MemberTagsDialog } from './MemberTagsDialog';
 import { RemoveMemberDialog } from './RemoveMemberDialog';
 import type { InvitationGrants } from './InvitationGrantsPicker';
 import { InvitationGrantsPicker, NO_INVITATION_GRANTS } from './InvitationGrantsPicker';
+import { daysError, daysOf } from './AccessEnd';
 import { INVITATION_WORDS } from './invitation-words';
 
 export interface CommunityMembersManagerProps {
@@ -124,7 +125,10 @@ export function CommunityMembersManager({
   // What the invitation gives at the join (#1390): the choices of the community, and the choice of the form
   const canGiveAccessGroups = permissions.canManageAccessGroupMembers === true;
   const canGiveMemberTags = permissions.canAssignMemberTags === true;
-  const [grantChoices, setGrantChoices] = useState<{ accessGroups: InvitationAccessGroup[]; memberTags: MemberTag[] }>({
+  const [grantChoices, setGrantChoices] = useState<{
+    accessGroups: (InvitationAccessGroup & { isForNewMembers: boolean })[];
+    memberTags: MemberTag[];
+  }>({
     accessGroups: [],
     memberTags: [],
   });
@@ -251,7 +255,9 @@ export function CommunityMembersManager({
         return;
       }
       setGrantChoices({
-        accessGroups: groups?.ok ? groups.data.map((group) => ({ cuid: group.cuid, name: group.name })) : [],
+        accessGroups: groups?.ok
+          ? groups.data.map((group) => ({ cuid: group.cuid, name: group.name, isForNewMembers: group.for_new_members }))
+          : [],
         memberTags: tags?.ok ? tags.data : [],
       });
     });
@@ -293,18 +299,23 @@ export function CommunityMembersManager({
   const { errors } = form.formState;
 
   const onInvite = form.handleSubmit(async (data) => {
-    setGrantsError('');
+    const lengthProblem = grants.accessGroups.length > 0 ? daysError(grants.length) : null;
+    setGrantsError(lengthProblem ?? '');
+    if (lengthProblem !== null) {
+      return;
+    }
     const result = await knowiiApiClient.communities.invitations.create(communityCuid, {
       ...data,
       access_groups: grants.accessGroups,
       member_tags: grants.memberTags,
+      access_days: grants.accessGroups.length > 0 ? daysOf(grants.length) : null,
     });
     if (!result.ok) {
       for (const [field, messages] of Object.entries(result.errors)) {
         if ((field === 'email' || field === 'role') && messages[0]) {
           form.setError(field, { message: messages[0] });
         }
-        if ((field === 'access_groups' || field === 'member_tags') && messages[0]) {
+        if ((field === 'access_groups' || field === 'access_days' || field === 'member_tags') && messages[0]) {
           setGrantsError(messages[0]);
         }
       }
@@ -464,7 +475,13 @@ export function CommunityMembersManager({
                 memberTags={grantChoices.memberTags}
                 canGiveAccessGroups={canGiveAccessGroups}
                 canGiveMemberTags={canGiveMemberTags}
+                canChooseLength
                 value={grants}
+                accessGroupNote={(group) =>
+                  grantChoices.accessGroups.some((one) => one.cuid === group.cuid && one.isForNewMembers)
+                    ? { text: 'Every new member gets this group, without an end.', canCheck: true }
+                    : null
+                }
                 onChange={(value) => {
                   setGrants(value);
                   setGrantsError('');
@@ -627,7 +644,10 @@ export function CommunityMembersManager({
                       </span>
                       {invitation.access_groups.length > 0 && (
                         <span className="text-sm break-words text-muted">
-                          {INVITATION_WORDS.pendingAccessGroups(invitation.access_groups.map((group) => group.name).join(', '))}
+                          {INVITATION_WORDS.pendingAccessGroups(
+                            invitation.access_groups.map((group) => group.name).join(', '),
+                            invitation.access_days,
+                          )}
                         </span>
                       )}
                       <MemberTagList tags={invitation.member_tags} className="mt-1" />

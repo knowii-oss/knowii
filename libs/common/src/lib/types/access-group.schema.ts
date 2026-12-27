@@ -65,6 +65,10 @@ export type AccessReason = z.infer<typeof accessReasonSchema>;
 export const accessGroupMemberSchema = authorSchema.extend({
   reasons: z.array(accessReasonSchema),
   ended_reasons: z.array(accessReasonSchema),
+  // The end of the access: the latest end of the reasons, null while one has none
+  ends_at: z.string().nullable(),
+  // The owner and the admins read every space, with or without the group
+  reads_every_space: z.boolean(),
 });
 export type AccessGroupMember = z.infer<typeof accessGroupMemberSchema>;
 
@@ -73,9 +77,19 @@ export type AccessGroupMember = z.infer<typeof accessGroupMemberSchema>;
  */
 export const ownAccessSchema = z.object({
   group: namedSchema,
+  // `had`: a length that the person had before, so a second one gave nothing
+  state: z.enum(['holds', 'starts', 'ended', 'had']),
+  // The start, the end, or the moment when it ended
+  at: z.string().nullable(),
   reasons: z.array(accessReasonSchema),
 });
 export type OwnAccess = z.infer<typeof ownAccessSchema>;
+
+/**
+ * A group that opens a locked space: the reader had it, or it opens for them later. WARNING: aligned with
+ * AccessReasonFor::ofLockedSpace()
+ */
+export type LockedAccess = Pick<OwnAccess, 'group' | 'state' | 'at'>;
 
 /**
  * The entitlement keys of a group, one per line or separated by commas or spaces, as the editor takes them
@@ -137,7 +151,7 @@ export type AccessGroupForm = z.infer<typeof accessGroupFormSchema>;
 /**
  * Who to add to a group: exactly one of the user cuid, the username or the email address
  */
-export type AccessGroupMemberInput = { member: string } | { username: string } | { email: string };
+export type AccessGroupMemberInput = ({ member: string } | { username: string } | { email: string }) & { ends_at?: string | null };
 
 /**
  * Where the opening of a space comes from (#1422, ADR 0041): a group given to the space itself, or a group given to

@@ -256,6 +256,32 @@ describe('notificationSentence (#1484)', () => {
     expect(line.target.storage_alert_cuid).toBe('s1');
   });
 
+  it('says the end of an access in the zone of the reader (#1452)', () => {
+    vi.useFakeTimers({ now: new Date('2027-01-21T10:00:00Z') });
+    const line = notificationSchema.parse({
+      ...resource,
+      kind: 'access_ends_soon',
+      level: 1,
+      reason: 'has_access',
+      actor: null,
+      actors: [],
+      title: null,
+      excerpt: '',
+      space: null,
+      access: { group: { cuid: 'g1', name: 'Club' }, ends_at: '2027-01-28T22:59:59+00:00' },
+      target: { ...resource.target, access_group_cuid: 'g1' },
+    });
+
+    expect(notificationSentence(line, 'Europe/Brussels')).toBe('Your access to Club ends on 28 January');
+    expect(notificationSentence(line, 'Asia/Tokyo')).toBe('Your access to Club ends on 29 January, 07:59');
+    expect(notificationSentence({ ...line, kind: 'access_ended' }, 'Europe/Brussels')).toBe('Your access to Club ended on 28 January');
+    expect(notificationSentence({ ...line, access: null })).toBe('Your access to a group ends soon');
+    expect(notificationReasonSentence(line)).toBe('The team of Knowii gave you an access with an end.');
+    const card = { title: null, excerpt: '', notification_kind: line.kind, access: line.access };
+    expect(catchUpLineHeadline(card, 'Europe/Brussels')).toBe('Your access to Club ends on 28 January');
+    vi.useRealTimers();
+  });
+
   it('uses the last author when the bundle has no list, and "Deleted member" without an author', () => {
     expect(notificationActorNames(notification({ actors: [], actor: person('Zoe') }))).toBe('Zoe');
     expect(notificationSentence(notification({ actors: [], actor: null }))).toBe('Deleted member replied to your post');

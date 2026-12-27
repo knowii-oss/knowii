@@ -2,7 +2,9 @@ import { useId, useState } from 'react';
 import type { InvitationAccessGroup, MemberTag } from '@knowii/common';
 import { MAX_MEMBER_TAGS_PER_MEMBER } from '@knowii/common';
 import { FaLock, FaTags } from 'react-icons/fa6';
-import { Badge, Button, Checkbox, Dialog, DialogCloseButton } from '@/Components/ui';
+import { Badge, Button, Checkbox, Dialog, useFocusOnRefusal } from '@/Components/ui';
+import type { AccessLength } from './AccessEnd';
+import { AccessLengthField, daysError, NO_END } from './AccessEnd';
 import { INVITATION_WORDS } from './invitation-words';
 
 /**
@@ -11,9 +13,13 @@ import { INVITATION_WORDS } from './invitation-words';
 export interface InvitationGrants {
   accessGroups: string[];
   memberTags: string[];
+  /**
+   * For how long the person gets the access groups (#1452): one length for all of them
+   */
+  length: AccessLength;
 }
 
-export const NO_INVITATION_GRANTS: InvitationGrants = { accessGroups: [], memberTags: [] };
+export const NO_INVITATION_GRANTS: InvitationGrants = { accessGroups: [], memberTags: [], length: NO_END };
 
 /**
  * The note next to a group of the picker, and whether its box can be checked
@@ -40,6 +46,10 @@ export interface InvitationGrantsPickerProps {
    * The reader may give member tags (`canAssignMemberTags`): the fieldset "Member tags" shows
    */
   canGiveMemberTags: boolean;
+  /**
+   * The groups can come for a number of days (#1452): "For how long" shows with a chosen group. An import from a file has none
+   */
+  canChooseLength: boolean;
   value: InvitationGrants;
   onChange: (value: InvitationGrants) => void;
   /**
@@ -78,6 +88,7 @@ export function InvitationGrantsPicker({
   memberTags,
   canGiveAccessGroups,
   canGiveMemberTags,
+  canChooseLength,
   value,
   onChange,
   accessGroupNote,
@@ -87,6 +98,8 @@ export function InvitationGrantsPicker({
   className,
 }: InvitationGrantsPickerProps) {
   const [open, setOpen] = useState(false);
+  const { fields, refused } = useFocusOnRefusal<HTMLDivElement>();
+  const [lengthError, setLengthError] = useState<string | null>(null);
   const id = useId();
   const groups = canGiveAccessGroups ? byName(accessGroups) : [];
   const tags = canGiveMemberTags ? byName(memberTags) : [];
@@ -105,6 +118,7 @@ export function InvitationGrantsPicker({
     onChange({
       accessGroups: checked ? [...chosenGroups, cuid] : chosenGroups.filter((item) => item !== cuid),
       memberTags: chosenTags,
+      length: value.length,
     });
   };
 
@@ -116,6 +130,7 @@ export function InvitationGrantsPicker({
     onChange({
       accessGroups: chosenGroups,
       memberTags: checked ? [...chosenTags, cuid] : chosenTags.filter((item) => item !== cuid),
+      length: value.length,
     });
   };
 
@@ -135,7 +150,21 @@ export function InvitationGrantsPicker({
         onClose={() => setOpen(false)}
         title={INVITATION_WORDS.pickerTitle}
         description={description}
-        footer={<DialogCloseButton variant="primary">{INVITATION_WORDS.pickerDone}</DialogCloseButton>}
+        footer={
+          <Button
+            onClick={() => {
+              const problem = canChooseLength && chosenGroups.length > 0 ? daysError(value.length) : null;
+              setLengthError(problem);
+              if (problem === null) {
+                setOpen(false);
+              } else {
+                refused();
+              }
+            }}
+          >
+            {INVITATION_WORDS.pickerDone}
+          </Button>
+        }
       >
         <div className="flex flex-col gap-6">
           {groups.length > 0 && (
@@ -170,6 +199,19 @@ export function InvitationGrantsPicker({
                   );
                 })}
               </ul>
+              {canChooseLength && chosenGroups.length > 0 && (
+                <div ref={fields} className="mt-3 border-t border-border pt-3">
+                  <AccessLengthField
+                    mode="days"
+                    length={value.length}
+                    onChange={(length) => {
+                      onChange({ accessGroups: chosenGroups, memberTags: chosenTags, length });
+                      setLengthError(null);
+                    }}
+                    error={lengthError}
+                  />
+                </div>
+              )}
             </fieldset>
           )}
           {tags.length > 0 && (

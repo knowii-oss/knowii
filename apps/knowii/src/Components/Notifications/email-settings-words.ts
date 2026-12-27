@@ -38,6 +38,8 @@ export const EMAIL_SETTINGS_WORDS = {
   } satisfies Record<keyof NotificationEmailSettings['groups'], { name: string; description: string }>,
   // It has no switch: the pause, the quiet hours and the stop of a community apply to it (ADR 0081, point 39)
   reports: 'If you decide on reports in a community, you also get an email about new reports.',
+  // The same, for the reminder before the end of an access (#1452)
+  access: 'If your access to a group has an end, you also get an email some days before it.',
 
   quietLegend: 'Quiet hours',
   quietFrom: 'Quiet hours start',
