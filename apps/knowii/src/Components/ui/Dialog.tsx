@@ -7,6 +7,7 @@ import { Button } from './Button';
 import { cn } from './cn';
 import { openAtTitle, reserveFooterSpace, revealNewErrors } from './dialog-scroll';
 import { hasContent } from './has-content';
+import { useFirstFocus } from './use-first-focus';
 import { KeepFocusInNextDialog, useReturnFocus } from './use-return-focus';
 
 export type DialogSize = 'sm' | 'md' | 'lg';
@@ -107,6 +108,8 @@ export function Dialog({
   autoFocusClose = false,
 }: DialogProps) {
   useReturnFocus(open);
+  const content = useRef<HTMLDivElement>(null);
+  useFirstFocus(open, content);
   // The question "Discard your text?" is open
   const [asking, setAsking] = useState(false);
   // The last element of the panel that had the focus. Escape takes the focus away before the dialog hears it, so the
@@ -181,6 +184,7 @@ export function Dialog({
           className="fixed inset-0 bg-black/70 transition-opacity duration-200 ease-out data-closed:opacity-0 motion-reduce:transition-none"
         />
         <div
+          ref={content}
           data-slot="dialog-scroller"
           className="fixed inset-0 w-screen overflow-y-auto [@media(height>=20rem)]:scroll-pb-(--dialog-actions)"
         >
