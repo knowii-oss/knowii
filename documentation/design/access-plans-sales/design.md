@@ -1,6 +1,6 @@
 # Access, plans and sales design for the Knowii Platform (2026-12-27)
 
-Status: Approved (2026-12-27). Built: slice F1, the switches of an instance (#1908), with the programs as the first feature. The numbers and the prices of section 12 are a proposal. Tracking issues: #1903 (switches and plans) and #1899 (sales), with #1908, #1452, #1909, #1910, #1911, #869, #613, #1900, #1901, #335, #1907 and #1912. Order of the work: #1913. Decision records: [ADR 0087](../../adr/0087-one-class-answers-which-features-an-instance-has.md) (switches), [ADR 0088](../../adr/0088-each-access-keeps-its-reasons-and-one-row-says-who-is-in-a-group.md) (reasons), [ADR 0089](../../adr/0089-the-storage-of-a-community-is-the-sum-of-its-stored-files.md) (storage), [ADR 0090](../../adr/0090-plans-are-configuration-and-open-tools-for-the-managers.md) (plans) and [ADR 0091](../../adr/0091-a-community-sells-through-an-offer-and-the-provider-is-read.md) (sales).
+Status: Approved (2026-12-27). Built: slice F1, the switches of an instance (#1908), with the programs as the first feature, and slice G1, the reasons for access (#1452). The numbers and the prices of section 12 are a proposal. Tracking issues: #1903 (switches and plans) and #1899 (sales), with #1908, #1452, #1909, #1910, #1911, #869, #613, #1900, #1901, #335, #1907 and #1912. Order of the work: #1913. Decision records: [ADR 0087](../../adr/0087-one-class-answers-which-features-an-instance-has.md) (switches), [ADR 0088](../../adr/0088-each-access-keeps-its-reasons-and-one-row-says-who-is-in-a-group.md) (reasons), [ADR 0089](../../adr/0089-the-storage-of-a-community-is-the-sum-of-its-stored-files.md) (storage), [ADR 0090](../../adr/0090-plans-are-configuration-and-open-tools-for-the-managers.md) (plans) and [ADR 0091](../../adr/0091-a-community-sells-through-an-offer-and-the-provider-is-read.md) (sales).
 
 An instance chooses which features exist. A community can pay the instance for a plan. A member can pay a community for an offer. This design says how the three fit together, and what a person keeps when one of them ends.
 
@@ -252,6 +252,8 @@ An entitlement that goes away and comes back is one grant that ended and a new o
 | The owner and the admins                     | Every reason of every member, with who gave it, the dates, and the ones that ended in the retention period  |
 | A moderator who sees the access groups today | The same, but a `purchase` and a `rule` say "By another way" only: who pays is for the owner and the admins |
 | Another member                               | Nothing                                                                                                     |
+
+Three details, settled with slice G1. The name of an invite link is for the owner and the admins only, as its page is: a moderator and the person read "By an invite link". The person reads who invited them, and no name of a manager who added them by hand. The person sees their own reasons on the About page of the community.
 
 The member list of a group gets a filter "Ends in the next 30 days", with the person, the reason and the date. It leaves out the purchases that renew. It is the report of #1452, and it answers its wish for a reminder to the managers too: a list that they open, no message.
 

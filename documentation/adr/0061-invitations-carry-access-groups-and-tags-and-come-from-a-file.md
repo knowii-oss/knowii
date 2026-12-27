@@ -1,6 +1,6 @@
 # 0061. Invitations carry access groups and tags, and many invitations come from a file
 
-- Status: Accepted, amended by [0088](0088-each-access-keeps-its-reasons-and-one-row-says-who-is-in-a-group.md) (not built yet: the groups of an invitation keep the reason "invitation", and an invitation can give them for a number of days)
+- Status: Accepted, amended by [0088](0088-each-access-keeps-its-reasons-and-one-row-says-who-is-in-a-group.md) (the groups of an invitation keep the reason "invitation". Not built yet: an invitation can give them for a number of days)
 - Date: 2026-11-22
 - Issue: #1390
 - Pull request: #1714

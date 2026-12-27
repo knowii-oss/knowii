@@ -307,6 +307,13 @@ Vitest and Testing Library, in `*.spec.tsx` files next to the component. Test th
 5. The live event does not come to the page that made the change, so `Settings.tsx` raises one version for a save of "New members" and for a change in `AccessGroupsManager` (`onChanged`): each section loads again after the other. After a new live connection (`useSocketReconnected`), the page loads the groups and the spaces again: the delete of a group ends the connections of the members. The manager shows "Every new member" at a marked group, and its rule editor says that a rule takes the mark away.
 6. The words are in `Components/Communities/onboarding-texts.ts`. The release test is [`design/onboarding/release-test.md`](../design/onboarding/release-test.md).
 
+## The reasons for access (#1452, [ADR 0088](../adr/0088-each-access-keeps-its-reasons-and-one-row-says-who-is-in-a-group.md), [design](../design/access-plans-sales/design.md) 4.5)
+
+1. `Components/Communities/AccessReasons` holds every word of a reason, for the people who manage the members and for the person. The server leaves out what the reader may not see: the page decides nothing.
+2. `Components/Communities/GroupMembersDialog` lists the members of a group with their reasons and, closed, the reasons that ended. "Remove" shows only when a reason can be taken away. Its question says what goes, what stays, and whether the person stays in the group, before the press.
+3. The answer of the removal is the truth: with a member the person stays, with what the answer says; without one the person goes from the list.
+4. The About page shows "Your access" to a person who is in at least one group (the prop `access`): their groups by name, each with its reasons.
+
 ## The "Getting started" card (#1398, [ADR 0083](../adr/0083-new-members-get-marked-access-groups-and-a-landing-space.md), [design](../design/onboarding/design.md) 6.2 to 6.4)
 
 1. `Components/Communities/GettingStartedCard` shows the prop `gettingStarted` on the community home (the first card, after the program that the member goes on with) and above "My Communities" on the dashboard. With the prop `community` (the home) the page names the community; without it (the dashboard) the card names its own community and links to it. The steps come from the server and tick at a page load, and when the window gets the focus again while the card is open: the card then reads its state through the API, so it follows another tab (hidden, finished, a step done).
