@@ -1,0 +1,93 @@
+<?php
+
+use App\Enums\KnowiiFeature;
+use App\Support\Features;
+use Tests\TestCase;
+
+/*
+ * The one answer about the features of an instance (#1908, ADR 0087), and the setting behind it
+ */
+
+uses(TestCase::class);
+
+test('without a setting, an instance has every feature that this version has', function () {
+    $built = array_values(array_filter(KnowiiFeature::cases(), static fn (KnowiiFeature $feature): bool => $feature->isBuilt()));
+
+    expect(Features::namesOff(''))->toBe([])
+        ->and(config('features.off'))->toBe([])
+        ->and(Features::names())->toBe(array_column($built, 'value'))
+        ->and(Features::names())->toContain('programs');
+});
+
+test('a feature that this version does not have is not there, and its name can be in the setting', function () {
+    foreach (KnowiiFeature::cases() as $feature) {
+        expect(Features::exists($feature))->toBe($feature->isBuilt())
+            ->and(Features::namesOff($feature->value))->toBe([$feature->value]);
+    }
+});
+
+test('the setting switches a feature off, and nothing else', function () {
+    config()->set('features.off', ['programs']);
+
+    expect(Features::exists(KnowiiFeature::Programs))->toBeFalse()
+        ->and(Features::names())->not->toContain('programs')
+        ->and(Features::isSwitchedOff(KnowiiFeature::Payments))->toBeFalse();
+});
+
+test('a feature is off with the one that it needs, and not the other way round', function (KnowiiFeature $feature, KnowiiFeature $needed) {
+    config()->set('features.off', [$needed->value]);
+    expect($feature->needs())->toBe($needed)
+        ->and(Features::isSwitchedOff($feature))->toBeTrue()
+        ->and(Features::exists($feature))->toBeFalse();
+
+    config()->set('features.off', [$feature->value]);
+    expect(Features::isSwitchedOff($feature))->toBeTrue()
+        ->and(Features::isSwitchedOff($needed))->toBeFalse();
+})->with([
+    'cohorts are a part of the programs' => [KnowiiFeature::Cohorts, KnowiiFeature::Programs],
+    'recordings are a part of the rooms' => [KnowiiFeature::Recordings, KnowiiFeature::Rooms],
+]);
+
+test('the setting is a list of names with commas', function (string $setting, array $names) {
+    expect(Features::namesOff($setting))->toBe($names);
+})->with([
+    'spaces and an empty entry' => [' programs , payments,, ', ['programs', 'payments']],
+    'a name twice' => ['programs,programs', ['programs']],
+    'only a comma' => [',', []],
+]);
+
+test('an unknown name stops the start, with a text that names it and the known ones', function (string $setting, string $named) {
+    expect(static fn () => Features::namesOff($setting))->toThrow(InvalidArgumentException::class, 'FEATURES_OFF holds an unknown feature: '.$named.'. The features are: programs, cohorts, payments,');
+})->with([
+    'a typing mistake' => ['programs,paymets', '"paymets"'],
+    'another letter case' => ['Programs', '"Programs"'],
+    'two of them' => ['a,b', '"a", "b"'],
+]);
+
+test('the configuration file reads the setting, and refuses a wrong one', function () {
+    $file = config_path('features.php');
+    try {
+        $_SERVER['FEATURES_OFF'] = $_ENV['FEATURES_OFF'] = 'rooms, programs';
+        expect(require $file)->toBe(['off' => ['rooms', 'programs']]);
+        $_SERVER['FEATURES_OFF'] = $_ENV['FEATURES_OFF'] = 'rooms;programs';
+        expect(static fn () => require $file)->toThrow(InvalidArgumentException::class, '"rooms;programs"');
+    } finally {
+        $_SERVER['FEATURES_OFF'] = $_ENV['FEATURES_OFF'] = '';
+    }
+});
+
+test('the front-end, the operator guide and the example files know the same names', function () {
+    $root = dirname(__DIR__, 2);
+    $names = array_column(KnowiiFeature::cases(), 'value');
+    preg_match('/INSTANCE_FEATURES = \[(.*?)\]/s', (string) file_get_contents($root.'/libs/common/src/lib/types/instance-feature.schema.ts'), $list);
+    preg_match_all("/'([a-z_]+)'/", $list[1] ?? '', $inTheFrontEnd);
+    $guide = (string) file_get_contents($root.'/SELF_HOSTING.md');
+    $section = explode("\n### ", explode("\n### Features\n", $guide)[1] ?? '')[0];
+    preg_match_all('/^\| `([a-z_]+)`/m', $section, $inTheGuide);
+
+    expect($inTheFrontEnd[1])->toBe($names)
+        ->and($inTheGuide[1])->toBe($names);
+    foreach (['.env.example', '.env.production.example'] as $example) {
+        expect((string) file_get_contents($root.'/'.$example))->toMatch('/^FEATURES_OFF=$/m');
+    }
+});

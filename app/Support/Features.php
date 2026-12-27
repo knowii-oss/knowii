@@ -1,0 +1,66 @@
+<?php
+
+namespace App\Support;
+
+use App\Enums\KnowiiFeature;
+use InvalidArgumentException;
+
+/**
+ * Which features this instance has (#1908, ADR 0087): the one answer, for the pages, the API, the menus, the jobs, the mails and
+ * the legal texts. No other code reads the setting (`FEATURES_OFF`, config/features.php).
+ *
+ * A switch says what exists. It never says who reads a space: no policy and no reading rule asks this class.
+ */
+final class Features
+{
+    /**
+     * Whether the feature is a part of this instance: this version has it, and the operator did not switch it off
+     */
+    public static function exists(KnowiiFeature $feature): bool
+    {
+        return $feature->isBuilt() && ! self::isSwitchedOff($feature);
+    }
+
+    /**
+     * The names of the features that exist here, in the order of the list
+     *
+     * @return list<string>
+     */
+    public static function names(): array
+    {
+        return array_values(array_map(
+            static fn (KnowiiFeature $feature): string => $feature->value,
+            array_filter(KnowiiFeature::cases(), self::exists(...)),
+        ));
+    }
+
+    /**
+     * Whether the operator switched the feature off, or the one that it needs
+     */
+    public static function isSwitchedOff(KnowiiFeature $feature): bool
+    {
+        $needed = $feature->needs();
+
+        return in_array($feature->value, config()->array('features.off'), true) || ($needed !== null && self::isSwitchedOff($needed));
+    }
+
+    /**
+     * The names of the setting: separated by commas, with or without spaces. An unknown name stops the start of the instance, so
+     * that a typing mistake never leaves a feature on in silence
+     *
+     * @return list<string>
+     *
+     * @throws InvalidArgumentException
+     */
+    public static function namesOff(string $setting): array
+    {
+        $names = array_values(array_unique(array_filter(array_map(trim(...), explode(',', $setting)), static fn (string $name): bool => $name !== '')));
+        $known = array_column(KnowiiFeature::cases(), 'value');
+        $unknown = array_diff($names, $known);
+        if ($unknown !== []) {
+            throw new InvalidArgumentException('FEATURES_OFF holds an unknown feature: "'.implode('", "', $unknown).'". The features are: '.implode(', ', $known).'. See SELF_HOSTING.md, section "Features".');
+        }
+
+        return $names;
+    }
+}

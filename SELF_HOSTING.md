@@ -343,6 +343,32 @@ In an entry of `INSTANCE_FOOTER_LINKS` or `INSTANCE_SOCIAL_LINKS`, an address ca
 
 `SEED_ADMIN_EMAIL` is for development only: the address of the first user that the database seeder creates (default `admin@example.com`). Never run the seeder on a production instance.
 
+### Features
+
+An instance has every feature of its version. Switch off what you do not want (#1908, [ADR 0087](documentation/adr/0087-one-class-answers-which-features-an-instance-has.md)): name it in `FEATURES_OFF`, with commas between the names, for example `FEATURES_OFF=programs,payments`. Without a value, nothing is off.
+
+| Name             | What goes when it is off                                                                                                                                                                                                                       | Also off with it | In this version |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | --------------- |
+| `programs`       | The programs of a community: their pages, their editor, their entry in the menu, the program beside a lesson, "Continue" on the home, the step in "Getting started", their part of the API. The spaces, the courses and the free previews stay | `cohorts`        | Yes             |
+| `cohorts`        | The cohorts of a program                                                                                                                                                                                                                       | -                | Not yet         |
+| `payments`       | The offers, the purchases and the sales of the communities                                                                                                                                                                                     | -                | Not yet         |
+| `plans`          | The plans that a community can have on this instance                                                                                                                                                                                           | -                | Not yet         |
+| `community_list` | The list of the communities that everybody can join                                                                                                                                                                                            | -                | Not yet         |
+| `rooms`          | The live rooms                                                                                                                                                                                                                                 | `recordings`     | Not yet         |
+| `recordings`     | The recordings of the live rooms                                                                                                                                                                                                               | -                | Not yet         |
+| `custom_domain`  | An own domain for a community                                                                                                                                                                                                                  | -                | Not yet         |
+| `branding`       | An own logo and own colors for a community                                                                                                                                                                                                     | -                | Not yet         |
+
+1. The addresses of a feature that is off answer 404, as an address that does not exist, for a visitor too. No menu, page, email or notification names the feature.
+2. Nothing is deleted. The data stays in the exports of a person and of a community. When the feature is on again, everything is as before.
+3. A switch never changes who reads a space. The lessons of a program stay in their spaces.
+4. An API token keeps the permissions of a feature that is off. Its page says "Off on this instance", and its owner can take them away. Nobody can add them.
+5. A name of a feature that is "Not yet" in your version is accepted: the feature is then off from the release that brings it.
+6. An unknown name stops the start: every artisan command and every request fail with a text that names it, for example `FEATURES_OFF holds an unknown feature: "paymets".` With Docker, the container does not start.
+7. A change needs `php artisan optimize` and a restart of the processes of step 6, or `docker compose up -d` with Docker, as every other value.
+8. Your legal texts can hold words for one feature only: see "Legal pages", `{{#feature programs}}`.
+9. `GET /api/v1/features` gives the list of the features that exist, also to a visitor.
+
 ## 5. Install and build
 
 Run these commands from the root of the repository:
