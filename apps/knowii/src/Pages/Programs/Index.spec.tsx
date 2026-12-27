@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
+import { router } from '@inertiajs/react';
 import type { Program } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
@@ -14,6 +15,7 @@ vi.mock('@inertiajs/react', () => ({
       {children}
     </a>
   ),
+  router: { reload: vi.fn() },
 }));
 vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
 vi.mock('@/Components/Spaces/CommunityShell', () => ({ CommunityShell: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
@@ -60,6 +62,7 @@ describe('the order of the programs, and the archived ones (#1868)', () => {
       .map((row) => row.textContent);
   const press = (name: string) => userEvent.click(screen.getByRole('button', { name: new RegExp(name) }));
   beforeEach(() => {
+    vi.mocked(router.reload).mockClear();
     reorder.mockReset().mockResolvedValue(good);
     Element.prototype.scrollIntoView = () => undefined;
   });
@@ -128,7 +131,17 @@ describe('the order of the programs, and the archived ones (#1868)', () => {
     await press('^Move up: .*Read music');
     await press('^Move up: .*Read music');
     expect(await screen.findByText('The order did not change. Try again.')).toBeInTheDocument();
+    // The connection is gone: a new list would not come
+    expect(router.reload).not.toHaveBeenCalled();
     await waitFor(() => expect(titlesIn('More programs')).toEqual(['🌱Letters', '🌱Read music', '🌱One pageDraft']));
+  });
+
+  it('asks for the list of now when the server refuses the order: another manager made or archived a program', async () => {
+    reorder.mockResolvedValueOnce({ ok: false, status: 422, message: 'x', errors: {} });
+    show(all, true);
+    await press('Change the order');
+    await press('^Move up: .*Read music');
+    await waitFor(() => expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['programs', 'canManage'] }));
   });
 
   it('is not there for a member or for one program, and closes when the second program goes', async () => {
