@@ -11,7 +11,8 @@ use App\Support\StorageMessages;
 
 /**
  * The storage of a community is nearly full or full (#1909, ADR 0089): to its owner and its admins, or to the account whose
- * personal communities share the storage. The subject has the words of the line in the application.
+ * personal communities share the storage. The subject has the words of the line in the application, and it is the first
+ * sentence too: the text of the email says alone what it is about.
  */
 final class StorageNotice extends AccountNotice
 {
@@ -31,17 +32,18 @@ final class StorageNotice extends AccountNotice
     public function build(): static
     {
         $isAccount = $this->alert->user_id !== null;
+        $subject = StorageMessages::ofAlert($this->alert, $this->community);
 
         return $this->page(
-            subject: StorageMessages::ofAlert($this->alert, $this->community),
-            sentences: $this->alert->percent === StorageAlert::FULL
+            subject: $subject,
+            sentences: [$subject.'.', ...$this->alert->percent === StorageAlert::FULL
                 ? [
                     $isAccount ? __('When a file finds no room, you still write as before.') : __('When a file finds no room, people still write, comment, learn and join as before.'),
                     __('Nothing is deleted. To make room, delete what you do not need.'),
                 ]
                 : [$isAccount
                     ? __('Nothing changes until the storage is full. Then you cannot add a file, and everything else goes on.')
-                    : __('Nothing changes until the storage is full. Then nobody can add a file, and everything else goes on.')],
+                    : __('Nothing changes until the storage is full. Then nobody can add a file, and everything else goes on.')]],
             button: __('See the files'),
             url: route('communities.storage', ['communitySlug' => $this->community->slug]),
             reason: ($isAccount

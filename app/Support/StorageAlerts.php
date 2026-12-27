@@ -23,7 +23,8 @@ use Illuminate\Support\Facades\Mail;
 /**
  * Who is told that a storage is nearly full or full, and when (#1909, ADR 0089): the owner and the admins of the community, or
  * the account whose personal communities share the storage. They get one notification and one email for each of the two
- * messages, and the same message comes again only after the use was under 70 %.
+ * messages, and the same message comes again only after the use was under 70 %. In the notifications, "full" takes the place of
+ * a "nearly full" that the person did not read.
  */
 final class StorageAlerts
 {
@@ -102,6 +103,16 @@ final class StorageAlerts
                 || ! self::isFor($user, $community)
                 || Notification::query()->where('user_id', $userId)->where('storage_alert_id', $alert->id)->exists()) {
                 return null;
+            }
+            // One storage, one line to read. "Nearly full" says nothing any more after "full", also when its job runs late. The
+            // new line is a row of its own: its email and its numbers in the export are the ones of its message
+            if ($alert->percent < StorageAlert::FULL) {
+                if (self::of($community)->where('percent', StorageAlert::FULL)->exists()) {
+                    return null;
+                }
+            } else {
+                Notification::query()->where('user_id', $userId)->whereNull('read_at')
+                    ->whereIn('storage_alert_id', self::of($community)->where('percent', '<', StorageAlert::FULL)->select('id'))->delete();
             }
 
             $line = Notification::query()->create([
