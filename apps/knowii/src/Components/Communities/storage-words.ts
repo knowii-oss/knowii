@@ -24,6 +24,7 @@ export const STORAGE_WORDS = {
   seeFiles: 'See the files',
   left: (bytes: number) => `${bytesInWords(bytes)} left`,
   nearlyFull: 'Nothing changes until the storage is full. Then nobody can add a file, and everything else goes on.',
+  nearlyFullAccount: 'Nothing changes until the storage is full. Then you cannot add a file, and everything else goes on.',
   // One sentence for the state "full": a small file can still go through. WARNING: aligned with StorageMessages.php
   full: 'There is almost no room for new files',
   fullShared: 'When a file finds no room, people still write, comment, learn and join as before. Nothing is deleted.',

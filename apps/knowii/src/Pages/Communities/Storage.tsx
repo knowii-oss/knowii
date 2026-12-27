@@ -45,7 +45,7 @@ export default function CommunityStoragePage({ community, storage }: CommunitySt
       <div className="flex flex-col gap-6">
         {storage.state === 'nearly_full' && (
           <Callout tone="warning" title={STORAGE_WORDS.left(storage.left_bytes ?? 0)}>
-            {STORAGE_WORDS.nearlyFull}
+            {isAccount ? STORAGE_WORDS.nearlyFullAccount : STORAGE_WORDS.nearlyFull}
           </Callout>
         )}
         {storage.state === 'full' && (

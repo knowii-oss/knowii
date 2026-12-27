@@ -96,6 +96,15 @@ describe('the page "Storage" (#1909)', () => {
     expect(screen.getByText(/When a file finds no room, you still write as before\./)).toBeInTheDocument();
   });
 
+  it('says to the owner of a personal community what they cannot do when the storage is full', () => {
+    renderPage({ scope: 'account', used_bytes: 8.5 * GB, left_bytes: 1.5 * GB, state: 'nearly_full' });
+
+    expect(
+      screen.getByText('Nothing changes until the storage is full. Then you cannot add a file, and everything else goes on.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/nobody/)).toBeNull();
+  });
+
   it('gives each file its place, and when its room comes back', () => {
     const place = fileOf().place;
     renderPage({

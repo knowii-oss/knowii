@@ -120,9 +120,42 @@ test('each message comes once, also when more files follow', function () {
     storageAlertAdd(13.95);
     storageAlertAdd(0.01);
 
-    expect(storageAlertLines($this->owner))->toBe(['The Note Garden has almost no room for new files', 'The Note Garden uses 8.1 of 10 GB of its storage'])
+    expect(storageAlertLines($this->owner))->toBe(['The Note Garden has almost no room for new files'])
         ->and(StorageAlert::query()->orderBy('percent')->pluck('percent')->all())->toBe([80, 100])
         ->and(storageAlertMails())->toHaveCount(4);
+});
+
+test('"full" takes the place of a "nearly full" that the person did not read', function () {
+    storageAlertAdd(81);
+    $lineOf = static fn (User $user): Notification => Notification::query()->where('user_id', $user->id)->orderBy('id')->firstOrFail();
+    $lineOf($this->c['admin'])->forceFill(['read_at' => now()])->save();
+    $lineOf($this->owner)->forceFill(['seen_at' => now()])->save();
+    $first = $lineOf($this->owner);
+    Event::fake([NotificationsChanged::class]);
+
+    storageAlertAdd(19);
+
+    $line = Notification::query()->where('user_id', $this->owner->id)->sole();
+    $alerts = StorageAlert::query()->orderBy('percent')->pluck('id')->all();
+    expect($line->id)->not->toBe($first->id)
+        ->and($line->storage_alert_id)->toBe($alerts[1])
+        ->and(Notification::query()->where('user_id', $this->c['admin']->id)->orderBy('id')->pluck('storage_alert_id')->all())->toBe($alerts);
+    // One event for each person, about the new line
+    Event::assertDispatchedTimes(NotificationsChanged::class, 2);
+    Event::assertDispatched(NotificationsChanged::class, static fn (NotificationsChanged $event): bool => $event->notificationCuid === $line->cuid);
+});
+
+test('a "nearly full" whose job runs after "full" tells nobody', function () {
+    Queue::fake([TellAboutStorage::class]);
+    storageAlertAdd(81);
+    storageAlertAdd(19);
+    $jobs = Queue::pushed(TellAboutStorage::class);
+    expect($jobs)->toHaveCount(2);
+
+    $jobs->reverse()->each(static fn (TellAboutStorage $job) => app()->call([$job, 'handle']));
+
+    expect(storageAlertLines($this->owner))->toBe(['The Note Garden has almost no room for new files'])
+        ->and(storageAlertMails())->toEqualCanonicalizing([$this->owner->email.': 100', $this->c['admin']->email.': 100']);
 });
 
 test('a jump from under 80 % to full tells about the full storage only', function () {
@@ -264,6 +297,8 @@ test('the email says what happens, with one button and no stop link', function (
 
     expect($mail->subject)->toBe($texts[0])->and($plain)->toContain('See the files: '.route('communities.storage', ['communitySlug' => $this->community->slug]))
         ->and($html.$plain)->not->toContain('unsubscribe')->not->toContain('Stop emails');
+    // The first sentence says it all without the subject
+    expect($plain)->toContain($texts[0].'.')->and($html)->toContain($texts[0].'.');
     foreach (array_slice($texts, 1) as $text) {
         expect($html)->toContain($text)->and($plain)->toContain($text);
     }
