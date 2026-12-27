@@ -65,18 +65,24 @@ export function refusalToast(refusal: Refusal, what: string): ToastMessage {
 }
 
 /**
+ * What a person marked is closed or gone: the mark comes back, and only this message says why. So it stays long enough to read
+ */
+export function outdatedToast(summary: string): ToastMessage {
+  return { severity: 'error', summary, life: LONG_TOAST_LIFE };
+}
+
+/**
  * Why the mark of one step did not work. The words of a closed step are about the step, the same for each reader: one that only
  * its free preview opened is not free any more (#1881)
  */
 export function markRefusalToast(refusal: Refusal, what: string, step: Pick<ProgramStep, 'type' | 'free_preview'>): ToastMessage {
   switch (refusal.status) {
     case HttpStatus.NOT_FOUND:
-      return { severity: 'error', summary: PROGRAM_WORDS.stepGone };
+      return outdatedToast(PROGRAM_WORDS.stepGone);
     case HttpStatus.FORBIDDEN:
-      return {
-        severity: 'error',
-        summary: step.free_preview ? FREE_PREVIEW_WORDS.notFree(step.type === 'lesson' ? 'lesson' : 'page') : PROGRAM_WORDS.stepClosed,
-      };
+      return outdatedToast(
+        step.free_preview ? FREE_PREVIEW_WORDS.notFree(step.type === 'lesson' ? 'lesson' : 'page') : PROGRAM_WORDS.stepClosed,
+      );
     default:
       return refusalToast(refusal, what);
   }

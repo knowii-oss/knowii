@@ -28,6 +28,17 @@ describe('focusWentAway', () => {
     expect(focusWentAway()).toBe(false);
   });
 
+  it('is true when the browser says that the focus left the element just before the element goes', async () => {
+    const { rerender } = render(<Page hasSteps />);
+    const button = screen.getByRole('button');
+    button.focus();
+    // A browser can send the event at the removal, when the element is still in the document
+    button.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    rerender(<Page hasSteps={false} />);
+    await Promise.resolve();
+    expect(focusWentAway()).toBe(true);
+  });
+
   it('is false for a person who only reads, also after they pressed a control and then the text', async () => {
     const { rerender } = render(<Page hasSteps />);
     await userEvent.click(screen.getByRole('button'));

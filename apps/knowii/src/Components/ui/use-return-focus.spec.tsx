@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ConfirmDialog } from './ConfirmDialog';
+import { Dialog } from './Dialog';
 import { Drawer } from './Drawer';
 import { RETURN_DELAY_MS, useReturnFocus } from './use-return-focus';
 
@@ -54,7 +55,10 @@ describe('useReturnFocus (#1301)', () => {
     expect(screen.getByRole('button', { name: 'Other' })).toHaveFocus();
   });
 
-  it('keeps the focus in a question that a press in a drawer opens', async () => {
+  it.each([
+    ['a drawer', Drawer],
+    ['a dialog', Dialog],
+  ])('keeps the focus in a question that a press in %s opens', async (_name, Panel) => {
     function Page() {
       const [open, setOpen] = useState(false);
       const [asks, setAsks] = useState(false);
@@ -63,7 +67,7 @@ describe('useReturnFocus (#1301)', () => {
           <button type="button" onClick={() => setOpen(true)}>
             Spaces
           </button>
-          <Drawer open={open} onClose={() => setOpen(false)} title="Spaces">
+          <Panel open={open} onClose={() => setOpen(false)} title="Spaces">
             <button
               type="button"
               onClick={() => {
@@ -73,7 +77,7 @@ describe('useReturnFocus (#1301)', () => {
             >
               Guides
             </button>
-          </Drawer>
+          </Panel>
           <ConfirmDialog open={asks} onClose={() => setAsks(false)} title="Discard your changes?" cancelLabel="Keep editing" />
         </>
       );
@@ -82,10 +86,14 @@ describe('useReturnFocus (#1301)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Spaces' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Guides' }));
     const question = await screen.findByRole('dialog', { name: 'Discard your changes?' });
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Guides' })).toBeNull());
     await act(() => new Promise((resolve) => setTimeout(resolve, RETURN_DELAY_MS)));
 
     expect(question).toContainElement(document.activeElement as HTMLElement);
+    // The page behind the question does not move
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+    focus.mockRestore();
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Spaces' })).toHaveFocus());
   });

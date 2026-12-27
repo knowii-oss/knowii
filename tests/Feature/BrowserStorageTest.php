@@ -6,8 +6,11 @@ use App\Http\Middleware\KeepAnswersOutOfTheBrowserCache;
 use App\Http\Middleware\RequireSecondFactorCode;
 use App\Models\User;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Session\TokenMismatchException;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 
@@ -188,3 +191,20 @@ test('a JSON answer for a visitor keeps its own rule', function () {
             ->and($this->getJson($address)->getVary())->not->toContain('X-Inertia-Partial-Data');
     }
 });
+
+test('each way to know the person is enough by itself: the session, the guard of the pages, the guard of the route', function (string $way) {
+    // The middleware alone: an answer that comes before any other middleware asked who the person is
+    $request = Request::create('/dashboard');
+    $request->setLaravelSession(app('session')->driver());
+    Auth::shouldUse('sanctum');
+    match ($way) {
+        'the session' => $request->session()->put(Auth::guard('web')->getName(), $this->user->id),
+        'the guard of the pages' => Auth::guard('web')->setUser($this->user),
+        'the guard of the route' => Auth::guard('sanctum')->setUser($this->user),
+        'nobody' => null,
+    };
+    $answer = (new KeepAnswersOutOfTheBrowserCache)->handle($request, static fn (): Response => new Response('A page'));
+
+    expect(str_contains((string) $answer->headers->get('Cache-Control'), 'no-store'))->toBe($way !== 'nobody')
+        ->and($answer->getVary())->toBe(['X-Inertia', 'X-Inertia-Partial-Component', 'X-Inertia-Partial-Data', 'X-Inertia-Partial-Except']);
+})->with(['the session', 'the guard of the pages', 'the guard of the route', 'nobody']);
