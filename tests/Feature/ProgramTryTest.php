@@ -171,3 +171,17 @@ test('the mark stays when the lesson is closed again, and the person takes it ba
     tryMark('free lesson')->assertForbidden();
     expect(tryDone(tryMark('free lesson', 'DELETE')->assertOk()))->toBe([]);
 });
+
+test('an open lesson or page says whether only its free preview opens it', function (string $role, bool $isFree) {
+    $steps = array_combine(array_keys($this->steps), tryCall('GET', role: $role)->assertOk()->json('data.stages.0.steps'));
+
+    expect($steps['free lesson'])->toHaveKey('free_preview', $isFree)
+        ->and($steps['open page'])->toHaveKey('free_preview', false);
+    foreach (['event', 'web address', 'course', ...($role === 'member' ? ['closed lesson'] : [])] as $other) {
+        expect($steps[$other])->not->toHaveKey('free_preview');
+    }
+})->with([['member', true], ['owner', false]]);
+
+test('a token without the ability to read pages does not learn how a step is open', function () {
+    expect(tryCall('GET', abilities: ['programs:read'])->assertOk()->content())->not->toContain('free_preview');
+});

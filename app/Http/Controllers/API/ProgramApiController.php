@@ -182,7 +182,8 @@ class ProgramApiController extends Controller
      * `progress` is your own, and nobody else gets it: `started_at`, `completed_at`, `done` (the required steps that you did,
      * also before you started), `next_step` (the `cuid` of the step to go on with, null when nothing is left that you can
      * open) and `new_steps` (the required steps to do that came after you completed the program). Each step has `done`, and
-     * `is_new` when it came after your start. `can_start` says whether you can start the program.
+     * `is_new` when it came after your start. A lesson or a page that you can open has `free_preview`: true when it is open for
+     * you only as a free preview, false when you read its space. `can_start` says whether you can start the program.
      *
      * `way_in` says how you get access to a published program that you cannot start and did not start, and is null else. Its
      * `type` is `offer` (the `name` and the `url` that the managers gave), `locked_space` (the first closed step whose `space`
@@ -195,7 +196,7 @@ class ProgramApiController extends Controller
      *
      * A token gets what a step points at with the ability to read its kind only: `pages:read` for a page, a lesson and a
      * course, `events:read`, `resources:read`, and `communities:read` for a space. Without it, `target`, `event`, `course` and
-     * `resource_type` are null, and `title` is the one that the program gives, or null. The place, the type, the time and your
+     * `resource_type` are null, `free_preview` is not there, and `title` is the one that the program gives, or null. The place, the type, the time and your
      * own `done` are always there. A web address is a part of the program.
      *
      * @throws AuthenticationException

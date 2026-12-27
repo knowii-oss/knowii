@@ -27,11 +27,13 @@ final readonly class ProgramStepView
         public ?Space $lockedSpace = null,
         // An open step to a free lesson of a space that is hidden for the reader (#1881, ADR 0086)
         public bool $isSpaceHidden = false,
+        // Only the free preview opens this lesson or page for the reader, who does not read its space (#1881, ADR 0086)
+        public bool $isFreePreview = false,
     ) {}
 
-    public static function open(KnowiiProgramStepType $type, Page|Space|Event|CommunityResource $target, bool $isSpaceHidden = false): self
+    public static function open(KnowiiProgramStepType $type, Page|Space|Event|CommunityResource $target, bool $isSpaceHidden = false, bool $isFreePreview = false): self
     {
-        return new self($type, isOpen: true, target: $target, isSpaceHidden: $isSpaceHidden);
+        return new self($type, isOpen: true, target: $target, isSpaceHidden: $isSpaceHidden, isFreePreview: $isFreePreview);
     }
 
     public static function link(): self
