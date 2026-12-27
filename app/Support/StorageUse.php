@@ -39,8 +39,54 @@ final class StorageUse
      */
     public static function ofKinds(Community $community): array
     {
-        [$in, $target] = self::scope($community);
+        return self::sums(...self::scope($community));
+    }
 
+    /**
+     * The bytes of this community alone: also for a personal one
+     */
+    public static function ofThisOne(Community $community): int
+    {
+        return array_sum(self::sums('= ?', $community->id));
+    }
+
+    /**
+     * How many images, course files and articles with images there are
+     *
+     * @return array{images: int, course_files: int, article_images: int}
+     */
+    public static function countOfKinds(Community $community): array
+    {
+        [$in, $target] = self::scope($community);
+        /** @var object{images: int, course_files: int, article_images: int} $counts */
+        $counts = DB::selectOne(
+            "SELECT (SELECT count(*) FROM uploads WHERE community_id {$in}) AS images, "
+            ."(SELECT count(*) FROM course_materials WHERE size_bytes IS NOT NULL AND community_id {$in}) AS course_files, "
+            ."(SELECT count(*) FROM community_resources WHERE captured_images_bytes > 0 AND community_id {$in}) AS article_images",
+            [$target, $target, $target],
+        );
+
+        return ['images' => $counts->images, 'course_files' => $counts->course_files, 'article_images' => $counts->article_images];
+    }
+
+    /**
+     * The communities that share this storage
+     *
+     * @return list<int>
+     */
+    public static function communitiesOf(Community $community): array
+    {
+        return $community->visibility === KnowiiCommunityVisibility::Personal
+            ? array_values(Community::query()->where('owner_id', $community->owner_id)->where('visibility', KnowiiCommunityVisibility::Personal)->get(['id'])->map(static fn (Community $one): int => $one->id)->all())
+            : [$community->id];
+    }
+
+    /**
+     * @param  literal-string  $in
+     * @return array{images: int, course_files: int, article_images: int}
+     */
+    private static function sums(string $in, int $target): array
+    {
         /** @var object{images: int, course_files: int, article_images: int} $sums */
         $sums = DB::selectOne(
             "SELECT (SELECT coalesce(sum(coalesce(stored_bytes, size_bytes)), 0)::bigint FROM uploads WHERE community_id {$in}) AS images, "

@@ -1,0 +1,19 @@
+meta {
+  name: Communities - Storage
+  type: http
+  seq: 298
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/storage
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  How much the files of the community take (#1909, ADR 0089): used_bytes, limit_bytes, left_bytes and state (room, nearly_full, full). The last three are null on an instance without a limit. scope is account for a personal community: its numbers are of all the personal communities of its owner, and community_bytes is what this one takes. kinds gives the bytes and the files of images, course_files and article_images. largest_files gives the 20 largest ones with their place; an image of a private conversation has its size only. Owner and admins. Token ability: communities:read.
+}

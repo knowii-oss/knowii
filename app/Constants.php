@@ -312,6 +312,21 @@ class Constants
 
     public const int MAX_LENGTH_UPLOAD_ALT = 500;
 
+    /**
+     * When `uploads:prune` runs each day, in the time zone of the application: the page "Storage" says in which night an image goes
+     */
+    public const string UPLOADS_PRUNE_TIME = '03:30';
+
+    /**
+     * A storage with a limit is nearly full from this share of it (#1909)
+     */
+    public const int STORAGE_NEARLY_FULL_PERCENT = 80;
+
+    /**
+     * The largest files that the page "Storage" and the API show (#1909)
+     */
+    public const int MAX_LARGEST_FILES = 20;
+
     // Images in one post, comment, message or page (#1207). WARNING: aligned with constants.ts
     public const int MAX_IMAGES_PER_CONTENT = 20;
 
