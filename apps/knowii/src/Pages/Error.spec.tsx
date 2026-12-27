@@ -99,6 +99,9 @@ describe('The error page (#1574)', () => {
     // Empty: the address of the page. The attribute is there, so it is a link for the browser
     expect(links()[0]).toHaveAttribute('href', '');
     expect(links()[0]?.href).toBe(window.location.href);
+    // One main button
+    expect(links()[0]).toHaveClass('shadow-glow');
+    expect(links()[1]).not.toHaveClass('shadow-glow');
 
     rerender(<ErrorPage {...props} status={500} tryAgain="https://knowii.example/contact" />);
     expect(links()[0]).toHaveAttribute('href', 'https://knowii.example/contact');

@@ -250,6 +250,9 @@ test('the plain page of a form goes back to the page of the form', function () {
     $this->app->usePublicPath(sys_get_temp_dir().'/knowii-no-public-'.bin2hex(random_bytes(4)));
 
     errorPagesAssertPlainPage($this->post('/error-pages-test/419', [], ['Referer' => url('/contact')]), 419, url('/contact'));
+    // The address is a text of the browser: never code of the page
+    $sender = url('/contact').'?a="><b>x';
+    errorPagesAssertPlainPage($this->post('/error-pages-test/419', [], ['Referer' => $sender]), 419, e($sender));
 });
 
 test('a member has a way back to the community of the address, and nobody else', function () {
@@ -264,10 +267,18 @@ test('a member has a way back to the community of the address, and nobody else',
                 ->assertInertia(fn ($page) => $page->component('Error')->where('communityOfReader', $wayBack));
         }
     }
-    // Outside a community, and in one that does not exist
-    foreach (['/no-such-page', '/community', '/community/no-such-community/members'] as $url) {
+    // Outside a community, also when the address holds its name, and in one that does not exist
+    foreach (['/no-such-page', "/no-such-page/{$community->slug}", '/community', '/community/no-such-community/members'] as $url) {
         $this->actingAs($c['member'])->get($url)->assertNotFound()->assertInertia(fn ($page) => $page->where('communityOfReader', null));
     }
+});
+
+test('an error that can go away has no way back to the community: "Try again" is the way on', function () {
+    $c = communityWithMembers();
+    Route::middleware('web')->get('/community/{community}/error-pages-failure', static fn () => abort(500));
+
+    $this->actingAs($c['member'])->get("/community/{$c['community']->slug}/error-pages-failure")->assertStatus(500)
+        ->assertInertia(fn ($page) => $page->where('tryAgain', '')->where('communityOfReader', null));
 });
 
 test('for a person who is not a member, an address in a community and one in a community that does not exist give the same page', function (?string $reader) {
