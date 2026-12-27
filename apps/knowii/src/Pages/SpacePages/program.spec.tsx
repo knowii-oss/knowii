@@ -1426,6 +1426,34 @@ describe('what stays on the page (#1866)', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
   });
 
+  it('does not move a person who reads when the program goes', async () => {
+    vi.spyOn(programs, 'get').mockResolvedValue(good(withDone([A])));
+    const { rerender } = show([A, B], 'b');
+    // They pressed a link, and then the text
+    const link = within(end()).getByRole('link', { name: /Previous/ });
+    link.focus();
+    link.blur();
+    await Promise.resolve();
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    rerender(pageOf(null, 'b'));
+    expect(await screen.findByText(NOT_YOURS)).toBeInTheDocument();
+    expect(document.body).toHaveFocus();
+    expect(focus).not.toHaveBeenCalled();
+  });
+
+  it('keeps the page at its place when the title takes the focus of a control that went', async () => {
+    vi.spyOn(programs, 'get').mockResolvedValue(good(withDone([A])));
+    const { rerender } = show([A, B], 'b');
+    within(end())
+      .getByRole('link', { name: /Previous/ })
+      .focus();
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    rerender(pageOf(null, 'b'));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+    expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+    expect(await screen.findByText(NOT_YOURS)).toBeInTheDocument();
+  });
+
   it('says nothing after "Back" to the address without the program', () => {
     const { rerender } = show([A, B], 'b');
     window.history.replaceState(null, '', '/page');
