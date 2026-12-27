@@ -180,6 +180,13 @@ describe('Footer', () => {
     });
   });
 
+  it('is not there in the compact variant when the instance has nothing for it: no line above nothing', () => {
+    pageProps.legalPages = [];
+    const { container } = render(<Footer variant="compact" />);
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
   describe('the values of the instance (#1653)', () => {
     it('shows the publisher and the note of the instance in the bottom line', () => {
       pageProps.instance = instanceValues({ publisher: 'Example Ltd', footerNote: 'Made in Ireland.' });

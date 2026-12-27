@@ -74,6 +74,10 @@ export default function Footer({ variant = 'full' }: Props) {
   const bottomLine = bottomLineText !== '' ? <p className="text-xs text-muted">{bottomLineText}</p> : null;
 
   if (variant === 'compact') {
+    // Nothing to show: no line above nothing
+    if (!bottomLine && !legal) {
+      return null;
+    }
     return (
       <footer className="page-container mt-auto py-6">
         <div className="flex flex-col items-center gap-2 border-t border-border pt-4 sm:flex-row sm:justify-between">
