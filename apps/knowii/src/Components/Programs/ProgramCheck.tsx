@@ -4,6 +4,7 @@ import { knowiiApiClient } from '@knowii/common';
 import { FaCheck, FaChevronDown, FaTriangleExclamation } from 'react-icons/fa6';
 import { Button, ConfirmDialog, Spinner } from '@/Components/ui';
 import { countOf } from './program-words';
+import { MAKE_FIRST_FREE } from './use-free-previews';
 
 /**
  * What the check of the program says. `failed`: nobody knows, which is not "nothing to look at"
@@ -73,6 +74,7 @@ const versionOf = ({ cuid, version }: Pick<Program, 'cuid' | 'version'>): string
 
 // What the line leads to, under its words (#1881)
 const WAYS: Partial<Record<ProgramCheckLine['code'], string>> = {
+  nothing_to_try: MAKE_FIRST_FREE,
   closed_start: 'Go to the switch of step 1',
 };
 

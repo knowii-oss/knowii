@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { FreePreviewLink, Program, ProgramCheckLine, ProgramPageAccess, ProgramStep } from '@knowii/common';
@@ -59,6 +59,12 @@ const program = (steps: ProgramStep[], changes: Partial<Program> = {}): Program 
     offer: null,
     ...changes,
   });
+const line = (code: ProgramCheckLine['code'], text: string, step: string | null = null): ProgramCheckLine => ({
+  code,
+  text,
+  step,
+  asks: false,
+});
 const listOf = (cuids: string[]) => ({
   ok: true as const,
   message: '',
@@ -98,7 +104,10 @@ const row = (name: string) => within(steps()).getByRole('button', { name });
 const item = (name: string) => row(name).closest('li') as HTMLElement;
 const freeSwitch = () => screen.getByRole('switch', { name: /^Free preview: / });
 const bar = () => within(screen.getByRole('group', { name: 'Save the program' }));
+// The box is beside the path and above it: a width shows one of them
+const checkLine = async (name: RegExp) => (await screen.findAllByRole('button', { name }))[0] as HTMLElement;
 const violations = async () => (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations;
+const dialog = async () => within(await screen.findByRole('dialog', { name: 'Choose the free steps' }));
 
 describe('a step', () => {
   it('says what a person without access can open, also when it is closed', () => {
@@ -266,5 +275,112 @@ describe('changes that the tab kept', () => {
     open(program([stepOf('a', 'free')]));
     expect(screen.queryByRole('button', { name: 'Take them back' })).toBeNull();
     expect(bar().queryByRole('button', { name: /^Undo/ })).toBeNull();
+  });
+});
+
+describe('several at once', () => {
+  it('makes the first three steps free from the line above the path, with one way back', async () => {
+    const { user } = open(program(['a', 'b', 'c', 'd'].map((cuid) => stepOf(cuid, 'locked'))));
+    await user.click(button('Make the first 3 steps free'));
+    const window = await dialog();
+    expect(window.getAllByRole('checkbox').map((box) => (box as HTMLInputElement).checked)).toEqual([true, true, true, false]);
+    expect(await violations()).toEqual([]);
+    await user.click(window.getByRole('button', { name: 'Make 3 steps free' }));
+    expect(change).toHaveBeenCalledExactlyOnceWith(
+      'c1',
+      ['a', 'b', 'c'].map((cuid) => ({ cuid: `page-${cuid}`, free_preview: true })),
+    );
+    await waitFor(() => expect(screen.getByText('3 of 4 steps are a free preview.')).toHaveFocus());
+    expect(screen.getByText('3 steps are free now.').closest('[role=status]')).not.toBeNull();
+
+    await user.click(button('Undo the change of the free steps'));
+    expect(await screen.findByText('3 steps are not free any more.')).toBeInTheDocument();
+    expect(steps()).not.toHaveTextContent('Free preview');
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('adds and takes away in one request, with a reason on each step that cannot be free', async () => {
+    const { user } = open(
+      program([
+        stepOf('a', 'free'),
+        stepOf('b', 'locked'),
+        stepOf('c', 'members'),
+        closedStepOf('d', { title: 'Step d', own_title: 'Step d', gone: false }),
+        stepOf('e', 'free', { page_access: accessOf('free', { can_set_free_preview: false }) }),
+        stepOf('f', 'hidden', { type: 'event', target: null, page_access: { access: 'hidden' } }),
+      ]),
+    );
+    expect(screen.getByText('2 of 6 steps are a free preview, and 1 more is open to every member.')).toBeInTheDocument();
+    await user.click(button('Change the free steps'));
+    const window = await dialog();
+    expect(window.getAllByRole('checkbox')).toHaveLength(2);
+    for (const reason of [
+      'Open to every member already',
+      'You cannot open this step',
+      'In a space that you cannot open',
+      'An event cannot be free',
+    ]) {
+      expect(window.getByText(reason)).toBeInTheDocument();
+    }
+    expect(window.getByRole('button', { name: 'Done' })).toBeInTheDocument();
+    await user.click(window.getByRole('checkbox', { name: /Step a/ }));
+    expect(window.getByRole('button', { name: 'Take 1 free preview away' })).toBeInTheDocument();
+    await user.click(window.getByRole('checkbox', { name: /Step b/ }));
+    await user.click(window.getByRole('button', { name: 'Make 1 free, take 1 away' }));
+    expect(change).toHaveBeenCalledExactlyOnceWith('c1', [
+      { cuid: 'page-a', free_preview: false },
+      { cuid: 'page-b', free_preview: true },
+    ]);
+  });
+
+  it('keeps the choice in the window when the server refuses it', async () => {
+    const full = 'Writing course can have 20 free previews, and this makes 22. Choose 2 fewer.';
+    change.mockResolvedValue({ ok: false, status: 422, message: full, errors: { pages: [full] } });
+    const { user } = open(program(['a', 'b', 'c', 'd'].map((cuid) => stepOf(cuid, 'locked'))));
+    await user.click(button('Make the first 3 steps free'));
+    const window = await dialog();
+    await user.click(window.getByRole('button', { name: 'Make 3 steps free' }));
+    expect(await window.findByText(full)).toBeInTheDocument();
+    expect(window.getAllByRole('checkbox', { checked: true })).toHaveLength(3);
+    await user.click(window.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(steps()).not.toHaveTextContent('Free preview');
+  });
+
+  it('offers the choice of a short path, and nothing when no step can be free', () => {
+    const { rerender } = open(program([stepOf('a', 'locked')]));
+    expect(button('Choose the free steps')).toBeInTheDocument();
+    rerender(pageOf(program([stepOf('a', 'members')])));
+    expect(screen.queryByRole('button', { name: /free steps/ })).toBeNull();
+  });
+});
+
+describe('the lines of the check', () => {
+  it('lead to the first steps and to the switch, and the check follows each mark', async () => {
+    checkLines = [line('nothing_to_try', 'A person without access cannot try any lesson of this program.')];
+    const { user, rerender } = open(program(['a', 'b', 'c', 'd'].map((cuid) => stepOf(cuid, 'locked'))));
+    await user.click(await checkLine(/cannot try any lesson of this program\.\s*Make the first 3 steps free/));
+    const window = await dialog();
+    expect(window.getAllByRole('checkbox', { checked: true })).toHaveLength(3);
+    await user.click(window.getByRole('checkbox', { name: /Step a/ }));
+    checkLines = [line('closed_start', 'Step 1 is closed for a person without access, and step 2 is free.', 'a')];
+    await user.click(window.getByRole('button', { name: 'Make 2 steps free' }));
+    await waitFor(() => expect(check).toHaveBeenCalledTimes(2));
+
+    // The window gives the focus back first
+    await waitFor(() => expect(screen.getByText('2 of 4 steps are a free preview.')).toHaveFocus());
+    await user.click(await checkLine(/^Step 1 is closed.*Go to the switch of step 1/));
+    await waitFor(() => expect(freeSwitch()).toHaveFocus());
+    expect(freeSwitch()).toHaveAccessibleName('Free preview: Step a');
+    checkLines = [];
+    await user.keyboard(' ');
+    await waitFor(() => expect(check).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Step 1 is closed/ })).toBeNull());
+
+    // Another person takes one away: the version is the same, and the check is an old one
+    rerender(pageOf(program([stepOf('a', 'free'), stepOf('b', 'free'), stepOf('c', 'locked'), stepOf('d', 'locked')])));
+    await waitFor(() => expect(check).toHaveBeenCalledTimes(4));
+    await act(async () => undefined);
+    expect(check).toHaveBeenCalledTimes(4);
   });
 });
