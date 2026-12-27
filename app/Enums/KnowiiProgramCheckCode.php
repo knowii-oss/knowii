@@ -23,4 +23,9 @@ enum KnowiiProgramCheckCode: string
     case EmptyCourse = 'empty_course';
     case NoMinutes = 'no_minutes';
     case LongStart = 'long_start';
+    // What a person whom the door does not let in can try (#1881): no lesson, or not the first one
+    case NothingToTry = 'nothing_to_try';
+    case ClosedStart = 'closed_start';
+    // A free lesson has a quiz, which is not in the free preview
+    case QuizNotFree = 'quiz_not_free';
 }

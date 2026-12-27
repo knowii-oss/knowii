@@ -12,8 +12,10 @@ use App\Models\Event;
 use App\Models\Page;
 use App\Models\Program;
 use App\Models\ProgramStep;
+use App\Models\Quiz;
 use App\Models\Space;
 use App\Models\User;
+use App\Policies\PagePolicy;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -30,6 +32,11 @@ final readonly class ProgramCheck
      * The minutes of a first step that most people begin
      */
     private const int SHORT_FIRST_STEP = 30;
+
+    /**
+     * The steps that the editor offers to make free together. WARNING: aligned with FIRST_FREE_STEPS (use-free-previews.ts)
+     */
+    private const int FIRST_STEPS = 3;
 
     /**
      * @param  list<AccessGroup|null>  $starters  Who can start: the groups of the door, or null for a member without any group
@@ -67,7 +74,7 @@ final readonly class ProgramCheck
         }
         $check = new self($program, $program->door === KnowiiProgramDoor::Members ? [null] : array_values($program->accessGroups->all()), $known, $numbers);
 
-        return [...$check->ofTheDoor(), ...$check->ofTheUnknown($unknown), ...$check->ofTheTargets(), ...$check->ofTheTime()];
+        return [...$check->ofTheDoor(), ...$check->ofTheTry(), ...$check->ofTheUnknown($unknown), ...$check->ofTheTargets(), ...$check->ofTheTime()];
     }
 
     /**
@@ -160,6 +167,73 @@ final readonly class ProgramCheck
     private function areClosedFor(array $steps): string
     {
         return $this->named($steps).(count($steps) === 1 ? ' is' : ' are').' closed for ';
+    }
+
+    /**
+     * What a person whom the door does not let in can try, and the quizzes that a free lesson does not give (#1881, design
+     * free-preview.md, 9.2). A step that the person who asks cannot open is not free, so nothing here speaks of it
+     *
+     * @return list<ProgramCheckLine>
+     */
+    private function ofTheTry(): array
+    {
+        $counting = array_values(array_filter($this->steps, fn (ProgramStep $step): bool => isset($this->numbers[$step->cuid])));
+        $lines = [];
+        // With a door for every member, nobody tries: they start
+        if ($this->program->door === KnowiiProgramDoor::Groups) {
+            $first = $counting[0] ?? null;
+            $firstFree = array_find($counting, self::isFree(...));
+            if (! array_any($this->steps, static fn (ProgramStep $step): bool => $step->view?->page() !== null && self::isOpenFor(null, $step))) {
+                if (array_any($counting, fn (ProgramStep $step): bool => $this->numbers[$step->cuid] <= self::FIRST_STEPS && self::canBecomeFree($step))) {
+                    $lines[] = new ProgramCheckLine(KnowiiProgramCheckCode::NothingToTry, 'A person without access cannot try any lesson of this program.');
+                }
+            } elseif ($first !== null && $firstFree !== null && $this->numbers[$first->cuid] === 1 && self::canBecomeFree($first)) {
+                $lines[] = new ProgramCheckLine(KnowiiProgramCheckCode::ClosedStart, 'Step 1 is closed for a person without access, and step '.$this->numbers[$firstFree->cuid].' is free. Make step 1 free too, so they start at the beginning.', $first->cuid);
+            }
+        }
+
+        return [...$lines, ...$this->ofTheQuizzes()];
+    }
+
+    /**
+     * One line for the steps with a number, and one for each optional step, by its title
+     *
+     * @return list<ProgramCheckLine>
+     */
+    private function ofTheQuizzes(): array
+    {
+        $free = array_filter($this->steps, self::isFree(...));
+        if ($free === []) {
+            return [];
+        }
+        $withQuiz = Quiz::query()->whereIn('page_id', array_map(static fn (ProgramStep $step): ?int => $step->page_id, $free))->pluck('page_id')->all();
+        $some = array_values(array_filter($free, static fn (ProgramStep $step): bool => in_array($step->page_id, $withQuiz, true)));
+        $numbered = array_values(array_filter($some, fn (ProgramStep $step): bool => isset($this->numbers[$step->cuid])));
+        $isOne = count($numbered) === 1;
+
+        return [
+            ...($numbered === [] ? [] : [new ProgramCheckLine(KnowiiProgramCheckCode::QuizNotFree, ucfirst($this->named($numbered)).($isOne ? ' has a quiz. The quiz is' : ' have a quiz. The quizzes are').' not in the free preview.', $numbered[0]->cuid)]),
+            ...array_map(static fn (ProgramStep $step): ProgramCheckLine => new ProgramCheckLine(KnowiiProgramCheckCode::QuizNotFree, 'The optional step "'.($step->title ?? $step->view?->page()?->title).'" has a quiz. The quiz is not in the free preview.', $step->cuid),
+                array_values(array_filter($some, fn (ProgramStep $step): bool => ! isset($this->numbers[$step->cuid])))),
+        ];
+    }
+
+    /**
+     * Only its free preview opens it for a member in no group
+     */
+    private static function isFree(ProgramStep $step): bool
+    {
+        return $step->view?->page()?->space->visibility === KnowiiSpaceVisibility::Groups && self::isOpenFor(null, $step);
+    }
+
+    /**
+     * A closed lesson or page that the person who asks can make a free preview: they read its space
+     */
+    private static function canBecomeFree(ProgramStep $step): bool
+    {
+        $page = $step->view?->page();
+
+        return $page !== null && ! self::isOpenFor(null, $step) && PagePolicy::canHoldPreviews($page->space);
     }
 
     /**

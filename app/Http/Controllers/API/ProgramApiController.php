@@ -315,7 +315,10 @@ class ProgramApiController extends Controller
      * The codes: `no_group` (nobody can start it), `nobody_completes` (no group of the door opens every required step),
      * `closed` (steps that are closed for some of the people who can start), `unknown` (required steps that you cannot open, or
      * whose kind your token does not read: nothing else in the answer is about them), `draft_event`, `cancelled_event`,
-     * `past_event`, `empty_course`, `no_minutes` and `long_start`. A step has the number that the pages give it.
+     * `past_event`, `empty_course`, `no_minutes` and `long_start`. When the door is for groups: `nothing_to_try` (no lesson is
+     * open for a member who is in no group) and `closed_start` (the first step is closed for them, and a later one is a free
+     * preview). `quiz_not_free`: a free lesson has a quiz, which is not in the free preview. A step has the number that the
+     * pages give it.
      *
      * @throws AuthenticationException
      */
