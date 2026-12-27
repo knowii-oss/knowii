@@ -2,6 +2,8 @@
 
 use App\Support\LegalPages;
 use App\Support\Retention;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 
@@ -459,4 +461,40 @@ test('the "Remember me" cookie lasts as long as the privacy policy says (#1342)'
     $minutes = (fn (): int => $this->getRememberDuration())->call($guard);
 
     expect(intdiv($minutes, 60 * 24))->toBe(400);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The words of a feature (#1908, ADR 0087)
+// ---------------------------------------------------------------------------------------------------------------------
+
+test('a block of a feature shows its words while the instance has the feature', function (string $text, string $with, string $without) {
+    config()->set('legal.operator', 'Example Ltd (Ireland)');
+    expect(LegalPages::fillPlaceholders($text))->toBe($with);
+    config()->set('features.off', ['programs']);
+    expect(LegalPages::fillPlaceholders($text))->toBe($without);
+})->with([
+    'inside a line' => ['Lessons{{#feature programs}}, programs{{/feature}} and posts.', 'Lessons, programs and posts.', 'Lessons and posts.'],
+    'twice in a line' => ['{{#feature programs}}a{{/feature}}b{{#feature programs}}c{{/feature}}', 'abc', 'b'],
+    'over lines, in a list' => ["1. One.\n{{#feature programs}}\n2. Two.\n{{/feature}}\n3. Three.\n", "1. One.\n2. Two.\n3. Three.\n", "1. One.\n3. Three.\n"],
+    'with a placeholder in it' => ['{{#feature programs}}{{operator}}{{/feature}}.', 'Example Ltd (Ireland).', '.'],
+    'a feature that this version does not have' => ['A{{#feature rooms}} room{{/feature}}.', 'A.', 'A.'],
+]);
+
+test('a block of an unknown feature and a block without an end stay visible for the operator', function (string $text) {
+    expect(LegalPages::fillPlaceholders($text))->toBe($text);
+})->with(['{{#feature programmes}}words{{/feature}}', 'A {{#feature programs}} without an end', 'An end {{/feature}} alone']);
+
+test('only a text with a block asks for the stored data, once for each feature that is off', function () {
+    $queries = [];
+    DB::listen(static function (QueryExecuted $query) use (&$queries): void {
+        $queries[] = $query->sql;
+    });
+    $text = '{{#feature programs}}a{{/feature}}{{#feature programs}}b{{/feature}}';
+    LegalPages::fillPlaceholders($text);
+    config()->set('features.off', ['programs']);
+    LegalPages::fillPlaceholders('No block');
+    expect($queries)->toBe([]);
+
+    LegalPages::fillPlaceholders($text);
+    expect($queries)->toHaveCount(2);
 });

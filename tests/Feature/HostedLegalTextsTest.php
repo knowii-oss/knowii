@@ -1,5 +1,7 @@
 <?php
 
+use App\Contracts\Programs\FollowsPrograms;
+use App\Models\Program;
 use App\Support\LegalPages;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
@@ -664,6 +666,26 @@ test('the privacy policy and the data processing agreement tell about the progra
         ->where('updated', '2026-12-26')
         ->where('html', fn (string $html) => str_contains($html, $processes)));
     foreach (['policy.md' => [$collects, $keeps], 'dpa.md' => [$processes]] as $file => $sentences) {
-        expect((string) file_get_contents(resource_path('legal-templates/'.$file)))->toContain(...$sentences);
+        // The templates hold the same words, in the blocks of the feature (#1908)
+        expect(LegalPages::fillPlaceholders((string) file_get_contents(resource_path('legal-templates/'.$file))))->toContain(...$sentences);
     }
 });
+
+test('an instance without programs has no word about them in its texts, until it stores the start of a person (#1908)', function (string $folder) {
+    config()->set('features.off', ['programs']);
+    $read = fn (): string => implode('', array_map(static fn (string $file): string => LegalPages::fillPlaceholders((string) file_get_contents(base_path($folder.'/'.$file.'.md'))), LegalPages::PAGES));
+
+    $without = $read();
+    expect($without)->not->toMatch('/program/i')->not->toContain('{{')
+        ->toContain('the lessons of a course that you marked as done, your answers and scores in the quizzes')
+        ->toContain('The lessons that you marked as done: while you are a member of the community, or until you take them back.')
+        ->toContain('their answers and scores in the quizzes of lessons, the lessons that they marked as done, the content that members post');
+
+    // The data stays when a feature goes off, and the texts tell what the instance holds
+    $c = communityWithMembers();
+    app(FollowsPrograms::class)->start($c['member'], Program::factory()->published()->create(['community_id' => $c['community']->id]));
+    $held = $read();
+    config()->set('features.off', []);
+
+    expect($held)->toContain('the programs that you started,')->toBe($read());
+})->with(['resources/legal-templates', 'deploy/knowii.net/legal']);
