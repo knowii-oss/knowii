@@ -68,6 +68,7 @@ const login = <LoginPage canResetPassword status="" />;
 const bar = (
   <SaveBar
     isPublic
+    isArchived={false}
     isNew={false}
     dirty
     hasSteps

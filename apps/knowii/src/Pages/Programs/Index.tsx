@@ -1,13 +1,15 @@
+import { useState } from 'react';
 import type { Community, NavigationSpaceGroup, Program } from '@knowii/common';
 import { COMMUNITY_URL, NEW_PROGRAM_URL } from '@knowii/common';
-import { FaPlus, FaRoute } from 'react-icons/fa6';
+import { FaArrowsUpDown, FaPlus, FaRoute } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { ProgramCard } from '@/Components/Programs/ProgramCard';
+import { ProgramOrder } from '@/Components/Programs/ProgramOrder';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
-import { Collapsible, EmptyState, LinkButton } from '@/Components/ui';
+import { Button, Collapsible, EmptyState, LinkButton } from '@/Components/ui';
 
 interface Props {
   // WARNING: aligned with ProgramController::index()
@@ -23,9 +25,15 @@ interface Props {
 /**
  * The programs of a community (#1862, design 6.1). The shell loads the list again after a live event
  */
-export default function ProgramsPage({ community, spaceGroups, programs, canManage }: Props) {
+export default function ProgramsPage({ community, spaceGroups, programs: loaded, canManage }: Props) {
+  const [wantsOrder, setWantsOrder] = useState(false);
+  // The order of the last move, until the page loads its programs again
+  const [order, setOrder] = useState<{ of: Program[]; cuids: string[] } | null>(null);
+  const programs =
+    order?.of === loaded ? loaded.toSorted((one, other) => order.cuids.indexOf(one.cuid) - order.cuids.indexOf(other.cuid)) : loaded;
   const drafts = programs.filter((program) => program.state === 'draft');
-  const published = programs.filter((program) => program.state !== 'draft');
+  const published = programs.filter((program) => program.state !== 'draft' && program.state !== 'archived');
+  const archived = programs.filter((program) => program.state === 'archived');
 
   const newProgram = canManage && (
     <LinkButton href={route(NEW_PROGRAM_URL, { communitySlug: community.slug })} className="touch-target">
@@ -39,6 +47,15 @@ export default function ProgramsPage({ community, spaceGroups, programs, canMana
     program.start_here_for !== null && (program.can_start !== false || Boolean(program.way_in) || Boolean(program.progress?.started_at));
   const first = published.filter(isFirst);
   const others = published.filter((program) => !isFirst(program));
+
+  const toOrder = programs.filter((program) => program.state !== 'archived');
+  // Another manager can take the second one away meanwhile
+  const canOrder = canManage && toOrder.length > 1;
+  const ordering = canOrder && wantsOrder;
+  const orderGroups = [
+    { name: PROGRAM_WORDS.startHere, programs: toOrder.filter((program) => program.start_here_for !== null) },
+    { name: PROGRAM_WORDS.morePrograms, programs: toOrder.filter((program) => program.start_here_for === null) },
+  ].filter((group) => group.programs.length > 0);
 
   const cards = (shown: Program[], name: string, level: 2 | 3 = 2) => (
     <ul aria-label={name} className="grid grid-cols-1 gap-4 @3xl:grid-cols-2">
@@ -69,8 +86,24 @@ export default function ProgramsPage({ community, spaceGroups, programs, canMana
               <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl md:text-3xl lg:text-3xl">{PROGRAM_WORDS.title}</h1>
               {programs.length > 0 && <p className="text-muted">{PROGRAM_WORDS.introduction}</p>}
             </div>
-            {programs.length > 0 && newProgram}
+            {programs.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                {!ordering && newProgram}
+                {canOrder && (
+                  <Button variant={ordering ? 'primary' : 'ghost'} className="touch-target" onClick={() => setWantsOrder(!ordering)}>
+                    {!ordering && <FaArrowsUpDown aria-hidden="true" className="size-3.5" />}
+                    {ordering ? PROGRAM_WORDS.orderDone : PROGRAM_WORDS.changeOrder}
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
+          {ordering && (
+            <div className="readable-width flex flex-col gap-4">
+              <p className="text-muted">{PROGRAM_WORDS.orderHelp}</p>
+              <ProgramOrder community={community} groups={orderGroups} onOrder={(cuids) => setOrder({ of: loaded, cuids })} />
+            </div>
+          )}
 
           {programs.length === 0 && (
             <EmptyState
@@ -80,8 +113,9 @@ export default function ProgramsPage({ community, spaceGroups, programs, canMana
               action={newProgram || undefined}
             />
           )}
-          {first.length === 0 && others.length > 0 && cards(others, PROGRAM_WORDS.title)}
-          {first.length > 0 &&
+          {!ordering && first.length === 0 && others.length > 0 && cards(others, PROGRAM_WORDS.title)}
+          {!ordering &&
+            first.length > 0 &&
             [
               { name: PROGRAM_WORDS.startHere, shown: first },
               { name: PROGRAM_WORDS.morePrograms, shown: others },
@@ -94,10 +128,19 @@ export default function ProgramsPage({ community, spaceGroups, programs, canMana
                   </section>
                 ),
             )}
-          {drafts.length > 0 && (
-            <Collapsible title={PROGRAM_WORDS.drafts(drafts.length)} defaultOpen={published.length === 0}>
-              {cards(drafts, PROGRAM_WORDS.drafts(drafts.length))}
-            </Collapsible>
+          {!ordering && (drafts.length > 0 || archived.length > 0) && (
+            <div className="flex flex-col gap-3">
+              {drafts.length > 0 && (
+                <Collapsible title={PROGRAM_WORDS.drafts(drafts.length)} defaultOpen={published.length === 0}>
+                  {cards(drafts, PROGRAM_WORDS.drafts(drafts.length))}
+                </Collapsible>
+              )}
+              {archived.length > 0 && (
+                <Collapsible title={PROGRAM_WORDS.archivedPrograms(archived.length)}>
+                  {cards(archived, PROGRAM_WORDS.archivedPrograms(archived.length))}
+                </Collapsible>
+              )}
+            </div>
           )}
         </div>
       </CommunityShell>

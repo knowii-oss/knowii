@@ -28,6 +28,8 @@ import {
 } from './path-editor';
 import { countOf, PROGRAM_WORDS } from './program-words';
 import type { DoorDraft, DoorErrors, DoorField } from './program-door';
+import type { NextDraft, NextErrors } from './program-next';
+import { nextErrorsOf, refusedNext } from './program-next';
 import { doorErrorsOf, firstDoorError, isSameDoor, refusedDoor } from './program-door';
 import type { StoredDraft } from './stored-draft';
 import { draftKey, forgetDraft, keepDraft, readDraft } from './stored-draft';
@@ -44,7 +46,7 @@ const programs = knowiiApiClient.communities.programs;
 /**
  * Where the person goes to repair something, or after an action that takes their button away
  */
-export type EditorPlace = Missing['at'] | keyof ProgramWords | DoorField | 'save' | { step: string; field: StepField };
+export type EditorPlace = Missing['at'] | keyof ProgramWords | DoorField | 'save' | { next: string } | { step: string; field: StepField };
 
 /**
  * What the last save did
@@ -93,7 +95,20 @@ const stateOf = (program: Program | null): ProgramState | null => (program === n
  * another tab, or a request of this page whose answer was lost
  */
 export const stateWords = (state: ProgramState): string =>
-  state === 'draft' ? 'This program was set back to draft in another place.' : 'This program was published in another place.';
+  state === 'draft'
+    ? 'This program was set back to draft in another place.'
+    : state === 'archived'
+      ? 'This program was archived in another place.'
+      : 'This program was published in another place.';
+
+/**
+ * Who sees the next save
+ */
+const NEXT_SAVE: Record<ProgramState, string> = {
+  draft: 'Only the team sees your next save.',
+  published: 'Your next save shows your changes to every member.',
+  archived: 'Your next save shows your changes to the people who started it.',
+};
 
 const CONFLICT = 'conflict';
 const VERSION_OF_NOW = 'This program was changed in another place: this is the version of now';
@@ -131,6 +146,8 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
   const words = useWatch({ control: form.control }) as ProgramWords;
   const [path, change] = useReducer(pathReducer, base.draft, pathOf);
   const [door, setDoor] = useState(base.draft.door);
+  const [next, setNext] = useState(base.draft.next);
+  const [nextErrors, setNextErrors] = useState<NextErrors>(new Map());
   const [note, setNote] = useState<SaveNote | null>(null);
   const [busy, setBusy] = useState<'save' | 'publish' | null>(null);
   const [stepErrors, setStepErrors] = useState<ReadonlyMap<string, StepError>>(new Map());
@@ -145,7 +162,7 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
   // A save said that the program is not there: it was deleted, or the instance has the programs off now
   const [isGone, setIsGone] = useState(false);
 
-  const draft: ProgramDraft = { words, door, stages: path.stages, steps: path.steps };
+  const draft: ProgramDraft = { words, door, next, stages: path.stages, steps: path.steps };
   const state = stateOf(base.program);
   const isPublic = state !== null && state !== 'draft';
   const dirty = changedParts(base.draft, draft).length > 0;
@@ -172,6 +189,7 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
       }
       form.reset(now.words);
       setDoor(now.door);
+      setNext(now.next);
       change(
         again === undefined ? { do: 'load', path: now } : { do: 'saved', path: now, stored: next.draft, keepsMessage: again === 'loaded' },
       );
@@ -203,12 +221,12 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
         version: base.program?.version ?? null,
         state: stateOf(base.program),
         base: base.draft,
-        draft: { words, door, stages: stagesNow, steps: stepsNow },
+        draft: { words, door, next, stages: stagesNow, steps: stepsNow },
       });
     } else {
       forgetDraft(key);
     }
-  }, [kept, key, dirty, base, words, door, stagesNow, stepsNow]);
+  }, [kept, key, dirty, base, words, door, next, stagesNow, stepsNow]);
 
   /**
    * The answer to "You have changes that are not saved". An older version goes through the window of a conflict
@@ -285,7 +303,7 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
           latest.current,
           {
             kind: 'info',
-            text: `${stateWords(newState)} ${newState === 'draft' ? 'Only the team sees your next save.' : 'Your next save shows your changes to every member.'}`,
+            text: `${stateWords(newState)} ${NEXT_SAVE[newState]}`,
             again: 'loaded',
           },
         );
@@ -344,6 +362,8 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
     const doorWords = refusedDoor(result.errors);
     setDoorErrors(doorWords);
     setIsGone(!isNew && result.status === HttpStatus.NOT_FOUND);
+    const nextWords = refusedNext(result.errors, sent.next);
+    setNextErrors(nextWords);
     const [first] = steps.values();
     if (field === undefined && stageWord) {
       fail(`Not saved: ${stageWord[1]}`, stageWord[0]);
@@ -352,6 +372,11 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
     const doorWord = firstDoorError(doorWords);
     if (field === undefined && first === undefined && doorWord) {
       fail(`Not saved: ${doorWord[1]}`, doorWord[0]);
+      return;
+    }
+    const [nextWord] = nextWords;
+    if (field === undefined && first === undefined && nextWord) {
+      fail(`Not saved: ${nextWord[1]}`, { next: nextWord[0] });
       return;
     }
     fail(
@@ -415,6 +440,8 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
       setNote({ kind: 'saved', text: savedWords(savedText, next.saved) });
       return;
     }
+    // An archived program that did not come back is archived still
+    const saidSaved = stateOf(saved) === 'archived' ? 'Saved.' : 'Saved as a draft.';
     // A page can be deleted since the program was loaded: the answer of the save knows it
     const [stillMissing] = missingOf(next.saved);
     if (stillMissing) {
@@ -423,7 +450,7 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
       return;
     }
     if (!(await mayPublish(saved))) {
-      setNote({ kind: 'saved', text: 'Saved as a draft. Not published yet.' });
+      setNote({ kind: 'saved', text: `${saidSaved} Not published yet.` });
       return;
     }
     // The version that the person saw and the check read, and no other one
@@ -433,14 +460,12 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
       if (published.status === HttpStatus.CONFLICT && now !== undefined) {
         setTheirs(now);
         setConflictOpen(true);
-        fail('Saved as a draft. Not published: this program was changed in another place.');
+        fail(`${saidSaved} Not published: this program was changed in another place.`);
         return CONFLICT;
       }
       const [line] = Object.values(published.errors).flat();
       fail(
-        published.status === 0
-          ? 'Saved as a draft. Not published: no connection.'
-          : `Saved as a draft. Not published: ${line ?? published.message}`,
+        published.status === 0 ? `${saidSaved} Not published: no connection.` : `${saidSaved} Not published: ${line ?? published.message}`,
       );
       return;
     }
@@ -472,6 +497,7 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
     setStepErrors(new Map());
     setStageErrors(new Map());
     setDoorErrors({});
+    setNextErrors(new Map());
     try {
       return await task();
     } finally {
@@ -530,6 +556,13 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
     const firstOfDoor = firstDoorError(wrongDoor);
     if (firstOfDoor) {
       fail(`Not saved: ${firstOfDoor[1]}`, firstOfDoor[0]);
+      return false;
+    }
+    const wrongNext = nextErrorsOf(next);
+    setNextErrors(wrongNext);
+    const [firstNext] = wrongNext;
+    if (firstNext) {
+      fail(`Not saved: ${firstNext[1]}`, { next: firstNext[0] });
       return false;
     }
     return true;
@@ -622,6 +655,31 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
   };
 
   /**
+   * Nobody new can start it. The people who started it go on, so a word of the page stays as it is
+   */
+  const archive = async (): Promise<string | undefined> => {
+    const stored = base.program;
+    if (stored === null || running.current) {
+      return undefined;
+    }
+    running.current = true;
+    const result = await programs.archive(community.cuid, stored.cuid);
+    running.current = false;
+    if (!result.ok) {
+      setBase((was) => ({ ...was }));
+      return result.status === 0 ? 'No connection. The program is not archived.' : result.message;
+    }
+    const archived: Program = { ...stored, state: 'archived', archived: true, start_here_for: null, ...versionAfter(stored, result.data) };
+    setBase(({ draft: was }) => ({ program: archived, draft: { ...was, words: { ...was.words, start_here_for: '' } } }));
+    form.setValue('start_here_for', '');
+    setAsked(false);
+    setNote(null);
+    stayOn(archived, true);
+    return undefined;
+  };
+  const sayArchived = () => setNote((was) => was ?? { kind: 'saved', text: savedWords('Archived. Nobody new can start it.', base.draft) });
+
+  /**
    * The bar says it, as for a publication: a message would cover the bar. What came in the meantime is newer, so it stays
    */
   const sayBackToDraft = () =>
@@ -661,6 +719,14 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
     stepErrors,
     stageErrors,
     doorErrors,
+    nextErrors,
+    changeNext: (now: NextDraft) => {
+      setNote(null);
+      setNextErrors(new Map());
+      setNext(now);
+    },
+    archive,
+    sayArchived,
     write: (word: keyof ProgramWords, value: string) => {
       setNote(null);
       form.clearErrors(word);
