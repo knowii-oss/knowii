@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AccessGroup, AccessGroupMember, Pagination } from '@knowii/common';
+import type { AccessGroup, AccessGroupMember, Paginated, Pagination } from '@knowii/common';
 import { accessEndInWords, COMMUNITY_MEMBERS_PAGE_SIZE, endOfDayIso, knowiiApiClient, useAppData } from '@knowii/common';
 import { FaCalendarDay, FaClock, FaUserMinus, FaUserPlus } from 'react-icons/fa6';
 import {
@@ -18,9 +18,11 @@ import {
   Skeleton,
   TextInput,
   useFocusAfterRemoval,
+  useFocusAfterRender,
   useFocusOnRefusal,
   sentence,
 } from '@/Components/ui';
+import { LOST_CONNECTION } from '@/Components/LostConnection';
 import { AccessLengthField, ChangeEndDialog, endWords, lastDayError, NO_END, useZone } from './AccessEnd';
 import { EndedReasons, howItEnds, ReasonList, RemoveQuestion, whyTheyStay } from './AccessReasons';
 
@@ -46,6 +48,7 @@ export function GroupMembersDialog(props: { communityCuid: string; group: Access
   const [who, setWho] = useState('');
   const [removing, setRemoving] = useState<AccessGroupMember | null>(null);
   const focus = useFocusAfterRemoval(() => document.getElementById('access-group-member'));
+  const focusAfterRender = useFocusAfterRender();
   const [error, setError] = useState<string | undefined>(undefined);
   const zone = useZone();
   const { fields, refused } = useFocusOnRefusal<HTMLFormElement>();
@@ -89,9 +92,9 @@ export function GroupMembersDialog(props: { communityCuid: string; group: Access
   }, [state]);
 
   const load = useCallback(
-    async (offset: number) => {
+    async (offset: number): Promise<Paginated<AccessGroupMember> | undefined> => {
       if (!group) {
-        return;
+        return undefined;
       }
       const asked = groupChanges.current;
       const result = await knowiiApiClient.communities.accessGroups.members.list(
@@ -103,17 +106,19 @@ export function GroupMembersDialog(props: { communityCuid: string; group: Access
       );
       if (asked !== groupChanges.current) {
         // The group changed before the answer came: these are not the members of the open group
-        return;
+        return undefined;
       }
       if (result.ok) {
         setMembers((current) => (offset === 0 ? result.data.items : [...current, ...result.data.items]));
         setPagination(result.data.pagination);
         setState('ready');
+        return result.data;
       } else if (shown.current) {
         showToast({ severity: 'error', summary: result.message });
       } else {
         setState('failed');
       }
+      return undefined;
     },
     [communityCuid, group, showToast, endsBefore],
   );
@@ -121,10 +126,15 @@ export function GroupMembersDialog(props: { communityCuid: string; group: Access
   const showMore = async (offset: number) => {
     const asked = groupChanges.current;
     setLoadingMore(true);
-    await load(offset);
+    const page = await load(offset);
     // After a change of group, the busy state is that of the new group: leave it
     if (asked === groupChanges.current) {
       setLoadingMore(false);
+    }
+    const firstNew = page?.items[0];
+    if (firstNew && page.pagination.nextOffset === null) {
+      // "Show more" goes away with the last members, and the focus with it: the first new row gets it
+      focusAfterRender(() => (document.activeElement === document.body ? document.getElementById(focus.rowProps(firstNew.cuid).id) : null));
     }
   };
 
@@ -204,7 +214,8 @@ export function GroupMembersDialog(props: { communityCuid: string; group: Access
     }
     const result = await knowiiApiClient.communities.accessGroups.members.remove(communityCuid, group.cuid, member.cuid);
     if (!result.ok) {
-      return result.message;
+      // Without an answer of the server, the status is 0
+      return result.status === 0 ? `${LOST_CONNECTION.summary}. ${LOST_CONNECTION.detail}` : result.message;
     }
     setRemoving(null);
     const stays = result.data;

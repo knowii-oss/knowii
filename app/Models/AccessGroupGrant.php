@@ -51,6 +51,11 @@ class AccessGroupGrant extends Model
 {
     use GeneratesCuid;
 
+    /**
+     * The note that the migration wrote on the reasons without a giver. It is for the managers
+     */
+    public const string NOTE_OF_BEFORE = 'Given before the reasons were kept';
+
     public $timestamps = false;
 
     /**

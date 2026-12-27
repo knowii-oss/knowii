@@ -236,6 +236,16 @@ describe('the reasons of a member of a group (#1452)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('The server failed');
     expect(dialog.getByText('Ada Lind')).toBeInTheDocument();
   });
+
+  it('says in the question that the server did not answer', async () => {
+    vi.spyOn(members, 'remove').mockResolvedValue({ ok: false, status: 0, message: 'Failed to remove the member.', errors: {} });
+    const dialog = await openWith(person('u1', 'Ada Lind', [accessReason('manual')]));
+
+    await userEvent.click(dialog.getByRole('button', { name: 'Remove Ada Lind from the group' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove from the group' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server. Check your connection, then try again.');
+  });
 });
 
 describe('"Your access" (#1452)', () => {
