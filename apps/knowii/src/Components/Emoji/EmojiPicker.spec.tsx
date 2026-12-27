@@ -13,8 +13,19 @@ describe('the search of the emoji picker', () => {
 
   // The real list of the picker
   it.each([
-    ['heart', /^heart/],
-    ['Heart', /^heart/],
+    ['heart', /^red heart$/],
+    ['Heart', /^red heart$/],
+    ['smile', /^grinning face with smiling eyes$/],
+    ['thumb', /^thumbs up$/],
+    ['like', /^thumbs up$/],
+    ['thanks', /^folded hands$/],
+    ['party', /^party popper$/],
+    ['fire', /^fire$/],
+    ['ok', /^OK hand$/],
+    // The name itself comes before a common one with this word
+    ['cat', /^cat$/],
+    ['eye', /^eye$/],
+    ['heart w', /^heart with/],
     ['red heart', /^red heart$/],
     ['tada', /^party popper$/],
     ['dog', /^dog$/],

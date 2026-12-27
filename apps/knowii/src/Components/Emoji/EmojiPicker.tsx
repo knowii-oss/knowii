@@ -86,15 +86,25 @@ function readSkinTone(): number {
 const withTone = (entry: EmojiEntry, tone: number): string => (tone > 0 && entry[3] ? (entry[3][tone - 1] ?? entry[0]) : entry[0]);
 
 /**
- * The place of an emoji in the results of a search: its name is the text, starts with it, has a word that starts with it, holds
- * it, or only its keywords do
+ * What most people mean by a plain word: "heart" is the red one. In this order when a word finds several
  */
-function rankOf(name: string, text: string): number {
-  const at = name.indexOf(text);
-  if (at === 0) {
-    return name === text ? 0 : 1;
+const COMMON = ['❤️', '😄', '😂', '👍', '👏', '🙏', '🎉', '🔥', '💡', '🚀', '✅', '👀', '😊', '😢', '👋', '🤔'];
+
+/**
+ * The place of an emoji in the results of a search: its name is the text, it is a common one with this word, its name starts with
+ * the text, has a word that starts with it, holds it, or only its keywords do
+ */
+function rankOf([emoji, called, keywords]: EmojiEntry, text: string): number {
+  const name = called.toLowerCase();
+  if (name === text) {
+    return 0;
   }
-  return at === -1 ? 4 : ` ${name}`.includes(` ${text}`) ? 2 : 3;
+  const common = COMMON.indexOf(emoji);
+  if (common !== -1 && `${name} ${keywords}`.split(' ').includes(text)) {
+    return 1 + common / COMMON.length;
+  }
+  const at = name.indexOf(text);
+  return at === 0 ? 2 : at === -1 ? 5 : ` ${name}`.includes(` ${text}`) ? 3 : 4;
 }
 
 /**
@@ -185,8 +195,8 @@ export function EmojiPicker({
       // The best name first: Enter picks the first result. Two names that are as good keep the order of the groups
       const options = (data?.groups ?? [])
         .flatMap((group) => group.emoji.filter((entry) => words.every((word) => entry[1].includes(word) || entry[2].includes(word))))
-        .map((entry) => ({ emoji: withTone(entry, tone), name: entry[1] }))
-        .sort((one, other) => rankOf(one.name.toLowerCase(), text) - rankOf(other.name.toLowerCase(), text));
+        .map((entry) => ({ emoji: withTone(entry, tone), name: entry[1], rank: rankOf(entry, text) }))
+        .sort((one, other) => one.rank - other.rank);
       return [{ key: 'results', name: 'Search results', options }];
     }
     const result: Section[] = [
