@@ -75,6 +75,17 @@ export default function CommunitySettingsPage(props: Props) {
     callback: reloadSpaceTree,
   });
 
+  // Another manager changed the community: its name, a setting, the rights of the moderators. The forms keep what the person
+  // changed and did not save
+  useSocket({
+    channel: {
+      type: 'community',
+      communityCuid: props.community.cuid,
+    },
+    event: 'community.updated',
+    callback: () => router.reload({ only: ['community', 'permissions'] }),
+  });
+
   // The members or the invitations changed (#1242): the member lists load again
   const [membersVersion, setMembersVersion] = useState(0);
   useSocket({

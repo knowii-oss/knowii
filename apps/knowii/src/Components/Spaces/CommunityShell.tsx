@@ -47,6 +47,8 @@ export const SHELL_RELOAD_GAP_MS = 10_000;
  */
 const SHELL_PROPS = ['community', 'spaceGroups', 'space', 'programs', 'program', 'canManage', 'freePreviews'];
 
+const NO_PROPS: string[] = [];
+
 // The two pages of a lesson: for the readers of its space, and for every other member while it is free (PageController.php)
 const LESSON_PAGE = 'SpacePages/Show';
 const FREE_LESSON_PAGE = 'SpacePages/Preview';
@@ -64,6 +66,10 @@ export interface CommunityShellProps {
    * For a chat (#1582): on a small screen, the content takes the height that is left. The page gives it to AppLayout too
    */
   fillsScreen?: boolean;
+  /**
+   * The props of the page that follow the space tree too, beside the ones of the shell. Give the same array at each render
+   */
+  treeProps?: string[];
   children: ReactNode;
 }
 
@@ -86,6 +92,7 @@ export function CommunityShell({
   activeSpaceCuid,
   contentWidth = 'wide',
   fillsScreen = false,
+  treeProps = NO_PROPS,
   children,
 }: CommunityShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -253,8 +260,8 @@ export function CommunityShell({
   const reloadSpaceTree = useCallback(() => {
     // A free lesson that this tab showed may be closed now: "Back" asks the server (#1881)
     forgetFreeLessons(community.cuid);
-    reloadProps(['spaceGroups', 'space', 'programs', 'program', 'freePreviews']);
-  }, [community.cuid, reloadProps]);
+    reloadProps(['spaceGroups', 'space', 'programs', 'program', 'freePreviews', ...treeProps]);
+  }, [community.cuid, reloadProps, treeProps]);
 
   useSocket({
     channel,

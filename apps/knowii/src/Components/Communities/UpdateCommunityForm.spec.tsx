@@ -49,6 +49,22 @@ describe('UpdateCommunityForm', () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
   });
 
+  it('follows the change of another manager, and keeps what the person typed', async () => {
+    const formOf = (value: Community) => (
+      <AppDataProvider>
+        <UpdateCommunityForm community={value} onSaved={vi.fn()} />
+      </AppDataProvider>
+    );
+    const { rerender } = render(formOf(community));
+    await userEvent.type(screen.getByLabelText('Name'), ' of mine');
+    rerender(formOf({ ...community, name: 'Renamed', description: 'New description', visibility: 'public' }));
+
+    expect(screen.getByLabelText('Name')).toHaveValue('Tests of mine');
+    expect(screen.getByLabelText(/Description/)).toHaveValue('New description');
+    expect(screen.getByRole('radio', { name: /Public/ })).toBeChecked();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+  });
+
   it('refuses a name that is too short before calling the API (#1129)', async () => {
     const update = vi.spyOn(knowiiApiClient.communities, 'update');
     renderForm();

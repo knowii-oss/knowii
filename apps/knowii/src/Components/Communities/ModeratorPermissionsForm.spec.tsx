@@ -37,6 +37,21 @@ describe('ModeratorPermissionsForm', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
+  it('follows the change of another manager, and keeps the box that the person changed', async () => {
+    const formOf = (rights: ModeratorPermissions) => (
+      <AppDataProvider>
+        <ModeratorPermissionsForm community={{ ...community, moderator_permissions: rights }} />
+      </AppDataProvider>
+    );
+    const { rerender } = render(formOf(permissions));
+    await userEvent.click(screen.getByRole('checkbox', { name: /Manage spaces/ }));
+    rerender(formOf({ ...permissions, manage_members: true }));
+
+    expect(screen.getByRole('checkbox', { name: /Manage spaces/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Manage members/ })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
   it('saves the switched rights with the keyboard (#1240)', async () => {
     const saved = { ...community, moderator_permissions: { ...permissions, manage_spaces: true } };
     const update = vi
