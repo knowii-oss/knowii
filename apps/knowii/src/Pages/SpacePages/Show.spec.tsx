@@ -114,6 +114,22 @@ describe('SpacePage', () => {
     expect(treeProps()).toBe('');
   });
 
+  it('does not follow the mark under an open editor of the quiz', async () => {
+    render(
+      <AppDataProvider>
+        <SpacePage
+          {...props}
+          space={{ ...props.space, type: 'course' } as Space}
+          permissions={{ canManagePages: true, canManageFreePreview: false }}
+        />
+      </AppDataProvider>,
+    );
+    expect(screen.getByTestId('shell').dataset['treeProps']).toBe('page pages');
+    await userEvent.click(screen.getByRole('button', { name: /quiz/i }));
+
+    expect(screen.getByTestId('shell').dataset['treeProps']).toBe('');
+  });
+
   // jsdom has no layout: the class is what a test can see
   it('breaks a long word of the title', () => {
     render(
