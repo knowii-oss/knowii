@@ -147,6 +147,30 @@ test('a reason of another group or another person never shows', function () {
         ->and(array_column($rows[$this->c['moderator']->cuid]['reasons'], 'kind'))->toBe(['invitation']);
 });
 
+test('a reason that ended in another group never shows, nor one whose end passed as a reason that holds', function () {
+    $second = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Qxreason Second']);
+    inGroup($second, $this->member);
+    AccessGroupMemberships::takeAway($second, $this->member, $this->c['admin']);
+    inGroup($this->group, $this->member);
+    AccessGroupMemberships::give($this->group, $this->member, AccessReason::newMember());
+    AccessGroupGrant::query()->where('kind', 'new_member')->update(['ends_at' => '2027-01-04T11:00:00Z']);
+    $this->travelTo('2027-01-04T12:00:00Z');
+
+    $row = $this->actingAs($this->c['owner'])->getJson(reasonsPath(ApiRoutes::COMMUNITY_ACCESS_GROUP_MEMBERS))->assertOk()->json('data.0');
+
+    expect(array_column($row['reasons'], 'kind'))->toBe(['manual'])->and($row['ended_reasons'])->toBe([]);
+});
+
+test('a person never reads the reasons of another person in the same group', function () {
+    inGroup($this->group, $this->member);
+    AccessGroupMemberships::give($this->group, $this->c['moderator'], AccessReason::invitation($this->c['admin']->id));
+
+    $response = $this->actingAs($this->member)->getJson(reasonsPath(ApiRoutes::COMMUNITY_MEMBERSHIP_ACCESS))->assertOk();
+
+    expect($response->json('data.0.reasons.*.kind'))->toBe(['manual'])
+        ->and($response->getContent())->not->toContain(REASON_GIVER);
+});
+
 test('the member list costs the same number of queries, whatever the number of members and reasons', function () {
     $count = function (): int {
         DB::flushQueryLog();

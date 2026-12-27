@@ -62,7 +62,7 @@ test('only one class writes who is in a group and why', function () {
     expect(accessGroupFiles("/{$table}[^;]*->{$write}\\(/"))->toBe(['app/Support/AccessGroupMemberships.php'])
         ->and(accessGroupFiles('/insert\s+into\s+access_group_(members|grants)|update\s+access_group_(members|grants)|delete\s+from\s+access_group_(members|grants)/i'))->toBe([])
         // The groups of a person and the people of a group are relations: they are never written through
-        ->and(accessGroupFiles("/(\\\$group|\\\$accessGroup|\\\$user|\\\$member|\\\$person)->{$relation}[^;]*->(attach|detach|sync|syncWithoutDetaching|toggle|{$write})\\(/"))->toBe([]);
+        ->and(accessGroupFiles("/(\\\$this|\\\$group|\\\$accessGroup|\\\$user|\\\$member|\\\$person)->{$relation}[^;]*->(attach|detach|sync|syncWithoutDetaching|toggle|{$write})\\(/"))->toBe([]);
 });
 
 test('the client and the server hold the same number of reasons that ended', function () {

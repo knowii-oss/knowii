@@ -6,6 +6,7 @@ use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
 use App\Contracts\CommunityMembers\InvitesCommunityMembers;
 use App\Contracts\CommunityMembers\JoinsCommunities;
 use App\Contracts\CommunityMembers\LeavesCommunities;
+use App\Contracts\Entitlements\SyncsEntitlementRules;
 use App\Contracts\InvitationImports\ConfirmsInvitationImports;
 use App\Contracts\InvitationImports\CreatesInvitationImports;
 use App\Contracts\InviteLinks\JoinsCommunitiesThroughInviteLinks;
@@ -180,6 +181,30 @@ test('a reason exists only for a member of the community', function () {
         ->and(reasonsFor($this->group, $this->c['owner']))->toBe(['manual']);
 });
 
+test('a rule never gives a group of another community', function () {
+    $foreign = AccessGroup::query()->create(['community_id' => communityWithMembers()['community']->id, 'name' => 'Qxreason Elsewhere']);
+
+    expect(AccessGroupMemberships::setByRule($this->community->id, $this->c['member']->id, [$foreign->id], [$foreign->id]))->toBeFalse()
+        ->and(AccessGroupMember::query()->count())->toBe(0)
+        ->and(AccessGroupGrant::query()->count())->toBe(0);
+});
+
+test('a reason holds from its start until its end, and from the second in which it was given', function () {
+    $this->travelTo('2027-01-04 10:00:00.700');
+    $member = $this->c['member'];
+    AccessGroupMemberships::give($this->group, $member, reasonOf('manual'));
+    $grant = AccessGroupGrant::query()->sole();
+    $holds = fn (): bool => AccessGroupGrant::query()->active()->whereKey($grant->id)->exists();
+
+    expect($holds())->toBeTrue();
+    $grant->update(['starts_at' => '2027-01-04T10:00:01Z']);
+    expect($holds())->toBeFalse();
+    $grant->update(['starts_at' => '2027-01-04T08:00:00Z', 'ends_at' => '2027-01-04T10:00:00Z']);
+    expect($holds())->toBeFalse();
+    $grant->update(['ends_at' => '2027-01-04T10:00:01Z']);
+    expect($holds())->toBeTrue();
+});
+
 test('a group that is gone gives no reason', function () {
     $this->group->delete();
 
@@ -298,6 +323,71 @@ test('the pages of the community get news only when a person came into the group
     $remove();
     $times(3);
 });
+
+test('the end of a rule and a way in send news only when the person came into the group or went out of it', function (string $way) {
+    $member = $this->c['member'];
+    AccessGroupMemberships::give($this->group, $member, reasonOf('manual'));
+    if ($way !== 'an invitation') {
+        AccessGroupMemberships::give($this->group, $member, reasonOf('rule'));
+    }
+    $change = function () use ($way, $member): mixed {
+        if ($way === 'an invitation') {
+            $invitation = $this->community->communityInvitations()->create(['email' => $member->email, 'role' => 'member']);
+            $invitation->accessGroups()->attach($this->group);
+            app(AcceptsCommunityInvitations::class)->accept($member, $invitation);
+
+            return null;
+        }
+
+        return match ($way) {
+            'an unlink' => app(SyncsEntitlementRules::class)->clearMember($member),
+            // The provider is off: no community has rules. Only the reasons of rules count
+            'the clean-up' => app(SyncsEntitlementRules::class)->clearUnlisted(),
+            'the rules' => AccessGroupMemberships::setByRule($this->community->id, $member->id, [$this->group->id], []),
+        };
+    };
+    Event::fake([AccessGroupsChanged::class, SpaceTreeChanged::class]);
+
+    expect($change())->toBe(['an unlink' => null, 'the clean-up' => 1, 'the rules' => false, 'an invitation' => null][$way])
+        ->and(reasonsFor($this->group, $member))->toBe($way === 'an invitation' ? ['invitation', 'manual'] : ['manual']);
+    Event::assertNotDispatched(AccessGroupsChanged::class);
+    Event::assertNotDispatched(SpaceTreeChanged::class);
+
+    // The same change with no other reason
+    AccessGroupMemberships::takeAway($this->group, $member, $this->c['owner']);
+    if ($way !== 'an invitation') {
+        AccessGroupMemberships::give($this->group, $member, reasonOf('rule'));
+    }
+    expect($change())->toBe(['an unlink' => null, 'the clean-up' => 1, 'the rules' => true, 'an invitation' => null][$way]);
+    if ($way !== 'the rules') {
+        // The caller of setByRule() sends the news, from its answer
+        Event::assertDispatchedTimes(AccessGroupsChanged::class, 1);
+        Event::assertDispatchedTimes(SpaceTreeChanged::class, 1);
+    }
+})->with(['an unlink', 'the clean-up', 'the rules', 'an invitation']);
+
+test('a change that the database ends with a deadlock runs again', function (string $change) {
+    withoutTestTransaction(function () use ($change): void {
+        $this->c = communityWithMembers();
+        $this->community = $this->c['community'];
+        $member = $this->c['member'];
+        $group = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Qxreason Club']);
+        if ($change === 'a removal') {
+            inGroup($group, $member);
+        }
+        $ended = deadlockOnce($change === 'a removal' ? 'delete from "access_group_members"' : 'insert into "access_group_grants"');
+
+        $outcome = match ($change) {
+            'an add' => AccessGroupMemberships::give($group, $member, reasonOf('manual')),
+            'a removal' => AccessGroupMemberships::takeAway($group, $member, $this->c['owner']),
+            'the rules' => AccessGroupMemberships::setByRule($this->community->id, $member->id, [$group->id], [$group->id]),
+        };
+
+        expect($ended)->toHaveCount(1)
+            ->and($outcome)->toBe(['an add' => AccessGroupMemberships::ADDED, 'a removal' => AccessGroupMemberships::REMOVED, 'the rules' => true][$change])
+            ->and(reasonsFor($group, $member))->toBe(['an add' => ['manual'], 'a removal' => [], 'the rules' => ['rule']][$change]);
+    });
+})->with(['an add', 'a removal', 'the rules']);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The table

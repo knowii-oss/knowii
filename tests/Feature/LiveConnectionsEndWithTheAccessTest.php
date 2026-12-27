@@ -29,6 +29,7 @@ use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Models\UserEntitlement;
+use App\Support\AccessReason;
 use App\Support\LiveConnections;
 use App\Support\ReverbLiveConnections;
 use GuzzleHttp\Handler\MockHandler;
@@ -422,7 +423,30 @@ test('a member who leaves an access group by hand; never one who joins it, nor o
 
     app(RemovesAccessGroupMembers::class)->remove($owner, $this->group, $this->c['member']->cuid);
     expect($ended->getArrayCopy())->toBe([$this->c['member']->cuid]);
+
+    inGroup($this->group, $this->c['admin']);
+    inGroup($this->group, $this->c['admin'], AccessReason::rule());
+    app(RemovesAccessGroupMembers::class)->remove($owner, $this->group, $this->c['admin']->cuid);
+    expect($ended->getArrayCopy())->toBe([$this->c['member']->cuid]);
 });
+
+test('a member who loses a group when the link to the account of the provider goes, or when no rule can apply; never one whom another reason keeps', function (string $way) {
+    $ended = liveEnded();
+    foreach (['member', 'admin'] as $role) {
+        inGroup($this->group, $this->c[$role], AccessReason::rule());
+    }
+    inGroup($this->group, $this->c['admin']);
+
+    if ($way === 'the link goes') {
+        app(SyncsEntitlementRules::class)->clearMember($this->c['member']);
+        app(SyncsEntitlementRules::class)->clearMember($this->c['admin']);
+    } else {
+        // The provider is off
+        expect(app(SyncsEntitlementRules::class)->clearUnlisted())->toBe(2);
+    }
+
+    expect($ended->getArrayCopy())->toBe([$this->c['member']->cuid]);
+})->with(['the link goes', 'no rule can apply']);
 
 test('a member whose access groups change by an entitlement rule', function () {
     entConfigure([$this->community->slug]);
