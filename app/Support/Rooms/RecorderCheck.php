@@ -6,7 +6,9 @@ use App\Contracts\Rooms\Recorder;
 use App\Enums\KnowiiFeature;
 use App\Exceptions\RecorderException;
 use App\Exceptions\RecorderUnavailableException;
+use App\Support\ByteSizes;
 use App\Support\Features;
+use App\Support\Films\MediaDisk;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -16,11 +18,6 @@ use Illuminate\Support\Facades\Storage;
  */
 final readonly class RecorderCheck
 {
-    /**
-     * Below this, no new film is made (design, 7.7), so the operator reads it before a recording has to end
-     */
-    public const int FREE_GB = 15;
-
     /**
      * The recorder makes this file in the volume (media/internal/disk/disk.go)
      */
@@ -59,12 +56,12 @@ final readonly class RecorderCheck
         }
 
         $mark = trim((string) Storage::disk(RecordingList::DISK)->get(self::MARK));
-        $freeGb = intdiv($health->freeBytes, 1_000_000_000);
 
         return match (true) {
             $health->listVersion !== RecordingList::VERSION => "The recorder {$health->version} writes a list of the version {$health->listVersion}, and this application reads the version ".RecordingList::VERSION.'. Use the compose.media.yaml of the commit that you run.',
             $mark === '' || ! hash_equals($health->diskMark, $mark) => 'The application and the recorder do not share the volume media-work. Both need the one that compose.production.yaml makes.',
-            $freeGb < self::FREE_GB => "The disk of the recordings has {$freeGb} GB free, and ".self::FREE_GB.' GB is the least for a recording and its film. Make room on the server.',
+            // The number of the films: the operator reads it before a recording has to end (RecorderSettings)
+            $health->freeBytes < MediaDisk::MIN_FREE_BYTES => 'The disk of the recordings has '.ByteSizes::inWords($health->freeBytes).' free, and '.ByteSizes::limitInWords(MediaDisk::MIN_FREE_BYTES).' is the least for a new recording and its film. Make room on the server.',
             default => null,
         };
     }
