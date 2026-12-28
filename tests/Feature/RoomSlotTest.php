@@ -142,6 +142,17 @@ test('what is no slot stands in the way of nobody', function (array $state) {
     'an event at a meeting address' => [['has_room' => false]],
 ]);
 
+test('an event that began already needs the rooms from now on', function (string $otherEnds, int $status) {
+    // It is 10:00. The slot of the other event ends ten minutes after it
+    slotEvent('10 09:00', $otherEnds);
+    $draft = slotEvent('10 09:30', '10 10:10', ['state' => KnowiiEventState::Draft], true);
+
+    slotCall('PUT', "/{$draft->cuid}/state", ['state' => 'published'])->assertStatus($status);
+})->with([
+    'the other slot is over' => ['10 09:50', 200],
+    'one minute of it is left' => ['10 09:51', 422],
+]);
+
 test('the setting says how many slots overlap', function () {
     config()->set('rooms.max_sessions', 2);
     slotWay('a new event', '17 17:00', '17 18:00')[0]()->assertCreated();
