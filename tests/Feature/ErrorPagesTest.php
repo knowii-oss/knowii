@@ -7,6 +7,7 @@ use App\Support\ErrorPages;
 use App\Support\InstanceValues;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route as RouteOfTheRouter;
 use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
@@ -29,6 +30,23 @@ beforeEach(function () {
     });
     Route::middleware('web')->get('/error-pages-failure', static fn () => throw new RuntimeException('WORDS-OF-THE-CODE'));
 });
+
+test('a webhook answers in JSON, whatever the call says that it accepts', function (string $accept) {
+    config(['features.off' => ['rooms'], 'services.resend.webhook_secret' => null]);
+    Exceptions::fake();
+    $webhooks = collect(Route::getRoutes()->getRoutes())->filter(static fn (RouteOfTheRouter $route): bool => str_contains((string) $route->getName(), 'webhook') || str_starts_with($route->uri(), 'webhooks'));
+    expect($webhooks->count())->toBeGreaterThan(2);
+
+    foreach ($webhooks as $route) {
+        $address = '/'.$route->uri();
+        // This instance uses none of them: each one is an address that does not exist
+        foreach (['POST', 'GET'] as $method) {
+            $answer = $this->call($method, $address, server: ['HTTP_ACCEPT' => $accept])->assertNotFound()->assertHeader('Content-Type', 'application/json');
+            expect($answer->json())->toBe($this->getJson('/api/v1/no-such-thing')->json(), $method.' '.$address);
+        }
+    }
+    Exceptions::assertNothingReported();
+})->with(['nothing' => [''], 'a page' => ['text/html,application/xhtml+xml'], 'everything' => ['*/*']]);
 
 /**
  * The headers of a visit of the application

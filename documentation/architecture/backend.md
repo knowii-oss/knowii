@@ -251,7 +251,7 @@ Shared shapes of the API envelope (`App\Traits\ApiResponses`): the metadata is `
 - When another person changed the state first (for example, another person of the team decided first), throw a `ConflictException`: a business issue with the status 409 and its message. A controller can add the state of now in `data` (`conflictIssue()`, the setting "New members")
 - Where there are other problems (e.g., unavailable database), a `TechnicalException` should be thrown. This exception should be caught in the global exception handler, and converted to a JSON response as well
 
-The global exception handlers are located in `bootstrap/app.php`. They must translate all exceptions to JSON when the client requests a JSON response, and for every address of the API (`api/*`): one structure for every error, in every environment (#1716); the page `Error` is for a page request and an Inertia visit.
+The global exception handlers are located in `bootstrap/app.php`. They must translate all exceptions to JSON when the client requests a JSON response, and for every address that a program calls (`api/*` and `webhooks/*`, `AnswerRefusalsInJson::ADDRESSES`): one structure for every error, in every environment (#1716); the page `Error` is for a page request and an Inertia visit.
 
 The page `Error` (`App\Support\ErrorPages`) answers a 403, 404, 419, 429, 500 and 503 of a page, in every environment; only a developer with `APP_DEBUG` keeps the report of the framework for a 500.
 
