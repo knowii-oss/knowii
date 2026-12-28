@@ -249,7 +249,7 @@ export const EVENT_WORDS = {
   replayPlannedUntil: (day: string) => `From ${day} on, they read that it is not available.`,
   replayTells: 'The members who answered Yes or Replay only are told, one time.',
   replayTellsNobody: 'They were told before, and nobody is told again.',
-  replayAtOnce: 'Members see it at once.',
+  replayAtOnce: 'When you publish it, members see it at once.',
   replayNewLinkAtOnce: 'Members see the new link at once. Nobody is told again.',
   replayNewLinkLater: 'Members see it only after you publish it.',
   replayPublish: 'Publish the replay',
