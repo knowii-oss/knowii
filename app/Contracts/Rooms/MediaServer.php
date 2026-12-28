@@ -94,8 +94,8 @@ interface MediaServer
     public function signPlace(MediaPlace $place): string;
 
     /**
-     * The signed place of the recorder in one room (#1938): it hears and sees, nobody sees it, and it sends nothing. The media server is
-     * not asked, and its secret stays with the application
+     * The signed place of the recorder in one room (#1938): it hears and sees, nobody sees it, and it sends nothing. It can write on its
+     * own place, which nobody sees. The media server is not asked, and its secret stays with the application
      *
      * @throws InvalidArgumentException
      */

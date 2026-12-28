@@ -80,7 +80,7 @@ func TestALifeOfARecording(t *testing.T) {
 	s.expect("POST", path+"/store", "", 200, `"state":"recording"`)
 	s.expect("POST", path+"/store", "", 200, `"state":"recording"`)
 	s.expect("POST", path+"/start", good, 200, `"state":"recording"`)
-	s.expect("GET", path, "", 200, `"people":0,"left_out":false`)
+	s.expect("GET", path, "", 200, `"people":0,"away":false,"left_out":false`)
 	s.expect("POST", path+"/stop", "", 200, `"state":"stopped","why":"asked"`)
 	s.expect("POST", path+"/stop", "", 200, `"state":"stopped","why":"asked"`)
 	s.expect("GET", path, "", 200, `"why":"asked"`)

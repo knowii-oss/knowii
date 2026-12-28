@@ -4,10 +4,14 @@ package room
 
 import (
 	"context"
+	"net"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/livekit/protocol/livekit"
 	"github.com/livekit/protocol/logger"
 	lksdk "github.com/livekit/server-sdk-go/v2"
@@ -23,6 +27,9 @@ const (
 
 	// answerName is the attribute in which our server writes the answer of a person. The application has the same name.
 	answerName = "recorded"
+
+	// readName is an attribute of the recorder itself, see heard. Nobody in the room sees it.
+	readName = "read"
 )
 
 var kinds = map[livekit.TrackSource]track.Kind{
@@ -30,6 +37,25 @@ var kinds = map[livekit.TrackSource]track.Kind{
 	livekit.TrackSource_CAMERA:             track.Camera,
 	livekit.TrackSource_SCREEN_SHARE:       track.Screen,
 	livekit.TrackSource_SCREEN_SHARE_AUDIO: track.ScreenSound,
+}
+
+// The library never asks whether the media server is still there. Without this, a connection that goes silent looks healthy for
+// minutes, and a no does not come through. The system asks each second, and ends the connection after noticeWithin.
+const (
+	noticeWithin   = 5 * time.Second
+	tcpUserTimeout = 0x12 // TCP_USER_TIMEOUT of Linux: also when something of ours waits for an answer
+)
+
+var dialer = &net.Dialer{
+	KeepAliveConfig: net.KeepAliveConfig{Enable: true, Idle: time.Second, Interval: time.Second, Count: 4},
+	Control: func(_, _ string, c syscall.RawConn) (err error) {
+		if failed := c.Control(func(fd uintptr) {
+			err = syscall.SetsockoptInt(int(fd), syscall.IPPROTO_TCP, tcpUserTimeout, int(noticeWithin.Milliseconds()))
+		}); failed != nil {
+			return failed
+		}
+		return err
+	},
 }
 
 // Silence takes the voice of the library, which writes the names of people to the log.
@@ -41,6 +67,11 @@ type live struct {
 	look   chan struct{} // somebody changed
 	gone   chan struct{}
 	leave  sync.Once
+	write  func(word string) // puts readName on the place of the recorder
+
+	turn sync.Mutex // the connection goes and comes, one after the other
+	word int
+	want string // the word that brings the connection back. Empty: none does
 
 	mu    sync.Mutex
 	wants map[*lksdk.RemoteTrackPublication]bool
@@ -48,9 +79,11 @@ type live struct {
 
 // Connect gives the way into the rooms of one media server.
 func Connect(url string) recording.Connect {
+	websocket.DefaultDialer.NetDialContext = dialer.DialContext // the one that the library uses
 	return func(ctx context.Context, token string, events recording.Events) (recording.Room, error) {
 		l := &live{events: events, look: make(chan struct{}, 1), gone: make(chan struct{}), wants: map[*lksdk.RemoteTrackPublication]bool{}}
 		l.room = lksdk.NewRoom(l.callback())
+		l.write = func(word string) { l.room.LocalParticipant.SetAttributes(map[string]string{readName: word}) }
 		// A caller that goes away does not stop it: the application asks again and finds the recorder in the room.
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), enterFor)
 		defer cancel()
@@ -81,7 +114,13 @@ func (l *live) callback() *lksdk.RoomCallback {
 	c := lksdk.NewRoomCallback()
 	c.OnTrackPublished = func(*lksdk.RemoteTrackPublication, *lksdk.RemoteParticipant) { l.changed() }
 	c.OnTrackUnpublished = func(*lksdk.RemoteTrackPublication, *lksdk.RemoteParticipant) { l.changed() }
-	c.OnAttributesChanged = func(map[string]string, lksdk.Participant) { l.changed() }
+	c.OnAttributesChanged = func(changed map[string]string, p lksdk.Participant) {
+		if _, own := p.(*lksdk.LocalParticipant); own {
+			l.heard(changed[readName])
+			return
+		}
+		l.changed()
+	}
 	c.OnTrackMuted = func(lksdk.TrackPublication, lksdk.Participant) { l.changed() }
 	c.OnTrackUnmuted = func(lksdk.TrackPublication, lksdk.Participant) { l.changed() }
 	c.OnParticipantConnected = func(*lksdk.RemoteParticipant) { l.changed() }
@@ -94,12 +133,9 @@ func (l *live) callback() *lksdk.RoomCallback {
 		}
 		l.events.Speaking(sessions)
 	}
-	c.OnReconnecting = l.events.Lost
-	c.OnSignalReconnecting = l.events.Lost
-	c.OnReconnected = func() {
-		l.events.Back()
-		l.changed()
-	}
+	c.OnReconnecting = l.lost
+	c.OnSignalReconnecting = l.lost
+	c.OnReconnected = l.connected
 	c.OnDisconnected = func() {
 		why := recording.Connection
 		switch l.room.DisconnectReason() {
@@ -110,6 +146,35 @@ func (l *live) callback() *lksdk.RoomCallback {
 		l.events.Ended(why)
 	}
 	return c
+}
+
+func (l *live) lost() {
+	l.turn.Lock()
+	defer l.turn.Unlock()
+	l.want = "" // one that is on its way comes from the connection of before
+	l.events.Lost()
+}
+
+// connected does not say that the answers are known. The library calls it before it has read them again, and it says nothing when
+// they did not change. So the recorder writes a word on its own place. The media server sends all the people first, and then this
+// word, on the same connection.
+func (l *live) connected() {
+	l.turn.Lock()
+	l.word++
+	word := strconv.Itoa(l.word)
+	l.want = word
+	l.turn.Unlock()
+	l.write(word)
+}
+
+// heard gets the word back: every answer from before it is read now.
+func (l *live) heard(word string) {
+	l.turn.Lock()
+	defer l.turn.Unlock()
+	if word != "" && word == l.want {
+		l.want = ""
+		l.events.Back()
+	}
 }
 
 // changed only leaves a word: the library calls it while it holds locks of its own.

@@ -181,6 +181,28 @@ export ROOMS_TEST_RECORDER_URL="http://$host:$recorder_port" ROOMS_TEST_RECORDER
 
 echo '== A stop by force leaves files that play'
 "${pest[@]}" --fail-on-skipped --filter 'begins and goes on' tests/Unit/RecordingByForceTest.php </dev/null || fail 'no recording to stop'
+
+echo '== While the media server is silent, nobody is stored'
+# No packet of the media server comes to the recorder, and no connection is closed
+recorder_address="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$recorder")"
+route() { docker run --rm --network "container:$container" --user 0 --cap-add NET_ADMIN --entrypoint ip "$image" route "$1" blackhole "$recorder_address/32"; }
+state_becomes() {
+  local state try
+  for try in $(seq 1 "$2"); do
+    state="$(curl --silent --max-time 5 --header "Authorization: Bearer $recorder_secret" "http://127.0.0.1:$recorder_port/recordings/forced0000001" || true)"
+    [[ "$state" != *'"state":"recording"'*"$1"* ]] || return 0
+    sleep 0.5
+  done
+  fail "the state is $state after ${2} looks, and not $1"
+}
+route add
+state_becomes '"people":0,"away":true' 16
+route del
+state_becomes '"people":1,"away":false' 50
+# What came after it goes to the disk too
+sleep 7
+
+echo '== The stop by force'
 docker kill --signal KILL "$recorder" >/dev/null
 "${media[@]}" up --detach --wait
 rm -rf "$files"
@@ -209,6 +231,12 @@ docker run --rm --network host --volume "$root/media:/src:ro" --workdir /src "${
   --env GOMODCACHE=/go-cache/modules --env GOCACHE=/go-cache/build --env GOFLAGS=-mod=readonly \
   --env RELAY_TEST_PLACE="ws://127.0.0.1:$port/rtc?protocol=15&access_token=$place" --env RELAY_TEST_ADDRESS=127.0.0.1:13478 --env RELAY_TEST_INSIDE="$inside" \
   "$go_image" go test -count=1 -run TestTheRelayLeadsToNoAddressInside ./internal/room || fail 'the relay leads inside'
+
+echo '== After an outage the recorder knows the new answers'
+docker run --rm --network host --volume "$root/media:/src:ro" --workdir /src "${cache[@]}" \
+  --env GOMODCACHE=/go-cache/modules --env GOCACHE=/go-cache/build --env GOFLAGS=-mod=readonly \
+  --env RESUME_TEST_URL="ws://127.0.0.1:$port" --env RESUME_TEST_KEY=rooms-test --env RESUME_TEST_SECRET="$secret" \
+  "$go_image" go test -count=1 -run TestTheAnswersAreNewWhenItIsBack ./internal/room || fail 'the answers of before counted after an outage'
 
 echo '== The application deletes a recording'
 "${app[@]}" exec -T --user 1000:1000 app rm -r /media-work/recordings/forced0000001 </dev/null || fail 'the application cannot delete the files'
