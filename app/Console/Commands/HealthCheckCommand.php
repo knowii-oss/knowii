@@ -3,8 +3,11 @@
 namespace App\Console\Commands;
 
 use App\Constants;
+use App\Enums\KnowiiFeature;
+use App\Support\Features;
 use App\Support\MailSettings;
 use App\Support\MailWorkerActivity;
+use App\Support\Rooms\MediaServerCheck;
 use App\Support\SchedulerActivity;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -23,18 +26,33 @@ use Throwable;
  * `mail-queue` (#1477, ADR 0054) finds notification mail that waits because no worker reads the mail queue. `scheduler`
  * (#1452, ADR 0088) finds a scheduler that does not run: it ends the access of the members. It is the last check, so that a
  * scheduler that starts at the same moment has the time to say so.
+ *
+ * `rooms` (#1930, ADR 0092) is a service beside the application: an instance without it has no line, and in a full run its problem
+ * is a line `WARN` that leaves the exit code alone, because the update script goes back to the image of before on a failure. Asked
+ * by its name (`--only=rooms`), it fails as the others.
+ *
+ * `--json` prints `{"healthy": bool, "checks": [{"name", "status": "ok" | "warn" | "fail", "problem"}]}`. `healthy` says the same as the
+ * exit code, so a warning shows in `checks` only.
  */
-#[Signature('app:health {--only= : Run only these checks, separated by commas (database, migrations, cache, queue, mail-queue, reverb, scheduler)}')]
-#[Description('Check that the database, the migrations, the cache, the queue, the mail worker, Reverb and the scheduler work (exit code 1 on failure)')]
+#[Signature('app:health {--only= : Run only these checks, separated by commas (database, migrations, cache, queue, mail-queue, reverb, rooms, scheduler)} {--json : Print one JSON object instead of a line for each check}')]
+#[Description('Check that the database, the migrations, the cache, the queue, the mail worker, Reverb, the media server and the scheduler work (exit code 1 on failure)')]
 class HealthCheckCommand extends Command
 {
     /** @var list<string> */
-    private const array CHECKS = ['database', 'migrations', 'cache', 'queue', 'mail-queue', 'reverb', 'scheduler'];
+    private const array CHECKS = ['database', 'migrations', 'cache', 'queue', 'mail-queue', 'reverb', 'rooms', 'scheduler'];
+
+    /**
+     * The services beside the application: in a full run their problem is a warning
+     *
+     * @var list<string>
+     */
+    private const array BESIDE_THE_APPLICATION = ['rooms'];
 
     public function handle(): int
     {
         $only = $this->option('only');
-        $names = is_string($only) && trim($only) !== ''
+        $isFullRun = ! is_string($only) || trim($only) === '';
+        $names = ! $isFullRun
             ? array_values(array_filter(array_map('trim', explode(',', $only)), static fn (string $name): bool => $name !== ''))
             : self::CHECKS;
 
@@ -45,9 +63,12 @@ class HealthCheckCommand extends Command
             return self::FAILURE;
         }
 
-        $failed = false;
+        $results = [];
         foreach (self::CHECKS as $name) {
             if (! in_array($name, $names, true)) {
+                continue;
+            }
+            if ($name === 'rooms' && (! Features::isConfigured(KnowiiFeature::Rooms) || Features::isSwitchedOff(KnowiiFeature::Rooms))) {
                 continue;
             }
 
@@ -59,23 +80,41 @@ class HealthCheckCommand extends Command
                     'queue' => $this->checkQueue(),
                     'mail-queue' => $this->checkMailQueue(),
                     'reverb' => $this->checkReverb(),
+                    'rooms' => app(MediaServerCheck::class)->problem(),
                     default => $this->checkScheduler(),
                 };
             } catch (Throwable $exception) {
                 $problem = $exception->getMessage();
             }
 
-            if ($problem === null) {
-                $this->line("OK   {$name}");
-
-                continue;
-            }
-
-            $failed = true;
-            $this->line("FAIL {$name}: {$problem}");
+            $status = match (true) {
+                $problem === null => 'ok',
+                $isFullRun && in_array($name, self::BESIDE_THE_APPLICATION, true) => 'warn',
+                default => 'fail',
+            };
+            $results[] = ['name' => $name, 'status' => $status, 'problem' => $problem];
         }
 
-        return $failed ? self::FAILURE : self::SUCCESS;
+        $isHealthy = ! in_array('fail', array_column($results, 'status'), true);
+        $this->report($results, $isHealthy);
+
+        return $isHealthy ? self::SUCCESS : self::FAILURE;
+    }
+
+    /**
+     * @param  list<array{name: string, status: 'ok'|'warn'|'fail', problem: string|null}>  $results
+     */
+    private function report(array $results, bool $isHealthy): void
+    {
+        if ($this->option('json') === true) {
+            $this->line(json_encode(['healthy' => $isHealthy, 'checks' => $results], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
+
+            return;
+        }
+
+        foreach ($results as ['name' => $name, 'status' => $status, 'problem' => $problem]) {
+            $this->line(str_pad(strtoupper($status), 4).' '.$name.($problem === null ? '' : ': '.$problem));
+        }
     }
 
     /**
