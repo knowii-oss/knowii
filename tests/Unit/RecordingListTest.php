@@ -103,6 +103,19 @@ test('a time without a connection is a gap, and it does not count as stored', fu
         ->and($list->isDamaged)->toBeFalse();
 });
 
+test('gaps that overlap count once', function (array $gaps, int $storedMs) {
+    $lines = array_map(static fn (array $gap): string => sprintf('{"type":"gap","from":%d,"to":%d}', ...$gap), $gaps);
+
+    expect(readList(shortList($lines))->storedMs())->toBe($storedMs);
+})->with([
+    'one after the other' => [[[2_000, 4_000], [4_000, 5_000]], 7_000],
+    'a part of both' => [[[2_000, 4_000], [3_000, 5_000]], 7_000],
+    'the same twice' => [[[2_000, 4_000], [2_000, 4_000]], 8_000],
+    'one inside the other, and one after' => [[[1_000, 6_000], [2_000, 3_000], [5_000, 7_000]], 4_000],
+    'in another order' => [[[5_000, 7_000], [1_000, 6_000]], 4_000],
+    'the whole time' => [[[0, 10_000], [0, 9_000]], 0],
+]);
+
 test('a line or a field that this version does not know changes nothing', function () {
     $list = readList(shortList(['{"type":"weather","at":3000,"is":"fine"}', '{"type":"refused","person":"p2","kind":"camera","cause":"too_many","at":4000}', '{"type":"off","track":"t1","at":5000,"by":"p1"}']));
 
@@ -166,6 +179,7 @@ test('a line that says something that cannot be is left out, and the rest stays'
     'a time as text' => ['{"type":"off","track":"t1","at":"99999"}'],
     'a time that is too large' => ['{"type":"off","track":"t1","at":99999999999999999999999}'],
     'speakers that are not text' => ['{"type":"speaking","at":99999,"people":[{"id":"p1"}]}'],
+    'a speaker without a track' => ['{"type":"speaking","at":99999,"people":["p1","p2"]}'],
     'a gap that ends before it began' => ['{"type":"gap","from":99999,"to":5}'],
 ]);
 
@@ -187,6 +201,118 @@ test('a list without its first line, and a line without an end, are damaged and 
     expect($list->isDamaged)->toBeTrue()->and($list->end)->toBeNull()->and($list->parts)->toHaveCount(1)
         ->and(memory_get_peak_usage() - $before)->toBeLessThan(5_000_000);
 });
+
+/**
+ * The list of four hours with twelve people. The one who speaks changes each 0.4 seconds, as often as the media server tells it.
+ * Everybody mutes once a minute and turns the camera off each ten minutes, and a shared window gets another size each half minute
+ */
+function longList(): string
+{
+    $people = array_map(static fn (int $one): string => 'c'.substr(hash('sha256', "person {$one}"), 0, 24), range(0, 11));
+    $lines = ['{"type":"start","version":1,"recording":"recording0001","started_at":"2026-12-28T10:00:00.250Z"}'];
+    $open = [];
+    $tracks = 0;
+    $beginFile = static function (string $key, int $part, int $at) use (&$lines, &$open): void {
+        $track = $open[$key][0];
+        $open[$key] = [$track, "{$track}-{$part}.mkv", $at, $part];
+        $codec = str_ends_with($key, 'microphone') ? '"codec":"opus"' : '"codec":"vp8","width":1280,"height":720';
+        $lines[] = "{\"type\":\"file\",\"file\":\"{$track}-{$part}.mkv\",\"track\":\"{$track}\",{$codec},\"from\":{$at}}";
+    };
+    $begin = static function (string $key, int $at) use (&$lines, &$open, &$tracks, $people, $beginFile): void {
+        [$person, $kind] = explode(' ', $key);
+        $open[$key] = ['t'.++$tracks];
+        $lines[] = "{\"type\":\"track\",\"track\":\"t{$tracks}\",\"person\":\"{$people[(int) $person]}\",\"kind\":\"{$kind}\",\"at\":{$at}}";
+        $beginFile($key, 1, $at);
+    };
+    $endFile = static function (string $key, int $at) use (&$lines, &$open): void {
+        [, $file, $from] = $open[$key];
+        $lines[] = "{\"type\":\"file_end\",\"file\":\"{$file}\",\"from\":{$from},\"to\":{$at},\"bytes\":".(($at - $from) * 60).'}';
+    };
+    foreach (array_keys($people) as $one) {
+        $begin("{$one} microphone", 0);
+        $begin("{$one} camera", 0);
+    }
+    $begin('0 screen', 0);
+    for ($at = 400; $at < 14_400_000; $at += 400) {
+        $speakers = array_map(static fn (int $one): string => $people[(intdiv($at, 400) * 5 + $one) % 12], range(0, intdiv($at, 400) % 4));
+        $lines[] = "{\"type\":\"speaking\",\"at\":{$at},\"people\":".json_encode($speakers).'}';
+        if ($at % 5_000 < 400) {
+            $files = array_map(static fn (array $one): string => "{\"file\":\"{$one[1]}\",\"to\":{$at},\"bytes\":".(($at - $one[2]) * 60).'}', array_values($open));
+            $lines[] = "{\"type\":\"stored\",\"at\":{$at},\"files\":[".implode(',', $files).']}';
+        }
+        if ($at % 1_000 >= 400) {
+            continue;
+        }
+        $second = intdiv($at, 1_000);
+        foreach (array_keys($people) as $one) {
+            if (in_array($second % 60, [$one * 4 + 1, $one * 4 + 10], true)) {
+                $lines[] = '{"type":"'.($second % 60 === $one * 4 + 1 ? 'off' : 'on')."\",\"track\":\"{$open["{$one} microphone"][0]}\",\"at\":{$at}}";
+            }
+            if ($second % 600 === $one * 40 + 30) {
+                $endFile("{$one} camera", $at);
+                $lines[] = "{\"type\":\"track_end\",\"track\":\"{$open["{$one} camera"][0]}\",\"at\":{$at},\"packets\":720000,\"lost\":1200,\"late\":300,\"asked\":40,\"reports\":4800}";
+                $begin("{$one} camera", $at);
+            }
+        }
+        if ($second % 30 === 0) {
+            $endFile('0 screen', $at);
+            $beginFile('0 screen', $open['0 screen'][3] + 1, $at);
+        }
+    }
+    array_map(static fn (string $key) => $endFile($key, 14_400_000), array_keys($open));
+
+    return implode("\n", [...$lines, '{"type":"stop","at":14400000,"why":"too_long"}'])."\n";
+}
+
+/**
+ * @return array{RecordingList, int} The list, and how many bytes of memory the reader took at most
+ */
+function readAndMeasure(string $content): array
+{
+    Storage::disk(RecordingList::DISK)->put('recordings/recording0001/list.jsonl', $content);
+    unset($content);
+    $before = memory_get_usage();
+    memory_reset_peak_usage();
+
+    return [RecordingList::read('recording0001'), memory_get_peak_usage() - $before];
+}
+
+test('the list of four hours with twelve people is read whole, and it is far from the limit', function () {
+    $content = longList();
+    [$bytes, $lines] = [strlen($content), substr_count($content, "\n")];
+    [$list, $memory] = readAndMeasure($content);
+
+    expect($list->isComplete())->toBeTrue()
+        ->and($list->isDamaged)->toBeFalse()
+        ->and($list->lengthMs)->toBe(14_400_000)
+        ->and($list->parts)->toHaveCount(substr_count($content, '"type":"file",'))
+        ->and($list->speaking)->toHaveCount(35_999)
+        ->and($list->switches)->toHaveCount(5_760)
+        ->and($memory)->toBeLessThan(50_000_000);
+    // The numbers that the limits of the reader come from
+    $limit = static fn (string $name): int => new ReflectionClassConstant(RecordingList::class, $name)->getValue();
+    expect($limit('MAX_BYTES') / $bytes)->toBeGreaterThan(2.5)->toBeLessThan(4.5)
+        ->and($limit('MAX_LINES') / $lines)->toBeGreaterThan(2.5)->toBeLessThan(4.5);
+});
+
+test('a list without an end fits in the memory of PHP, whatever it says', function (string $line) {
+    $first = '{"type":"start","version":1,"started_at":"2026-12-28T10:00:00.250Z"}'."\n".'{"type":"track","track":"t1","person":"p","kind":"microphone","at":1}'."\n";
+    $lines = intdiv(30_000_000, strlen($line));
+    [$list, $memory] = readAndMeasure($first.(str_contains($line, '#') ? implode('', array_map(static fn (int $one): string => str_replace('#', (string) $one, $line), range(1, $lines))) : str_repeat($line, $lines)));
+
+    expect($list->isDamaged)->toBeTrue()->and($list->end)->toBeNull()
+        // An application with a limit of 256 MB has 56 MB for the rest
+        ->and($memory)->toBeLessThan(200_000_000);
+})->with([
+    'one speaker' => ['{"type":"speaking","at":1,"people":["p"]}'."\n"],
+    'thirty speakers' => ['{"type":"speaking","at":1,"people":['.implode(',', array_fill(0, 30, '"p"')).']}'."\n"],
+    'speakers in long lines' => ['{"type":"speaking","at":1,"people":['.implode(',', array_fill(0, 16_000, '"p"')).']}'."\n"],
+    'speakers whom nobody knows' => ['{"type":"speaking","at":1,"people":['.implode(',', array_map(static fn (int $one): string => "\"q{$one}\"", range(1, 7_000))).']}'."\n"],
+    'switches' => ['{"type":"on","track":"t1","at":1}'."\n"],
+    'gaps' => ['{"type":"gap","from":1,"to":1}'."\n"],
+    'tracks' => ['{"type":"track","track":"#","person":"p#","kind":"camera","at":1}'."\n"],
+    'files' => ['{"type":"file","file":"t1-#.mkv","track":"t1","codec":"o","from":1}'."\n"],
+]);
 
 test('only the name of a recording leads to a list', function () {
     foreach (['../recording1', 'recording0001/..', ''] as $wrong) {
