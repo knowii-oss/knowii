@@ -112,8 +112,8 @@ export function leaveGonePage({ href, words, showToast }: { href: string; words:
 /**
  * The answer of the server to a reload that nobody asked for, when it is not the page: for `onHttpException`. A refusal says that
  * the access to the open page ended, for example because its space closed. The member then goes to the home of the community and
- * reads why (#1817; `placeAfter` for a program, a post and an event), and the address of the refused page leaves the history. When the server fails, the page stays with what the
- * person typed. The lock page and the page without access show as they are.
+ * reads why (#1817; `placeAfter` for a program, a post and an event), and the address of the refused page leaves the history. When the
+ * server fails, the page stays with what the person typed. The lock page and the page without access show as they are.
  *
  * @param path The path of the page that asked. The member can be on another page when the answer comes
  * @returns False: it is done. Undefined: the router shows the answer

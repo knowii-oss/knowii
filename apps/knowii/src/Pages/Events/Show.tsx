@@ -17,6 +17,7 @@ import {
   EVENT_URL,
   SPACE_TYPE_LABELS,
   SPACE_URL,
+  useAppData,
   useSocket,
   useSocketHeardAgain,
   useTypedPage,
@@ -42,6 +43,7 @@ import { StepEnd } from '@/Components/Programs/StepEnd';
 import { useProgramBeside } from '@/Components/Programs/use-program-beside';
 import { WithProgram } from '@/Components/Programs/WithProgram';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
+import { answersOfReload } from '@/Components/Spaces/refused-reload';
 import { SHELL_RELOAD_GAP_MS, useSpacedRun } from '@/Components/Spaces/use-spaced-run';
 import type { BreadcrumbItem } from '@/Components/ui';
 import { CoverImage, ErrorBoundary, MarkdownContent } from '@/Components/ui';
@@ -108,6 +110,7 @@ export default function EventPage({
 }: Props) {
   const beside = useProgramBeside(community, program, { type: 'event', cuid: event.cuid });
   const user = useTypedPage().props.auth.user;
+  const { showToast } = useAppData();
   const now = useNow();
   const isMember = community.is_member === true;
   const spaceChannel = useMemo(
@@ -144,12 +147,16 @@ export default function EventPage({
       const all = wholePage || wholePageOwed.current;
       const started: RunningLoad = { wholePage: all, cancel: () => undefined };
       running.current = started;
+      const answers = answersOfReload(community.slug, showToast);
       router.reload({
         ...(all ? {} : { only: ['event'] }),
+        // The event can be gone, or closed to the reader: the page is left with one message, as by the reloads of the shell
+        ...answers,
         onCancelToken: (token) => {
           started.cancel = token.cancel;
         },
         onSuccess: () => {
+          answers.onSuccess();
           if (all) {
             wholePageOwed.current = false;
           }
@@ -162,7 +169,7 @@ export default function EventPage({
         },
       });
     },
-    [cancelLoad],
+    [cancelLoad, community.slug, showToast],
   );
   // The event alone, without the other props of the page: after an answer, and when the places changed
   const reloadEvent = useCallback(() => load(false), [load]);
