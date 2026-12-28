@@ -140,6 +140,7 @@ compose)
         exit 0
         ;;
     *' ps '*)
+        [ -f "$f/ps-fails" ] && exit 1
         answer containers
         exit 0
         ;;

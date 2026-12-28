@@ -928,7 +928,11 @@ test('media: without an answer about the rooms nothing changes, unless the media
         ->and($run->getErrorOutput())->toContain('could not say if a live room is open, so nothing changed')
         ->and(serverUpdateCallsWith($this->folders, ' up '))->toBe([]);
 
-    // Docker gives no answer about the container
+    // Docker does not give the list, then nothing about the container
+    file_put_contents($this->folders['fake'].'/ps-fails', '');
+    expect(serverUpdateMediaRun($this->folders)->getExitCode())->toBe(1)
+        ->and(serverUpdateCallsWith($this->folders, ' up '))->toBe([]);
+    unlink($this->folders['fake'].'/ps-fails');
     unlink($this->folders['fake'].'/state-c-livekit');
     expect(serverUpdateMediaRun($this->folders)->getExitCode())->toBe(1)
         ->and(serverUpdateCallsWith($this->folders, ' up '))->toBe([]);
@@ -1017,6 +1021,68 @@ test('media: a problem outside the new files is a warning, and it ends without a
     'new files' => [[]],
     'the renewal for the logs' => [['KNOWII_NOW' => (string) strtotime('2027-01-04T10:00:00Z')]],
 ]);
+
+test('media: new files that fail their health check while a room is open give way when the room ends (#1930)', function () {
+    serverUpdateMedia($this->folders, 'h1', 'h2');
+    serverUpdateState($this->folders, ['passed' => "livekit h1\n", 'passed.yaml' => "name: example-media\n"]);
+    file_put_contents($this->folders['fake'].'/passed-hashes', "livekit h1\n");
+    file_put_contents($this->folders['fake'].'/media-up-fails', "files\n");
+    file_put_contents($this->folders['fake'].'/idle-after-start', "3\n");
+
+    foreach ([1, 2] as $time) {
+        $run = serverUpdateMediaRun($this->folders);
+        expect($run->getExitCode())->toBe(1)
+            ->and($run->getErrorOutput())->toContain('did not become healthy, but a live room is open. The next run checks again')
+            ->and(serverUpdateCallsWith($this->folders, ' up ', '/passed.yaml'))->toBe([])
+            ->and(file_exists($this->folders['state'].'/failed'))->toBeFalse();
+    }
+
+    file_put_contents($this->folders['fake'].'/idle-after-start', "0\n");
+    expect(serverUpdateMediaRun($this->folders)->getExitCode())->toBe(3)
+        ->and(serverUpdateCallsWith($this->folders, ' up ', '/passed.yaml'))->toHaveCount(1);
+});
+
+test('media: a way back that did not come to its end goes on, and never while a room is open (#1930)', function () {
+    serverUpdateMedia($this->folders, 'h2', 'h2');
+    serverUpdateState($this->folders, ['deploying' => "livekit h2\n", 'failed' => "livekit h2\n", 'passed.yaml' => "name: example-media\n"]);
+    file_put_contents($this->folders['fake'].'/passed-hashes', "livekit h1\n");
+    file_put_contents($this->folders['fake'].'/idle', "3\n");
+
+    expect(serverUpdateMediaRun($this->folders)->getExitCode())->toBe(2)
+        ->and(serverUpdateCallsWith($this->folders, ' up '))->toBe([]);
+
+    file_put_contents($this->folders['fake'].'/idle', "0\n");
+    expect(serverUpdateMediaRun($this->folders)->getExitCode())->toBe(2)
+        ->and(serverUpdateCallsWith($this->folders, ' up ', '/passed.yaml'))->toHaveCount(1)
+        ->and(trim((string) file_get_contents($this->folders['state'].'/passed')))->toBe('livekit h1')
+        ->and(trim((string) file_get_contents($this->folders['state'].'/failed')))->toBe('livekit h2');
+});
+
+test('media: a way back during which the application goes away is started and checked again (#1930)', function () {
+    serverUpdateMedia($this->folders, 'h1', 'h2');
+    serverUpdateState($this->folders, ['passed' => "livekit h1\n", 'passed.yaml' => "name: example-media\n"]);
+    file_put_contents($this->folders['fake'].'/passed-hashes', "livekit h1\n");
+    file_put_contents($this->folders['fake'].'/media-no-answer', "files\n");
+    file_put_contents($this->folders['fake'].'/idle-after-start', "1\n");
+
+    expect(serverUpdateMediaRun($this->folders)->getExitCode())->toBe(3)
+        ->and(file_exists($this->folders['state'].'/deploying'))->toBeTrue();
+
+    unlink($this->folders['fake'].'/idle-after-start');
+    expect(serverUpdateMediaRun($this->folders)->getExitCode())->toBe(2)
+        ->and(serverUpdateCallsWith($this->folders, ' up ', '/passed.yaml'))->toHaveCount(2)
+        ->and(file_exists($this->folders['state'].'/deploying'))->toBeFalse()
+        ->and(trim((string) file_get_contents($this->folders['state'].'/passed')))->toBe('livekit h1');
+});
+
+test('media: files with a problem elsewhere are the way back of the next ones (#1930)', function () {
+    serverUpdateMedia($this->folders, 'h1', 'h2');
+    serverUpdateState($this->folders, ['passed' => "livekit h1\n", 'passed.yaml' => "name: example-media\n"]);
+    file_put_contents($this->folders['fake'].'/media-problem', "the certificate of the name is not valid.\n");
+
+    expect(serverUpdateMediaRun($this->folders)->getExitCode())->toBe(1)
+        ->and(file_get_contents($this->folders['state'].'/passed.yaml'))->toBe("name: example-media\nservices: {}\n");
+});
 
 test('media: when the way back does not answer the application either, the application is the cause (#1930)', function () {
     serverUpdateMedia($this->folders, 'h1', 'h2');

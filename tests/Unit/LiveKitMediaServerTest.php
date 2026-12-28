@@ -160,6 +160,12 @@ test('an answer that is no answer is an error', function (int $status, string $b
     'a list that is no list' => [200, '{"rooms":"none"}'],
 ]);
 
+test('a list of the rooms that does not exist is an error, not a list without rooms', function () {
+    Http::fake(['*' => Http::response('{"code":"not_found","msg":"it does not exist"}', 404)]);
+
+    expect(static fn () => mediaServer()->rooms())->toThrow(MediaServerUnavailableException::class, 'its answer has no list of the rooms');
+});
+
 test('no call follows an address elsewhere or waits long', function () {
     $seen = [];
     Http::fake(function (Request $request, array $options) use (&$seen) {

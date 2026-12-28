@@ -678,7 +678,7 @@ check_media() {
 }
 
 # Starts the media services, then checks them: the exit codes of check_media, or 1 for services that do not start. Without
-# the application, that is a 3 too: even its network can be missing
+# the application, that is a 3 too: even its network can be missing. With an open room it is a 3 until the room ends
 start_media() {
     if media_compose up --detach --wait --wait-timeout "$KNOWII_WAIT_TIMEOUT" "$@"; then
         check_media
@@ -689,6 +689,11 @@ start_media() {
     ask_rooms || answer=$?
     if [ "$answer" -eq 1 ]; then
         problem="$problem, and the application does not answer"
+        return 3
+    fi
+    # A busy media server can fail its health check while people talk, and a way back now ends their session
+    if [ "$answer" -eq 3 ]; then
+        problem="$problem, but a live room is open"
         return 3
     fi
     return 1
