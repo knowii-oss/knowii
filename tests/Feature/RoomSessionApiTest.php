@@ -10,8 +10,10 @@ use App\Models\Event as EventModel;
 use App\Models\RoomSession;
 use App\Models\RoomSessionRemoval;
 use App\Models\User;
+use App\Support\Rooms\MediaPlace;
 use App\Support\Rooms\RoomSessions;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -52,7 +54,7 @@ test('a person who can join the room does not run it, and everybody else gets th
 });
 
 test('nobody without the right to join or to run learns that there is a room, open or not', function (Closure $without) {
-    $routes = [['GET', ''], ['POST', '/sessions'], ['POST', '/end'], ['POST', '/place'], ['DELETE', '/place'], ['PATCH', '/people/'.$this->c['other']->cuid], ['DELETE', '/people/'.$this->c['other']->cuid]];
+    $routes = [['GET', ''], ['POST', '/sessions'], ['POST', '/end'], ['POST', '/place'], ['PATCH', '/place'], ['DELETE', '/place'], ['PATCH', '/people/'.$this->c['other']->cuid], ['DELETE', '/people/'.$this->c['other']->cuid]];
     $answers = [];
     foreach ([false, true] as $isOpen) {
         if ($isOpen) {
@@ -147,7 +149,7 @@ test('the end is for everyone, says who ended it, and comes once', function (str
 
 test('the members who can join read who is there and what is on', function () {
     roomCall('GET', '', 'member')->assertOk()->assertJsonPath('data', [
-        'open' => false, 'opened_at' => null, 'opens_at' => '2026-11-10T08:30:00.000000Z', 'closes_at' => null, 'closes_because' => null, 'ended_because' => null, 'max_people' => 12,
+        'open' => false, 'opened_at' => null, 'opens_at' => '2026-11-10T08:30:00.000000Z', 'closes_at' => null, 'closes_because' => null, 'ended_at' => null, 'ended_because' => null, 'max_people' => 12,
         'can_join' => true, 'can_run' => false, 'can_moderate' => false, 'people' => [],
     ]);
     expect($this->media->calls)->toBe([]);
@@ -156,6 +158,7 @@ test('the members who can join read who is there and what is on', function () {
     roomEnter('host');
     roomEnter('member');
     $this->media->publish($session->room_name, $this->c['member']->cuid, KnowiiMediaSource::Microphone);
+    $this->media->allow(new MediaPlace($session->room_name, $this->c['member']->cuid, [KnowiiMediaSource::Microphone, KnowiiMediaSource::Screen]));
     $this->media->publish($session->room_name, $this->c['member']->cuid, KnowiiMediaSource::Screen);
 
     $room = roomCall('GET', '', 'moderator')->assertOk()->assertJsonPath('data.can_moderate', true)->json('data');
@@ -203,15 +206,32 @@ test('while people are there and none of them can run the room, they read when i
     expect($closes()[1])->toBe('too_long');
 });
 
-test('the room says why its last session ended (#1933)', function () {
-    $why = static fn (): ?string => roomCall('GET', '', 'member')->assertOk()->json('data.ended_because');
-    expect($why())->toBeNull();
-    foreach ([['host', 'host'], ['owner', 'team']] as [$person, $reason]) {
+test('the time without a host asks nothing twice about the people who are there (#1933)', function () {
+    $session = roomOpen();
+    roomEnter('member');
+    $queries = static function (): int {
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        roomCall('GET', '', 'member')->assertOk();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    $queries();
+    $without = $queries();
+    DB::table('room_sessions')->where('id', $session->id)->update(['without_host_since' => null]);
+    expect($without)->toBe($queries());
+});
+
+test('the room says when and why its last session ended (#1933)', function () {
+    $end = static fn (): array => array_values(Arr::only(roomCall('GET', '', 'member')->assertOk()->json('data'), ['ended_at', 'ended_because']));
+    expect($end())->toBe([null, null]);
+    foreach ([['host', 'host', '2026-11-10T09:01:00.000000Z'], ['owner', 'team', '2026-11-10T09:02:00.000000Z']] as [$person, $reason, $at]) {
         roomOpen();
-        expect($why())->toBeNull();
+        expect($end())->toBe([null, null]);
         $this->travel(1)->minutes();
         roomCall('POST', '/end', $person)->assertNoContent();
-        expect($why())->toBe($reason);
+        expect($end())->toBe([$at, $reason]);
     }
 });
 

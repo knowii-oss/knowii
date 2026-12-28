@@ -57,7 +57,9 @@ class EventRoomResource extends AbstractKnowiiJsonResource
         $gate = Gate::forUser($request->user());
         $closing = $this->session === null ? null : RoomSlots::closing($this->session, $event);
         $closing = $closing?->isAnnounced() === true ? $closing : null;
-        $noHostAt = $this->noHostAt($event);
+        $entries = $this->people === null ? null : $this->entries($request, $event, $this->people);
+        $noHostAt = $this->noHostAt($entries ?? []);
+        $lastEnded = $this->session === null ? RoomSessions::lastEndedOf($event) : null;
         $isNoHost = $noHostAt !== null && ($closing === null || $noHostAt->lt($closing->at));
 
         return [
@@ -69,27 +71,30 @@ class EventRoomResource extends AbstractKnowiiJsonResource
             // minutes before the end of the longest session. Or no_host (#1933), while nobody there can run it. Null before that
             'closes_at' => $isNoHost ? $noHostAt : $closing?->at,
             'closes_because' => $isNoHost ? KnowiiRoomEndReason::NoHost : $closing?->reason,
-            // Why the last session ended. Null while the room is open, and when it never was
-            'ended_because' => $this->session === null ? RoomSessions::lastEndOf($event) : null,
+            // When and why the last session ended. It can be long before opens_at: a try of the host, or an event that moved. Null
+            // while the room is open, and when it never was
+            'ended_at' => $lastEnded?->ended_at,
+            'ended_because' => $lastEnded?->end_reason,
             'max_people' => RoomSize::peopleOf($event, MediaPerson::counted($this->people ?? [])),
             'can_join' => $gate->check('joinRoom', $event),
             'can_run' => $gate->check('runRoom', $event),
             'can_moderate' => $gate->check('moderateRoom', $event),
             // Who is there now. Null: the media server does not answer
-            'people' => $this->people === null ? null : $this->entries($request, $event, $this->people),
+            'people' => $entries,
         ];
     }
 
     /**
      * When the session ends because nobody who is there can run it. An empty room ends sooner, and nobody reads it
+     *
+     * @param  list<array{author: ?AuthorResource, runs_room: bool, microphone: bool, camera: bool, screen: bool}>  $there
      */
-    private function noHostAt(Event $event): ?CarbonInterface
+    private function noHostAt(array $there): ?CarbonInterface
     {
         $since = $this->session?->without_host_since;
-        $there = MediaPerson::counted($this->people ?? []);
 
         // The row follows the media server some moments later: a host who is back counts at once
-        return $since === null || $there === [] || RoomPlaces::holdSomebodyWhoRuns($there, $event)
+        return $since === null || $there === [] || in_array(true, array_column($there, 'runs_room'), true)
             ? null
             : $since->copy()->addMinutes(RoomSessions::WITHOUT_HOST_MINUTES);
     }

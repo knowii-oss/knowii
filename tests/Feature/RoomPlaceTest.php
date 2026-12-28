@@ -93,7 +93,7 @@ test('a place holds these claims and nothing else, the same for the owner and fo
                     'roomJoin' => true,
                     'room' => $session->room_name,
                     'canPublish' => true,
-                    'canPublishSources' => ['microphone', 'screen_share', 'screen_share_audio'],
+                    'canPublishSources' => ['microphone'],
                     'canSubscribe' => true,
                     'canPublishData' => false,
                     'canUpdateOwnMetadata' => false,
@@ -216,8 +216,8 @@ test('a media server that lost the room gets a new one under another name, and n
 test('without an answer of the media server there is no place', function () {
     roomOpen();
     $this->media->fail(100);
-    foreach (['POST', 'DELETE'] as $method) {
-        roomCall($method, '/place', 'member')->assertServiceUnavailable()->assertJsonPath('message', EventRoomApiController::NO_ANSWER_MESSAGE);
+    foreach (['POST', 'PATCH', 'DELETE'] as $method) {
+        roomCall($method, '/place', 'member', ['camera' => true])->assertServiceUnavailable()->assertJsonPath('message', EventRoomApiController::NO_ANSWER_MESSAGE);
     }
 });
 

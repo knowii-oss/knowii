@@ -58,16 +58,19 @@ class RoomsSettleCommand extends Command
                     RoomSessions::settle($open[0], $names);
                 } catch (MediaServerRejectedException) {
                     // About this session only: the others still get their look, and its note stays (RoomPlaces::check)
+                } catch (LockTimeoutException) {
+                    // The lock is of this session too: another process changes it now
+                    rescue(static fn () => RoomNote::keep($open[0]));
                 }
                 array_shift($open);
             }
             $ended = self::endRoomsWithoutSession($rooms, $namesBefore);
-        } catch (MediaServerException|LockTimeoutException $exception) {
+        } catch (MediaServerException $exception) {
             // Nobody is forgotten until the media server answers again
             foreach ($open as $session) {
                 rescue(static fn () => RoomNote::keep($session));
             }
-            $this->line('Live rooms: '.count($open).' not checked. '.($exception instanceof MediaServerException ? $exception->getMessage() : 'The cache is busy.'));
+            $this->line('Live rooms: '.count($open).' not checked. '.$exception->getMessage());
 
             return self::SUCCESS;
         }
