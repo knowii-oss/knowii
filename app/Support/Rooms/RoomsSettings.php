@@ -17,6 +17,11 @@ final class RoomsSettings
      */
     public const int SECRET_MIN_LENGTH = 32;
 
+    /**
+     * No room holds more, whatever the setting says
+     */
+    public const int MOST_PEOPLE = 100;
+
     private const string HELP = ' See SELF_HOSTING.md, section "Live rooms".';
 
     private const string HOST_AND_PORT = '[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::[1-9]\d{0,4})?';
@@ -58,18 +63,21 @@ final class RoomsSettings
     }
 
     /**
-     * The limits of a session (#1931): the default for an empty setting
+     * The limits of a session (#1931) and of the booking (#1932): the default for an empty setting. A slot is at least the two
+     * margins and ten minutes, so the longest session is not under half an hour
      *
-     * @param  array{ROOMS_MAX_PEOPLE: string|bool|null, ROOMS_MAX_MINUTES: string|bool|null}  $settings
-     * @return array{max_people: int, max_minutes: int}
+     * @param  array{ROOMS_MAX_PEOPLE: string|bool|null, ROOMS_MAX_MINUTES: string|bool|null, ROOMS_MAX_SESSIONS: string|bool|null, ROOMS_MAX_BOOKED: string|bool|null}  $settings
+     * @return array{max_people: int, max_minutes: int, max_sessions: int, max_booked: int}
      *
      * @throws InvalidArgumentException
      */
     public static function limits(array $settings): array
     {
         return [
-            'max_people' => self::number('ROOMS_MAX_PEOPLE', $settings['ROOMS_MAX_PEOPLE'], 12, 2, 100),
-            'max_minutes' => self::number('ROOMS_MAX_MINUTES', $settings['ROOMS_MAX_MINUTES'], 240, 15, 1440),
+            'max_people' => self::number('ROOMS_MAX_PEOPLE', $settings['ROOMS_MAX_PEOPLE'], 12, 2, self::MOST_PEOPLE),
+            'max_minutes' => self::number('ROOMS_MAX_MINUTES', $settings['ROOMS_MAX_MINUTES'], 240, 30, 1440),
+            'max_sessions' => self::number('ROOMS_MAX_SESSIONS', $settings['ROOMS_MAX_SESSIONS'], 1, 1, 20),
+            'max_booked' => self::number('ROOMS_MAX_BOOKED', $settings['ROOMS_MAX_BOOKED'], 30, 1, 1000),
         ];
     }
 
@@ -107,11 +115,27 @@ final class RoomsSettings
     }
 
     /**
-     * How long a session lasts at most (ROOMS_MAX_MINUTES)
+     * How long a session lasts at most, and a slot (ROOMS_MAX_MINUTES)
      */
     public static function maxMinutes(): int
     {
         return config()->integer('rooms.max_minutes');
+    }
+
+    /**
+     * How many slots can overlap on the whole instance (ROOMS_MAX_SESSIONS)
+     */
+    public static function maxSessions(): int
+    {
+        return config()->integer('rooms.max_sessions');
+    }
+
+    /**
+     * How many events with a slot one community has ahead at most (ROOMS_MAX_BOOKED)
+     */
+    public static function maxBooked(): int
+    {
+        return config()->integer('rooms.max_booked');
     }
 
     /**
