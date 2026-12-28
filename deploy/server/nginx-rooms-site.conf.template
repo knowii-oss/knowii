@@ -1,0 +1,52 @@
+# nginx site of the media server of one Knowii instance that runs with compose.media.yaml (#1930, ADR 0092, SELF_HOSTING.md
+# "Live rooms").
+#
+# Replace the placeholders, for example with sed:
+#   <ROOMS_HOST_NAME>       the host name of ROOMS_URL
+#   <CERTIFICATE_FILE>      the certificate (with its chain) for that host name
+#   <CERTIFICATE_KEY_FILE>  its private key
+#   <ROOMS_PORT>            KNOWII_ROOMS_PORT of the .env of the media project (default 3402)
+#
+# The DNS record of this name points at this server itself, not at a content network (CDN): the voices and the pictures come
+# to this server without a proxy.
+#
+# This file has no default server, as nginx-site.conf.template. Test with "nginx -t" before "systemctl reload nginx".
+
+# New connections of one address: 5 a second, and 40 at once, for an office whose people join at the same moment
+limit_req_zone $binary_remote_addr zone=knowii_rooms_<ROOMS_PORT>:1m rate=5r/s;
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name <ROOMS_HOST_NAME>;
+
+    ssl_certificate     <CERTIFICATE_FILE>;
+    ssl_certificate_key <CERTIFICATE_KEY_FILE>;
+
+    # This file writes no log, because the address holds a personal key
+    access_log off;
+    error_log /dev/null emerg;
+
+    # The connection of a browser to a room. It stays open as long as the person is there
+    location ~ ^/rtc(/|$) {
+        # The media server gets the address as it was sent, so this address starts with /rtc too
+        if ($request_uri !~ "^/rtc[/?]|^/rtc$") {
+            return 404;
+        }
+        limit_req zone=knowii_rooms_<ROOMS_PORT> burst=40 nodelay;
+        limit_req_status 429;
+        client_max_body_size 1k;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For "";
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "Upgrade";
+        proxy_read_timeout 3600s;
+        proxy_pass http://127.0.0.1:<ROOMS_PORT>;
+    }
+
+    # Everything else stays inside: the application calls the media server without this site
+    location / {
+        return 404;
+    }
+}

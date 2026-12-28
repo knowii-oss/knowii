@@ -51,3 +51,4 @@ docker/mysql
 docker/pgsql
 docker-compose.yml
 compose.production.yaml
+compose.media.yaml

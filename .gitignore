@@ -75,6 +75,7 @@ vite.config.mts.timestamp*
 .env.*
 !.env.example
 !.env.production.example
+!.env.media.example
 !/documentation/api/.env.example
 
 vite.config.*.timestamp*

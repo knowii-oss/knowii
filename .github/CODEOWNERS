@@ -6,6 +6,7 @@
 /Dockerfile @dsebastien
 /docker/ @dsebastien
 /compose.production.yaml @dsebastien
+/compose.media.yaml @dsebastien
 
 # Who is a person, and what a person may do
 /app/Actions/Auth/ @dsebastien
