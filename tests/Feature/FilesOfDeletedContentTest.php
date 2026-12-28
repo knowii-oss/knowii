@@ -6,6 +6,7 @@ use App\Contracts\Pages\DeletesPages;
 use App\Contracts\Spaces\DeletesSpaces;
 use App\Contracts\Users\UpdatesAvatars;
 use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiModerationGround;
 use App\Enums\KnowiiSpaceType;
 use App\Events\Spaces\SpaceTreeChanged;
@@ -403,3 +404,23 @@ test('the deletion of an event takes the film that comes at the same moment (#19
             ->and(StorageFiles::paths())->toBe([]);
     });
 })->with(['the film first' => [true], 'the deletion first' => [false]]);
+
+test('the deletion of a space takes the film that comes at the same moment (#1937)', function (KnowiiCommunityVisibility $visibility) {
+    withoutTestTransaction(function () use ($visibility): void {
+        ['community' => $community, 'owner' => $owner] = filesCommunity();
+        $community->update(['visibility' => $visibility]);
+        $event = StorageFiles::event($community);
+
+        // The film is written, and its transaction is still open when the space goes. The deletion waits for the community, before it
+        // lists the files
+        $result = filesAtTheSameMoment(
+            static fn () => filesWriteFilm($event->id),
+            static fn () => app(DeletesSpaces::class)->delete(User::query()->findOrFail($owner->id), Space::query()->findOrFail($event->space_id)),
+            'communities', 'for no key update',
+        );
+
+        expect($result)->toBeNull()
+            ->and(Replay::query()->count())->toBe(0)
+            ->and(StorageFiles::paths())->toBe([]);
+    });
+})->with(['a shared community' => [KnowiiCommunityVisibility::Public], 'a personal community' => [KnowiiCommunityVisibility::Personal]]);
