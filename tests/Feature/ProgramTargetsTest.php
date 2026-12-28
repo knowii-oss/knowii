@@ -257,6 +257,30 @@ test('the minutes come from the text, at the rate of a saved article', function 
     'English with some Chinese words' => [str_repeat('note ', 200).'笔记 方法', null, 2],
 ]);
 
+test('a lesson with a video in its text says no time, and only a text that shows a player to its reader has one', function (string $text, bool $hasVideo) {
+    $lesson = targetPage($this->course, 'The lesson', ['body' => str_repeat('note ', 300)."\n\n".$text]);
+    $minutes = $hasVideo ? null : 2;
+
+    // What the reader of the lesson gets: the player shows in this block (MarkdownContent.tsx)
+    expect((bool) preg_match('/<div [^>]*data-video-embed-url=/', $lesson->body_html ?? ''))->toBe($hasVideo)
+        ->and(targetCall('owner', query: ['search' => 'lesson'])->json('data.pages.0.minutes'))->toBe($minutes)
+        ->and(targetCall('owner', '/at', ['space' => $this->course->slug, 'page' => $lesson->slug])->json('data.pages.0.minutes'))->toBe($minutes)
+        ->and(targetCall('owner', '/course/'.$this->course->cuid)->json('data.sections.0.lessons.0.minutes'))->toBe($minutes)
+        // The sum of the course
+        ->and(targetCall('owner', '/course/'.$this->course->cuid)->json('data.minutes'))->toBe($minutes)
+        ->and(targetCall('owner', query: ['search' => 'Better'])->json('data.courses.0.minutes'))->toBe($minutes);
+})->with([
+    'a YouTube address alone on its line' => ['https://www.youtube.com/watch?v=dQw4w9WgXcQ', true],
+    'a Vimeo address alone on its line' => ['https://vimeo.com/76979871', true],
+    'an address in a list' => ['- https://youtu.be/dQw4w9WgXcQ', true],
+    'an address in a sentence' => ['See https://www.youtube.com/watch?v=dQw4w9WgXcQ for more', false],
+    'a link with its own words' => ['[The film](https://www.youtube.com/watch?v=dQw4w9WgXcQ)', false],
+    'an address in a code block' => ["```\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ\n```", false],
+    'the HTML of a player that the person typed' => ['<div class="video-embed not-prose" data-video-embed-url="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"></div>', false],
+    'the same HTML in a code block' => ["```\n<div class=\"video-embed not-prose\" data-video-provider=\"youtube\"></div>\n```", false],
+    'another site' => ['https://example.com/watch?v=dQw4w9WgXcQ', false],
+]);
+
 test('the text of a search is text: no sign has a meaning, and any text gets an answer', function (string $search, array $titles) {
     // Fixed dates: a text of nothing is no search, and then the page that changed last is first
     targetPage($this->guides, '100% done', ['updated_at' => '2026-01-01 10:00:00']);

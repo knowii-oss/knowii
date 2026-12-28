@@ -14,6 +14,7 @@ use App\Models\Page;
 use App\Models\ResourceCapture;
 use App\Models\Space;
 use App\Models\User;
+use App\Support\MarkdownVideos\VideoEmbedRenderer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -40,6 +41,12 @@ final class ProgramTargets
      * The letters of the scripts that write no space between two words: Thai, Lao, Burmese, Khmer, Japanese and Chinese
      */
     private const string LETTERS_WITHOUT_SPACES = "regexp_count(pages.body, '[\u0E01-\u0EDF\u1000-\u109F\u1780-\u17FF\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF]')";
+
+    /**
+     * Whether a page has a video: the one of the lesson, or one in its text. It asks the HTML that the reader of the page gets, so
+     * the two always agree (#1206)
+     */
+    private const string HAS_VIDEO = "(pages.video_url IS NOT NULL OR strpos(pages.body_html, '".VideoEmbedRenderer::START."') > 0)";
 
     /**
      * Whether the credential of the person can read things of this kind: a personal API token needs the ability of the read of
@@ -310,7 +317,7 @@ final class ProgramTargets
     }
 
     /**
-     * The minutes to read a page, from its text. Null when the text does not say it: a page with a video, and a text in a
+     * The minutes to read a page, from its text. Null when the text does not say it: a page with a video of its own or in its text, and a text in a
      * script without spaces, whose words cannot be counted
      */
     public static function minutes(Page $page): ?int
@@ -318,7 +325,7 @@ final class ProgramTargets
         $words = $page->getAttribute('words');
         $letters = $page->getAttribute('letters_without_spaces');
 
-        return $page->video_url !== null || ! is_numeric($words) || (is_numeric($letters) && $letters > $words) ? null : max(1, (int) ceil($words / Constants::READING_WORDS_PER_MINUTE));
+        return $page->getAttribute('has_video') !== false || ! is_numeric($words) || (is_numeric($letters) && $letters > $words) ? null : max(1, (int) ceil($words / Constants::READING_WORDS_PER_MINUTE));
     }
 
     /**
@@ -342,10 +349,11 @@ final class ProgramTargets
     {
         // The limit is inside: the words of the other pages are not counted
         return Page::query()
-            ->fromSub($pages->select([...Page::LIST_COLUMNS, 'body']), 'pages')
+            ->fromSub($pages->select([...Page::LIST_COLUMNS, 'body', 'body_html']), 'pages')
             ->select(Page::LIST_COLUMNS)
             ->selectRaw(self::WORDS.' AS words')
             ->selectRaw(self::LETTERS_WITHOUT_SPACES.' AS letters_without_spaces')
+            ->selectRaw(self::HAS_VIDEO.' AS has_video')
             ->get()
             ->each(static fn (Page $page) => $page->setRelation('space', $spaces[$page->space_id]));
     }
@@ -361,7 +369,7 @@ final class ProgramTargets
         // The minutes as `minutes` gives them for one page. None for the course when one of its lessons says none
         $counts = Page::query()->toBase()->whereIn('space_id', $courses->modelKeys())->where('kind', KnowiiPageKind::Page)
             ->groupBy('space_id')->selectRaw('space_id, count(*) AS lessons')
-            ->selectRaw('CASE WHEN bool_and(video_url IS NULL AND '.self::LETTERS_WITHOUT_SPACES.' <= '.self::WORDS.') THEN sum(greatest(1, ceil('.self::WORDS.'::numeric / ?))) END AS minutes', [Constants::READING_WORDS_PER_MINUTE])
+            ->selectRaw('CASE WHEN bool_and(NOT '.self::HAS_VIDEO.' AND '.self::LETTERS_WITHOUT_SPACES.' <= '.self::WORDS.') THEN sum(greatest(1, ceil('.self::WORDS.'::numeric / ?))) END AS minutes', [Constants::READING_WORDS_PER_MINUTE])
             ->get()->keyBy('space_id');
         $courses->each(static function (Space $course) use ($counts): void {
             $count = $counts->get($course->id);
