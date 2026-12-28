@@ -7,6 +7,8 @@ use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiEventState;
 use App\Models\Event as EventModel;
 use App\Models\EventAnswer;
+use App\Models\RoomSession;
+use App\Models\RoomSessionRemoval;
 use App\Models\User;
 use App\Support\Rooms\MediaPlace;
 use App\Support\Rooms\RoomNote;
@@ -223,6 +225,36 @@ test('a member whom the team removed from the session keeps no place with their 
         roomEnter($person);
     }
     roomCall('POST', '/place', 'admin')->assertUnprocessable();
+});
+
+test('a member who said Yes gets in while a person whom the team removed is still there', function () {
+    config()->set('rooms.max_people', 4);
+    sizeForYes();
+    [$removed] = sizeSaidYes(1);
+    $session = roomOpen();
+    foreach (['host', 'owner', 'admin', $removed] as $person) {
+        roomEnter($person);
+    }
+    // The media server did not close their connection yet
+    RoomSessionRemoval::query()->create(['room_session_id' => $session->id, 'user_id' => $removed->id, 'community_id' => $session->community_id]);
+    [$later] = sizeSaidYes(1);
+    roomEnter($later);
+});
+
+test('a member whom the team removed from the session of another event keeps their place in this one', function () {
+    config()->set('rooms.max_sessions', 2);
+    config()->set('rooms.max_people', 3);
+    sizeForYes();
+    [$member, $second] = sizeSaidYes(2);
+    $other = EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->withRoom()->create();
+    $session = RoomSession::factory()->of($other)->create();
+    RoomSessionRemoval::query()->create(['room_session_id' => $session->id, 'user_id' => $member->id, 'community_id' => $session->community_id]);
+    roomOpen();
+    foreach (['host', $second] as $person) {
+        roomEnter($person);
+    }
+    roomCall('POST', '/place', 'owner')->assertUnprocessable();
+    roomEnter($member);
 });
 
 test('a participant that nobody sees takes no place at the door, and finds one on the media server', function (string $audience) {
