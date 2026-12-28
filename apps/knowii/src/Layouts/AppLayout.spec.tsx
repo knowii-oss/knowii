@@ -1,8 +1,10 @@
+import type { ReactElement } from 'react';
 import { use } from 'react';
 import { createPortal } from 'react-dom';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
 import { AppDataProvider, keepFilmPlace, knowiiApiClient, readFilmPlace, readKeptText, writeKeptText } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import AppLayout from './AppLayout';
@@ -94,7 +96,7 @@ describe('AppLayout for a visitor (#1387)', () => {
 
     expect(screen.queryByText(/Show times in/)).toBeNull();
     expect(screen.queryByTestId('notification-popup')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Open the user menu' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Open the user menu/ })).toBeNull();
     expect(screen.queryByText('Catch up')).toBeNull();
     expect(zone).not.toHaveBeenCalled();
   });
@@ -105,7 +107,7 @@ describe('AppLayout for a visitor (#1387)', () => {
 
     expect(screen.getAllByRole('link', { name: 'Sign in' })[0]).toHaveAttribute('href', '/login');
     expect(screen.getAllByRole('link', { name: 'Sign up' })[0]).toHaveAttribute('href', '/register');
-    expect(screen.queryByRole('button', { name: 'Open the user menu' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Open the user menu/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Open the main menu' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Dashboard' })).toBeNull();
     expect(screen.getByText('Content')).toBeInTheDocument();
@@ -122,7 +124,7 @@ describe('AppLayout for a visitor (#1387)', () => {
     page.user = { cuid: 'u1', name: 'Ada', email: 'ada@example.com', avatar_url: null };
     renderLayout();
 
-    expect(screen.getByRole('button', { name: 'Open the user menu' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Open the user menu/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Open the main menu' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
   });
@@ -254,7 +256,39 @@ describe('the bars of the page on a phone (#1873)', () => {
     expect(within(path).getByText('A space').closest('li')).toHaveClass('max-md:sr-only');
   });
 
-  it.each(['Open the main menu', 'Open the user menu', /^Notifications/, /theme/])('gives the button %s 44 px', (name) => {
+  it.each([
+    ['the initials', null],
+    ['a picture, or the initials when it cannot load', '/avatars/ada.webp'],
+  ])('names the user menu with the initials of the person, for %s', async (_shows, avatar) => {
+    page.user = { cuid: 'u1', name: 'Ada Lovelace', email: 'ada@example.com', avatar_url: avatar };
+    renderLayout();
+
+    const button = screen.getByRole('button', { name: 'Open the user menu (AL)' });
+    const { violations } = await axe.run(button, { runOnly: ['label-content-name-mismatch'] });
+    expect(violations).toEqual([]);
+  });
+
+  it('has the page actions in a landmark, and none without actions', async () => {
+    page.user = { cuid: 'u1', name: 'Ada', email: 'ada@example.com', avatar_url: null };
+    const layout = (pageActions: ReactElement | null) => (
+      <AppDataProvider>
+        <AppLayout browserPageTitle="A space" breadcrumbItems={[{ label: 'A space' }]} pageActions={pageActions}>
+          <p>Content</p>
+        </AppLayout>
+      </AppDataProvider>
+    );
+    const { rerender } = render(layout(<a href="/about">About</a>));
+
+    const actions = screen.getByRole('region', { name: 'Page actions' });
+    expect(within(actions).getByRole('link', { name: 'About' })).toBeInTheDocument();
+    const { violations } = await axe.run(document.body, { runOnly: ['region', 'landmark-unique'] });
+    expect(violations).toEqual([]);
+
+    rerender(layout(null));
+    expect(screen.queryByRole('region', { name: 'Page actions' })).toBeNull();
+  });
+
+  it.each(['Open the main menu', /^Open the user menu/, /^Notifications/, /theme/])('gives the button %s 44 px', (name) => {
     page.user = { cuid: 'u1', name: 'Ada', email: 'ada@example.com', avatar_url: null };
     renderLayout();
 
@@ -290,7 +324,7 @@ describe('AppLayout for a member (#1476)', () => {
     vi.spyOn(knowiiApiClient.notifications, 'count').mockResolvedValue({ ok: true, message: '', data: { count: 0, messages: 0 } });
     renderLayout();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Open the user menu' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Open the user menu/ }));
 
     expect(await screen.findByRole('menuitem', { name: 'Catch up' })).toHaveAttribute('href', '/notifications.index');
   });
@@ -301,7 +335,7 @@ describe('AppLayout for a member (#1476)', () => {
     vi.spyOn(knowiiApiClient.notifications, 'count').mockResolvedValue({ ok: true, message: '', data: { count: 0, messages: 0 } });
     renderLayout();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Open the user menu' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Open the user menu/ }));
 
     expect(await screen.findByRole('menuitem', { name: 'Edit profile' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Catch up' })).toBeNull();
@@ -318,7 +352,7 @@ describe('AppLayout for a member (#1476)', () => {
     keepFilmPlace('u2', 'f1', 500, 3600);
     renderLayout();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Open the user menu' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Open the user menu/ }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Log out' }));
     // The click alone removes nothing: a page with unsaved changes can stop the log out before it starts (LeaveGuard)
     expect(readKeptText({ account: 'u1', kind: 'post', place: 's1' })).not.toBeNull();
@@ -344,7 +378,7 @@ describe('AppLayout for a member (#1476)', () => {
     vi.spyOn(knowiiApiClient.notifications, 'count').mockResolvedValue({ ok: true, message: '', data: { count: 0, messages: 0 } });
     renderLayout();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Open the user menu' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Open the user menu/ }));
 
     const entry = await screen.findByRole('menuitem', { name: 'My events' });
     expect(entry).toHaveAttribute('href', '/events.index');
@@ -374,7 +408,7 @@ describe('AppLayout for a member (#1476)', () => {
         </AppDataProvider>,
       );
 
-      await userEvent.click(screen.getByRole('button', { name: 'Open the user menu' }));
+      await userEvent.click(screen.getByRole('button', { name: /^Open the user menu/ }));
 
       const entry = await screen.findByRole('menuitem', { name: 'My events' });
       expect(entry).toHaveAttribute('aria-current', 'page');

@@ -17,7 +17,7 @@ interface Props {
 }
 
 /**
- * The bar under the header: the path with the page actions. The title of the page is in its content (`PageHeading`, #1598).
+ * The bar under the header: the path with the page actions, each in a landmark of its own. The title of the page is in its content (`PageHeading`, #1598).
  * On a phone (#1873) the bar is one row of 44 px: the path, the page actions from `sm` (under it, `CommunityShell` has them
  * in its drawer), then the end of the bar.
  */
@@ -30,7 +30,11 @@ export default function PageTitle({ home, breadcrumbItems, pageActions, titleInC
       <Breadcrumb items={items} titleInContent={titleInContent} className="max-w-full max-md:grow max-md:basis-32" />
       {/* From md, no box around the actions: they share the bar with the path */}
       <div className="ml-auto flex shrink-0 items-center gap-1 md:contents">
-        {pageActions && <div className="flex items-center gap-1 max-md:[&>*]:h-11 max-sm:hidden md:contents">{pageActions}</div>}
+        {pageActions && (
+          <section aria-label="Page actions" className="flex items-center gap-1 max-md:[&>*]:h-11 max-sm:hidden md:contents">
+            {pageActions}
+          </section>
+        )}
         <div ref={endRef} className="contents" />
       </div>
     </div>
