@@ -64,10 +64,13 @@ test('a switch never decides who reads: only these files ask for one', function 
         'app/Support/AccountPlaces.php',
         'app/Support/FeatureParts.php',
         'app/Support/Features.php',
+        // The two parts of the check `media`, for the operator (#1937, #1938)
+        'app/Support/Films/FilmsCheck.php',
         'app/Support/GettingStarted.php',
         'app/Support/Landing.php',
         'app/Support/LegalPages.php',
         'app/Support/ProgramContext.php',
+        'app/Support/Rooms/RecorderCheck.php',
         'app/Support/Rooms/RoomPlaces.php',
         'app/Support/Rooms/RoomSessions.php',
         'app/Support/RunningPrograms.php',
