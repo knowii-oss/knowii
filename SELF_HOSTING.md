@@ -726,6 +726,10 @@ server {
     # Same as upload_max_filesize and post_max_size of docker/production/php.ini (50 MB of course materials by default)
     client_max_body_size 55m;
 
+    # The headers of a page are longer than the 4 KB that nginx keeps for them by default
+    proxy_buffer_size 16k;
+    proxy_buffers 8 16k;
+
     # WebSockets (Reverb)
     location ~ ^/apps?/ {
         proxy_http_version 1.1;
