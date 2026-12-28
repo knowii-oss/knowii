@@ -44,6 +44,31 @@ test('the health check warns at the same number, and leaves the exit code alone'
     $this->artisan('app:health', ['--only' => 'media'])->expectsOutputToContain('FAIL '.$words)->assertFailed();
 });
 
+test('in production, the health check asks for the web server that sends the films, once a film is stored', function () {
+    mediaDiskWith(null);
+    SchedulerActivity::record();
+    $words = 'media: set REPLAYS_SENT_BY=web-server, with the location /_films/ in the web server (SELF_HOSTING.md, "Films of replays")';
+    $says = function (): string {
+        Artisan::call('app:health');
+
+        return Artisan::output();
+    };
+    $film = Replay::factory()->film()->create();
+    expect($says())->toContain('OK   media');
+
+    app()->detectEnvironment(static fn (): string => 'production');
+    expect($says())->toContain('WARN '.$words);
+    mediaDiskWith(1);
+    expect($says())->toContain('no new film is made or accepted under 15 GB. Also: set REPLAYS_SENT_BY');
+    mediaDiskWith(null);
+    config()->set('replays.sent_by', 'web-server');
+    expect($says())->toContain('OK   media');
+
+    config()->set('replays.sent_by', null);
+    $film->delete();
+    expect($says())->not->toContain('media');
+});
+
 test('an instance without a film and without recordings has no line about them', function () {
     Replay::factory()->create();
     mediaDiskWith(0);
