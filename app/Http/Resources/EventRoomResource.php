@@ -65,7 +65,7 @@ class EventRoomResource extends AbstractKnowiiJsonResource
             // minutes before the end of the longest session. Null before that
             'closes_at' => $closing?->at,
             'closes_because' => $closing?->reason,
-            'max_people' => RoomSize::peopleOf($event),
+            'max_people' => RoomSize::peopleOf($event, MediaPerson::counted($this->people ?? [])),
             'can_join' => $gate->check('joinRoom', $event),
             'can_run' => $gate->check('runRoom', $event),
             'can_moderate' => $gate->check('moderateRoom', $event),

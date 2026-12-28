@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Support\Rooms\MediaPlace;
 use App\Support\Rooms\RoomNote;
 use App\Support\Rooms\RoomSize;
+use App\Support\Rooms\RoomsSettings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 
@@ -144,6 +145,107 @@ test('people who run the room without a Yes come in while places are left', func
     expect(roomPeople())->toBe(['admin', 'host', 'owner']);
 });
 
+test('a member who says Yes later gets in, also behind people who run the room without a Yes', function () {
+    config()->set('rooms.max_people', 4);
+    sizeForYes();
+    roomOpen();
+    foreach (['host', 'owner', 'admin'] as $reader) {
+        roomEnter($reader);
+    }
+    roomCall('GET', '', 'host')->assertJsonPath('data.max_people', 4);
+    foreach (['member', 'other', 'moderator'] as $index => $reader) {
+        sizeCall('PUT', '/answer', $reader, ['answer' => 'yes'])->assertOk();
+        roomEnter($reader);
+        roomCall('GET', '', $reader)->assertJsonCount(4 + $index, 'data.people')->assertJsonPath('data.max_people', 4 + $index);
+    }
+
+    // Everybody who said Yes is there, so the place of the admin is for nobody without a Yes
+    roomCall('DELETE', '/place', 'admin')->assertNoContent();
+    $this->travel(MediaPlace::OPENS_SECONDS)->seconds();
+    roomCall('POST', '/place', 'admin')->assertUnprocessable()->assertJsonPath('message', '5 of 5 people are in the room.');
+    roomEnter('member');
+});
+
+test('the members who said Yes get in after the event became one for them, or the size went up, while the room is open', function (array $change, int $size) {
+    config()->set('rooms.max_people', 4);
+    $members = sizeSaidYes(3);
+    roomOpen();
+    foreach (['host', 'owner', 'admin'] as $reader) {
+        roomEnter($reader);
+    }
+    config()->set('rooms.max_people', $size);
+    sizeCall('PATCH', '', 'host', $change)->assertOk();
+    foreach ($members as $member) {
+        roomEnter($member);
+    }
+})->with([
+    'another audience' => [['location_visibility' => 'going'], 4],
+    'a larger size' => [['title' => 'Another title'], 6],
+]);
+
+test('the members who said Yes get in after the media server started again', function () {
+    config()->set('rooms.max_people', 4);
+    sizeForYes();
+    roomOpen();
+    $this->media->restart();
+    foreach (['host', 'owner', 'admin'] as $reader) {
+        roomEnter($reader);
+    }
+    foreach (sizeSaidYes(3) as $member) {
+        roomEnter($member);
+    }
+});
+
+test('a member whom the team removed from the session keeps no place with their Yes', function () {
+    config()->set('rooms.max_people', 4);
+    sizeForYes();
+    $members = sizeSaidYes(3);
+    roomOpen();
+    foreach ([$members[0], $members[1], 'host'] as $person) {
+        roomEnter($person);
+    }
+    roomCall('POST', '/place', 'admin')->assertUnprocessable();
+
+    // The one who is not there yet keeps their place, and the one who was removed does not
+    roomCall('DELETE', "/people/{$members[0]->cuid}", 'host')->assertNoContent();
+    $this->travel(MediaPlace::OPENS_SECONDS)->seconds();
+    roomEnter('admin');
+    roomCall('POST', '/place', 'owner')->assertUnprocessable();
+    roomEnter($members[2]);
+    roomCall('GET', '', 'host')->assertJsonCount(4, 'data.people')->assertJsonPath('data.max_people', 4);
+    // The answer stays, and takes a place of the event
+    sizeCall('GET', '', 'host')->assertJsonPath('data.places_left', 0);
+
+    // The next session is open for them again
+    roomCall('POST', '/end', 'host')->assertNoContent();
+    roomOpen();
+    foreach ([...$members, 'host'] as $person) {
+        roomEnter($person);
+    }
+    roomCall('POST', '/place', 'admin')->assertUnprocessable();
+});
+
+test('a participant that nobody sees takes no place at the door, and finds one on the media server', function (string $audience) {
+    config()->set('rooms.max_people', 3);
+    $this->event->update(['location_visibility' => $audience]);
+    $members = sizeSaidYes(2);
+    $session = roomOpen();
+    $this->media->enterHidden($session->room_name, 'a-recorder');
+    foreach (['host', ...$members] as $person) {
+        roomEnter($person);
+    }
+    roomCall('GET', '', 'host')->assertJsonCount(3, 'data.people')->assertJsonPath('data.max_people', 3);
+    roomCall('POST', '/place', 'owner')->assertUnprocessable()->assertJsonPath('message', '3 of 3 people are in the room.');
+})->with(['members', 'going']);
+
+test('each room is made with more places than our door ever gives, also when it is made again', function () {
+    $session = roomOpen();
+    expect($this->media->sizeOf($session->room_name))->toBe(110)->toBeGreaterThan(RoomsSettings::MOST_PEOPLE);
+    $this->media->restart();
+    roomEnter('host');
+    expect($this->media->sizeOf($session->refresh()->room_name))->toBe(110);
+});
+
 test('a member without a Yes learns nothing at the door', function () {
     sizeForYes();
     roomOpen();
@@ -168,9 +270,9 @@ test('everybody who said Yes gets in after the operator lowered the size', funct
 test('no room is larger than a hundred people, also with more answers', function () {
     sizeForYes();
     config()->set('rooms.max_people', 2);
-    $this->event->knowAnswers($this->c['host'], null, 140);
+    sizeSaidYes(101);
     expect(RoomSize::peopleOf($this->event))->toBe(100);
-    $this->event->knowAnswers($this->c['host'], null, 98);
+    EventAnswer::query()->orderBy('id')->limit(3)->delete();
     expect(RoomSize::peopleOf($this->event))->toBe(99);
     $this->event->update(['location_visibility' => 'members']);
     expect(RoomSize::peopleOf($this->event))->toBe(2);

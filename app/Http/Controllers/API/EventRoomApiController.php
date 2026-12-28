@@ -97,7 +97,7 @@ class EventRoomApiController extends Controller
      * minutes. Others see you there by your name. It counts as a person until it opens nothing any more, three minutes at most, and
      * leaving gives it back at once. The place ends with your access, your sign-in or your API token. 422 while the room is not open or
      * is full, and for a person who runs the room of an event for the members who said Yes, did not say Yes, and would take the place
-     * of one of them. 409 when your sign-in or the room changed at the
+     * of one of them. A member who said Yes always finds a place, up to 100 people. 409 when your sign-in or the room changed at the
      * same moment: ask again.
      *
      * @throws AuthenticationException

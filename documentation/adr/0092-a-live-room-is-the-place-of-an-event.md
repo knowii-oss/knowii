@@ -18,7 +18,7 @@ A community meets live. An event has the date, the host, the audience, the remin
 5. **A webhook says "look again" and nothing else.** Our server then asks the media server and settles its rows. `rooms:settle` does the same each minute.
 6. Who is in a room is on the media server only, while the session runs. It is stored nowhere. A note that a place was given is in the cache for 12 minutes.
 7. A feature that needs a service exists only when the service is configured: without `ROOMS_URL`, `Features::exists` says no, and there is no route, header, script or button.
-8. An event with a room keeps a slot, with 10 minutes before and after. The instance says how many sessions run at the same time, how long a slot is and how many a community can book. A publication above it is refused, with the next free times. A late session closes for the next slot. The size of an event is at most the size of the room.
+8. An event with a room keeps a slot, with 10 minutes before and after. The instance says how many sessions run at the same time, how long a slot is and how many a community can book. A publication above it is refused, with the next free times. A late session closes for the next slot. The size of an event is at most the size of the room. A member who said Yes is never refused at the door: the room of an event for the members who said Yes is as large as their answers and the people without a Yes who are in it, up to 100. Our server counts the people, because the media server never changes the size of a room.
 
 ## Consequences
 

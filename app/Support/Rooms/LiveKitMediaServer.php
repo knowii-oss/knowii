@@ -97,11 +97,13 @@ final readonly class LiveKitMediaServer implements MediaServer
                     $tracks[] = new MediaTrack(self::text($track, 'sid'), $source, ($track->muted ?? false) === true);
                 }
             }
+            $permission = $row->permission ?? null;
             $people[] = new MediaPerson(
                 self::text($row, 'identity'),
                 self::time($row, 'joined_at'),
                 $attributes,
                 $tracks,
+                $permission instanceof stdClass && ($permission->hidden ?? false) === true,
             );
         }
 

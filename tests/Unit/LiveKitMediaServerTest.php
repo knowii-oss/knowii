@@ -7,6 +7,7 @@ use App\Exceptions\MediaServerException;
 use App\Exceptions\MediaServerRefusedException;
 use App\Exceptions\MediaServerRejectedException;
 use App\Exceptions\MediaServerUnavailableException;
+use App\Support\Rooms\MediaPerson;
 use App\Support\Rooms\MediaPlace;
 use Carbon\CarbonImmutable;
 use Firebase\JWT\JWT;
@@ -113,7 +114,8 @@ test('only the named fields of an answer leave the client', function () {
         '*/ListParticipants' => Http::response('{"participants":[
             {"sid":"PA_1","identity":"p","state":"ACTIVE","joined_at":"1798459200","attributes":{"hand":"up","lk.rtc.joinRequestTime":"1798459200000"},"name":"a name","tracks":[
                 {"sid":"TR_1","source":"CAMERA","muted":true},{"sid":"TR_2","source":"SCREEN_SHARE","muted":false},{"sid":"TR_3","source":"UNKNOWN"}]},
-            {"sid":"PA_2","identity":"gone","state":"DISCONNECTED"}]}'),
+            {"sid":"PA_2","identity":"gone","state":"DISCONNECTED"},
+            {"sid":"PA_3","identity":"seen","permission":{"canPublish":true}},{"sid":"PA_4","identity":"unseen","permission":{"hidden":true}}]}'),
     ]);
 
     $rooms = mediaServer()->rooms();
@@ -122,7 +124,9 @@ test('only the named fields of an answer leave the client', function () {
     expect(json_encode([$rooms, $people]))->not->toContain('a-password')->not->toContain('a name')
         ->and($rooms[0]->name)->toBe('a')
         ->and($rooms[0]->madeAt->getTimestamp())->toBe(1798459200)
-        ->and($people)->toHaveCount(1)
+        ->and($people)->toHaveCount(3)
+        ->and(array_column($people, 'isHidden', 'identity'))->toBe(['p' => false, 'seen' => false, 'unseen' => true])
+        ->and(MediaPerson::counted($people))->toBe(['p', 'seen'])
         ->and($people[0]->attributes)->toBe(['hand' => 'up'])
         ->and($people[0]->tracks)->toHaveCount(2)
         ->and($people[0]->track(KnowiiMediaSource::Camera)?->isMuted)->toBeTrue()

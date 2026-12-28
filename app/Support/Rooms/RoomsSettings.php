@@ -22,6 +22,13 @@ final class RoomsSettings
      */
     public const int MOST_PEOPLE = 100;
 
+    /**
+     * The size of every room on the media server: ten more than our door ever lets in. The media server never changes the size of a
+     * room, and the size of an event changes with its answers, so our door alone counts the people (RoomSize). The ten are for
+     * participants that nobody sees and our door does not count, for example a recorder: they always find a place
+     */
+    public const int MEDIA_ROOM_PLACES = self::MOST_PEOPLE + 10;
+
     private const string HELP = ' See SELF_HOSTING.md, section "Live rooms".';
 
     private const string HOST_AND_PORT = '[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::[1-9]\d{0,4})?';

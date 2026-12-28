@@ -12,6 +12,7 @@ use App\Support\Rooms\MediaPlace;
 use App\Support\Rooms\MediaRoom;
 use App\Support\Rooms\MediaServerCheck;
 use Carbon\CarbonImmutable;
+use Firebase\JWT\JWT;
 use Illuminate\Http\Client\Factory;
 use Tests\Fakes\FakeMediaServer;
 use Tests\TestCase;
@@ -236,6 +237,26 @@ test('the attributes of a person are added, changed and taken away', function (M
         ->and(waitUntil(static fn (): bool => $attributes() == ['hand' => 'up', 'agreed' => 'yes']))->toBeTrue()
         ->and($server->setAttributes($room, 'first', ['hand' => '']))->toBeTrue()
         ->and(waitUntil(static fn (): bool => $attributes() === ['agreed' => 'yes']))->toBeTrue();
+
+    $server->endRoom($room);
+})->with('media servers');
+
+test('a participant that nobody sees is in the list, and is no person who counts', function (MediaServer $server) {
+    $room = newRoomName();
+    $server->makeRoom($room, 5);
+    expect(enterAs($server, $room, 'first'))->toBe(101);
+    if ($server instanceof FakeMediaServer) {
+        $server->enterHidden($room, 'recorder');
+    } else {
+        // Our server signs no such place yet: this one is signed here
+        $place = JWT::encode(['iss' => (string) getenv('ROOMS_TEST_API_KEY'), 'sub' => 'recorder', 'nbf' => time(), 'exp' => time() + 60, 'video' => [
+            'roomJoin' => true, 'room' => $room, 'hidden' => true, 'canPublish' => false, 'canSubscribe' => true,
+        ]], (string) getenv('ROOMS_TEST_API_SECRET'), 'HS256');
+        expect(enterRoom($server, $place))->toBe(101);
+    }
+
+    expect(waitUntil(static fn (): bool => identitiesIn($server, $room) === ['first', 'recorder']))->toBeTrue()
+        ->and(MediaPerson::counted($server->people($room)))->toBe(['first']);
 
     $server->endRoom($room);
 })->with('media servers');
