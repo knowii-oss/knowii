@@ -2,6 +2,7 @@ import axios from 'axios';
 import Echo from 'laravel-echo';
 import Pusher from 'pusher-js';
 import { readLiveSocketIdWith } from '@knowii/common';
+import { liveConnection } from './live-connection';
 
 // WARNING: Required by Inertia
 window.axios = axios;
@@ -15,13 +16,17 @@ let echo: Echo<'reverb'> | undefined;
 Object.defineProperty(window, 'Echo', {
   configurable: true,
   get: (): Echo<'reverb'> => {
-    echo ??= new Echo({
+    if (echo) {
+      return echo;
+    }
+    const { port, isSecure } = liveConnection(import.meta.env.VITE_REVERB_PORT, import.meta.env.VITE_REVERB_SCHEME);
+    echo = new Echo({
       broadcaster: 'reverb',
       key: import.meta.env.VITE_REVERB_APP_KEY,
       wsHost: import.meta.env.VITE_REVERB_HOST,
-      wsPort: Number(import.meta.env.VITE_REVERB_PORT ?? 80),
-      wssPort: Number(import.meta.env.VITE_REVERB_PORT ?? 443),
-      forceTLS: (import.meta.env.VITE_REVERB_SCHEME ?? 'https') === 'https',
+      wsPort: port,
+      wssPort: port,
+      forceTLS: isSecure,
       enabledTransports: ['ws', 'wss'],
     });
     return echo;
