@@ -6,6 +6,9 @@ import { router } from '@inertiajs/react';
 import type { Community, LessonQuiz, Page, Space } from '@knowii/common';
 import { AppDataProvider, isolate, knowiiApiClient } from '@knowii/common';
 import { OUTLINE_COLUMN_QUERY } from '@/Components/SpacePages/CourseOutline';
+import { handleRefusedReload, reloadWorked } from '@/Components/Spaces/refused-reload';
+import { Toaster } from '@/Components/ui';
+import { emitSocketEvent } from '@/test-utils/fake-echo';
 import SpacePage from './Show';
 
 // The reader of the page: nobody is signed in, unless a test says so
@@ -18,7 +21,7 @@ vi.mock('@inertiajs/react', () => ({
     </a>
   ),
   Head: () => null,
-  router: { reload: vi.fn(), visit: vi.fn() },
+  router: { reload: vi.fn(), visit: vi.fn(), clearHistory: vi.fn() },
   usePage: () => ({
     props: { auth: { user: reader.user }, jetstream: { flash: {} }, newsletter: { enabled: false, turnstileSiteKey: null } },
     url: '/',
@@ -83,6 +86,57 @@ const askToDelete = async () => {
 };
 
 describe('SpacePage', () => {
+  it.each([
+    ['the live message first', '/page/start-here', 'This page was deleted'],
+    ['the refusal first', '/page/', 'You no longer have access to this page.'],
+  ])('leaves a deleted page once, with one message: %s', async (_order, href, words) => {
+    vi.mocked(router.visit).mockClear();
+    reader.user = { cuid: 'me' };
+    const before = window.location.pathname;
+    window.history.replaceState(null, '', '/community/tests/space/start-here/page/rules');
+    try {
+      reloadWorked();
+      render(
+        <AppDataProvider>
+          <SpacePage
+            {...props}
+            permissions={{ canManagePages: false, canManageFreePreview: false, canComment: false, canModerateComments: false }}
+          />
+          <Toaster />
+        </AppDataProvider>,
+      );
+      const signal = (name: string) => act(() => emitSocketEvent('community.c1.space.s1', name, { space_cuid: 's1', page_cuid: 'p2' }));
+      // The page changed, and it is gone when its reload arrives: the server refuses. The shell reads the page again too
+      signal('space.page.updated');
+      const [ownReload] = vi.mocked(router.reload).mock.lastCall ?? [];
+      const shellSays = vi.fn();
+      const isRefused = () =>
+        act(() => {
+          expect(ownReload?.onHttpException?.({ status: 404, data: null } as never)).toBe(false);
+          handleRefusedReload(
+            { status: 404, data: null },
+            { homeHref: '/communities.show', path: window.location.pathname, showToast: shellSays },
+          );
+        });
+
+      if (words === 'This page was deleted') {
+        signal('space.page.deleted');
+        isRefused();
+      } else {
+        isRefused();
+        signal('space.page.deleted');
+      }
+
+      expect(router.visit).toHaveBeenCalledExactlyOnceWith(href, expect.objectContaining({ replace: true }));
+      expect(await screen.findAllByText(words)).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: 'Dismiss notification' })).toHaveLength(1);
+      expect(shellSays).not.toHaveBeenCalled();
+    } finally {
+      reader.user = null;
+      window.history.replaceState(null, '', before);
+    }
+  });
+
   it('shows the text and links the previous and the next page (#1179)', () => {
     render(
       <AppDataProvider>
@@ -732,9 +786,11 @@ describe('SpacePage', () => {
 
       act(() => handlers.get('.space.pages.reordered')?.({ community_cuid: 'c1', space_cuid: 's1' }));
 
-      expect(router.reload).toHaveBeenCalledWith({
-        only: ['page', 'previous', 'next', 'position', 'section', 'pages', 'progress', 'quiz', 'space', 'comments', 'permissions'],
-      });
+      expect(router.reload).toHaveBeenCalledWith(
+        expect.objectContaining({
+          only: ['page', 'previous', 'next', 'position', 'section', 'pages', 'progress', 'quiz', 'space', 'comments', 'permissions'],
+        }),
+      );
     });
 
     it('shows no "done" to a reader without a progress, and no editing controls to a manager', async () => {

@@ -1390,9 +1390,24 @@ describe('what stays on the page (#1866)', () => {
 
     act(() => handlers.get('.space.pages.reordered')?.({ community_cuid: 'c1', space_cuid: 'course' }));
 
-    expect(router.reload).toHaveBeenCalledWith({
-      only: ['page', 'previous', 'next', 'position', 'section', 'pages', 'progress', 'quiz', 'space', 'comments', 'permissions', 'program'],
-    });
+    expect(router.reload).toHaveBeenCalledWith(
+      expect.objectContaining({
+        only: [
+          'page',
+          'previous',
+          'next',
+          'position',
+          'section',
+          'pages',
+          'progress',
+          'quiz',
+          'space',
+          'comments',
+          'permissions',
+          'program',
+        ],
+      }),
+    );
     expect(window.location.search).toBe('?program=notes-that-work');
   });
 
