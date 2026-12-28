@@ -51,6 +51,8 @@ test('a switch never decides who reads: only these files ask for one', function 
         'app/Http/Controllers/API/AccessGroupApiController.php',
         'app/Http/Controllers/API/FeatureApiController.php',
         'app/Http/Controllers/ApiTokenController.php',
+        // Which choices of "Where" the form of an event offers to a person who may edit it (#1933)
+        'app/Http/Controllers/Inertia/EventController.php',
         // The name of the application for its media server (#1931)
         'app/Http/Middleware/AnswerOnlyForOwnHostNames.php',
         'app/Http/Middleware/EnsureFeatureExists.php',
