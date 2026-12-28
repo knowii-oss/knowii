@@ -1,8 +1,9 @@
 import type { SpaceEvent } from '@knowii/common';
-import { safeHttpUrl, toDate } from '@knowii/common';
+import { safeHttpUrl } from '@knowii/common';
 import { FaArrowUpRightFromSquare, FaLocationDot } from 'react-icons/fa6';
 import { SignInPrompt, useIsVisitor } from '@/Components/Reader/Reader';
 import { buttonClasses } from '@/Components/ui';
+import { canStillJoin, isOver } from './event-state';
 import { EVENT_WORDS } from './event-words';
 
 export interface EventMeetingProps {
@@ -19,17 +20,22 @@ export interface EventMeetingProps {
  * place (`can_view_location`): this component hides nothing, it shows what it received.
  *
  * With them: "Join the meeting" (only an absolute http or https address becomes a link; it opens in a new tab and says
- * so), the place as text, or "Meeting address to come" when both are empty. The link stays for a cancelled and for a
- * past event, in the quiet look: a member may need it. Without them: a visitor reads who the address is for and gets "Sign in"; a
+ * so), the place as text, or "Meeting address to come" when both are empty. The link stays for a cancelled event, in
+ * the quiet look, and until 2 hours after the end of every event, because a session can run late (#1937). Then only the place is left,
+ * and without a place the block goes. Without them: a visitor reads who the address is for and gets "Sign in"; a
  * signed-in person who is not a member reads the sentence alone; a member reads that it is for the members who answer
  * Yes (#1515), or who answered Yes when the event takes no answers any more. A member who answers Yes gets the address
  * with the next event that the page receives: nothing is computed here.
  */
 export function EventMeeting({ event, isMember, now }: EventMeetingProps) {
   const isVisitor = useIsVisitor();
-  const url = safeHttpUrl(event.meeting_url);
-  const canHappen = event.state !== 'cancelled' && !event.is_past && toDate(event.ends_at).getTime() > now.getTime();
+  const canJoin = canStillJoin(event, now);
+  const url = canJoin ? safeHttpUrl(event.meeting_url) : null;
+  const canHappen = event.state !== 'cancelled' && !isOver(event, now);
   const place = event.place?.trim() ?? '';
+  if (event.can_view_location && !canJoin && place === '') {
+    return null;
+  }
 
   return (
     <section

@@ -125,6 +125,8 @@ describe('the list of "My events" (#1515, design 6.8 and 11.3)', () => {
     expect((await axe.run(container)).violations).toEqual([]);
 
     rerender(tree({ scope: 'past', events: [eventFixture('p1', 'Last week', { is_past: true, my_answer: 'yes' })] }));
+    // An event that is over is nothing to plan (#1937)
+    expect(within(rowOf('Last week')).queryByRole('link', { name: /Add to calendar/ })).toBeNull();
     expect(within(navigation).getByRole('link', { name: EVENT_WORDS.past })).toHaveAttribute('aria-current', 'page');
     // The status says which list opened and how many events it holds
     expect(listStatus()).toHaveTextContent('Past events: 1');

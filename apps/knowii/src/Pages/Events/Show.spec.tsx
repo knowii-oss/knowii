@@ -326,7 +326,6 @@ describe('the page of an event (#1514, design 6.2)', () => {
         );
       const when = () => screen.getByText('Wednesday 18 November, 11:00 to 12:00 Eastern Standard Time');
       const after = () => screen.getByRole('heading', { level: 2, name: 'After the event' });
-      const calendar = () => screen.getByRole('link', { name: 'Add to calendar' });
       const host = () => screen.getByRole('heading', { level: 2, name: 'Host' });
       const words = () => screen.getByText('questions');
 
@@ -338,7 +337,7 @@ describe('the page of an event (#1514, design 6.2)', () => {
       it.each([
         ['a film', published],
         ['a link', replayFixture({ state: 'published', source: 'link', url: 'https://example.com/replay' })],
-      ])('%s: after the title and the date, before the calendar, the host and the description', async (_what, replay) => {
+      ])('%s: after the title and the date, before the host and the description', async (_what, replay) => {
         const { container } = renderPage(past(replay, { notes: 'The slides', notes_html: '<p>The slides of the session</p>' }));
 
         expect(
@@ -347,7 +346,6 @@ describe('the page of an event (#1514, design 6.2)', () => {
             when(),
             after(),
             screen.getByText('The slides of the session'),
-            calendar(),
             host(),
             words(),
           ),
@@ -364,7 +362,7 @@ describe('the page of an event (#1514, design 6.2)', () => {
       ])('%s: after the description', (_what, replay, permissions) => {
         renderPage(past(replay, { notes: 'The slides', notes_html: '<p>The slides</p>' }), { permissions });
 
-        expect(inOrder(when(), calendar(), host(), words(), after())).toBe(true);
+        expect(inOrder(when(), host(), words(), after())).toBe(true);
       });
 
       it('gives the member the film, its place on this device, and no size or file', () => {
@@ -389,7 +387,7 @@ describe('the page of an event (#1514, design 6.2)', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Publish the replay' }));
         await waitFor(() => expect(title()).toHaveFocus());
         view.rerender(page(past(publishedTeam), ALL));
-        expect(inOrder(when(), after(), calendar())).toBe(true);
+        expect(inOrder(when(), after(), host())).toBe(true);
         expect(title()).toHaveFocus();
         expect(document.querySelector('video')).toBe(film);
 
@@ -397,7 +395,7 @@ describe('the page of an event (#1514, design 6.2)', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Take back' }));
         await waitFor(() => expect(title()).toHaveFocus());
         view.rerender(page(past(hiddenTeam), ALL));
-        expect(inOrder(calendar(), words(), after())).toBe(true);
+        expect(inOrder(host(), words(), after())).toBe(true);
         expect(title()).toHaveFocus();
         expect(document.querySelector('video')).toBe(film);
 
@@ -474,7 +472,7 @@ describe('the page of an event (#1514, design 6.2)', () => {
       expect((await axe.run(container)).violations).toEqual([]);
     });
 
-    it('stays for a member on a cancelled event and on an event that ended', () => {
+    it('stays for a member on a cancelled event, and goes at the end (#1937)', () => {
       const { unmount } = renderPage(withBody({ state: 'cancelled', can_answer: false }));
       expect(screen.getByRole('link', { name: 'Add to calendar' })).toBeInTheDocument();
       unmount();
@@ -482,7 +480,7 @@ describe('the page of an event (#1514, design 6.2)', () => {
       renderPage(
         withBody({ is_past: true, can_answer: false, starts_at: '2026-11-03T16:00:00.000000Z', ends_at: '2026-11-03T17:00:00.000000Z' }),
       );
-      expect(screen.getByRole('link', { name: 'Add to calendar' })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Add to calendar' })).toBeNull();
     });
 
     it('is not there for a visitor, for a person who is not a member, and for every reader of a draft', () => {
@@ -654,13 +652,35 @@ describe('the page of an event (#1514, design 6.2)', () => {
       ['cancelled', { state: 'cancelled' }],
       ['past', { is_past: true }],
       ['past, on a page that is open since before its end', { starts_at: '2026-11-11T07:00:00Z', ends_at: '2026-11-11T08:00:00Z' }],
-    ])('keeps the link for a %s event, in the quiet look', (_name, changes) => {
+    ])('keeps the link for a %s event, in the quiet look, because a session can run late', (_name, changes) => {
       const { unmount } = renderPage(withBody());
       expect(within(block()).getByRole('link', { name: /Join the meeting/ })).toHaveClass('bg-secondary');
       unmount();
       renderPage(withBody(changes));
 
       expect(within(block()).getByRole('link', { name: /Join the meeting/ })).not.toHaveClass('bg-secondary');
+    });
+
+    it('keeps the link until 2 hours after the end, then the place alone, and no block without a place (#1937)', () => {
+      const ends = { starts_at: '2026-11-11T06:00:00Z', ends_at: '2026-11-11T07:00:00Z', is_past: true };
+      const link = () => screen.queryByRole('link', { name: /Join the meeting/ });
+      vi.setSystemTime(new Date('2026-11-11T08:59:59Z'));
+      const { unmount } = renderPage(withBody({ ...ends, place: 'Room 2' }));
+      expect(link()).toBeInTheDocument();
+      unmount();
+
+      vi.setSystemTime(new Date('2026-11-11T09:00:00Z'));
+      const { unmount: away } = renderPage(withBody({ ...ends, place: 'Room 2' }));
+      expect(link()).toBeNull();
+      expect(within(block()).getByText('Room 2')).toBeInTheDocument();
+      expect(screen.queryByText('Meeting address to come')).toBeNull();
+      away();
+      const { unmount: again } = renderPage(withBody(ends));
+      expect(screen.queryByRole('region', { name: 'Meeting' })).toBeNull();
+      again();
+      // Who the address was for stays readable
+      renderPage(withBody({ ...ends, can_view_location: false, meeting_url: null, can_answer: false }));
+      expect(block()).toBeInTheDocument();
     });
 
     it('never makes a link of an address that is not http or https', () => {
