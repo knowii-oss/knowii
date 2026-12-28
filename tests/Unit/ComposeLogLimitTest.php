@@ -2,7 +2,7 @@
 
 /*
  * The logs of the containers keep the promise of the privacy policy (#1172, ADR 0030): every service of
- * compose.production.yaml writes its log with the `local` driver, limited in size and in number of files. The age (14
+ * compose.production.yaml and of compose.media.yaml (#1930) writes its log with the `local` driver, limited in size and in number of files. The age (14
  * days) holds because the containers are recreated within 13 days (deploy/server/knowii-update.sh).
  *
  * The guard reads the file as text, without a YAML parser that the project does not declare: the top-level keys, and the
@@ -79,7 +79,7 @@ function composeLogLimitProblems(string $compose): array
         }
     }
     $knowiiHasLogging = in_array('  logging: *logging', $top['x-knowii'] ?? [], true);
-    if (! $knowiiHasLogging) {
+    if (isset($top['x-knowii']) && ! $knowiiHasLogging) {
         $problems[] = 'the anchor x-knowii does not use *logging';
     }
 
@@ -108,6 +108,13 @@ test('every service of the production stack limits its log with the local driver
         // The guard really read the services, the database too
         ->and($services)->toContain('app', 'queue', 'reverb', 'scheduler', 'postgres')
         ->and(count($services))->toBeGreaterThanOrEqual(7);
+});
+
+test('every media service limits its log in the same way (#1930)', function () {
+    $compose = (string) file_get_contents(dirname(__DIR__, 2).'/compose.media.yaml');
+
+    expect(composeLogLimitProblems($compose))->toBe([])
+        ->and(array_keys(composeBlocks($compose)['services']))->toContain('livekit');
 });
 
 test('the guard finds a service without a limit, another driver, and a line that it cannot read (#1172)', function () {

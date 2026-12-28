@@ -1,0 +1,85 @@
+# The media services of Knowii (#1930, ADR 0092): optional, one Compose project of its own beside compose.production.yaml.
+# An update of the application never touches it. An instance without live rooms does not need this file.
+#
+# It has a folder of its own with an .env of its own (.env.media.example). Never start it in the folder of the
+# application: the COMPOSE_PROJECT_NAME of that .env would win over the name below.
+#
+# Start: docker compose -f compose.media.yaml --profile rooms up -d --wait
+# See SELF_HOSTING.md, section "Live rooms".
+
+name: '${KNOWII_PROJECT:?Set KNOWII_PROJECT in the .env of the folder of compose.media.yaml: the COMPOSE_PROJECT_NAME of the application. This file never runs in the folder of the application}-media'
+
+# The same limits as in compose.production.yaml (ADR 0030). tests/Unit/ComposeLogLimitTest.php reads both files
+x-logging: &logging
+  driver: local
+  options:
+    max-size: 10m
+    max-file: '3'
+
+services:
+  # The media server (LiveKit): the voices and the pictures. It knows no name and decides nothing
+  livekit:
+    image: livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c
+    profiles: [rooms]
+    restart: unless-stopped
+    logging: *logging
+    user: '65534:65534'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    # Live voices come before the work that can wait (design, section 10)
+    cpus: 2
+    cpu_shares: 2048
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 512
+    environment:
+      LIVEKIT_KEYS: '${ROOMS_API_KEY:?Set ROOMS_API_KEY, the same value as in the .env of the application}: ${ROOMS_API_SECRET:?Set ROOMS_API_SECRET, the same value as in the .env of the application}'
+      LIVEKIT_CONFIG: |
+        port: 7880
+        logging:
+          # Every other level writes who is in a room. A wrong configuration is printed at this level too. To look for a cause,
+          # raise it for a short time (SELF_HOSTING.md, "Live rooms", "When it does not work")
+          level: ${ROOMS_LOG_LEVEL:-fatal}
+          pion_level: fatal
+        rtc:
+          tcp_port: ${ROOMS_TCP_PORT:-7881}
+          udp_port: ${ROOMS_UDP_PORT:-7882}
+          use_external_ip: false
+          node_ip: ${ROOMS_NODE_IP:?Set ROOMS_NODE_IP to the public IPv4 address of this server}
+        # The relay for strict networks. It also tells a browser its own address, so that no browser asks another company
+        turn:
+          enabled: true
+          udp_port: ${ROOMS_RELAY_PORT:-443}
+          relay_range_start: 30000
+          relay_range_end: 30999
+        # Only the application makes a room, nobody unmutes another person, and the application ends an empty session
+        room:
+          auto_create: false
+          enable_remote_unmute: false
+          empty_timeout: 300
+          departure_timeout: 300
+        # A removed person does not come back with an earlier place
+        token_revocation:
+          enabled: true
+          ttl: 15m
+    # The page connects through the proxy to the first port. The three others carry the voices and the pictures: they are
+    # on the public address, and the relay needs that. The number inside and outside is the same: browsers get it
+    ports:
+      - '127.0.0.1:${KNOWII_ROOMS_PORT:-3402}:7880'
+      - '${ROOMS_NODE_IP}:${ROOMS_TCP_PORT:-7881}:${ROOMS_TCP_PORT:-7881}'
+      - '${ROOMS_NODE_IP}:${ROOMS_UDP_PORT:-7882}:${ROOMS_UDP_PORT:-7882}/udp'
+      - '${ROOMS_NODE_IP}:${ROOMS_RELAY_PORT:-443}:${ROOMS_RELAY_PORT:-443}/udp'
+    networks: [application]
+    healthcheck:
+      test: ['CMD', 'wget', '--quiet', '--output-document=/dev/null', 'http://127.0.0.1:7880/']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+networks:
+  # The network of the application: it reaches the media server as http://livekit:7880
+  application:
+    name: ${KNOWII_NETWORK:-${KNOWII_PROJECT}_default}
+    external: true

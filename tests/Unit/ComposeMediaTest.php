@@ -1,0 +1,90 @@
+<?php
+
+/*
+ * The Compose file of the media services (#1930, ADR 0092) keeps the rules of the design: a project of its own, a weight, a log
+ * without people, a fixed version, and ports where they belong. It is read as text, as in ComposeLogLimitTest
+ */
+
+function mediaCompose(): string
+{
+    return (string) file_get_contents(dirname(__DIR__, 2).'/compose.media.yaml');
+}
+
+/**
+ * The text of each service, without its comments
+ *
+ * @return array<string, string>
+ */
+function mediaServices(): array
+{
+    $services = explode("\nservices:\n", mediaCompose())[1] ?? '';
+    $services = (string) preg_replace('/^\s*#.*\n/m', '', explode("\nnetworks:\n", $services)[0]);
+    $parts = preg_split('/^  ([a-z][a-z-]*):\n/m', $services, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [];
+    $found = [];
+    for ($index = 1; $index < count($parts); $index += 2) {
+        $found[$parts[$index]] = $parts[$index + 1];
+    }
+
+    return $found;
+}
+
+test('the media services are a project of their own, on the network of the application (#1930)', function () {
+    $compose = mediaCompose();
+
+    expect($compose)->toMatch('/^name: \'\$\{KNOWII_PROJECT:\?[^}]+\}-media\'$/m')
+        ->and($compose)->toEndWith("    name: \${KNOWII_NETWORK:-\${KNOWII_PROJECT}_default}\n    external: true\n")
+        ->and((string) file_get_contents(dirname(__DIR__, 2).'/compose.production.yaml'))->not->toContain('livekit');
+});
+
+test('each media service has a profile, a weight, few rights and a fixed version (#1930)', function () {
+    expect(array_keys(mediaServices()))->toBe(['livekit']);
+    foreach (mediaServices() as $service) {
+        preg_match('/^    mem_limit: (.+)$/m', $service, $memory);
+        expect($service)->toMatch('/^    image: \S+:v?\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$/m')
+            ->and($service)->toMatch('/^    profiles: \[[a-z, ]+\]$/m')
+            ->and($service)->toMatch('/^    cpus: \d/m')
+            ->and($service)->toMatch('/^    cpu_shares: \d+$/m')
+            ->and($service)->toMatch('/^    pids_limit: \d+$/m')
+            ->and($service)->toMatch('/^    healthcheck:$/m')
+            ->and($service)->toMatch("/^    user: '[1-9]\d*:[1-9]\d*'$/m")
+            ->and($service)->toContain(
+                '    memswap_limit: '.($memory[1] ?? 'none')."\n",
+                "    restart: unless-stopped\n",
+                "    read_only: true\n",
+                "    cap_drop: [ALL]\n",
+                "    security_opt: ['no-new-privileges:true']\n",
+            )
+            ->and($service)->not->toContain('env_file', 'privileged: true');
+    }
+});
+
+test('the media server names nobody in its log, and lets nobody but the application decide (#1930)', function () {
+    expect(mediaServices()['livekit'])->toContain(
+        "          level: \${ROOMS_LOG_LEVEL:-fatal}\n          pion_level: fatal\n",
+        "          use_external_ip: false\n",
+        "        turn:\n          enabled: true\n",
+        "        room:\n          auto_create: false\n          enable_remote_unmute: false\n",
+        "        token_revocation:\n          enabled: true\n",
+    )
+        // The other level is for a short time, so it is no setting to keep
+        ->and((string) file_get_contents(dirname(__DIR__, 2).'/.env.media.example'))->not->toContain('ROOMS_LOG_LEVEL');
+});
+
+test('the media server answers the proxy on the server itself, and the media ports have one number inside and outside (#1930)', function () {
+    preg_match("/^    ports:\n((?:      - '.*'\n)+)/m", mediaServices()['livekit'], $list);
+    preg_match_all("/- '(.*)'/", $list[1] ?? '', $ports);
+    $ports = $ports[1];
+
+    expect(array_shift($ports))->toBe('127.0.0.1:${KNOWII_ROOMS_PORT:-3402}:7880')
+        ->and($ports)->toHaveCount(3);
+    foreach ($ports as $port) {
+        expect($port)->toMatch('~^\$\{ROOMS_NODE_IP\}:(\$\{ROOMS_[A-Z]+_PORT:-\d+\}):\1(/udp)?$~');
+    }
+});
+
+test('the example file and the Compose file know the same settings (#1930)', function () {
+    preg_match_all('/\$\{([A-Z_]+)/', mediaCompose(), $inTheFile);
+    preg_match_all('/^(?:# )?([A-Z_]+)=/m', (string) file_get_contents(dirname(__DIR__, 2).'/.env.media.example'), $inTheExample);
+
+    expect($inTheExample[1])->toEqualCanonicalizing(array_values(array_diff(array_unique($inTheFile[1]), ['ROOMS_LOG_LEVEL'])));
+});
