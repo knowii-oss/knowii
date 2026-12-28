@@ -64,14 +64,20 @@ final class RoomNote
      * This account gets a place: before it is signed
      *
      * @param  float  $askedAt  The start of the request
+     * @param  Closure(string...): void  $assertFree  Gets the other accounts that hold a place that opens the room now, and throws
+     *                                                when none is left. Asked under the lock, so two people never get one place
      * @return bool False: a place of before the end of a sign-in still waits to be taken away. A new one now would hide it
      *
      * @throws LockTimeoutException
      */
-    public static function give(RoomSession $session, string $cuid, float $askedAt, ?int $token): bool
+    public static function give(RoomSession $session, string $cuid, float $askedAt, ?int $token, Closure $assertFree): bool
     {
         $isGiven = true;
-        self::change($session, static function (array $entries) use ($cuid, $askedAt, $token, &$isGiven): array {
+        self::change($session, static function (array $entries) use ($cuid, $askedAt, $token, $assertFree, &$isGiven): array {
+            $since = self::now() - MediaPlace::SECONDS;
+            $holders = array_filter($entries, static fn (array $entry): bool => $entry['given'] !== null && $entry['given'] > $since && ($entry['out'] === null || $entry['given'] > $entry['out']));
+            $assertFree(...array_diff(array_map(strval(...), array_keys($holders)), [$cuid]));
+
             $before = $entries[$cuid] ?? ['given' => null, 'seen' => 0.0, 'out' => null, 'tokens' => []];
             if ($before['given'] !== null && $before['out'] !== null && $before['given'] <= $before['out']) {
                 $isGiven = false;

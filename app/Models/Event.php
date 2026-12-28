@@ -10,6 +10,7 @@ use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiReplayState;
 use App\Http\Resources\EventResource;
 use App\Support\CommunityRoles;
+use App\Support\Rooms\RoomSize;
 use App\Support\SpaceReaders;
 use App\Traits\GeneratesCuid;
 use App\Traits\UsesUploads;
@@ -426,7 +427,17 @@ class Event extends Model
      */
     final public function placesLeft(): ?int
     {
-        return $this->capacity === null ? null : max(0, $this->capacity - $this->yesCount());
+        $limit = $this->placesLimit();
+
+        return $limit === null ? null : max(0, $limit - $this->yesCount());
+    }
+
+    /**
+     * How many Yes answers the event takes: `capacity`, and never more than its live room holds (#1932). Null: no limit
+     */
+    final public function placesLimit(): ?int
+    {
+        return RoomSize::limitOf($this);
     }
 
     /**

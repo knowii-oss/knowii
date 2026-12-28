@@ -24,6 +24,7 @@ use App\Support\Markdown;
 use App\Support\PlainText;
 use App\Support\Rooms\RoomPlaces;
 use App\Support\Rooms\RoomSessions;
+use App\Support\Rooms\RoomSize;
 use App\Support\Rooms\RoomSlots;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -153,8 +154,8 @@ class UpdateEvent implements UpdatesEvents
             // the lines of the members are decided from the row as it is now, and the model takes its values, so that a
             // guard that the reminders command claimed after the load is opened again by a move.
             // A change of the host takes the lock too (#1394): the right to give the event away is the right on its host
-            // of now
-            if (array_intersect(['capacity', 'notes', 'host_id', ...self::SEQUENCE_FIELDS], array_keys($changes)) !== []) {
+            // of now. Who may join a live room takes the lock too (#1932): the Yes answers of now need their places
+            if (array_intersect(['capacity', 'notes', 'host_id', 'location_visibility', ...self::SEQUENCE_FIELDS], array_keys($changes)) !== []) {
                 $locked = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
                 if (array_key_exists('host_id', $changes) && $changes['host_id'] !== $locked->host_id) {
                     self::assertMayGive($user, $locked);
@@ -172,6 +173,7 @@ class UpdateEvent implements UpdatesEvents
             $formerHostId = $event->host_id;
             $slotBefore = RoomSlots::of($event);
             $event->fill($changes);
+            self::assertRoomHolds($event);
             if ($event->isDirty(self::SEQUENCE_FIELDS)) {
                 $event->sequence++;
             }
@@ -234,6 +236,27 @@ class UpdateEvent implements UpdatesEvents
             throw ValidationException::withMessages(['host_cuid' => CommunityRoles::isOwnerOrAdmin($user, $event->community)
                 ? self::HOST_RANK_MESSAGE
                 : CreateEvent::HOST_MANAGERS_ONLY_MESSAGE]);
+        }
+    }
+
+    /**
+     * The size of the live room (#1932), for the fields that change now: another field never fails for it
+     *
+     * @throws BusinessException
+     * @throws ValidationException
+     */
+    private static function assertRoomHolds(Event $event): void
+    {
+        if (! RoomSessions::isInRoom($event)) {
+            return;
+        }
+        if ($event->isDirty(['capacity', 'has_room'])) {
+            RoomSize::assertFits($event->capacity);
+        }
+        if ($event->isDirty(['location_visibility', 'has_room']) && ! $event->isPast()) {
+            // The answers of now, and not what a read loaded before the lock
+            $event->forgetAnswers();
+            RoomSize::assertHoldsAnswers($event);
         }
     }
 

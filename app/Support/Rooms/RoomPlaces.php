@@ -59,9 +59,11 @@ final class RoomPlaces
         RoomRights::assertJoins($user, $event);
         $session = RoomSessions::openOf($event) ?? throw new RoomRefusedException(self::NOT_OPEN_MESSAGE);
         $session = RoomSessions::withRoom($session);
-        self::assertFree($user, $event, app(MediaServer::class)->people($session->room_name));
+        $there = array_column(app(MediaServer::class)->people($session->room_name), 'identity');
+        // A place that was given and not used yet counts as a person
+        $assertFree = static fn (string ...$holders) => RoomSize::assertFree($user, $event, array_values(array_diff(array_unique([...$there, ...$holders]), [$user->cuid])));
 
-        if (! RoomNote::give($session, $user->cuid, $askedAt, $token)) {
+        if (! RoomNote::give($session, $user->cuid, $askedAt, $token, $assertFree)) {
             throw new RoomChangedException(self::TRY_AGAIN_MESSAGE);
         }
         $signed = app(MediaServer::class)->signPlace(new MediaPlace($session->room_name, $user->cuid, self::SOURCES));
@@ -91,17 +93,19 @@ final class RoomPlaces
 
     /**
      * A person goes out of the room by themselves: the media server closes their connection, and the place opens nothing any more.
-     * They can take a new one
+     * They can take a new one, and it is free for others at once
      *
      * @throws ModelNotFoundException<Event>
-     * @throws MediaServerException
+     * @throws MediaServerException|LockTimeoutException
      */
     public static function leave(User $user, Event $event): void
     {
         RoomRights::assertJoins($user, $event);
         $session = RoomSessions::openOf($event);
         if ($session !== null) {
+            $given = RoomNote::read($session)[$user->cuid]['given'] ?? null;
             app(MediaServer::class)->removePerson($session->room_name, $user->cuid);
+            RoomNote::taken($session, [$user->cuid => $given]);
         }
     }
 
@@ -198,13 +202,13 @@ final class RoomPlaces
     }
 
     /**
-     * Whether a person of this list may run the room
+     * Whether an account of this list may run the room
      *
-     * @param  list<MediaPerson>  $people
+     * @param  list<string>  $cuids
      */
-    public static function holdSomebodyWhoRuns(array $people, Event $event): bool
+    public static function holdSomebodyWhoRuns(array $cuids, Event $event): bool
     {
-        return self::accounts(array_column($people, 'identity'))->contains(static fn (User $user): bool => Gate::forUser($user)->allows('runRoom', $event));
+        return self::accounts($cuids)->contains(static fn (User $user): bool => Gate::forUser($user)->allows('runRoom', $event));
     }
 
     /**
@@ -271,27 +275,6 @@ final class RoomPlaces
         $id = $token instanceof PersonalAccessToken ? $token->getKey() : null;
 
         return is_int($id) ? $id : null;
-    }
-
-    /**
-     * The size of the room. The last place is kept for the people who run it, while none of them is there: without one of them the
-     * session ends after some minutes
-     *
-     * @param  list<MediaPerson>  $people
-     *
-     * @throws RoomRefusedException
-     */
-    private static function assertFree(User $user, Event $event, array $people): void
-    {
-        $others = array_values(array_filter($people, static fn (MediaPerson $person): bool => $person->identity !== $user->cuid));
-        $most = RoomsSettings::maxPeople();
-        $count = count($others);
-        if ($count >= $most) {
-            throw new RoomRefusedException("{$count} of {$most} people are in the room.");
-        }
-        if ($count === $most - 1 && ! Gate::forUser($user)->allows('runRoom', $event) && ! self::holdSomebodyWhoRuns($others, $event)) {
-            throw new RoomRefusedException("{$count} of {$most} people are in the room. The last place is for a person who runs it.");
-        }
     }
 
     /**

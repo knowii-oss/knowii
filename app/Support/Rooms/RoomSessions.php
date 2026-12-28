@@ -121,7 +121,7 @@ final class RoomSessions
         }
 
         try {
-            app(MediaServer::class)->makeRoom($session->room_name, RoomsSettings::maxPeople());
+            app(MediaServer::class)->makeRoom($session->room_name, RoomSize::peopleOf($event));
         } catch (MediaServerException $exception) {
             // Without a room there is no session. Unless somebody else made it meanwhile, under another name
             RoomSession::query()->open()->whereKey($session->id)->where('room_name', $session->room_name)->delete();
@@ -180,7 +180,7 @@ final class RoomSessions
         // Another run was faster: its room is the one
         $now = RoomSession::query()->whereKey($session->id)->first();
         if ($now !== null && $now->ended_at === null) {
-            app(MediaServer::class)->makeRoom($now->room_name, RoomsSettings::maxPeople());
+            app(MediaServer::class)->makeRoom($now->room_name, RoomSize::peopleOf($now->event));
         }
 
         return $now ?? $session;
@@ -232,7 +232,7 @@ final class RoomSessions
         }
 
         $emptySince = $people === [] ? $session->empty_since ?? now() : null;
-        $withoutHostSince = RoomPlaces::holdSomebodyWhoRuns($people, $event) ? null : $session->without_host_since ?? now();
+        $withoutHostSince = RoomPlaces::holdSomebodyWhoRuns(array_column($people, 'identity'), $event) ? null : $session->without_host_since ?? now();
         $wasThere = $session->empty_since === null;
         $session->empty_since = $emptySince;
         $session->without_host_since = $withoutHostSince;

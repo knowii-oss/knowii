@@ -88,8 +88,9 @@ class EventResource extends AbstractKnowiiJsonResource
             'replay_expected' => $event->replay_expected,
             // From 0, for a member who can see an event with a limit. Null: no limit, or not a member
             'places_left' => $member === null ? null : $event->placesLeft(),
-            // The limit of places, for the people who read the answers or change the event. Null for the others
-            'capacity' => $seesCapacity ? $event->capacity : null,
+            // The limit of places, for the people who read the answers or change the event: what the host set, and never more than
+            // the live room holds (#1932). Null for the others
+            'capacity' => $seesCapacity ? $event->placesLimit() : null,
             'cover' => $this->whenLoaded('cover', fn (?Upload $cover) => $cover?->toResource(), null),
             // Empty: a decorative image
             'cover_alt' => $event->cover_alt,
