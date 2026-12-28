@@ -225,7 +225,7 @@ describe('InviteLinksManager (#1391)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create the link' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('A link cannot give a group that a rule on an entitlement feeds');
-    expect(within(dialog).getByRole('button', { name: 'Access groups and tags' })).toHaveFocus();
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Access groups and tags' })).toHaveFocus());
   });
 
   it('gives the focus to the time of the end when the zone skips it, and sends nothing', async () => {
