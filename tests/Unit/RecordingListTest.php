@@ -115,6 +115,26 @@ test('a list of a newer version says so, and a new cause of the end is still an 
     expect($list->isNewer)->toBeTrue()->and($list->isDamaged)->toBeFalse()->and($list->end)->toBe(KnowiiRecorderEnd::Other);
 });
 
+test('a start without a good time says so, and the rest stays', function (string $startedAt) {
+    $list = readList(str_replace('"started_at":"2026-12-28T10:00:00.250Z"', $startedAt, shortList()));
+
+    expect($list->startedAt)->toBeNull()
+        ->and($list->isDamaged)->toBeTrue()
+        ->and($list->isMissing)->toBeFalse()
+        ->and($list->isComplete())->toBeTrue()
+        ->and($list->lengthMs)->toBe(10_000)
+        ->and($list->parts)->toHaveCount(1);
+})->with([
+    'no time' => ['"by":"nobody"'],
+    'an empty text' => ['"started_at":""'],
+    'a word' => ['"started_at":"today"'],
+    'a number' => ['"started_at":1798452000'],
+    'without its parts of a second' => ['"started_at":"2026-12-28T10:00:00Z"'],
+    'another zone' => ['"started_at":"2026-12-28T10:00:00.250+01:00"'],
+    'a day that is not there' => ['"started_at":"2026-13-48T10:00:00.250Z"'],
+    'a line after it' => ['"started_at":"2026-12-28T10:00:00.250Z\n"'],
+]);
+
 test('a line that says something that cannot be is left out, and the rest stays', function (string $line) {
     $list = readList(shortList([$line]));
 
