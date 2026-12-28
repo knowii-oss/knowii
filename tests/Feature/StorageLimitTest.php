@@ -39,6 +39,7 @@ use Tests\StorageFiles;
 beforeEach(function () {
     Storage::fake('public');
     Storage::fake('local');
+    Storage::fake('replays');
     $this->c = communityWithMembers();
     $this->community = $this->c['community'];
     $this->owner = $this->c['owner'];
