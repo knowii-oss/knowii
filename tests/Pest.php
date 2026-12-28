@@ -245,6 +245,8 @@ function withoutTestTransaction(Closure $callback): void
         DB::table('communities')->delete();
         DB::table('resources')->delete();
         DB::table('users')->delete();
+        // An email of the callback counts in the month
+        DB::table('mail_usage_months')->delete();
         $after = $counts();
         DB::beginTransaction();
     }
