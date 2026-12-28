@@ -77,6 +77,8 @@ describe('FilmPlayer (#1937)', () => {
     await goes(() => user.click(button('Back 10 seconds')), 0);
     act(() => bar().focus());
     await goes(() => user.keyboard('{ArrowRight}'), 5);
+    // Alt and an arrow go to the page of before: the player leaves them alone
+    await goes(() => user.keyboard('{Alt>}{ArrowLeft}{/Alt}'), 5);
     await goes(() => user.keyboard('{ArrowUp}'), 10);
     await goes(() => user.keyboard('{PageUp}'), 70);
     await goes(() => user.keyboard('{ArrowLeft}'), 65);

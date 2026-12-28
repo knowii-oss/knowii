@@ -701,6 +701,7 @@ describe('the replay for the people who run the event (#1936)', () => {
 
     it.each([
       ['another film is there', saved(film(false, { film: { ...FILM, url: '/film?film=f2' } })), true],
+      ['the person lost the access', { ok: false, status: 403, message: 'Forbidden', errors: {} } as const, true],
       ['the event closed to this person', { ok: false, status: 404, message: 'Not found', errors: {} } as const, true],
       ['the server does not answer', { ok: false, status: 0, message: 'offline', errors: {} } as const, false],
       ['the film is there', saved(film(false)), false],

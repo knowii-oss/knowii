@@ -400,6 +400,17 @@ describe('the page of an event (#1514, design 6.2)', () => {
         expect(inOrder(calendar(), words(), after())).toBe(true);
         expect(title()).toHaveFocus();
         expect(document.querySelector('video')).toBe(film);
+
+        // Another person publishes and takes back: the control that has the focus keeps it, and stays in view
+        const forward = screen.getByRole('button', { name: 'Forward 10 seconds' });
+        for (const replay of [publishedTeam, hiddenTeam]) {
+          act(() => forward.focus());
+          forward.scrollIntoView = vi.fn();
+          view.rerender(page(past(replay), ALL));
+          expect(forward).toHaveFocus();
+          // The section is at another place of the page
+          expect(forward.scrollIntoView).toHaveBeenCalledOnce();
+        }
       });
 
       it('names the replay in the question before the delete, for a person who reads it', async () => {

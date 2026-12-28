@@ -229,7 +229,8 @@ export function FilmPlayer({ account, film, url, durationMs, title, onTryAgain }
 
   const onSeekKey = (event: KeyboardEvent) => {
     const by = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5, PageDown: -60, PageUp: 60 }[event.key];
-    if (by !== undefined) {
+    // With another key held, it belongs to the browser: Alt and an arrow go to the page of before
+    if (by !== undefined && !event.altKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       go(at + by);
     }

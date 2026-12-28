@@ -31,8 +31,8 @@ export interface EventAfterProps {
  */
 export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHref, isFirst, now, onChanged }: EventAfterProps) {
   const section = useRef<HTMLElement>(null);
-  const lastFocused = useRef<HTMLElement | null>(null);
-  // The section moves in the page, and a control that moves loses the focus: it gets it back, and it stays in view
+  // The section moves in the page. React gives the focus back to the control that had it, and the page stays where it was: the
+  // control comes in view again
   const place = useRef(isFirst);
   useLayoutEffect(() => {
     if (place.current === isFirst) {
@@ -40,11 +40,8 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
     }
     place.current = isFirst;
     const active = document.activeElement;
-    if (active === null || active === document.body || section.current?.contains(active) === true) {
-      const control = lastFocused.current;
-      if (control !== null && section.current?.contains(control) === true) {
-        focusInView(control);
-      }
+    if (active instanceof HTMLElement && section.current?.contains(active) === true) {
+      focusInView(active);
     }
   }, [isFirst]);
   const { replay } = event;
@@ -72,14 +69,7 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
   }
 
   return (
-    <section
-      ref={section}
-      aria-labelledby="event-after-title"
-      className="flex flex-col gap-4"
-      onFocus={(focus) => {
-        lastFocused.current = focus.target;
-      }}
-    >
+    <section ref={section} aria-labelledby="event-after-title" className="flex flex-col gap-4">
       <h2 id="event-after-title" className="text-lg font-extrabold">
         {EVENT_WORDS.afterEvent}
       </h2>
