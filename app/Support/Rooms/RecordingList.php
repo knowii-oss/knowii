@@ -33,7 +33,13 @@ final readonly class RecordingList
 
     private const int LINE_MAX_BYTES = 65_536;
 
-    private const int MAX_BYTES = 67_108_864;
+    /**
+     * Four hours with twelve people take about 9 MB in 47,000 lines. Three times that is still read in less than 200 MB of memory,
+     * whatever the lines say: one test holds both
+     */
+    private const int MAX_BYTES = 27_000_000;
+
+    private const int MAX_LINES = 150_000;
 
     /**
      * @param  list<RecordingPart>  $parts  In the order in which they began
@@ -70,11 +76,19 @@ final readonly class RecordingList
     }
 
     /**
-     * How long the recorder stored, without its gaps
+     * How long the recorder stored, without its gaps. A moment that is in two of them counts once
      */
     public function storedMs(): int
     {
-        return max(0, $this->lengthMs - array_sum(array_map(static fn (array $gap): int => $gap['toMs'] - $gap['fromMs'], $this->gaps)));
+        $gaps = $this->gaps;
+        usort($gaps, static fn (array $one, array $other): int => $one['fromMs'] <=> $other['fromMs']);
+        $away = $end = 0;
+        foreach ($gaps as $gap) {
+            $away += max(0, $gap['toMs'] - max($end, $gap['fromMs']));
+            $end = max($end, $gap['toMs']);
+        }
+
+        return max(0, $this->lengthMs - $away);
     }
 
     public static function read(string $recording): self
@@ -82,13 +96,13 @@ final readonly class RecordingList
         RecorderStart::checkRecording($recording);
 
         $stream = Storage::disk(self::DISK)->readStream(self::FOLDER."/{$recording}/".self::NAME);
-        $tracks = $files = $switches = $speaking = $gaps = [];
+        $tracks = $people = $files = $switches = $speaking = $gaps = [];
         $hadPeopleLeftOut = $isDamaged = $isNewer = $isStarted = false;
         $startedAt = $end = null;
-        $lengthMs = $bytes = 0;
+        $lengthMs = $bytes = $lines = 0;
         while (is_resource($stream) && ($text = fgets($stream, self::LINE_MAX_BYTES + 2)) !== false) {
             $bytes += strlen($text);
-            if (strlen($text) > self::LINE_MAX_BYTES || $bytes > self::MAX_BYTES) {
+            if (strlen($text) > self::LINE_MAX_BYTES || $bytes > self::MAX_BYTES || ++$lines > self::MAX_LINES) {
                 $isDamaged = true;
                 break;
             }
@@ -116,6 +130,7 @@ final readonly class RecordingList
                     $source = self::source($line);
                     if ($isGood = $track !== null && $person !== null && $source !== null && $at !== null && ! isset($tracks[$track])) {
                         $tracks[$track] = [$person, $source];
+                        $people[$person] = $person;
                     }
                     break;
                 case 'file':
@@ -148,9 +163,10 @@ final readonly class RecordingList
                     }
                     break;
                 case 'speaking':
-                    $people = $line->people ?? null;
-                    if ($isGood = $at !== null && is_array($people) && array_all($people, static fn ($person): bool => is_string($person))) {
-                        $speaking[] = ['atMs' => (int) $at, 'people' => array_values(array_filter((array) $people, is_string(...)))];
+                    $speakers = $line->people ?? null;
+                    // Only somebody with a track can speak. The names are the ones of the tracks, so a long list takes little memory
+                    if ($isGood = $at !== null && is_array($speakers) && array_all($speakers, static fn ($person): bool => is_string($person) && isset($people[$person]))) {
+                        $speaking[] = ['atMs' => (int) $at, 'people' => array_values(array_filter(array_map(static fn ($person): ?string => is_string($person) ? $people[$person] : null, $speakers), is_string(...)))];
                     }
                     break;
                 case 'left_out':
