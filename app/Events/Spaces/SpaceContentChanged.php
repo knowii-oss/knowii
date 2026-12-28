@@ -3,9 +3,9 @@
 namespace App\Events\Spaces;
 
 use App\Constants;
+use App\Contracts\Comments\HoldsComments;
 use App\Models\ChatMessage;
 use App\Models\Comment;
-use App\Models\CommunityResource;
 use App\Models\Event;
 use App\Models\Page;
 use App\Models\Post;
@@ -157,13 +157,9 @@ class SpaceContentChanged implements ShouldBroadcast, ShouldDispatchAfterCommit
      *
      * @return array<string, string|null>
      */
-    private static function subjectPayload(Post|CommunityResource|Event $subject): array
+    private static function subjectPayload(HoldsComments $subject): array
     {
-        return match (true) {
-            $subject instanceof Post => ['post_cuid' => $subject->cuid],
-            $subject instanceof CommunityResource => ['resource_cuid' => $subject->cuid],
-            default => ['event_cuid' => $subject->cuid],
-        };
+        return [$subject::commentPayloadKey() => $subject->cuid];
     }
 
     /**

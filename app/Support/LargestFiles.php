@@ -152,7 +152,7 @@ final readonly class LargestFiles
             $subject = $usage->comment->subject();
             $url = ItemAddress::ofComment(ItemAddress::ofPage($subject, $subject->space->community, $subject->space), $usage->comment);
 
-            return $this->place(KnowiiStoragePlace::Comment, $subject instanceof CommunityResource ? $subject->name : $subject->title, $subject->space, $url, $others);
+            return $this->place(KnowiiStoragePlace::Comment, $subject->commentTitle(), $subject->space, $url, $others);
         }
         if ($usage->page !== null) {
             return $this->place(KnowiiStoragePlace::Page, $usage->page->title, $usage->page->space, route('pages.show', [...self::routeOf($usage->page->space), 'pageSlug' => $usage->page->slug]), $others);

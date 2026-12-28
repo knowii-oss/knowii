@@ -139,7 +139,7 @@ final class NotificationLines
     /**
      * The lines of the member about the comments of an item that are not seen, and whose last comment is one of these
      *
-     * @param  'post_id'|'community_resource_id'|'event_id'  $item
+     * @param  'post_id'|'community_resource_id'|'event_id'  $item  HoldsComments::commentColumn()
      * @param  list<int>  $commentIds
      * @return list<int>
      */

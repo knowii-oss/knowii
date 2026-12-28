@@ -224,11 +224,7 @@ final class NotificationMailItems
                 community: $community,
                 space: $space,
                 page: $page,
-                title: match (true) {
-                    $page === null || $isHidden($page) => null,
-                    $page instanceof CommunityResource => $page->name,
-                    default => $page->title,
-                },
+                title: $page === null || $isHidden($page) ? null : $page->commentTitle(),
                 quoted: $quoted === null || $isHidden($quoted) ? null : $quoted,
                 isRestricted: $space->visibility === KnowiiSpaceVisibility::Groups || $community->visibility !== KnowiiCommunityVisibility::Public,
                 thread: $thread,

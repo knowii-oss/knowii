@@ -2,7 +2,6 @@
 
 namespace App\Actions\Comments;
 
-use App\Actions\Events\EventComments;
 use App\Actions\Reports\ModerationDecisions;
 use App\Actions\Reports\TeamRemovals;
 use App\Contracts\Comments\DeletesComments;
@@ -37,10 +36,7 @@ class DeleteComment implements DeletesComments
 {
     final public function delete(User $user, Comment $comment, array $input = []): ?Comment
     {
-        // A comment of an event gives the answers of the other routes of the event first (#1516)
-        if ($comment->event_id !== null && $comment->event !== null) {
-            EventComments::assertAllowed($user, $comment->event, false);
-        }
+        CommentRefusals::assertAllowedOn($user, $comment);
         $gate = Gate::forUser($user);
         if ($gate->none(['delete', 'deleteWithReplies'], $comment)) {
             throw new AuthorizationException;
@@ -71,9 +67,7 @@ class DeleteComment implements DeletesComments
 
     final public function removeByDecision(User $user, Comment $comment, ModerationCase $case, bool $withReplies = false): void
     {
-        if ($comment->event_id !== null && $comment->event !== null) {
-            EventComments::assertAllowed($user, $comment->event, false);
-        }
+        CommentRefusals::assertAllowedOn($user, $comment);
         ModerationDecisions::assertRemoves($user, $case, $comment);
 
         self::apply($user, $comment, $withReplies);

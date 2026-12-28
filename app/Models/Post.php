@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Contracts\Comments\HoldsComments;
 use App\Http\Resources\PostResource;
 use App\Traits\GeneratesCuid;
 use App\Traits\HasMentions;
@@ -75,7 +76,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @mixin \Eloquent
  */
 #[UseResource(PostResource::class)]
-class Post extends Model
+class Post extends Model implements HoldsComments
 {
     use GeneratesCuid;
 
@@ -175,6 +176,26 @@ class Post extends Model
     final public function comments(): HasMany
     {
         return $this->hasMany(Comment::class)->orderBy('created_at')->orderBy('id');
+    }
+
+    public static function commentColumn(): string
+    {
+        return 'post_id';
+    }
+
+    public static function commentPayloadKey(): string
+    {
+        return 'post_cuid';
+    }
+
+    public static function commentPage(): array
+    {
+        return ['name' => 'posts.show', 'parameter' => 'postSlug'];
+    }
+
+    final public function commentTitle(): string
+    {
+        return $this->title;
     }
 
     /**

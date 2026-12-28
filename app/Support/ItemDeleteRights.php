@@ -2,12 +2,10 @@
 
 namespace App\Support;
 
+use App\Contracts\Comments\HoldsComments;
 use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Community;
-use App\Models\CommunityResource;
-use App\Models\Event;
-use App\Models\Post;
 use App\Models\Space;
 use App\Models\User;
 use Closure;
@@ -45,7 +43,7 @@ final class ItemDeleteRights
     /**
      * @param  list<Comment>  $comments  Comments of one post, one resource or one event
      */
-    public static function attachToComments(?User $user, array $comments, Post|CommunityResource|Event|null $subject = null): void
+    public static function attachToComments(?User $user, array $comments, ?HoldsComments $subject = null): void
     {
         $first = $comments[0] ?? null;
         if ($user === null || $first === null) {
