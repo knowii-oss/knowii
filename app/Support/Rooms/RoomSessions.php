@@ -97,7 +97,17 @@ final class RoomSessions
                 throw new BusinessException(self::OUTSIDE_THE_TIME_MESSAGE);
             }
 
-            $session = $locked->roomSessions()->create([
+            // The row of the session holds this one: taken now, because after the next lock we wait for rows of sessions only
+            User::query()->whereKey($user->id)->lock('for key share')->first(['id']);
+            // Another opening and a booking wait for this lock, or come before it (#1932)
+            RoomSlots::lock();
+            foreach (RoomSession::query()->open()->orderBy('id')->get() as $other) {
+                // A late session of another event had to close for this slot: nobody waits for the next minute
+                self::endIfOver($other);
+            }
+            RoomSlots::assertOpens($user, $locked);
+
+            return [$locked->roomSessions()->create([
                 'community_id' => $locked->community_id,
                 'room_name' => self::newName(),
                 'opened_by_id' => $user->id,
@@ -105,16 +115,7 @@ final class RoomSessions
                 // Nobody is there yet
                 'empty_since' => now(),
                 'without_host_since' => now(),
-            ]);
-            // The last lock: another opening and a booking wait for it, or come before it (#1932). A refusal takes the row back
-            RoomSlots::lock();
-            foreach (RoomSession::query()->open()->whereKeyNot($session->id)->orderBy('id')->get() as $other) {
-                // A late session of another event had to close for this slot: nobody waits for the next minute
-                self::endIfOver($other);
-            }
-            RoomSlots::assertOpens($user, $locked);
-
-            return [$session, true];
+            ]), true];
         });
         if (! $isNew) {
             return [self::withRoom($session), false];

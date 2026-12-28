@@ -252,6 +252,23 @@ test('of two late sessions only the one that is over for longer closes, when one
     expect($second->refresh()->end_reason)->toBe(KnowiiRoomEndReason::Booked);
 });
 
+test('a room that opened early counts from its opening on, so the late session closes for the next slot', function () {
+    config()->set('rooms.max_sessions', 2);
+    $late = roomOpen();
+    roomEnter('host');
+    $early = lateEvent('12:10', '13:00');
+    lateEvent('12:00', '13:00');
+    $this->travelTo(lateMoment('11:15'));
+    $session = roomOpen($early);
+    roomEnter($early->host, $early);
+
+    // The slot of the third event is from 11:50, the one of the early room from 12:00
+    lateMinute('11:49');
+    expect($late->refresh()->ended_at)->toBeNull()->and(lateWarning())->toBe(['11:50', 'booked']);
+    lateMinute('11:50');
+    expect($late->refresh()->end_reason)->toBe(KnowiiRoomEndReason::Booked)->and($session->refresh()->ended_at)->toBeNull();
+});
+
 test('a new booking leaves a late session its warning', function () {
     roomOpen();
     roomEnter('host');
