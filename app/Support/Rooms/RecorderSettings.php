@@ -2,6 +2,8 @@
 
 namespace App\Support\Rooms;
 
+use App\Support\ByteSizes;
+use App\Support\Films\MediaDisk;
 use InvalidArgumentException;
 use SensitiveParameter;
 
@@ -21,6 +23,12 @@ final class RecorderSettings
      */
     private const int MIN_FREE_GB = 5;
 
+    /**
+     * Below MediaDisk::MIN_FREE_BYTES, where no new film is made and the health check warns: a recording that runs uses what is between
+     * the two, because nobody says a session again
+     */
+    private const int MOST_MIN_FREE_GB = MediaDisk::MIN_FREE_BYTES / ByteSizes::GB - 1;
+
     private const string HELP = ' See SELF_HOSTING.md, section "Recordings of live rooms".';
 
     /**
@@ -34,8 +42,8 @@ final class RecorderSettings
         // env() gives true and false for these words: they are wrong values, not empty ones
         $values = array_map(static fn (string|bool|null $value): string => is_bool($value) ? 'a word' : trim((string) $value), $settings);
         $free = $values['MEDIA_MIN_FREE_GB'] === '' ? (string) self::MIN_FREE_GB : $values['MEDIA_MIN_FREE_GB'];
-        if (preg_match('/^[1-9]\d{0,3}$/D', $free) !== 1) {
-            throw new InvalidArgumentException('MEDIA_MIN_FREE_GB must be a whole number from 1 to 9999, or empty: '.self::MIN_FREE_GB.'.'.self::HELP);
+        if (preg_match('/^[1-9]\d?$/D', $free) !== 1 || (int) $free > self::MOST_MIN_FREE_GB) {
+            throw new InvalidArgumentException('MEDIA_MIN_FREE_GB must be a whole number from 1 to '.self::MOST_MIN_FREE_GB.', or empty: '.self::MIN_FREE_GB.'.'.self::HELP);
         }
         if ($values['RECORDER_URL'] === '' && $values['MEDIA_SECRET'] === '') {
             return ['url' => null, 'secret' => null, 'min_free_gb' => (int) $free];
@@ -73,6 +81,6 @@ final class RecorderSettings
      */
     public static function minFreeBytes(): int
     {
-        return config()->integer('recorder.min_free_gb') * 1_000_000_000;
+        return config()->integer('recorder.min_free_gb') * ByteSizes::GB;
     }
 }

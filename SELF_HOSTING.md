@@ -399,7 +399,7 @@ What a limit does:
 The film of a replay is a file on your server (#1937, [ADR 0096](documentation/adr/0096-a-replay-is-one-film-with-its-transcript-from-any-source.md)): `storage/app/replays/films/`, in one folder for each community. The folder is private, and the application checks who asks before each part of a film. No page of this version makes or uploads a film yet: a replay is a link until then, and you can prepare your server now.
 
 1. **Who sends the bytes.** With `REPLAYS_SENT_BY=web-server`, the web server sends the film after the application checked the person, so a long film holds no PHP process. The image of ["Docker"](#docker) always does it, and you set nothing. With nginx and PHP-FPM, use the location `/_films/` of step 7 and set the value. Without the value, PHP sends the films itself, mostly in parts of 2 MB: this is right for a computer of a developer. In production, `php artisan app:health` asks for the value once a film is stored (`media`).
-2. **How much space.** One hour of film takes 0.3 to 0.7 GB. Your backups grow with the films. The server always keeps 15 GB free: under that number no new film is made or accepted, and `php artisan app:health` warns (`media`).
+2. **How much space.** One hour of film takes 0.3 to 0.7 GB. Your backups grow with the films. The server keeps 15 GB free: under that number no new film is made or accepted, and `php artisan app:health` warns (`media`). Only a [recording](#recordings-of-live-rooms) that runs goes on below it.
 3. **The storage of a community** counts its films. A film that exists already is never refused: a full community keeps it, and its managers are told.
 4. **A deleted film is gone for good.** It goes with its replay, its event, its space or its community. It stays in your backups until they expire.
 
@@ -982,11 +982,13 @@ Optional, and only with [live rooms](#live-rooms). A small program beside the me
 
 4. **The application.** Set these in its `.env`, then start it again:
 
-   | Value               | What to write                                                            |
-   | ------------------- | ------------------------------------------------------------------------ |
-   | `RECORDER_URL`      | `http://recorder:8090`                                                   |
-   | `MEDIA_SECRET`      | The same as in step 3                                                    |
-   | `MEDIA_MIN_FREE_GB` | Optional: a recording ends when the server has less than this free (`5`) |
+   | Value               | What to write                                                                                  |
+   | ------------------- | ---------------------------------------------------------------------------------------------- |
+   | `RECORDER_URL`      | `http://recorder:8090`                                                                         |
+   | `MEDIA_SECRET`      | The same as in step 3                                                                          |
+   | `MEDIA_MIN_FREE_GB` | Optional: a recording that runs ends when the server has less than this free, 1 to 14 GB (`5`) |
+
+   Two numbers protect the disk, because they answer two questions. Under **15 GB** nothing new begins: no film is made or accepted, and the health check warns you. This number is no setting. Under **`MEDIA_MIN_FREE_GB`** a recording that runs ends too. What is between them is for that recording, because a session does not take place again. So the warning always comes before a recording ends.
 
 5. **The firewall of the server.** The media server and the recorder need nothing of the server itself. Refuse the new connections from their network to it. The first command prints the addresses of the network, for example `172.20.0.0/16`, and the second one is for `ufw`:
 

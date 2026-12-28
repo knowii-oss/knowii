@@ -379,7 +379,7 @@ A few company networks let only TCP on port 443 through. On one server the proxy
 | `ROOMS_MAX_MINUTES`                       | 240           | One session, and one slot. 30 at least                                                                                                                                |
 | `ROOMS_MAX_BOOKED`                        | 30            | Future slots of one community                                                                                                                                         |
 | `RECORDER_URL`, `FILMS_URL`, `SPEECH_URL` | Empty         | The three services                                                                                                                                                    |
-| `MEDIA_SECRET`, `MEDIA_MIN_FREE_GB`       | Empty, 5      | Their secret, and the guard of the disk                                                                                                                               |
+| `MEDIA_SECRET`, `MEDIA_MIN_FREE_GB`       | Empty, 5      | Their secret, and where a recording that runs ends: 1 to 14 GB                                                                                                        |
 | `REPLAYS_SENT_BY`                         | Empty         | `web-server` when it sends the films. The image sets it                                                                                                               |
 | `REPLAYS_DISK`, `REPLAY_MAX_GB`           | `replays`, 10 | Where the films are (V5), and the size of one file (V3a)                                                                                                              |
 

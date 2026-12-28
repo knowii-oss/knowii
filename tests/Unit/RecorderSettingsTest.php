@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\ByteSizes;
 use App\Support\Rooms\RecorderSettings;
 use Tests\TestCase;
 
@@ -30,8 +31,8 @@ test('an instance without the two settings has no recorder', function (?string $
 })->with([null, '', '  ']);
 
 test('the two settings give the recorder, without a slash at the end of the address', function () {
-    expect(RecorderSettings::read(recorderSettings(['RECORDER_URL' => ' http://recorder:8090/ ', 'MEDIA_MIN_FREE_GB' => ' 20 '])))
-        ->toBe(['url' => 'http://recorder:8090', 'secret' => str_repeat('a1B2', 8), 'min_free_gb' => 20]);
+    expect(RecorderSettings::read(recorderSettings(['RECORDER_URL' => ' http://recorder:8090/ ', 'MEDIA_MIN_FREE_GB' => ' 14 '])))
+        ->toBe(['url' => 'http://recorder:8090', 'secret' => str_repeat('a1B2', 8), 'min_free_gb' => 14]);
 });
 
 test('a setting that is missing stops the start, with a text that names it', function (array $changes, string $text) {
@@ -68,16 +69,17 @@ test('a wrong value stops the start, with a text that names the setting and neve
     'nothing free' => ['MEDIA_MIN_FREE_GB', '0'],
     'below nothing' => ['MEDIA_MIN_FREE_GB', '-5'],
     'a part of a GB' => ['MEDIA_MIN_FREE_GB', '2.5'],
-    'too much' => ['MEDIA_MIN_FREE_GB', '10000'],
+    'the number where the health check warns: the recording would end before the warning' => ['MEDIA_MIN_FREE_GB', '15'],
+    'three digits' => ['MEDIA_MIN_FREE_GB', '100'],
     'a word as the number' => ['MEDIA_MIN_FREE_GB', true],
 ]);
 
 test('the rest of the application asks here whether there is a recorder, and how much must stay free', function () {
     config()->set('recorder', RecorderSettings::read(recorderSettings(['RECORDER_URL' => '', 'MEDIA_SECRET' => ''])));
-    expect(RecorderSettings::areSet())->toBeFalse()->and(RecorderSettings::minFreeBytes())->toBe(5_000_000_000);
+    expect(RecorderSettings::areSet())->toBeFalse()->and(RecorderSettings::minFreeBytes())->toBe(5 * ByteSizes::GB);
 
     config()->set('recorder', RecorderSettings::read(recorderSettings(['MEDIA_MIN_FREE_GB' => '7'])));
-    expect(RecorderSettings::areSet())->toBeTrue()->and(RecorderSettings::minFreeBytes())->toBe(7_000_000_000);
+    expect(RecorderSettings::areSet())->toBeTrue()->and(RecorderSettings::minFreeBytes())->toBe(7 * ByteSizes::GB);
 });
 
 test('the configuration file reads the settings', function () {

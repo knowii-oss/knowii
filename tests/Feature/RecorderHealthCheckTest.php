@@ -131,7 +131,7 @@ test('each cause has a text that names what to look at, and no secret (#1938)', 
         instanceWithRecorder(['disk_mark' => '']);
         Storage::disk(RecordingList::DISK)->delete(RecorderCheck::MARK);
     }, 'do not share the volume media-work'],
-    'a disk that is almost full' => [static fn () => instanceWithRecorder(['free_bytes' => 14_999_999_999]), 'has 14 GB free, and 15 GB is the least'],
+    'a disk that is almost full' => [static fn () => instanceWithRecorder(['free_bytes' => 15 * ByteSizes::GB - 1]), 'has 15.0 GB free, and 15 GB is the least'],
 ]);
 
 test('in a full run, the recorder is a warning, and the exit code is the one of the application (#1938)', function () {
