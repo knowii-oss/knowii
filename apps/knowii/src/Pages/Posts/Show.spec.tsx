@@ -32,7 +32,7 @@ vi.mock('@inertiajs/react', () => ({
     </a>
   ),
   Head: () => null,
-  router: { reload: vi.fn(), visit: vi.fn(), replace: vi.fn() },
+  router: { reload: vi.fn(), visit: vi.fn(), replace: vi.fn(), clearHistory: vi.fn() },
   usePage: () => ({
     props: { auth: session, jetstream: { flash: {} }, newsletter: { enabled: false, turnstileSiteKey: null } },
     url: '/',
@@ -555,7 +555,10 @@ describe('PostPage after a lost connection', () => {
     vi.mocked(router.visit).mockClear();
     vi.spyOn(knowiiApiClient.communities.comments, 'list').mockReturnValue(new Promise(() => undefined));
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    vi.restoreAllMocks();
+  });
 
   it('shows the post as it is now', async () => {
     const get = vi
@@ -581,7 +584,9 @@ describe('PostPage after a lost connection', () => {
     expect(get).not.toHaveBeenCalled();
   });
 
-  it('leaves the way out of a post that is gone to the shell', async () => {
+  // The shell does not read again for a page that opened during the drop, or for a delete before the channel hears again
+  it('leaves a post that was deleted meanwhile for the home of the community, and stays on it when nobody could say', async () => {
+    window.history.replaceState(null, '', '/community/tests/space/general/post/my-plan');
     const get = vi.spyOn(knowiiApiClient.communities.posts, 'get').mockResolvedValue({ ok: false, status: 0, message: 'No', errors: {} });
     const { unmount } = renderPage([]);
     drop();
@@ -593,9 +598,8 @@ describe('PostPage after a lost connection', () => {
     get.mockResolvedValue({ ok: false, status: 404, message: 'Not found', errors: {} });
     renderPage([]);
     drop();
-    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
-    await act(async () => undefined);
-    expect(router.visit).not.toHaveBeenCalled();
-    expect(screen.queryByText('This post was deleted')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(router.visit).toHaveBeenCalledExactlyOnceWith('/communities.show', expect.objectContaining({ replace: true })),
+    );
   });
 });

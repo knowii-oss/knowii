@@ -14,6 +14,7 @@ import type {
 } from '@knowii/common';
 import {
   COMMUNITY_URL,
+  HttpStatus,
   POST_URL,
   knowiiApiClient,
   SPACE_TYPE_LABELS,
@@ -29,6 +30,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
+import { handleRefusedReload } from '@/Components/Spaces/refused-reload';
 import { SHELL_RELOAD_GAP_MS, useSpacedRun } from '@/Components/Spaces/use-spaced-run';
 import { PostComposer } from '@/Components/Posts/PostComposer';
 import { CommentSection } from '@/Components/Comments/CommentSection';
@@ -130,13 +132,14 @@ export default function PostPage(props: Props) {
   };
   const readAgain = async () => {
     if (editing) {
-      return;
+      return null;
     }
     const result = await knowiiApiClient.communities.posts.get(community.cuid, space.cuid, post.cuid);
     if (result.ok) {
       // Edited, pinned, or now a marker
       showPost(result.data);
     }
+    return result;
   };
   useSocket({
     channel,
@@ -156,10 +159,20 @@ export default function PostPage(props: Props) {
       void readAgain();
     },
   });
-  // After a lost connection: the changes of that time did not come. The shell reads the page again too, and leaves a post that is gone
-  // (`placeAfter`): one place decides, so the person reads one message
+  // After a lost connection: the changes of that time did not come. The shell reads the page again too, but not for a page that opened
+  // during the drop, and before the channel hears again. A post that is gone goes the way of the shell (`handleRefusedReload`): the first
+  // of the two leaves the page, and the person reads one message
   const readAfterDrop = useSpacedRun((done) => {
-    void readAgain().then(done);
+    const path = window.location.pathname;
+    void readAgain().then((result) => {
+      done();
+      if (result?.ok === false && result.status === HttpStatus.NOT_FOUND) {
+        handleRefusedReload(
+          { status: result.status, data: null },
+          { homeHref: route(COMMUNITY_URL, { communitySlug: community.slug }), path, showToast },
+        );
+      }
+    });
   }, SHELL_RELOAD_GAP_MS);
   useSocketHeardAgain(channel, readAfterDrop, !!page.props.auth.user);
 
