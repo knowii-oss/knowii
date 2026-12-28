@@ -1,6 +1,9 @@
 package clock
 
-import "testing"
+import (
+	"maps"
+	"testing"
+)
 
 // within says how many sounds or pictures may be more than 100 ms away from the truth.
 type within map[string]int
@@ -124,6 +127,17 @@ func TestMadeSources(t *testing.T) {
 			if got["sound"].late > c.until*1000 && c.until > 0 {
 				t.Errorf("the sound is wrong until %d ms", got["sound"].late)
 			}
+			// The computer of the person can be minutes ahead or behind. That changes nothing
+			for _, by := range []int64{-420 * Second, 840 * Second} {
+				for _, s := range c.sources {
+					for k := range s.reports {
+						s.reports[k].sent += by
+					}
+				}
+				if other := play(t, till, c.sources...); !maps.Equal(other, got) {
+					t.Errorf("with another clock of the computer: %+v, and not %+v", other, got)
+				}
+			}
 		})
 	}
 }
@@ -170,6 +184,29 @@ func TestAReportFromBeforeAShiftIsLate(t *testing.T) {
 	if s.target != 480*ms || s.guessed {
 		t.Errorf("the first report after a shift is better than the guess: %d", s.target)
 	}
+}
+
+// A report has the clock of the person, so the moment until which it can be a late one has it too.
+func TestASlipIsOnTheClockOfThePerson(t *testing.T) {
+	const behind = 420 * Second
+	person := NewPerson()
+	sound, camera := NewTimeline("sound", true, 1000, person), NewTimeline("camera", false, 1000, person)
+	for at := int64(0); at < 10*Second; at += 20 * ms {
+		late := max(0, min(150*ms, (at-5*Second)/10)) // little by little, so that no hole shows
+		camera.Packet(at/ms, at, true, false)
+		shifts := sound.Packet(at/ms, at+late, true, false)
+		if at < 5*Second && at%(3*Second) == 0 {
+			camera.Report(at/ms, at-behind, at)
+			sound.Report(at/ms, at-behind, at)
+		}
+		if len(shifts) != 0 {
+			if till := at - behind + Second; !near(sound.samples.beforeTill, till, 200*ms) {
+				t.Errorf("an old report counts as late until %d, and not until %d", sound.samples.beforeTill, till)
+			}
+			return
+		}
+	}
+	t.Error("the sound did not move")
 }
 
 func TestALateReportAfterTwoShifts(t *testing.T) {

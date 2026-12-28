@@ -8,7 +8,7 @@ This page is the contract between the recorder and the application: the calls, t
 
 ## What it does and what it does not
 
-1. It enters a room as a hidden participant, with a place that the application signs (`MediaServer::signRecorder`). It never has the secret of the media server.
+1. It enters a room as a hidden participant, with a place that the application signs (`MediaServer::signRecorder`). It never has the secret of the media server. Nobody in the room gets its name or what it writes on its own place. The media server tells everybody one thing: that a recorder is in the room (`active_recording`, `isRecording` in the browser). This is so from `start` on, also while nothing is stored, so the mark "Recorded" never follows it.
 2. It stores a track only while the attribute `recorded` of its person is exactly `yes`. Nothing, or another word, is a no. A new answer counts at once: after a no, every packet is thrown away on arrival. The page of a person cannot write the attribute, only our server can. A no comes through the connection to the media server. When that connection is away, nobody is stored until it is back and the recorder has read every answer again. The state says `away`, and the list has a `gap`. The recorder notices a silent connection within about 5 seconds.
 3. It writes the tracks as they arrive and decodes nothing. The film is made after the session.
 4. It decides nothing else. The application starts it, asks it and stops it. The recorder never calls the application.
