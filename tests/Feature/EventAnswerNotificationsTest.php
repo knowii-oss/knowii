@@ -12,6 +12,7 @@ use App\Contracts\Notifications\ChoosesSpaceLevels;
 use App\Contracts\Notifications\Notifies;
 use App\Contracts\Users\BlocksMembers;
 use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiEventChange;
 use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiEventNotice;
 use App\Enums\KnowiiEventState;
@@ -458,6 +459,34 @@ test('an account that is deleted while the members are told gets no line, and th
     // The accounts stay until the commit: the lock comes before the insert
     $steps = array_values(preg_grep('/^select .* from "users" .* order by "id" asc for key share$|^insert into "notifications"/', $sql));
     expect($steps)->toHaveCount(2)->and($steps[0])->toStartWith('select')->and($steps[1])->toStartWith('insert');
+});
+
+test('only the first chunk of the replay opens its guard again: the members of a chunk before were told', function (KnowiiEventNotice $notice, ?KnowiiEventChange $change, int $after) {
+    $this->travelTo($this->event->ends_at->addHour());
+    app(SavesReplays::class)->save($this->c['host'], $this->event, ['url' => 'https://video.example.com/replay', 'published' => true]);
+    app(SavesReplays::class)->save($this->c['host'], $this->event, ['published' => false]);
+
+    app(Notifies::class)->deliverAnswers($this->event, $notice, $change, null, $this->event->starts_at->toIso8601String(), $after);
+
+    expect($this->event->refresh()->replay_notified_at)->not->toBeNull();
+})->with([
+    'a later chunk' => [KnowiiEventNotice::Replay, null, 1],
+    'a change that is not true any more' => [KnowiiEventNotice::Changed, KnowiiEventChange::Cancelled, 0],
+]);
+
+test('a chunk locks the community before the event, as the deletion of a community does: none of the two waits for the other', function () {
+    $this->travelTo($this->event->ends_at->addHour());
+    Queue::fake();
+    app(SavesReplays::class)->save($this->c['host'], $this->event, ['url' => 'https://video.example.com/replay', 'published' => true]);
+    $sql = [];
+    DB::listen(function (QueryExecuted $query) use (&$sql) {
+        $sql[] = strtolower($query->sql);
+    });
+
+    Queue::pushed(NotifyEventAnswers::class)->sole()->handle(app(Notifies::class));
+
+    $locks = array_values(preg_grep('/ from "(communities|events)" .* for (key share|update)$/', $sql));
+    expect($locks)->toHaveCount(2)->and($locks[0])->toContain('from "communities"')->and($locks[1])->toContain('from "events"');
 });
 
 test('the replay added by a member who said Yes does not tell that member, and inside Notify::silenced() tells nobody', function () {

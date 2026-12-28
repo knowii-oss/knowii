@@ -10,6 +10,7 @@ use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiSpaceType;
 use App\Events\Notifications\NotificationsChanged;
+use App\Models\Community;
 use App\Models\Event;
 use App\Models\EventAnswer;
 use App\Models\Notification;
@@ -76,6 +77,9 @@ final class EventAnswerFanOut
 
     private function lockedChunk(int $eventId, KnowiiEventNotice $notice, ?KnowiiEventChange $change, ?int $actorId, string $startsAt, int $after, int $size): ?int
     {
+        // The community first, as its deletion does: an insert takes this lock too, and after the row of the event it would
+        // wait for a deletion that waits for the event
+        Community::query()->whereKey(Event::query()->whereKey($eventId)->select('community_id'))->lock('for key share')->first(['id']);
         // The event as it is now: the moment may have changed since it was queued
         $event = Event::query()->with(['space', 'community'])->whereKey($eventId)->lockForUpdate()->first();
         if ($event === null || ! $this->stillTrue($event, $notice, $change, $startsAt)) {
