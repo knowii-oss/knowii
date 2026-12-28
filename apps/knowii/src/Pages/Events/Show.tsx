@@ -221,6 +221,24 @@ export default function EventPage({
     { label: event.title },
   ];
 
+  // After the event (#1516): the replay, the notes, and the link of the host to the form. A published replay is what people come for,
+  // so it stands before the details of a session that is over (design 6.2 point 2). The key keeps the film and the focus when the
+  // section moves
+  const isReplayFirst = event.replay?.state === 'published';
+  const after = (
+    <EventAfter
+      key="after"
+      communityCuid={community.cuid}
+      spaceCuid={space.cuid}
+      onChanged={reloadPage}
+      event={event}
+      canUpdate={permissions.canUpdate}
+      editHref={`${route(EVENT_EDIT_URL, { communitySlug: community.slug, spaceSlug: space.slug, eventSlug: event.slug })}#event-after`}
+      isFirst={isReplayFirst}
+      now={now}
+    />
+  );
+
   return (
     <AppLayout
       browserPageTitle={`${event.title} - ${space.name} - ${community.name}`}
@@ -275,6 +293,8 @@ export default function EventPage({
 
                 <EventWhen start={event.starts_at} end={event.ends_at} timeZone={event.time_zone} />
 
+                {isReplayFirst && after}
+
                 {/* The calendar file (#1515): for a member, never for a draft. Its name is its words: the title is the heading */}
                 <AddToCalendar communityCuid={community.cuid} spaceCuid={space.cuid} event={event} isMember={isMember} />
 
@@ -310,16 +330,7 @@ export default function EventPage({
                   </section>
                 )}
 
-                {/* After the event (#1516, design 6.2 point 2): the replay, the notes, and the link of the host to the form */}
-                <EventAfter
-                  communityCuid={community.cuid}
-                  spaceCuid={space.cuid}
-                  onChanged={reloadPage}
-                  event={event}
-                  canUpdate={permissions.canUpdate}
-                  editHref={`${route(EVENT_EDIT_URL, { communitySlug: community.slug, spaceSlug: space.slug, eventSlug: event.slug })}#event-after`}
-                  now={now}
-                />
+                {!isReplayFirst && after}
                 {beside && <StepEnd community={community} spaceGroups={spaceGroups} beside={beside} />}
               </article>
 

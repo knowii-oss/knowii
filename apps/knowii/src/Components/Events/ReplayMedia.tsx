@@ -1,13 +1,33 @@
-import type { PageVideo } from '@knowii/common';
-import { safeHttpUrl } from '@knowii/common';
+import type { EventReplay } from '@knowii/common';
+import { HttpStatus, knowiiApiClient, safeHttpUrl, useTypedPage } from '@knowii/common';
 import { FaArrowUpRightFromSquare } from 'react-icons/fa6';
+import { FilmPlayer } from '@/Components/Video/FilmPlayer';
 import { VideoPlayer } from '@/Components/Video/VideoPlayer';
 import { EVENT_WORDS } from './event-words';
 
+export interface ReplayMediaProps {
+  /**
+   * The community, the space and the event
+   */
+  ids: readonly [string, string, string];
+  /**
+   * What the members read, or what the people who run the event read (`team`)
+   */
+  media: Pick<EventReplay, 'url' | 'video' | 'film'>;
+  title: string;
+  /**
+   * The replay is another one now: the page asks for the event again
+   */
+  onChanged: () => void;
+}
+
 /**
- * What a person watches: the click-to-load player of a lesson, or a plain link that opens in a new tab
+ * What a person watches: the player of a stored film, the click-to-load player of a lesson, or a plain link that opens in a new tab
  */
-export function ReplayMedia({ url, video, title }: { url: string | null; video: PageVideo | null; title: string }) {
+export function ReplayMedia({ ids, media: { url, video, film }, title, onChanged }: ReplayMediaProps) {
+  if (film !== null) {
+    return <StoredFilm key={film.url} ids={ids} film={film} title={title} onChanged={onChanged} />;
+  }
   if (video !== null) {
     return <VideoPlayer video={video} title={title} />;
   }
@@ -25,4 +45,27 @@ export function ReplayMedia({ url, video, title }: { url: string | null; video: 
       </a>
     </p>
   );
+}
+
+function StoredFilm({
+  ids,
+  film,
+  title,
+  onChanged,
+}: Pick<ReplayMediaProps, 'ids' | 'title' | 'onChanged'> & { film: NonNullable<EventReplay['film']> }) {
+  const account = useTypedPage().props.auth.user?.cuid ?? '';
+  // The address of the film names it: the place in another film is another one
+  const name = new URL(film.url, window.location.origin).searchParams.get('film') ?? '';
+  // A film can end because it was taken back, deleted or closed to this person: the page then shows the replay of now
+  const isStillThere = async (): Promise<boolean> => {
+    const now = await knowiiApiClient.communities.events.replay.get(...ids);
+    const isGone = now.ok
+      ? now.data.film?.url !== film.url && now.data.team?.film?.url !== film.url
+      : now.status === HttpStatus.FORBIDDEN || now.status === HttpStatus.NOT_FOUND;
+    if (isGone) {
+      onChanged();
+    }
+    return !isGone;
+  };
+  return <FilmPlayer account={account} film={name} url={film.url} durationMs={film.duration_ms} title={title} onTryAgain={isStillThere} />;
 }

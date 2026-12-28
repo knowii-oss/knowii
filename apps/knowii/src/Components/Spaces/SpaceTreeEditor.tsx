@@ -55,8 +55,14 @@ function groupQuestion(group: SpaceGroup): Pick<ConfirmDialogProps, 'title' | 'd
   return { title, description: `The group "${group.name}" is deleted.`, cannotBeUndone: true };
 }
 
-function spaceQuestion(name: string): Pick<ConfirmDialogProps, 'title' | 'description' | 'cannotBeUndone'> {
-  return { title: sentence`Delete ${name}?`, description: 'The space and all its content are deleted.', cannotBeUndone: true };
+function spaceQuestion(space: Space | undefined): Pick<ConfirmDialogProps, 'title' | 'description' | 'cannotBeUndone'> {
+  return {
+    title: sentence`Delete ${space?.name ?? ''}?`,
+    // A replay can be the only copy of a film (#1937)
+    description:
+      space?.type === 'events' ? 'The space, its events and their replays are deleted.' : 'The space and all its content are deleted.',
+    cannotBeUndone: true,
+  };
 }
 
 /**
@@ -362,9 +368,7 @@ export function SpaceTreeEditor({
         open={pendingDeletion !== null}
         onClose={() => setPendingDeletion(null)}
         onAfterClose={focus.onAfterClose}
-        {...(pendingDeletion?.kind === 'group'
-          ? groupQuestion(pendingDeletion.spaceGroup)
-          : spaceQuestion(pendingDeletion?.space.name ?? ''))}
+        {...(pendingDeletion?.kind === 'group' ? groupQuestion(pendingDeletion.spaceGroup) : spaceQuestion(pendingDeletion?.space))}
         confirmLabel="Delete"
         onConfirm={blockedBySpaces ? undefined : confirmDeletion}
       />

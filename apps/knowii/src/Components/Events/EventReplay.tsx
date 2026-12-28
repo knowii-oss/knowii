@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ApiReplaceResult, EventReplay as EventReplayData, EventReplayRequest } from '@knowii/common';
-import { HttpStatus, knowiiApiClient, MAX_LENGTH_EVENT_REPLAY_URL, safeHttpUrl, useAppData } from '@knowii/common';
-import { FaCheck, FaEyeSlash } from 'react-icons/fa6';
+import { bytesInWords, HttpStatus, knowiiApiClient, MAX_LENGTH_EVENT_REPLAY_URL, safeHttpUrl, useAppData } from '@knowii/common';
+import { FaCheck, FaDownload, FaEyeSlash } from 'react-icons/fa6';
 import {
   Badge,
   Button,
+  buttonClasses,
   Card,
+  cn,
   ConfirmDialog,
   focusInView,
   focusWentAway,
@@ -16,6 +18,7 @@ import {
   useFocusAfterRemoval,
   useFocusAfterRender,
 } from '@/Components/ui';
+import { filmLength } from '@/Components/Video/film-words';
 import { EVENT_WORDS } from './event-words';
 import { ReplayMedia } from './ReplayMedia';
 
@@ -76,7 +79,14 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
   const focusAfterRemoval = useFocusAfterRemoval(() => heading.current);
   const isPublished = replay.state === 'published';
   const { version } = team;
-  const status = team.state === 'none' ? 'none' : team.state === null ? 'missing' : isPublished ? 'published' : 'unpublished';
+  const status = team.state === null ? 'missing' : team.state !== 'ready' ? team.state : isPublished ? 'published' : 'unpublished';
+  const { film } = team;
+  // "1 h 2 min, 412 MB", for a stored film
+  const filmIs =
+    film === null
+      ? null
+      : [film.duration_ms === null ? null : filmLength(film.duration_ms), bytesInWords(film.size_bytes)].filter(Boolean).join(', ');
+  const isComing = status === 'uploading' || status === 'waiting' || status === 'making' || status === 'failed';
 
   // The last control of the block that had the focus
   const lastFocused = useRef<Element | null>(null);
@@ -195,7 +205,9 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
       ? EVENT_WORDS.replayMembersReadNothing
       : EVENT_WORDS.replayMembersRead(replay.state === 'planned' ? EVENT_WORDS.replayPlanned : EVENT_WORDS.replayUnavailable);
   const says = [
-    status === 'published' ? EVENT_WORDS.replayPublishedWho : status === 'unpublished' ? EVENT_WORDS.replayUnpublishedWho : null,
+    isComing ? EVENT_WORDS.replayFilmStates[status] : null,
+    status === 'published' ? EVENT_WORDS.replayPublishedWho : null,
+    status === 'unpublished' ? (film === null ? EVENT_WORDS.replayUnpublishedWho : EVENT_WORDS.replayReadyToCheck) : null,
     status === 'published' ? null : membersRead,
     replay.state === 'planned' && until !== undefined
       ? EVENT_WORDS.replayPlannedUntil(
@@ -244,7 +256,12 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
         {isChangedElsewhere && EVENT_WORDS.replayChangedElsewhere}
       </p>
       <p className="text-sm">{says.join(' ')}</p>
-      {team.state === 'ready' && !changing && <ReplayMedia url={team.url} video={team.video} title={title} />}
+      {team.state === 'ready' && !changing && (
+        <div className="flex flex-col gap-2">
+          <ReplayMedia ids={ids} media={team} title={title} onChanged={onChanged} />
+          {filmIs !== null && <p className="text-xs text-muted">{EVENT_WORDS.replayFilm(filmIs)}</p>}
+        </div>
+      )}
 
       {isForm && (
         <form
@@ -346,28 +363,42 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
                 variant="secondary"
                 className="h-11 md:h-10"
                 loading={busy === 'take-back'}
-                onClick={() => void run('take-back', save({ published: false }), EVENT_WORDS.replayDone.takenBack)}
+                onClick={() =>
+                  void run(
+                    'take-back',
+                    save({ published: false }),
+                    film === null ? EVENT_WORDS.replayDone.takenBack : EVENT_WORDS.replayDone.filmTakenBack,
+                  )
+                }
               >
                 {EVENT_WORDS.replayTakeBack}
               </Button>
             )}
             {team.state === 'ready' && (
               <>
-                <Button
-                  variant="secondary"
-                  className="h-11 md:h-10"
-                  onClick={() => {
-                    // A link that was typed when another person published theirs is still there
-                    setLink((typed) => (typed.trim() === '' ? (team.url ?? '') : typed));
-                    setError(null);
-                    setChanging(true);
-                    focusAfterRender(() => field.current);
-                  }}
-                >
-                  {EVENT_WORDS.replayChangeLink}
-                </Button>
+                {film !== null && (
+                  <a href={film.download_url} download className={cn(buttonClasses({ variant: 'secondary' }), 'h-11 md:h-10')}>
+                    <FaDownload aria-hidden="true" />
+                    {EVENT_WORDS.replayDownload}
+                  </a>
+                )}
+                {film === null && (
+                  <Button
+                    variant="secondary"
+                    className="h-11 md:h-10"
+                    onClick={() => {
+                      // A link that was typed when another person published theirs is still there
+                      setLink((typed) => (typed.trim() === '' ? (team.url ?? '') : typed));
+                      setError(null);
+                      setChanging(true);
+                      focusAfterRender(() => field.current);
+                    }}
+                  >
+                    {EVENT_WORDS.replayChangeLink}
+                  </Button>
+                )}
                 <Button variant="secondary" className="h-11 md:h-10" onClick={() => setRemoving(version)}>
-                  {EVENT_WORDS.replayRemove}
+                  {film === null ? EVENT_WORDS.replayRemove : EVENT_WORDS.replayDelete}
                 </Button>
               </>
             )}
@@ -379,9 +410,17 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
         open={removing !== null}
         onClose={() => setRemoving(null)}
         onAfterClose={focusAfterRemoval.onAfterClose}
-        title={EVENT_WORDS.replayRemoveQuestion}
-        description={isPublished ? EVENT_WORDS.replayRemoveExplanation : EVENT_WORDS.replayRemoveUnpublishedExplanation}
-        confirmLabel={EVENT_WORDS.replayRemove}
+        title={filmIs === null ? EVENT_WORDS.replayRemoveQuestion : EVENT_WORDS.replayDeleteQuestion}
+        description={
+          filmIs === null
+            ? isPublished
+              ? EVENT_WORDS.replayRemoveExplanation
+              : EVENT_WORDS.replayRemoveUnpublishedExplanation
+            : isPublished
+              ? EVENT_WORDS.replayDeleteExplanation(filmIs)
+              : EVENT_WORDS.replayDeleteUnpublishedExplanation(filmIs)
+        }
+        confirmLabel={filmIs === null ? EVENT_WORDS.replayRemove : EVENT_WORDS.replayDelete}
         onConfirm={async () => {
           const result = await remove(removing ?? version);
           if (!result.ok) {
@@ -397,7 +436,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
           setRemoving(null);
           // The dialog gives the focus back to "Remove", which is gone: the title takes it once the dialog is closed
           focusAfterRemoval.removed(undefined);
-          done(EVENT_WORDS.replayDone.removed, result.data);
+          done(filmIs === null ? EVENT_WORDS.replayDone.removed : EVENT_WORDS.replayDone.deleted, result.data);
           return undefined;
         }}
       />

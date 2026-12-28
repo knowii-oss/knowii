@@ -58,7 +58,7 @@ export default function DeleteCommunityForm({ communityName, communityCuid }: Pr
         size="md"
         title={sentence`Delete ${communityName}?`}
         // WARNING: aligned with Community::purge() and the cascades of the database
-        description="All its spaces, posts, comments, chat messages, direct messages, events, pages, courses, resources and members' progress are deleted. Its members lose access."
+        description="All its spaces, posts, comments, chat messages, direct messages, events, replays, pages, courses, resources and members' progress are deleted. Its members lose access."
         cannotBeUndone
         hasRequiredField
         confirmLabel="Delete the community"

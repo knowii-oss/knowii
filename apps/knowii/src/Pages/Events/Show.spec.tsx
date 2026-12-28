@@ -3,9 +3,10 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { Comment, Community, EventPermissions, Pagination, SpaceEvent } from '@knowii/common';
-import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { AppDataProvider, keepFilmPlace, knowiiApiClient } from '@knowii/common';
 import { dropAndReconnect, emitSocketEvent } from '@/test-utils/fake-echo';
 import { EVENT_TEST_NOW, eventFixture, eventsCommunity, eventsRoute, eventsSpace, replayFixture } from '@/test-utils/events';
+import { stubFilm } from '@/test-utils/film';
 import { Toaster } from '@/Components/ui';
 import EventPage from './Show';
 
@@ -135,13 +136,13 @@ interface Options {
   deleteReaderName?: string | null;
 }
 
-function renderPage(
+function page(
   event: SpaceEvent,
-  { reader = 'member', zone = 'America/New_York', permissions = NONE, comments = [], deleteReaderName = null }: Options = {},
+  permissions: EventPermissions = NONE,
+  { reader = 'member', comments = [], deleteReaderName = null }: Options = {},
 ) {
-  shared.user = reader === 'visitor' ? null : { cuid: 'me', time_zone: zone };
   const community = { ...eventsCommunity, is_member: reader === 'member' } as Community;
-  return render(
+  return (
     <AppDataProvider>
       <EventPage
         community={community}
@@ -156,8 +157,14 @@ function renderPage(
         inProgram={null}
       />
       <Toaster />
-    </AppDataProvider>,
+    </AppDataProvider>
   );
+}
+
+function renderPage(event: SpaceEvent, options: Options = {}) {
+  const { reader = 'member', zone = 'America/New_York', permissions = NONE } = options;
+  shared.user = reader === 'visitor' ? null : { cuid: 'me', time_zone: zone };
+  return render(page(event, permissions, options));
 }
 
 const withBody = (changes: Record<string, unknown> = {}) =>
@@ -302,6 +309,126 @@ describe('the page of an event (#1514, design 6.2)', () => {
       const words = 'Members do not see the replay any more. Its link stays here.';
       await waitFor(() => expect(screen.getAllByRole('status').some((status) => status.textContent?.includes(words))).toBe(true));
       expect(shared.reload).toHaveBeenCalled();
+    });
+
+    describe('a published replay of an event that is over stands first (#1937)', () => {
+      const FILM = { url: '/film?film=f1', duration_ms: 3_720_000 };
+      const TEAM_FILM = { ...FILM, download_url: '/film?film=f1&download=1', size_bytes: 432_013_312 };
+      const teamOf = (version: string) => ({ state: 'ready', url: null, video: null, film: TEAM_FILM, version, members_told: true });
+      const published = replayFixture({ state: 'published', source: 'recording', film: FILM });
+      const publishedTeam = replayFixture({ state: 'published', source: 'recording', film: FILM, team: teamOf('v-published') });
+      const hiddenTeam = replayFixture({ state: 'planned', team: teamOf('v-hidden') });
+      const past = (replay: unknown, changes: Record<string, unknown> = {}) => withBody({ is_past: true, replay, ...changes });
+      const inOrder = (...elements: HTMLElement[]) =>
+        elements.every(
+          (element, index) =>
+            index === 0 || ((elements[index - 1] as HTMLElement).compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+        );
+      const when = () => screen.getByText('Wednesday 18 November, 11:00 to 12:00 Eastern Standard Time');
+      const after = () => screen.getByRole('heading', { level: 2, name: 'After the event' });
+      const calendar = () => screen.getByRole('link', { name: 'Add to calendar' });
+      const host = () => screen.getByRole('heading', { level: 2, name: 'Host' });
+      const words = () => screen.getByText('questions');
+
+      beforeEach(() => {
+        vi.setSystemTime(new Date('2026-11-19T09:00:00Z'));
+        stubFilm(3720);
+      });
+
+      it.each([
+        ['a film', published],
+        ['a link', replayFixture({ state: 'published', source: 'link', url: 'https://example.com/replay' })],
+      ])('%s: after the title and the date, before the calendar, the host and the description', async (_what, replay) => {
+        const { container } = renderPage(past(replay, { notes: 'The slides', notes_html: '<p>The slides of the session</p>' }));
+
+        expect(
+          inOrder(
+            screen.getByRole('heading', { level: 1 }),
+            when(),
+            after(),
+            screen.getByText('The slides of the session'),
+            calendar(),
+            host(),
+            words(),
+          ),
+        ).toBe(true);
+        expect(screen.getAllByRole('heading', { level: 2, name: 'After the event' })).toHaveLength(1);
+        const results = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } });
+        expect(results.violations).toEqual([]);
+      });
+
+      it.each([
+        ['a planned replay', replayFixture({ state: 'planned' }), NONE],
+        ['a replay that only the team sees', hiddenTeam, ALL],
+        ['no replay, with notes', replayFixture(), NONE],
+      ])('%s: after the description', (_what, replay, permissions) => {
+        renderPage(past(replay, { notes: 'The slides', notes_html: '<p>The slides</p>' }), { permissions });
+
+        expect(inOrder(when(), calendar(), host(), words(), after())).toBe(true);
+      });
+
+      it('gives the member the film, its place on this device, and no size or file', () => {
+        keepFilmPlace('me', 'f1', 1450, 3720);
+        renderPage(past(published));
+
+        expect(screen.getByRole('figure', { name: 'Film: Weekly review' }).querySelector('video')).toHaveAttribute('src', '/film?film=f1');
+        expect(screen.getByRole('button', { name: 'Go on at 24:10' })).toBeInTheDocument();
+        expect(screen.queryByText(/412 MB/)).toBeNull();
+        expect(screen.queryByRole('link', { name: 'Download the film' })).toBeNull();
+        window.localStorage.clear();
+      });
+
+      it('keeps the film and the focus when the section moves, after "Publish" and after "Take back"', async () => {
+        const send = vi.spyOn(knowiiApiClient.communities.events.replay, 'save');
+        const event = past(hiddenTeam);
+        const view = renderPage(event, { permissions: ALL });
+        const film = document.querySelector('video');
+        const title = () => screen.getByRole('heading', { level: 3, name: /^Replay/ });
+
+        send.mockResolvedValue({ ok: true, message: '', data: publishedTeam });
+        await userEvent.click(screen.getByRole('button', { name: 'Publish the replay' }));
+        await waitFor(() => expect(title()).toHaveFocus());
+        view.rerender(page(past(publishedTeam), ALL));
+        expect(inOrder(when(), after(), calendar())).toBe(true);
+        expect(title()).toHaveFocus();
+        expect(document.querySelector('video')).toBe(film);
+
+        send.mockResolvedValue({ ok: true, message: '', data: hiddenTeam });
+        await userEvent.click(screen.getByRole('button', { name: 'Take back' }));
+        await waitFor(() => expect(title()).toHaveFocus());
+        view.rerender(page(past(hiddenTeam), ALL));
+        expect(inOrder(calendar(), words(), after())).toBe(true);
+        expect(title()).toHaveFocus();
+        expect(document.querySelector('video')).toBe(film);
+      });
+
+      it('names the replay in the question before the delete, for a person who reads it', async () => {
+        const question = async () => {
+          await openMenu();
+          await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+          return (await screen.findByRole('dialog', { name: 'Delete this event?' })).textContent;
+        };
+        const withReplay = 'Its replay, its comments and the answers of members are deleted too.';
+        for (const [replay, permissions, says] of [
+          [hiddenTeam, ALL, true],
+          [published, MODERATOR, true],
+          // A moderator does not learn of a replay that is not published
+          [replayFixture({ state: 'planned' }), MODERATOR, false],
+          [replayFixture({ state: 'unavailable', team: { ...teamOf('v-none'), state: 'none', film: null } }), ALL, false],
+          [replayFixture({ team: { ...teamOf('v-nothing'), state: null, film: null } }), ALL, false],
+        ] as const) {
+          const { unmount } = renderPage(past(replay, { host: MY_HOST }), { permissions });
+          expect((await question())?.includes(withReplay)).toBe(says);
+          unmount();
+        }
+      });
+
+      it('gives the people who run a cancelled event its film', () => {
+        renderPage(past(replayFixture({ team: teamOf('v1') }), { state: 'cancelled' }), { permissions: ALL });
+
+        expect(screen.getByText(/^The event is cancelled, so members do not see its replay\./)).toBeInTheDocument();
+        expect(screen.getByRole('figure', { name: 'Film: Weekly review' })).toBeInTheDocument();
+      });
     });
 
     it('show a visitor the comments with the prompt to sign in, and no form', async () => {

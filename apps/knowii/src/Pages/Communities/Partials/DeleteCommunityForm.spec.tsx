@@ -45,7 +45,7 @@ describe('DeleteCommunityForm', () => {
     const dialog = await openDialog();
 
     expect(dialog).toHaveAccessibleDescription(
-      "All its spaces, posts, comments, chat messages, direct messages, events, pages, courses, resources and members' progress are deleted. Its members lose access. This cannot be undone.",
+      "All its spaces, posts, comments, chat messages, direct messages, events, replays, pages, courses, resources and members' progress are deleted. Its members lose access. This cannot be undone.",
     );
     const field = within(dialog).getByRole('textbox', { name: 'Type the name of the community to confirm: Knowledge Builders' });
     await waitFor(() => expect(field).toHaveFocus());
