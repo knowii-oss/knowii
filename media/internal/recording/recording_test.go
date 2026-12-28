@@ -275,7 +275,7 @@ func TestPacketsThatNobodyWanted(t *testing.T) {
 		s.room.set("s1", "ann", "asked", microphone(false))
 		s.room.set("s2", "bob", "", microphone(false))
 		var stops []func()
-		for _, session := range []string{"s1", "s2", "nobody"} {
+		for _, session := range []string{"s1", "s2", "nobody", "s1", "s1", "s1"} { // also more than one person may have
 			stops = append(stops, s.room.send(session, "mic"))
 		}
 		s.wait(10 * time.Second)
@@ -290,6 +290,10 @@ func TestPacketsThatNobodyWanted(t *testing.T) {
 		s.r.Stop(Asked)
 		if files := s.files(); len(files) != 0 {
 			t.Errorf("stored: %v", files)
+		}
+		b, _ := os.ReadFile(filepath.Join(s.folder, ListName))
+		if strings.Contains(string(b), "ann") || strings.Contains(string(b), "bob") {
+			t.Errorf("the list has a name: %s", b)
 		}
 	})
 }
@@ -329,10 +333,15 @@ func TestAYesThatBecomesANo(t *testing.T) {
 				s.wait(10 * time.Second)
 				s.room.set("s1", "ann", "no", microphone(false), camera)
 				before, _ := os.ReadFile(filepath.Join(s.folder, ListName))
+				s.room.events.Speaking([]string{"s1"})
 				s.wait(8 * time.Second)
 				if state := s.r.State(); state.People != 0 || !state.LeftOut {
 					t.Errorf("after the no: %+v", state)
 				}
+				if speaking := s.lines("speaking"); len(speaking) != 0 {
+					t.Errorf("the list says who spoke after the no: %v", speaking)
+				}
+				s.room.events.Speaking(nil)
 				s.room.set("s1", "ann", Yes, microphone(false), camera)
 				s.wait(10 * time.Second)
 				s.r.Stop(Asked)
@@ -520,6 +529,9 @@ func TestTheEnds(t *testing.T) {
 				}
 				if again := s.r.Stop(Asked); again != state {
 					t.Errorf("a second stop changes it: %+v", again)
+				}
+				if s.r.room != nil || len(s.r.clocks) != 0 || len(s.r.all()) != 0 {
+					t.Error("an ended recording keeps its room in the memory")
 				}
 				if s.r.Store() != ErrEnded {
 					t.Error("an ended recording began again")

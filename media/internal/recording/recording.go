@@ -204,7 +204,7 @@ func (r *Recording) Stop(why Why) State {
 	}
 	if before == Running {
 		if !lost.IsZero() {
-			r.list.add(gapLine{"gap", lost.Sub(r.start).Milliseconds(), length})
+			r.list.add(gapLine{"gap", max(0, lost.Sub(r.start).Milliseconds()), length})
 		}
 		r.list.add(stopLine{"stop", length, why})
 		r.lastSync()
@@ -212,7 +212,8 @@ func (r *Recording) Stop(why Why) State {
 		os.Remove(r.Folder) // nothing is in it
 	}
 	r.mu.Lock()
-	r.phase = Stopped
+	// Its last state is kept for a long time, and the room behind it is large
+	r.phase, r.room, r.clocks = Stopped, nil, map[string]*clock.Person{}
 	r.mu.Unlock()
 	r.Log("stop", string(why))
 	close(r.done)
