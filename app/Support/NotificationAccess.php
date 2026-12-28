@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Enums\KnowiiSpaceVisibility;
 use App\Models\ChatMessage;
+use App\Models\Comment;
 use App\Models\Community;
 use App\Models\Notification;
 use App\Models\NotificationFollow;
@@ -23,7 +24,8 @@ use Illuminate\Support\Facades\Gate;
  * "Can view" is the community membership plus SpacePolicy::view, the one place that knows the rule (ADR 0025, 0041). The
  * lines about a decision on a report (level 0, #1480) follow the role of the person in the case (ModerationNotices), never
  * the membership. The line about a new report stands while its case is open and waits for the person. The line
- * about a full storage (#1909) stands while the person manages the community and the storage has a limit.
+ * about a full storage (#1909) stands while the person manages the community and the storage has a limit. A line about a comment
+ * of a lesson also needs what the comments need: the quiz of the lesson, when it gives a grade (LessonCommentAccess, #1440).
  */
 final class NotificationAccess
 {
@@ -45,6 +47,29 @@ final class NotificationAccess
         $space->setRelation('community', $community);
 
         return Gate::forUser($user)->allows('view', $space);
+    }
+
+    /**
+     * The members, among the given ones, who do not read this item yet because of the quiz of its lesson (#1440), by id
+     *
+     * @param  Collection<int, User>  $users
+     * @return array<int, true>
+     */
+    public static function closedByQuiz(Collection $users, Post|Comment|ChatMessage $item): array
+    {
+        $page = $item instanceof Comment ? $item->page : null;
+        if ($page === null) {
+            return [];
+        }
+        $closed = LessonCommentAccess::closedAmong(array_values($users->map(static fn (User $user): array => [$user, $page])->all()));
+        $ids = [];
+        foreach ($users as $user) {
+            if (isset($closed[LessonCommentAccess::key($user->id, $page->id)])) {
+                $ids[$user->id] = true;
+            }
+        }
+
+        return $ids;
     }
 
     /**
@@ -143,7 +168,7 @@ final class NotificationAccess
     public static function prune(Builder $rows): int
     {
         /** @var Collection<int, Notification> $candidates */
-        $candidates = (clone $rows)->get(['notifications.id', 'notifications.cuid', 'notifications.user_id', 'notifications.community_id', 'notifications.space_id', 'notifications.kind', 'notifications.moderation_case_id', 'notifications.storage_alert_id']);
+        $candidates = (clone $rows)->get(['notifications.id', 'notifications.cuid', 'notifications.user_id', 'notifications.community_id', 'notifications.space_id', 'notifications.kind', 'notifications.comment_id', 'notifications.moderation_case_id', 'notifications.storage_alert_id']);
         if ($candidates->isEmpty()) {
             return 0;
         }
@@ -160,8 +185,9 @@ final class NotificationAccess
         $users = User::query()->with(['communities', 'accessGroups'])->whereIn('id', $candidates->pluck('user_id')->unique()->values()->all())->get()->keyBy('id');
 
         $ofCases = ModerationNotices::withStandingRole($candidates);
+        $behindQuiz = self::behindQuiz($candidates, $spaces, $communities, $users);
 
-        $doomed = $candidates->filter(function (Notification $row) use ($spaces, $communities, $users, $ofCases): bool {
+        $doomed = $candidates->filter(function (Notification $row) use ($spaces, $communities, $users, $ofCases, $behindQuiz): bool {
             if ($row->moderation_case_id !== null) {
                 return ! isset($ofCases[$row->id]);
             }
@@ -175,7 +201,7 @@ final class NotificationAccess
             }
             $space = $row->space_id === null ? null : $spaces->get($row->space_id);
 
-            return ! self::canView($user, $community, $space);
+            return isset($behindQuiz[$row->id]) || ! self::canView($user, $community, $space);
         });
         if ($doomed->isEmpty()) {
             return 0;
@@ -186,5 +212,41 @@ final class NotificationAccess
         NotificationEvents::changed($doomed);
 
         return $doomed->count();
+    }
+
+    /**
+     * The lines about a comment of a lesson whose quiz the member did not answer yet (#1440), by id. One query for the lessons,
+     * and two more when there is one, whatever the number of lines
+     *
+     * @param  Collection<int, Notification>  $rows
+     * @param  Collection<int, Space>  $spaces
+     * @param  Collection<int, Community>  $communities
+     * @param  Collection<int, User>  $users
+     * @return array<int, true>
+     */
+    private static function behindQuiz(Collection $rows, Collection $spaces, Collection $communities, Collection $users): array
+    {
+        $commentIds = $rows->pluck('comment_id')->filter()->unique()->values()->all();
+        if ($commentIds === []) {
+            return [];
+        }
+        $comments = Comment::query()->with('page')->whereIntegerInRaw('id', $commentIds)->whereNotNull('page_id')->get(['id', 'page_id'])->keyBy('id');
+
+        $pairs = [];
+        $keys = [];
+        foreach ($rows as $row) {
+            $page = $comments->get($row->comment_id)?->page;
+            $user = $users->get($row->user_id);
+            $space = $page === null ? null : $spaces->get($page->space_id);
+            $community = $space === null ? null : $communities->get($space->community_id);
+            if ($page !== null && $user !== null && $space !== null && $community !== null) {
+                $page->setRelation('space', $space->setRelation('community', $community));
+                $pairs[] = [$user, $page];
+                $keys[$row->id] = LessonCommentAccess::key($user->id, $page->id);
+            }
+        }
+        $closed = LessonCommentAccess::closedAmong($pairs);
+
+        return array_map(static fn (): bool => true, array_filter($keys, static fn (string $key): bool => isset($closed[$key])));
     }
 }

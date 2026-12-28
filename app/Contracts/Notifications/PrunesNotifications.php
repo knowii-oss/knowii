@@ -76,6 +76,13 @@ interface PrunesNotifications
     public function forCommentsOfPosts(array $postIds): int;
 
     /**
+     * The same for the comments of lessons and pages (#1440)
+     *
+     * @param  list<int>  $pageIds
+     */
+    public function forCommentsOfPages(array $pageIds): int;
+
+    /**
      * @param  list<int>  $pageIds
      */
     public function forPages(array $pageIds): int;

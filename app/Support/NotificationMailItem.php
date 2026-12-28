@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Enums\KnowiiNotificationEmailGroup;
 use App\Enums\KnowiiNotificationKind;
+use App\Enums\KnowiiNotificationReason;
 use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Community;
@@ -30,6 +31,7 @@ final readonly class NotificationMailItem
      * @param  Post|Comment|ChatMessage|Event|Page|null  $quoted  what the item answers, or null when the email may not quote it
      * @param  bool  $isRestricted  not everybody reads the space: the subject of the email holds no title
      * @param  string  $thread  the items of one thread have the same key
+     * @param  KnowiiNotificationReason  $reason  why the member got the line, as Notification::reason()
      */
     public function __construct(
         public int $notificationId,
@@ -43,6 +45,7 @@ final readonly class NotificationMailItem
         public Post|Comment|ChatMessage|Event|Page|null $quoted,
         public bool $isRestricted,
         public string $thread,
+        public KnowiiNotificationReason $reason,
     ) {}
 
     public function group(): KnowiiNotificationEmailGroup

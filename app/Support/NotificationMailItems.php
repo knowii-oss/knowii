@@ -7,6 +7,7 @@ use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiFollowState;
 use App\Enums\KnowiiNotificationEmailGroup;
 use App\Enums\KnowiiNotificationKind;
+use App\Enums\KnowiiNotificationReason;
 use App\Enums\KnowiiSpaceNotificationLevel;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Models\ChatMessage;
@@ -52,10 +53,10 @@ final class NotificationMailItems
      *
      * @var list<KnowiiNotificationKind>
      */
-    public const array KINDS = [KnowiiNotificationKind::Mention, KnowiiNotificationKind::CommentReply, KnowiiNotificationKind::PostComment, KnowiiNotificationKind::EventComment];
+    public const array KINDS = [KnowiiNotificationKind::Mention, KnowiiNotificationKind::CommentReply, KnowiiNotificationKind::PostComment, KnowiiNotificationKind::EventComment, KnowiiNotificationKind::LessonComment];
 
     /**
-     * The items that wait, one row for each. A line holds the items of the same post, event or comment since the first one that
+     * The items that wait, one row for each. A line holds the items of the same post, event, lesson or comment since the first one that
      * the member did not see: by date and not by id, because the jobs of two replies can run in any order. `carried` is the highest item of the line that an email
      * carried: the emails of the statuses of NotificationMailGate::COUNTED, without the email of the question itself.
      *
@@ -66,7 +67,7 @@ final class NotificationMailItems
     private const string WAITING = <<<'SQL'
         with line as (
             select n.id, n.user_id, n.community_id, n.kind, n.unseen_since, n.post_id, n.comment_id, n.chat_message_id,
-                first_item.post_id as of_post, first_item.event_id as of_event, first_item.parent_id as of_comment,
+                first_item.post_id as of_post, first_item.event_id as of_event, first_item.page_id as of_page, first_item.parent_id as of_comment,
                 coalesce((
                     select max(carried.through_item_id)
                     from mail_delivery_items as carried
@@ -76,7 +77,7 @@ final class NotificationMailItems
             from notifications as n
             left join comments as first_item on first_item.id = n.comment_id
             where n.user_id in (%USERS%) and n.seen_at is null and n.read_at is null and n.unseen_since is not null
-                and n.kind in (?, ?, ?, ?)
+                and n.kind in (?, ?, ?, ?, ?)
         ), talk as materialized (
             select participant.conversation_id, participant.user_id, conversation.community_id,
                 greatest(participant.last_read_message_id, (
@@ -113,6 +114,11 @@ final class NotificationMailItems
             select line.id, null, line.user_id, line.community_id, answer.created_at, line.carried, answer.id
             from line
             join comments as answer on answer.event_id = line.of_event and answer.parent_id is null
+            where line.kind = ? and %ANSWER%
+            union all
+            select line.id, null, line.user_id, line.community_id, answer.created_at, line.carried, answer.id
+            from line
+            join comments as answer on answer.page_id = line.of_page and answer.parent_id is null
             where line.kind = ? and %ANSWER%
             union all
             select null, talk.conversation_id, talk.user_id, talk.community_id, message.created_at, talk.carried, message.id
@@ -182,7 +188,9 @@ final class NotificationMailItems
             if ($community === null || $space === null) {
                 continue;
             }
-            $isViewable = $checks['viewable'][$line->community_id.':'.$space->id] ?? false;
+            // The space, and the quiz of the lesson (#1440)
+            $isViewable = ($checks['viewable'][$line->community_id.':'.$space->id] ?? false)
+                && ! ($page instanceof Page && isset($checks['closed'][LessonCommentAccess::key($user->id, $page->id)]));
             if (! $isViewable) {
                 $unviewable[$line->id] = $line->id;
             }
@@ -230,6 +238,8 @@ final class NotificationMailItems
                 quoted: $quoted === null || $isHidden($quoted) ? null : $quoted,
                 isRestricted: $space->visibility === KnowiiSpaceVisibility::Groups || $community->visibility !== KnowiiCommunityVisibility::Public,
                 thread: $thread,
+                reason: $page instanceof Page && $line->kind === KnowiiNotificationKind::LessonComment && $page->author_id !== $user->id
+                    ? KnowiiNotificationReason::ManagesLessons : $line->kind->reason(),
             );
         }
 
@@ -399,7 +409,7 @@ final class NotificationMailItems
      *
      * @param  list<array{line: Notification, item: Post|Comment|ChatMessage, page: Post|CommunityResource|Event|Page|null, space: ?Space}>  $found
      * @param  list<array{conversation: Conversation, message: ChatMessage}>  $messages
-     * @return array{communities: Collection<int, Community>, viewable: array<string, bool>, blocked: list<int>, blockedBy: list<int>, mutedSpaces: list<int>, mutedThreads: list<string>, reported: array<string, true>, mentions: array<string, true>}
+     * @return array{communities: Collection<int, Community>, viewable: array<string, bool>, closed: array<string, true>, blocked: list<int>, blockedBy: list<int>, mutedSpaces: list<int>, mutedThreads: list<string>, reported: array<string, true>, mentions: array<string, true>}
      */
     private static function checks(User $user, array $found, array $messages): array
     {
@@ -409,6 +419,7 @@ final class NotificationMailItems
         $about = [];
         $posts = [];
         $roots = [];
+        $lessons = [];
         foreach ($found as ['item' => $item, 'page' => $page, 'space' => $space]) {
             if ($space !== null) {
                 $spaces[$space->id] = $space;
@@ -421,6 +432,8 @@ final class NotificationMailItems
             }
             if ($page instanceof Post) {
                 $posts[] = $page->id;
+            } elseif ($page instanceof Page && $space !== null) {
+                $lessons[] = [$user, $page];
             } elseif ($item instanceof ChatMessage) {
                 $roots[] = $item->parent_id ?? $item->id;
             }
@@ -459,6 +472,7 @@ final class NotificationMailItems
         return [
             'communities' => new Collection($communities),
             'viewable' => $viewable,
+            'closed' => LessonCommentAccess::closedAmong($lessons),
             'blocked' => array_values($blocks->where('blocker_id', $user->id)->pluck('blocked_id')->map($toInt)->all()),
             'blockedBy' => array_values($blocks->where('blocked_id', $user->id)->pluck('blocker_id')->map($toInt)->all()),
             'mutedSpaces' => $spaces === [] ? [] : array_values(NotificationSpaceLevel::query()->where('user_id', $user->id)->whereIn('space_id', array_keys($spaces))->where('level', KnowiiSpaceNotificationLevel::None->value)->pluck('space_id')->map($toInt)->all()),

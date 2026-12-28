@@ -37,6 +37,7 @@ function nmwItem(KnowiiNotificationKind $kind = KnowiiNotificationKind::PostComm
         'quoted' => null,
         'isRestricted' => false,
         'thread' => 'post:1',
+        'reason' => $kind->reason(),
         ...$with,
     ]);
 }

@@ -846,7 +846,7 @@ test('the lines carry the end of the event and, for the 1-hour reminder, whether
 test('the replies and the mentions have an email, and no other kind (#1393)', function () {
     $mailed = array_values(array_filter(KnowiiNotificationKind::cases(), static fn (KnowiiNotificationKind $kind): bool => $kind->emailGroup() !== null));
 
-    expect($mailed)->toEqualCanonicalizing([KnowiiNotificationKind::Mention, KnowiiNotificationKind::CommentReply, KnowiiNotificationKind::PostComment, KnowiiNotificationKind::EventComment])
+    expect($mailed)->toEqualCanonicalizing([KnowiiNotificationKind::Mention, KnowiiNotificationKind::CommentReply, KnowiiNotificationKind::PostComment, KnowiiNotificationKind::EventComment, KnowiiNotificationKind::LessonComment])
         // The email reads the items of these kinds
         ->and(NotificationMailItems::KINDS)->toEqualCanonicalizing($mailed);
     foreach ($mailed as $kind) {

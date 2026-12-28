@@ -122,18 +122,12 @@ final class PruneNotifications implements PrunesNotifications
 
     final public function forCommentsOfPosts(array $postIds): int
     {
-        if ($postIds === []) {
-            return 0;
-        }
+        return $this->withCommentsOf('post_id', $postIds);
+    }
 
-        return DB::transaction(function () use ($postIds): int {
-            // The comments first, then the lines (NotificationLines). In the database: a post can have thousands of comments
-            $comments = Comment::query()->whereIntegerInRaw('post_id', $postIds)->select('id');
-            DB::query()->fromSub((clone $comments)->orderBy('id')->lockForUpdate(), 'held')->count();
-
-            // Every item of a line about a comment is in the same post: no line has an item that is left
-            return $this->delete(Notification::query()->whereIn('comment_id', $comments));
-        });
+    final public function forCommentsOfPages(array $pageIds): int
+    {
+        return $this->withCommentsOf('page_id', $pageIds);
     }
 
     final public function forPages(array $pageIds): int
@@ -207,6 +201,28 @@ final class PruneNotifications implements PrunesNotifications
             : $rows->where(function (Builder $query) use ($thread): void {
                 $query->where('chat_message_id', $thread->id)->orWhereIn('chat_message_id', ChatMessage::query()->where('parent_id', $thread->id)->select('id'));
             }));
+    }
+
+    /**
+     * Every comment of these items goes with them. A line about a comment holds items of one post, or of one lesson, only: no
+     * line has an item that is left
+     *
+     * @param  'post_id'|'page_id'  $column
+     * @param  list<int>  $ids
+     */
+    private function withCommentsOf(string $column, array $ids): int
+    {
+        if ($ids === []) {
+            return 0;
+        }
+
+        return DB::transaction(function () use ($column, $ids): int {
+            // The comments first, then the lines (NotificationLines). In the database: a post can have thousands of comments
+            $comments = Comment::query()->whereIntegerInRaw($column, $ids)->select('id');
+            DB::query()->fromSub((clone $comments)->orderBy('id')->lockForUpdate(), 'held')->count();
+
+            return $this->delete(Notification::query()->whereIn('comment_id', $comments));
+        });
     }
 
     /**

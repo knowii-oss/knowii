@@ -31,7 +31,9 @@ class DeletePage implements DeletesPages
             // Under the lock and before the delete: the material files of the lesson or the section go after it (#1336)
             $files = ContentFiles::ofPage($page);
             // Before the cascade: a line of the notifications that holds other lessons stays with them
-            app(PrunesNotifications::class)->forPages([$page->id]);
+            $prunes = app(PrunesNotifications::class);
+            $prunes->forPages([$page->id]);
+            $prunes->forCommentsOfPages([$page->id]);
             $page->delete();
 
             return $files;

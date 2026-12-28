@@ -181,7 +181,9 @@ test('a new comment reads the switches and the quiz inside shared locks, the spa
 
     lessonComment($this->c['member'], $this->quizLesson, 'Mine');
 
-    expect(array_slice($steps, -4))->toBe(['space', 'page', 'quiz', 'comment']);
+    // What comes after the comment is its message to the author
+    $written = (int) array_search('comment', $steps, true);
+    expect(array_slice($steps, max(0, $written - 3), 4))->toBe(['space', 'page', 'quiz', 'comment']);
 });
 
 test('a person who tries a free lesson gets no word and no number of its comments', function () {

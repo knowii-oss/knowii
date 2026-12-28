@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\KnowiiEventChange;
 use App\Enums\KnowiiFollowReason;
 use App\Enums\KnowiiNotificationKind;
+use App\Enums\KnowiiNotificationReason;
 use App\Enums\KnowiiReportReason;
 use App\Http\Resources\NotificationResource;
 use App\Support\InvitationGrants;
@@ -321,5 +322,16 @@ class Notification extends Model
     final public function getRouteKeyName(): string
     {
         return 'cuid';
+    }
+
+    /**
+     * Why the member got the line: the reason of its kind. A comment on a lesson goes to the owner of the community when the
+     * author of the lesson does not manage the lessons any more (#1440)
+     */
+    final public function reason(): KnowiiNotificationReason
+    {
+        return $this->kind === KnowiiNotificationKind::LessonComment && $this->comment?->page?->author_id !== $this->user_id
+            ? KnowiiNotificationReason::ManagesLessons
+            : $this->kind->reason();
     }
 }

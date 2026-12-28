@@ -38,6 +38,9 @@ final class LessonCommentAccess
      */
     public static function closedAmong(array $pairs): array
     {
+        if ($pairs === []) {
+            return [];
+        }
         $quizzes = self::gradedQuizzes(array_values(array_unique(array_map(static fn (array $pair): int => $pair[1]->id, $pairs))));
         if ($quizzes === []) {
             return [];
