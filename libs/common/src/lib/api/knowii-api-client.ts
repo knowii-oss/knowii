@@ -123,6 +123,9 @@ import {
   COMMUNITY_SPACE_PAGE_PROGRESS_API_PATH,
   COMMUNITY_FREE_PREVIEW_DONE_API_PATH,
   COMMUNITY_FREE_PREVIEWS_API_PATH,
+  COMMUNITY_SPACE_PAGE_COMMENT_API_PATH,
+  COMMUNITY_SPACE_PAGE_COMMENTS_API_PATH,
+  COMMUNITY_SPACE_PAGE_COMMENTS_CLOSED_API_PATH,
   COMMUNITY_SPACE_PAGE_FREE_PREVIEW_API_PATH,
   COMMUNITY_OWN_MARK_API_PATH,
   COMMUNITY_SPACE_PAGE_QUIZ_API_PATH,
@@ -337,22 +340,24 @@ import { reactionEmojiSchema, reactionSummarySchema, whoReactedSchema } from '..
 const avatarResponseSchema = z.object({ avatar_url: z.string().nullable() });
 
 /**
- * The item that comments are about: a post (#1175), a resource of a resources space (#1034) or an event of an events space
- * (#1516)
+ * The item that comments are about: a post (#1175), a resource of a resources space (#1034) an event of an events space
+ * (#1516), or a lesson of a course or a page of a pages space (#1440)
  */
 export type CommentSubject =
   | { communityCuid: string; spaceCuid: string; postCuid: string }
   | { communityCuid: string; spaceCuid: string; resourceCuid: string }
-  | { communityCuid: string; spaceCuid: string; eventCuid: string };
+  | { communityCuid: string; spaceCuid: string; eventCuid: string }
+  | { communityCuid: string; spaceCuid: string; pageCuid: string };
 
 /**
- * The item a reaction targets: a post, a comment of a post, a comment of a resource, or a comment of an event (never the
- * event itself, #1516)
+ * The item a reaction targets: a post, a comment of a post, a comment of a resource, a comment of an event, or a
+ * comment of a lesson or a page (never the event #1516 or the lesson #1440 itself)
  */
 export type ReactionTarget =
   | { communityCuid: string; spaceCuid: string; postCuid: string; commentCuid?: string | undefined }
   | { communityCuid: string; spaceCuid: string; resourceCuid: string; commentCuid: string }
   | { communityCuid: string; spaceCuid: string; eventCuid: string; commentCuid: string }
+  | { communityCuid: string; spaceCuid: string; pageCuid: string; commentCuid: string }
   // A chat message (#1185)
   | { communityCuid: string; spaceCuid: string; messageCuid: string; commentCuid?: undefined }
   // A direct message (#1186)
@@ -474,27 +479,27 @@ const reactionsPath = (target: ReactionTarget) =>
       : target.commentCuid
         ? `${commentsPath(target, target.commentCuid)}/reactions`
         : `${postsPath(target.communityCuid, target.spaceCuid, 'postCuid' in target ? target.postCuid : '', COMMUNITY_SPACE_POST_API_PATH)}/reactions`;
-const commentsPath = (subject: CommentSubject, commentCuid?: string) =>
-  'eventCuid' in subject
-    ? apiPath(commentCuid ? COMMUNITY_SPACE_EVENT_COMMENT_API_PATH : COMMUNITY_SPACE_EVENT_COMMENTS_API_PATH, {
-        [SPACE_API_PARAM_COMMUNITY]: subject.communityCuid,
-        [SPACE_API_PARAM_SPACE]: subject.spaceCuid,
-        [SPACE_API_PARAM_EVENT]: subject.eventCuid,
-        [SPACE_API_PARAM_COMMENT]: commentCuid ?? '',
-      })
-    : 'resourceCuid' in subject
-      ? apiPath(commentCuid ? COMMUNITY_SPACE_RESOURCE_COMMENT_API_PATH : COMMUNITY_SPACE_RESOURCE_COMMENTS_API_PATH, {
-          [SPACE_API_PARAM_COMMUNITY]: subject.communityCuid,
-          [SPACE_API_PARAM_SPACE]: subject.spaceCuid,
-          [SPACE_API_PARAM_RESOURCE]: subject.resourceCuid,
-          [SPACE_API_PARAM_COMMENT]: commentCuid ?? '',
-        })
-      : apiPath(commentCuid ? COMMUNITY_SPACE_POST_COMMENT_API_PATH : COMMUNITY_SPACE_POST_COMMENTS_API_PATH, {
-          [SPACE_API_PARAM_COMMUNITY]: subject.communityCuid,
-          [SPACE_API_PARAM_SPACE]: subject.spaceCuid,
-          [SPACE_API_PARAM_POST]: subject.postCuid,
-          [SPACE_API_PARAM_COMMENT]: commentCuid ?? '',
-        });
+const commentsPath = (subject: CommentSubject, commentCuid?: string): string => {
+  const params = {
+    [SPACE_API_PARAM_COMMUNITY]: subject.communityCuid,
+    [SPACE_API_PARAM_SPACE]: subject.spaceCuid,
+    [SPACE_API_PARAM_COMMENT]: commentCuid ?? '',
+  };
+  if ('pageCuid' in subject) {
+    const path = commentCuid ? COMMUNITY_SPACE_PAGE_COMMENT_API_PATH : COMMUNITY_SPACE_PAGE_COMMENTS_API_PATH;
+    return apiPath(path, { ...params, [SPACE_API_PARAM_PAGE]: subject.pageCuid });
+  }
+  if ('eventCuid' in subject) {
+    const path = commentCuid ? COMMUNITY_SPACE_EVENT_COMMENT_API_PATH : COMMUNITY_SPACE_EVENT_COMMENTS_API_PATH;
+    return apiPath(path, { ...params, [SPACE_API_PARAM_EVENT]: subject.eventCuid });
+  }
+  if ('resourceCuid' in subject) {
+    const path = commentCuid ? COMMUNITY_SPACE_RESOURCE_COMMENT_API_PATH : COMMUNITY_SPACE_RESOURCE_COMMENTS_API_PATH;
+    return apiPath(path, { ...params, [SPACE_API_PARAM_RESOURCE]: subject.resourceCuid });
+  }
+  const path = commentCuid ? COMMUNITY_SPACE_POST_COMMENT_API_PATH : COMMUNITY_SPACE_POST_COMMENTS_API_PATH;
+  return apiPath(path, { ...params, [SPACE_API_PARAM_POST]: subject.postCuid });
+};
 const resourcesPath = (communityCuid: string, spaceCuid: string) =>
   apiPath(COMMUNITY_SPACE_RESOURCES_API_PATH, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [SPACE_API_PARAM_SPACE]: spaceCuid });
 const htmlSchema = z.object({ html: z.string() });
@@ -1487,6 +1492,16 @@ export const knowiiApiClient = {
           pagesPath(communityCuid, spaceCuid, pageCuid, COMMUNITY_SPACE_PAGE_FREE_PREVIEW_API_PATH),
           pageSchema,
           'The free preview did not change.',
+        ),
+      /**
+       * Turn the comments of one lesson or page off or on (#1440): the people who manage the pages
+       */
+      setCommentsClosed: (communityCuid: string, spaceCuid: string, pageCuid: string, closed: boolean): Promise<ApiResult<Page>> =>
+        apiRequest(
+          closed ? 'put' : 'delete',
+          pagesPath(communityCuid, spaceCuid, pageCuid, COMMUNITY_SPACE_PAGE_COMMENTS_CLOSED_API_PATH),
+          pageSchema,
+          'The comments did not change.',
         ),
       reorder: (communityCuid: string, spaceCuid: string, pageCuids: string[]): Promise<ApiResult<Page[]>> =>
         apiRequest(

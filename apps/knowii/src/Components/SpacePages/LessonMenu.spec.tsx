@@ -25,6 +25,7 @@ const course = { cuid: 's1', slug: 'writing', name: 'Writing course', type: 'cou
 const lesson = { cuid: 'p1', slug: 'first', title: 'What a note is for', free_preview: false } as Page;
 
 const write = vi.spyOn(knowiiApiClient.communities.pages, 'setFreePreview');
+const writeComments = vi.spyOn(knowiiApiClient.communities.pages, 'setCommentsClosed');
 const onDelete = vi.fn();
 const onChanged = vi.fn();
 const good: ApiResult<Page> = { ok: true, message: '', data: lesson };
@@ -33,6 +34,7 @@ const refused = (status: number, message: string): ApiResult<Page> => ({ ok: fal
 beforeEach(() => {
   shared.features = ['programs'];
   write.mockReset().mockResolvedValue(good);
+  writeComments.mockReset().mockResolvedValue(good);
   onDelete.mockReset();
   onChanged.mockReset();
 });
@@ -207,5 +209,52 @@ describe('after the press', () => {
     expect(await screen.findByText('The free preview did not change. Try again.')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('This lesson is not free any more.');
     expect(undo).toHaveFocus();
+  });
+});
+
+describe('the comments (#1440)', () => {
+  const withComments = { ...course, comments_enabled: true };
+
+  it('have an entry while the ones of the space are on, for every person who writes the lessons', async () => {
+    const { unmount } = render(menuOf({ space: withComments, canManageFreePreview: false }));
+    expect(await entries()).toEqual(['Turn the comments off', 'Delete']);
+    unmount();
+
+    render(menuOf({ space: withComments, page: { ...lesson, comments_closed: true } }));
+    expect(await entries()).toEqual(['Make it a free preview', 'Turn the comments on', 'Delete']);
+  });
+
+  it('have none while the ones of the whole space are off', async () => {
+    render(menuOf({ space: { ...course, comments_enabled: false } }));
+    expect(await entries()).toEqual(['Make it a free preview', 'Delete']);
+  });
+
+  it('go off at once, with a line and "Undo", which keeps the focus in the two directions', async () => {
+    render(menuOf({ space: withComments }));
+    await pick('Turn the comments off');
+
+    await waitFor(() => expect(screen.getByText('The comments of this lesson are off.')).toBeInTheDocument());
+    expect(writeComments).toHaveBeenLastCalledWith('c1', 's1', 'p1', true);
+    expect(onChanged).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('button', { name: 'Copy the link' })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(screen.getByText('The comments of this lesson are on.')).toBeInTheDocument());
+    expect(writeComments).toHaveBeenLastCalledWith('c1', 's1', 'p1', false);
+    expect(screen.getByRole('button', { name: 'Undo' })).toHaveFocus();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('of a page say "page", and a refusal changes nothing', async () => {
+    writeComments.mockResolvedValue(refused(403, 'x'));
+    render(menuOf({ space: { ...withComments, type: 'pages' } }));
+    await pick('Turn the comments off');
+
+    expect(await screen.findByText('The comments did not change. Try again.')).toBeInTheDocument();
+    expect(onChanged).not.toHaveBeenCalled();
+
+    writeComments.mockResolvedValue(good);
+    await pick('Turn the comments off');
+    expect(await screen.findByText('The comments of this page are off.')).toBeInTheDocument();
   });
 });

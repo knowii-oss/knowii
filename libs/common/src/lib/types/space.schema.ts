@@ -91,13 +91,18 @@ export const spaceFormSchema = z.object({
     .max(MAX_LENGTH_SPACE_URL, { error: `The URL is too long (maximum ${MAX_LENGTH_SPACE_URL} characters)` }),
   // What members get by default (#1497): the form of an existing space sets it, a new space has the built-in default
   default_notification_level: z.enum(['all', 'mine']).optional(),
+  // A course and a pages space (#1440): whether members comment on the lessons or the pages
+  comments_enabled: z.boolean(),
 });
 export type SpaceForm = z.infer<typeof spaceFormSchema>;
 
 /**
  * What the API accepts to create a space: the URL only for a link space
  */
-export type SpaceCreateInput = Omit<SpaceForm, 'url' | 'default_notification_level'> & { url?: string };
+export type SpaceCreateInput = Omit<SpaceForm, 'url' | 'default_notification_level' | 'comments_enabled'> & {
+  url?: string;
+  comments_enabled?: boolean;
+};
 
 // A "groups" space needs at least one group (#1241). WARNING: aligned with SpaceAccessGroups.php
 // A link space needs an http or https URL (#1294). WARNING: aligned with SpaceInputRules.php
@@ -139,6 +144,9 @@ export const spaceSchema = baseEntitySchema.extend({
   access_groups: z.array(z.object({ cuid: z.string(), name: z.string() })).optional(),
   // What the members who did not choose get (#1497): null is the built-in default. For the people who manage the spaces only
   default_notification_level: z.enum(['all', 'mine']).nullable().optional(),
+  // Whether members comment on its lessons or pages (#1440). For the people who manage the spaces, and on the page of a lesson
+  // for the people who manage the lessons
+  comments_enabled: z.boolean().optional(),
   // The members without access see the space with a lock (#1421, ADR 0082). For the people who manage the spaces only
   show_locked: z.boolean().optional(),
   // How many of its lessons or pages are free previews (#1881, ADR 0086). For the people who manage the spaces

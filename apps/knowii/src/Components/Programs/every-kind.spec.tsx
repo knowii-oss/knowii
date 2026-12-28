@@ -255,10 +255,11 @@ const lessonPage = (all: ProgramStep[], at: number, done: string[], more: Partia
     section={null}
     progress={{ done: done.includes(`l${at}`), course: progressOf(done) }}
     quiz={null}
+    comments={null}
     pages={PAGES}
     program={program(all)}
     inProgram={null}
-    permissions={{ canManagePages: false, canManageFreePreview: false }}
+    permissions={{ canManagePages: false, canManageFreePreview: false, canComment: false, canModerateComments: false }}
     {...more}
   />
 );

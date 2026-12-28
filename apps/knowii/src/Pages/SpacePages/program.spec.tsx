@@ -135,10 +135,11 @@ const pageOf = (program: Program | null, cuid: string, extra: Partial<React.Comp
       section={null}
       progress={null}
       quiz={null}
+      comments={null}
       pages={null}
       program={program}
       inProgram={null}
-      permissions={{ canManagePages: false, canManageFreePreview: false }}
+      permissions={{ canManagePages: false, canManageFreePreview: false, canComment: false, canModerateComments: false }}
       {...extra}
     />
     <Toaster />
@@ -1390,13 +1391,15 @@ describe('what stays on the page (#1866)', () => {
     act(() => handlers.get('.space.pages.reordered')?.({ community_cuid: 'c1', space_cuid: 'course' }));
 
     expect(router.reload).toHaveBeenCalledWith({
-      only: ['page', 'previous', 'next', 'position', 'section', 'pages', 'progress', 'quiz', 'program'],
+      only: ['page', 'previous', 'next', 'position', 'section', 'pages', 'progress', 'quiz', 'space', 'comments', 'permissions', 'program'],
     });
     expect(window.location.search).toBe('?program=notes-that-work');
   });
 
   it('reads the program again after a manager saves the page', async () => {
-    show([A, B], 'b', [], { permissions: { canManagePages: true, canManageFreePreview: false } });
+    show([A, B], 'b', [], {
+      permissions: { canManagePages: true, canManageFreePreview: false, canComment: false, canModerateComments: false },
+    });
     await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
     await userEvent.click(screen.getByRole('button', { name: 'Save the page' }));
     expect(router.reload).toHaveBeenLastCalledWith({ only: ['page', 'previous', 'next', 'position', 'section', 'pages', 'program'] });

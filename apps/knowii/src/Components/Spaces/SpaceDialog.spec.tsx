@@ -286,6 +286,67 @@ describe('SpaceDialog link spaces (#1294)', () => {
     );
   });
 
+  it('has the switch of the comments for a course and a pages space only, on for a new course and off for a new pages space (#1440)', async () => {
+    const create = vi
+      .spyOn(knowiiApiClient.communities.spaces, 'create')
+      .mockResolvedValue({ ok: true, message: '', data: { cuid: 's1', name: 'Writing' } as Space });
+    renderDialog();
+    const dialog = await screen.findByRole('dialog', { name: 'New space' });
+    const choose = async (type: RegExp) => {
+      await userEvent.click(within(dialog).getByRole('button', { name: /^Type/ }));
+      await userEvent.click(await screen.findByRole('option', { name: type }));
+    };
+    expect(within(dialog).queryByRole('checkbox', { name: /People can comment/ })).toBeNull();
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Writing');
+    await choose(/^Course/);
+    const lessons = within(dialog).getByRole('checkbox', { name: 'People can comment on the lessons' });
+    expect(lessons).toBeChecked();
+    expect(lessons).toHaveAccessibleDescription(/nobody adds a comment, and the ones that are there stay readable/);
+    await choose(/^Pages/);
+    expect(within(dialog).getByRole('checkbox', { name: 'People can comment on the pages' })).not.toBeChecked();
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'People can comment on the pages' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => expect(create).toHaveBeenCalledWith('c1', expect.objectContaining({ type: 'pages', comments_enabled: true })));
+  });
+
+  it('shows and sends the switch of the comments of a course that exists (#1440)', async () => {
+    const update = vi
+      .spyOn(knowiiApiClient.communities.spaces, 'update')
+      .mockResolvedValue({ ok: true, message: '', data: { cuid: 's1', name: 'Writing' } as Space });
+    renderDialog({
+      cuid: 's1',
+      name: 'Writing',
+      emoji: '',
+      description: '',
+      type: 'course',
+      visibility: 'members',
+      posting_policy: 'moderators',
+      space_group_cuid: 'sg2',
+      comments_enabled: false,
+    } as Space);
+    const dialog = await screen.findByRole('dialog');
+    const box = within(dialog).getByRole('checkbox', { name: 'People can comment on the lessons' });
+    expect(box).not.toBeChecked();
+    await userEvent.click(box);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(update).toHaveBeenCalledWith('c1', 's1', expect.objectContaining({ comments_enabled: true })));
+  });
+
+  it('does not send the switch of the comments for the other types', async () => {
+    const create = vi
+      .spyOn(knowiiApiClient.communities.spaces, 'create')
+      .mockResolvedValue({ ok: true, message: '', data: { cuid: 's1', name: 'Lounge' } as Space });
+    renderDialog();
+    const dialog = await screen.findByRole('dialog', { name: 'New space' });
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Lounge');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0]?.[1]).not.toHaveProperty('comments_enabled');
+  });
+
   it('does not send a URL for the other types', async () => {
     const create = vi
       .spyOn(knowiiApiClient.communities.spaces, 'create')

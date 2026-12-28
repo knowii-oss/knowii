@@ -122,6 +122,17 @@ describe('notificationHref (#1484)', () => {
     expect(threadOf(makeNotification('a', { kind: 'event_comment', level: 1, target }))).toBeNull();
   });
 
+  it('opens the page of the lesson at the comment for a comment, a reply or a mention on a lesson (#1440)', () => {
+    const target = { ...makeNotification('a').target, post_slug: null, post_cuid: null, page_slug: 'first-lesson', comment_cuid: 'k1' };
+
+    for (const kind of ['lesson_comment', 'comment_reply', 'mention'] as const) {
+      expect(notificationHref(makeNotification('a', { kind, level: 1, target }), route)).toBe(
+        '/pages.show/knowii/open/first-lesson#comment-k1',
+      );
+      expect(threadOf(makeNotification('a', { kind, level: 1, target }))).toBeNull();
+    }
+  });
+
   it('opens the report or the decision on "Your reports", without a space (#1480)', () => {
     const none: NotificationTarget = {
       post_slug: null,

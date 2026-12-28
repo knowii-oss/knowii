@@ -1,0 +1,124 @@
+import type { Comment, Community, Page, Pagination, Space } from '@knowii/common';
+import { knowiiApiClient, useAppData, useTypedPage } from '@knowii/common';
+import { useEffect, useRef, useState } from 'react';
+import { FaListCheck } from 'react-icons/fa6';
+import { CommentSection } from '@/Components/Comments/CommentSection';
+import { Button } from '@/Components/ui';
+import { LESSON_COMMENTS_WORDS, lessonKind } from './lesson-comments-words';
+
+/**
+ * The comments of the lesson as this reader finds them. WARNING: aligned with PageController.php and LessonComments.php
+ */
+export interface LessonCommentsData {
+  // `after_quiz`: the quiz of the lesson gives a grade, and the member did not answer it yet. Only the number comes with it
+  state: 'open' | 'after_quiz';
+  // Nobody adds a comment: the switch of the space, or the one of this lesson
+  off_by: 'space' | 'lesson' | null;
+  count: number;
+  items: Comment[];
+  pagination: Pagination | null;
+}
+
+interface LessonCommentsProps {
+  community: Community;
+  space: Space;
+  page: Page;
+  comments: LessonCommentsData;
+  // WARNING: aligned with PageController.php
+  permissions: { canManagePages: boolean; canComment: boolean; canModerateComments: boolean };
+  onGoToQuiz: () => void;
+  /**
+   * The switch of the lesson changed
+   */
+  onChanged: () => void;
+}
+
+const TITLE_ID = 'comments-title';
+
+/**
+ * The comments of a lesson or a page (#1440, ADR 0097): the section of the posts, the resources and the events, with the two
+ * things that only a lesson has, a quiz that comes first and a switch
+ */
+export function LessonComments({ community, space, page, comments, permissions, onGoToQuiz, onChanged }: LessonCommentsProps) {
+  const { showToast } = useAppData();
+  const user = useTypedPage().props.auth.user;
+  const [saving, setSaving] = useState(false);
+  const kind = lessonKind(space);
+  const { off_by: offBy, count } = comments;
+
+  // The button "Turn the comments on" goes away with the note that holds it: the focus goes to the title
+  const turnedOn = useRef(false);
+  useEffect(() => {
+    if (turnedOn.current && offBy === null) {
+      turnedOn.current = false;
+      if (document.activeElement === null || document.activeElement === document.body) {
+        document.getElementById(TITLE_ID)?.focus();
+      }
+    }
+  }, [offBy]);
+
+  if (comments.state === 'after_quiz') {
+    return (
+      <section aria-labelledby={TITLE_ID} className="flex flex-col gap-3 border-t border-border pt-6">
+        <h2 id={TITLE_ID} className="text-lg font-extrabold">
+          {count === 0 ? 'Comments' : count === 1 ? '1 comment' : `${count} comments`}
+        </h2>
+        <p className="flex items-start gap-2 text-muted">
+          <FaListCheck aria-hidden="true" className="mt-1 shrink-0" />
+          {LESSON_COMMENTS_WORDS.afterQuiz}
+        </p>
+        <div>
+          <Button variant="secondary" className="touch-target" onClick={onGoToQuiz}>
+            {LESSON_COMMENTS_WORDS.goToQuiz}
+          </Button>
+        </div>
+      </section>
+    );
+  }
+
+  const turnOn = async () => {
+    if (saving) {
+      return;
+    }
+    setSaving(true);
+    const result = await knowiiApiClient.communities.pages.setCommentsClosed(community.cuid, space.cuid, page.cuid, false);
+    setSaving(false);
+    if (!result.ok) {
+      showToast({ severity: 'error', summary: LESSON_COMMENTS_WORDS.didNotChange });
+      return;
+    }
+    turnedOn.current = true;
+    onChanged();
+  };
+
+  const note = () => {
+    if (!permissions.canManagePages) {
+      return LESSON_COMMENTS_WORDS.offForMembers(kind);
+    }
+    return offBy === 'space' ? LESSON_COMMENTS_WORDS.offInSpace(space.name, count) : LESSON_COMMENTS_WORDS.offForTeam(kind, count);
+  };
+
+  return (
+    <CommentSection
+      community={community}
+      subject={{ communityCuid: community.cuid, spaceCuid: space.cuid, pageCuid: page.cuid }}
+      initialComments={comments.items}
+      initialPagination={comments.pagination ?? undefined}
+      currentUserCuid={user?.cuid ?? null}
+      canComment={permissions.canComment}
+      closed={offBy !== null}
+      canModerate={permissions.canModerateComments}
+      emptyText={LESSON_COMMENTS_WORDS.empty(kind)}
+      closedNote={
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-border bg-well p-3 text-sm">
+          <p>{note()}</p>
+          {permissions.canManagePages && offBy === 'lesson' && (
+            <Button variant="secondary" size="sm" className="touch-target" loading={saving} onClick={() => void turnOn()}>
+              {LESSON_COMMENTS_WORDS.turnOn}
+            </Button>
+          )}
+        </div>
+      }
+    />
+  );
+}
