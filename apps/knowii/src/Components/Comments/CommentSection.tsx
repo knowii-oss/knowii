@@ -60,6 +60,10 @@ export interface CommentSectionProps {
    */
   closedNote?: ReactNode;
   /**
+   * Whether the field "Write a comment" holds words that are not sent
+   */
+  onDraft?: ((hasDraft: boolean) => void) | undefined;
+  /**
    * The words while there is no comment, for a person who can write the first one
    */
   emptyText?: string | undefined;
@@ -214,6 +218,12 @@ export function CommentSection(props: CommentSectionProps) {
   const { community, subject, currentUserCuid, canComment, closed = false, canModerate, onCountChange, onCommentsChange } = props;
   const { showToast } = useAppData();
   const isVisitor = useIsVisitor();
+  // The comments can close while a member writes (#1440): the field stays with its words, and the note says why nothing goes out
+  const [hasDraft, setHasDraft] = useState(false);
+  const onDraft = (has: boolean) => {
+    setHasDraft(has);
+    props.onDraft?.(has);
+  };
   // The lines of the comments that the page shows count as seen, those of a later page do not (#1853)
   const notifications = useNotificationsOptional();
   // The loaded comments (ADR 0073): the first pages, and after a hole the page of a comment that a link named
@@ -915,28 +925,30 @@ export function CommentSection(props: CommentSectionProps) {
         </div>
       )}
 
-      {canComment ? (
+      {closed && props.closedNote}
+      {canComment || (closed && hasDraft) ? (
         <div ref={composer}>
           <CommentForm
             communityCuid={subject.communityCuid}
             label="Write a comment"
             submitLabel="Comment"
             onSubmit={(values) => create(values.body, null)}
+            onDraft={onDraft}
           />
           {/* In the page before its words, else a screen reader does not say them */}
           <p role="status" className="sr-only">
             {postedText}
           </p>
         </div>
-      ) : // A person who is not a member: the way to comment (#1578), never where nobody comments. After a join, the comment
-      // field gets the focus
-      closed ? (
-        props.closedNote
       ) : (
-        <CommentWayIn
-          community={community}
-          focusAfterJoin={() => composer.current?.querySelector('textarea') ?? document.getElementById(COMMENTS_TITLE_ID)}
-        />
+        // A person who is not a member: the way to comment (#1578), never where nobody comments. After a join, the comment
+        // field gets the focus
+        !closed && (
+          <CommentWayIn
+            community={community}
+            focusAfterJoin={() => composer.current?.querySelector('textarea') ?? document.getElementById(COMMENTS_TITLE_ID)}
+          />
+        )
       )}
 
       <DeleteContentDialog

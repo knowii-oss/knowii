@@ -31,6 +31,10 @@ interface LessonCommentsProps {
    * The switch of the lesson changed
    */
   onChanged: () => void;
+  /**
+   * Whether the reader wrote words that are not sent
+   */
+  onDraft?: ((hasDraft: boolean) => void) | undefined;
 }
 
 const TITLE_ID = 'comments-title';
@@ -39,7 +43,7 @@ const TITLE_ID = 'comments-title';
  * The comments of a lesson or a page (#1440, ADR 0097): the section of the posts, the resources and the events, with the two
  * things that only a lesson has, a quiz that comes first and a switch
  */
-export function LessonComments({ community, space, page, comments, permissions, onGoToQuiz, onChanged }: LessonCommentsProps) {
+export function LessonComments({ community, space, page, comments, permissions, onGoToQuiz, onChanged, onDraft }: LessonCommentsProps) {
   const { showToast } = useAppData();
   const user = useTypedPage().props.auth.user;
   const [saving, setSaving] = useState(false);
@@ -109,6 +113,7 @@ export function LessonComments({ community, space, page, comments, permissions, 
       closed={offBy !== null}
       canModerate={permissions.canModerateComments}
       emptyText={LESSON_COMMENTS_WORDS.empty(kind)}
+      onDraft={onDraft}
       closedNote={
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-border bg-well p-3 text-sm">
           <p>{note()}</p>

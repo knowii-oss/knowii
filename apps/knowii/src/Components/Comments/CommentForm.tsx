@@ -51,6 +51,10 @@ export interface CommentFormProps {
    * button that opened the form.
    */
   onCancel?: () => void;
+  /**
+   * Whether the field holds words that are not sent, each time that this changes, and "no" when the form goes away
+   */
+  onDraft?: ((hasDraft: boolean) => void) | undefined;
 }
 
 /**
@@ -67,6 +71,7 @@ export function CommentForm({
   autoFocus = false,
   onSubmit,
   onCancel,
+  onDraft,
 }: CommentFormProps) {
   const id = useId();
   const mentions = useMentionSource(communityCuid);
@@ -107,6 +112,19 @@ export function CommentForm({
 
   const body = useWatch({ control: form.control, name: 'body' });
   const onlyName = startsWithName && body.trim() === initialBody.trim();
+
+  const hasDraft = body.trim() !== '' && body !== initialBody;
+  const sayDraft = useRef(onDraft);
+  useEffect(() => {
+    sayDraft.current = onDraft;
+  });
+  useEffect(() => {
+    if (!hasDraft) {
+      return;
+    }
+    sayDraft.current?.(true);
+    return () => sayDraft.current?.(false);
+  }, [hasDraft]);
 
   const submit = form.handleSubmit(async (values) => {
     const error = await onSubmit(values);

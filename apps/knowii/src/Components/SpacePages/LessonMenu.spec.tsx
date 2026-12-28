@@ -245,6 +245,20 @@ describe('the comments (#1440)', () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  it('come on again from another place, and the line says so', async () => {
+    const { rerender } = render(menuOf({ space: withComments }));
+    await pick('Turn the comments off');
+    expect(await screen.findByText('The comments of this lesson are off.')).toBeInTheDocument();
+    rerender(menuOf({ space: withComments, page: { ...lesson, comments_closed: true } }));
+    expect(screen.getByText('The comments of this lesson are off.')).toBeInTheDocument();
+
+    rerender(menuOf({ space: withComments }));
+    expect(screen.getByText('The comments of this lesson are on.')).toBeInTheDocument();
+    expect(screen.queryByText('The comments of this lesson are off.')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(writeComments).toHaveBeenLastCalledWith('c1', 's1', 'p1', true);
+  });
+
   it('of a page say "page", and a refusal changes nothing', async () => {
     writeComments.mockResolvedValue(refused(403, 'x'));
     render(menuOf({ space: { ...withComments, type: 'pages' } }));

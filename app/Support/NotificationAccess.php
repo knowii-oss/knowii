@@ -14,6 +14,7 @@ use App\Models\Space;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -215,8 +216,8 @@ final class NotificationAccess
     }
 
     /**
-     * The lines about a comment of a lesson whose quiz the member did not answer yet (#1440), by id. One query for the lessons,
-     * and two more when there is one, whatever the number of lines
+     * The lines about a comment of a lesson whose quiz the member did not answer yet (#1440), by id. A fixed number of queries,
+     * whatever the number of lines
      *
      * @param  Collection<int, Notification>  $rows
      * @param  Collection<int, Space>  $spaces
@@ -230,7 +231,8 @@ final class NotificationAccess
         if ($commentIds === []) {
             return [];
         }
-        $comments = Comment::query()->with('page')->whereIntegerInRaw('id', $commentIds)->whereNotNull('page_id')->get(['id', 'page_id'])->keyBy('id');
+        // Without the text of the lessons
+        $comments = Comment::query()->with(['page' => static fn (Relation $query) => $query->select(['id', 'cuid', 'space_id', 'community_id'])])->whereIntegerInRaw('id', $commentIds)->whereNotNull('page_id')->get(['id', 'page_id'])->keyBy('id');
 
         $pairs = [];
         $keys = [];

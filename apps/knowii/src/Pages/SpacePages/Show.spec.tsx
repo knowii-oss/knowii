@@ -102,7 +102,7 @@ describe('SpacePage', () => {
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
   });
 
-  it('follows the mark "Free preview" for the people who manage the pages, but not under an open editor', async () => {
+  it('follows the comments, and the mark "Free preview" for the people who manage the pages, but not under an open editor', async () => {
     const pageOf = (canManagePages: boolean) => (
       <AppDataProvider>
         <SpacePage
@@ -113,9 +113,9 @@ describe('SpacePage', () => {
     );
     const { rerender } = render(pageOf(false));
     const treeProps = () => screen.getByTestId('shell').dataset['treeProps'];
-    expect(treeProps()).toBe('');
+    expect(treeProps()).toBe('comments permissions');
     rerender(pageOf(true));
-    expect(treeProps()).toBe('page pages');
+    expect(treeProps()).toBe('page pages comments permissions');
 
     await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
     expect(treeProps()).toBe('');
@@ -131,7 +131,7 @@ describe('SpacePage', () => {
         />
       </AppDataProvider>,
     );
-    expect(screen.getByTestId('shell').dataset['treeProps']).toBe('page pages');
+    expect(screen.getByTestId('shell').dataset['treeProps']).toBe('page pages comments permissions');
     await userEvent.click(screen.getByRole('button', { name: /quiz/i }));
 
     expect(screen.getByTestId('shell').dataset['treeProps']).toBe('');
@@ -488,6 +488,21 @@ describe('SpacePage', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Check my answers' }));
       await waitFor(() => expect(router.reload).toHaveBeenCalledWith({ only: ['comments', 'permissions'] }));
       Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    });
+
+    it('go off while a member writes the first one: the words stay until the member takes them away', async () => {
+      const writes = { canManagePages: false, canManageFreePreview: false, canComment: true, canModerateComments: false };
+      const { rerender } = render(pageWith({ comments: { ...waiting, state: 'open', count: 0 }, permissions: writes }));
+      await userEvent.type(screen.getByRole('textbox', { name: 'Write a comment' }), 'My words');
+
+      const off = pageWith({ comments: null, permissions: { ...writes, canComment: false } });
+      rerender(off);
+      expect(screen.getByRole('textbox', { name: 'Write a comment' })).toHaveValue('My words');
+      expect(screen.getByText('New comments are off for this lesson.')).toBeInTheDocument();
+
+      await userEvent.clear(screen.getByRole('textbox', { name: 'Write a comment' }));
+      expect(screen.queryByRole('textbox', { name: 'Write a comment' })).toBeNull();
+      expect(screen.queryByRole('heading', { name: 'Comments' })).toBeNull();
     });
 
     it('do not load again after an answer when they are open already', async () => {

@@ -82,6 +82,8 @@ const MARKED_PROPS = ['page', 'pages'];
 const NO_PROPS: string[] = [];
 // The switch, the quiz and the right to comment change together (#1440)
 const COMMENTS_PROPS = ['comments', 'permissions'];
+// What follows the space beside the space itself. The switch of the comments of the whole space changes with it (#1440)
+const MANAGER_TREE_PROPS = [...MARKED_PROPS, ...COMMENTS_PROPS];
 
 /**
  * A page of a page space (#1179), or a lesson of a course space with its video (#1188): the text, then links to the
@@ -103,6 +105,10 @@ export default function SpacePage(props: Props) {
   const [progress, setProgress] = useState(props.progress);
   const [progressSource, setProgressSource] = useState(props.progress);
   const [savingProgress, setSavingProgress] = useState(false);
+  // The comments that the reader writes in now. When they go off, a member reads no comments of a lesson that has none: the
+  // words that are not sent stay on the screen
+  const [writingIn, setWritingIn] = useState<LessonCommentsData | null>(null);
+  const comments = props.comments ?? writingIn;
   const addQuizButton = useRef<HTMLButtonElement>(null);
   const editQuizButton = useRef<HTMLButtonElement>(null);
   const quizChanged = useRef(false);
@@ -266,8 +272,9 @@ export default function SpacePage(props: Props) {
         spaceGroups={props.spaceGroups}
         activeSpaceCuid={space.cuid}
         contentWidth={pathOutline ? 'wide' : 'readable'}
-        // The mark "Free preview", which the people who manage the pages see. As at a change of the page: not under an open editor
-        treeProps={props.permissions.canManagePages && !editing && !editingQuiz ? MARKED_PROPS : NO_PROPS}
+        // The comments, and the mark "Free preview", which the people who manage the pages see. As at a change of the page: not
+        // under an open editor
+        treeProps={editing || editingQuiz ? NO_PROPS : props.permissions.canManagePages ? MANAGER_TREE_PROPS : COMMENTS_PROPS}
       >
         {/* The outline comes in the lesson or after it in the code too: the keyboard follows what the eye sees. The lesson
             keeps its place, so a window that changes its width keeps the answers of a quiz */}
@@ -509,13 +516,14 @@ export default function SpacePage(props: Props) {
             </article>
             {/* After the end of the lesson, and after the end of the step in a program (#1440). Open and closed by the quiz are
               two cards: the first answer brings the comments */}
-            {props.comments && (
+            {comments && (
               <LessonComments
-                key={`${page.cuid}-${props.comments.state}`}
+                key={`${page.cuid}-${comments.state}`}
                 community={community}
                 space={space}
                 page={page}
-                comments={props.comments}
+                comments={comments}
+                onDraft={(hasDraft) => setWritingIn(hasDraft ? { ...comments, off_by: 'lesson' } : null)}
                 permissions={props.permissions}
                 onGoToQuiz={() => {
                   quizCard.current?.scrollIntoView({ block: 'start' });

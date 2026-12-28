@@ -9,6 +9,7 @@ use App\Models\Page;
 use App\Models\Quiz;
 use App\Models\User;
 use App\Support\LessonCommentAccess;
+use App\Support\LessonComments;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -88,6 +89,12 @@ test('the people who manage the lessons read the comments without the quiz', fun
     expect(lessonCommentsAsSeenBy($this->c[$who], $this->quizLesson))->toBe(LESSON_COMMENTS_OPEN);
 })->with(['owner', 'admin', 'moderator']);
 
+test('a moderator who cannot delete the content of others manages the lessons, so reads the comments without the quiz', function () {
+    DB::table('communities')->where('id', $this->c['community']->id)->update(['moderator_permissions' => json_encode(['delete_content' => false])]);
+
+    expect(lessonCommentsAsSeenBy($this->c['moderator'], $this->quizLesson))->toBe(LESSON_COMMENTS_OPEN);
+});
+
 test('a quiz that gives no grade keeps nothing closed', function () {
     $this->quizLesson->quiz->update(['pass_mark' => 0]);
 
@@ -109,6 +116,7 @@ test('the comments follow each change of the quiz', function () {
     expect($list())->toBe(403);
     previewAsk($this->c['member'], 'PATCH', lessonCommentsPath($this->quizLesson, $mine), ['body' => 'Changed'])->assertForbidden();
     previewAsk($this->c['member'], 'DELETE', lessonCommentsPath($this->quizLesson, $mine))->assertForbidden();
+    expect(User::query()->findOrFail($this->c['member']->id)->can('update', $mine->fresh()))->toBeFalse();
 
     $save(0, 'Another one?');
     expect($list())->toBe(200);
@@ -126,6 +134,26 @@ test('a lesson that gets a quiz closes its comments for the members who read the
 
     expect(lessonCommentsAsSeenBy($this->c['member'], $this->lesson)['page'])->toMatchArray(['state' => 'after_quiz'])
         ->and(lessonCommentsAsSeenBy($this->c['member'], $this->lesson)['list'])->toBe(403);
+});
+
+test('the people who did not answer the quiz cost no query each', function () {
+    $people = User::factory()->withUserProfile()->count(4)->create();
+    $people->each(fn (User $user) => $this->c['community']->users()->attach($user, ['role' => 'member']));
+    $pages = [$this->quizLesson, Page::factory()->inSpace($this->spaces['course'])->create(), Page::factory()->inSpace($this->spaces['course'])->create()];
+    lessonQuiz($pages[1]);
+    lessonQuiz($pages[2]);
+    $queriesOf = function (int $persons, int $lessons) use ($people, $pages): int {
+        $read = Page::query()->with('space.community')->findMany(array_map(fn (Page $page): int => $page->id, array_slice($pages, 0, $lessons)));
+        $pairs = User::query()->with(['communities', 'accessGroups'])->findMany($people->take($persons)->modelKeys())->crossJoin($read)->all();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        expect(LessonCommentAccess::closedAmong(array_values($pairs)))->toHaveCount($persons * $lessons);
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+
+    expect($queriesOf(4, 3))->toBe($queriesOf(1, 1));
 });
 
 test('in a public course, a person who is not a member learns nothing of the comments of a graded lesson', function (?string $reader, int $status) {
@@ -199,7 +227,8 @@ test('a person who tries a free lesson gets no word and no number of its comment
     }
     expect($this->c['member']->can('view', $this->lesson))->toBeTrue()
         ->and($this->c['member']->can('viewComments', $this->lesson))->toBeFalse()
-        ->and($this->c['member']->can('view', $comment))->toBeFalse();
+        ->and($this->c['member']->can('view', $comment))->toBeFalse()
+        ->and(LessonComments::summary($this->c['member'], $this->lesson))->toBeNull();
     // The control: a reader of the course
     expect(previewAsk($this->insider, 'GET', previewUrl($this->lesson))->json('props.comments.count'))->toBe(1);
 });

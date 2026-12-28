@@ -147,6 +147,17 @@ test('a reply tells the author of the comment, a mention the member, and one com
         ->and(lcnRows('moderator')->pluck('kind')->all())->toBe([KnowiiNotificationKind::LessonComment]);
 });
 
+test('a reply to another member tells the author of the lesson nothing', function () {
+    $question = lessonComment($this->c['admin'], $this->lesson, 'A question');
+    // No open line that could take the reply in
+    Notification::query()->delete();
+
+    lessonComment($this->c['member'], $this->lesson, 'An answer', $question);
+
+    expect(lcnRows('moderator'))->toHaveCount(0)
+        ->and(lcnRows('admin')->pluck('kind')->all())->toBe([KnowiiNotificationKind::CommentReply]);
+});
+
 test('before the quiz, a member gets no line about a comment of the lesson, a mention included', function () {
     lessonComment($this->c['admin'], $this->quizLesson, 'The answer is '.LESSON_COMMENT_SECRET.' @lcn-member');
     expect(lcnRows('member'))->toHaveCount(0);
