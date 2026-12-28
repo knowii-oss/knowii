@@ -10,12 +10,16 @@
  * The ways to the row that do not pass through the event
  */
 const REPLAY_WAYS = [
-    // The model, by its import or by its name beside it
+    // The model, by its import, alone or in a group, or by its name beside it
     '/\bModels\\\\Replay\b/',
+    '/\bModels\\\\\{[^}]*\bReplay\b/',
     '/(?<!::)\bReplay::/',
     // The relation, and the table in a query of text
     '/->replay\b/',
     '/\breplays\b/i',
+    // The relation by its name in a text: $event['replay'], $event->getAttribute('replay'), data_get($event, 'replay.url')
+    '/(?<=[\w)\]])\[[\'"]replay[\'"]\]/',
+    '/\b(getAttribute|getAttributeValue|getRelation|getRelationValue|relationLoaded|data_get|pluck|value|only)\([^;]*?[\'"](\w+\.)*replay(\.\w+)*[\'"]/',
     // The column of before
     '/replay_url/',
 ];
@@ -75,7 +79,7 @@ test('only these classes see the row of a replay', function () {
 
 test('a class that loads the replay with its events is a list of events, a path of a program, a report or an export', function () {
     // The name of the relation in a load. "Replay only", an answer of a member, is the same word
-    expect(replayFilesThatHold(["/\\b(with|without|load|loadMissing|has|whereHas|whereDoesntHave|whereRelation|withExists|withCount)\\([^();]*'replay'/", "/RELATIONS = \\[[^\\]]*'replay'/"]))->toBe([
+    expect(replayFilesThatHold(["/\\b(with|without|load|loadMissing|has|whereHas|whereDoesntHave|whereRelation|withExists|withCount|withWhereHas|loadCount|loadExists)\\([^();]*'(\\w+\\.)*replay(:[\\w,]+)?'/", "/RELATIONS = \\[[^\\]]*'(\\w+\\.)*replay(:[\\w,]+)?'/"]))->toBe([
         'app/Actions/Communities/ExportCommunity.php',
         'app/Actions/Users/ExportUser.php',
         'app/Support/MyEvents.php',
@@ -97,6 +101,10 @@ test('a new reader that goes around the event is found', function (string $code,
     'the relation' => ['return $event->replay !== null;', true],
     'the relation, when there is an event' => ['return $event?->replay?->url;', true],
     'the model' => ['use App\Models\Replay; return Replay::query()->exists();', true],
+    'the model in a group of imports' => ['use App\Models\{Event, Replay}; return new Replay;', true],
+    'the relation as a key' => ['return $event["replay"];', true],
+    'the relation by its name' => ['return $event->getAttribute("replay");', true],
+    'a path through the event' => ['return data_get($step, "event.replay.url");', true],
     'the table' => ["return DB::table('replays')->count();", true],
     'a query of text' => ["return DB::select('SELECT 1 FROM replays');", true],
     'the event' => ['/* The replays of $event->replay */ return $event->hasPublishedReplay() && $answer === KnowiiEventAnswer::Replay;', false],

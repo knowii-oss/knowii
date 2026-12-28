@@ -298,6 +298,17 @@ test('a link does not take the place of a film', function () {
     expect(Replay::query()->sole()->source)->toBe(KnowiiReplaySource::Recording);
 });
 
+test('a film that is not ready can be published, and stays in its state: the members do not have it yet', function () {
+    Replay::factory()->of($this->event)->film()->unpublished()->create(['state' => KnowiiReplayState::Making]);
+
+    rplCall('PATCH', 'host', ['published' => true])->assertOk();
+
+    expect(Replay::query()->sole())->state->toBe(KnowiiReplayState::Making)->published_at->not->toBeNull()
+        ->and($this->event->refresh()->hasPublishedReplay())->toBeFalse()
+        ->and($this->event->replay_notified_at)->toBeNull();
+    expect(rplCall('GET', 'member')->assertOk()->json('data.state'))->not->toBe('published');
+});
+
 test('a publication needs a link, and to take back what is not there changes nothing', function (string $case) {
     rplMake($case);
 
