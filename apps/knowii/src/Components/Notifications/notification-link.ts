@@ -75,12 +75,17 @@ export const messageInAddress = (): string | null => itemInAddress(messageAnchor
  * 10. the end of an access (#1452): "Your access" on the page about the community, which needs no space
  * 11. a comment of a lesson or a page (#1440): its page with `#comment-{cuid}`
  *
+ * A new lesson (#1475) opens its page. A line that bundles several new lessons opens the course.
+ *
  * The server builds the same addresses for its emails (ItemAddress.php): one table of cases tests both. The ones of point 7
  * are in ModerationMessages.php.
  *
  * Null when the notification has no space (it cannot be opened). A line of the "Catch up" card (#1476) has the same target.
  */
-export function notificationHref(notification: Pick<Notification, 'community' | 'space' | 'target'>, route: RouteFn): string | null {
+export function notificationHref(
+  notification: Pick<Notification, 'community' | 'space' | 'target'> & Partial<Pick<Notification, 'items_count'>>,
+  route: RouteFn,
+): string | null {
   const { community, space, target } = notification;
   if (target.decision_cuid) {
     const query = { [USER_REPORTS_DECISION_QUERY_PARAM]: target.decision_cuid, [USER_REPORTS_VIEW_QUERY_PARAM]: 'decisions' };
@@ -124,6 +129,10 @@ export function notificationHref(notification: Pick<Notification, 'community' | 
   if (target.post_slug) {
     const anchor = target.comment_cuid ? `#${commentHash(target.comment_cuid)}` : '';
     return `${route(POST_URL, { ...base, postSlug: target.post_slug })}${anchor}`;
+  }
+  if (target.page_slug) {
+    const isOneLesson = (notification.items_count ?? 1) <= 1;
+    return isOneLesson ? route(PAGE_URL, { ...base, pageSlug: target.page_slug }) : route(SPACE_URL, base);
   }
   return null;
 }

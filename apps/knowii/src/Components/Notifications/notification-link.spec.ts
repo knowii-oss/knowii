@@ -201,6 +201,15 @@ describe('notificationHref (#1484)', () => {
     };
     expect(notificationHref(makeNotification('a', { target: empty }), route)).toBeNull();
   });
+
+  it('opens a new lesson, and the course for several new lessons in one line (#1475)', () => {
+    const target = { ...makeNotification('a').target, post_slug: null, post_cuid: null, comment_cuid: null, page_slug: 'first-lesson' };
+    const line = (items_count: number) => makeNotification('a', { kind: 'lesson_new', level: 2, target, items_count });
+
+    expect(notificationHref(line(1), route)).toBe('/pages.show/knowii/open/first-lesson');
+    expect(notificationHref(line(2), route)).toBe('/spaces.show/knowii/open');
+    expect(threadOf(line(1))).toBeNull();
+  });
 });
 
 const NO_TARGET: NotificationTarget = {
