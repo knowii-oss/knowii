@@ -46,6 +46,7 @@ use App\Models\UserEntitlement;
 use App\Support\AccessReason;
 use App\Support\JoinGrants;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
 
@@ -381,20 +382,28 @@ test('a place that a program got with an API token ends with the token', functio
 
 test('a change for a community of 5,000 members is one job for the room, and the job reads the people of the room only', function () {
     $session = roomOpen();
-    roomEnter('host');
+    // Nobody here runs the room. The job looks for one and stops at the first: with the host there, the number of its queries would
+    // depend on the order in which the database gives the two people
     roomEnter('member');
+    roomEnter('other');
     $now = now();
     foreach (array_chunk(range(1, 5_000), 1_000) as $numbers) {
         DB::table('users')->insert(array_map(static fn (int $number): array => ['cuid' => 'crowd'.$number, 'name' => 'Crowd', 'username' => 'crowd-'.$number, 'email' => "crowd-{$number}@example.com", 'created_at' => $now, 'updated_at' => $now], $numbers));
     }
     DB::insert("insert into community_members (cuid, community_id, user_id, role, created_at, updated_at) select cuid, ?, id, 'member', now(), now() from users where cuid like 'crowd%'", [$this->community->id]);
-    $queries = function (Closure $work): int {
+    $rows = 0;
+    Event::listen('eloquent.retrieved: *', function () use (&$rows): void {
+        $rows++;
+    });
+    // The queries of one run of the job, and the rows that it loads
+    $workOfTheJob = function () use ($session, &$rows): array {
+        $rows = 0;
         DB::flushQueryLog();
         DB::enableQueryLog();
-        $work();
+        (new CheckRoomPlaces($session->cuid))->handle();
         DB::disableQueryLog();
 
-        return count(DB::getQueryLog());
+        return ['queries' => count(DB::getQueryLog()), 'rows' => $rows];
     };
     expect($this->community->users()->count())->toBeGreaterThan(5_000);
 
@@ -404,8 +413,10 @@ test('a change for a community of 5,000 members is one job for the room, and the
 
     (new CheckRoomPlaces($session->cuid))->handle();
     $this->media->calls = [];
-    $withTheCrowd = $queries(fn () => (new CheckRoomPlaces($session->cuid))->handle());
-    expect($this->media->calls)->toBe(['people'])->and($withTheCrowd)->toBeLessThan(30);
+    $withTheCrowd = $workOfTheJob();
+    expect($this->media->calls)->toBe(['people'])
+        ->and($withTheCrowd['queries'])->toBeLessThan(30)
+        ->and($withTheCrowd['rows'])->toBeGreaterThan(0)->toBeLessThan(40);
     DB::table('users')->where('cuid', 'like', 'crowd%')->delete();
-    expect($queries(fn () => (new CheckRoomPlaces($session->cuid))->handle()))->toBe($withTheCrowd);
+    expect($workOfTheJob())->toBe($withTheCrowd);
 });
