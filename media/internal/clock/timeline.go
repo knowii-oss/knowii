@@ -74,6 +74,16 @@ func (t *Timeline) Packet(rtp, at int64, newest, empty bool) []Shift {
 	return shifts
 }
 
+// Tick ends what was looked at for long enough. A quiet microphone sends so little that its next packet can come too late for it.
+func (t *Timeline) Tick(at int64) []Shift {
+	if t.pause != nil && at-t.pause.at > pauseLasts {
+		if shift, moved := t.endPause(at); moved {
+			return []Shift{shift}
+		}
+	}
+	return nil
+}
+
 // Report takes a report of the sender: the sample rtp belongs to the moment sent on the clock of the person.
 func (t *Timeline) Report(rtp, sent, at int64) {
 	if !t.started {

@@ -210,6 +210,7 @@ func (t *Track) Tick(now int64) {
 	if t.ended {
 		return
 	}
+	t.shift(t.line.Tick(now))
 	t.drain(now, false)
 	t.release(now, false)
 	if t.file != nil && now-t.storedAt > stillOpen {
