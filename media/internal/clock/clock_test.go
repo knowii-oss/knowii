@@ -68,6 +68,12 @@ func TestMadeSources(t *testing.T) {
 		}
 		return 0
 	}
+	better := func(at int64) int64 { // for 40 s the way takes 250 ms longer, and then it is fast again
+		if at > 60*Second && at < 100*Second {
+			return 250 * ms
+		}
+		return 0
+	}
 	crumbs := make([]step, 40) // the sound falls behind by 20 ms, again and again: no hole is large enough to be seen
 	for i := range crumbs {
 		crumbs[i] = step{60*Second + int64(i)*100*ms, 20 * ms}
@@ -100,10 +106,15 @@ func TestMadeSources(t *testing.T) {
 		{"no report, and a sound card 2000 ppm too slow", []*source{fast(microphone(), -2000), camera()}, right, 0},
 		{"the first report after 25 s, and then a slower network", []*source{slow(microphone().tell(25*Second, till), worse), slow(camera().tell(25*Second, till), worse)}, right, 0},
 		{"a slower network, and then the sound stands still", []*source{slow(reports(microphone(step{120 * Second, 400 * ms})), worse), slow(reports(camera()), worse)}, right, 0},
-		{"no camera, a slower network, and then the sound stands still", []*source{slow(reports(microphone(step{120 * Second, 400 * ms})), worse)}, within{"sound": 1000}, 80},
+		{"no camera, a slower network, and then the sound stands still", []*source{slow(reports(microphone(step{120 * Second, 400 * ms})), worse)}, within{"sound": 300}, 66},
 		{"only the pictures come later", []*source{reports(microphone()), slow(reports(camera()), worse)}, right, 0},
 		{"the packets come in another order", []*source{slow(reports(microphone(step{60 * Second, 300 * ms})), mixed), slow(reports(camera()), mixed)}, right, 0},
 		{"the network stands still", []*source{slow(reports(microphone()), outage), slow(reports(camera()), outage)}, right, 0},
+		{"the network gets fast again", []*source{slow(reports(microphone()), better), slow(reports(camera()), better)}, right, 0},
+		{"the network gets fast again, and the count of the sound jumps then", []*source{slow(reports(microphone(step{100 * Second, -5500 * ms})), better), slow(reports(camera()), better)}, right, 0},
+		{"the network gets slower, and the count of the sound jumps in a mute", []*source{slow(reports(mute(microphone(step{65500 * ms, -600 * ms}), 65*Second, 70*Second)), worse), slow(reports(camera()), worse)}, right, 0},
+		{"the network gets slower and hides a small jump until the second report", []*source{slow(reports(mute(microphone(step{65500 * ms, -200 * ms}), 65*Second, 70*Second)), worse), slow(reports(camera()), worse)}, within{"sound": 250, "camera": 0}, 76},
+		{"no camera, and the network gets fast again", []*source{slow(reports(microphone()), better)}, within{"sound": 700}, 108},
 		{"the network gets slower", []*source{slow(reports(microphone()), worse), slow(reports(camera()), worse)}, right, 0},
 	}
 	for _, c := range cases {
@@ -147,15 +158,15 @@ func TestOnlyReportsMoveThePerson(t *testing.T) {
 func TestAReportFromBeforeAShiftIsLate(t *testing.T) {
 	s := samples{rate: 1000}
 	for i := range int64(5) {
-		s.report(i*1000, i*Second, i*Second)
+		s.report(i*1000, i*Second)
 	}
 	s.shift(500*ms, 5*Second)
-	s.report(5000, 5*Second, 6*Second)
-	s.report(5100, 5100*ms, 6*Second)
+	s.report(5000, 5*Second)
+	s.report(5100, 5100*ms)
 	if s.target != 500*ms {
 		t.Errorf("the old relation came back: %d", s.target)
 	}
-	s.report(6000, 6480*ms, 7*Second)
+	s.report(6000, 6480*ms)
 	if s.target != 480*ms || s.guessed {
 		t.Errorf("the first report after a shift is better than the guess: %d", s.target)
 	}
@@ -163,11 +174,11 @@ func TestAReportFromBeforeAShiftIsLate(t *testing.T) {
 
 func TestALateReportAfterTwoShifts(t *testing.T) {
 	s := samples{rate: 1000}
-	s.report(0, 0, 0)
+	s.report(0, 0)
 	s.shift(500*ms, Second)
 	s.shift(400*ms, 2*Second)
-	s.report(2000, 2*Second, 3*Second)
-	s.report(2100, 2100*ms, 3*Second)
+	s.report(2000, 2*Second)
+	s.report(2100, 2100*ms)
 	if s.target != 900*ms {
 		t.Errorf("the relation from before both shifts came back: %d", s.target)
 	}
