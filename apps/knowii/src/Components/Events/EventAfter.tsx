@@ -1,8 +1,8 @@
 import type { SpaceEvent } from '@knowii/common';
-import { toDate } from '@knowii/common';
-import { useLayoutEffect, useRef } from 'react';
+import { toDate, useAppData } from '@knowii/common';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { FaPen } from 'react-icons/fa6';
-import { ErrorBoundary, focusInView, LinkButton, MarkdownContent } from '@/Components/ui';
+import { ErrorBoundary, focusInView, focusWentAway, LinkButton, MarkdownContent } from '@/Components/ui';
 import { EVENT_WORDS } from './event-words';
 import { EventReplay } from './EventReplay';
 import { ReplayMedia } from './ReplayMedia';
@@ -23,6 +23,8 @@ export interface EventAfterProps {
   now: Date;
   onChanged: () => void;
 }
+
+const titleClasses = 'scroll-mt-24 text-lg font-extrabold focus-visible:outline-2 focus-visible:outline-primary';
 
 /**
  * The section "After the event": the replay, the notes, and what the team does with both. The server decides who gets what:
@@ -46,17 +48,58 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
   }, [isFirst]);
   const { replay } = event;
   const ids = [communityCuid, spaceCuid, event.cuid] as const;
-  if (toDate(event.ends_at).getTime() > now.getTime()) {
+  const isOver = toDate(event.ends_at).getTime() <= now.getTime();
+  const isOfCancelled = isOver && event.state === 'cancelled' && replay?.team?.state === 'ready';
+  // The block of the people who run the event (EventReplay) says its changes itself
+  const isTeamBlock = isOver && event.state === 'published' && replay?.team != null;
+  const media = isOfCancelled
+    ? replay.team
+    : isOver && event.state === 'published' && !isTeamBlock && replay?.state === 'published'
+      ? replay
+      : null;
+
+  // What a person watches can go away under their hands: it was taken back or deleted, or the event was cancelled. The title of the
+  // section takes the focus then, or the one of the page when the section went away too. Without the focus in it, nothing moves
+  const { showToast } = useAppData();
+  const title = useRef<HTMLHeadingElement>(null);
+  const focused = useRef<Element | null>(null);
+  const address = media === null ? null : (media.film?.url ?? media.url);
+  const addressBefore = useRef(address);
+  useEffect(() => {
+    if (addressBefore.current === address) {
+      return;
+    }
+    addressBefore.current = address;
+    if (isTeamBlock || focused.current === null || focused.current.isConnected || !focusWentAway()) {
+      return;
+    }
+    const heading = title.current ?? document.getElementById('event-title');
+    if (heading !== null) {
+      focusInView(heading);
+    }
+    showToast({ severity: 'info', summary: address === null ? EVENT_WORDS.replayGone : EVENT_WORDS.replayIsAnother });
+  }, [address, isTeamBlock, showToast]);
+  const watched = media !== null && (
+    <div
+      onFocus={(focus) => {
+        focused.current = focus.target;
+      }}
+    >
+      <ReplayMedia ids={ids} media={media} title={event.title} onChanged={onChanged} />
+    </div>
+  );
+
+  if (!isOver) {
     return null;
   }
-  if (event.state === 'cancelled' && replay?.team?.state === 'ready') {
+  if (isOfCancelled) {
     return (
       <section aria-labelledby="event-after-title" className="flex flex-col gap-4">
-        <h2 id="event-after-title" className="text-lg font-extrabold">
+        <h2 ref={title} tabIndex={-1} id="event-after-title" className={titleClasses}>
           {EVENT_WORDS.replay}
         </h2>
         <p className="text-sm">{EVENT_WORDS.replayOfCancelled}</p>
-        <ReplayMedia ids={ids} media={replay.team} title={event.title} onChanged={onChanged} />
+        {watched}
       </section>
     );
   }
@@ -70,14 +113,14 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
 
   return (
     <section ref={section} aria-labelledby="event-after-title" className="flex flex-col gap-4">
-      <h2 id="event-after-title" className="text-lg font-extrabold">
+      <h2 ref={title} tabIndex={-1} id="event-after-title" className={titleClasses}>
         {EVENT_WORDS.afterEvent}
       </h2>
       {replay?.team != null ? (
         <EventReplay ids={ids} title={event.title} replay={replay} team={replay.team} onChanged={onChanged} />
       ) : (
         <>
-          {replay?.state === 'published' && <ReplayMedia ids={ids} media={replay} title={event.title} onChanged={onChanged} />}
+          {watched}
           {replay?.state === 'planned' && <p className="text-muted">{EVENT_WORDS.replayPlanned}</p>}
           {replay?.state === 'unavailable' && <p className="text-muted">{EVENT_WORDS.replayUnavailable}</p>}
         </>
