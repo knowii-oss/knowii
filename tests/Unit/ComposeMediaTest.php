@@ -161,6 +161,8 @@ test('the CI job of the media server looks at files that exist, and runs as a pa
     expect($workflow)->toContain("\npermissions:\n  contents: read\n\njobs:\n")
         ->and($workflow)->not->toContain('write')->not->toContain('secrets.')->not->toContain('pull_request_target')
         ->and((string) file_get_contents($root.'/tools/test/rooms.sh'))->toContain('--fail-on-skipped tests/Unit/MediaServerContractTest.php')
-        ->toContain('--fail-on-skipped tests/Unit/RoomWebhookSignatureTest.php');
+        ->toContain('--fail-on-skipped tests/Unit/RoomWebhookSignatureTest.php')
+        ->toContain('--fail-on-skipped tests/Unit/RecorderContractTest.php')
+        ->and(substr_count((string) file_get_contents($root.'/tools/test/rooms.sh'), '--fail-on-skipped'))->toBe(5);
     expect((string) file_get_contents($root.'/.github/workflows/ci.yml'))->toContain("  rooms:\n    name: Rooms\n    uses: ./.github/workflows/rooms.yml\n");
 });

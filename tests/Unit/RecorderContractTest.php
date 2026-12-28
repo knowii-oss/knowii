@@ -276,9 +276,14 @@ test('the recorder in memory can be away, start again, and have a full disk', fu
     $recorder->freeBytes = 999;
     expect($recorder->state($name)?->end)->toBe(KnowiiRecorderEnd::DiskFull);
 
-    $recorder->restart();
     $recorder->freeBytes = 1_000;
+    // A recording that stored nothing leaves no folder
+    $empty = newRecordingName();
+    $recorder->start(startIn($server, $room, $empty));
+    $recorder->stop($empty);
+    $recorder->restart();
     expect($recorder->state($name))->toBeNull()
         ->and($server->people($room))->toBe([])
-        ->and(refusalOf(static fn () => $recorder->start(startIn($server, $room, $name))))->toBe(KnowiiRecorderRefusal::Ended);
+        ->and(refusalOf(static fn () => $recorder->start(startIn($server, $room, $name))))->toBe(KnowiiRecorderRefusal::Ended)
+        ->and($recorder->start(startIn($server, $room, $empty))->phase)->toBe(KnowiiRecorderPhase::Ready);
 });
