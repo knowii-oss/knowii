@@ -9,6 +9,7 @@ This folder is the technical reference of the Knowii Platform. It describes how 
 | [Architecture overview](architecture/overview.md)                              | The system, its runtime processes, the repository layout and the environments                             |
 | [High-level design](architecture/high-level-design.md)                         | The domain model, multi-community scoping, request flow, authorization, real time, security               |
 | [Back-end design](architecture/backend.md)                                     | Actions and contracts, API controllers, errors, events, WebSocket channels                                |
+| [The recorder](architecture/recorder.md)                                       | The calls, the list and the files of the program that records the live rooms                              |
 | [Roles and permissions](architecture/roles-and-permissions.md)                 | Who can do what in a community: roles, moderator rights, abilities per policy                             |
 | [External account service](architecture/external-account-service.md)           | The contract of a sign-in provider: sign-in, new sign-in, entitlements, change calls                      |
 | [Front-end design](architecture/frontend.md)                                   | Pages, UI components, themes, the API client, `useSocket`, the CSP rules for the front-end                |

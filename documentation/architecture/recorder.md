@@ -1,0 +1,134 @@
+# The recorder
+
+The recorder stores the voices, the cameras and the shared screens of a live room, for the people who said yes ([ADR 0094](../adr/0094-a-recording-stores-the-tracks-and-the-film-comes-after.md), [ADR 0095](../adr/0095-only-a-person-who-says-yes-is-in-a-recording.md), the [design](../design/rooms/design.md), section 7). It is a program of ours in Go, in `media/`, and it runs beside the media server from `compose.media.yaml` with the profile `recordings` ([#1938](https://github.com/knowii-oss/knowii/issues/1938)).
+
+**Nothing in the application starts a recording yet.** Only the health check asks the recorder. The recording of a session comes with a later slice.
+
+This page is the contract between the recorder and the application: the calls, the list and the files. Another recorder that keeps it can take the place of this one.
+
+## What it does and what it does not
+
+1. It enters a room as a hidden participant, with a place that the application signs (`MediaServer::signRecorder`). It never has the secret of the media server.
+2. It stores a track only while the attribute `recorded` of its person is exactly `yes`. Nothing, or another word, is a no. A new answer counts at once: after a no, every packet is thrown away on arrival. The page of a person cannot write the attribute, only our server can.
+3. It writes the tracks as they arrive and decodes nothing. The film is made after the session.
+4. It decides nothing else. The application starts it, asks it and stops it. The recorder never calls the application.
+5. It knows a person by the identifier in the room only, and its log names nobody: a line has the identifier of the recording and what happened.
+
+## The parts of the program
+
+| Folder                     | What it does                                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `media/cmd/recorder`       | The program: its settings, its start and its end, `recorder health` for Docker                                |
+| `media/internal/api`       | The calls of this page                                                                                        |
+| `media/internal/recording` | One recording: who is stored, the list, the disk, the reasons to stop                                         |
+| `media/internal/room`      | The connection to the media server. Its file `livekit.go` is the only one that imports the library of LiveKit |
+| `media/internal/track`     | One track: lost packets, full pictures, pauses, sizes                                                         |
+| `media/internal/clock`     | The times of all tracks on one clock                                                                          |
+| `media/internal/codec`     | Opus, VP8 and H.264: what a packet holds                                                                      |
+| `media/internal/matroska`  | The files                                                                                                     |
+| `media/internal/disk`      | The free space and the mark of the volume                                                                     |
+
+## The calls
+
+HTTP and JSON on port 8090, inside the network `media` only. Every call needs `Authorization: Bearer <MEDIA_SECRET>`, but `GET /health/live`. `{id}` is the identifier of the recording: 10 to 40 small letters and digits. It is the name of the folder too.
+
+| Call                                                                           | Answers                                                                                                                                                                             |
+| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /recordings/{id}/start` with `token`, `min_free_bytes` and `max_seconds` | 201: in the room, and nothing is stored. 200: it is there already, and the new token is not used. 409 `ended`, 422 `field`, 502 `refused` or `unreachable`, 503 `busy`, 507 `space` |
+| `POST /recordings/{id}/store`                                                  | 200: it stores from now on. This moment is the time zero of the recording. A second call changes nothing. 404 `unknown`, 409 `ended`                                                |
+| `GET /recordings/{id}`                                                         | 200: the state. 404 `unknown`                                                                                                                                                       |
+| `POST /recordings/{id}/stop`                                                   | 200: the last state, after every file is closed. A second call gives the same. 404 `unknown`                                                                                        |
+| `GET /health`                                                                  | 200: `version`, `list_version`, `free_bytes`, `running`, `disk_mark`. 500 `disk`: it cannot write                                                                                   |
+| `GET /health/live`                                                             | 200, without a content. For Docker                                                                                                                                                  |
+
+1. A refusal is `{"error": "<word>"}`. Every call can also answer 401 `secret`. `start` can answer 400 `json` (the body is not JSON) and 413 `size` (above 16 KB).
+2. `ended`: a recording with this identifier ran before. No file is ever written over. `refused`: the media server does not take the token, or has no such room. `unreachable`: the media server does not answer. `busy`: four recordings run. `space`: less than `min_free_bytes` is free.
+3. `unknown`: the recording never began, or the recorder started again since. Then the list says what is there.
+4. **`start` and `store` are two calls**, so that the application shows the mark "Recorded" between them. A recorder that does not come never shows a mark, and nothing is stored before the mark.
+5. `disk_mark` is the content of the file `.mark` in the volume. The application reads the same file, and so knows that both have the same volume.
+
+The state:
+
+| Field        | What it is                                                         |
+| ------------ | ------------------------------------------------------------------ |
+| `state`      | `ready` (in the room, nothing is stored), `recording` or `stopped` |
+| `why`        | Why it stopped (below). Only with `stopped`                        |
+| `at_ms`      | How long it stores, or stored, in milliseconds                     |
+| `bytes`      | What the files take                                                |
+| `free_bytes` | The free space of the disk, at the last look                       |
+| `people`     | How many people are stored now                                     |
+| `left_out`   | Somebody who is not stored had the microphone on                   |
+
+It stops by itself, and says why:
+
+| `why`        | When                                                                                                                                     |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `asked`      | The application called `stop`                                                                                                            |
+| `room_ended` | The room ended, or the application removed the recorder from it                                                                          |
+| `connection` | The media server was away for more than 30 seconds                                                                                       |
+| `disk`       | Less than `min_free_bytes` is free. It looks every 5 seconds                                                                             |
+| `write`      | A file could not be written                                                                                                              |
+| `too_long`   | It stored for `max_seconds`                                                                                                              |
+| `not_asked`  | No `store` within a minute after `start`, or no call for this recording during 10 minutes: the application that decides about it is away |
+| `shutdown`   | The recorder itself was stopped, for example by an update                                                                                |
+
+**The application asks the state each minute.** It is also how the recorder knows that somebody still decides about the recording.
+
+## The files
+
+The volume `media-work` holds the folder `recordings/<id>/` with the list, `list.jsonl`, and one file for each part of a track, `t<track>-<part>.mkv`.
+
+1. A file is Matroska with one track: Opus for a sound, VP8 or H.264 for a picture. It holds the time of each picture and each sound, so nothing has to be a constant number of pictures a second.
+2. A new file begins when the picture gets another size: a phone turns, a window is resized, the browser sends less.
+3. A picture file starts with a full picture. At least one full picture a minute follows, so that the film maker can begin near every moment.
+4. The files and the folder belong to the user 1000, as the application, which reads and deletes them. Nothing in the volume belongs in a backup.
+5. After a stop by force, a file plays to about its last two seconds. After a loss of power, it plays to the last line `stored` of the list: the files go to the disk every 5 seconds.
+
+## The list, version 1
+
+`list.jsonl` is one JSON object on each line, and lines are only added. A time is in whole milliseconds since `store`.
+
+| `type`      | Fields                                                                                         | When                                                                                      |
+| ----------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `start`     | `version`, `recording`, `started_at` (UTC)                                                     | The first line                                                                            |
+| `track`     | `track`, `person`, `kind` (`microphone`, `camera`, `screen` or `screen_sound`), `at`           | The first packet of a track that is stored                                                |
+| `file`      | `file`, `track`, `codec` (`opus`, `vp8` or `h264`), `width` and `height` for a picture, `from` | A file begins                                                                             |
+| `file_end`  | `file`, `from`, `to`, `bytes`                                                                  | A file is closed                                                                          |
+| `stored`    | `at`, `files`: a list of `file`, `to` and `bytes`                                              | Every 5 seconds: what is safe on the disk. It is the end of a file that has no `file_end` |
+| `off`, `on` | `track`, `at`                                                                                  | A microphone or a camera goes off, and on again                                           |
+| `speaking`  | `at`, `people`                                                                                 | Who speaks from this moment on. Only people who are stored                                |
+| `left_out`  | `at`                                                                                           | Once: somebody who is not stored had the microphone on. Without a name                    |
+| `gap`       | `from`, `to`                                                                                   | The recorder had no connection to the room                                                |
+| `refused`   | `person`, `kind`, `cause`, `at`                                                                | A track that it cannot store: another codec, or too many tracks                           |
+| `track_end` | `track`, `at`, and numbers about the connection                                                | A track ends                                                                              |
+| `stop`      | `at`, `why`                                                                                    | The recording ends. A line `stored` can still follow                                      |
+
+1. A new type or a new field keeps the version, and a reader passes over what it does not know. When a line gets another meaning, the version changes.
+2. **No line says that a person said no, came or left.** A person who takes the yes back is a `track_end`, like a person who turns the camera off.
+3. The list names the people who are stored, so it lives and goes with the files.
+
+`App\Support\Rooms\RecordingList::read()` reads it, and never fails because of what a list holds:
+
+| The list                                                      | What the reader says                                             |
+| ------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Is not there, or is empty                                     | `isMissing`                                                      |
+| Has no `stop`, or a file without a `file_end`                 | `isComplete()` is false. The file ends at its last line `stored` |
+| Has a line that is cut, or that says something that cannot be | `isDamaged`. The line is left out, the rest stays                |
+| Has another version                                           | `isNewer`. The lines that the reader knows are there             |
+| Has a line above 64 KB, or is larger than 64 MB               | `isDamaged`. The reader stops there                              |
+
+## One clock for all tracks
+
+Each track counts its own time from a number of its own. The media server passes on the reports of each sender, which say the clock of the sender for a count. The recorder brings them to its own clock:
+
+1. The reports of the last 60 seconds with the smallest delay place the clock of a person. All tracks of one connection share one value, so a voice and its picture stay together.
+2. A track without a report starts with the arrival of its packets, and goes over to the reports when two of them agree.
+3. A sound waits 0.8 seconds before it is written. A browser stops the count of a microphone that is off, or lets it jump, and the wait shows this before a sound gets a wrong time.
+4. A packet that is missing can still come for 1.5 seconds. Then a picture waits for the next full one, which the recorder asks for. A sound goes on.
+
+## Change it
+
+1. `bash tools/test/recorder.sh` runs the checks and the tests of `media/` and looks at the image. It needs Docker and no Go.
+2. `bash tools/test/rooms.sh` starts the media server and the recorder from `compose.media.yaml` and runs `tests/Unit/RecorderContractTest.php` against them: the same cases as for `Tests\Fakes\FakeRecorder`. A new rule goes into that test first. Then it stops the recorder by force and plays what is left.
+3. **A change of what the image holds needs a new version**, in `media/VERSION` and in `compose.media.yaml`. The CI job "Rooms" says so. The workflow `media-image.yml` publishes a version once, after the merge into `main`.
+4. A change of the calls or of the list changes this page, the recorder and the application in one pull request.

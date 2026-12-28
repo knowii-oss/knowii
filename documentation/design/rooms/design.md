@@ -1,6 +1,6 @@
 # Live rooms, recordings and replays design for the Knowii Platform (2026-12-27)
 
-Status: Approved (2026-12-27). Built: R1a (#1930), the media server beside the application, R1b (#1931), a session by the API, R1c (#1932), the booking of the rooms, and the first part of R2a (#1933), the form of an event with a live room and the number of cameras, without the page of the room; V1a (#1936), the replay with its publication; V1b (#1937), a stored film with its player. Tracking issue: #1412, with #1334 (stored video), #1388 (events) and #1835 (cohorts). Decision records: [ADR 0092](../../adr/0092-a-live-room-is-the-place-of-an-event.md) (the room and its session), [ADR 0093](../../adr/0093-a-place-in-a-room-ends-with-the-access.md) (the end of an access), [ADR 0094](../../adr/0094-a-recording-stores-the-tracks-and-the-film-comes-after.md) (the recording), [ADR 0095](../../adr/0095-only-a-person-who-says-yes-is-in-a-recording.md) (the yes of a person) and [ADR 0096](../../adr/0096-a-replay-is-one-film-with-its-transcript-from-any-source.md) (the replay).
+Status: Approved (2026-12-27). Built: R1a (#1930), the media server beside the application, R1b (#1931), a session by the API, R1c (#1932), the booking of the rooms, and the first part of R2a (#1933), the form of an event with a live room and the number of cameras, without the page of the room; K1a (#1938), the recorder, which nothing starts yet; V1a (#1936), the replay with its publication; V1b (#1937), a stored film with its player. Tracking issue: #1412, with #1334 (stored video), #1388 (events) and #1835 (cohorts). Decision records: [ADR 0092](../../adr/0092-a-live-room-is-the-place-of-an-event.md) (the room and its session), [ADR 0093](../../adr/0093-a-place-in-a-room-ends-with-the-access.md) (the end of an access), [ADR 0094](../../adr/0094-a-recording-stores-the-tracks-and-the-film-comes-after.md) (the recording), [ADR 0095](../../adr/0095-only-a-person-who-says-yes-is-in-a-recording.md) (the yes of a person) and [ADR 0096](../../adr/0096-a-replay-is-one-film-with-its-transcript-from-any-source.md) (the replay).
 
 A host opens a room on the page of an event. The people see, hear and write to each other there. Afterwards the same page shows the replay and its text. It serves a session of 2 to 30 people. Most sessions have fewer than 10.
 
@@ -88,7 +88,7 @@ Measured on 2026-12-27 on a development machine (LiveKit 1.14.1, simulated peopl
 | Media server, 30 cameras and 30 viewers, one large picture and a few small ones         | 1.6 processors                                                                           |
 | Film of the whole room, live, by the recorder of LiveKit                                | 1.5 to 2 processors, up to 2.2 GB of memory. Not beside the application                  |
 | **Our recorder: 10 cameras, 10 microphones and a 1080p screen, stored as they are**     | **0.09 processor and 32 MB of memory, for ten minutes, with no hole in a constant tone** |
-| The same recorder, stopped by force                                                     | The files play up to the last second                                                     |
+| The same recorder, stopped by force                                                     | The files play up to about the last two seconds                                          |
 | **Film from the parts, 720p, on one processor**: a screen with the speaker              | 7 seconds for each minute, 0.26 GB for an hour                                           |
 | The same, nine pictures                                                                 | 20 seconds for each minute, 0.73 GB for an hour                                          |
 | Transcript                                                                              | 12 to 15 minutes for an hour of speech, on 2 to 4 processors                             |
@@ -224,9 +224,10 @@ What it costs: the replay comes later, without reactions, hands or the grid, and
 
 **The recorder** enters the room as a hidden participant with the official library of LiveKit for Go, chooses the tracks of the people who said yes, and writes what arrives. It does not decode, so it is small.
 
-1. Every track is stored in a container that holds the time of each picture (Matroska), H.264 too. The times of all tracks are brought to one clock with the reports of the senders.
-2. After a loss, it asks for a new full picture. A picture that changes its size (a phone that turns, a window that is resized) starts a new file.
-3. Its list and its files are our format, described in `documentation/`. The application knows only `start`, `state`, `stop` and the list, so another recorder that writes the same list can take its place.
+1. Every track is stored in a container that holds the time of each picture (Matroska), H.264 too. The times of all tracks are brought to one clock with the reports of the senders, and only a report moves that clock. A track without a report starts with the arrival of its packets, and goes over when two reports agree.
+2. A sound waits 0.8 seconds before it is written: K0 showed that a browser stops the count of a sound that is off, or lets it jump.
+3. A lost packet can still come for 1.5 seconds. Then the recorder asks for a new full picture, and stores no picture until it comes. A picture that changes its size (a phone that turns, a window that is resized) starts a new file.
+4. Its list and its files are our format, described in [recorder.md](../../architecture/recorder.md). The application knows only `start`, `store`, `state`, `stop` and the list, so another recorder that writes the same list can take its place. `start` enters the room, and `store` begins to store: the mark comes between the two.
 
 **What gives way, in this order: a session, then the application, then the film, then the text.** When a session opens, the film and the text stop at once and go on later where they were. `rooms:settle` checks it. Only one of the two runs at a time. After 2 hours of waiting the film may run beside a session, with the lowest weight. The text never does. After a restart of the server, both go on by themselves. An estimate: 15 to 25 minutes for an hour with a shared screen, 40 to 70 minutes with many pictures.
 
@@ -244,18 +245,18 @@ What it costs: the replay comes later, without reactions, hands or the grid, and
 
 ### 7.3 Start, stop, and the mark
 
-1. "Record" says what will happen, then a countdown of 5 seconds for everybody. The mark "Recorded" is on the screen of everybody before the first track is stored. It is a word with a dot, in the room, in the small window and at the door.
+1. "Record" says what will happen, then a countdown of 5 seconds for everybody. The recorder enters the room during the countdown (`start`), then the mark "Recorded" is on the screen of everybody, and only then the first track is stored (`store`). It is a word with a dot, in the room, in the small window and at the door.
 2. A sound and an announcement tell the start and the stop.
 3. The mark goes when the recorder says that it stopped. A mark without a recording is possible for a moment, a recording without a mark is not.
 4. "Stop recording" and "Record" again make a second recording. The film holds all of them, one after the other.
-5. The recording stops by itself: at the end of the session, 60 seconds after the last person who can run it left, and when the disk of the server has less than `MEDIA_MIN_FREE_GB` (5) left. The host then reads why.
+5. The recording stops by itself: at the end of the session, 60 seconds after the last person who can run it left, and when the disk of the server has less than `MEDIA_MIN_FREE_GB` (5) left. The host then reads why. The recorder also stops when the application did not ask for it during 10 minutes, because then nobody can stop it.
 
 ### 7.4 What can go wrong while it runs
 
 1. **Our server asks, the recorder answers.** `rooms:settle` asks each minute, and the webhook "the recorder left" asks at once.
-2. A recorder that stopped by force leaves files that play to the last second. The recording gets the state `lost`, and a new one starts by itself with the same answers. The host reads "The recording has a gap of 40 seconds." A gap can take up to 2 minutes.
+2. A recorder that stopped by force leaves files that play to about the last two seconds. The recording gets the state `lost`, and a new one starts by itself with the same answers. The host reads "The recording has a gap of 40 seconds." A gap can take up to 2 minutes.
 3. The recorder writes in a list what it stores, with its times. After the session, the list is compared with the time between "Record" and "Stop". The files alone say too little: silence sends almost nothing. A difference above 10 seconds is told to the host: "The recording holds 58 of 60 minutes. A part from 17:32 is missing."
-4. The recorder does not start in 15 seconds: "The recording did not start. The session goes on." with "Try again". The mark never showed.
+4. The recorder does not come into the room in 15 seconds: "The recording did not start. The session goes on." with "Try again". The mark never showed.
 
 ### 7.5 The film
 
@@ -340,7 +341,7 @@ A replay is the same thing for the reader, wherever it comes from.
 
 ## 10. The containers
 
-An operator who wants none of this has no new container, port, header, script or button. **`compose.media.yaml` is a project of its own**, `<project>-media`, which joins the network and the volumes of the application by name. It has a folder and an `.env` of its own: the trial of R1a showed that the `COMPOSE_PROJECT_NAME` in the `.env` of the application wins over the name in the file. The volume `media-work` comes with K1a, the first service that writes there. An update of the application never touches it, and a session goes on during one.
+An operator who wants none of this has no new container, port, header, script or button. **`compose.media.yaml` is a project of its own**, `<project>-media`, which joins the network and the volumes of the application by name. It has a folder and an `.env` of its own: the trial of R1a showed that the `COMPOSE_PROJECT_NAME` in the `.env` of the application wins over the name in the file. The volume `media-work` and the network `media`, which has no way out, come with `compose.production.yaml`, because the application uses both. The recorder is on that network only: it reaches the media server and the application, and nothing else. The media server is on both networks and tells its address inside too (`advertise_internal_ip`), and its relay leads to no address inside: the CI job "Rooms" checks it. An update of the application never touches it, and a session goes on during one.
 
 | Service    | Profile      | Setting that turns it on | What it is                                           | Limits and weight                        |
 | ---------- | ------------ | ------------------------ | ---------------------------------------------------- | ---------------------------------------- |

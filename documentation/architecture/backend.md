@@ -189,6 +189,17 @@ The voices and the pictures of a live room go through a media server beside the 
 4. `config/rooms.php` reads the four settings through `RoomsSettings`: all, or none. The five limits (people, cameras, minutes, sessions, booked events) have a default. A wrong one stops the start with a text that names it. `Features::exists(KnowiiFeature::Rooms)` needs them too.
 5. `MediaServerCheck` is the check `rooms` of `app:health`. In a full run its problem is a warning, because a failure there would undo an update of the application. Asked by its name on an instance without the service, the command says that the live rooms are not set. `rooms:idle` tells the update script whether a room is open, and with an exit code of its own that the media server does not answer: only then can the files of the media project be the cause.
 
+## The recorder of the live rooms
+
+The recorder stores the tracks of the people who said yes, beside the media server (#1938, [ADR 0094](../adr/0094-a-recording-stores-the-tracks-and-the-film-comes-after.md)). [recorder.md](recorder.md) has its calls, its list and its files. Nothing starts a recording yet.
+
+1. `App\Contracts\Rooms\Recorder` is all that the application asks of it: `start`, `store`, `state`, `stop`, `health`. `HttpRecorder` is the client, with the rules of the client of the media server: no log, no second try, and no secret in an exception. `RecorderUnavailableException` is no answer, `RecorderRefusedException` another secret, and `RecorderRejectedException` a refusal with its reason (`KnowiiRecorderRefusal::canPass()` says whether the same call can work later).
+2. `MediaServer::signRecorder` signs its place in a room: hidden, hears and sees, sends nothing. It is in the list of `MediaServer::people` under the name that the application gave it.
+3. `Tests\Fakes\FakeRecorder` is the same in memory, in the rooms of a `FakeMediaServer`. `tests/Unit/RecorderContractTest.php` runs the same cases against both.
+4. `RecordingList::read` reads the list of a recording from the disk `media-work`, the volume that both share. It never throws for what a list holds.
+5. `config/recorder.php` reads `RECORDER_URL` and `MEDIA_SECRET` through `RecorderSettings`: both or none, and only with the live rooms.
+6. `RecorderCheck` is the check `media` of `app:health`: the recorder answers, knows the secret, writes a list that this version reads, shares the volume, and 15 GB are free. In a full run its problem is a warning, as the one of the media server.
+
 ## The live room of an event
 
 An event with `has_room` takes place in a live room, in place of a meeting address (#1931, [ADR 0092](../adr/0092-a-live-room-is-the-place-of-an-event.md), [ADR 0093](../adr/0093-a-place-in-a-room-ends-with-the-access.md)). `App\Support\Rooms` holds the rules:
