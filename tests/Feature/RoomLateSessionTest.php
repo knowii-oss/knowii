@@ -354,9 +354,8 @@ test('an event that is deleted at the moment of an opening stands in the way of 
     $other = lateEvent('08:00', '08:30');
     $gone = RoomSession::factory()->create(['event_id' => $other->id, 'community_id' => $other->community_id, 'opened_at' => now()]);
     $isDeleted = false;
-    $mine = $this->event->id;
-    DB::listen(static function ($query) use ($other, $mine, &$isDeleted): void {
-        if (! $isDeleted && str_contains($query->sql, 'from "room_sessions"') && str_contains($query->sql, '"event_id" !=') && in_array($mine, $query->bindings, true)) {
+    DB::listen(static function ($query) use ($other, &$isDeleted): void {
+        if (! $isDeleted && str_contains($query->sql, 'from "room_sessions"') && ! str_contains($query->sql, '"event_id"')) {
             $isDeleted = true;
             DB::table('events')->where('id', $other->id)->delete();
         }
@@ -365,6 +364,23 @@ test('an event that is deleted at the moment of an opening stands in the way of 
     $this->travelTo(lateMoment('10:10'));
     roomOpen();
     expect($isDeleted)->toBeTrue()->and(RoomSession::query()->whereKey($gone->id)->exists())->toBeFalse();
+});
+
+test('an opening reads the other sessions one time, however many run late', function () {
+    config()->set('rooms.max_sessions', 20);
+    foreach (range(1, 6) as $i) {
+        $event = lateEvent('08:00', '09:00');
+        RoomSession::factory()->of($event)->create(['opened_at' => lateMoment('08:00')->utc()]);
+    }
+    $this->travelTo(lateMoment('10:10'));
+    $reads = 0;
+    $isLocked = false;
+    DB::listen(static function ($query) use (&$reads, &$isLocked): void {
+        $isLocked = $isLocked || str_contains($query->sql, 'pg_advisory_xact_lock');
+        $reads += $isLocked && str_starts_with($query->sql, 'select') && str_contains($query->sql, 'from "room_sessions"') && ! str_contains($query->sql, '"event_id"') ? 1 : 0;
+    });
+    RoomSessions::open($this->c['host'], $this->event);
+    expect($reads)->toBe(1)->and(RoomSession::query()->open()->count())->toBe(7);
 });
 
 test('a room that opened early keeps the rooms until its event', function () {
