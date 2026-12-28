@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Constants;
 use App\Enums\KnowiiFeature;
+use App\Models\Replay;
 use App\Support\FeatureParts;
 use App\Support\Features;
 use App\Support\Films\MediaDisk;
@@ -34,7 +35,8 @@ use Throwable;
  * by its name (`--only=rooms`), it fails as the others, and an instance without the service says so.
  *
  * `media` (#1937) says that the disk of the films is nearly full, at the number where no new film is made. An instance that stores no
- * film and has no recordings has no line. It is a warning in the same way.
+ * film and has no recordings has no line. It is a warning in the same way. In production, it also asks for `REPLAYS_SENT_BY` once a film
+ * is stored: there, the web server sends the films.
  *
  * `--json` prints `{"healthy": bool, "checks": [{"name", "status": "ok" | "warn" | "fail", "problem"}]}`. `healthy` says the same as the
  * exit code, so a warning shows in `checks` only.
@@ -58,6 +60,8 @@ class HealthCheckCommand extends Command
     private const string ROOMS_OFF = 'The live rooms are switched off on this instance (FEATURES_OFF). Nothing was checked.';
 
     private const string MEDIA_NOT_USED = 'This instance stores no film and has no recordings. Nothing was checked.';
+
+    private const string SET_SENT_BY = 'set REPLAYS_SENT_BY=web-server, with the location /_films/ in the web server (SELF_HOSTING.md, "Films of replays")';
 
     public function handle(): int
     {
@@ -105,7 +109,7 @@ class HealthCheckCommand extends Command
                     'mail-queue' => $this->checkMailQueue(),
                     'reverb' => $this->checkReverb(),
                     'rooms' => app(MediaServerCheck::class)->problem(),
-                    'media' => app(MediaDisk::class)->problem(),
+                    'media' => $this->checkMedia(),
                     default => $this->checkScheduler(),
                 };
             } catch (Throwable $exception) {
@@ -152,6 +156,14 @@ class HealthCheckCommand extends Command
     private function storesFilms(): bool
     {
         return Features::exists(KnowiiFeature::Recordings) || rescue(static fn (): bool => FeatureParts::of(KnowiiFeature::Recordings)->holdsPersonalData(), false, false);
+    }
+
+    private function checkMedia(): ?string
+    {
+        $isSentByPhp = app()->isProduction() && config('replays.sent_by') === null && Replay::query()->whereNotNull('path')->exists();
+        $problems = array_filter([app(MediaDisk::class)->problem(), $isSentByPhp ? self::SET_SENT_BY : null]);
+
+        return $problems === [] ? null : implode('. Also: ', $problems);
     }
 
     /**
