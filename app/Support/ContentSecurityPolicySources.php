@@ -51,6 +51,18 @@ final class ContentSecurityPolicySources
     }
 
     /**
+     * The media server of the live rooms (`ROOMS_URL`, wss://): the connection of a page, and its requests to the same address.
+     *
+     * @return list<string> None without live rooms
+     */
+    public static function roomsOrigins(?string $url): array
+    {
+        $origin = self::origin(trim((string) $url));
+
+        return $origin === null ? [] : [$origin, (string) preg_replace('/^ws/i', 'http', $origin)];
+    }
+
+    /**
      * Origin (scheme, host and port) of a URL, or null when the URL has no host.
      */
     public static function origin(?string $url): ?string
