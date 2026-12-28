@@ -964,14 +964,18 @@ describe('"What comes next" (#1868)', () => {
   it('moves and removes a program with the keyboard: the focus stays beside it, and the last one clears the list', async () => {
     const { user } = open(linked());
     await screen.findByText('Only some access groups can start it. The others see "Not open for you yet".');
-    rowOfNext(1).getByRole('button', { name: 'Move up: program 2' }).focus();
+    rowOfNext(1)
+      .getByRole('button', { name: /^Move up: .*For the choir/ })
+      .focus();
     await user.keyboard('{Enter}');
-    await waitFor(() => expect(rowOfNext(0).getByRole('button', { name: 'Move up: program 1' })).toHaveFocus());
+    await waitFor(() => expect(rowOfNext(0).getByRole('button', { name: /^Move up: .*For the choir/ })).toHaveFocus());
+    // The place is said: the eyes see it, a screen reader does not
+    expect(screen.getByText(/For the choir.* is now 1 of 2$/)).toHaveAttribute('role', 'status');
     expect(rowOfNext(0).getByRole('textbox', { name: /^For whom/ })).toHaveValue('You sing');
 
-    await user.click(rowOfNext(0).getByRole('button', { name: 'Remove program 1' }));
+    await user.click(rowOfNext(0).getByRole('button', { name: /^Remove .*For the choir/ }));
     await waitFor(() => expect(rowOfNext(0).getByRole('button', { name: /^Program/ })).toHaveFocus());
-    await user.click(rowOfNext(0).getByRole('button', { name: 'Remove program 1' }));
+    await user.click(rowOfNext(0).getByRole('button', { name: /^Remove .*Letters/ }));
     await waitFor(() => expect(button('Add a program')).toHaveFocus());
     await user.click(button('Save'));
     await saysOnly('Saved');

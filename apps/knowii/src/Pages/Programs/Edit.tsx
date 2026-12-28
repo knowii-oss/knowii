@@ -1,4 +1,4 @@
-import type { Community, NavigationSpaceGroup, Program } from '@knowii/common';
+import type { Community, CourseForProgram, NavigationSpaceGroup, Program } from '@knowii/common';
 import { COMMUNITY_URL, isolate, PROGRAM_URL, PROGRAMS_URL, useTypedPage } from '@knowii/common';
 import { FaRoute } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
@@ -16,12 +16,16 @@ interface Props {
    * With its path. Null: a new program, which the first save creates
    */
   program: Program | null;
+  /**
+   * For a new program: a course that it can start from
+   */
+  course?: CourseForProgram | null;
 }
 
 /**
  * The page where a person who writes the programs makes one or changes one (#1863, design 6.5)
  */
-export default function EditProgramPage({ community, spaceGroups, program }: Props) {
+export default function EditProgramPage({ community, spaceGroups, program, course }: Props) {
   const account = useTypedPage().props.auth.user?.cuid ?? '';
   const title = program === null ? PROGRAM_WORDS.newProgram : `${PROGRAM_WORDS.edit}: ${isolate(program.title)}`;
   return (
@@ -49,7 +53,7 @@ export default function EditProgramPage({ community, spaceGroups, program }: Pro
       titleInContent
     >
       <CommunityShell community={community} spaceGroups={spaceGroups}>
-        <ProgramEditor account={account} community={community} program={program} />
+        <ProgramEditor account={account} community={community} program={program} course={course} />
       </CommunityShell>
     </AppLayout>
   );

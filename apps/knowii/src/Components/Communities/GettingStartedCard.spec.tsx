@@ -100,12 +100,12 @@ describe('the "Getting started" card on the community home (#1398, design 6.2)',
     [
       { programs: 1, program: { cuid: 'p1', title: 'Notes that work', slug: 'notes-that-work' } },
       'Start with Notes that work',
-      'A path with one next step at a time.',
+      'This program shows you the next step.',
       '/programs.show/garden/notes-that-work',
     ],
-    [{ programs: 2 }, 'Choose where to start', '2 paths, each with one next step at a time.', '/programs.index/garden'],
+    [{ programs: 2 }, 'Choose where to start', '2 programs. Each one shows you the next step.', '/programs.index/garden'],
     // One is marked, and the member started another one
-    [{ programs: 1 }, 'Choose where to start', 'A path with one next step at a time.', '/programs.index/garden'],
+    [{ programs: 1 }, 'Choose where to start', 'This program shows you the next step.', '/programs.index/garden'],
   ])('leads to the program that is marked "Start here", or to the list of several (#1864): %j', async (details, label, help, href) => {
     const card = gettingStartedFixture();
     render(home({ ...card, steps: [...(card.steps ?? []), { key: 'program', done: false, ...details }] }));

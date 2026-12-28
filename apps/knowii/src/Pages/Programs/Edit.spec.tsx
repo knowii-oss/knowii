@@ -65,6 +65,24 @@ describe('the page of the editor of programs (#1863)', () => {
     expect(await violations()).toEqual([]);
   });
 
+  it('says that a course can become a program, until the new program has a step', async () => {
+    render(
+      <AppDataProvider>
+        <EditProgramPage
+          community={PROGRAM_COMMUNITY}
+          spaceGroups={[]}
+          program={null}
+          course={{ count: 1, name: 'Guitar basics', slug: 'guitar' }}
+        />
+      </AppDataProvider>,
+    );
+
+    const link = screen.getByRole('link', { name: 'Guitar basics' });
+    expect(link).toHaveAttribute('href', '/spaces.show/tests/guitar');
+    expect(link.closest('p')).toHaveTextContent('You have a course? Make a program from it: Guitar basics');
+    expect(await violations()).toEqual([]);
+  });
+
   it('is the page of one program, under the page that the members see', async () => {
     show(programOf([programStepOf('a', { own_title: null, target_title: 'Step a', gone: false })], { state: 'published', version: 2 }));
 
