@@ -121,7 +121,7 @@ describe('the decision of the team on a report (#1394, design 6.4 point 6)', () 
     const save = screen.getByRole('button', { name: 'Save decision' });
     await userEvent.click(save);
     expect(await screen.findByText('Name the law or the rule, and say why.')).toHaveAttribute('role', 'alert');
-    expect(screen.getByRole('textbox', { name: /Note to Bruno Author/ })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('textbox', { name: /Note to Bruno Author/ })).toHaveFocus());
     expect(decide).not.toHaveBeenCalled();
     expect((await axe.run(container, AXE_OPTIONS)).violations).toEqual([]);
 

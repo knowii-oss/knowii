@@ -365,7 +365,7 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
     expect(secondLink).toHaveAccessibleDescription(/^Use an address that starts with http:\/\/ or https:\/\//);
     expect(screen.getByRole('textbox', { name: 'Title' })).toHaveAttribute('aria-invalid', 'true');
     // The switch comes before the fields
-    expect(screen.getByRole('switch')).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('switch')).toHaveFocus());
     // The status names the fields, as the screen shows them
     expect(screen.getByText('Check 3 fields: the switch, Title, the link of way in 2.')).toBeInTheDocument();
     expect((await axe.run(container, AXE_OPTIONS)).violations).toEqual([]);
@@ -386,7 +386,7 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
     expect(screen.getByText('Enter the name of the way in')).toHaveAttribute('role', 'alert');
     expect(screen.getByText('Check 2 fields: the name of way in 1, the link of way in 1.')).toBeInTheDocument();
     expect(update).not.toHaveBeenCalled();
-    expect(within(screen.getByRole('group', { name: 'Way in 1' })).getAllByRole('textbox')[0]).toHaveFocus();
+    await waitFor(() => expect(within(screen.getByRole('group', { name: 'Way in 1' })).getAllByRole('textbox')[0]).toHaveFocus());
     expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
   });
 

@@ -200,7 +200,7 @@ describe('the report dialog (#1394, design 6.2)', () => {
     const goodFaith = within(dialog).getByRole('checkbox', { name: 'I believe that this report is correct and complete.' });
     await waitFor(() => expect(text).toHaveAccessibleDescription(expect.stringContaining('Say what is wrong.')));
     expect(goodFaith).toHaveAccessibleDescription('Confirm that your report is correct and complete.');
-    expect(text).toHaveFocus();
+    await waitFor(() => expect(text).toHaveFocus());
     expect(send).not.toHaveBeenCalled();
     expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
 

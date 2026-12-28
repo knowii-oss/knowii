@@ -144,7 +144,7 @@ describe('useFocusOnRefusal', () => {
     expect(screen.getByLabelText('Name')).not.toHaveFocus();
     await userEvent.click(screen.getByRole('button', { name: 'End' }));
 
-    expect(screen.getByLabelText('Name')).toHaveFocus();
+    await waitFor(() => expect(screen.getByLabelText('Name')).toHaveFocus());
   });
 
   it('gives the focus after each refusal, also with the same error', async () => {
@@ -154,7 +154,7 @@ describe('useFocusOnRefusal', () => {
       act(() => finish());
       await userEvent.click(screen.getByRole('button', { name: 'End' }));
 
-      expect(screen.getByLabelText('Name')).toHaveFocus();
+      await waitFor(() => expect(screen.getByLabelText('Name')).toHaveFocus());
       expect(inView).toHaveBeenCalledTimes(time);
     }
   });
