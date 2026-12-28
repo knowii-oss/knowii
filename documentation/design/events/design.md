@@ -111,7 +111,7 @@ Table `events` (rules.md "Data": `id`, `cuid`, timestamps, constrained keys).
 | `capacity`                                                                         | 1 to 5 000, nullable (7.7)                                                                           |
 | `state`                                                                            | `draft`, `published`, `cancelled`                                                                    |
 | `replay_expected`                                                                  | boolean: shows the answer "Replay only" (3.6)                                                        |
-| `replay_url`, `notes`, `notes_html`                                                | the recording link and the Markdown notes after the event                                            |
+| `notes`, `notes_html`                                                              | the Markdown notes after the event. The replay is a row of `replays` (#1936, ADR 0096)               |
 | `sequence`                                                                         | integer from 0; goes up on a change of time, place, address or state; used by the `.ics` file (6.5)  |
 | `published_notified_at`, `replay_notified_at`, `reminded_24h_at`, `reminded_1h_at` | guards so that each notification runs once; the two reminder guards reset when the start moves (8.3) |
 
@@ -415,7 +415,7 @@ This maps each moment to rows 25 to 29 and the levels of the notification design
 
 ### 8.5 Kind 29: replay ready
 
-1. Written once, when `replay_url` goes from empty to a value (`replay_notified_at`). A later edit writes nothing.
+1. Written once, when the replay is published for the first time (`replay_notified_at`). A later edit writes nothing. The replay lives in `replays` since #1936 ([ADR 0096](../../adr/0096-a-replay-is-one-film-with-its-transcript-from-any-source.md)).
 2. Replay only: level 1, with an email when published (notification design 6.4). Yes: level 2, a line. No and no answer: nothing. Same text: "The replay of <title> is ready."
 
 ### 8.6 Summary
@@ -435,19 +435,19 @@ Routes under `/api/v1` (`app/ApiRoutes.php`; ADR 0011 for naming, methods, statu
 
 ### 9.1 Routes
 
-| Method and path                                              | What                                                            | Ability              | Visitor            |
-| ------------------------------------------------------------ | --------------------------------------------------------------- | -------------------- | ------------------ |
-| `GET communities/{community}/spaces/{space}/events`          | list, `scope` `upcoming` or `past`                              | `events:read`        | yes (public space) |
-| `POST` same                                                  | create (draft or published)                                     | `events:write`       | no                 |
-| `GET`, `PATCH`, `DELETE .../events/{event}`                  | one (large fields), change (also `replay_url`, `notes`), delete | read / write         | `GET` yes, cut     |
-| `PUT .../events/{event}/state`                               | `draft`, `published`, `cancelled`                               | `events:write`       | no                 |
-| `POST .../events/{event}/duplicate`                          | a draft copy                                                    | `events:write`       | no                 |
-| `GET`, `PUT`, `DELETE .../events/{event}/answer`             | my answer                                                       | read / write         | no                 |
-| `GET .../events/{event}/answers`                             | names and counts, host and managers                             | `event-answers:read` | no                 |
-| `GET .../events/{event}/calendar-file`                       | `.ics`                                                          | `events:read`        | no                 |
-| `GET`, `POST`, `PATCH`, `DELETE .../events/{event}/comments` | as resource comments                                            | read / write         | `GET` yes          |
-| `GET communities/{community}/events`                         | upcoming events of all events spaces I can see                  | `events:read`        | public page only   |
-| `GET user/events`                                            | my events across communities                                    | `events:read`        | no                 |
+| Method and path                                              | What                                              | Ability              | Visitor            |
+| ------------------------------------------------------------ | ------------------------------------------------- | -------------------- | ------------------ |
+| `GET communities/{community}/spaces/{space}/events`          | list, `scope` `upcoming` or `past`                | `events:read`        | yes (public space) |
+| `POST` same                                                  | create (draft or published)                       | `events:write`       | no                 |
+| `GET`, `PATCH`, `DELETE .../events/{event}`                  | one (large fields), change (also `notes`), delete | read / write         | `GET` yes, cut     |
+| `PUT .../events/{event}/state`                               | `draft`, `published`, `cancelled`                 | `events:write`       | no                 |
+| `POST .../events/{event}/duplicate`                          | a draft copy                                      | `events:write`       | no                 |
+| `GET`, `PUT`, `DELETE .../events/{event}/answer`             | my answer                                         | read / write         | no                 |
+| `GET .../events/{event}/answers`                             | names and counts, host and managers               | `event-answers:read` | no                 |
+| `GET .../events/{event}/calendar-file`                       | `.ics`                                            | `events:read`        | no                 |
+| `GET`, `POST`, `PATCH`, `DELETE .../events/{event}/comments` | as resource comments                              | read / write         | `GET` yes          |
+| `GET communities/{community}/events`                         | upcoming events of all events spaces I can see    | `events:read`        | public page only   |
+| `GET user/events`                                            | my events across communities                      | `events:read`        | no                 |
 
 1. Drafts never reach a reader who may not see drafts. The cut fields (address, place, replay link) are left out for readers who may not see them (7.3), tested on every route.
 2. Limiters: `public-reads` for visitors, `event-answers` for answers, `comments` for comments.

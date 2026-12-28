@@ -1,6 +1,6 @@
 # 0053. Events: a space type with its own table
 
-- Status: Accepted, amended by [0080](0080-events-tell-the-members-who-answered.md) (#1482: the kinds 26 to 29, the reminders, and the block rule of decision 10 for these lines)
+- Status: Accepted, amended by [0080](0080-events-tell-the-members-who-answered.md) (#1482: the kinds 26 to 29, the reminders, and the block rule of decision 10 for these lines) and by [0096](0096-a-replay-is-one-film-with-its-transcript-from-any-source.md) (#1936: the replay is a row of `replays` with its own routes and its own right; points 10, 11 and 12 of "Comments and after the event" hold for the notes)
 - Date: 2026-11-18
 - Issue: #1513 (slice E1a of #1388), #1514 (slice E1b: the screens, see "The screens" below), #1515 (slice E2a: the server of the answers and the places, see "The answers and the places" below; slice E2c: the calendar file and "My events", see "The calendar file and My events" below), #1516 (slice E3: the comments, the replay link and the notes, and "cancel it first", see "Comments and after the event" below)
 - Pull request: #1667 (the server part), #1684 (the screens)
