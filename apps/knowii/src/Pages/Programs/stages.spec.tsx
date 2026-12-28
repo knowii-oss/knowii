@@ -361,7 +361,8 @@ describe('the end of a program with stages', () => {
   it('has the results in one list at the top, with the ones that the person has', async () => {
     held = { done: ['a', 'b', 'c', 'd'], results: ['s1'] };
     show();
-    const list = within(screen.getByRole('group', { name: 'You now have:' }));
+    // One box is empty: the person does not have everything yet
+    const list = within(screen.getByRole('group', { name: 'What do you have now?' }));
     // The stage without a result is not in it
     expect(list.getAllByRole('checkbox').map((one) => [one.closest('label')?.textContent, (one as HTMLInputElement).checked])).toEqual([
       ['ten notes', true],
@@ -376,6 +377,7 @@ describe('the end of a program with stages', () => {
     await userEvent.click(list.getByRole('checkbox', { name: 'ten links' }));
     expect(markResult).toHaveBeenCalledExactlyOnceWith('c1', 'p1', 's2');
     await waitFor(() => expect(list.getByRole('checkbox', { name: 'ten links' })).toBeChecked());
+    expect(screen.getByRole('group', { name: 'You now have:' })).toBeInTheDocument();
   });
 
   it('has no list for one result: the outcome says it', () => {
@@ -391,7 +393,7 @@ describe('the end of a program with stages', () => {
         { completed_at: DAY, next_step: null },
       ),
     );
-    expect(screen.queryByRole('group', { name: 'You now have:' })).toBeNull();
+    expect(screen.queryByRole('group')).toBeNull();
     expect(screen.getByText('a small set of notes that you use each day').closest('p')).toHaveTextContent(/^You now have:/);
   });
 });

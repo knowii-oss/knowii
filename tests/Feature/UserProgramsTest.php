@@ -329,11 +329,39 @@ test('the home names no next program once the person started another one, and no
     expect(mineHome())->toMatchArray(['runningProgram' => null, 'afterProgram' => null]);
     ProgramEnrolment::query()->where('program_id', $waits->id)->delete();
 
+    $waits->delete();
     $letters->update(['state' => KnowiiProgramState::Archived]);
     expect(mineHome()['afterProgram'])->toBeNull();
     $letters->update(['state' => KnowiiProgramState::Published]);
     mineStart($letters, 2);
     expect(mineHome()['afterProgram'])->toBeNull();
+});
+
+test('after a program for which the team chose nothing, the home says how many programs the person can start and did not start', function () {
+    $group = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Gold']);
+    Program::factory()->published()->forGroups($group)->create(['community_id' => $this->community->id, 'title' => MINE_SECRET]);
+    Program::factory()->create(['community_id' => $this->community->id, 'title' => MINE_SECRET]);
+    Program::factory()->published()->create(['community_id' => $this->community->id, 'title' => MINE_SECRET])->update(['state' => KnowiiProgramState::Archived]);
+    mineProgram(MINE_SECRET, community: $this->second);
+    [$before, $page] = [mineProgram('Done before'), mineProgram('One good page')];
+    mineStart($before, 2);
+    mineStart($page, 2);
+    // Nothing to offer: no card
+    expect(mineHome()['afterProgram'])->toBeNull();
+
+    $letters = mineProgram('Letters');
+    $home = mineHome()['afterProgram'];
+    expect($home)->toBe(['completed' => ['cuid' => $page->cuid, 'title' => 'One good page'], 'next' => null, 'other_programs' => ['count' => 1, 'program' => ['title' => 'Letters', 'slug' => $letters->slug]]])
+        ->and(json_encode($home))->not->toContain(MINE_SECRET);
+
+    // A program that the team chose and that the person cannot start or did already is no way on
+    mineLink($page, $before);
+    mineProgram('Read music');
+    expect(mineHome()['afterProgram'])->toMatchArray(['next' => null, 'other_programs' => ['count' => 2, 'program' => null]]);
+
+    // The choice of the team comes first
+    ProgramLink::query()->where('program_id', $page->id)->update(['next_program_id' => $letters->id]);
+    expect(mineHome()['afterProgram'])->toMatchArray(['other_programs' => null])->toHaveKey('next.title', 'Letters');
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -405,4 +433,10 @@ test('the end of a program costs the home less than the program did', function (
     mineStart($page, 2);
 
     expect($home())->toBeLessThan($running);
+    // One query more, whatever the number of programs
+    $chosen = $home();
+    ProgramLink::query()->delete();
+    expect($home())->toBeLessThanOrEqual($chosen + 1);
+    mineProgram('Read music');
+    expect($home())->toBeLessThanOrEqual($chosen + 1)->toBeLessThan($running);
 });

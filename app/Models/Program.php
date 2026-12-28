@@ -109,6 +109,14 @@ class Program extends Model
     public ?Collection $next = null;
 
     /**
+     * The programs that the reader can start and did not start, when they completed this one and nothing of `$next` is left to
+     * start. Not a column: NextPrograms sets it
+     *
+     * @var Collection<int, Program>|null
+     */
+    public ?Collection $others = null;
+
+    /**
      * @var list<string>
      */
     protected $fillable = ['cuid', 'community_id', 'title', 'emoji', 'outcome', 'description', 'state', 'position', 'version', 'published_at', 'start_here_for', 'door', 'way_in_name', 'way_in_url'];

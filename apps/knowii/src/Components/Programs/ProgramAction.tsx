@@ -1,11 +1,11 @@
 import { useId } from 'react';
 import type { Community, Program } from '@knowii/common';
-import { PROGRAMS_URL } from '@knowii/common';
 import { FaCircleCheck } from 'react-icons/fa6';
-import { Button, LinkButton } from '@/Components/ui';
+import { Button } from '@/Components/ui';
 import { ContinueButton, NextLine } from './ContinueButton';
 import { NextEvent } from './NextEvent';
 import { NextPrograms } from './NextPrograms';
+import { OtherPrograms } from './OtherPrograms';
 import { ResultMark } from './ResultMark';
 import { firstWayIn, hasOpenStep, nextEventOf, nextStepOf, stagesWithResults } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
@@ -36,15 +36,6 @@ export function ProgramAction({ community, program, follow }: ProgramActionProps
 
   const comesNext = program.next_programs ?? [];
   const nextPrograms = comesNext.length > 0 && <NextPrograms community={community} programs={comesNext} className="mt-2" />;
-  const otherPrograms = (
-    <LinkButton
-      href={route(PROGRAMS_URL, { communitySlug: community.slug })}
-      variant={comesNext.length > 0 ? 'ghost' : 'secondary'}
-      className={comesNext.length > 0 ? 'touch-target -ml-4' : `${actionSize} touch-target`}
-    >
-      {PROGRAM_WORDS.otherPrograms}
-    </LinkButton>
-  );
   const go = next && (
     <div className="flex w-full flex-col items-start gap-2">
       <ContinueButton
@@ -75,7 +66,7 @@ export function ProgramAction({ community, program, follow }: ProgramActionProps
         <Results program={program} follow={follow} />
         {go}
         {nextPrograms}
-        {!go && otherPrograms}
+        {!go && <OtherPrograms community={community} program={program} className={actionSize} />}
       </div>
     );
   }
@@ -113,10 +104,12 @@ export function ProgramAction({ community, program, follow }: ProgramActionProps
  */
 function Results({ program, follow }: Pick<ProgramActionProps, 'program' | 'follow'>) {
   const stages = stagesWithResults(program);
+  // A box that is empty is a question, not something that the person has
+  const hasAll = stages.every((stage) => follow.pending[stage.cuid] ?? stage.has_result);
   return (
     stages.length > 0 && (
       <fieldset className="flex min-w-0 flex-col">
-        <legend className="mb-1 font-bold">{PROGRAM_WORDS.outcomeReached}</legend>
+        <legend className="mb-1 font-bold">{hasAll ? PROGRAM_WORDS.outcomeReached : PROGRAM_WORDS.whatDoYouHave}</legend>
         {stages.map((stage) => (
           <ResultMark key={stage.cuid} stage={stage} follow={follow} words="result" className="py-2 md:min-h-0 md:py-1" />
         ))}

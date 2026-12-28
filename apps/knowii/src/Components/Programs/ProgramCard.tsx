@@ -15,7 +15,7 @@ export interface ProgramCardProps {
 
 /**
  * A program in a list (#1862): the card answers "is this for me?" and stops: the title, the time, then the outcome. The title is its one link, and the whole card is
- * the target. A program that is marked "Start here" says for whom first, and the last line says what the reader did (#1864), or that the program is not open for them (#1867). Give it a list.
+ * the target. A program that is marked "Start here" says for whom first, until the person completes it, and the last line says what the reader did (#1864), or that the program is not open for them (#1867). Give it a list.
  */
 export function ProgramCard({ community, program, level = 2 }: ProgramCardProps) {
   const Title = level === 2 ? 'h2' : 'h3';
@@ -27,7 +27,8 @@ export function ProgramCard({ community, program, level = 2 }: ProgramCardProps)
         </span>
       )}
       <div className="flex min-w-0 grow flex-col gap-2">
-        {program.start_here_for && (
+        {/* An advice for a start says nothing to a person who completed it */}
+        {program.start_here_for && !program.progress?.completed_at && (
           <p className="-mb-1 text-sm font-bold wrap-break-word text-secondary-text">
             <span dir="auto">{program.start_here_for}</span>
           </p>

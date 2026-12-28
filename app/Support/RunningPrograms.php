@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Collection;
 
 /**
  * The card of the home of a community (#1864, #1868): the program that a member goes on with, or, after the end of one, the
- * program that comes next
+ * program that comes next, or the others that they can start
  */
 final class RunningPrograms
 {
@@ -38,9 +38,10 @@ final class RunningPrograms
 
     /**
      * `after` is there when no program runs: the program that the person completed last, in the last 30 days, with the first one
-     * after it that they can start and did not start. The start of another program ends it
+     * after it that they can start and did not start. When the team chose none, with the other programs that they can start and did
+     * not start. The start of another program ends it
      *
-     * @return array{running: Program|null, after: array{completed: Program, next: Program}|null}
+     * @return array{running: Program|null, after: array{completed: Program, next: Program|null, others: Collection<int, Program>|null}|null}
      */
     public static function home(User $member, Community $community): array
     {
@@ -73,7 +74,7 @@ final class RunningPrograms
 
     /**
      * @param  Collection<int, ProgramEnrolment>  $enrolments  Every start of the person in the community
-     * @return array{completed: Program, next: Program}|null
+     * @return array{completed: Program, next: Program|null, others: Collection<int, Program>|null}|null
      */
     private static function after(User $member, Community $community, Collection $enrolments): ?array
     {
@@ -86,8 +87,12 @@ final class RunningPrograms
 
         $completed = $last->load('program')->program->setRelation('community', $community);
         CommunityRoles::withKnownReader($member, $community, static fn () => NextPrograms::load($member, $completed, false));
-        $next = $completed->next?->first(static fn (Program $program): bool => $program->canStart === true && $program->progress?->startedAt === null);
+        $next = NextPrograms::toStart($completed);
+        if ($next !== null) {
+            return ['completed' => $completed, 'next' => $next, 'others' => null];
+        }
+        $others = NextPrograms::others($member, $completed);
 
-        return $next === null ? null : ['completed' => $completed, 'next' => $next];
+        return $others->isEmpty() ? null : ['completed' => $completed, 'next' => null, 'others' => $others];
     }
 }

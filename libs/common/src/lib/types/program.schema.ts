@@ -206,6 +206,16 @@ export const nextProgramSchema = z.object({
 export type NextProgram = z.infer<typeof nextProgramSchema>;
 
 /**
+ * The programs that a person can start and did not start, after one for which the team chose nothing: their number, and the only one
+ * by its name. WARNING: aligned with NextPrograms::othersInWords
+ */
+export const otherProgramsSchema = z.object({
+  count: z.number().int(),
+  program: z.object({ title: z.string(), slug: z.string() }).nullable(),
+});
+export type OtherPrograms = z.infer<typeof otherProgramsSchema>;
+
+/**
  * A program. WARNING: aligned with ProgramResource.php
  */
 export const programSchema = baseEntitySchema.extend({
@@ -230,6 +240,8 @@ export const programSchema = baseEntitySchema.extend({
   archived: z.boolean().optional(),
   // What comes next, in the order of the managers. Not in a list
   next_programs: z.array(nextProgramSchema).optional(),
+  // At the end only, when nothing of `next_programs` is left to start
+  other_programs: otherProgramsSchema.optional(),
   // The next four are for the people who write the programs only, as the state is
   door: programDoorSchema.optional(),
   // Null for a token that does not read the access groups
@@ -312,12 +324,23 @@ export const userProgramSchema = z.discriminatedUnion('is_here', [
 export type UserProgram = z.infer<typeof userProgramSchema>;
 
 /**
+ * A course that a person who writes the programs can make a program from, and how many there are. WARNING: aligned with
+ * ProgramTargets::courseForProgram
+ */
+export interface CourseForProgram {
+  count: number;
+  name: string;
+  slug: string;
+}
+
+/**
  * On the community home, when no program runs (#1868): the program that the member completed last, and the first one after it
- * that they can start
+ * that they can start. Without one, the others that they can start
  */
 export interface AfterProgram {
   completed: Pick<Program, 'cuid' | 'title'>;
-  next: NextProgram;
+  next: NextProgram | null;
+  other_programs: OtherPrograms | null;
 }
 
 /**

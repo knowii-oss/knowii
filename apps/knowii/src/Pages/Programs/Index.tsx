@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import type { Community, NavigationSpaceGroup, Program } from '@knowii/common';
+import type { Community, CourseForProgram, NavigationSpaceGroup, Program } from '@knowii/common';
 import { COMMUNITY_URL, NEW_PROGRAM_URL } from '@knowii/common';
 import { FaArrowsUpDown, FaPlus, FaRoute } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
+import { HaveCourse } from '@/Components/Programs/HaveCourse';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { ProgramCard } from '@/Components/Programs/ProgramCard';
 import { ProgramOrder } from '@/Components/Programs/ProgramOrder';
@@ -20,12 +21,16 @@ interface Props {
    */
   programs: Program[];
   canManage: boolean;
+  /**
+   * For the empty catalog of the people who write the programs
+   */
+  course?: CourseForProgram | null;
 }
 
 /**
  * The programs of a community (#1862, design 6.1). The shell loads the list again after a live event
  */
-export default function ProgramsPage({ community, spaceGroups, programs: loaded, canManage }: Props) {
+export default function ProgramsPage({ community, spaceGroups, programs: loaded, canManage, course }: Props) {
   const [wantsOrder, setWantsOrder] = useState(false);
   // The order of the last move, until the page loads its programs again
   const [order, setOrder] = useState<{ of: Program[]; cuids: string[] } | null>(null);
@@ -42,9 +47,11 @@ export default function ProgramsPage({ community, spaceGroups, programs: loaded,
     </LinkButton>
   );
   // The programs that the managers put first for a new member (#1864), when the person can start them or has a link that says
-  // how (#1867). Without one, the list has no groups
+  // how (#1867), and until they complete it. Without one, the list has no groups
   const isFirst = (program: Program) =>
-    program.start_here_for !== null && (program.can_start !== false || Boolean(program.way_in) || Boolean(program.progress?.started_at));
+    program.start_here_for !== null &&
+    !program.progress?.completed_at &&
+    (program.can_start !== false || Boolean(program.way_in) || Boolean(program.progress?.started_at));
   const first = published.filter(isFirst);
   const others = published.filter((program) => !isFirst(program));
 
@@ -110,7 +117,14 @@ export default function ProgramsPage({ community, spaceGroups, programs: loaded,
               icon={<FaRoute />}
               title={PROGRAM_WORDS.emptyTitle}
               description={canManage ? PROGRAM_WORDS.emptyForManagers : PROGRAM_WORDS.emptyForMembers}
-              action={newProgram || undefined}
+              action={
+                newProgram ? (
+                  <div className="flex flex-col items-center gap-4">
+                    {newProgram}
+                    <HaveCourse community={community} course={course} />
+                  </div>
+                ) : undefined
+              }
             />
           )}
           {!ordering && first.length === 0 && others.length > 0 && cards(others, PROGRAM_WORDS.title)}

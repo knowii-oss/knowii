@@ -6,6 +6,7 @@ use App\Enums\KnowiiProgramDoor;
 use App\Models\AccessGroup;
 use App\Models\Program;
 use App\Support\InvitationGrants;
+use App\Support\NextPrograms;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 
@@ -52,6 +53,8 @@ class ProgramResource extends AbstractKnowiiJsonResource
             'progress' => $this->when($program->progress !== null, fn () => $program->progress?->toArray()),
             // What comes next (#1868), after NextPrograms::load only: a list has none
             'next_programs' => $this->when($program->next !== null, fn () => $program->next?->toResourceCollection(NextProgramResource::class)),
+            // At the end, when nothing of `next_programs` is left to start: the other programs that this person can start
+            'other_programs' => $this->when($program->others !== null && $program->others->isNotEmpty(), fn () => NextPrograms::othersInWords($program->others)),
             // For the people who write the programs only
             'state' => $this->when($program->readerManages, fn () => $program->state->value),
             'version' => $this->when($program->readerManages, fn () => $program->version),

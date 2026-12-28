@@ -3,7 +3,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { router } from '@inertiajs/react';
-import type { Program } from '@knowii/common';
+import type { CourseForProgram, Program } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import { programOf, PROGRAM_COMMUNITY, programStepOf } from '@/test-utils/programs';
@@ -37,9 +37,9 @@ const listed = (cuid: string, title: string, changes: Partial<Program> = {}): Pr
   const { stages: _stages, ...program } = programOf([programStepOf('a'), programStepOf('b')], { cuid, title, slug: cuid });
   return { ...program, ...changes };
 };
-const viewOf = (programs: Program[], canManage: boolean) => (
+const viewOf = (programs: Program[], canManage: boolean, course: CourseForProgram | null = null) => (
   <AppDataProvider>
-    <ProgramsPage community={PROGRAM_COMMUNITY} spaceGroups={[]} programs={programs} canManage={canManage} />
+    <ProgramsPage community={PROGRAM_COMMUNITY} spaceGroups={[]} programs={programs} canManage={canManage} course={course} />
     <Toaster />
   </AppDataProvider>
 );
@@ -130,7 +130,7 @@ describe('the order of the programs, and the archived ones (#1868)', () => {
     await press('Change the order');
     await press('^Move up: .*Read music');
     await press('^Move up: .*Read music');
-    expect(await screen.findByText('The order did not change. Try again.')).toBeInTheDocument();
+    expect(await screen.findByText('The order did not change: no connection. Try again.')).toBeInTheDocument();
     // The connection is gone: a new list would not come
     expect(router.reload).not.toHaveBeenCalled();
     await waitFor(() => expect(titlesIn('More programs')).toEqual(['🌱Letters', '🌱Read music', '🌱One pageDraft']));
@@ -142,6 +142,7 @@ describe('the order of the programs, and the archived ones (#1868)', () => {
     await press('Change the order');
     await press('^Move up: .*Read music');
     await waitFor(() => expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['programs', 'canManage'] }));
+    expect(screen.getByText('The order did not change. Try again.')).toBeInTheDocument();
   });
 
   it('is not there for a member or for one program, and closes when the second program goes', async () => {
@@ -198,7 +199,28 @@ describe('the programs of a community (#1862)', () => {
 
     expect(screen.getByText(/A program is a guided path: a few steps, in order/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'New program' })).toHaveAttribute('href', '/programs.create/tests');
+    // The community has no course to start from
+    expect(screen.queryByText(/You have a course/)).toBeNull();
     expect(await violations()).toEqual([]);
+  });
+
+  it.each([
+    [1, 'You have a course? Make a program from it: Guitar basics'],
+    [3, 'You have courses? Make a program from one of them, for example: Guitar basics'],
+  ])('says in the empty catalog that a course can become a program, with the way to it: %i', async (count, line) => {
+    const course = { count, name: 'Guitar basics', slug: 'guitar' };
+    const { rerender } = render(viewOf([], true, course));
+
+    const link = screen.getByRole('link', { name: 'Guitar basics' });
+    expect(link).toHaveAttribute('href', '/spaces.show/tests/guitar');
+    expect(link.closest('p')).toHaveTextContent(line);
+    expect(await violations()).toEqual([]);
+
+    // Not for a member, and not beside a program
+    rerender(viewOf([], false, course));
+    expect(screen.queryByRole('link', { name: 'Guitar basics' })).toBeNull();
+    rerender(viewOf([listed('one', 'Notes that work')], true, course));
+    expect(screen.queryByRole('link', { name: 'Guitar basics' })).toBeNull();
   });
 
   it.each([true, false])('has "New program" above the list for the people who write the programs only (%s)', (canManage) => {
@@ -242,6 +264,34 @@ describe('the programs of a community (#1862)', () => {
     expect(others[0]).toHaveTextContent(/Completed on 3.March$/);
     expect(others[1]).not.toHaveTextContent(/Started|Completed/);
     expect(await violations()).toEqual([]);
+  });
+
+  it('takes a program that the person completed out of "Start here", with the words that advise it for a start', async () => {
+    const day = new Date(new Date().getFullYear(), 2, 3, 12);
+    const completed = listed('one', 'Notes that work', {
+      start_here_for: 'You are new to notes',
+      progress: { started_at: day, completed_at: day },
+    });
+    const { rerender } = render(viewOf([completed, listed('two', 'Letters', { start_here_for: 'You want to write' })], false));
+
+    const names = (list: string) =>
+      within(screen.getByRole('list', { name: list }))
+        .getAllByRole('heading')
+        .map((title) => title.textContent);
+    expect(names('Start here')).toEqual(['Letters']);
+    expect(names('More programs')).toEqual(['Notes that work']);
+    expect(screen.queryByText('You are new to notes')).toBeNull();
+    expect(screen.getByText('You want to write')).toBeInTheDocument();
+
+    // The only one: the list has no groups then
+    rerender(viewOf([completed, listed('two', 'Letters')], false));
+    expect(screen.queryByRole('list', { name: 'Start here' })).toBeNull();
+    expect(names('Programs')).toEqual(['Notes that work', 'Letters']);
+
+    // The order of the team does not change with what one of them did
+    rerender(viewOf([{ ...completed, state: 'published' }, listed('two', 'Letters', { state: 'published' })], true));
+    await userEvent.click(screen.getByRole('button', { name: 'Change the order' }));
+    expect(within(screen.getByRole('list', { name: 'Start here' })).getByText('Notes that work')).toBeInTheDocument();
   });
 
   it('puts a program that the person cannot start under "Start here" only with a link or a start, and says that it is not open (#1867)', async () => {

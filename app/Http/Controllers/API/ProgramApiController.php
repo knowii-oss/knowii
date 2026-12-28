@@ -217,7 +217,9 @@ class ProgramApiController extends Controller
      *
      * `next_programs` is what comes next, in the order of the managers: the published programs that they name after this one, each
      * with `for_whom`, `can_start` and your own `progress`. The people who write the programs also get the drafts and the
-     * archived ones there, and the `state` of each.
+     * archived ones there, and the `state` of each. When you completed the program and none of them is left for you to start,
+     * `other_programs` says how many other programs you can start and did not start (`count`), and names the only one in
+     * `program`. It is absent when there is none.
      *
      * The people who write the programs also get `state`, `version`, `door` (`members` or `groups`: who can start the program),
      * `access_groups` (the `cuid` and the `name` of each group of the door; null for a token without `groups:read`), `way_in_name`
