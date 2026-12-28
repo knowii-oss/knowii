@@ -1,0 +1,90 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Page;
+use App\Models\Quiz;
+use App\Models\QuizResult;
+use App\Models\User;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
+
+/**
+ * Who reads the comments of a lesson with a quiz (#1440, ADR 0097). The comments can give the answers of a quiz away, so a quiz
+ * that gives a grade keeps them for the members who answered it once, and for the people who manage the pages. One attempt is
+ * enough: its review shows the right answers. A quiz without a pass mark is a self-check, and keeps nothing.
+ *
+ * It is one part of `PagePolicy::viewComments`, which also asks for the access to the space. The answers are read again each
+ * time: other questions delete the results of the members (SaveQuiz), and a lesson can get a quiz later.
+ */
+final class LessonCommentAccess
+{
+    public static function isOpenFor(?User $user, Page $page): bool
+    {
+        if ($user === null) {
+            return self::gradedQuizzes([$page->id]) === [];
+        }
+
+        return self::closedAmong([[$user, $page]]) === [];
+    }
+
+    /**
+     * The pairs of a person and a page whose comments this person does not read because of a quiz, with the keys of key(). A
+     * fixed number of queries for the quizzes and the results, whatever the number of pairs. The pages need their space and
+     * its community
+     *
+     * @param  list<array{0: User, 1: Page}>  $pairs
+     * @return array<string, true>
+     */
+    public static function closedAmong(array $pairs): array
+    {
+        $quizzes = self::gradedQuizzes(array_values(array_unique(array_map(static fn (array $pair): int => $pair[1]->id, $pairs))));
+        if ($quizzes === []) {
+            return [];
+        }
+
+        $answered = QuizResult::query()
+            ->whereIn('quiz_id', array_values($quizzes))
+            ->whereIn('user_id', array_values(array_unique(array_map(static fn (array $pair): int => $pair[0]->id, $pairs))))
+            ->get(['user_id', 'quiz_id'])
+            ->mapWithKeys(static fn (QuizResult $result): array => [$result->user_id.':'.$result->quiz_id => true]);
+
+        $closed = [];
+        foreach ($pairs as [$user, $page]) {
+            $quizId = $quizzes[$page->id] ?? null;
+            if ($quizId !== null && ! self::passes($user, $page, $answered->has($user->id.':'.$quizId))) {
+                $closed[self::key($user->id, $page->id)] = true;
+            }
+        }
+
+        return $closed;
+    }
+
+    public static function key(int $userId, int $pageId): string
+    {
+        return $userId.':'.$pageId;
+    }
+
+    /**
+     * An allow list. A result stays when its member leaves the community: it opens nothing then
+     */
+    private static function passes(User $user, Page $page, bool $hasAnswered): bool
+    {
+        return ($hasAnswered && $user->belongsToCommunity($page->space->community))
+            || Gate::forUser($user)->allows('managePages', $page->space);
+    }
+
+    /**
+     * The quizzes that give a grade, by the id of their page
+     *
+     * @param  list<int>  $pageIds
+     * @return array<int, int>
+     */
+    private static function gradedQuizzes(array $pageIds): array
+    {
+        /** @var Collection<int, Quiz> $quizzes */
+        $quizzes = Quiz::query()->whereIn('page_id', $pageIds)->where('pass_mark', '>', 0)->get(['id', 'page_id']);
+
+        return $quizzes->mapWithKeys(static fn (Quiz $quiz): array => [$quiz->page_id => $quiz->id])->all();
+    }
+}

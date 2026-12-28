@@ -28,6 +28,7 @@ use App\Models\CommunityResource;
 use App\Models\Conversation;
 use App\Models\Event as EventModel;
 use App\Models\ModerationCase;
+use App\Models\Page;
 use App\Models\Post;
 use App\Models\Replay;
 use App\Models\Report;
@@ -86,6 +87,7 @@ beforeEach(function () {
     $this->chat = $space(KnowiiSpaceType::Chat);
     $this->resources = $space(KnowiiSpaceType::Resources);
     $this->events = $space(KnowiiSpaceType::Events);
+    $this->course = $space(KnowiiSpaceType::Course);
     $this->hiddenChat = $space(KnowiiSpaceType::Chat, KnowiiSpaceVisibility::Groups);
     $this->hiddenResources = $space(KnowiiSpaceType::Resources, KnowiiSpaceVisibility::Groups);
     $this->hiddenEvents = $space(KnowiiSpaceType::Events, KnowiiSpaceVisibility::Groups);
@@ -111,6 +113,7 @@ function rptItem(string $kind, ?User $author = null, ?Space $space = null): arra
         'post' => [KnowiiReportItemKind::Post, Post::factory()->inSpace($space ?? test()->discussion)->create(['author_id' => $author->id, 'title' => 'A loud post', 'body' => "Buy **now**\nat a link"])],
         'comment' => [KnowiiReportItemKind::Comment, Comment::factory()->onPost(Post::factory()->inSpace($space ?? test()->discussion)->create())->create(['author_id' => $author->id, 'body' => 'A rude comment'])],
         'comment of an event' => [KnowiiReportItemKind::Comment, Comment::factory()->onEvent(EventModel::factory()->inSpace(test()->events)->create())->create(['author_id' => $author->id, 'body' => 'A rude comment on an event'])],
+        'comment of a lesson' => [KnowiiReportItemKind::Comment, Comment::factory()->onPage(Page::factory()->inSpace(test()->course)->create())->create(['author_id' => $author->id, 'body' => 'A rude comment on a lesson'])],
         'chat message' => [KnowiiReportItemKind::ChatMessage, ChatMessage::factory()->inSpace($space ?? test()->chat)->create(['author_id' => $author->id, 'body' => 'A rude message'])],
         'resource' => [KnowiiReportItemKind::Resource, CommunityResource::factory()->create([
             'space_id' => ($space ?? test()->resources)->id, 'community_id' => test()->c['community']->id, 'curator_id' => $author->profile->id,
@@ -132,7 +135,7 @@ function rptReport(User $user, KnowiiReportItemKind $kind, Post|Comment|ChatMess
     ]);
 }
 
-const RPT_KINDS = ['post', 'comment', 'comment of an event', 'chat message', 'resource', 'event', 'profile'];
+const RPT_KINDS = ['post', 'comment', 'comment of an event', 'comment of a lesson', 'chat message', 'resource', 'event', 'profile'];
 
 /**
  * A direct message of the first person (or the given author) in a conversation of these people; two people make a
@@ -178,6 +181,7 @@ test('a member reports an item of each kind: the first report opens its case, wi
     // The space of the item scopes the team that reads the case; a profile has none
     expect($case->space_id)->toBe($kind === KnowiiReportItemKind::Profile ? null : match ($name) {
         'comment of an event', 'event' => $this->events->id,
+        'comment of a lesson' => $this->course->id,
         'chat message' => $this->chat->id,
         'resource' => $this->resources->id,
         default => $this->discussion->id,
@@ -464,6 +468,12 @@ test('a person who cannot read the item gets the answer of an item that does not
     'an event of another community' => [fn () => [test()->reporter, 'event', EventModel::factory()->create()->cuid, null]],
     'an event, through another community' => [fn () => [test()->reporter, 'event', rptItem('event')[1]->cuid, communityWithMembers()['community']]],
     'a comment of a draft event, for a member who is not its host' => [fn () => [test()->reporter, 'comment', Comment::factory()->onEvent(EventModel::factory()->inSpace(test()->events)->draft()->create())->create(['author_id' => test()->author->id])->cuid, null]],
+    'a comment of a lesson, before the member answered its quiz' => [function () {
+        $lesson = Page::factory()->inSpace(test()->course)->create();
+        lessonQuiz($lesson);
+
+        return [test()->reporter, 'comment', Comment::factory()->onPage($lesson)->create(['author_id' => test()->author->id])->cuid, null];
+    }],
 ]);
 
 test('a person who reads the item and is not a member is refused (403)', function () {

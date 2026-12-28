@@ -7,11 +7,15 @@ use App\Enums\KnowiiSpaceType;
 use App\Http\Resources\FreePreviewResource;
 use App\Models\Community;
 use App\Models\Page;
+use App\Support\AuthorLinks;
+use App\Support\CommentThread;
 use App\Support\CourseProgress;
+use App\Support\LessonComments;
 use App\Support\ProgramContext;
 use App\Support\Quizzes;
 use App\Support\SpaceAccess;
 use App\Support\SpaceTree;
+use App\Support\UnseenOnPage;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Routing\Controller;
@@ -74,6 +78,11 @@ class PageController extends Controller
         $beside->followVisit($request);
 
         JsonResource::withoutWrapping();
+        // The comments (#1440, ADR 0097): null when this reader has nothing to see, and their number only before the quiz
+        $summary = LessonComments::summary($user, $page);
+        $comments = $summary === null || $summary['state'] !== 'open' ? null : CommentThread::page($page, CommentThread::firstPage(), $user);
+        // The authors of the comments, with one query (#1586)
+        AuthorLinks::preload($request, $comments['items'] ?? []);
 
         // WARNING: aligned with the props of the page (Pages/SpacePages/Show.tsx)
         return Jetstream::inertia()->render($request, 'SpacePages/Show', [
@@ -93,8 +102,20 @@ class PageController extends Controller
             // a visitor: the quiz is for signed-in people (#1387)
             'quiz' => $space->type === KnowiiSpaceType::Course && $user !== null ? Quizzes::for($user, $page) : null,
             ...$beside->toProps(),
+            // The page loads the next comments (ADR 0073), and all of this again after the first answer to the quiz
+            'comments' => $summary === null ? null : [
+                ...$summary,
+                'items' => $comments === null ? [] : $comments['items']->toResourceCollection(),
+                'pagination' => $comments['metadata']['pagination'] ?? null,
+            ],
+            // The lines about this page: the client marks them as seen when the tab is visible (#1393). A partial reload has none
+            'unseenNotifications' => static fn (): array => $comments === null ? [] : UnseenOnPage::of($user, $page, $comments['shown']),
             'permissions' => [
                 'canManagePages' => Gate::check('managePages', $space),
+                // The comments (#1440): a member who reads them, while they are on
+                'canComment' => Gate::check('comment', $page),
+                // Delete the comments of others, and their replies
+                'canModerateComments' => Gate::check('moderate', $space),
                 // The free preview (#1881) says who reads the page: it is not the right of the people who write it
                 'canManageFreePreview' => Gate::check('manageFreePreview', $page),
             ],

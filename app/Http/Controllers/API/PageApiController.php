@@ -51,12 +51,16 @@ class PageApiController extends Controller
     /**
      * Get a page with its HTML. A member of the community also gets its Markdown (`body`), which the editor needs; for a
      * visitor and a person who is not a member it is null (ADR 0044).
+     *
+     * `comments` says how you find its comments: `state` is `open`, or `after_quiz` when you must answer the quiz of the lesson
+     * first; `off_by` is null when you can add one, `space` when the comments of the whole space are off, and `lesson` when only
+     * the ones of this page are; `count` is their number. It is null when there is nothing for you.
      */
     final public function show(Community $community, Space $space, Page $page): JsonResponse
     {
         Gate::authorize('view', $space);
 
-        return self::success('Page', null, $page->load('author')->toResource()->withLargeFields());
+        return self::success('Page', null, $page->setRelation('space', $space)->load('author')->toResource()->withLargeFields()->withComments());
     }
 
     /**

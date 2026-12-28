@@ -6,6 +6,7 @@ use App\Models\Community;
 use App\Models\CommunityResource;
 use App\Models\Conversation;
 use App\Models\Event;
+use App\Models\Page;
 use App\Models\Post;
 use App\Models\Space;
 use App\Support\ItemAddress;
@@ -27,6 +28,7 @@ test('the address of an item in an email is the one of the application, and its 
             'posts.show' => (new Post)->forceFill(['slug' => $case['page']['slug']]),
             'resources.show' => (new CommunityResource)->forceFill(['slug' => $case['page']['slug']]),
             'events.show' => (new Event)->forceFill(['slug' => $case['page']['slug']]),
+            'pages.show' => (new Page)->forceFill(['slug' => $case['page']['slug']]),
             default => null,
         };
         $item = match (true) {
@@ -39,6 +41,7 @@ test('the address of an item in an email is the one of the application, and its 
             'posts.show' => ['postSlug' => $case['page']['slug']],
             'resources.show' => ['resourceSlug' => $case['page']['slug']],
             'events.show' => ['eventSlug' => $case['page']['slug']],
+            'pages.show' => ['pageSlug' => $case['page']['slug']],
             default => [],
         };
 

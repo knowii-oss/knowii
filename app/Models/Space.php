@@ -40,6 +40,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property ?KnowiiSpaceNotificationLevel $default_notification_level What the members who did not choose get (#1475); null: the built-in default of the kind of space
  * @property int $position
  * @property ?Carbon $last_content_at When content was last added (#1476); chat messages do not count: a chat space has its own cursor
+ * @property bool $comments_enabled People can comment on the lessons of the course, or on the pages (#1440); false for the other types
  * @property bool $show_locked The members without access see the space with a lock (#1421, ADR 0082); true only on a "groups" space
  * @property-read ?SpaceLockScreen $lockScreen
  * @property Carbon $created_at
@@ -118,6 +119,7 @@ class Space extends Model
         'posting_policy',
         'default_notification_level',
         'show_locked',
+        'comments_enabled',
         'position',
         'community_id',
         'space_group_id',
@@ -135,12 +137,13 @@ class Space extends Model
     ];
 
     /**
-     * The default of the column, for a model that is not saved yet: a new space starts hidden (#1421)
+     * The defaults of the columns, for a model that is not saved yet: a new space starts hidden (#1421)
      *
      * @var array<string, bool>
      */
     protected $attributes = [
         'show_locked' => false,
+        'comments_enabled' => false,
     ];
 
     /**
@@ -156,6 +159,7 @@ class Space extends Model
             'position' => 'integer',
             'last_content_at' => 'datetime',
             'show_locked' => 'boolean',
+            'comments_enabled' => 'boolean',
         ];
     }
 

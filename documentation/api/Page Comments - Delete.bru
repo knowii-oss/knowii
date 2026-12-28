@@ -1,0 +1,30 @@
+meta {
+  name: Page Comments - Delete
+  type: http
+  seq: 318
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of a course or a pages space>/pages/<page cuid>/comments/<comment cuid>
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "delete_replies": false,
+    "ground": "policy_spam",
+    "note": "The same link in every space"
+  }
+}
+
+docs {
+  Deletes a comment of a lesson or a page, also while the comments are off: its author or a moderator of the space, with the rules of `Comments - Delete` (#1565, ADR 0050). A comment that has replies of other people stays as a marker with every reply (200); any other comment goes with its replies (204). `delete_replies` true (moderators only, 403 for the others) deletes the comment and every reply under it. Ability pages:write.
+
+  `ground` and `note` (#1394) go with the comment of another member: `ground` (required) is the rule that it breaks (policy_illegal, policy_harassment, policy_minors, policy_personal_data, policy_impersonation, policy_spam, policy_malware, policy_rights or community_rules); `note` (up to 1,000 characters) is required with policy_illegal and community_rules. The author reads both in "Decisions about your content" (GET /user/moderation-decisions), without the name of the person who deleted it. A report that is open on the comment is decided at the same time. For your own comment, a marker or the comment of a deleted account, leave both out (400). The person must rank above the author (403).
+}

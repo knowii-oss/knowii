@@ -1,0 +1,24 @@
+meta {
+  name: Page Comments - Update
+  type: http
+  seq: 317
+}
+
+patch {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of a course or a pages space>/pages/<page cuid>/comments/<comment cuid>
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  { "body": "Edited comment" }
+}
+
+docs {
+  Edits a comment of a lesson or a page. Only its author edits it, while a member who can read the comments, also while the comments are off. Ability pages:write.
+}

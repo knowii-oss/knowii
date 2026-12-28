@@ -1,0 +1,19 @@
+meta {
+  name: Pages - Turn the comments on
+  type: http
+  seq: 322
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of a course or a pages space>/pages/<page cuid>/comments-closed
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Turns the comments of one lesson or page on again. Members add comments when the ones of the space are on too (`comments_enabled` of the space). Idempotent. Ability pages:write.
+}

@@ -127,6 +127,7 @@ final class ReportableItems
                     'post' => static fn (Relation $query) => $query->with($space),
                     'communityResource' => static fn (Relation $query) => $query->with($space),
                     'event' => static fn (Relation $query) => $query->with($space),
+                    'page' => static fn (Relation $query) => $query->with($space),
                 ])->findMany($ids),
                 KnowiiReportItemKind::ChatMessage => ChatMessage::query()->with(['conversation', ...$space])->findMany($ids),
                 KnowiiReportItemKind::DirectMessage => ChatMessage::query()->with('conversation.community')->findMany($ids),

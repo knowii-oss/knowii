@@ -109,6 +109,7 @@ use App\Actions\Notifications\UpdateNotificationEmailSettings;
 use App\Actions\Pages\CreatePage;
 use App\Actions\Pages\DeletePage;
 use App\Actions\Pages\ReorderPages;
+use App\Actions\Pages\SetCommentsClosed;
 use App\Actions\Pages\SetFreePreview;
 use App\Actions\Pages\TrackLessonProgress;
 use App\Actions\Pages\UpdatePage;
@@ -278,6 +279,7 @@ use App\Contracts\Notifications\UpdatesNotificationEmailSettings;
 use App\Contracts\Pages\CreatesPages;
 use App\Contracts\Pages\DeletesPages;
 use App\Contracts\Pages\ReordersPages;
+use App\Contracts\Pages\SetsCommentsClosed;
 use App\Contracts\Pages\SetsFreePreviews;
 use App\Contracts\Pages\TracksLessonProgress;
 use App\Contracts\Pages\UpdatesPages;
@@ -587,6 +589,7 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(ReordersPages::class, ReorderPages::class);
         app()->singleton(TracksLessonProgress::class, TrackLessonProgress::class);
         app()->singleton(SetsFreePreviews::class, SetFreePreview::class);
+        app()->singleton(SetsCommentsClosed::class, SetCommentsClosed::class);
         // Events of events spaces (#1513, ADR 0053)
         app()->singleton(CreatesEvents::class, CreateEvent::class);
         app()->singleton(UpdatesEvents::class, UpdateEvent::class);

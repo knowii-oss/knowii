@@ -64,6 +64,7 @@ class SpaceSeeder extends Seeder
                     'community_id' => $community->id,
                     'space_group_id' => $group->id,
                     'position' => $position,
+                    'comments_enabled' => $space['type'] === KnowiiSpaceType::Course,
                     ...($space['name'] === 'Welcome' ? ['cuid' => self::BRUNO_SPACE_CUID] : []),
                     ...($space['name'] === 'Cool links' ? ['cuid' => self::BRUNO_RESOURCES_SPACE_CUID] : []),
                 ]);

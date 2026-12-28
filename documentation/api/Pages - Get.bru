@@ -16,5 +16,6 @@ headers {
 
 docs {
   One page with its HTML (body_html). A member of the community also gets its Markdown (body), null for a visitor and a person who is not a member. Ability pages:read.
+  comments (#1440): how you find its comments. state: open, or after_quiz when you must answer the quiz of the lesson first; off_by: null, space or lesson; count. Null when there is nothing for you.
   Public: in a public space this request works without a session and without a token (the response carries the name, username and avatar of the authors, never more). Every other space answers 401 without an account.
 }

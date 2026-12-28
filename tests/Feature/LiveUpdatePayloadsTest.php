@@ -96,6 +96,7 @@ function liveUpdatesOfEachClass(): array
     $eventComment = Comment::factory()->onEvent($event)->create(['author_id' => $c['member']->id]);
     $pages = $space(KnowiiSpaceType::Pages);
     $page = Page::factory()->inSpace($pages)->create();
+    $pageComment = Comment::factory()->onPage($page)->create(['author_id' => $c['member']->id]);
     $chat = $space(KnowiiSpaceType::Chat);
     $message = ChatMessage::factory()->inSpace($chat)->create(['author_id' => $c['member']->id]);
     $reply = ChatMessage::factory()->replyTo($message)->create(['author_id' => $c['admin']->id]);
@@ -132,6 +133,8 @@ function liveUpdatesOfEachClass(): array
             SpaceContentChanged::forComment(SpaceContentChanged::COMMENT_DELETED, $comment),
             SpaceContentChanged::forComment(SpaceContentChanged::COMMENT_DELETED, $resourceComment),
             SpaceContentChanged::forComment(SpaceContentChanged::COMMENT_DELETED, $eventComment),
+            SpaceContentChanged::forComment(SpaceContentChanged::COMMENT_DELETED, $pageComment),
+            SpaceContentChanged::forReactions($pageComment),
             SpaceContentChanged::forReactions($post),
             SpaceContentChanged::forReactions($comment),
             SpaceContentChanged::forReactions($reply),
@@ -159,7 +162,7 @@ test('every live update carries identifiers only: each key is a cuid, a kind or 
             $seen++;
         }
     }
-    expect($seen)->toBe(31);
+    expect($seen)->toBe(33);
 });
 
 test('the payload is the same for every reader: it never depends on the account of the request', function () {

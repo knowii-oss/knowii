@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Models\Comment;
 use App\Models\Event;
+use App\Models\Page;
 use App\Models\Post;
 use App\Models\User;
 use App\Support\Markdown;
@@ -46,12 +47,21 @@ class CommentFactory extends Factory
         return $this->state(fn () => ['post_id' => null, 'event_id' => $event->id, 'community_id' => $event->community_id]);
     }
 
+    /**
+     * A comment on a lesson or a page (#1440)
+     */
+    final public function onPage(Page $page): static
+    {
+        return $this->state(fn () => ['post_id' => null, 'page_id' => $page->id, 'community_id' => $page->community_id]);
+    }
+
     final public function replyTo(Comment $parent): static
     {
         return $this->state(fn () => [
             'post_id' => $parent->post_id,
             'community_resource_id' => $parent->community_resource_id,
             'event_id' => $parent->event_id,
+            'page_id' => $parent->page_id,
             'community_id' => $parent->community_id,
             'parent_id' => $parent->id,
         ]);

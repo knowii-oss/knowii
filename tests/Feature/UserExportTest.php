@@ -463,7 +463,22 @@ test('the export lists the comments of the member on events with the cuid and th
         'event' => ['cuid' => $event->cuid, 'title' => 'Harvest office hour'],
         'space' => $events->cuid,
         'body' => 'Thank you for the harvest tips',
-    ])->and($files['README.txt'])->toContain('your comments (Markdown) on posts, resources and events');
+    ])->and($files['README.txt'])->toContain('your comments (Markdown) on posts, resources, events, lessons and pages');
+});
+
+test('the export lists the comments of the member on lessons with the cuid and the title of the lesson, also behind a quiz (#1440)', function () {
+    $f = userExportFixture();
+    $course = Space::factory()->inGroup(SpaceGroup::query()->where('community_id', $f['community']->id)->firstOrFail())->create(['type' => 'course']);
+    $lesson = Page::factory()->inSpace($course)->create(['title' => 'The harvest', 'author_id' => $f['other']->id]);
+    lessonQuiz($lesson);
+    $comment = Comment::factory()->onPage($lesson)->create(['author_id' => $f['member']->id, 'body' => 'Which tool do you use?']);
+    Comment::factory()->onPage($lesson)->create(['author_id' => $f['other']->id, 'body' => 'The words of another member']);
+
+    $files = runUserExport($f['member']);
+    $row = collect(json_decode($files['comments.json'], true)['comments'])->firstWhere('cuid', $comment->cuid);
+
+    expect($row)->toMatchArray(['post' => null, 'resource' => null, 'event' => null, 'page' => ['cuid' => $lesson->cuid, 'title' => 'The harvest'], 'space' => $course->cuid, 'body' => 'Which tool do you use?'])
+        ->and(implode('', $files))->not->toContain('The words of another member');
 });
 
 test('the export lists the notifications of the member without any text or name of another member (#1474)', function () {

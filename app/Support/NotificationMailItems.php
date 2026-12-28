@@ -20,6 +20,7 @@ use App\Models\Mention;
 use App\Models\Notification;
 use App\Models\NotificationFollow;
 use App\Models\NotificationSpaceLevel;
+use App\Models\Page;
 use App\Models\Post;
 use App\Models\Space;
 use App\Models\User;
@@ -186,9 +187,10 @@ final class NotificationMailItems
                 $unviewable[$line->id] = $line->id;
             }
             $thread = self::threadOf($item, $page);
-            $isHidden = static fn (Post|Comment|ChatMessage|CommunityResource|Event $other): bool => isset($checks['reported'][ModerationCases::itemKey($other)])
+            // Nobody reports a lesson or a page, and it leaves no marker
+            $isHidden = static fn (Post|Comment|ChatMessage|CommunityResource|Event|Page $other): bool => (! $other instanceof Page && isset($checks['reported'][ModerationCases::itemKey($other)]))
                 || in_array($other instanceof CommunityResource ? $other->curator?->user_id : NotificationItem::actorOf($other), $checks['blocked'], true)
-                || (! $other instanceof CommunityResource && ! $other instanceof Event && $other->isDeleted());
+                || (! $other instanceof CommunityResource && ! $other instanceof Event && ! $other instanceof Page && $other->isDeleted());
             $author = $item->author;
             $itemKey = ModerationCases::itemKey($item);
             if (! $isViewable
@@ -313,7 +315,7 @@ final class NotificationMailItems
      * @param  Collection<int, Notification>  $lines
      * @param  array<int, list<int>>  $itemIds
      * @param  array<int, list<int>>  $messageIds  by conversation
-     * @return array{list<array{line: Notification, item: Post|Comment|ChatMessage, page: Post|CommunityResource|Event|null, space: ?Space}>, list<array{conversation: Conversation, message: ChatMessage}>}
+     * @return array{list<array{line: Notification, item: Post|Comment|ChatMessage, page: Post|CommunityResource|Event|Page|null, space: ?Space}>, list<array{conversation: Conversation, message: ChatMessage}>}
      */
     private static function load(Collection $lines, array $itemIds, array $messageIds): array
     {
@@ -331,7 +333,7 @@ final class NotificationMailItems
         $ids['chat_message_id'] = [...$ids['chat_message_id'], ...array_merge(...array_values($messageIds))];
 
         // The email needs the profile of the curator only, not the account that the relation loads for the picture
-        $relations = ['parent', 'post', 'event', 'communityResource.curator' => static fn (Relation $query) => $query->without('user')];
+        $relations = ['parent', 'post', 'event', 'page', 'communityResource.curator' => static fn (Relation $query) => $query->without('user')];
         $models = [
             'post_id' => $ids['post_id'] === [] ? new Collection : Post::query()->findMany($ids['post_id']),
             'comment_id' => $ids['comment_id'] === [] ? new Collection : Comment::query()->with($relations)->findMany($ids['comment_id']),
@@ -395,7 +397,7 @@ final class NotificationMailItems
     /**
      * What the checks of all the items need, read once
      *
-     * @param  list<array{line: Notification, item: Post|Comment|ChatMessage, page: Post|CommunityResource|Event|null, space: ?Space}>  $found
+     * @param  list<array{line: Notification, item: Post|Comment|ChatMessage, page: Post|CommunityResource|Event|Page|null, space: ?Space}>  $found
      * @param  list<array{conversation: Conversation, message: ChatMessage}>  $messages
      * @return array{communities: Collection<int, Community>, viewable: array<string, bool>, blocked: list<int>, blockedBy: list<int>, mutedSpaces: list<int>, mutedThreads: list<string>, reported: array<string, true>, mentions: array<string, true>}
      */
@@ -413,7 +415,7 @@ final class NotificationMailItems
                 $communities[$space->community->id] = $space->community;
             }
             foreach ([$item, $page, $item instanceof Post ? null : $item->parent] as $model) {
-                if ($model !== null) {
+                if ($model !== null && ! $model instanceof Page) {
                     $about[] = $model;
                 }
             }
@@ -469,7 +471,7 @@ final class NotificationMailItems
     /**
      * The items that mention the member now, with the keys of ModerationCases::itemKey(). One query, for the lines about a mention
      *
-     * @param  list<array{line: Notification, item: Post|Comment|ChatMessage, page: Post|CommunityResource|Event|null, space: ?Space}>  $found
+     * @param  list<array{line: Notification, item: Post|Comment|ChatMessage, page: Post|CommunityResource|Event|Page|null, space: ?Space}>  $found
      * @return array<string, true>
      */
     private static function mentionsOf(User $user, array $found): array
@@ -504,12 +506,13 @@ final class NotificationMailItems
     /**
      * The key of the thread: the page with its comments, or the first message of the chat with its replies
      */
-    private static function threadOf(Post|Comment|ChatMessage $item, Post|CommunityResource|Event|null $page): string
+    private static function threadOf(Post|Comment|ChatMessage $item, Post|CommunityResource|Event|Page|null $page): string
     {
         return match (true) {
             $item instanceof ChatMessage => 'message:'.($item->parent_id ?? $item->id),
             $page instanceof CommunityResource => 'resource:'.$page->id,
             $page instanceof Event => 'event:'.$page->id,
+            $page instanceof Page => 'page:'.$page->id,
             default => 'post:'.($page->id ?? $item->id),
         };
     }
