@@ -35,12 +35,7 @@ import { forgetFreeLessons } from '@/history-spaces';
 import type { RefusedAnswer } from './refused-reload';
 import { handleRefusedReload, reloadWorked } from './refused-reload';
 import { SpaceNavigation } from './SpaceNavigation';
-import { useSpacedRun } from './use-spaced-run';
-
-/**
- * The minimum time between two reloads of the shell that a change of the live connection starts
- */
-export const SHELL_RELOAD_GAP_MS = 10_000;
+import { SHELL_RELOAD_GAP_MS, useSpacedRun } from './use-spaced-run';
 
 /**
  * What a page of a community shows and an ended live connection can have left behind. Inertia ignores a prop that the page

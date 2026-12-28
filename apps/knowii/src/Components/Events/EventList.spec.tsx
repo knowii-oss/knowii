@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { EventScope, SpaceEvent } from '@knowii/common';
@@ -7,7 +7,7 @@ import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { VisitorProvider } from '@/Components/Reader/Reader';
 import type { ToolkitLinkProps } from '@/Components/ui';
 import { AccountTimeZoneProvider, Toaster, ToolkitProvider } from '@/Components/ui';
-import { emitSocketEvent } from '@/test-utils/fake-echo';
+import { dropAndReconnect, emitChannelHeard, emitSocketEvent } from '@/test-utils/fake-echo';
 import { EVENT_TEST_NOW, eventFixture, eventsCommunity, eventsPagination, eventsRoute, eventsSpace } from '@/test-utils/events';
 import { EVENT_WORDS } from './event-words';
 import { EventList } from './EventList';
@@ -681,6 +681,64 @@ describe('the list of an events space (#1514, design 6.1 and 11.3)', () => {
 
       expect(get).not.toHaveBeenCalled();
       expect(titles()).toEqual(['Weekly review', 'Workshop']);
+    });
+  });
+
+  describe('after a lost connection', () => {
+    const list = () => vi.spyOn(knowiiApiClient.communities.events, 'list');
+    const pageOf = (items: SpaceEvent[], next: number | null = null) => ({
+      ok: true as const,
+      message: '',
+      data: { items, pagination: eventsPagination(next, items.length) },
+    });
+
+    it('loads the events of the open list again: a new one is at its place, a deleted one is out, and the focus stays', async () => {
+      const again = list().mockResolvedValue(
+        pageOf([eventFixture('e9', 'Tomorrow'), eventFixture('e2', 'Workshop, changed'), eventFixture('e3', 'Last')], 20),
+      );
+      renderList({ scope: 'past', events: [eventFixture('e1', 'Weekly review'), eventFixture('e2', 'Workshop')] });
+      const link = screen.getByRole('link', { name: 'Workshop' });
+      link.focus();
+
+      act(() => dropAndReconnect(channel));
+
+      await waitFor(() => expect(titles()).toEqual(['Tomorrow', 'Workshop, changed', 'Last']));
+      expect(again).toHaveBeenNthCalledWith(1, 'c1', 's1', 'past', 20, 0);
+      expect(link).toHaveFocus();
+      await userEvent.click(screen.getByRole('button', { name: EVENT_WORDS.loadOlder }));
+      expect(again).toHaveBeenLastCalledWith('c1', 's1', 'past', 20, 20);
+    });
+
+    it('gives the focus of an event that is gone to the next one that stays, and of the only one to the link of the open list', async () => {
+      const again = list().mockResolvedValue(pageOf([eventFixture('e3', 'Third')]));
+      renderList({ events: [eventFixture('e1', 'Weekly review'), eventFixture('e2', 'Workshop'), eventFixture('e3', 'Third')] });
+      screen.getByRole('link', { name: 'Weekly review' }).focus();
+
+      act(() => dropAndReconnect(channel));
+      await waitFor(() => expect(screen.getByRole('link', { name: 'Third' })).toHaveFocus());
+
+      cleanup();
+      again.mockResolvedValue(pageOf([]));
+      renderList({ events: [eventFixture('e1', 'Weekly review')] });
+      screen.getByRole('link', { name: 'Weekly review' }).focus();
+      act(() => dropAndReconnect(channel));
+      await waitFor(() => expect(screen.getByRole('link', { name: 'Upcoming' })).toHaveFocus());
+    });
+
+    it('reads nothing at the first connection and for a visitor, and keeps the list when the answer fails', async () => {
+      const again = list().mockResolvedValue({ ok: false, status: 500, message: 'No', errors: {} });
+      const { unmount } = renderList();
+      act(() => emitChannelHeard(channel));
+      expect(again).not.toHaveBeenCalled();
+      act(() => dropAndReconnect(channel));
+      await waitFor(() => expect(again).toHaveBeenCalledOnce());
+      expect(titles()).toEqual(['Weekly review', 'Workshop']);
+      expect(screen.queryByText('No')).toBeNull();
+      unmount();
+
+      renderList({ visitor: true });
+      act(() => dropAndReconnect(channel));
+      expect(again).toHaveBeenCalledOnce();
     });
   });
 

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { Community, CommunityResource, Paginated, Space } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { VisitorProvider } from '@/Components/Reader/Reader';
+import { dropAndReconnect, emitSocketEvent } from '@/test-utils/fake-echo';
 import { ResourceList } from './ResourceList';
 
 vi.mock('@inertiajs/react', () => ({
@@ -23,25 +24,12 @@ vi.mock('@inertiajs/react', () => ({
   ),
 }));
 
-// The resource events of the space channel: keep the handlers to fire them in the tests
-const handlers = new Map<string, (payload: unknown) => void>();
+const CHANNEL = 'community.c1.space.s1';
 
 beforeAll(() => {
   Object.defineProperty(globalThis, 'route', {
     value: (_name: string, params: Record<string, string> = {}) =>
       `/community/${params['communitySlug']}/space/${params['spaceSlug']}/resource/${params['resourceSlug']}`,
-    writable: true,
-  });
-  Object.defineProperty(window, 'Echo', {
-    value: {
-      private: () => ({
-        listen: (event: string, handler: (payload: unknown) => void) => handlers.set(event, handler),
-        stopListening: (event: string) => handlers.delete(event),
-        error: () => undefined,
-        subscribed: () => undefined,
-      }),
-      leaveChannel: () => undefined,
-    },
     writable: true,
   });
 });
@@ -181,7 +169,7 @@ describe('ResourceList', () => {
     const get = apiHolds(resource('b', 'Second'));
     renderList([resource('a', 'First')]);
 
-    act(() => handlers.get('.community.resource.created')?.(ids('b')));
+    act(() => emitSocketEvent(CHANNEL, 'community.resource.created', ids('b')));
     await waitFor(() =>
       expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
         expect.stringContaining('Second'),
@@ -190,7 +178,7 @@ describe('ResourceList', () => {
     );
     expect(get).toHaveBeenCalledWith('c1', 's1', 'b');
 
-    act(() => handlers.get('.community.resource.deleted')?.(ids('a')));
+    act(() => emitSocketEvent(CHANNEL, 'community.resource.deleted', ids('a')));
     expect(screen.queryByText('First')).not.toBeInTheDocument();
   });
 
@@ -198,7 +186,7 @@ describe('ResourceList', () => {
     const get = apiHolds();
     renderList([resource('a', 'First')]);
 
-    act(() => handlers.get('.community.resource.created')?.(ids('b')));
+    act(() => emitSocketEvent(CHANNEL, 'community.resource.created', ids('b')));
     await waitFor(() => expect(get).toHaveBeenCalledWith('c1', 's1', 'b'));
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
     expect(screen.getByText('1 resource')).toBeInTheDocument();
@@ -209,7 +197,7 @@ describe('ResourceList', () => {
     renderList([{ ...resource('a', 'Smart Notes Guide'), capture_status: 'pending' } as CommunityResource]);
     expect(screen.getByText('Saving a copy of the page…')).toBeInTheDocument();
 
-    act(() => handlers.get('.community.resource.updated')?.(ids('a')));
+    act(() => emitSocketEvent(CHANNEL, 'community.resource.updated', ids('a')));
 
     expect(await screen.findByRole('heading', { name: /How to take smart notes/ })).toBeInTheDocument();
     expect(screen.queryByText('Saving a copy of the page…')).not.toBeInTheDocument();
@@ -233,12 +221,49 @@ describe('ResourceList', () => {
     renderList([resource('a', 'First')]);
     expect(screen.getByText('1 resource')).toBeInTheDocument();
 
-    act(() => handlers.get('.community.resource.created')?.(ids('b')));
+    act(() => emitSocketEvent(CHANNEL, 'community.resource.created', ids('b')));
     // The same resource announced twice (dialog and event) counts once
-    act(() => handlers.get('.community.resource.created')?.(ids('b')));
+    act(() => emitSocketEvent(CHANNEL, 'community.resource.created', ids('b')));
     expect(await screen.findByText('2 resources')).toBeInTheDocument();
 
-    act(() => handlers.get('.community.resource.deleted')?.(ids('a')));
+    act(() => emitSocketEvent(CHANNEL, 'community.resource.deleted', ids('a')));
     expect(screen.getByText('1 resource')).toBeInTheDocument();
+  });
+
+  it('loads what changed after a lost connection: the cards, their number and the pages of "Load more"', async () => {
+    const list = vi.spyOn(knowiiApiClient.resources, 'list');
+    const answer = (items: CommunityResource[], next: number | null = null) =>
+      list.mockResolvedValueOnce({
+        ok: true,
+        message: '',
+        data: { items, pagination: { ...page(items, next).pagination, totalCount: 4 } },
+      });
+    renderList([resource('a', 'First'), resource('b', 'Second')], true, 2);
+    answer([resource('c', 'Third')], 3);
+    await userEvent.click(screen.getByRole('button', { name: 'Load more resources' }));
+    const third = await screen.findByRole('heading', { name: 'Third' });
+    // A text that is being written
+    await userEvent.click(screen.getByRole('button', { name: 'Add a resource' }));
+    await userEvent.type(await screen.findByRole('textbox', { name: /Address|Link|URL/ }), 'https://example.com/new');
+
+    answer([resource('d', 'New one'), resource('a', 'First, edited'), resource('c', 'Third'), resource('e', 'Not loaded')], 24);
+    // One of them is gone: the next page does not have it
+    answer([], 48);
+    act(() => dropAndReconnect(CHANNEL));
+
+    expect(await screen.findByText('4 resources')).toBeInTheDocument();
+    expect(list).toHaveBeenNthCalledWith(2, 'c1', 's1', 24, 0);
+    // The new one first, and the page of "Load more" is still there
+    const titles = screen.getAllByRole('heading', { level: 2, hidden: true }).map((title) => title.textContent?.replace(/\s/g, ' '));
+    expect(titles.slice(0, 3)).toEqual(['Article, New one', 'Article, First, edited', 'Article, Third']);
+    expect(screen.queryByText('Second')).toBeNull();
+    // The same element: the reader keeps the place
+    expect(third).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /Address|Link|URL/ })).toHaveValue('https://example.com/new');
+
+    // It goes on after what the page shows now
+    answer([]);
+    await act(async () => screen.getByRole('button', { name: 'Load more resources', hidden: true }).click());
+    expect(list).toHaveBeenLastCalledWith('c1', 's1', 24, 48);
   });
 });

@@ -4,6 +4,7 @@ import { knowiiApiClient, RESOURCE_URL, RESOURCES_PER_PAGE, useAppData, useSocke
 import { FaPlus } from 'react-icons/fa6';
 import { SignInPrompt, useIsVisitor } from '@/Components/Reader/Reader';
 import { Button, EmptyState, LoadMoreButton } from '@/Components/ui';
+import { useListAfterDrop } from '@/Components/ShownAgain/use-list-after-drop';
 import { CreateResourceDialog } from './CreateResourceDialog';
 import { ResourceCard } from './ResourceCard';
 
@@ -85,6 +86,25 @@ export function ResourceList({ community, space, initialResources, canContribute
     },
   });
 
+  // The changes of the time without a connection
+  const sectionRef = useRef<HTMLElement>(null);
+  useListAfterDrop<CommunityResource>({
+    channel,
+    enabled: !isVisitor,
+    items: resources,
+    nextOffset,
+    loading,
+    pageSize: RESOURCES_PER_PAGE,
+    list: (limit, offset) => knowiiApiClient.resources.list(community.cuid, space.cuid, limit, offset),
+    sectionRef,
+    onLoaded: (loaded) => {
+      loaded.items.forEach((item) => counted.current.add(item.cuid));
+      setTotalCount(loaded.totalCount);
+      setResources(loaded.items);
+      setNextOffset(loaded.nextOffset);
+    },
+  });
+
   const loadMore = async () => {
     if (nextOffset === null) {
       return;
@@ -107,7 +127,7 @@ export function ResourceList({ community, space, initialResources, canContribute
     route(RESOURCE_URL, { communitySlug: community.slug, spaceSlug: space.slug, resourceSlug: resource.slug });
 
   return (
-    <section aria-label={`Resources in ${space.name}`} className="flex flex-col gap-4">
+    <section ref={sectionRef} aria-label={`Resources in ${space.name}`} className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm text-muted" aria-live="polite">
           {totalCount === 1 ? '1 resource' : `${totalCount} resources`}
@@ -130,7 +150,7 @@ export function ResourceList({ community, space, initialResources, canContribute
       ) : (
         <ul className="grid grid-cols-1 gap-3 @3xl:grid-cols-2 @6xl:grid-cols-3">
           {resources.map((resource) => (
-            <li key={resource.cuid}>
+            <li key={resource.cuid} data-list-item={resource.cuid}>
               <ResourceCard resource={resource} href={href(resource)} titleAs="h2" />
             </li>
           ))}
