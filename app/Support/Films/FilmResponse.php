@@ -2,6 +2,7 @@
 
 namespace App\Support\Films;
 
+use App\Constants;
 use App\Models\Replay;
 use App\Support\PlainText;
 use Illuminate\Http\Request;
@@ -31,14 +32,14 @@ final class FilmResponse
     /** The address of the folder of the films for the web server alone. WARNING: aligned as HEADER */
     public const string ADDRESS = '/_films/';
 
-    private const string PATH = '#\A'.MediaDisk::FILMS.'/([a-z0-9]{1,64}/[A-Za-z0-9]{1,80}\.mp4)\z#';
+    private const string FILE_PATTERN = '/\A[A-Za-z0-9]{1,80}\.mp4\z/';
 
     private const string TYPE = 'video/mp4';
 
     /**
      * The value of `REPLAYS_SENT_BY`. A wrong one stops the start: with it, no film would play
      */
-    public static function sentBy(mixed $value): ?string
+    public static function sentBy(string|bool|null $value): ?string
     {
         return match ($value) {
             null, '' => null,
@@ -94,15 +95,20 @@ final class FilmResponse
      */
     private static function file(Replay $film): ?array
     {
-        if (preg_match(self::PATH, (string) $film->path, $parts) !== 1 || config("filesystems.disks.{$film->disk}.driver") !== 'local') {
+        // films/<cuid of the community>/<letters and digits>.mp4
+        $parts = explode('/', (string) $film->path);
+        if (count($parts) !== 3 || $parts[0] !== MediaDisk::FILMS || preg_match(Constants::CUID_PATTERN, $parts[1]) !== 1 || preg_match(self::FILE_PATTERN, $parts[2]) !== 1) {
+            return null;
+        }
+        if (config("filesystems.disks.{$film->disk}.driver") !== 'local') {
             return null;
         }
         $disk = Storage::disk((string) $film->disk);
         $folder = realpath($disk->path(MediaDisk::FILMS));
         $path = realpath($disk->path((string) $film->path));
 
-        return $folder !== false && $path === $folder.DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $parts[1]) && is_file($path)
-            ? [$parts[1], $path]
+        return $folder !== false && $path === implode(DIRECTORY_SEPARATOR, [$folder, $parts[1], $parts[2]]) && is_file($path)
+            ? [$parts[1].'/'.$parts[2], $path]
             : null;
     }
 
