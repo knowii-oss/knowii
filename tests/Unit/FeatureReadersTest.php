@@ -40,6 +40,9 @@ test('a switch never decides who reads: only these files ask for one', function 
     );
 
     expect(array_values($asks))->toBe([
+        // The tools of an operator: whether the media server is set (#1930)
+        'app/Console/Commands/HealthCheckCommand.php',
+        'app/Console/Commands/RoomsIdleCommand.php',
         'app/Enums/KnowiiFeature.php',
         'app/Events/Programs/ProgramsChanged.php',
         'app/Http/Controllers/API/AccessGroupApiController.php',
