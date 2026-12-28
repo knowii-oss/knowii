@@ -74,6 +74,9 @@ export const EVENT_WORDS = {
   meetingForYes: 'The meeting address is for the members who answer Yes.',
   // [W] The same member, when the event takes no answers any more (cancelled, over)
   meetingForYesClosed: 'The meeting address is for the members who answered Yes.',
+  // The same two for an event in a live room (rooms design, section 4)
+  roomForYes: 'The room is for the members who answer Yes.',
+  roomForYesClosed: 'The room is for the members who answered Yes.',
 
   // The answer of a member (#1515, design 3.6, 6.4 and 11.4)
   yourAnswer: 'Your answer',
@@ -206,6 +209,7 @@ export const EVENT_WORDS = {
   // [W] The hint when the address is for the members who answer Yes
   meetingUrlHintGoing: 'An address that starts with https://. Only members who answer Yes see it.',
   fieldPlace: 'Place',
+  placeMissing: 'Write where it takes place.',
   placeHint: 'For example a street address. Only members see it.',
   // [W]
   placeHintGoing: 'For example a street address. Only members who answer Yes see it.',

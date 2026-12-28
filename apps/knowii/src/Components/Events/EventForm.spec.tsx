@@ -1722,6 +1722,108 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       expect(update.mock.calls[2]?.[3]).toMatchObject({ starts_at: '2027-10-31T02:30:00+01:00', ends_at: '2027-10-31T04:00:00+01:00' });
     });
 
+    it('offers the free times also when the publication of a stored draft is refused', async () => {
+      const event = eventFixture('e1', 'Weekly review', { state: 'draft', has_room: true, meeting_url: null, host: ME });
+      update.mockResolvedValue({ ok: true, message: '', data: event });
+      setState.mockResolvedValueOnce(refused(FREE));
+      renderForm({ rooms: ROOMS, event });
+      await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+      const times = await screen.findByRole('group', { name: 'Choose one of them:' });
+      expect(within(times).getAllByRole('button')).toHaveLength(2);
+      // The sentence that names the free times is the last one, over the buttons
+      expect(formError()).toHaveTextContent(/^Your changes are saved\. The event is not published\. The rooms are not free at this time\./);
+    });
+
+    it('leaves nothing of a refusal of the rooms when the next one is about something else, or the event goes elsewhere', async () => {
+      create.mockResolvedValue(refused(FREE));
+      renderForm({ rooms: ROOMS });
+      fillTimes();
+      const publish = screen.getByRole('button', { name: 'Publish' });
+      const times = () => screen.queryByRole('group', { name: 'Choose one of them:' });
+      await userEvent.click(publish);
+      await waitFor(() => expect(times()).toBeInTheDocument());
+
+      // A field that is wrong: nothing is sent
+      fill('Title', '');
+      await userEvent.click(publish);
+      await waitFor(() => expect(formError()).toHaveTextContent('Some fields need a change'));
+      expect(times()).toBeNull();
+
+      fill('Title', 'A talk');
+      await userEvent.click(publish);
+      await waitFor(() => expect(times()).toBeInTheDocument());
+      await userEvent.click(choice('At another address'));
+      expect(times()).toBeNull();
+      expect(formError()).toBeEmptyDOMElement();
+
+      // Another refusal, without free times
+      await userEvent.click(choice('Here, in a live room'));
+      await userEvent.click(publish);
+      await waitFor(() => expect(times()).toBeInTheDocument());
+      create.mockResolvedValue({
+        ok: false,
+        status: 400,
+        message: 'This instance has no live rooms',
+        errors: { has_room: ['This instance has no live rooms'] },
+        metadata: null,
+      });
+      await userEvent.click(publish);
+      await waitFor(() => expect(formError()).toHaveTextContent(/^This instance has no live rooms$/));
+      expect(times()).toBeNull();
+    });
+
+    it('takes away what the server said about the room when the event goes elsewhere', async () => {
+      create.mockResolvedValueOnce({ ...refused(null), message: 'An event in a live room lasts 3 hours and 40 minutes at most.' });
+      renderForm({ rooms: ROOMS });
+      fillTimes();
+      await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+      await waitFor(() => expect(formError()).toHaveTextContent('lasts 3 hours'));
+      await userEvent.click(choice('At another address'));
+      expect(formError()).toBeEmptyDOMElement();
+
+      await userEvent.click(choice('Here, in a live room'));
+      create.mockResolvedValueOnce({ ...refused(null), errors: { capacity: ['The room holds the host and 11 more.'] } });
+      await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+      expect(await screen.findByText('The room holds the host and 11 more.')).toBeVisible();
+      await userEvent.click(choice('In a place'));
+      expect(screen.queryByText('The room holds the host and 11 more.')).toBeNull();
+    });
+
+    it('asks for the place of an event "In a place" when the members will read it, and not for a draft', async () => {
+      renderForm({ rooms: ROOMS });
+      fillTimes();
+      await userEvent.click(choice('In a place'));
+      const place = () => screen.getByLabelText('Place');
+      fill('Place', '   ');
+      await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+      await waitFor(() => expect(place()).toHaveFocus());
+      expect(place()).toHaveAccessibleDescription(/Write where it takes place\.$/);
+      expect(place()).toBeInvalid();
+      expect(formError()).toHaveTextContent('Some fields need a change');
+      expect(create).not.toHaveBeenCalled();
+
+      // The question goes with the choice
+      await userEvent.click(choice('Here, in a live room'));
+      expect(screen.queryByText('Write where it takes place.')).toBeNull();
+      await userEvent.click(choice('In a place'));
+      await userEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
+      await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+
+      fill('Place', 'Library');
+      await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+      await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+      expect(create.mock.calls[1]?.[2]).toMatchObject({ place: 'Library', state: 'published' });
+    });
+
+    it('asks for the place of a published event too', async () => {
+      renderForm({ rooms: ROOMS, event: eventFixture('e1', 'Weekly review', { meeting_url: null, place: 'Library', host: ME }) });
+      fill('Place', '');
+      await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+      expect(await screen.findByText('Write where it takes place.')).toBeVisible();
+      expect(update).not.toHaveBeenCalled();
+    });
+
     it.each([
       [undefined],
       [null],
