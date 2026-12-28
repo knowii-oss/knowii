@@ -74,6 +74,8 @@ test('only these classes see the row of a replay', function () {
         'app/Actions/Users/ExportUser.php',
         // The name of the kind of these files
         'app/Enums/KnowiiStorageKind.php',
+        // The film for the people who run the event, before it is published
+        'app/Http/Controllers/API/EventReplayApiController.php',
         // What the people who run the event get beside the answer for the members
         'app/Http/Resources/EventReplayResource.php',
         // The one place
@@ -83,6 +85,7 @@ test('only these classes see the row of a replay', function () {
         // Whether the instance stores a film: the legal texts then say so
         'app/Support/FeatureParts.php',
         // The disk of the films, their sizes and their place
+        'app/Support/Films/FilmResponse.php',
         'app/Support/Films/MediaDisk.php',
         'app/Support/LargestFiles.php',
         'app/Support/StorageMessages.php',

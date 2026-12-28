@@ -439,6 +439,8 @@ export const COMMUNITY_SPACE_EVENT_ANSWER_API_PATH = `${COMMUNITY_SPACE_EVENT_AP
 export const COMMUNITY_SPACE_EVENT_ANSWERS_API_PATH = `${COMMUNITY_SPACE_EVENT_API_PATH}/answers`;
 // The replay of an event (#1936)
 export const COMMUNITY_SPACE_EVENT_REPLAY_API_PATH = `${COMMUNITY_SPACE_EVENT_API_PATH}/replay`;
+// Its stored film (#1937), part by part. The server writes the whole address in the replay
+export const COMMUNITY_SPACE_EVENT_REPLAY_FILM_API_PATH = `${COMMUNITY_SPACE_EVENT_REPLAY_API_PATH}/film`;
 // The live room of an event (#1931, ADR 0092)
 export const COMMUNITY_SPACE_EVENT_ROOM_API_PATH = `${COMMUNITY_SPACE_EVENT_API_PATH}/room`;
 export const COMMUNITY_SPACE_EVENT_ROOM_SESSIONS_API_PATH = `${COMMUNITY_SPACE_EVENT_ROOM_API_PATH}/sessions`;

@@ -1,0 +1,19 @@
+meta {
+  name: Events - Replay - Film
+  type: http
+  seq: 308
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event with a stored film>/replay/film
+  body: none
+  auth: none
+}
+
+headers {
+  Range: bytes=0-1023
+}
+
+docs {
+  The stored film of a replay (#1937), whole (200) or a part of it (206, with Range and Content-Range). The access is checked at each request: the members who can see the event once the replay is published, and before that the host, the owner and the admins. 404: no film for this person. film=<version> names the film, as the addresses of the replay do: 404 when another film is there now. download=1 gives a file to save, for the host, the owner and the admins (403 for the others). A part can be shorter than the Range asks: read Content-Range, then ask for the next one. 416: the part begins after the end. 429 after 300 parts a minute. Ability events:read.
+}

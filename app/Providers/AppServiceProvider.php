@@ -918,7 +918,8 @@ class AppServiceProvider extends ServiceProvider
 
         // Every route of the API (ADR 0073): per account, the reads and the writes apart, or per IP address for a visitor. A
         // route with a limiter of its own keeps it too. A token shares the count of its account. A read marker
-        // (ApiRoutes::READ_MARKERS) counts as a read: the pages send one as the member reads
+        // (ApiRoutes::READ_MARKERS) counts as a read: the pages send one as the member reads. The parts of a stored film
+        // (#1937) are counted apart: a player asks for hundreds of them
         RateLimiter::for('api', static function (Request $request) {
             $user = $request->user();
             if (! $user instanceof User) {
@@ -927,6 +928,9 @@ class AppServiceProvider extends ServiceProvider
 
             $route = $request->route();
             $uri = $route instanceof RoutingRoute ? $route->uri() : '';
+            if ($uri === ApiRoutes::BASE_PATH.'/'.ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY_FILM) {
+                return Limit::perMinute(Constants::REPLAY_FILM_PARTS_PER_MINUTE)->by('film:user:'.$user->id);
+            }
             $isReadMarker = str_starts_with($uri, ApiRoutes::BASE_PATH.'/')
                 && in_array(substr($uri, strlen(ApiRoutes::BASE_PATH) + 1), ApiRoutes::READ_MARKERS, true);
 

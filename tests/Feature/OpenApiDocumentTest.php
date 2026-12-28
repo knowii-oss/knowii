@@ -363,6 +363,14 @@ test('the routes of the replay of an event are documented, with their fields and
         ->and(array_column($replay['delete']['parameters'] ?? [], 'in', 'name')['expected_version'] ?? null)->toBe('query');
 });
 
+test('the stored film of a replay is documented as a film, whole or a part of it (#1937)', function () {
+    $film = openApiDocument()['paths']['/v1/communities/{community}/spaces/{space}/events/{event}/replay/film']['get'] ?? [];
+
+    expect(array_keys($film['responses'] ?? []))->toContain(200, 206, 403, 404, 416)
+        ->and($film['responses'][206]['content'] ?? [])->toHaveKey('video/mp4')
+        ->and(array_column($film['parameters'] ?? [], 'in', 'name'))->toMatchArray(['film' => 'query', 'download' => 'query']);
+});
+
 test('the routes of the comments of an event are documented, with their body and no reaction on the event itself (#1516)', function () {
     $paths = openApiDocument()['paths'];
     $event = '/v1/communities/{community}/spaces/{space}/events/{event}';

@@ -695,6 +695,10 @@ class Constants
     // A visitor has PUBLIC_READS_PER_MINUTE per IP address for every route of the API
     public const int API_READS_PER_MINUTE = 600;
 
+    // The parts of the stored films (#1937), counted apart: a film can be hundreds of parts of 2 MB, and the pages of the
+    // person who watches it keep their reads
+    public const int REPLAY_FILM_PARTS_PER_MINUTE = 300;
+
     public const int API_WRITES_PER_MINUTE = 120;
 
     // The pages that visitors read (ADR 0073): per IP address and per minute, for a request without an account

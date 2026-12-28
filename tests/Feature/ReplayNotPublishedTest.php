@@ -72,6 +72,7 @@ test('every address gives the same bytes after the same number of queries as wit
     $addresses = [
         ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT, $ids),
         ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY, $ids),
+        ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY_FILM, $ids),
         ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT_CALENDAR_FILE, $ids),
         ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENTS, array_slice($ids, 0, 2)).'?scope=past',
         ApiRoutes::path(ApiRoutes::USER_EVENTS).'?scope=past',

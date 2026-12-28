@@ -6,21 +6,25 @@ use App\Actions\Events\EventPublication;
 use App\Actions\Events\ReplayChange;
 use App\Contracts\Events\RemovesReplays;
 use App\Contracts\Events\SavesReplays;
+use App\Enums\KnowiiReplayState;
 use App\Exceptions\ConflictException;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\EventReplayResource;
 use App\Models\Community;
 use App\Models\Event;
 use App\Models\Space;
+use App\Support\Films\FilmResponse;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\QueryParameter;
 use Dedoc\Scramble\Attributes\Response as OpenApiResponse;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
  * The replay of an event (#1936, ADR 0096): what the members read, and for the people who run the event, the replay itself,
@@ -53,6 +57,41 @@ class EventReplayApiController extends Controller
         Gate::forUser($user)->authorize('viewReplay', $event);
 
         return self::success(self::MESSAGE, null, $event->toResource(EventReplayResource::class));
+    }
+
+    /**
+     * Get the stored film of a replay (MP4), whole or a part of it (`Range`): the members who can see the event once the
+     * replay is published, and before that the host, the owner and the admins. Every other person gets the answer of an event
+     * without a film (404). The addresses are in `film` and `team.film` of the replay: their `film` names the film, and an
+     * address of a film that was there before answers 404. The access is checked at each request. A part can be shorter than
+     * the `Range` asks: read `Content-Range`, then ask for the next one.
+     *
+     * @throws AuthenticationException
+     */
+    #[QueryParameter('film', description: 'Which film, as the addresses of the replay say it. Without it: the film of now', required: false, type: 'string', example: '9c1d5b7e20f4a836')]
+    #[QueryParameter('download', description: '1: a file to save, named as the event. For the host, the owner and the admins (403 for the others)', required: false, type: 'boolean', example: '1')]
+    #[OpenApiResponse(200, 'The film', mediaType: 'video/mp4', type: 'string', format: 'binary')]
+    #[OpenApiResponse(206, 'A part of the film: `Content-Range` says which one', mediaType: 'video/mp4', type: 'string', format: 'binary')]
+    #[OpenApiResponse(404, 'No film for this person, or another film than the one of the address', type: 'array{message: string}')]
+    #[OpenApiResponse(416, 'The part begins after the end of the film', mediaType: 'video/mp4', type: 'string')]
+    final public function film(Request $request, Community $community, Space $space, Event $event): SymfonyResponse
+    {
+        $user = $request->user() ?? throw new AuthenticationException;
+        EventPublication::assertVisible($user, $event);
+        Gate::forUser($user)->authorize('viewReplay', $event);
+        $isTeam = Gate::forUser($user)->check('manageReplay', $event);
+        $isDownload = $request->boolean('download');
+        if ($isDownload && ! $isTeam) {
+            throw new AuthorizationException;
+        }
+
+        $film = $isTeam ? $event->replay : $event->publishedReplay();
+        $version = $request->query('film');
+        if ($film === null || $film->state !== KnowiiReplayState::Ready || $film->path === null || ($version !== null && ! (is_string($version) && FilmResponse::isVersion($film, $version)))) {
+            abort(404);
+        }
+
+        return FilmResponse::of($request, $film, $isDownload ? $event->title : null);
     }
 
     /**
