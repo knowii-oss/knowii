@@ -74,6 +74,8 @@ test('only these classes see the row of a replay', function () {
         'app/Http/Resources/EventReplayResource.php',
         // The one place
         'app/Models/Event.php',
+        // Whether the instance stores a film: the legal texts then say so
+        'app/Support/FeatureParts.php',
     ]);
 });
 

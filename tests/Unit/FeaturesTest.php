@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\KnowiiFeature;
+use App\Models\Community;
 use App\Support\Features;
 use Tests\TestCase;
 
@@ -60,8 +61,24 @@ test('a feature is off with the one that it needs, and not the other way round',
         ->and(Features::isSwitchedOff($needed))->toBeFalse();
 })->with([
     'cohorts are a part of the programs' => [KnowiiFeature::Cohorts, KnowiiFeature::Programs],
-    'recordings are a part of the rooms' => [KnowiiFeature::Recordings, KnowiiFeature::Rooms],
 ]);
+
+test('recordings need no rooms: a film of another tool plays without them', function () {
+    config()->set('features.off', ['rooms']);
+
+    expect(KnowiiFeature::Recordings->needs())->toBeNull()
+        ->and(Features::isSwitchedOff(KnowiiFeature::Recordings))->toBeFalse();
+});
+
+test('a community has the features that the instance has', function () {
+    $community = new Community;
+    foreach (KnowiiFeature::cases() as $feature) {
+        expect(Features::allows($community, $feature))->toBe(Features::exists($feature));
+    }
+
+    config()->set('features.off', ['programs']);
+    expect(Features::allows($community, KnowiiFeature::Programs))->toBeFalse();
+});
 
 test('the setting is a list of names with commas', function (string $setting, array $names) {
     expect(Features::namesOff($setting))->toBe($names);
