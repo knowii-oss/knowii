@@ -96,9 +96,10 @@ jobs:
           fi
       - name: Static analysis of the back-end (PHPStan)
         run: composer lint
-      # The script that runs on a server (deploy/server, #1172) and the fakes of its test. ShellCheck is on the runner
+      # The script that runs on a server (deploy/server, #1172), the fakes of its test, and the test of the media server
+      # (#1930). ShellCheck is on the runner
       - name: Check the shell scripts of the server (ShellCheck)
-        run: shellcheck deploy/server/knowii-update.sh tests/Fixtures/server-update/docker tests/Fixtures/server-update/curl
+        run: shellcheck deploy/server/knowii-update.sh tools/test/rooms.sh tests/Fixtures/server-update/docker tests/Fixtures/server-update/curl
 
   frontend:
     name: Front-end
@@ -228,11 +229,16 @@ jobs:
         if: always()
         run: php tools/test/slow-tests.php junit.xml
 
+  # The media server of the live rooms, for real (#1930). It ends in seconds when nothing of it changed
+  rooms:
+    name: Rooms
+    uses: ./.github/workflows/rooms.yml
+
   # The check that the branch protection of main requires: green only when every job above is green
   main:
     name: main
     runs-on: ubuntu-latest
-    needs: [static, frontend, backend-tests]
+    needs: [static, frontend, backend-tests, rooms]
     if: always()
     steps:
       - name: Every job is green

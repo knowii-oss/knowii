@@ -54,7 +54,8 @@ test('each media service has a profile, a weight, few rights and a fixed version
                 "    cap_drop: [ALL]\n",
                 "    security_opt: ['no-new-privileges:true']\n",
             )
-            ->and($service)->not->toContain('env_file', 'privileged: true');
+            ->and($service)->toContain("    networks: [application]\n")
+            ->and($service)->not->toContain('env_file')->not->toContain('privileged: true')->not->toContain('network_mode')->not->toContain('cap_add')->not->toContain('volumes:');
     }
 });
 
@@ -64,8 +65,12 @@ test('the media server names nobody in its log, and lets nobody but the applicat
         "          use_external_ip: false\n",
         "        turn:\n          enabled: true\n",
         "        room:\n          auto_create: false\n          enable_remote_unmute: false\n",
-        "        token_revocation:\n          enabled: true\n",
+        // Longer than the 3 minutes in which a place can open a room
+        "        token_revocation:\n          enabled: true\n          ttl: 15m\n",
+        // The application decides when an empty session ends (design, 3.3)
+        "          empty_timeout: 300\n          departure_timeout: 300\n",
     )
+        ->and(mediaServices()['livekit'])->not->toContain('development:')->not->toContain('debug_handler')->not->toContain('prometheus')->not->toContain('bind_addresses')
         // The other level is for a short time, so it is no setting to keep
         ->and((string) file_get_contents(dirname(__DIR__, 2).'/.env.media.example'))->not->toContain('ROOMS_LOG_LEVEL');
 });
@@ -87,4 +92,21 @@ test('the example file and the Compose file know the same settings (#1930)', fun
     preg_match_all('/^(?:# )?([A-Z_]+)=/m', (string) file_get_contents(dirname(__DIR__, 2).'/.env.media.example'), $inTheExample);
 
     expect($inTheExample[1])->toEqualCanonicalizing(array_values(array_diff(array_unique($inTheFile[1]), ['ROOMS_LOG_LEVEL'])));
+});
+
+test('the CI job of the media server looks at files that exist, and runs as a part of the job main (#1930)', function () {
+    $root = dirname(__DIR__, 2);
+    preg_match('/paths=\(\n(.*?)\n\s*\)/s', (string) file_get_contents($root.'/.github/workflows/rooms.yml'), $list);
+    $paths = preg_split('/\s+/', trim($list[1] ?? '')) ?: [];
+
+    expect($paths)->toContain('compose.media.yaml', 'app/Support/Rooms');
+    foreach ($paths as $path) {
+        expect(file_exists($root.'/'.$path))->toBeTrue($path);
+    }
+    // The job reads the code and holds no secret, and a case of the real media server that does not run is a failure
+    $workflow = (string) file_get_contents($root.'/.github/workflows/rooms.yml');
+    expect($workflow)->toContain("\npermissions:\n  contents: read\n\njobs:\n")
+        ->and($workflow)->not->toContain('write')->not->toContain('secrets.')->not->toContain('pull_request_target')
+        ->and((string) file_get_contents($root.'/tools/test/rooms.sh'))->toContain('--fail-on-skipped tests/Unit/MediaServerContractTest.php');
+    expect((string) file_get_contents($root.'/.github/workflows/ci.yml'))->toContain("  rooms:\n    name: Rooms\n    uses: ./.github/workflows/rooms.yml\n");
 });
