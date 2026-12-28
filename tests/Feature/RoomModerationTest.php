@@ -9,6 +9,7 @@ use App\Enums\KnowiiRoomEndReason;
 use App\Models\RoomSession;
 use App\Models\RoomSessionRemoval;
 use App\Models\User;
+use App\Support\Rooms\MediaPlace;
 use App\Support\Rooms\RoomSessions;
 use Illuminate\Support\Facades\Gate;
 
@@ -38,7 +39,7 @@ function roomSends(string $person): array
 test('the people who run the room and the moderators turn a microphone or a shared screen off, and nobody turns one on', function (string $reader) {
     $session = roomOpen();
     roomEnter('member');
-    roomCall('PATCH', '/place', 'member', ['camera' => true])->assertNoContent();
+    $this->media->allow(new MediaPlace($session->room_name, $this->c['member']->cuid, KnowiiMediaSource::cases()));
     foreach (KnowiiMediaSource::cases() as $source) {
         $this->media->publish($session->room_name, $this->c['member']->cuid, $source);
     }
@@ -127,8 +128,8 @@ test('a removed person does not come back to this session, with an earlier place
     expect(roomPeople())->toBe(['host'])
         ->and($this->media->join($first))->toBe(401)
         ->and($this->media->join($second))->toBe(401);
-    foreach ([['GET', ''], ['POST', '/place'], ['DELETE', '/place']] as [$method, $path]) {
-        roomCall($method, $path, 'member')->assertNotFound();
+    foreach ([['GET', ''], ['POST', '/place'], ['PATCH', '/place'], ['DELETE', '/place']] as [$method, $path]) {
+        roomCall($method, $path, 'member', ['camera' => false])->assertNotFound();
     }
     // A second removal of the same person: they are not there any more
     $this->travel(13)->minutes();
@@ -172,8 +173,8 @@ test('a removed person who runs the room or moderates it gets a 404 on every add
     roomCall('DELETE', '/people/'.$this->c[$person]->cuid, $reader)->assertNoContent();
 
     $member = '/people/'.$this->c['member']->cuid;
-    foreach ([['GET', ''], ['POST', '/sessions'], ['POST', '/end'], ['POST', '/place'], ['DELETE', '/place'], ['PATCH', $member], ['DELETE', $member]] as [$method, $path]) {
-        expect(roomCall($method, $path, $person, ['microphone' => false])->assertNotFound()->json())->toBe($answer);
+    foreach ([['GET', ''], ['POST', '/sessions'], ['POST', '/end'], ['POST', '/place'], ['PATCH', '/place'], ['DELETE', '/place'], ['PATCH', $member], ['DELETE', $member]] as [$method, $path]) {
+        expect(roomCall($method, $path, $person, ['microphone' => false, 'camera' => false])->assertNotFound()->json())->toBe($answer);
     }
     expect(roomPeople())->toBe(['member'])->and(RoomSession::query()->open()->sole()->id)->toBe($session->id);
 

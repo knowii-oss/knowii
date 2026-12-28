@@ -292,6 +292,7 @@ describe('the calls of events (#1514, ADR 0053)', () => {
         opens_at: '2026-11-18T15:00:00.000000Z',
         closes_at: '2026-11-18T18:20:00.000000Z',
         closes_because: 'booked',
+        ended_at: null,
         ended_because: null,
         max_people: 12,
         can_join: true,
@@ -581,6 +582,7 @@ describe('the live rooms (#1933)', () => {
       opens_at: '2026-11-18T15:00:00Z',
       closes_at: '2026-11-18T16:20:00Z',
       closes_because: 'no_host',
+      ended_at: null,
       ended_because: null,
       max_people: 12,
       can_join: true,
@@ -595,11 +597,19 @@ describe('the live rooms (#1933)', () => {
     });
     answer({
       message: 'Room',
-      data: { ...room, open: false, opened_at: null, closes_at: null, closes_because: null, ended_because: 'team' },
+      data: {
+        ...room,
+        open: false,
+        opened_at: null,
+        closes_at: null,
+        closes_because: null,
+        ended_at: '2026-11-18T16:20:00Z',
+        ended_because: 'team',
+      },
     });
     expect(await knowiiApiClient.communities.events.room.get('c1', 's1', 'e1')).toMatchObject({
       ok: true,
-      data: { ended_because: 'team' },
+      data: { ended_at: new Date('2026-11-18T16:20:00Z'), ended_because: 'team' },
     });
   });
 });

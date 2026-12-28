@@ -77,6 +77,21 @@ final class RoomCameras
     }
 
     /**
+     * This person left: a right of some seconds ago counts no longer, also when they come back at once
+     */
+    public static function left(RoomSession $session, string $cuid): void
+    {
+        if (! isset(self::given($session)[$cuid])) {
+            return;
+        }
+        try {
+            Cache::lock(self::key($session).':lock', self::LOCK_SECONDS)->block(self::LOCK_WAIT_SECONDS, static fn () => self::keep($session, array_diff_key(self::given($session), [$cuid => true])));
+        } catch (LockTimeoutException) {
+            // They are out already, and the note ends by itself after SECONDS_TO_START
+        }
+    }
+
+    /**
      * More people can send a camera than the most: the ones who do not send one lose the right first, then the ones who came last.
      * Called when somebody comes or goes, and each minute
      *

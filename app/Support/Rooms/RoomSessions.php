@@ -67,11 +67,11 @@ final class RoomSessions
     }
 
     /**
-     * Why the last session of the event ended, or null when there was none
+     * The last session of the event that ended, or null when there was none
      */
-    public static function lastEndOf(Event $event): ?KnowiiRoomEndReason
+    public static function lastEndedOf(Event $event): ?RoomSession
     {
-        return RoomSession::query()->where('event_id', $event->id)->whereNotNull('ended_at')->orderByDesc('ended_at')->orderByDesc('id')->first()?->end_reason;
+        return RoomSession::query()->where('event_id', $event->id)->whereNotNull('ended_at')->orderByDesc('ended_at')->orderByDesc('id')->first();
     }
 
     /**

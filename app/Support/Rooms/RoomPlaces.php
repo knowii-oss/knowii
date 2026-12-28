@@ -40,9 +40,10 @@ final class RoomPlaces
     public const string TRY_AGAIN_MESSAGE = 'Your sign-in changed meanwhile. Try again.';
 
     /**
-     * What everybody can send. Each of them starts with nothing on. The camera is not here: RoomCameras gives it
+     * What everybody can send. Each of them starts with nothing on. The camera is not here: RoomCameras gives it. A shared screen comes
+     * with R2b of the design, one at a time
      */
-    public const array SOURCES = [KnowiiMediaSource::Microphone, KnowiiMediaSource::Screen, KnowiiMediaSource::ScreenSound];
+    public const array SOURCES = [KnowiiMediaSource::Microphone];
 
     /**
      * Give a place in the open session of the event
@@ -106,6 +107,7 @@ final class RoomPlaces
             $given = RoomNote::read($session)[$user->cuid]['given'] ?? null;
             app(MediaServer::class)->removePerson($session->room_name, $user->cuid);
             RoomNote::taken($session, [$user->cuid => $given]);
+            RoomCameras::left($session, $user->cuid);
         }
     }
 

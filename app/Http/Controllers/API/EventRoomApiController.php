@@ -49,7 +49,8 @@ class EventRoomApiController extends Controller
      * instance are needed for another event, `too_long`, from 10 minutes before the end of the longest session, or `no_host`, while
      * people are there and none of them can run the room. Both are null before that, and again when the reason is gone.
      *
-     * `ended_because` says why the last session ended. It is null while the room is open, and when it never was.
+     * `ended_at` and `ended_because` say when and why the last session ended. Both are null while the room is open, and when it never
+     * was. A session can end long before `opens_at`: a try of the host, or an event that moved to a later day.
      *
      * @throws AuthenticationException
      */
@@ -97,10 +98,10 @@ class EventRoomApiController extends Controller
     /**
      * Get a place in the open live room, for yourself: the address of the media server, and a token that opens the room for two
      * minutes. Others see you there by your name. It counts as a person until it opens nothing any more, three minutes at most, and
-     * leaving gives it back at once. It gives no camera: ask for one when you are in the room. The place ends with your access, your sign-in or your API token. 422 while the room is not open or
-     * is full, and for a person who runs the room of an event for the members who said Yes, did not say Yes, and would take the place
-     * of one of them. A member who said Yes always finds a place, up to 100 people. 409 when your sign-in or the room changed at the
-     * same moment: ask again.
+     * leaving gives it back at once. It gives a microphone and no camera: ask for the camera when you are in the room. The place ends
+     * with your access, your sign-in or your API token. 422 while the room is not open or is full, and for a person who runs the room
+     * of an event for the members who said Yes, did not say Yes, and would take the place of one of them. A member who said Yes always
+     * finds a place, up to 100 people. 409 when your sign-in or the room changed at the same moment: ask again.
      *
      * @throws AuthenticationException
      */
