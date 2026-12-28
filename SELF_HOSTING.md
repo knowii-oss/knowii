@@ -127,6 +127,7 @@ Copy `.env.example` to `.env`, then change the values below. The other values in
 | `COMMUNITY_MAX_OWNED`                                               | Optional: the most shared communities that one account owns (default `10`; only `0` means no limit, and an empty or wrong value gives `10`, ADR 0077). Personal communities do not count, and the accounts of `COMMUNITY_RESERVED_NAMES_OWNERS` have no limit. A transfer of a community to an account at the limit is refused.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `COMMUNITY_STORAGE_GB`, `PERSONAL_STORAGE_GB`                       | Optional: how many gigabytes the files of one community take at most, and the files of all the personal communities of one account together (default: empty, no limit). A number above 0, for example `10` or `0.5`. See [Storage of a community](#storage-of-a-community)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `COURSE_MATERIALS_DISK`, `COURSE_MATERIALS_MAX_MB`                  | Optional: the disk of the files that course managers attach to courses and lessons, and the maximum size of a file in megabytes (default `local` and `50`). The disk must be private: `local` (`storage/app`, never served by the web server) or an S3-compatible disk of `config/filesystems.php`, never `public`. Members download the files through the application, which checks their access (ADR 0037). Raise `upload_max_filesize` and `post_max_size` of PHP and `client_max_body_size` of nginx to the same size, and include the disk in your backups                                                                                                                                                                                                                                                                       |
+| `REPLAYS_SENT_BY`                                                   | Optional: `web-server` when nginx sends the stored films of replays, with the location `/_films/` of step 7. Not set: PHP sends them, in short parts. The production image needs nothing. See ["Films of replays"](#films-of-replays)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `LOG_STACK`, `LOG_DAILY_DAYS`                                       | `daily` and `14`: one log file per day in `storage/logs`, deleted after 14 days (the period of the privacy policy). With `stderr`, rotate the logs of your process manager the same way                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 Mail volume (#1477, [ADR 0054](documentation/adr/0054-email-delivery-the-mail-queue-the-budget-bounces-and-the-one-click-stop.md)): the mail provider limits how much the platform sends.
@@ -393,6 +394,15 @@ What a limit does:
 
 `storage:compare` checks each night that the numbers and the files are the same (see step 6).
 
+### Films of replays
+
+The film of a replay is a file on your server (#1937, [ADR 0096](documentation/adr/0096-a-replay-is-one-film-with-its-transcript-from-any-source.md)): `storage/app/replays/films/`, in one folder for each community. The folder is private, and the application checks who asks before each part of a film. No page of this version makes or uploads a film yet: a replay is a link until then, and you can prepare your server now.
+
+1. **Who sends the bytes.** With `REPLAYS_SENT_BY=web-server`, the web server sends the film after the application checked the person, so a long film holds no PHP process. The image of ["Docker"](#docker) always does it, and you set nothing. With nginx and PHP-FPM, use the location `/_films/` of step 7 and set the value. Without the value, PHP sends the films itself, in parts of 2 MB: this is right for a computer of a developer.
+2. **How much space.** One hour of film takes 0.3 to 0.7 GB. Your backups grow with the films. The server always keeps 15 GB free: under that number no new film is made or accepted, and `php artisan app:health` warns (`media`).
+3. **The storage of a community** counts its films. A film that exists already is never refused: a full community keeps it, and its managers are told.
+4. **A deleted film is gone for good.** It goes with its replay, its event, its space or its community. It stays in your backups until they expire.
+
 ## 5. Install and build
 
 Run these commands from the root of the repository:
@@ -514,6 +524,13 @@ server {
         fastcgi_pass unix:/run/php/php8.5-fpm.sock;
         fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
         include fastcgi_params;
+    }
+
+    # The stored films of replays: only an answer of the application opens this address, never a browser
+    location /_films/ {
+        internal;
+        alias /var/www/knowii/storage/app/replays/films/;
+        add_header X-Content-Type-Options nosniff;
     }
 
     location ~ /\.(?!well-known).* {

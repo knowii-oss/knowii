@@ -33,6 +33,9 @@ replace_build_value __KNOWII_VITE_REVERB_HOST__ "${VITE_REVERB_HOST:-${REVERB_HO
 replace_build_value __KNOWII_VITE_REVERB_PORT__ "${VITE_REVERB_PORT:-${REVERB_PORT:-443}}"
 replace_build_value __KNOWII_VITE_REVERB_SCHEME__ "${VITE_REVERB_SCHEME:-${REVERB_SCHEME:-https}}"
 
+# The web server of this image sends the stored films (docker/production/Caddyfile), whatever .env says
+export REPLAYS_SENT_BY=web-server
+
 # public/storage -> storage/app/public (the uploaded files)
 php artisan storage:link --force
 

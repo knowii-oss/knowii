@@ -76,3 +76,5 @@ jobs:
           docker run --rm -e MAIL_FROM_ADDRESS=ci@example.com --entrypoint php "${image}" artisan --version
           docker run --rm --entrypoint php "${image}" -m | grep -E '^(gd|intl|pcntl|pdo_pgsql|sodium|zip)$'
           docker run --rm --entrypoint sh "${image}" -c 'test -f public/build/manifest.json && test "$(id -u)" != 0'
+          # The web server sends the stored films, and nothing outside their folder (#1937)
+          bash tools/test/web-server-films.sh "${image}"
