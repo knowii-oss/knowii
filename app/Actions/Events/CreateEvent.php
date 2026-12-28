@@ -23,6 +23,7 @@ use App\Support\EventTimes;
 use App\Support\Features;
 use App\Support\Markdown;
 use App\Support\PlainText;
+use App\Support\Rooms\RoomSlots;
 use App\Support\TimeZones;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -120,6 +121,8 @@ class CreateEvent implements CreatesEvents
                 EventReminders::arm($event, false);
                 $event->save();
             }
+            // The last step of the transaction: a refusal takes the event back (#1932)
+            RoomSlots::book($event, null);
 
             return $event;
         });

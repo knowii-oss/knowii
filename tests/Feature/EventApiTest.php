@@ -154,6 +154,8 @@ test('the field errors of the times are 400, a refused business rule is 422, a m
     // Only moderators post in this space
     $this->actingAs($this->c['member'])->postJson($path, $input)->assertForbidden();
 
+    // The changes of a state count with the new events (#1932)
+    $this->travel(61)->seconds();
     $started = EventModel::factory()->inSpace($space)->hostedBy($this->c['moderator'])->create(['starts_at' => now()->subMinutes(5), 'ends_at' => now()->addHour()]);
     $this->actingAs($this->c['moderator'])->putJson(evaPath(ApiRoutes::COMMUNITY_SPACE_EVENT_STATE, $space, $started), ['state' => 'draft'])->assertStatus(422);
     $this->actingAs($this->c['moderator'])->putJson(evaPath(ApiRoutes::COMMUNITY_SPACE_EVENT_STATE, $space, $this->drafts['public']), ['state' => 'cancelled'])->assertStatus(422);
@@ -437,6 +439,7 @@ test('creating and duplicating events is limited per member', function () {
 
     $this->postJson(evaPath(ApiRoutes::COMMUNITY_SPACE_EVENTS, $space), $input)->assertStatus(429);
     $this->postJson(evaPath(ApiRoutes::COMMUNITY_SPACE_EVENT_DUPLICATE, $space, $this->published['public']))->assertStatus(429);
+    $this->putJson(evaPath(ApiRoutes::COMMUNITY_SPACE_EVENT_STATE, $space, $this->published['public']), ['state' => 'cancelled'])->assertStatus(429);
 });
 
 // Cancel it first (#1516, rules 40 to 43)

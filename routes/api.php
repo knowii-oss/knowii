@@ -276,7 +276,7 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
             Route::post(ApiRoutes::COMMUNITY_SPACE_EVENTS, [EventApiController::class, 'store'])->middleware('ability:events:write')->middleware('throttle:events');
             Route::patch(ApiRoutes::COMMUNITY_SPACE_EVENT, [EventApiController::class, 'update'])->middleware('ability:events:write');
             Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT, [EventApiController::class, 'destroy'])->middleware('ability:events:write');
-            Route::put(ApiRoutes::COMMUNITY_SPACE_EVENT_STATE, [EventApiController::class, 'state'])->middleware('ability:events:write');
+            Route::put(ApiRoutes::COMMUNITY_SPACE_EVENT_STATE, [EventApiController::class, 'state'])->middleware('ability:events:write')->middleware('throttle:events');
             Route::post(ApiRoutes::COMMUNITY_SPACE_EVENT_DUPLICATE, [EventApiController::class, 'duplicate'])->middleware('ability:events:write')->middleware('throttle:events');
             // The replay of an event (#1936, ADR 0096): the members read what is published, the host, the owner and the admins
             // change it

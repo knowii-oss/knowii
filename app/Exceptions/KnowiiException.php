@@ -14,7 +14,7 @@ abstract class KnowiiException extends Exception
     protected array $errors;
 
     /**
-     * @var array<string, bool|int|string|array<string, int|null>|null>|null
+     * @var array<string, bool|int|string|array<string, int|null>|list<string>|null>|null
      */
     protected ?array $metadata;
 
@@ -22,7 +22,7 @@ abstract class KnowiiException extends Exception
      * @param  string  $message
      * @param  int|null  $code
      * @param  array<string, array<int, string>>  $errors
-     * @param  array<string, bool|int|string|array<string, int|null>|null>|null  $metadata
+     * @param  array<string, bool|int|string|array<string, int|null>|list<string>|null>|null  $metadata
      */
     public function __construct($message = 'Knowii Exception', $code = 0, ?Exception $previous = null, array $errors = [], ?array $metadata = null)
     {
@@ -40,7 +40,7 @@ abstract class KnowiiException extends Exception
     }
 
     /**
-     * @return array<string, bool|int|string|array<string, int|null>|null>|null
+     * @return array<string, bool|int|string|array<string, int|null>|list<string>|null>|null
      */
     final public function getMetadata(): ?array
     {

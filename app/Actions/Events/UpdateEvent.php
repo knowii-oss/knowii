@@ -24,6 +24,7 @@ use App\Support\Markdown;
 use App\Support\PlainText;
 use App\Support\Rooms\RoomPlaces;
 use App\Support\Rooms\RoomSessions;
+use App\Support\Rooms\RoomSlots;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -169,6 +170,7 @@ class UpdateEvent implements UpdatesEvents
                 }
             }
             $formerHostId = $event->host_id;
+            $slotBefore = RoomSlots::of($event);
             $event->fill($changes);
             if ($event->isDirty(self::SEQUENCE_FIELDS)) {
                 $event->sequence++;
@@ -198,6 +200,8 @@ class UpdateEvent implements UpdatesEvents
             if ($syncUploads) {
                 $event->syncUploads();
             }
+            // Another time, or "Room" on a published event (#1932). The last step of the transaction: a refusal takes the change back
+            RoomSlots::book($event, $slotBefore);
 
             return [$change, $startMoved, $formerHostId, $isNewSession];
         });

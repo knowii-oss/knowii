@@ -63,7 +63,7 @@ trait ApiResponses
     /**
      * Return an authentication issue response.
      *
-     * @param  array<string, bool|int|string|array<string, int|null>|null>|null  $metadata
+     * @param  array<string, bool|int|string|array<string, int|null>|list<string>|null>|null  $metadata
      * @param  array<string, array<int, string>>|null  $errorDetails
      */
     final public static function authenticationIssue(string $message, ?array $metadata = null, ?array $errorDetails = []): JsonResponse
@@ -76,7 +76,7 @@ trait ApiResponses
     /**
      * Return an authorization issue response.
      *
-     * @param  array<string, bool|int|string|array<string, int|null>|null>|null  $metadata
+     * @param  array<string, bool|int|string|array<string, int|null>|list<string>|null>|null  $metadata
      * @param  array<string, array<int, string>>|null  $errorDetails
      */
     final public static function authorizationIssue(string $message, ?array $metadata = null, ?array $errorDetails = []): JsonResponse
@@ -101,7 +101,7 @@ trait ApiResponses
      * Reference: https://github.com/NationalBankBelgium/REST-API-Design-Guide/wiki/HTTP-Status-Codes-Client-Error-%284xx%29
      *
      * @param  array<string, array<int, string>>  $errorDetails
-     * @param  array<string, bool|int|string|array<string, int|null>|null>|null  $metadata
+     * @param  array<string, bool|int|string|array<string, int|null>|list<string>|null>|null  $metadata
      */
     final public static function validationIssue(string $message, array $errorDetails, ?array $metadata = null): JsonResponse
     {
@@ -113,7 +113,7 @@ trait ApiResponses
     /**
      * Return an unsupported media type response (the request body was not JSON).
      *
-     * @param  array<string, bool|int|string|array<string, int|null>|null>|null  $metadata
+     * @param  array<string, bool|int|string|array<string, int|null>|list<string>|null>|null  $metadata
      */
     final public static function unsupportedMediaTypeIssue(string $message = 'Only JSON input is accepted. Please set the Content-Type header to application/json.', ?array $metadata = null): JsonResponse
     {
@@ -127,7 +127,7 @@ trait ApiResponses
      * Reference: https://github.com/NationalBankBelgium/REST-API-Design-Guide/wiki/HTTP-Status-Codes-Client-Error-%284xx%29
      *
      * @param  array<string, array<int, string>>  $errorDetails
-     * @param  array<string, bool|int|string|array<string, int|null>|null>|null  $metadata
+     * @param  array<string, bool|int|string|array<string, int|null>|list<string>|null>|null  $metadata
      */
     final public static function businessIssue(string $message, array $errorDetails, ?array $metadata = null): JsonResponse
     {
@@ -141,7 +141,7 @@ trait ApiResponses
      * the reader what changed. `data` can hold the state of now, in the shape of a success.
      *
      * @param  array<string, array<int, string>>  $errorDetails
-     * @param  array<string, bool|int|string|array<string, int|null>|null>|null  $metadata
+     * @param  array<string, bool|int|string|array<string, int|null>|list<string>|null>|null  $metadata
      */
     final public static function conflictIssue(string $message, array $errorDetails = [], ?array $metadata = null, ?JsonResource $data = null): JsonResponse
     {
@@ -178,7 +178,7 @@ trait ApiResponses
      * Reference: https://github.com/NationalBankBelgium/REST-API-Design-Guide/wiki/HTTP-Status-Codes-Server-Error-%285xx%29
      *
      * @param  array<string, array<int, string>>  $errorDetails
-     * @param  array<string, bool|int|string|array<string, int|null>|null>|null  $metadata
+     * @param  array<string, bool|int|string|array<string, int|null>|list<string>|null>|null  $metadata
      */
     final public static function technicalIssue(string $message = 'Internal Server Error', array $errorDetails = [], ?array $metadata = null): JsonResponse
     {
