@@ -38,6 +38,7 @@ use App\Models\Upload;
 use App\Models\User;
 use App\Support\Films\MediaDisk;
 use App\Support\JsonExportFile;
+use App\Support\OpenFiles;
 use Carbon\CarbonInterface;
 use Generator;
 use Illuminate\Database\Eloquent\Builder;
@@ -106,7 +107,10 @@ final class ExportCommunity implements ExportsCommunities
     final public function export(Community $community, bool $withDirectMessages = false, bool $withFilms = false): string
     {
         if ($withFilms) {
-            app(MediaDisk::class)->assertRoom((int) Replay::query()->where('community_id', $community->id)->sum('size_bytes'));
+            $films = Replay::query()->where('community_id', $community->id)->whereNotNull('path');
+            app(MediaDisk::class)->assertRoom((int) $films->sum('size_bytes'));
+            // Each film stays open until the file is written (`zip`)
+            app(OpenFiles::class)->assertRoom($films->count());
         }
         $this->withFilms = $withFilms;
         $disk = Storage::disk(self::DISK);
@@ -960,14 +964,24 @@ final class ExportCommunity implements ExportsCommunities
             throw new RuntimeException('Cannot create the export file');
         }
 
+        foreach ($this->films as $entry => $film) {
+            // Opened now: a person who deletes this film while the file is written does not stop the export
+            if (! @$zip->addFile($film, $entry, flags: ZipArchive::FL_OPEN_FILE_NOW)) {
+                clearstatcache(true, $film);
+                if (is_file($film) && is_readable($film)) {
+                    throw new RuntimeException('Cannot read a film for the export file');
+                }
+                $this->missingFilms[] = basename($entry, '.mp4');
+
+                continue;
+            }
+            // A film is compressed already: a second time takes long and saves nothing
+            $zip->setCompressionName($entry, ZipArchive::CM_STORE);
+        }
+        // After the films: it names the ones that are gone
         $zip->addFromString('README.txt', $this->readme($jsonFiles, $withDirectMessages));
         foreach ($jsonFiles as $name) {
             $zip->addFile($this->workDirectory.'/'.$name, $name);
-        }
-        foreach ($this->films as $entry => $film) {
-            $zip->addFile($film, $entry);
-            // A film is compressed already: a second time takes long and saves nothing
-            $zip->setCompressionName($entry, ZipArchive::CM_STORE);
         }
         foreach ($this->files as $entry => $copy) {
             $zip->addFile($copy, $entry);

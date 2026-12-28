@@ -30,7 +30,7 @@ class ExportCommunityCommand extends Command
         try {
             $this->line($exporter->export($community, (bool) $this->option('with-direct-messages'), (bool) $this->option('with-films')));
         } catch (BusinessException $e) {
-            // The server has no space for the films
+            // The server has no space for the films, or cannot open so many
             $this->error($e->getMessage());
 
             return self::FAILURE;

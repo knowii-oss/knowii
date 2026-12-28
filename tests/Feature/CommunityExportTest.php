@@ -42,6 +42,7 @@ use App\Models\User;
 use App\Support\Films\MediaDisk;
 use App\Support\InvitationGrants;
 use App\Support\MemberTagAssignments;
+use App\Support\OpenFiles;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Log;
@@ -381,6 +382,10 @@ test('the export names the stored films with their size, and holds them only wit
     foreach ($events as $index => $event) {
         expect($files[$rows[$event->cuid]['replay_file']])->toBe(Storage::disk('replays')->get((string) $films[$index]->path));
     }
+    // A film is packed as it is: to compress it takes long and wins nothing
+    $zip = new ZipArchive;
+    expect($zip->open(collect(Storage::disk('local')->allFiles('exports'))->map(Storage::disk('local')->path(...))->sortBy(fn (string $path): int => (int) filesize($path))->last()))->toBeTrue()
+        ->and($zip->statName("files/replays/{$events[0]->cuid}.mp4")['comp_method'] ?? null)->toBe(ZipArchive::CM_STORE);
     expect($files['README.txt'])->toContain('files/replays/: the stored films of the replays')->not->toContain('6. The stored films')->not->toContain('was not on the server');
 });
 
@@ -392,6 +397,54 @@ test('a film that is not on the server any more is named in the export, and the 
 
     expect($files)->toHaveKey("files/replays/{$events[1]->cuid}.mp4")->not->toHaveKey("files/replays/{$events[0]->cuid}.mp4")
         ->and($files['README.txt'])->toContain('These events have a film that was not on the server any more: '.$events[0]->cuid."\n");
+});
+
+test('a film that goes while the export runs does not stop it (#1937)', function () {
+    ['community' => $community, 'events' => $events, 'films' => $films] = communityExportFilms();
+    $isRead = false;
+    DB::listen(function ($query) use (&$isRead, $films): void {
+        // The first request after the one that read the replays: another person deletes a film
+        if ($isRead) {
+            Storage::disk('replays')->delete((string) $films[0]->path);
+        }
+        $isRead = $isRead || str_contains($query->sql, 'from "replays" where "replays"."event_id"');
+    });
+
+    $files = runCommunityExport($community, options: ['--with-films' => true]);
+
+    expect($files)->toHaveKey("files/replays/{$events[1]->cuid}.mp4")->not->toHaveKey("files/replays/{$events[0]->cuid}.mp4")
+        ->and($files['README.txt'])->toContain('These events have a film that was not on the server any more: '.$events[0]->cuid."\n");
+});
+
+test('an export takes the room for more films than a process of Linux may open at its start (#1937)', function () {
+    ['community' => $community, 'events' => $events] = communityExportFilms();
+    foreach (range(1, 58) as $_) {
+        StorageFiles::film(StorageFiles::event($community), 1);
+    }
+    ['soft openfiles' => $soft, 'hard openfiles' => $hard] = posix_getrlimit();
+    $hard = is_numeric($hard) ? (int) $hard : POSIX_RLIMIT_INFINITY;
+    posix_setrlimit(POSIX_RLIMIT_NOFILE, count((array) scandir('/proc/self/fd')) + 20, $hard);
+
+    try {
+        $files = runCommunityExport($community, options: ['--with-films' => true]);
+    } finally {
+        posix_setrlimit(POSIX_RLIMIT_NOFILE, is_numeric($soft) ? (int) $soft : POSIX_RLIMIT_INFINITY, $hard);
+    }
+
+    expect(array_filter(array_keys($files), fn (string $name): bool => str_starts_with($name, 'files/replays/')))->toHaveCount(60)
+        ->and($files)->toHaveKey("files/replays/{$events[0]->cuid}.mp4")
+        ->and($files['README.txt'])->not->toContain('was not on the server');
+});
+
+test('an export that the server may not open so many films for says what to do, and writes nothing (#1937)', function () {
+    ['community' => $community] = communityExportFilms();
+    $this->partialMock(OpenFiles::class, fn ($files) => $files->shouldReceive('limits')->andReturn([100, 257]));
+
+    $this->artisan('communities:export', ['slug' => $community->slug, '--with-films' => true])
+        ->expectsOutput('This work opens 258 files at the same time, and this server allows 257. Raise this limit first, for example with "ulimit -n 258" as root in the same terminal.')
+        ->assertFailed();
+    expect(Storage::disk('local')->allFiles('exports'))->toBe([]);
+    $this->artisan('communities:export', ['slug' => $community->slug])->assertSuccessful();
 });
 
 test('an export with the films needs the space for them, and one without them does not ask (#1937)', function () {
