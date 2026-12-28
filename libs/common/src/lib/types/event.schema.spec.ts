@@ -124,7 +124,7 @@ describe('eventSchema (#1513)', () => {
         video: player,
         published_at: '2026-11-19T09:00:00.000000Z',
         planned_until: null,
-        team: { state: 'ready', url: player.url, video: player, members_told: true },
+        team: { state: 'ready', url: player.url, video: player, version: '3f1c9a0b7d52e846', members_told: true },
       },
       notes: 'The **slides**',
       notes_html: '<p>The <strong>slides</strong></p>',

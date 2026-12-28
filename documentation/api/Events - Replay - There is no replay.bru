@@ -17,10 +17,11 @@ headers {
 
 body:json {
   {
-    "state": "none"
+    "state": "none",
+    "expected_version": "<team.version of the last read>"
   }
 }
 
 docs {
-  Says that there is no replay (#1936): the members read that it is not available. Alone in the request. While there is a link, published or not, it answers 422: "Remove the replay first." The delete takes it back. Nobody is told. Ability events:write.
+  Says that there is no replay (#1936): the members read that it is not available. Without url and published. While there is a link, published or not, it answers 422: "Remove the replay first." The delete takes it back. Nobody is told. Send the team.version of your last read as expected_version: when the replay is another one now, nothing is changed, and the 409 says what is there and holds the replay of now in data. Ability events:write.
 }

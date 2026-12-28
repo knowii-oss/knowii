@@ -5,9 +5,13 @@ meta {
 }
 
 delete {
-  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event that ended>/replay
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event that ended>/replay?expected_version=<team.version of the last read>
   body: none
   auth: none
+}
+
+params:query {
+  expected_version: <team.version of the last read>
 }
 
 headers {
@@ -15,5 +19,5 @@ headers {
 }
 
 docs {
-  Removes the replay of an event, or takes "there is no replay" back (#1936), at any time: 204, also when there is nothing to remove. Ability events:write.
+  Removes the replay of an event, or takes "there is no replay" back (#1936), at any time: 204, also when there is nothing to remove. With expected_version, only the replay that you read goes: else a 409, with the replay of now in data. Ability events:write.
 }

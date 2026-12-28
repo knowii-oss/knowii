@@ -558,6 +558,22 @@ export const isOnHold = (step: Pick<EditStep, 'event' | 'lessons'>): boolean =>
   step.lessons === 0 || step.event?.state === 'draft' || ['cancelled', 'over'].includes(eventState(step) ?? '');
 
 /**
+ * Why nobody can do the step now, and what the members see of it
+ */
+export function holdText(step: Pick<EditStep, 'event' | 'lessons'>): string {
+  if (step.event?.state === 'draft') {
+    return 'The event is a draft. Members do not see the step.';
+  }
+  if (step.lessons === 0) {
+    return 'The course has no lesson yet. Members do not wait for it.';
+  }
+  // No replay comes for a cancelled event, and for one whose replay is not available
+  return eventState(step) === 'cancelled' || step.event?.replay === 'unavailable'
+    ? 'Members do not wait for it.'
+    : 'Members do not wait for it, until it has a replay.';
+}
+
+/**
  * Where a moved step is now: its number when it has one, and the step before it by its name
  */
 function placeText({ stages, steps }: EditPath, key: string): string {

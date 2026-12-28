@@ -47,13 +47,17 @@ function rraEvent(string $case, bool $expected = false, int $days = 1): EventMod
     $replay = Replay::factory()->of($event);
     match ($case) {
         'nothing' => null,
-        'a link' => $replay->create(['url' => RRA_LINK]),
+        'a link', 'a link of a cancelled event' => $replay->create(['url' => RRA_LINK]),
         'a link that is not published' => $replay->unpublished()->create(['url' => RRA_LINK]),
-        'no replay' => $replay->none()->create(),
+        'no replay', '"no replay" of a cancelled event' => $replay->none()->create(),
         'a film' => $replay->film(KnowiiReplaySource::File)->create(),
         'a film that is not published' => $replay->film()->unpublished()->create(),
         'a film that is being made' => $replay->create(['source' => 'recording', 'url' => null, 'state' => 'making', 'published_at' => now()]),
     };
+
+    if (str_ends_with($case, 'of a cancelled event')) {
+        $event->update(['state' => 'cancelled']);
+    }
 
     return $event->fresh();
 }
@@ -118,6 +122,8 @@ test('the page, the API, a program, a report and the messages agree on the repla
     'nothing, and a replay is planned' => ['nothing', true, 1, 'planned'],
     'nothing, and the planned one is late' => ['nothing', true, 8, 'unavailable'],
     'a link' => ['a link', false, 1, 'published'],
+    'a link of a cancelled event' => ['a link of a cancelled event', true, 1, 'absent'],
+    '"no replay" of a cancelled event' => ['"no replay" of a cancelled event', true, 1, 'absent'],
     'a link that is late' => ['a link', true, 30, 'published'],
     'a link that is not published' => ['a link that is not published', false, 1, 'absent'],
     'a link that is not published, and a replay is planned' => ['a link that is not published', true, 1, 'planned'],

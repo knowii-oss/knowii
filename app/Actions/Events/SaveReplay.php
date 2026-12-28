@@ -23,6 +23,7 @@ use Illuminate\Validation\ValidationException;
  *
  * A new link is published unless the request says no. A change of a link keeps it as it is, published or not. A link, a
  * publication and "there is no replay" need a published event that is over. To take a replay back is possible at any time.
+ * With `expected_version`, only the replay that the person saw is changed (ReplayChange).
  * The server never opens the link.
  */
 class SaveReplay implements SavesReplays
@@ -39,28 +40,30 @@ class SaveReplay implements SavesReplays
         Gate::forUser($user)->authorize('manageReplay', $event);
         Log::info('Processing request to save the replay of an event', ['event' => $event->cuid]);
 
-        /** @var array{url?: string, published?: bool|int|string, state?: string} $validated */
+        /** @var array{url?: string, published?: bool|int|string, state?: string, expected_version?: string} $validated */
         $validated = Validator::make($input, [
             'url' => ['sometimes', 'required', 'string', Constants::RULE_WEB_ADDRESS, 'max:'.Constants::MAX_LENGTH_EVENT_REPLAY_URL],
             'published' => ['sometimes', 'required', 'boolean'],
             // "There is no replay" goes alone
             'state' => ['sometimes', 'required', Rule::in([KnowiiReplayState::None->value]), 'prohibits:url,published'],
+            ReplayChange::FIELD_EXPECTED_VERSION => ReplayChange::EXPECTED_VERSION_RULES,
         ])->validate();
         $url = $validated['url'] ?? null;
         $published = isset($validated['published']) ? filter_var($validated['published'], FILTER_VALIDATE_BOOLEAN) : null;
+        $seen = $validated['expected_version'] ?? null;
 
         return match (true) {
-            isset($validated['state']) => self::sayNone($user, $event),
-            $url !== null => self::link($user, $event, $url, $published),
-            $published === true => self::publish($user, $event),
-            $published === false => self::takeBack($user, $event),
+            isset($validated['state']) => self::sayNone($user, $event, $seen),
+            $url !== null => self::link($user, $event, $seen, $url, $published),
+            $published === true => self::publish($user, $event, $seen),
+            $published === false => self::takeBack($user, $event, $seen),
             default => $event,
         };
     }
 
-    private static function sayNone(User $user, Event $event): Event
+    private static function sayNone(User $user, Event $event, ?string $seen): Event
     {
-        return ReplayChange::of($user, $event, static function (Event $locked, ?Replay $replay): void {
+        return ReplayChange::of($user, $event, $seen, static function (Event $locked, ?Replay $replay): void {
             self::assertOver($locked, 'state');
             if ($replay !== null && $replay->state !== KnowiiReplayState::None) {
                 throw new BusinessException(self::REMOVE_FIRST_MESSAGE);
@@ -71,9 +74,9 @@ class SaveReplay implements SavesReplays
         });
     }
 
-    private static function link(User $user, Event $event, string $url, ?bool $published): Event
+    private static function link(User $user, Event $event, ?string $seen, string $url, ?bool $published): Event
     {
-        return ReplayChange::of($user, $event, static function (Event $locked, ?Replay $replay) use ($user, $url, $published): void {
+        return ReplayChange::of($user, $event, $seen, static function (Event $locked, ?Replay $replay) use ($user, $url, $published): void {
             self::assertOver($locked, 'url');
             if ($replay?->source !== null && $replay->source !== KnowiiReplaySource::Link) {
                 throw new BusinessException(self::REMOVE_FIRST_MESSAGE);
@@ -89,9 +92,9 @@ class SaveReplay implements SavesReplays
         });
     }
 
-    private static function publish(User $user, Event $event): Event
+    private static function publish(User $user, Event $event, ?string $seen): Event
     {
-        return ReplayChange::of($user, $event, static function (Event $locked, ?Replay $replay) use ($user): void {
+        return ReplayChange::of($user, $event, $seen, static function (Event $locked, ?Replay $replay) use ($user): void {
             self::assertOver($locked, 'published');
             if ($replay?->source === null) {
                 throw ValidationException::withMessages(['url' => self::LINK_MISSING_MESSAGE]);
@@ -100,9 +103,9 @@ class SaveReplay implements SavesReplays
         });
     }
 
-    private static function takeBack(User $user, Event $event): Event
+    private static function takeBack(User $user, Event $event, ?string $seen): Event
     {
-        return ReplayChange::of($user, $event, static function (Event $locked, ?Replay $replay) use ($user): void {
+        return ReplayChange::of($user, $event, $seen, static function (Event $locked, ?Replay $replay) use ($user): void {
             $replay?->update(self::publication($user, $replay, false));
         });
     }

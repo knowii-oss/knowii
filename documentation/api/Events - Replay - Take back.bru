@@ -17,10 +17,11 @@ headers {
 
 body:json {
   {
-    "published": false
+    "published": false,
+    "expected_version": "<team.version of the last read>"
   }
 }
 
 docs {
-  Takes the replay back (#1936), at any time: the members do not have it any more, and its link stays for the people who run the event. published true publishes it again. Ability events:write.
+  Takes the replay back (#1936), at any time: the members do not have it any more, and its link stays for the people who run the event. published true publishes it again. Send the team.version of your last read as expected_version: when the replay is another one now, nothing is changed, and the 409 says what is there and holds the replay of now in data. Ability events:write.
 }

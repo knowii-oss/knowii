@@ -172,11 +172,13 @@ export const eventUpdateRequestSchema = eventRequestSchema.omit({ state: true, n
 export type EventUpdateRequest = z.infer<typeof eventUpdateRequestSchema>;
 
 /**
- * A change of the replay of an event (#1936): its link, whether the members have it, both, or "there is no replay" alone
+ * A change of the replay of an event (#1936): its link, whether the members have it, both, or "there is no replay" alone.
+ * Each change names the version that the person saw (`team.version`)
  */
+const seenReplay = { expected_version: z.string() };
 export const eventReplayRequestSchema = z.union([
-  z.strictObject({ url: replayUrlSchema, published: z.boolean().optional() }),
-  z.strictObject({ published: z.boolean() }),
-  z.strictObject({ state: z.literal('none') }),
+  z.strictObject({ url: replayUrlSchema, published: z.boolean().optional(), ...seenReplay }),
+  z.strictObject({ published: z.boolean(), ...seenReplay }),
+  z.strictObject({ state: z.literal('none'), ...seenReplay }),
 ]);
 export type EventReplayRequest = z.infer<typeof eventReplayRequestSchema>;

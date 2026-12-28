@@ -21,13 +21,28 @@ export interface EventAfterProps {
 
 /**
  * The section "After the event": the replay, the notes, and what the team does with both. The server decides who gets what:
- * `replay` is null for a visitor, and `replay.team` is null for a reader who does not run the event.
+ * `replay` is null for a visitor, and `replay.team` is null for a reader who does not run the event. A cancelled event has no such
+ * section: only the people who run it find the link of its replay here.
  */
 export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHref, now, onChanged }: EventAfterProps) {
-  if (event.state !== 'published' || toDate(event.ends_at).getTime() > now.getTime()) {
+  const { replay } = event;
+  if (toDate(event.ends_at).getTime() > now.getTime()) {
     return null;
   }
-  const { replay } = event;
+  if (event.state === 'cancelled' && replay?.team?.state === 'ready') {
+    return (
+      <section aria-labelledby="event-after-title" className="flex flex-col gap-4 pb-6">
+        <h2 id="event-after-title" className="text-lg font-extrabold">
+          {EVENT_WORDS.replay}
+        </h2>
+        <p className="text-sm">{EVENT_WORDS.replayOfCancelled}</p>
+        <ReplayMedia url={replay.team.url} video={replay.team.video} title={event.title} />
+      </section>
+    );
+  }
+  if (event.state !== 'published') {
+    return null;
+  }
   const hasNotes = (event.notes_html ?? '') !== '';
   if (replay?.team == null && (replay === null || replay.state === 'absent') && !hasNotes && !canUpdate) {
     return null;

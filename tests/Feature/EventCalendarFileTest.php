@@ -1,6 +1,7 @@
 <?php
 
 use App\ApiRoutes;
+use App\Contracts\Events\SavesReplays;
 use App\Contracts\Users\DeletesAccounts;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiEventLocationVisibility;
@@ -438,6 +439,17 @@ test('two downloads of the same data give the same bytes: the stamp is the last 
 
     expect(ecfFile('member', $this->open))->toBe($first)
         ->and(ecfValue($first, 'DTSTAMP'))->toBe('20261110T090000Z');
+});
+
+test('the replay is not in the file, so its publication changes no byte of it', function () {
+    $this->travelTo($this->event->ends_at->addDay());
+    $before = ecfGet('going', $this->event)->assertOk()->getContent();
+    $this->travel(1)->hours();
+
+    app(SavesReplays::class)->save($this->c['host'], $this->event->fresh(), ['url' => 'https://replays.example.com/weekly-review']);
+
+    expect($this->event->fresh()->replay_notified_at)->not->toBeNull()
+        ->and(ecfGet('going', $this->event)->assertOk()->getContent())->toBe($before);
 });
 
 test('after a Yes on a "going" event, the stamp is the time of the answer and the address is in the file', function () {

@@ -24,9 +24,9 @@ import {
 import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
 import { FreePreviewField } from './FreePreviewField';
 import type { EditStage, EditStep, StepError, StepField } from './path-editor';
-import { aboutTarget, isOnHold, nameOf, numbersOf, stepsIn, titleOf } from './path-editor';
+import { aboutTarget, holdText, isOnHold, nameOf, numbersOf, stepsIn, titleOf } from './path-editor';
 import { webAddressIn } from './web-address';
-import { aboutOf, eventState, hostOf, hrefOfTarget } from './program-steps';
+import { aboutOf, hostOf, hrefOfTarget } from './program-steps';
 import { PROGRAM_WORDS, timeText } from './program-words';
 import type { FreePreviews } from './use-free-previews';
 
@@ -253,18 +253,6 @@ const asShown = (step: EditStep, minutes: number | null): ProgramStep => ({
   ...(step.target ? { target: step.target } : {}),
   ...aboutTarget(step),
 });
-
-/**
- * Why nobody can do the step now, and what the members see of it
- */
-const holdText = (step: EditStep): string =>
-  step.event?.state === 'draft'
-    ? 'The event is a draft. Members do not see the step.'
-    : step.lessons === 0
-      ? 'The course has no lesson yet. Members do not wait for it.'
-      : eventState(step) === 'cancelled'
-        ? 'Members do not wait for it.'
-        : 'Members do not wait for it, until it has a replay.';
 
 /**
  * Where the time of a new step comes from

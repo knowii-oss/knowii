@@ -292,15 +292,37 @@ describe('the calls of events (#1514, ADR 0053)', () => {
       expect(callOf(fetchMock)).toMatchObject({ url: '/api/v1/communities/c1/spaces/s1/events/e1/replay', options: { method: 'GET' } });
 
       fetchMock = answer({ message: 'Replay', data: replay });
-      expect((await save('c1', 's1', 'e1', { published: false })).ok).toBe(true);
+      expect((await save('c1', 's1', 'e1', { published: false, expected_version: 'v1' })).ok).toBe(true);
       expect(callOf(fetchMock)).toMatchObject({
         url: '/api/v1/communities/c1/spaces/s1/events/e1/replay',
-        options: { method: 'PATCH', body: JSON.stringify({ published: false }) },
+        options: { method: 'PATCH', body: JSON.stringify({ published: false, expected_version: 'v1' }) },
       });
 
       fetchMock = noContent();
-      expect((await remove('c1', 's1', 'e1')).ok).toBe(true);
-      expect(callOf(fetchMock)).toMatchObject({ url: '/api/v1/communities/c1/spaces/s1/events/e1/replay', options: { method: 'DELETE' } });
+      expect((await remove('c1', 's1', 'e1', 'v 1')).ok).toBe(true);
+      expect(callOf(fetchMock)).toMatchObject({
+        url: '/api/v1/communities/c1/spaces/s1/events/e1/replay?expected_version=v%201',
+        options: { method: 'DELETE' },
+      });
+    });
+
+    it('gives the replay of now when a change or a removal is about another one (409), and only then', async () => {
+      const { save, remove } = knowiiApiClient.communities.events.replay;
+      const now = { ...event.replay, team: { state: 'ready', url: 'https://example.com', video: null, version: 'v2', members_told: true } };
+      const calls = [() => save('c1', 's1', 'e1', { published: false, expected_version: 'v1' }), () => remove('c1', 's1', 'e1', 'v1')];
+      for (const call of calls) {
+        answer({ message: 'It is published now.', data: now }, 409);
+        expect(await call()).toMatchObject({
+          ok: false,
+          status: 409,
+          message: 'It is published now.',
+          current: { team: { version: 'v2' } },
+        });
+        answer({ message: 'It is published now.' }, 409);
+        expect(await call()).not.toHaveProperty('current');
+        answer({ message: 'Remove the replay first.', data: now }, 422);
+        expect(await call()).not.toHaveProperty('current');
+      }
     });
 
     it('lists the members of one answer, with the pagination and the three numbers', async () => {

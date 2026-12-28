@@ -1,12 +1,14 @@
-import { useRef, useState } from 'react';
-import type { ApiResult, EventReplay as EventReplayData, EventReplayRequest } from '@knowii/common';
-import { knowiiApiClient, MAX_LENGTH_EVENT_REPLAY_URL, safeHttpUrl, useAppData } from '@knowii/common';
+import { useEffect, useRef, useState } from 'react';
+import type { ApiReplaceResult, EventReplay as EventReplayData, EventReplayRequest } from '@knowii/common';
+import { HttpStatus, knowiiApiClient, MAX_LENGTH_EVENT_REPLAY_URL, safeHttpUrl, useAppData } from '@knowii/common';
 import { FaCheck, FaEyeSlash } from 'react-icons/fa6';
 import {
   Badge,
   Button,
   Card,
   ConfirmDialog,
+  focusInView,
+  focusWentAway,
   InputError,
   InputLabel,
   TextInput,
@@ -28,8 +30,31 @@ export interface EventReplayProps {
 type Action = 'publish' | 'take-back' | 'save' | 'never' | 'undo';
 
 /**
+ * The fields of a request without the version that the person saw: `save` adds it
+ */
+type Change = EventReplayRequest extends infer R ? (R extends unknown ? Omit<R, 'expected_version'> : never) : never;
+
+// The refusals that say that the page is an old one: the replay, the event or the right of the person changed meanwhile
+const OLD_PAGE: readonly number[] = [
+  HttpStatus.BAD_REQUEST,
+  HttpStatus.FORBIDDEN,
+  HttpStatus.NOT_FOUND,
+  HttpStatus.CONFLICT,
+  HttpStatus.UNPROCESSABLE_ENTITY,
+];
+
+/**
+ * The focus is nowhere, because this control had it and is gone. It stays where it is in every other case
+ */
+const wentAwayWith = (control: Element | null): boolean => focusWentAway() && control?.isConnected === false;
+
+/**
  * The replay for the people who run the event (#1936): its state in one word, what the members read now, and what to do next.
- * Each button says what it does, and the sentence above it says who sees the result and who is told
+ * Each button says what it does, and the sentence above it says who sees the result and who is told.
+ *
+ * Several people can run an event. Each act names the version that this person saw, and the server refuses it when another replay is
+ * there: the block then shows the replay of now, with the words of the server. A change that another person makes shows at once, and
+ * the block says so. A link that is typed and not sent stays in both cases.
  */
 export function EventReplay({ ids, title, replay: given, team: givenTeam, onChanged }: EventReplayProps) {
   const { showToast } = useAppData();
@@ -44,33 +69,89 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
   const team = replay.team ?? givenTeam;
   const [link, setLink] = useState('');
   const [changing, setChanging] = useState(false);
-  const [removing, setRemoving] = useState(false);
+  // The version that the question "Remove this replay?" is about. Null: it is closed
+  const [removing, setRemoving] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const focusAfterRemoval = useFocusAfterRemoval(() => heading.current);
   const isPublished = replay.state === 'published';
+  const { version } = team;
   const status = team.state === 'none' ? 'none' : team.state === null ? 'missing' : isPublished ? 'published' : 'unpublished';
 
+  // The last control of the block that had the focus
+  const lastFocused = useRef<Element | null>(null);
+  // The last version that this person made or was told about. Null: they made the next one, and no answer said which one it is
+  const known = useRef<string | null>(version);
+  const [isChangedElsewhere, setIsChangedElsewhere] = useState(false);
+  useEffect(() => {
+    const isOwn = known.current === null || known.current === version;
+    known.current = version;
+    if (isOwn) {
+      return;
+    }
+    setIsChangedElsewhere(true);
+    setError(null);
+    // The control that had the focus went away with the state before
+    if (heading.current !== null && wentAwayWith(lastFocused.current)) {
+      focusInView(heading.current);
+    }
+  }, [version]);
+
+  // A refusal can take the whole block away: the event was cancelled or moved meanwhile. Its words are then a message of the page
+  const unsaid = useRef<string | null>(null);
+  useEffect(() => {
+    unsaid.current = null;
+  }, [given]);
+  useEffect(
+    () => () => {
+      if (unsaid.current !== null) {
+        showToast({ severity: 'error', summary: unsaid.current });
+      }
+    },
+    [showToast],
+  );
+
+  const show = (now: EventReplayData) => {
+    known.current = now.team?.version ?? null;
+    setAnswer({ to: given, now });
+  };
   // The controls of the state before go away: the title of the card takes the focus, and a screen reader reads the new state
   const done = (words: string, now: EventReplayData | null) => {
     showToast({ severity: 'success', summary: words });
     setChanging(false);
     setLink('');
-    if (now !== null) {
-      setAnswer({ to: given, now });
+    setError(null);
+    setIsChangedElsewhere(false);
+    if (now === null) {
+      known.current = null;
+    } else {
+      show(now);
     }
     onChanged();
   };
+  // Gives whether another replay is there: the block shows it, and the person decides again
+  const refused = (result: { status: number; current?: EventReplayData | null }, words: string): boolean => {
+    if (!OLD_PAGE.includes(result.status)) {
+      return false;
+    }
+    setIsChangedElsewhere(false);
+    if (result.current != null) {
+      show(result.current);
+    }
+    unsaid.current = words;
+    onChanged();
+    return result.status === HttpStatus.CONFLICT;
+  };
   // A delete answers nothing: the state of now is asked. Without an answer, the next load of the page brings it
-  const remove = async (): Promise<ApiResult<EventReplayData | null>> => {
-    const removed = await knowiiApiClient.communities.events.replay.remove(...ids);
+  const remove = async (seen: string): Promise<ApiReplaceResult<EventReplayData | null>> => {
+    const removed = await knowiiApiClient.communities.events.replay.remove(...ids, seen);
     if (!removed.ok) {
       return removed;
     }
     const now = await knowiiApiClient.communities.events.replay.get(...ids);
     return { ok: true, message: removed.message, data: now.ok ? now.data : null };
   };
-  const run = async (action: Action, call: () => Promise<ApiResult<EventReplayData | null>>, words: string) => {
+  const run = async (action: Action, call: () => Promise<ApiReplaceResult<EventReplayData | null>>, words: string) => {
     if (busy !== null) {
       return;
     }
@@ -79,18 +160,23 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
     const result = await call();
     setBusy(null);
     if (!result.ok) {
-      // "There will be no replay" is beside the field, and its refusal is not about the link: the focus stays on the button
-      const isOfField = field.current !== null && action !== 'never';
-      setError({ words: Object.values(result.errors)[0]?.[0] ?? result.message, isOfField });
+      const said = Object.values(result.errors)[0]?.[0] ?? result.message;
+      const isOther = refused(result, said);
+      // "There will be no replay" is beside the field, and its refusal is not about the link: the focus stays on the button. The
+      // same for another replay, unless the button went away with the state before
+      const isOfField = field.current !== null && action !== 'never' && !isOther;
+      setError({ words: said, isOfField });
       if (isOfField) {
         field.current?.focus();
       }
+      focusAfterRender(() => (wentAwayWith(lastFocused.current) ? heading.current : null));
       return;
     }
     done(words, result.data);
     focusAfterRender(() => heading.current);
   };
-  const save = (input: EventReplayRequest) => () => knowiiApiClient.communities.events.replay.save(...ids, input);
+  const save = (input: Change) => () =>
+    knowiiApiClient.communities.events.replay.save(...ids, { ...input, expected_version: version } as EventReplayRequest);
   const sendLink = () => {
     if (safeHttpUrl(link.trim()) === null) {
       setError({ words: link.trim() === '' ? EVENT_WORDS.replayLinkMissing : EVENT_WORDS.replayLinkWrong, isOfField: true });
@@ -98,7 +184,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
       return;
     }
     void (changing
-      ? // The words above the button hold: a link that takes the place of a replay that another person removed is not published
+      ? // The words above the button hold: the first link after a removal that this person was told about is not published
         run('save', save({ url: link.trim(), ...(isPublished ? {} : { published: false }) }), EVENT_WORDS.replayDone.linkSaved)
       : run('publish', save({ url: link.trim(), published: true }), EVENT_WORDS.replayDone.published));
   };
@@ -128,7 +214,13 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
     : `${EVENT_WORDS.replayAtOnce} ${tells}`;
 
   return (
-    <Card as="div" className="flex flex-col gap-4 p-4 sm:p-5">
+    <Card
+      as="div"
+      className="flex flex-col gap-4 p-4 sm:p-5"
+      onFocus={(event) => {
+        lastFocused.current = event.target;
+      }}
+    >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h3
           ref={heading}
@@ -147,6 +239,10 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
           </Badge>
         </span>
       </div>
+      {/* Always there: a screen reader says the words that come in it */}
+      <p role="status" className={isChangedElsewhere ? 'text-sm font-bold' : 'sr-only'}>
+        {isChangedElsewhere && EVENT_WORDS.replayChangedElsewhere}
+      </p>
       <p className="text-sm">{says.join(' ')}</p>
       {team.state === 'ready' && !changing && <ReplayMedia url={team.url} video={team.video} title={title} />}
 
@@ -193,6 +289,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
                 className="h-11 md:h-10"
                 onClick={() => {
                   setChanging(false);
+                  setLink('');
                   setError(null);
                   focusAfterRender(() => heading.current);
                 }}
@@ -229,7 +326,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
                 variant="secondary"
                 className="h-11 md:h-10"
                 loading={busy === 'undo'}
-                onClick={() => void run('undo', remove, EVENT_WORDS.replayDone.undone)}
+                onClick={() => void run('undo', () => remove(version), EVENT_WORDS.replayDone.undone)}
               >
                 {EVENT_WORDS.replayUndo}
               </Button>
@@ -260,7 +357,8 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
                   variant="secondary"
                   className="h-11 md:h-10"
                   onClick={() => {
-                    setLink(team.url ?? '');
+                    // A link that was typed when another person published theirs is still there
+                    setLink((typed) => (typed.trim() === '' ? (team.url ?? '') : typed));
                     setError(null);
                     setChanging(true);
                     focusAfterRender(() => field.current);
@@ -268,7 +366,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
                 >
                   {EVENT_WORDS.replayChangeLink}
                 </Button>
-                <Button variant="secondary" className="h-11 md:h-10" onClick={() => setRemoving(true)}>
+                <Button variant="secondary" className="h-11 md:h-10" onClick={() => setRemoving(version)}>
                   {EVENT_WORDS.replayRemove}
                 </Button>
               </>
@@ -278,18 +376,25 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
       )}
 
       <ConfirmDialog
-        open={removing}
-        onClose={() => setRemoving(false)}
+        open={removing !== null}
+        onClose={() => setRemoving(null)}
         onAfterClose={focusAfterRemoval.onAfterClose}
         title={EVENT_WORDS.replayRemoveQuestion}
         description={isPublished ? EVENT_WORDS.replayRemoveExplanation : EVENT_WORDS.replayRemoveUnpublishedExplanation}
         confirmLabel={EVENT_WORDS.replayRemove}
         onConfirm={async () => {
-          const result = await remove();
+          const result = await remove(removing ?? version);
           if (!result.ok) {
-            return result.message;
+            if (!refused(result, result.message)) {
+              return result.message;
+            }
+            // The question was about another replay
+            setRemoving(null);
+            focusAfterRemoval.removed(undefined);
+            setError({ words: result.message, isOfField: false });
+            return undefined;
           }
-          setRemoving(false);
+          setRemoving(null);
           // The dialog gives the focus back to "Remove", which is gone: the title takes it once the dialog is closed
           focusAfterRemoval.removed(undefined);
           done(EVENT_WORDS.replayDone.removed, result.data);
