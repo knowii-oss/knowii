@@ -147,6 +147,11 @@ import {
   COMMUNITY_SPACE_EVENT_ANSWER_API_PATH,
   COMMUNITY_SPACE_EVENT_ANSWERS_API_PATH,
   COMMUNITY_SPACE_EVENT_REPLAY_API_PATH,
+  COMMUNITY_SPACE_EVENT_ROOM_API_PATH,
+  COMMUNITY_SPACE_EVENT_ROOM_END_API_PATH,
+  COMMUNITY_SPACE_EVENT_ROOM_PERSON_API_PATH,
+  COMMUNITY_SPACE_EVENT_ROOM_PLACE_API_PATH,
+  COMMUNITY_SPACE_EVENT_ROOM_SESSIONS_API_PATH,
   COMMUNITY_SPACE_EVENT_CALENDAR_FILE_API_PATH,
   EVENT_ANSWERS_PER_PAGE,
   SPACE_API_PARAM_EVENT,
@@ -258,6 +263,8 @@ import {
 import type { EventReplayRequest, EventRequest, EventScope, EventUpdateRequest } from './communities/event-request.schema';
 import type { EventReplay, EventState, SpaceEvent } from '../types/event.schema';
 import { eventReplaySchema, eventSchema } from '../types/event.schema';
+import type { EventRoom, RoomPlace } from '../types/event-room.schema';
+import { eventRoomSchema, roomPlaceSchema } from '../types/event-room.schema';
 import type { EventAnswer, EventAnswerCounts, EventAnswerMember, EventAnswerValue } from '../types/event-answer.schema';
 import { eventAnswerCountsSchema, eventAnswerMemberSchema, eventAnswerSchema } from '../types/event-answer.schema';
 import type { Space, SpaceCreateInput, SpaceForm, SpaceGroup, SpaceGroupForm } from '../types/space.schema';
@@ -1045,6 +1052,89 @@ export const knowiiApiClient = {
             `${eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_REPLAY_API_PATH)}?expected_version=${encodeURIComponent(expectedVersion)}`,
             eventReplaySchema,
             'Failed to remove the replay.',
+          ),
+      },
+      /**
+       * The live room of an event (#1931, ADR 0092 and 0093). 404 for a person who may neither join it nor run it, and 503 when the
+       * rooms do not answer
+       */
+      room: {
+        /**
+         * Whether the room is open, and who is there now
+         */
+        get: (communityCuid: string, spaceCuid: string, eventCuid: string): Promise<ApiResult<EventRoom>> =>
+          apiRequest(
+            'get',
+            eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_API_PATH),
+            eventRoomSchema,
+            'Failed to load the room.',
+          ),
+        /**
+         * Opens the room (201), or answers with the open one (200). 422 outside of the time of the event
+         */
+        open: (communityCuid: string, spaceCuid: string, eventCuid: string): Promise<ApiResult<EventRoom>> =>
+          apiRequest(
+            'post',
+            eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_SESSIONS_API_PATH),
+            eventRoomSchema,
+            'Failed to open the room.',
+          ),
+        /**
+         * Ends the room for everyone (204, also when it is not open)
+         */
+        end: (communityCuid: string, spaceCuid: string, eventCuid: string): Promise<ApiResult<undefined>> =>
+          apiRequest(
+            'post',
+            eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_END_API_PATH),
+            null,
+            'Failed to end the room.',
+          ),
+        /**
+         * A place for the reader. 422 while the room is not open or is full, 409 when something changed at the same moment
+         */
+        join: (communityCuid: string, spaceCuid: string, eventCuid: string): Promise<ApiResult<RoomPlace>> =>
+          apiRequest(
+            'post',
+            eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_PLACE_API_PATH),
+            roomPlaceSchema,
+            'Failed to join the room.',
+          ),
+        /**
+         * Takes the reader out on every device (204, also when they are not there)
+         */
+        leave: (communityCuid: string, spaceCuid: string, eventCuid: string): Promise<ApiResult<undefined>> =>
+          apiRequest(
+            'delete',
+            eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_PLACE_API_PATH),
+            null,
+            'Failed to leave the room.',
+          ),
+        /**
+         * Turns the microphone or the shared screen of a person off. Nobody turns something of another person on
+         */
+        turnOff: (
+          communityCuid: string,
+          spaceCuid: string,
+          eventCuid: string,
+          userCuid: string,
+          what: 'microphone' | 'screen',
+        ): Promise<ApiResult<EventRoom>> =>
+          apiRequest(
+            'patch',
+            eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_PERSON_API_PATH).replace('{userCuid}', userCuid),
+            eventRoomSchema,
+            'Failed to turn it off.',
+            { [what]: false },
+          ),
+        /**
+         * Removes a person until the session ends (204). 403 for a person with the same role or a higher one
+         */
+        remove: (communityCuid: string, spaceCuid: string, eventCuid: string, userCuid: string): Promise<ApiResult<undefined>> =>
+          apiRequest(
+            'delete',
+            eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_PERSON_API_PATH).replace('{userCuid}', userCuid),
+            null,
+            'Failed to remove the person.',
           ),
       },
       /**

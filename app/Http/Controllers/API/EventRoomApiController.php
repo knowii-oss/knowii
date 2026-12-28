@@ -1,0 +1,193 @@
+<?php
+
+namespace App\Http\Controllers\API;
+
+use App\Contracts\Rooms\JoinsRooms;
+use App\Contracts\Rooms\MediaServer;
+use App\Contracts\Rooms\ModeratesRooms;
+use App\Contracts\Rooms\RunsRooms;
+use App\Exceptions\MediaServerException;
+use App\Http\Controllers\Controller;
+use App\Http\Resources\EventRoomResource;
+use App\Http\Resources\RoomPlaceResource;
+use App\Models\Community;
+use App\Models\Event;
+use App\Models\RoomSession;
+use App\Models\Space;
+use App\Support\Rooms\RoomRights;
+use App\Support\Rooms\RoomSessions;
+use App\Traits\ApiResponses;
+use Closure;
+use Dedoc\Scramble\Attributes\BodyParameter;
+use Dedoc\Scramble\Attributes\Response as OpenApiResponse;
+use Illuminate\Auth\AuthenticationException;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+
+/**
+ * The live room of an event (#1931, ADR 0092 and 0093). Every address answers 404 to a person who may neither be in the room nor run
+ * it, as for an event that does not exist, and 503 when the media server does not answer. The changes are in the actions RunRoom,
+ * JoinRoom and ModerateRoom (ADR 0006).
+ */
+class EventRoomApiController extends Controller
+{
+    use ApiResponses;
+
+    public const string NO_ANSWER_MESSAGE = 'The rooms do not answer at the moment. Try again.';
+
+    private const string MESSAGE = 'Room';
+
+    /**
+     * Get the live room of an event: whether it is open, since when, and who is there now. For the members who can join it (the
+     * readers of the meeting address of the event) and the people who run it: the host, the owner and the admins. `people` is null
+     * while the media server does not answer. `can_join`, `can_run` and `can_moderate` are about you.
+     *
+     * @throws AuthenticationException
+     */
+    final public function show(Request $request, Community $community, Space $space, Event $event): JsonResponse
+    {
+        RoomRights::assertKnows($request->user() ?? throw new AuthenticationException, $event);
+
+        return self::success(self::MESSAGE, null, self::room($event, RoomSessions::openOf($event)));
+    }
+
+    /**
+     * Open the live room of an event: the host, the owner and the admins, from 60 minutes before the start until 2 hours after
+     * the end. 201 with the new session, and 200 when the room is open already.
+     *
+     * @throws AuthenticationException
+     */
+    #[OpenApiResponse(422, 'Outside of the time of the event', type: 'array{message: string}')]
+    #[OpenApiResponse(503, 'The media server does not answer. Try again', type: 'array{message: string}')]
+    final public function open(Request $request, Community $community, Space $space, Event $event): JsonResponse
+    {
+        $user = $request->user() ?? throw new AuthenticationException;
+
+        return self::ask(static function () use ($user, $event): JsonResponse {
+            [$session, $isNew] = app(RunsRooms::class)->open($user, $event);
+            $room = self::room($event, $session);
+
+            return $isNew ? self::created($room, self::MESSAGE) : self::success(self::MESSAGE, null, $room);
+        });
+    }
+
+    /**
+     * End the live room for everyone: the host, the owner and the admins. 204, also when it is not open. The people go out within
+     * some seconds.
+     *
+     * @throws AuthenticationException
+     */
+    final public function end(Request $request, Community $community, Space $space, Event $event): Response
+    {
+        app(RunsRooms::class)->end($request->user() ?? throw new AuthenticationException, $event);
+
+        return self::deleted();
+    }
+
+    /**
+     * Get a place in the open live room, for yourself: the address of the media server, and a token that opens the room for two
+     * minutes. Others see you there by your name. The place ends with your access, your sign-in or your API token. 422 while the
+     * room is not open or is full. 409 when your sign-in or the room changed at the same moment: ask again.
+     *
+     * @throws AuthenticationException
+     */
+    #[OpenApiResponse(409, 'Your sign-in or the room changed at the same moment. Ask again', type: 'array{message: string}')]
+    #[OpenApiResponse(422, 'The room is not open yet, or it is full: "12 of 12 people are in the room."', type: 'array{message: string}')]
+    #[OpenApiResponse(503, 'The media server does not answer. Try again', type: 'array{message: string}')]
+    final public function join(Request $request, Community $community, Space $space, Event $event): JsonResponse
+    {
+        $user = $request->user() ?? throw new AuthenticationException;
+
+        return self::ask(static fn (): JsonResponse => self::created(new RoomPlaceResource(app(JoinsRooms::class)->join($user, $event)), 'Place in the room'));
+    }
+
+    /**
+     * Leave the live room, on every device: your connection closes and your place opens nothing any more. 204, also when you are
+     * not there. You can take a new place.
+     *
+     * @throws AuthenticationException
+     */
+    #[OpenApiResponse(503, 'The media server does not answer. Try again', type: 'array{message: string}')]
+    final public function leave(Request $request, Community $community, Space $space, Event $event): JsonResponse|Response
+    {
+        $user = $request->user() ?? throw new AuthenticationException;
+
+        return self::ask(static function () use ($user, $event): Response {
+            app(JoinsRooms::class)->leave($user, $event);
+
+            return self::deleted();
+        });
+    }
+
+    /**
+     * Turn off the microphone or the shared screen of a person in the live room: the host, the owner, the admins, and the
+     * moderators of the space who can join. The person can turn it on again. Nobody turns something of another person on: `true` is
+     * a field error. 404 when the person is not in the room.
+     *
+     * @throws AuthenticationException
+     */
+    #[BodyParameter('microphone', description: 'false: turn the microphone of the person off', required: false, type: 'bool', example: false)]
+    #[BodyParameter('screen', description: 'false: turn the shared screen of the person off, with its sound', required: false, type: 'bool', example: false)]
+    #[OpenApiResponse(503, 'The media server does not answer. Try again', type: 'array{message: string}')]
+    final public function turnOff(Request $request, Community $community, Space $space, Event $event, string $userCuid): JsonResponse
+    {
+        $user = $request->user() ?? throw new AuthenticationException;
+        $input = $request->only(['microphone', 'screen']);
+
+        return self::ask(static function () use ($user, $event, $userCuid, $input): JsonResponse {
+            app(ModeratesRooms::class)->turnOff($user, $event, $userCuid, $input);
+
+            return self::success(self::MESSAGE, null, self::room($event, RoomSessions::openOf($event)));
+        });
+    }
+
+    /**
+     * Remove a person from the live room until the session ends: they go out within some seconds, and get no new place in this
+     * session. The host, the owner, the admins, and the moderators of the space who can join, for a person with a lower role (403
+     * otherwise, and for yourself). A host removes every person whose role is member. 404 when the person is not in the room.
+     *
+     * @throws AuthenticationException
+     */
+    #[OpenApiResponse(503, 'The media server does not answer. Try again', type: 'array{message: string}')]
+    final public function remove(Request $request, Community $community, Space $space, Event $event, string $userCuid): JsonResponse|Response
+    {
+        $user = $request->user() ?? throw new AuthenticationException;
+
+        return self::ask(static function () use ($user, $event, $userCuid): Response {
+            app(ModeratesRooms::class)->remove($user, $event, $userCuid);
+
+            return self::deleted();
+        });
+    }
+
+    /**
+     * The room with the people who are there. A media server that does not answer is no reason to refuse the page
+     */
+    private static function room(Event $event, ?RoomSession $session): EventRoomResource
+    {
+        try {
+            $people = $session === null ? [] : app(MediaServer::class)->people($session->room_name);
+        } catch (MediaServerException) {
+            $people = null;
+        }
+
+        return $event->toResource(EventRoomResource::class)->withSession($session, $people);
+    }
+
+    /**
+     * @template T of JsonResponse|Response
+     *
+     * @param  Closure(): T  $call
+     * @return T|JsonResponse
+     */
+    private static function ask(Closure $call): JsonResponse|Response
+    {
+        try {
+            return $call();
+        } catch (MediaServerException|LockTimeoutException) {
+            return self::httpIssue(Response::HTTP_SERVICE_UNAVAILABLE, [], self::NO_ANSWER_MESSAGE);
+        }
+    }
+}

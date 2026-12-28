@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Support\ActionProof;
 use App\Support\FeatureParts;
 use App\Support\PlainText;
+use App\Support\Rooms\RoomPlaces;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -119,6 +120,8 @@ class ApiTokenController extends JetstreamApiTokenController
         $token->forceFill([
             'abilities' => array_values(array_diff($wanted, $refused)),
         ])->save();
+        // A place in a live room ends with the token that asked for it (#1931, ADR 0093)
+        RoomPlaces::checkAll();
 
         return back(303);
     }
@@ -145,6 +148,8 @@ class ApiTokenController extends JetstreamApiTokenController
         /** @var User $user */
         $user = $request->user();
         $user->tokens()->where('id', $tokenId)->firstOrFail()->delete();
+        // A place in a live room ends with the token that asked for it (#1931, ADR 0093)
+        RoomPlaces::checkAll();
 
         return back(303);
     }

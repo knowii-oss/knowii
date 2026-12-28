@@ -2,10 +2,12 @@
 
 namespace App\Policies;
 
+use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiEventAnswer;
 use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiEventState;
 use App\Models\Event;
+use App\Models\RoomSessionRemoval;
 use App\Models\User;
 use App\Support\CommunityRoles;
 use Illuminate\Auth\Access\HandlesAuthorization;
@@ -94,6 +96,53 @@ class EventPolicy
             || CommunityRoles::isOwnerOrAdmin($user, $event->community)
             || self::isHost($user, $event)
             || $event->answerOf($user) === KnowiiEventAnswer::Yes;
+    }
+
+    /**
+     * Be in the live room of the event (#1931, ADR 0092): the readers of the meeting address, while the event is published. A person
+     * whom the team removed from the open session does not come back to it. The one rule of a place in a room: it is asked again
+     * for the people who are there each time that an access changes (App\Support\Rooms\RoomPlaces).
+     */
+    final public function joinRoom(?User $user, Event $event): bool
+    {
+        return $user !== null
+            && $event->has_room
+            && $event->state === KnowiiEventState::Published
+            && $this->viewLocation($user, $event)
+            && ! RoomSessionRemoval::holds($user, $event);
+    }
+
+    /**
+     * Open the live room, end it for everyone, and act on the people in it (#1931): the people who change the event and can see it
+     */
+    final public function runRoom(User $user, Event $event): bool
+    {
+        return $event->has_room
+            && $event->state === KnowiiEventState::Published
+            && $this->view($user, $event)
+            && $this->update($user, $event);
+    }
+
+    /**
+     * Turn off the microphone or the shared screen of a person in the room, and remove a person (#1931): the people who run the
+     * room, and the moderators of the space who can be in it
+     */
+    final public function moderateRoom(User $user, Event $event): bool
+    {
+        return $this->runRoom($user, $event)
+            || ($this->joinRoom($user, $event) && Gate::forUser($user)->check('moderate', $event->space));
+    }
+
+    /**
+     * Remove this person from the session of the room: never oneself, and only a person with a lower role. A host acts on every
+     * person whose role is member, also when the role of the host is member too
+     */
+    final public function removeFromRoom(User $user, Event $event, User $person): bool
+    {
+        return $user->id !== $person->id
+            && $this->moderateRoom($user, $event)
+            && (CommunityRoles::ranksAbove($user, $person->id, $event->community)
+                || (self::isHost($user, $event) && CommunityRoles::rankOfUser($person, $event->community) <= CommunityRoles::rankOf(KnowiiCommunityMemberRole::Member)));
     }
 
     /**

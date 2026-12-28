@@ -15,6 +15,7 @@ use App\Models\Event;
 use App\Models\ModerationCase;
 use App\Models\User;
 use App\Support\RemovalReason;
+use App\Support\Rooms\RoomSessions;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -118,6 +119,7 @@ class DeleteEvent implements DeletesEvents
             $assertMayDelete($locked);
             // Built before the delete: it needs the space of the event. A draft sends nothing on the space channel
             $broadcast = $locked->isDraft() ? null : SpaceContentChanged::forEvent(SpaceContentChanged::EVENT_DELETED, $event);
+            RoomSessions::endWith(Event::query()->whereKey($locked->id));
             $locked->delete();
 
             return $broadcast;

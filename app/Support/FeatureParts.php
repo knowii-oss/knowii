@@ -3,13 +3,18 @@
 namespace App\Support;
 
 use App\ApiRoutes;
+use App\Console\Commands\RoomsIdleCommand;
+use App\Console\Commands\RoomsSettleCommand;
 use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiMailKind;
 use App\Enums\KnowiiModeratorPermission;
 use App\Enums\KnowiiNotificationKind;
 use App\Events\Programs\ProgramsChanged;
+use App\Jobs\CheckRoomPlaces;
+use App\Jobs\EndRooms;
 use App\Models\ProgramEnrolment;
 use App\Models\ProgramMark;
+use App\Models\RoomSession;
 use Closure;
 
 /**
@@ -24,6 +29,7 @@ final readonly class FeatureParts
      * @param  list<string>  $apiPaths  The addresses of routes/api.php (ApiRoutes)
      * @param  list<class-string>  $jobs  They ask at the start of the run and end
      * @param  list<class-string>  $commands  The same. Not the ones that end an access, end a payment or delete old data
+     * @param  list<class-string>  $alsoWhileOff  The jobs and commands that end what is open, so they run also while the feature is off
      * @param  list<class-string>  $events  The live events: `broadcastWhen()` asks
      * @param  list<KnowiiNotificationKind>  $notificationKinds
      * @param  list<KnowiiMailKind>  $mailKinds
@@ -37,6 +43,7 @@ final readonly class FeatureParts
         public array $apiPaths = [],
         public array $jobs = [],
         public array $commands = [],
+        public array $alsoWhileOff = [],
         public array $events = [],
         public array $notificationKinds = [],
         public array $mailKinds = [],
@@ -76,11 +83,27 @@ final readonly class FeatureParts
                 words: ['program'],
                 holdsPersonalData: static fn (): bool => ProgramEnrolment::query()->exists() || ProgramMark::query()->exists(),
             ),
+            // Live rooms (#1931, ADR 0092)
+            KnowiiFeature::Rooms => new self(
+                pages: ['rooms.webhook'],
+                apiPaths: [
+                    ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM,
+                    ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_SESSIONS,
+                    ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_END,
+                    ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PLACE,
+                    ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PERSON,
+                ],
+                jobs: [CheckRoomPlaces::class],
+                alsoWhileOff: [EndRooms::class, RoomsIdleCommand::class, RoomsSettleCommand::class],
+                abilities: ['rooms:join', 'rooms:run'],
+                words: ['room'],
+                holdsPersonalData: static fn (): bool => RoomSession::query()->exists(),
+            ),
             // Not built yet: the words find the first part that comes without its line here
             KnowiiFeature::Cohorts => new self(words: ['cohort']),
             KnowiiFeature::Payments => new self(words: ['payment', 'purchase', 'affiliat']),
             KnowiiFeature::Recordings => new self(words: ['recording']),
-            KnowiiFeature::Plans, KnowiiFeature::CommunityList, KnowiiFeature::Rooms, KnowiiFeature::CustomDomain, KnowiiFeature::Branding => new self,
+            KnowiiFeature::Plans, KnowiiFeature::CommunityList, KnowiiFeature::CustomDomain, KnowiiFeature::Branding => new self,
         };
     }
 

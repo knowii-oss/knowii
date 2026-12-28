@@ -1,0 +1,20 @@
+meta {
+  name: Events - Room - Open
+  type: http
+  seq: 308
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event with a live room>/room/sessions
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+docs {
+  Opens the live room of an event (#1931): the host, the owner and the admins, from 60 minutes before the start until 2 hours after the end (422 otherwise). 201 with the new session, 200 when the room is open already. 503 when the media server does not answer. 404 for a person who may neither join the room nor run it, as for an event that does not exist, and on an instance without live rooms. Ability rooms:run.
+}

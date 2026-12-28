@@ -17,6 +17,11 @@ describe('the abilities of API tokens (ADR 0022)', () => {
     expect(API_TOKEN_PERMISSION_LABELS['events:read']).not.toMatch(/answer/i);
   });
 
+  it('names the abilities of the live rooms: one joins, the other one runs (#1931)', () => {
+    expect(API_TOKEN_PERMISSION_LABELS['rooms:join']).toBe('Join live rooms as you, by your name');
+    expect(API_TOKEN_PERMISSION_LABELS['rooms:run']).toBe('Open and end live rooms, mute and remove people');
+  });
+
   it('names the abilities of the reports (#1394)', () => {
     expect(API_TOKEN_PERMISSIONS).toContain('reports:read');
     expect(API_TOKEN_PERMISSIONS).toContain('reports:write');

@@ -6,6 +6,7 @@ use App\Constants;
 use App\Contracts\Events\CreatesEvents;
 use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiEventState;
+use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiSpaceType;
 use App\Exceptions\BusinessException;
 use App\Models\Community;
@@ -19,6 +20,7 @@ use App\Rules\WholeNumber;
 use App\Support\CommunityRoles;
 use App\Support\EventReminders;
 use App\Support\EventTimes;
+use App\Support\Features;
 use App\Support\Markdown;
 use App\Support\PlainText;
 use App\Support\TimeZones;
@@ -43,6 +45,10 @@ class CreateEvent implements CreatesEvents
 
     public const string COVER_MESSAGE = 'Choose an image uploaded in this community';
 
+    public const string NO_ROOMS_MESSAGE = 'This instance has no live rooms';
+
+    public const string ROOM_AND_ADDRESS_MESSAGE = 'An event has a live room or a meeting address, not both';
+
     final public function create(User $user, Space $space, array $input): Event
     {
         Log::info('Processing request to create an event', ['space' => $space->cuid]);
@@ -54,7 +60,7 @@ class CreateEvent implements CreatesEvents
         }
 
         PlainText::clean($input, ['title', 'place', 'cover_alt']);
-        /** @var array{title: string, body?: string|null, starts_at: string, ends_at: string, time_zone: string, meeting_url?: string|null, place?: string|null, location_visibility?: string, cover_upload_cuid?: string|null, cover_alt?: string|null, capacity?: int|string|null, replay_expected?: bool|int|string, host_cuid?: string|null, state?: string, notify_now?: bool} $validated */
+        /** @var array{title: string, body?: string|null, starts_at: string, ends_at: string, time_zone: string, meeting_url?: string|null, has_room?: bool|int|string, place?: string|null, location_visibility?: string, cover_upload_cuid?: string|null, cover_alt?: string|null, capacity?: int|string|null, replay_expected?: bool|int|string, host_cuid?: string|null, state?: string, notify_now?: bool} $validated */
         $validated = Validator::make($input, [
             ...self::rules(true),
             'host_cuid' => ['sometimes', 'nullable', 'string'],
@@ -68,6 +74,8 @@ class CreateEvent implements CreatesEvents
             Gate::forUser($user)->authorize('moderate', $space);
         }
 
+        $hasRoom = self::hasRoom($validated) ?? false;
+
         $community = $space->community;
         $times = self::times($user, $community, $validated, null);
         $hostCuid = $validated['host_cuid'] ?? null;
@@ -76,7 +84,7 @@ class CreateEvent implements CreatesEvents
         $state = KnowiiEventState::from($validated['state'] ?? KnowiiEventState::Draft->value);
         $body = (string) ($validated['body'] ?? '');
 
-        $event = DB::transaction(function () use ($user, $space, $validated, $times, $host, $coverId, $state, $body) {
+        $event = DB::transaction(function () use ($user, $space, $validated, $times, $host, $coverId, $state, $body, $hasRoom) {
             $event = Event::create([
                 'community_id' => $space->community_id,
                 'space_id' => $space->id,
@@ -90,6 +98,7 @@ class CreateEvent implements CreatesEvents
                 'ends_at' => $times['ends_at'],
                 'time_zone' => $times['time_zone'],
                 'meeting_url' => self::blankToNull($validated['meeting_url'] ?? null),
+                'has_room' => $hasRoom,
                 'place' => self::blankToNull($validated['place'] ?? null),
                 'location_visibility' => KnowiiEventLocationVisibility::from($validated['location_visibility'] ?? KnowiiEventLocationVisibility::Members->value),
                 'cover_upload_id' => $coverId,
@@ -140,6 +149,8 @@ class CreateEvent implements CreatesEvents
             'ends_at' => [$presence, 'string'],
             'time_zone' => [$presence, 'string', new KnownTimeZone],
             'meeting_url' => ['sometimes', 'nullable', 'string', Constants::RULE_WEB_ADDRESS, 'max:'.Constants::MAX_LENGTH_EVENT_MEETING_URL],
+            // The live room of the platform (#1931): checked with the meeting address by hasRoom()
+            'has_room' => ['sometimes', 'boolean'],
             'place' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_EVENT_PLACE],
             'location_visibility' => ['sometimes', Rule::enum(KnowiiEventLocationVisibility::class)],
             'cover_upload_cuid' => ['sometimes', 'nullable', 'string'],
@@ -150,6 +161,32 @@ class CreateEvent implements CreatesEvents
             // A replay will exist: members may answer "Replay only"
             'replay_expected' => ['sometimes', 'boolean'],
         ];
+    }
+
+    /**
+     * Whether the event has a live room after the request (#1931, ADR 0092), or null when the request does not say it. An event has a
+     * room or a meeting address: a request with both is refused, and one of the two alone takes the place of the other. An empty
+     * address says nothing about the room. An instance without live rooms takes no new one.
+     *
+     * @param  array{meeting_url?: string|null, has_room?: bool|int|string}  $validated
+     *
+     * @throws ValidationException
+     */
+    public static function hasRoom(array $validated): ?bool
+    {
+        $room = isset($validated['has_room']) ? filter_var($validated['has_room'], FILTER_VALIDATE_BOOLEAN) : null;
+        $hasAddress = self::blankToNull($validated['meeting_url'] ?? null) !== null;
+        if ($room !== true) {
+            return $hasAddress ? false : $room;
+        }
+        if (! Features::exists(KnowiiFeature::Rooms)) {
+            throw ValidationException::withMessages(['has_room' => self::NO_ROOMS_MESSAGE]);
+        }
+        if ($hasAddress) {
+            throw ValidationException::withMessages(['has_room' => self::ROOM_AND_ADDRESS_MESSAGE]);
+        }
+
+        return true;
     }
 
     /**

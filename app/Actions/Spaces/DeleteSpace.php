@@ -6,9 +6,11 @@ use App\Contracts\Spaces\DeletesSpaces;
 use App\Events\Spaces\SpaceTreeChanged;
 use App\Jobs\PruneUnviewableNotifications;
 use App\Models\Community;
+use App\Models\Event;
 use App\Models\Space;
 use App\Models\User;
 use App\Support\ContentFiles;
+use App\Support\Rooms\RoomSessions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -38,6 +40,7 @@ class DeleteSpace implements DeletesSpaces
             Space::query()->whereKey($space->id)->lockForUpdate()->firstOrFail(['id']);
             // Under the lock and before the rows go: the list holds every file. The files are deleted after (#1265)
             $files = ContentFiles::ofSpace($space);
+            RoomSessions::endWith(Event::query()->where('space_id', $space->id));
             $space->delete();
 
             return $files;

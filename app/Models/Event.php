@@ -35,6 +35,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * After the event the host adds a replay and notes (#1516). The replay has its own row (#1936, ADR 0096), and this class is
  * the one place that says whether the members have it: `hasPublishedReplay`, `publishedReplay` and `replayState`.
  *
+ * In place of a meeting address, the event can have a live room (#1931, ADR 0092): `has_room`, and one row of `room_sessions` for
+ * each session.
+ *
  * Not to confuse with the broadcast events of `app/Events/`.
  *
  * @property-read int $id
@@ -51,6 +54,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property Carbon $ends_at
  * @property string $time_zone The IANA zone in which the host entered the time
  * @property ?string $meeting_url
+ * @property bool $has_room The event takes place in a live room of the platform (#1931, ADR 0092): then it has no meeting address
  * @property ?string $place
  * @property KnowiiEventLocationVisibility $location_visibility
  * @property ?int $cover_upload_id
@@ -79,6 +83,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property-read ?int $answers_count
  * @property-read Collection<int, Comment> $comments
  * @property-read ?int $comments_count
+ * @property-read Collection<int, RoomSession> $roomSessions
+ * @property-read ?int $room_sessions_count
  *
  * @method static \Database\Factories\EventFactory factory($count = null, $state = [])
  * @method static Builder<static> newModelQuery()
@@ -100,6 +106,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @method static Builder<static>|Event whereCreatedBy($value)
  * @method static Builder<static>|Event whereCuid($value)
  * @method static Builder<static>|Event whereEndsAt($value)
+ * @method static Builder<static>|Event whereHasRoom($value)
  * @method static Builder<static>|Event whereHostId($value)
  * @method static Builder<static>|Event whereId($value)
  * @method static Builder<static>|Event whereLocationVisibility($value)
@@ -154,6 +161,7 @@ class Event extends Model
         'ends_at',
         'time_zone',
         'meeting_url',
+        'has_room',
         'place',
         'location_visibility',
         'cover_upload_id',
@@ -201,6 +209,7 @@ class Event extends Model
         return [
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
+            'has_room' => 'boolean',
             'location_visibility' => KnowiiEventLocationVisibility::class,
             'capacity' => 'integer',
             'replay_expected' => 'boolean',
@@ -285,6 +294,16 @@ class Event extends Model
     final public function answers(): HasMany
     {
         return $this->hasMany(EventAnswer::class);
+    }
+
+    /**
+     * The sessions of the live room of the event (#1931), the ended ones too
+     *
+     * @return HasMany<RoomSession, covariant $this>
+     */
+    final public function roomSessions(): HasMany
+    {
+        return $this->hasMany(RoomSession::class);
     }
 
     /**

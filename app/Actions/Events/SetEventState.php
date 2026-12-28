@@ -8,11 +8,13 @@ use App\Contracts\Notifications\PrunesNotifications;
 use App\Enums\KnowiiEventChange;
 use App\Enums\KnowiiEventNotice;
 use App\Enums\KnowiiEventState;
+use App\Enums\KnowiiRoomEndReason;
 use App\Events\Spaces\SpaceContentChanged;
 use App\Exceptions\BusinessException;
 use App\Models\Event;
 use App\Models\User;
 use App\Support\EventReminders;
+use App\Support\Rooms\RoomSessions;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -96,6 +98,10 @@ class SetEventState implements SetsEventStates
                 EventReminders::arm($event, false);
             }
             $event->save();
+            // A draft and a cancelled event have no live room (#1931)
+            if ($target !== KnowiiEventState::Published && $event->has_room) {
+                RoomSessions::endOf($event, KnowiiRoomEndReason::Event);
+            }
 
             return $from;
         });

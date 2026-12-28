@@ -136,6 +136,7 @@ class EventApiController extends Controller
     #[BodyParameter('ends_at', description: 'End in ISO 8601 with the offset of the time zone: after the start, at most 24 hours later', required: true, type: 'string', format: 'date-time', example: '2026-11-18T18:00:00+01:00')]
     #[BodyParameter('time_zone', description: 'The IANA time zone in which the times are entered. It never changes the moment. An older name of a zone is stored under the current name', required: true, type: 'string', example: 'Europe/Brussels')]
     #[BodyParameter('meeting_url', description: 'Meeting address: an absolute http or https URL (up to 2048 characters). Knowii never opens it. Never shown to a visitor or to a person who is not a member', required: false, type: 'string', format: 'uri', example: 'https://meet.example.com/abc-defg-hij')]
+    #[BodyParameter('has_room', description: 'true: the event takes place in a live room of the platform, in place of a meeting address (400 with both, and on an instance without live rooms). Default false', required: false, type: 'bool', example: false)]
     #[BodyParameter('place', description: 'Place (up to 255 characters). Never shown to a visitor or to a person who is not a member', required: false, type: 'string', example: 'Room 2, Main street 1, Brussels')]
     #[BodyParameter('location_visibility', description: 'Who gets the meeting address and the place: members (default, every member who can see the event) or going (the members who answer Yes, the host, the owner and the admins)', required: false, type: 'string', example: 'members')]
     #[BodyParameter('capacity', description: 'The limit of places: 1 to 5 000, or null for no limit (the default). It counts the Yes answers only: a new Yes on a full event is refused. Members read the places that are left, never the limit', required: false, type: 'int', example: 40)]
@@ -148,7 +149,7 @@ class EventApiController extends Controller
     final public function store(Request $request, Community $community, Space $space): JsonResponse
     {
         $event = app(CreatesEvents::class)->create($request->user() ?? throw new AuthenticationException, $space, $request->only([
-            'title', 'body', 'starts_at', 'ends_at', 'time_zone', 'meeting_url', 'place', 'location_visibility', 'capacity', 'replay_expected', 'cover_upload_cuid', 'cover_alt', 'host_cuid', 'state', 'notify_now',
+            'title', 'body', 'starts_at', 'ends_at', 'time_zone', 'meeting_url', 'has_room', 'place', 'location_visibility', 'capacity', 'replay_expected', 'cover_upload_cuid', 'cover_alt', 'host_cuid', 'state', 'notify_now',
         ]));
 
         return self::created(self::loaded($event)->toResource()->withLargeFields(), 'Event created');
@@ -167,6 +168,7 @@ class EventApiController extends Controller
     #[BodyParameter('ends_at', description: 'End in ISO 8601 with the offset of the time zone: after the start, at most 24 hours later', required: false, type: 'string', format: 'date-time', example: '2026-11-18T18:00:00+01:00')]
     #[BodyParameter('time_zone', description: 'The IANA time zone in which the times are entered', required: false, type: 'string', example: 'Europe/Brussels')]
     #[BodyParameter('meeting_url', description: 'Meeting address (http or https); empty removes it', required: false, type: 'string', format: 'uri')]
+    #[BodyParameter('has_room', description: 'true: the event takes place in a live room of the platform, and its meeting address goes. false: no live room any more, and an open session ends. A new meeting address ends the live room too; an empty one does not', required: false, type: 'bool')]
     #[BodyParameter('place', description: 'Place (up to 255 characters); empty removes it', required: false, type: 'string')]
     #[BodyParameter('location_visibility', description: 'members (every member who can see the event) or going (the members who answer Yes, the host, the owner and the admins)', required: false, type: 'string')]
     #[BodyParameter('capacity', description: 'The limit of places: 1 to 5 000; null removes the limit. A value under the number of Yes answers is accepted: nobody is removed, and no new Yes passes', required: false, type: 'int', example: 40)]
@@ -178,7 +180,7 @@ class EventApiController extends Controller
     final public function update(Request $request, Community $community, Space $space, Event $event): JsonResponse
     {
         $event = app(UpdatesEvents::class)->update($request->user() ?? throw new AuthenticationException, $event, $request->only([
-            'title', 'body', 'starts_at', 'ends_at', 'time_zone', 'meeting_url', 'place', 'location_visibility', 'capacity', 'replay_expected', 'cover_upload_cuid', 'cover_alt', 'host_cuid', 'notes',
+            'title', 'body', 'starts_at', 'ends_at', 'time_zone', 'meeting_url', 'has_room', 'place', 'location_visibility', 'capacity', 'replay_expected', 'cover_upload_cuid', 'cover_alt', 'host_cuid', 'notes',
         ]));
 
         return self::success('Event updated', null, self::loaded($event)->toResource()->withLargeFields());

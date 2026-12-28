@@ -179,7 +179,7 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
     private function afterRemoval(string $cuid): void
     {
         Storage::disk(UpdateAvatar::disk())->deleteDirectory('avatars/'.$cuid);
-        LiveConnections::endFor($cuid);
+        LiveConnections::endSignInOf($cuid);
 
         Log::info('User deleted', ['user' => $cuid]);
     }

@@ -14,6 +14,7 @@ use App\Events\Communities\CommunityUpdated;
 use App\Http\Resources\CommunityResource;
 use App\Support\AccessGroupMemberships;
 use App\Support\ContentFiles;
+use App\Support\Rooms\RoomSessions;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
 use Cviebrock\EloquentSluggable\Sluggable;
@@ -524,6 +525,7 @@ class Community extends Model
             $files = ContentFiles::ofCommunity($this);
             $this->accessGroups()->orderBy('id')->lockForUpdate()->get(['id']);
             $this->users()->detach();
+            RoomSessions::endWith(Event::query()->where('community_id', $this->id));
             $this->delete();
 
             return $files;

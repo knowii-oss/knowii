@@ -1,0 +1,20 @@
+meta {
+  name: Events - Room - End
+  type: http
+  seq: 309
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event with a live room>/room/end
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+docs {
+  Ends the live room for everyone (#1931): the host, the owner and the admins. 204, also when it is not open. 404 for a person who may neither join the room nor run it, as for an event that does not exist, and on an instance without live rooms. Ability rooms:run.
+}

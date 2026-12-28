@@ -15,7 +15,7 @@ class EndLiveConnectionsAtSignOut
     final public function handle(Logout $event): void
     {
         if ($event->user instanceof User) {
-            LiveConnections::endFor($event->user);
+            LiveConnections::endSignInOf($event->user);
         }
     }
 }

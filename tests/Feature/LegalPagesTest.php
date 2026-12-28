@@ -477,7 +477,7 @@ test('a block of a feature shows its words while the instance has the feature', 
     'twice in a line' => ['{{#feature programs}}a{{/feature}}b{{#feature programs}}c{{/feature}}', 'abc', 'b'],
     'over lines, in a list' => ["1. One.\n{{#feature programs}}\n2. Two.\n{{/feature}}\n3. Three.\n", "1. One.\n2. Two.\n3. Three.\n", "1. One.\n3. Three.\n"],
     'with a placeholder in it' => ['{{#feature programs}}{{operator}}{{/feature}}.', 'Example Ltd (Ireland).', '.'],
-    'a feature that this version does not have' => ['A{{#feature rooms}} room{{/feature}}.', 'A.', 'A.'],
+    'a feature that this version does not have' => ['A{{#feature recordings}} recording{{/feature}}.', 'A.', 'A.'],
 ]);
 
 test('a block of an unknown feature and a block without an end stay visible for the operator', function (string $text) {

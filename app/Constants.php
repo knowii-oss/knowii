@@ -615,6 +615,18 @@ class Constants
     // The largest body of a webhook call of the mail provider (#1478): a real report is a few KB
     public const int MAIL_WEBHOOK_MAX_BODY_BYTES = 262144;
 
+    // Places in a live room per minute and per member (#1931): a page that lost its connection asks for a new one
+    public const int ROOM_PLACES_PER_MINUTE = 10;
+
+    // Microphones and screens turned off, and people removed, in the live rooms, per minute and per member (#1931)
+    public const int ROOM_PEOPLE_PER_MINUTE = 30;
+
+    // Calls of the media server to its webhook per minute and per IP address (#1931, ADR 0092)
+    public const int ROOMS_WEBHOOK_EVENTS_PER_MINUTE = 600;
+
+    // The largest body of a webhook call of the media server (#1931): a real message is a few KB
+    public const int ROOMS_WEBHOOK_MAX_BODY_BYTES = 65536;
+
     // Soft bounces in a row (no delivery in between) that stop the notification email of an address, like a hard bounce (#1478)
     public const int EMAIL_SOFT_BOUNCES_TO_SUPPRESS = 3;
 

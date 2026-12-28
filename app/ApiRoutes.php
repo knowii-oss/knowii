@@ -252,6 +252,17 @@ final class ApiRoutes
     // The replay of an event (#1936, ADR 0096)
     public const COMMUNITY_SPACE_EVENT_REPLAY = self::COMMUNITY_SPACE_EVENT.'/replay';
 
+    // The live room of an event (#1931, ADR 0092 and 0093)
+    public const COMMUNITY_SPACE_EVENT_ROOM = self::COMMUNITY_SPACE_EVENT.'/room';
+
+    public const COMMUNITY_SPACE_EVENT_ROOM_SESSIONS = self::COMMUNITY_SPACE_EVENT_ROOM.'/sessions';
+
+    public const COMMUNITY_SPACE_EVENT_ROOM_END = self::COMMUNITY_SPACE_EVENT_ROOM.'/end';
+
+    public const COMMUNITY_SPACE_EVENT_ROOM_PLACE = self::COMMUNITY_SPACE_EVENT_ROOM.'/place';
+
+    public const COMMUNITY_SPACE_EVENT_ROOM_PERSON = self::COMMUNITY_SPACE_EVENT_ROOM.'/people/{'.self::PARAM_USER_CUID.'}';
+
     // The calendar file of an event, for a member (#1515, ADR 0053): one iCalendar file, built at each request
     public const COMMUNITY_SPACE_EVENT_CALENDAR_FILE = self::COMMUNITY_SPACE_EVENT.'/calendar-file';
 

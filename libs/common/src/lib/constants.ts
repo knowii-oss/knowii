@@ -439,6 +439,12 @@ export const COMMUNITY_SPACE_EVENT_ANSWER_API_PATH = `${COMMUNITY_SPACE_EVENT_AP
 export const COMMUNITY_SPACE_EVENT_ANSWERS_API_PATH = `${COMMUNITY_SPACE_EVENT_API_PATH}/answers`;
 // The replay of an event (#1936)
 export const COMMUNITY_SPACE_EVENT_REPLAY_API_PATH = `${COMMUNITY_SPACE_EVENT_API_PATH}/replay`;
+// The live room of an event (#1931, ADR 0092)
+export const COMMUNITY_SPACE_EVENT_ROOM_API_PATH = `${COMMUNITY_SPACE_EVENT_API_PATH}/room`;
+export const COMMUNITY_SPACE_EVENT_ROOM_SESSIONS_API_PATH = `${COMMUNITY_SPACE_EVENT_ROOM_API_PATH}/sessions`;
+export const COMMUNITY_SPACE_EVENT_ROOM_END_API_PATH = `${COMMUNITY_SPACE_EVENT_ROOM_API_PATH}/end`;
+export const COMMUNITY_SPACE_EVENT_ROOM_PLACE_API_PATH = `${COMMUNITY_SPACE_EVENT_ROOM_API_PATH}/place`;
+export const COMMUNITY_SPACE_EVENT_ROOM_PERSON_API_PATH = `${COMMUNITY_SPACE_EVENT_ROOM_API_PATH}/people/{userCuid}`;
 // The calendar file of an event, for a member (#1515): a plain link downloads it
 export const COMMUNITY_SPACE_EVENT_CALENDAR_FILE_API_PATH = `${COMMUNITY_SPACE_EVENT_API_PATH}/calendar-file`;
 // The comments of an event (#1516), as the comments of a resource. No reaction on the event itself

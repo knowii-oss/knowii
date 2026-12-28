@@ -11,7 +11,7 @@ use Tests\TestCase;
 uses(TestCase::class);
 
 test('without a setting, an instance has every feature that this version has', function () {
-    $built = array_values(array_filter(KnowiiFeature::cases(), static fn (KnowiiFeature $feature): bool => $feature->isBuilt()));
+    $built = array_values(array_filter(KnowiiFeature::cases(), static fn (KnowiiFeature $feature): bool => $feature->isBuilt() && Features::isConfigured($feature)));
 
     expect(Features::namesOff(''))->toBe([])
         ->and(config('features.off'))->toBe([])
@@ -21,9 +21,24 @@ test('without a setting, an instance has every feature that this version has', f
 
 test('a feature that this version does not have is not there, and its name can be in the setting', function () {
     foreach (KnowiiFeature::cases() as $feature) {
-        expect(Features::exists($feature))->toBe($feature->isBuilt())
+        expect(Features::exists($feature))->toBe($feature->isBuilt() && Features::isConfigured($feature))
             ->and(Features::namesOff($feature->value))->toBe([$feature->value]);
     }
+});
+
+test('the live rooms are there with the settings of the media server only, and the switch takes them away (#1931)', function () {
+    expect(KnowiiFeature::Rooms->isBuilt())->toBeTrue()
+        ->and(config('rooms.url'))->toBeNull()
+        ->and(Features::exists(KnowiiFeature::Rooms))->toBeFalse()
+        ->and(Features::names())->not->toContain('rooms');
+
+    config()->set('rooms.url', 'wss://rooms.example.com');
+    expect(Features::exists(KnowiiFeature::Rooms))->toBeTrue()
+        ->and(Features::names())->toContain('rooms');
+
+    config()->set('features.off', ['rooms']);
+    expect(Features::exists(KnowiiFeature::Rooms))->toBeFalse()
+        ->and(Features::isConfigured(KnowiiFeature::Rooms))->toBeTrue();
 });
 
 test('the setting switches a feature off, and nothing else', function () {

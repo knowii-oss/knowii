@@ -6,12 +6,16 @@ use App\Jobs\EndLiveConnections;
 use App\Models\Community;
 use App\Models\CommunityMember;
 use App\Models\User;
+use App\Support\Rooms\RoomPlaces;
 
 /**
  * When the access of an account ends or shrinks, its live connections end (ADR 0075): the authorization of every
  * channel is signed with the account (App\Broadcasting\AccountBoundBroadcaster), so the WebSocket server finds each of
  * its connections. The pages connect again by themselves, and each channel asks its rule again. The call is a job of the
  * queue `broadcasts`, sent after the commit of the change: a change that is undone ends nothing.
+ *
+ * The places in the live rooms follow the same calls (#1931, ADR 0093): the right of everybody in an open room is asked again. So a
+ * new caller has the rooms without a line of code, and RoomAccessEndsTest asks for a case of it.
  */
 final class LiveConnections
 {
@@ -27,6 +31,26 @@ final class LiveConnections
     {
         $cuids = array_values(array_unique(array_map(static fn (User|string $account): string => $account instanceof User ? $account->cuid : $account, $accounts)));
 
+        self::end($cuids);
+        RoomPlaces::checkAll();
+    }
+
+    /**
+     * A sign-in of this account ended (a sign-out, a new password, "Log out other browsers", a deleted account): its live
+     * connections end, and its places in the live rooms too, with no question about the right (ADR 0093). The person joins again
+     * where they are signed in
+     */
+    public static function endSignInOf(User|string $account): void
+    {
+        self::end([$account instanceof User ? $account->cuid : $account]);
+        RoomPlaces::endSignInOf($account);
+    }
+
+    /**
+     * @param  list<string>  $cuids
+     */
+    private static function end(array $cuids): void
+    {
         foreach (array_chunk($cuids, self::ACCOUNTS_PER_JOB) as $chunk) {
             EndLiveConnections::dispatch($chunk);
         }

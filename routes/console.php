@@ -47,6 +47,10 @@ Schedule::command('notifications:mail')->everyMinute()->withoutOverlapping(5)->o
 // `app:health` names the scheduler when this task did not end for 5 minutes
 Schedule::command('access:settle')->everyMinute()->withoutOverlapping(3)->onOneServer();
 
+// The live rooms (#1931, ADR 0092): who may be there, which sessions are over, and a room without a session. The lock ends after 3
+// minutes, so a killed run stops nothing for long
+Schedule::command('rooms:settle')->everyMinute()->withoutOverlapping(3)->onOneServer();
+
 // The reminders before the end of an access (#1452): each one goes once for each end, and none for an end that passed. The lock
 // ends after 4 minutes, so a killed run stops nothing for long
 Schedule::command('access:remind')->everyFiveMinutes()->withoutOverlapping(4)->onOneServer();

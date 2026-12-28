@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Support\CommunityRoles;
 use App\Support\EventAnswers;
 use App\Support\MentionLinks;
+use App\Support\Rooms\RoomSessions;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -29,7 +30,8 @@ use Laravel\Sanctum\TransientToken;
  * that are left gives the number of Yes answers) is only for the people who read the answers or change the event. With
  * an API token, `capacity` also needs the ability that reads the answers (`event-answers:read`), as the list of the
  * answers does: a token without it reads what a member reads. A visitor and a person who is not a member get null,
- * false, null and null. No field names another member or counts answers.
+ * false, null and null. No field names another member or counts answers. `has_room` (#1931) says that the event takes place in a
+ * live room, for a member who can see it: null for a visitor and a person who is not a member.
  *
  * After the event (#1516): `replay` (#1936, EventReplayResource) is for the readers who pass EventPolicy::viewReplay. A
  * visitor and a person who is not a member get null, and nothing that says whether a replay exists. `notes` and `notes_html` are large fields, for every reader of the event.
@@ -76,6 +78,9 @@ class EventResource extends AbstractKnowiiJsonResource
             'can_view_location' => $canViewLocation,
             'meeting_url' => $canViewLocation ? $event->meeting_url : null,
             'place' => $canViewLocation ? $event->place : null,
+            // The event takes place in a live room (#1931): for a member who can see the event. Whether the room is open, and who
+            // is there, is in GET /room only. False on an instance without live rooms
+            'has_room' => $member === null ? null : RoomSessions::isInRoom($event),
             // yes, replay or no: the answer of the reader. Null: no answer, a visitor, a person who is not a member
             'my_answer' => $member === null ? null : $event->answerOf($member),
             'can_answer' => $member !== null && Gate::forUser($member)->check('answer', $event),

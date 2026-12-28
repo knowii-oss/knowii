@@ -1,0 +1,21 @@
+<?php
+
+namespace App\Contracts\Rooms;
+
+use App\Models\Event;
+use App\Models\User;
+use App\Support\Rooms\RoomPlace;
+
+interface JoinsRooms
+{
+    /**
+     * Give the member a place in the open session of the live room (#1931, ADR 0093): the members who read the meeting address of
+     * the event, and whom the team did not remove from the session.
+     */
+    public function join(User $user, Event $event): RoomPlace;
+
+    /**
+     * Take the member out of the room, on their own word. They can join again.
+     */
+    public function leave(User $user, Event $event): void;
+}
