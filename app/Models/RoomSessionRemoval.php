@@ -34,10 +34,20 @@ class RoomSessionRemoval extends Model
      */
     public static function holds(User $user, Event $event): bool
     {
-        return self::query()
-            ->where('user_id', $user->id)
-            ->whereIn('room_session_id', RoomSession::query()->open()->where('event_id', $event->id)->select('id'))
-            ->exists();
+        return self::ofOpenSession($event)->where('user_id', $user->id)->exists();
+    }
+
+    /**
+     * The people whom the team removed from the open session of the event
+     *
+     * @return Builder<self>
+     */
+    public static function ofOpenSession(Event $event): Builder
+    {
+        /** @var Builder<self> $removals */
+        $removals = self::query()->whereIn('room_session_id', RoomSession::query()->open()->where('event_id', $event->id)->select('id'));
+
+        return $removals;
     }
 
     /**

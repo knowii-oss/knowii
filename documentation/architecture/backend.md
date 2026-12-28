@@ -206,7 +206,7 @@ An event with `has_room` takes place in a live room, in place of a meeting addre
 3. **`RoomSlots::assertOpens`** lets a room open before or after its slot when the rooms are free. In its slot it always opens.
 4. **`RoomSlots::closing`** says when an open session closes by itself, and why (`RoomClosing`). `endIfOver` and `GET /room` ask it. A session is safe until the end of its own slot.
 5. **`RoomCalendar`** holds the arithmetic, without the database. `tests/Unit/RoomCalendarTest.php` has its cases.
-6. **`RoomSize`** says how many Yes answers an event takes (`Event::placesLimit()`), how many people its room holds, and who finds a place at the door. Read the limit there, and never `capacity` alone.
+6. **`RoomSize`** says how many Yes answers an event takes (`Event::placesLimit()`), how many people its room holds, and who finds a place at the door. The media server never changes the size of a room, so every room is made with `RoomsSettings::MEDIA_ROOM_PLACES`, ten more than our door lets in: a hidden participant always finds a place, and our door never counts it. Read the limit there, and never `capacity` alone.
 
 Three rules for new code:
 

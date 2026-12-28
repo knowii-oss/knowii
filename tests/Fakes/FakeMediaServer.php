@@ -90,6 +90,22 @@ final class FakeMediaServer implements MediaServer
         unset($this->rooms[$room]['people'][$identity]);
     }
 
+    /**
+     * A participant that the people do not see comes in, as the recorder will
+     */
+    public function enterHidden(string $room, string $identity): void
+    {
+        $this->rooms[$room]['people'][$identity] = new MediaPerson($identity, CarbonImmutable::now()->startOfSecond(), [], [], true);
+    }
+
+    /**
+     * How many participants this room takes
+     */
+    public function sizeOf(string $room): int
+    {
+        return $this->rooms[$room]['max'];
+    }
+
     public function makeRoom(string $room, int $maxPeople): void
     {
         MediaRoom::checkName($room);

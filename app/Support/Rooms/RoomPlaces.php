@@ -59,7 +59,7 @@ final class RoomPlaces
         RoomRights::assertJoins($user, $event);
         $session = RoomSessions::openOf($event) ?? throw new RoomRefusedException(self::NOT_OPEN_MESSAGE);
         $session = RoomSessions::withRoom($session);
-        $there = array_column(app(MediaServer::class)->people($session->room_name), 'identity');
+        $there = MediaPerson::counted(app(MediaServer::class)->people($session->room_name));
         // A place that was given and not used yet counts as a person
         $assertFree = static fn (string ...$holders) => RoomSize::assertFree($user, $event, array_values(array_diff(array_unique([...$there, ...$holders]), [$user->cuid])));
 

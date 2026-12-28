@@ -883,6 +883,8 @@ A network that lets only TCP on port 443 out cannot take part in both cases, bec
    3. `ROOMS_MAX_BOOKED`: a community with more events ahead keeps them, and publishes a new one when it is below the number.
    4. `ROOMS_MAX_PEOPLE`: a "Yes only" event with more Yes answers than the new size keeps a place for each of them, so its room is larger.
 
+   The room of a "Yes only" event can also hold more people than `ROOMS_MAX_PEOPLE` when several of the people who run it come without a Yes: each member who said Yes still gets in.
+
    Change these values while no room is open: a session that lasts longer than planned can close without its warning.
 
 8. **Check it**, in the folder of the application:
