@@ -411,6 +411,33 @@ test('the replay tells Replay only at level 1 and Yes at level 2, once', functio
     expect(Notification::query()->count())->toBe(0);
 });
 
+test('a replay that goes away before its job runs tells nobody, and the next publication tells the members, once', function (string $act) {
+    $this->travelTo($this->event->ends_at->addHour());
+    Queue::fake();
+    $publish = fn () => app(SavesReplays::class)->save($this->c['host'], $this->event, ['url' => 'https://video.example.com/replay', 'published' => true]);
+    $run = fn () => Queue::pushed(NotifyEventAnswers::class)->last()->handle(app(Notifies::class));
+
+    $publish();
+    $act === 'take back'
+        ? app(SavesReplays::class)->save($this->c['host'], $this->event, ['published' => false])
+        : app(RemovesReplays::class)->remove($this->c['host'], $this->event);
+    $run();
+    expect(Notification::query()->count())->toBe(0)
+        ->and($this->event->refresh()->replay_notified_at)->toBeNull();
+
+    $publish();
+    Queue::assertPushed(NotifyEventAnswers::class, 2);
+    $run();
+    expect(enaWho(KnowiiNotificationKind::EventReplay))->toBe(['replay'])
+        ->and(enaWho(KnowiiNotificationKind::EventReplayYes))->toBe(['admin', 'blocker', 'member'])
+        ->and($this->event->refresh()->replay_notified_at)->not->toBeNull();
+
+    // They were told: a publication after "Take back" tells nobody again
+    app(SavesReplays::class)->save($this->c['host'], $this->event, ['published' => false]);
+    $publish();
+    Queue::assertPushed(NotifyEventAnswers::class, 2);
+})->with(['take back', 'remove']);
+
 test('the replay added by a member who said Yes does not tell that member, and inside Notify::silenced() tells nobody', function () {
     $this->travelTo($this->event->ends_at->addHour());
     app(SavesReplays::class)->save($this->c['admin'], $this->event, ['url' => 'https://video.example.com/replay']);

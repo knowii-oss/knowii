@@ -64,8 +64,9 @@ return new class extends Migration
                     'source' => 'link',
                     'url' => $event->replay_url,
                     'state' => 'ready',
-                    // The members see the link today. The day that they were told, else the last change of the event
-                    'published_at' => $event->replay_notified_at ?? $event->updated_at,
+                    // The members see the link today: a row without a day would hide it. The day that they were told, else the
+                    // last change of the event
+                    'published_at' => $event->replay_notified_at ?? $event->updated_at ?? now(),
                     'created_at' => now(),
                     'updated_at' => now(),
                 ])->all());
