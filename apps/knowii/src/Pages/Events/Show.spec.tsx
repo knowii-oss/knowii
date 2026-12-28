@@ -7,6 +7,7 @@ import { AppDataProvider, keepFilmPlace, knowiiApiClient } from '@knowii/common'
 import { dropAndReconnect, emitSocketEvent } from '@/test-utils/fake-echo';
 import { EVENT_TEST_NOW, eventFixture, eventsCommunity, eventsRoute, eventsSpace, replayFixture } from '@/test-utils/events';
 import { stubFilm } from '@/test-utils/film';
+import { reloadWorked } from '@/Components/Spaces/refused-reload';
 import { Toaster } from '@/Components/ui';
 import EventPage from './Show';
 
@@ -49,7 +50,7 @@ vi.mock('@inertiajs/react', () => ({
     </a>
   ),
   Head: () => null,
-  router: { reload: shared.reload, visit: shared.visit },
+  router: { reload: shared.reload, visit: shared.visit, clearHistory: vi.fn() },
   usePage: () => ({ props: { auth: { user: shared.user } }, url: '/' }),
 }));
 // The layout gives the two things that the page reads from it: whether the reader is a visitor, and the zone of the account
@@ -1438,6 +1439,31 @@ describe('the page of an event (#1514, design 6.2)', () => {
       expect(shared.reload).toHaveBeenCalledTimes(1);
       emit('space.event.deleted', 'e1');
       expect(shared.reload).toHaveBeenCalledTimes(2);
+    });
+
+    it('says once that the event is not here any more when its reload is refused, and leads to the home of the community', async () => {
+      const path = window.location.pathname;
+      window.history.replaceState(null, '', '/community/tests/space/office-hours/event/weekly-review');
+      try {
+        reloadWorked();
+        renderPage(withBody());
+        // The event goes: by the live update, then after a lost connection
+        emit('space.event.deleted', 'e1');
+        act(() => dropAndReconnect(channel));
+
+        for (const [options] of shared.reload.mock.calls) {
+          act(() => expect(options.onHttpException({ status: 404, data: null })).toBe(false));
+        }
+
+        expect(shared.reload.mock.calls.length).toBeGreaterThan(1);
+        expect(shared.visit).toHaveBeenCalledExactlyOnceWith(
+          eventsRoute('communities.show', { communitySlug: 'tests' }),
+          expect.objectContaining({ replace: true }),
+        );
+        expect(await screen.findAllByText('This event is not here any more.')).toHaveLength(1);
+      } finally {
+        window.history.replaceState(null, '', path);
+      }
     });
 
     it('loads the page of a draft again when its host publishes it: an admin no longer reads "Draft"', () => {
