@@ -6,6 +6,7 @@ use App\Actions\Auth\MagicLinks;
 use App\Actions\Auth\PendingSignUps;
 use App\Constants;
 use App\Models\CommunityInvitation;
+use App\Support\Rooms\RoomNote;
 
 /**
  * The retention periods in one place (ADR 0030): the scheduled prune tasks and the privacy policy read them here, so
@@ -224,6 +225,8 @@ final class Retention
             'notifications_read' => self::count(self::notificationsReadDays(), 'day'),
             'notifications_unread' => self::count(self::notificationsUnreadDays(), 'day'),
             'event_answers' => self::count(self::eventAnswersDays(), 'day'),
+            // Who is in a live room, or was there a moment ago (#1931)
+            'room_places' => self::minutes(RoomNote::MINUTES),
             'invite_link_uses' => self::count(self::inviteLinkUsesDays(), 'day'),
             'ended_grants' => self::count(self::endedGrantsDays(), 'day'),
             'reports' => self::count(self::reportsDays(), 'day'),

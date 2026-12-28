@@ -3,6 +3,7 @@
 use App\Contracts\Programs\FollowsPrograms;
 use App\Models\Program;
 use App\Support\LegalPages;
+use App\Support\Rooms\RoomNote;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 
@@ -477,7 +478,7 @@ test('the privacy policy tells about the answers to events, who sees them and ho
         ->where('updated', '2026-12-28')
         ->where('html', fn (string $html) => str_contains($html, 'Your answers to events (yes, replay only or no), until 90 days after the event or until you leave the community.')
             && str_contains($html, 'The host and the team of an event see who answered yes or replay only. They do not see when you open the meeting.')
-            && str_contains($html, 'We do not record who attends a meeting.')
+            && str_contains($html, 'They do not see when you open the meeting. We keep no list of who came to a meeting.')
             && str_contains($html, 'Answers to events: 90 days after the event, or until you leave the community.'))
     );
 
@@ -485,6 +486,23 @@ test('the privacy policy tells about the answers to events, who sees them and ho
     config(['retention.event_answers_days' => 30]);
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
         ->where('html', fn (string $html) => str_contains($html, 'until 30 days after the event or until you leave the community.')));
+});
+
+test('the legal texts tell what the server knows about a live room, on an instance that has them (#1931)', function () {
+    $texts = [
+        '/privacy-policy' => [
+            'date, place, meeting address, whether they have a live room, replay link and notes',
+            'While a live session runs, the server knows who is in the room, to let people in and out. '.RoomNote::MINUTES.' minutes after you leave, or when the session ends, this is gone. We keep who opened a session, until the event is deleted or you delete your account. When the team removes you from a session, we keep that until the session ends. We keep no list of who came to a meeting.',
+        ],
+        '/dpa' => ['direct messages, courses, live rooms, invitations', 'read markers, reactions, who is in a live room while it runs, and technical data'],
+    ];
+    foreach ($texts as $address => $sentences) {
+        $this->get($address)->assertInertia(fn ($page) => $page->where('html', fn (string $html) => ! str_contains($html, 'live room') && ! str_contains($html, 'live session')));
+    }
+    roomsConfigured();
+    foreach ($texts as $address => $sentences) {
+        $this->get($address)->assertInertia(fn ($page) => $page->where('html', fn (string $html) => array_all($sentences, static fn (string $sentence): bool => str_contains($html, $sentence)) && ! str_contains($html, '{{')));
+    }
 });
 
 test('the legal texts name the sign-in provider of the instance, and no product name (#1643)', function () {
@@ -495,7 +513,7 @@ test('the legal texts name the sign-in provider of the instance, and no product 
             && str_contains($html, 'when you sign in with the sign-in provider of this site (Example account), the identifier of that account')
             && ! str_contains($html, 'Knowii'.' account')));
     $this->get('/dpa')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-26')
+        ->where('updated', '2026-12-28')
         ->where('html', fn (string $html) => str_contains($html, 'For the accounts on this site themselves, DeveloPassion SRL is the controller')
             && ! str_contains($html, 'Knowii'.' account')));
 });
@@ -572,7 +590,7 @@ test('the legal texts and their templates tell about the emails about replies, m
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
         ->where('html', fn (string $html) => Str::containsAll($html, [...$sentences, $purpose])));
     $this->get('/dpa')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-26')
+        ->where('updated', '2026-12-28')
         ->where('html', fn (string $html) => Str::containsAll($html, [$agreement, $purpose])));
     expect(Str::containsAll((string) file_get_contents(resource_path('legal-templates/policy.md')), $sentences))->toBeTrue()
         ->and((string) file_get_contents(resource_path('legal-templates/dpa.md')))->toContain($agreement)
@@ -663,7 +681,7 @@ test('the privacy policy and the data processing agreement tell about the progra
         ->where('updated', '2026-12-28')
         ->where('html', fn (string $html) => str_contains($html, $collects) && str_contains($html, $keeps)));
     $this->get('/dpa')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-26')
+        ->where('updated', '2026-12-28')
         ->where('html', fn (string $html) => str_contains($html, $processes)));
     foreach (['policy.md' => [$collects, $keeps], 'dpa.md' => [$processes]] as $file => $sentences) {
         // The templates hold the same words, in the blocks of the feature (#1908)

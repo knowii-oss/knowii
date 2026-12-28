@@ -1,6 +1,6 @@
 # 0093. A place in a room ends with the access
 
-- Status: Accepted (approved on 2026-12-27). Not built yet
+- Status: Accepted (approved on 2026-12-27). Built (#1931)
 - Date: 2026-12-27
 - Issue: #1412
 - Design: [Live rooms, recordings and replays](../design/rooms/design.md), sections 4.1 and 15
@@ -12,12 +12,13 @@ A place in a room is given once, and the voices go on without asking our server 
 
 ## Decision
 
-1. One function ends places: `App\Support\RoomPlaces::check(session)`. It takes the people who are there and the ones who were there or got a place in the last 12 minutes, asks `EventPolicy::joinRoom` for each, and removes the ones for whom it is false. The recorder is known by the row of the recording, and only by it.
+1. One function ends places: `App\Support\Rooms\RoomPlaces::check(session)`. It takes the people who are there and the ones who were there or got a place in the last 12 minutes, asks `EventPolicy::joinRoom` for each, and removes the ones for whom it is false. The recorder is known by the row of the recording, and only by it.
 2. It runs at four moments: after each call of `LiveConnections` (one job for each open session on the queue `broadcasts`, after the commit), after a change of an answer, of the readers, of the host or of the state of the event, when the media server says that something happened in the session, and each minute.
 3. `AnswerEvent`, `UpdateEvent` and `SetEventState` send that job themselves. The delete of an event, a space or a community ends the session.
 4. The removal is called also for a person who is not in the session: it makes every earlier place of that person in that session worthless.
 5. The end of a sign-in (a sign-out, a new password, "Log out other browsers", a deleted account) ends every place of the account, with no question.
-6. A removal that got no answer is tried again after 1, 5 and 15 seconds, then each minute until it is answered.
+6. A removal that got no answer is tried again after 1, 5 and 15 seconds, then each minute until it is answered. When the media server refuses it for good, the session gets a room under another name, for which nobody holds a place.
+7. A place that a program got with an API token ends also when the token is deleted, expires or loses the ability `rooms:join`.
 
 ## Consequences
 

@@ -351,17 +351,17 @@ In an entry of `INSTANCE_FOOTER_LINKS` or `INSTANCE_SOCIAL_LINKS`, an address ca
 
 An instance has every feature of its version. Switch off what you do not want (#1908, [ADR 0087](documentation/adr/0087-one-class-answers-which-features-an-instance-has.md)): name it in `FEATURES_OFF`, with commas between the names, for example `FEATURES_OFF=programs,payments`. Without a value, nothing is off.
 
-| Name             | What goes when it is off                                                                                                                                                                                                                       | Also off with it | In this version |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | --------------- |
-| `programs`       | The programs of a community: their pages, their editor, their entry in the menu, the program beside a lesson, "Continue" on the home, the step in "Getting started", their part of the API. The spaces, the courses and the free previews stay | `cohorts`        | Yes             |
-| `cohorts`        | The cohorts of a program                                                                                                                                                                                                                       | -                | Not yet         |
-| `payments`       | The offers, the purchases and the sales of the communities                                                                                                                                                                                     | -                | Not yet         |
-| `plans`          | The plans that a community can have on this instance                                                                                                                                                                                           | -                | Not yet         |
-| `community_list` | The list of the communities that everybody can join                                                                                                                                                                                            | -                | Not yet         |
-| `rooms`          | The live rooms                                                                                                                                                                                                                                 | `recordings`     | Not yet         |
-| `recordings`     | The recordings of the live rooms                                                                                                                                                                                                               | -                | Not yet         |
-| `custom_domain`  | An own domain for a community                                                                                                                                                                                                                  | -                | Not yet         |
-| `branding`       | An own logo and own colors for a community                                                                                                                                                                                                     | -                | Not yet         |
+| Name             | What goes when it is off                                                                                                                                                                                                                       | Also off with it | In this version          |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | ------------------------ |
+| `programs`       | The programs of a community: their pages, their editor, their entry in the menu, the program beside a lesson, "Continue" on the home, the step in "Getting started", their part of the API. The spaces, the courses and the free previews stay | `cohorts`        | Yes                      |
+| `cohorts`        | The cohorts of a program                                                                                                                                                                                                                       | -                | Not yet                  |
+| `payments`       | The offers, the purchases and the sales of the communities                                                                                                                                                                                     | -                | Not yet                  |
+| `plans`          | The plans that a community can have on this instance                                                                                                                                                                                           | -                | Not yet                  |
+| `community_list` | The list of the communities that everybody can join                                                                                                                                                                                            | -                | Not yet                  |
+| `rooms`          | The live rooms of events: the part of the API that opens a room and gives a place in it, "live room" as the place of an event, and the room in the reminder and in the calendar file                                                           | `recordings`     | Yes, with a media server |
+| `recordings`     | The recordings of the live rooms                                                                                                                                                                                                               | -                | Not yet                  |
+| `custom_domain`  | An own domain for a community                                                                                                                                                                                                                  | -                | Not yet                  |
+| `branding`       | An own logo and own colors for a community                                                                                                                                                                                                     | -                | Not yet                  |
 
 1. The addresses of a feature that is off answer 404, as an address that does not exist, for a visitor too. No menu, page, email or notification names the feature.
 2. Nothing is deleted. The data stays in the exports of a person and of a community. When the feature is on again, everything is as before. While programs are off, a person has no page to take back a program that they started: they can leave the community, or ask you.
@@ -421,7 +421,7 @@ Keep the three queue workers, Reverb and the scheduler running with a process ma
 
 ```ini
 [program:knowii-queue]
-command=php /var/www/knowii/artisan queue:work --queue=broadcasts,notifications,default --sleep=3 --tries=3
+command=php /var/www/knowii/artisan queue:work --queue=broadcasts,notifications,default --sleep=1 --tries=3
 user=www-data
 autostart=true
 autorestart=true
@@ -785,7 +785,7 @@ Every service of `compose.production.yaml` writes its log with the `local` drive
 
 Optional. The voices and the pictures of a live room go through a media server ([LiveKit](https://github.com/livekit/livekit)) that runs beside the application ([ADR 0092](documentation/adr/0092-a-live-room-is-the-place-of-an-event.md)). Without this section, your instance has no more containers, ports or routes than before.
 
-**This version brings the media server only.** The pages of the live rooms come in a later version, and the row `rooms` of ["Features"](#features) says "Not yet" until then. You can prepare your server now.
+**This version has the live rooms in its API only.** The pages come in a later version: until then a room is for a program that uses the API, and you can prepare your server.
 
 The steps are for an instance that runs with `compose.production.yaml`.
 
@@ -865,6 +865,13 @@ A network that lets only TCP on port 443 out cannot take part in both cases, bec
 
    Set the four of them, or none. With only a part of them, or with a wrong value, the application does not start, and its log names the setting.
 
+   Two more values are optional:
+
+   | Value               | What it does                                                                                |
+   | ------------------- | ------------------------------------------------------------------------------------------- |
+   | `ROOMS_MAX_PEOPLE`  | How many people one room holds: 2 to 100 (`12`). One place is kept for a person who runs it |
+   | `ROOMS_MAX_MINUTES` | How long a session can last: 15 to 1440 minutes (`240`)                                     |
+
 8. **Check it**, in the folder of the application:
 
    ```bash
@@ -872,6 +879,10 @@ A network that lets only TCP on port 443 out cannot take part in both cases, bec
    ```
 
    `OK   rooms` says that the application reaches the media server, that both have the same key, secret and time, and that the name of step 1 leads to it. `The live rooms are not set on this instance` says that the settings of step 7 did not reach the application. It cannot see the firewall in front of the server: test the ports as the next part says.
+
+   One media server is for one application. The application ends every room that it does not know.
+
+9. **The other way.** The media server tells the application when somebody comes or goes, at `http://app:8000/webhooks/rooms`, inside the Docker network and with a signature. There is nothing to set: `app` is the name of the service in `compose.production.yaml`, and the application accepts that name for this one address. Without these messages everything still holds, only up to a minute later: the scheduler looks at every open room each minute.
 
 #### When it does not work
 

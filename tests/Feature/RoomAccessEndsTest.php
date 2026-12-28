@@ -1,5 +1,6 @@
 <?php
 
+use App\ApiRoutes;
 use App\Contracts\AccessGroups\ChangesAccessEnds;
 use App\Contracts\AccessGroups\DeletesAccessGroups;
 use App\Contracts\AccessGroups\EndsAccessReasons;
@@ -31,6 +32,7 @@ use App\Enums\KnowiiEventAnswer;
 use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiRoomEndReason;
 use App\Enums\KnowiiSpaceVisibility;
+use App\Jobs\CheckRoomPlaces;
 use App\Models\AccessGroup;
 use App\Models\AccessGroupGrant;
 use App\Models\AccessGroupRule;
@@ -45,6 +47,7 @@ use App\Support\AccessReason;
 use App\Support\JoinGrants;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Queue;
 
 /*
  * Every way to lose an access, with a person in the live room (#1931, ADR 0093): the real action runs, and the person is out, or
@@ -336,4 +339,73 @@ test('a change that is undone ends nothing', function () {
     expect(count($this->media->calls))->toBe($calls)
         ->and(roomPeople())->toBe(['member'])
         ->and(RoomSession::query()->open()->count())->toBe(1);
+});
+
+test('a place that a program got with an API token ends with the token', function (Closure $change, bool $goesOut) {
+    roomOpen();
+    roomEnter('host');
+    $member = User::query()->findOrFail($this->c['member']->id);
+    $token = $member->createToken('A program', ['rooms:join', 'events:read'], now()->addHour());
+    app('auth')->forgetGuards();
+    $path = '/'.ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PLACE, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid, ApiRoutes::PARAM_SPACE => $this->space->cuid, ApiRoutes::PARAM_EVENT => $this->event->cuid]);
+    $place = $this->withToken($token->plainTextToken)->postJson($path)->assertCreated()->json('data.token');
+    $this->flushHeaders();
+    expect($this->media->join($place))->toBe(101);
+    $this->travel(5)->seconds();
+
+    app('auth')->forgetGuards();
+    $change->call($this, $member, $token->accessToken->id);
+
+    expect(roomPeople())->toBe($goesOut ? ['host'] : ['host', 'member']);
+    if ($goesOut) {
+        expect($this->media->join($place))->toBe(401);
+        // The person is a member as before, and comes in with the browser
+        $this->travel(5)->seconds();
+        roomEnter('member');
+        $this->artisan('rooms:settle');
+        expect(roomPeople())->toBe(['host', 'member']);
+    }
+})->with([
+    'deleted' => [fn (User $member, int $id) => $this->actingAs($member)->withSession(['auth.password_confirmed_at' => time()])->delete('/user/api-tokens/'.$id)->assertRedirect(), true],
+    'without the ability any more' => [fn (User $member, int $id) => $this->actingAs($member)->withSession(['auth.password_confirmed_at' => time()])->put('/user/api-tokens/'.$id, ['permissions' => ['events:read']])->assertRedirect(), true],
+    'with one ability less, and still this one' => [fn (User $member, int $id) => $this->actingAs($member)->withSession(['auth.password_confirmed_at' => time()])->put('/user/api-tokens/'.$id, ['permissions' => ['rooms:join']])->assertRedirect(), false],
+    'at its end' => [function () {
+        // Each minute on a server: the note of the room remembers the token of a person who is there
+        foreach (range(1, 6) as $time) {
+            expect(roomPeople())->toBe(['host', 'member']);
+            $this->travel(10)->minutes();
+            $this->artisan('rooms:settle');
+        }
+    }, true],
+]);
+
+test('a change for a community of 5,000 members is one job for the room, and the job reads the people of the room only', function () {
+    $session = roomOpen();
+    roomEnter('host');
+    roomEnter('member');
+    $now = now();
+    foreach (array_chunk(range(1, 5_000), 1_000) as $numbers) {
+        DB::table('users')->insert(array_map(static fn (int $number): array => ['cuid' => 'crowd'.$number, 'name' => 'Crowd', 'username' => 'crowd-'.$number, 'email' => "crowd-{$number}@example.com", 'created_at' => $now, 'updated_at' => $now], $numbers));
+    }
+    DB::insert("insert into community_members (cuid, community_id, user_id, role, created_at, updated_at) select cuid, ?, id, 'member', now(), now() from users where cuid like 'crowd%'", [$this->community->id]);
+    $queries = function (Closure $work): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $work();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    expect($this->community->users()->count())->toBeGreaterThan(5_000);
+
+    Queue::fake([CheckRoomPlaces::class]);
+    app(UpdatesCommunities::class)->update($this->c['owner'], $this->community, ['visibility' => 'public']);
+    Queue::assertPushed(CheckRoomPlaces::class, 1);
+
+    (new CheckRoomPlaces($session->cuid))->handle();
+    $this->media->calls = [];
+    $withTheCrowd = $queries(fn () => (new CheckRoomPlaces($session->cuid))->handle());
+    expect($this->media->calls)->toBe(['people'])->and($withTheCrowd)->toBeLessThan(30);
+    DB::table('users')->where('cuid', 'like', 'crowd%')->delete();
+    expect($queries(fn () => (new CheckRoomPlaces($session->cuid))->handle()))->toBe($withTheCrowd);
 });

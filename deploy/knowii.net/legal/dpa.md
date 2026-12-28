@@ -1,6 +1,6 @@
 ---
 title: Data processing agreement
-updated: 2026-12-26
+updated: 2026-12-28
 draft: false
 ---
 
@@ -16,12 +16,12 @@ The Processor hosts the community of the Controller on Knowii and processes the 
 
 ## 2. Nature and purpose of the processing
 
-Storage, display, transmission and deletion of the data of the community, to run the community features: spaces, posts, comments, reactions, resources, chat, direct messages, courses, invitations, access groups, real-time updates and the emails of the service, which can hold the text of a reply, of a mention or of a direct message, a decision on a report, or the reason of a new report and the name of its space.
+Storage, display, transmission and deletion of the data of the community, to run the community features: spaces, posts, comments, reactions, resources, chat, direct messages, courses, {{#feature rooms}}live rooms, {{/feature}}invitations, access groups, real-time updates and the emails of the service, which can hold the text of a reply, of a mention or of a direct message, a decision on a report, or the reason of a new report and the name of its space.
 
 ## 3. Categories of data and of data subjects
 
 1. Data subjects: the members of the community, the people it invites, and the visitors of its public spaces.
-2. Data: name, username, email address, avatar, the profile fields that each member fills in, roles and access groups, their answers and scores in the quizzes of lessons, {{#feature programs}}the programs that they started, {{/feature}}the lessons{{#feature programs}}, pages and steps{{/feature}} that they marked as done, the content that members post, the images they upload and the alternative text of images, messages, read markers, reactions, and technical data (IP address, browser) for security.
+2. Data: name, username, email address, avatar, the profile fields that each member fills in, roles and access groups, their answers and scores in the quizzes of lessons, {{#feature programs}}the programs that they started, {{/feature}}the lessons{{#feature programs}}, pages and steps{{/feature}} that they marked as done, the content that members post, the images they upload and the alternative text of images, messages, read markers, reactions, {{#feature rooms}}who is in a live room while it runs, {{/feature}}and technical data (IP address, browser) for security.
 
 The Controller does not ask its members for special categories of data (GDPR art. 9) through Knowii.
 
