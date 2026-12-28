@@ -555,6 +555,18 @@ describe('the replay for the people who run the event (#1936)', () => {
       expect(field()).toHaveValue(LINK);
     });
 
+    it('"Undo" of "There will be no replay" keeps the link that this person typed before', async () => {
+      const { changeElsewhere } = mount(missing(), missing());
+      await userEvent.type(field(), `${LINK}/mine`);
+      changeElsewhere(none());
+      remove();
+
+      await userEvent.click(button('Undo'));
+
+      await expectState('No replay yet', 'Undone. You can add a replay.');
+      expect(field()).toHaveValue(`${LINK}/mine`);
+    });
+
     it('does not move the focus of a person who is somewhere else, or whose control stays', async () => {
       const { changeElsewhere } = mount(missing());
       changeElsewhere(unpublished());

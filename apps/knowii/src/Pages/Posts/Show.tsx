@@ -30,7 +30,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
-import { handleRefusedReload } from '@/Components/Spaces/refused-reload';
+import { handleRefusedReload, leaveGonePage, POST_DELETED_TEXT } from '@/Components/Spaces/refused-reload';
 import { SHELL_RELOAD_GAP_MS, useSpacedRun } from '@/Components/Spaces/use-spaced-run';
 import { PostComposer } from '@/Components/Posts/PostComposer';
 import { CommentSection } from '@/Components/Comments/CommentSection';
@@ -94,7 +94,7 @@ export default function PostPage(props: Props) {
   const currentUserCuid = page.props.auth.user?.cuid ?? null;
   // The marker of a deleted post that still has comments of other people (#1344, #1565)
   const isMarker = post.deleted_at !== null;
-  const postTitle = isMarker ? 'This post was deleted' : post.title;
+  const postTitle = isMarker ? POST_DELETED_TEXT : post.title;
   // Nobody edits, pins or comments a marker; only a moderator deletes it, with its comments. The same rules as the
   // policies, so that the page is right without a reload after a delete
   const permissions: PostPermissions = isMarker
@@ -126,10 +126,6 @@ export default function PostPage(props: Props) {
     () => ({ type: 'space' as const, communityCuid: community.cuid, spaceCuid: space.cuid }),
     [community.cuid, space.cuid],
   );
-  const leaveDeletedPost = () => {
-    showToast({ severity: 'info', summary: 'This post was deleted' });
-    router.visit(spaceHref);
-  };
   const readAgain = async () => {
     if (editing) {
       return null;
@@ -151,9 +147,10 @@ export default function PostPage(props: Props) {
       if (data.post_cuid !== post.cuid || (event === 'space.reactions.changed' && data.comment_cuid)) {
         return;
       }
-      // The own delete of the reader leaves the page already: its event does not come back to this page
+      // The own delete of the reader leaves the page already: its event does not come back to this page. The refused reload after a
+      // lost connection leaves it too: the first one that knows wins (`leaveGonePage`)
       if (event === 'space.post.deleted') {
-        leaveDeletedPost();
+        leaveGonePage({ href: spaceHref, words: POST_DELETED_TEXT, showToast });
         return;
       }
       void readAgain();
@@ -161,7 +158,7 @@ export default function PostPage(props: Props) {
   });
   // After a lost connection: the changes of that time did not come. The shell reads the page again too, but not for a page that opened
   // during the drop, and before the channel hears again. A post that is gone goes the way of the shell (`handleRefusedReload`): the first
-  // of the two leaves the page, and the person reads one message
+  // one leaves the page, and the person reads one message
   const readAfterDrop = useSpacedRun((done) => {
     const path = window.location.pathname;
     void readAgain().then((result) => {
