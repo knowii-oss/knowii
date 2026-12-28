@@ -25,6 +25,7 @@ export interface NextFieldsProps {
  */
 export function NextFields({ id, community, cuid, next, errors, onChange }: NextFieldsProps) {
   const [programs, setPrograms] = useState<Program[] | 'loading' | 'failed'>('loading');
+  const [said, setSaid] = useState('');
   const [tries, setTries] = useState(0);
   const focusAfterRender = useFocusAfterRender();
   useEffect(() => {
@@ -42,11 +43,14 @@ export function NextFields({ id, community, cuid, next, errors, onChange }: Next
   const all = typeof programs === 'string' ? [] : programs.filter((program) => program.cuid !== cuid);
   const free = all.filter((program) => program.state !== 'archived' && !next.some((row) => row.program?.cuid === program.cuid));
   const change = (row: NextRow, changes: Partial<NextRow>) => onChange(next.map((one) => (one === row ? { ...one, ...changes } : one)));
+  // A row without a program yet has its place
+  const titleOf = (row: NextRow, at: number) => row.program?.title ?? `program ${at + 1}`;
   const move = (at: number, by: -1 | 1) => {
     const [row, other] = [next[at], next[at + by]];
     if (row && other) {
       onChange(next.map((one, index) => (index === at ? other : index === at + by ? row : one)));
       focusOn(nextFieldId(id, row.key, by === -1 ? 'up' : 'down'));
+      setSaid(PROGRAM_WORDS.isNow(titleOf(row, at), at + 1 + by, next.length));
     }
   };
   const remove = (at: number) => {
@@ -90,7 +94,7 @@ export function NextFields({ id, community, cuid, next, errors, onChange }: Next
                         variant="ghost"
                         iconOnly
                         className="size-11 md:size-9"
-                        aria-label={`Move ${by === -1 ? 'up' : 'down'}: ${name.toLowerCase()}`}
+                        aria-label={PROGRAM_WORDS.moveProgram(by === -1 ? 'up' : 'down', titleOf(row, at))}
                         aria-disabled={next[at + by] === undefined || undefined}
                         onClick={() => move(at, by)}
                       >
@@ -101,7 +105,7 @@ export function NextFields({ id, community, cuid, next, errors, onChange }: Next
                       variant="ghost"
                       iconOnly
                       className="size-11 md:size-9"
-                      aria-label={`Remove ${name.toLowerCase()}`}
+                      aria-label={PROGRAM_WORDS.removeNext(titleOf(row, at))}
                       onClick={() => remove(at)}
                     >
                       <FaTrash aria-hidden="true" />
@@ -156,6 +160,9 @@ export function NextFields({ id, community, cuid, next, errors, onChange }: Next
           })}
         </ol>
       )}
+      <p role="status" className="sr-only">
+        {said}
+      </p>
       {programs === 'failed' && (
         <LoadError
           message="The programs did not load."

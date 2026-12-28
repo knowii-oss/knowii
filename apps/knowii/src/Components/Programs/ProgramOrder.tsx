@@ -48,7 +48,7 @@ export function ProgramOrder({ community, groups, onOrder }: ProgramOrderProps) 
         wantedRef.current = null;
         onOrder(saved);
         setSaid('');
-        showToast({ severity: 'error', summary: PROGRAM_WORDS.notMoved });
+        showToast({ severity: 'error', summary: result.status === 0 ? PROGRAM_WORDS.notMovedOffline : PROGRAM_WORDS.notMoved });
         // Another manager made or archived a program: the next move needs the list of now
         if (result.status !== 0) {
           router.reload({ only: ['programs', 'canManage'] });

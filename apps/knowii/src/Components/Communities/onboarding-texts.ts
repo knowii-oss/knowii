@@ -53,10 +53,10 @@ export const GETTING_STARTED_WORDS = {
   landingSpaceHelp: 'The team put the essentials there.',
   /** One program is marked "Start here" (#1864), or several. Also without its name, when the member started another program */
   program: (title: string) => `Start with ${isolate(title)}`,
-  programHelp: 'A path with one next step at a time.',
+  programHelp: 'This program shows you the next step.',
   programs: 'Choose where to start',
   programsHelp: (count: number) =>
-    count > 1 ? `${count} paths, each with one next step at a time.` : 'A path with one next step at a time.',
+    count > 1 ? `${count} programs. Each one shows you the next step.` : 'This program shows you the next step.',
   firstPost: 'Write your first post or message',
   firstPostHelp: 'Say hello, ask a question or answer someone.',
   /** No space of the community takes a post of this member: the step has no link */

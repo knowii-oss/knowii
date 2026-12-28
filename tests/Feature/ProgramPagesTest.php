@@ -1,7 +1,9 @@
 <?php
 
+use App\Constants;
 use App\Contracts\CommunityMembers\UpdatesCommunityMemberRoles;
 use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiPageKind;
 use App\Enums\KnowiiProgramState;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
@@ -284,6 +286,38 @@ test('a reload of the open page reads only what it asks for', function () {
 
     expect(array_keys(programVisit('member', programPageUrl(), ['program'])->assertOk()->json('props')))->toContain('program')->not->toContain('community')
         ->and(array_keys(programVisit('member', programCatalogUrl(), ['programs'])->assertOk()->json('props')))->toContain('programs')->not->toContain('spaceGroups');
+});
+
+test('the empty catalog and the new editor name a course that the person can make a program from, for the people who write the programs only', function () {
+    programPagesModeratorsManage();
+    $course = fn (string $role, ?string $url = null): ?array => programVisit($role, $url ?? programCatalogUrl())->assertOk()->json('props.course');
+    $new = route('programs.create', ['communitySlug' => $this->community->slug]);
+    $make = function (string $name, int $lessons, array $space = []): Space {
+        $made = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Members, 'name' => $name, ...$space]);
+        Page::factory()->inSpace($made)->count($lessons)->create();
+
+        return $made;
+    };
+    // A course without a lesson, one that does not fit, a space of guides and a course that the moderator does not read
+    $empty = $make('A course to come', 0);
+    Page::factory()->inSpace($empty)->create(['kind' => KnowiiPageKind::Section]);
+    $make('Too long', Constants::MAX_STEPS_PER_PROGRAM + 1);
+    $make('Guides', 1, ['type' => KnowiiSpaceType::Pages]);
+    expect($course('moderator', $new))->toBeNull();
+    $make('A closed course '.PROGRAM_PAGE_SECRET, 1, ['visibility' => KnowiiSpaceVisibility::Groups]);
+    expect($course('moderator', $new))->toBeNull();
+
+    $guitar = $make('Guitar basics', 1);
+    expect($course('moderator', $new))->toBe(['count' => 1, 'name' => 'Guitar basics', 'slug' => $guitar->slug])
+        // A program is there: the catalog does not need it
+        ->and($course('moderator'))->toBeNull();
+    Program::query()->where('id', '!=', $this->draft->id)->delete();
+    // A member does not know about the draft, and does not make a program
+    expect($course('member'))->toBeNull();
+    $this->draft->delete();
+    $drums = $make('Drums', 1);
+    expect($course('member'))->toBeNull()
+        ->and($course('moderator'))->toBe(['count' => 2, 'name' => 'Drums', 'slug' => $drums->slug]);
 });
 
 test('the queries of the page do not grow with the steps', function (string $role) {

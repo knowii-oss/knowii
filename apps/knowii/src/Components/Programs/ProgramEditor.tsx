@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { Community, Program, ProgramCheckLine } from '@knowii/common';
+import type { Community, CourseForProgram, Program, ProgramCheckLine } from '@knowii/common';
 import { MAX_STEPS_PER_PROGRAM, PROGRAM_URL } from '@knowii/common';
 import { FaEllipsis } from 'react-icons/fa6';
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
@@ -20,6 +20,7 @@ import { ConflictDialog } from './ConflictDialog';
 import { DeleteStageDialog } from './DeleteStageDialog';
 import { DoorFields } from './DoorFields';
 import { NextFields } from './NextFields';
+import { HaveCourse } from './HaveCourse';
 import { FoldedNextPrograms } from './NextPrograms';
 import { nextShown } from './program-next';
 import { FreeLine, freeLineId } from './FreeLine';
@@ -70,13 +71,17 @@ export interface ProgramEditorProps {
    * With its path, as this person gets it. Null: a new program
    */
   program: Program | null;
+  /**
+   * A course that a new program can start from
+   */
+  course?: CourseForProgram | null | undefined;
 }
 
 /**
  * The editor of a program (#1863, design 6.5): the page that the members see, with its words and its steps in place. One save
  * for everything, and "Undo" in the place of questions.
  */
-export function ProgramEditor({ account, community, program }: ProgramEditorProps) {
+export function ProgramEditor({ account, community, program, course }: ProgramEditorProps) {
   const id = useId();
   const [view, setView] = useState<'edit' | 'member' | 'outside'>('edit');
   // The page that made it says so one time: the address loses it at the first save
@@ -452,6 +457,9 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
           </div>
         </div>
 
+        {state === null && steps.length === 0 && !kept.isThere && (
+          <HaveCourse community={community} course={course} className="readable-width col-start-1 min-w-0" />
+        )}
         {madeFromCourse && state === 'draft' && view === 'edit' && (
           <Callout className="readable-width col-start-1 min-w-0" title={PROGRAM_WORDS.madeFromCourse}>
             {madeFromCourse}
