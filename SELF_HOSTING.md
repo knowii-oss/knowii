@@ -779,7 +779,141 @@ Every service of `compose.production.yaml` writes its log with the `local` drive
 
 ### Health checks
 
-`/up` answers without touching the database: Docker and the proxy use it. `php artisan app:health` is the deep check: it tests the database, the migrations, the cache, the queue connection, the mail worker (`mail-queue`, with the `database` queue only: it fails when a job of the mail queue waits for more than 10 minutes and the worker ended no job of that queue in the same time, so a long backlog behind the rate limit is not a failure) and Reverb, prints one line per check and exits with 1 when one fails. It runs only on the command line, so it shows no detail to the internet.
+`/up` answers without touching the database: Docker and the proxy use it. `php artisan app:health` is the deep check: it tests the database, the migrations, the cache, the queue connection, the mail worker (`mail-queue`, with the `database` queue only: it fails when a job of the mail queue waits for more than 10 minutes and the worker ended no job of that queue in the same time, so a long backlog behind the rate limit is not a failure) and Reverb, prints one line per check and exits with 1 when one fails. With [live rooms](#live-rooms), it also tests the media server: a problem there is a line `WARN` and leaves the exit code alone, because the application works without it (`--only=rooms` exits with 1). `--json` prints one JSON object with the same results. It runs only on the command line, so it shows no detail to the internet.
+
+### Live rooms
+
+Optional. The voices and the pictures of a live room go through a media server ([LiveKit](https://github.com/livekit/livekit)) that runs beside the application ([ADR 0092](documentation/adr/0092-a-live-room-is-the-place-of-an-event.md)). Without this section, your instance has no more containers, ports or routes than before.
+
+**This version brings the media server only.** The pages of the live rooms come in a later version, and the row `rooms` of ["Features"](#features) says "Not yet" until then. You can prepare your server now.
+
+The steps are for an instance that runs with `compose.production.yaml`.
+
+#### Look at your server first
+
+1. **Memory and processors.** The media server takes about 20 MB while nobody is there, and at most 1 GB of memory and 2 processors. `free -h` must show 1 GB `available`, and `nproc` 4 processors or more: the application needs its own part. For about 12 people at the same time, this is an estimate, not a measure.
+2. **Disk.** The image takes about 100 MB, and the log at most 30 MB. The media server stores nothing else. `df -h /var/lib/docker` shows the free space.
+3. **The public IPv4 address is on the server itself.** `ip -4 -oneline address` must list it. Some providers give the server a private address and send the public one to it from outside: then the start stops with `bind: cannot assign requested address`. **This version does not support such a server.** Use one with its public address on the machine.
+4. **Port 443 for UDP is free.** `sudo ss -lunp 'sport = :443'` must list nothing. A proxy that speaks HTTP/3 has this port already: Caddy does it by default, and nginx does it with `listen 443 quic`. The start then stops with `failed to bind port <address>:443/udp` and `address already in use`. You have two choices:
+   1. Turn HTTP/3 off in the proxy. The pages then use HTTP/2, and nobody loses anything. Caddy: `{ servers { protocols h1 h2 } }` at the top of the `Caddyfile`. nginx: take the `quic` lines out.
+   2. Keep HTTP/3, and give the relay another port, for example `ROOMS_RELAY_PORT=3478`. The people whose network lets only port 443 out cannot join a live room then. Everybody else can.
+
+A network that lets only TCP on port 443 out cannot take part in both cases, because the proxy has that port.
+
+#### Turn it on
+
+1. **A name.** Make a DNS record of type A for the media server, for example `rooms.<YOUR_DOMAIN>`, with the public IPv4 address of the server. It must point to the server itself: a content network (CDN) does not carry the voices and the pictures, so with Cloudflare the record is "DNS only".
+2. **The ports.** Let these in, in the firewall of the server and in the one of your provider:
+
+   | Port     | For                                                                       |
+   | -------- | ------------------------------------------------------------------------- |
+   | 443 TCP  | The proxy, as for the pages                                               |
+   | 7882 UDP | The voices and the pictures                                               |
+   | 7881 TCP | The same, for a network that lets no UDP out                              |
+   | 443 UDP  | The relay, for a network that lets only port 443 out (`ROOMS_RELAY_PORT`) |
+
+3. **A folder of its own** for the media project, beside the folder of the application, never the same one:
+
+   ```bash
+   mkdir <media folder> && cd <media folder>
+   base=https://raw.githubusercontent.com/knowii-oss/knowii/<commit>
+   curl -fsSL -o compose.media.yaml "$base/compose.media.yaml"
+   curl -fsSL -o .env "$base/.env.media.example"
+   chmod 600 .env
+   openssl rand -hex 32
+   ```
+
+   The last command prints a secret. `<commit>` is the commit of the image that you run. This command prints it, in the folder of the application:
+
+   ```bash
+   docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$(docker compose -f compose.production.yaml ps -q app)"
+   ```
+
+4. **The values of the media project**, in `<media folder>/.env`:
+
+   | Value                                                     | What to write                                                                                           |
+   | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+   | `KNOWII_PROJECT`                                          | The `COMPOSE_PROJECT_NAME` of the application. The media project gets the name `<KNOWII_PROJECT>-media` |
+   | `ROOMS_API_KEY`                                           | A name for the application, for example `knowii`: 3 to 64 letters, digits, `-` and `_`                  |
+   | `ROOMS_API_SECRET`                                        | The secret of step 3: 32 characters or more                                                             |
+   | `ROOMS_NODE_IP`                                           | The public IPv4 address of the server                                                                   |
+   | `KNOWII_ROOMS_PORT`                                       | Optional: the port on `127.0.0.1` for the proxy (`3402`)                                                |
+   | `ROOMS_UDP_PORT`, `ROOMS_TCP_PORT` and `ROOMS_RELAY_PORT` | Optional: the public ports (`7882`, `7881`, `443`). Two instances on one server need different ones     |
+   | `KNOWII_NETWORK`                                          | Optional: the Docker network of the application, when it is not `<KNOWII_PROJECT>_default`              |
+
+5. **Start it.** The application runs already, because the media server joins its network:
+
+   ```bash
+   docker compose -f compose.media.yaml --profile rooms up -d --wait
+   ```
+
+6. **The proxy.** `deploy/server/nginx-rooms-site.conf.template` is the site of the name of step 1. It sends `/rtc` to the media server, answers 404 to everything else, and limits the new connections of one address. It needs a certificate for that name, and it answers on port 443 only: a certificate that is checked over port 80 needs a site of its own there, or a check by DNS. The first line needs `base` of step 3: set it again in a new terminal. This file writes no log, because the address holds a personal key. With another proxy, keep these rules.
+
+   ```bash
+   curl -fsSLO "$base/deploy/server/nginx-rooms-site.conf.template"
+   sed -e 's#<ROOMS_HOST_NAME>#rooms.example.com#' -e 's#<CERTIFICATE_FILE>#<file>#' -e 's#<CERTIFICATE_KEY_FILE>#<file>#' -e 's#<ROOMS_PORT>#3402#g' nginx-rooms-site.conf.template | sudo tee /etc/nginx/conf.d/rooms.conf >/dev/null
+   sudo nginx -t && sudo systemctl reload nginx
+   ```
+
+7. **The application.** Set the four values in **its** `.env`, then start it again (`docker compose -f compose.production.yaml up -d --wait` in its folder):
+
+   | Value                                  | What to write                                                                         |
+   | -------------------------------------- | ------------------------------------------------------------------------------------- |
+   | `ROOMS_URL`                            | `wss://` and the name of step 1, for example `wss://rooms.example.com`                |
+   | `ROOMS_API_URL`                        | `http://livekit:7880`: the name of the media server on the network of the application |
+   | `ROOMS_API_KEY` and `ROOMS_API_SECRET` | The same as in step 4                                                                 |
+
+   Set the four of them, or none. With only a part of them, or with a wrong value, the application does not start, and its log names the setting.
+
+8. **Check it**, in the folder of the application:
+
+   ```bash
+   docker compose -f compose.production.yaml exec -T app php artisan app:health --only=rooms
+   ```
+
+   `OK   rooms` says that the application reaches the media server, that both have the same key, secret and time, and that the name of step 1 leads to it. It cannot see the firewall in front of the server: test the ports as the next part says.
+
+#### When it does not work
+
+The media server writes no log line while it works, because every line would name a person. A wrong value in its `.env` still shows in `docker compose -f compose.media.yaml --profile rooms logs`. For everything else, ask `app:health --only=rooms`. It names the cause:
+
+| It says                                                   | Do this                                                                                                                                     |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no connection to ROOMS_API_URL`                          | `docker compose -f compose.media.yaml --profile rooms ps` must show `healthy`. Compare `KNOWII_PROJECT` with the project of the application |
+| `it does not know the key` or `the secret is another one` | Copy `ROOMS_API_KEY` and `ROOMS_API_SECRET` from one `.env` to the other, and start both again                                              |
+| `The clocks ... differ`                                   | `timedatectl` on both servers: "System clock synchronized" must say `yes`                                                                   |
+| `ROOMS_URL does not lead to the media server`             | The DNS record, the certificate or port 443 TCP of the name: the text says which one                                                        |
+| `ROOMS_URL leads to a proxy that does not reach ...`      | The port in the site of the proxy is not `KNOWII_ROOMS_PORT`                                                                                |
+| `ROOMS_URL leads to something else` or `to another ...`   | Another site or another instance answers for this name                                                                                      |
+
+**The check is fine, and a person connects without a voice or a picture**: a port is closed. Test the ports from another machine, one by one, while the server listens:
+
+```bash
+# On the server
+sudo tcpdump -ni any 'udp port 7882 or udp port 443 or tcp port 7881'
+# On another machine: each command must show a line on the server
+echo test | nc -u -w1 <public address> 7882
+echo test | nc -u -w1 <public address> 443
+nc -vz -w3 <public address> 7881
+```
+
+A port without a line on the server is closed on the way: look at the firewall of your provider. For 7881, the last command must also say that the connection succeeded.
+
+**To read more, raise the log level for a short time:**
+
+```bash
+ROOMS_LOG_LEVEL=info docker compose -f compose.media.yaml --profile rooms up -d --wait
+docker compose -f compose.media.yaml --profile rooms logs -f livekit
+```
+
+This starts the media server again, so do it while no live room is open. **The log then names the rooms, the people by their identifier, and their addresses.** The start command of step 5 goes back to the normal level and deletes that log. The timer below does the same at its next run without an open room.
+
+#### Update it, change it, turn it off
+
+1. **Its version.** `compose.media.yaml` names one tested version. Take `compose.media.yaml` (not the `.env`) again from the commit of a newer release, as in step 3, and start it as in step 5, while no live room is open. `docker compose -f compose.production.yaml exec -T app php artisan rooms:idle` in the folder of the application says if one is. An update of the application never touches the media server.
+2. **By itself.** `knowii-update.sh` can look after the media project too: it starts it again after a change of `compose.media.yaml` or of its `.env`, and before its log is `LOG_DAILY_DAYS` old. It waits while a live room is open, and it goes back to the files of before when the new ones do not start or do not answer the application. When the cause is elsewhere (the certificate, the DNS record, the proxy, or an application that is away), the new files stay: the log says `warning:` with the cause, the exit code is 1, and the next run checks again, so you correct the cause and nothing else. `systemctl status knowii-update@<name>-media.service` shows the last run. It needs a second file of settings and a second timer: [the runbook, "The media services"](documentation/runbooks/deploy-and-roll-back-acceptance.md#the-media-services). Without this timer, run step 5 with `--force-recreate` before the container is `LOG_DAILY_DAYS` days old (["Logs"](#logs)).
+3. **The key or the secret.** Change them in both `.env` files, then start the media server (step 5) and the application (step 7) again, while no live room is open.
+4. **Turn it off.** Empty the four values in the `.env` of the application and start it again. Stop the timer of the media project if you have one. Then run `docker compose -f compose.media.yaml --profile rooms down` in the media folder, delete the site of the proxy and the DNS record, and close the ports.
 
 ### Run an Artisan command
 

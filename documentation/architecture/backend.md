@@ -179,6 +179,16 @@ An operator names the features that the instance does not have in `FEATURES_OFF`
 
 To add a feature: make `isBuilt()` true for it, fill its `FeatureParts`, put `feature:<name>` on its routes, ask `Features::exists` in the shared places, write the blocks of the legal texts, and change its row in `SELF_HOSTING.md`.
 
+## The media server of the live rooms
+
+The voices and the pictures of a live room go through a media server beside the application (#1930, [ADR 0092](../adr/0092-a-live-room-is-the-place-of-an-event.md), the [design](../design/rooms/design.md)). No page and no route uses it yet.
+
+1. `App\Contracts\Rooms\MediaServer` is all that the application asks of it: make a room, end it, list the rooms and the people, remove, mute, write attributes, sign a place, ask the time. There is no call that turns the microphone of another person on.
+2. `App\Support\Rooms\LiveKitMediaServer` is the client: HTTP and JSON, no package. Each call signs a token of 30 seconds with the one right that it needs, for one room. It writes no log, tries nothing again, and gives only the fields that it names. No answer is a `MediaServerUnavailableException`, a refusal a `MediaServerRefusedException`: both are a `MediaServerException`, and none holds a secret or the text of an answer.
+3. `Tests\Fakes\FakeMediaServer` is the same in memory, for the tests: `fail()` makes the next calls fail, `join()` opens a room with a place as a browser does. `tests/Unit/MediaServerContractTest.php` runs the same cases against both. `bash tools/test/rooms.sh` starts the real one, on your machine and in the CI job "Rooms". A new rule goes into that test first.
+4. `config/rooms.php` reads the four settings through `RoomsSettings`: all, or none. A wrong one stops the start with a text that names it. `Features::exists(KnowiiFeature::Rooms)` needs them too.
+5. `MediaServerCheck` is the check `rooms` of `app:health`. In a full run its problem is a warning, because a failure there would undo an update of the application. `rooms:idle` tells the update script whether a room is open, and with an exit code of its own that the media server does not answer: only then can the files of the media project be the cause.
+
 ## Types
 
 PHPStan runs at the highest level (`level: max` in `phpstan.neon`), which already refuses an unchecked `mixed` value. The code also keeps the word `mixed` out of its signatures and PHPDoc (#726): a parameter, a return value or an array shape names its real type, a union type or an array shape.

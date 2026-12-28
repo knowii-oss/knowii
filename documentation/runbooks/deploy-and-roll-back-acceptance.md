@@ -174,6 +174,45 @@ The privacy policy promises that a log line stays at most `LOG_DAILY_DAYS` days 
 
 With `KNOWII_RENEW_CONTAINERS=false`, the script does not do it, and you must hold the days another way, for example with `docker compose -f compose.production.yaml up -d --force-recreate` before the oldest container is `LOG_DAILY_DAYS` days old.
 
+## The media services
+
+For an instance with live rooms (`SELF_HOSTING.md`, "Live rooms"). The project of `compose.media.yaml` gets a timer and a file of settings of its own, with the same script. The timer of the application never touches it.
+
+1. Install the settings, with the script and the units of "Install the timer" in place:
+
+   ```bash
+   curl -fsSL -o /etc/knowii-update/<name>-media.env https://raw.githubusercontent.com/knowii-oss/knowii/<commit>/deploy/server/knowii-update-media.env.example
+   chmod 600 /etc/knowii-update/<name>-media.env
+   ```
+
+2. Set `KNOWII_DIR=<media folder>` and `KNOWII_APP_DIR=<folder>`. If the application has other file names, set `KNOWII_APP_COMPOSE_FILE` and `KNOWII_APP_COMPOSE_OVERRIDE_FILE` too.
+3. Run it once by hand, then start the timer:
+
+   ```bash
+   systemctl start knowii-update@<name>-media.service
+   journalctl -u knowii-update@<name>-media.service -n 50 --no-pager
+   systemctl enable --now knowii-update@<name>-media.timer
+   ```
+
+   The first run checks the services that run and keeps their files as the way back.
+
+**To update**, change `compose.media.yaml` or the `.env` in `<media folder>`. The next run does the rest: it pulls the images, asks the application if a live room is open, starts the services and runs `php artisan app:health --only=rooms`. It goes back to the files of before only when the new ones do not start, or when their media server does not answer the application. A problem elsewhere never does that: the new files stay, and each run checks again until the problem is gone. The words of its log:
+
+1. `a live room is open, so a later run does it`: nothing stopped. The script looks again every 5 minutes.
+2. `they passed every check`: the services run, and people can come in.
+3. `warning: ... there is a problem elsewhere, and people may not come in`, exit code 1: the media server is fine, and the line names what is not: the certificate, the DNS record or the proxy. Correct it. You do not start anything: the next run checks again, and says `they passed every check`.
+4. `warning: the application does not answer or cannot check the media server`, exit code 1: the application is away, for example during an update of its own, or the clocks of two servers differ. The line above it says more. The services stay, and the next run checks again. When this comes back for more than a few runs, look at the application.
+5. `going back to the ones that passed last`, then `run again`: the new files failed, exit code 3. The next runs say `skipped the files` (exit code 2) until you change them, start them by hand or delete `<state>/failed`.
+6. `look at the settings of the application`, exit code 1: neither the new files nor the ones of before answer the application, but both start. Compare `ROOMS_API_URL`, `ROOMS_API_KEY` and `ROOMS_API_SECRET` in its `.env` with the media project. The next runs try the new files again.
+7. `could not say if a live room is open`: nothing changed, exit code 1. The application does not run, or it does not reach the media server. After a change of the key or the secret this always happens, because the two sides differ: start both by hand while no room is open.
+8. `so they stay`, exit code 1: files that worked before, or that you started, do not work now. Run `php artisan app:health --only=rooms` in the application and correct what it names. The next run tries again.
+9. `The next runs do nothing`: no files start, exit code 4. Look at `docker compose -f compose.media.yaml --profile rooms logs` in `<media folder>`, correct what it names, start the services by hand, then delete `<state>/blocked`.
+10. `the media services need a project of their own`: the `.env` of the media folder sets `COMPOSE_PROJECT_NAME`. Take the line out.
+
+`<state>` is `/var/lib/knowii-update/<name>-media`. `passed.yaml` in it holds the files that worked last with their values, the secret too (mode 600).
+
+The two timers renew the containers at different hours (`KNOWII_RENEW_HOUR`: `04` for the application, `05` for the media services), because the check of the media services needs the application. Keep them apart when you change one.
+
 ## Check
 
 1. `systemctl list-timers 'knowii-update@*'` shows the timer.
