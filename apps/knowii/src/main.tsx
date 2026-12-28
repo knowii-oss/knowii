@@ -10,7 +10,7 @@ import { StrictMode } from 'react';
 import * as ReactDOM from 'react-dom/client';
 import { createInertiaApp } from '@inertiajs/react';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
-import { AppDataProvider, removeExpiredKeptTexts } from '@knowii/common';
+import { AppDataProvider, removeExpiredKept } from '@knowii/common';
 import { ErrorBoundary, Toaster } from '@/Components/ui';
 import { ApplicationToolkitProvider } from '@/Components/ApplicationToolkit';
 import { LostConnection } from '@/Components/LostConnection';
@@ -24,8 +24,9 @@ import { startItemsInAddresses } from './item-in-address';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 
-// The texts that were not sent and whose last change is more than 7 days ago leave the browser, for every account (#1622)
-removeExpiredKeptTexts();
+// The texts that were not sent (after 7 days, #1622) and the places in films (after 90 days, #1937) leave the browser, for every
+// account
+removeExpiredKept();
 
 // One page view per visit of a page, with the address that the server cleaned (#1316, ADR 0064): before the application
 // starts, so that the first load counts. Nothing is sent when the instance sets no statistics

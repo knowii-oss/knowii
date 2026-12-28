@@ -74,6 +74,7 @@ export * from './utils/byte-sizes.fn';
 export * from './utils/access-end.fn';
 export * from './utils/video-url.fn';
 export * from './utils/markdown-images.fn';
+export * from './utils/film-place.fn';
 export * from './utils/kept-text.fn';
 export * from './utils/isolate.fn';
 

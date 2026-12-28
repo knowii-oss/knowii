@@ -181,7 +181,10 @@ export function removeKeptText(place: KeptTextPlace): void {
   }
 }
 
-function keptTextKeys(store: Storage, prefix: string): string[] {
+/**
+ * The keys of the storage that start so. The places in films (`film-place.fn.ts`) read it too
+ */
+export function storedKeys(store: Storage, prefix: string): string[] {
   const keys: string[] = [];
   try {
     for (let index = 0; index < store.length; index++) {
@@ -205,7 +208,7 @@ export function removeKeptTextsOfAccount(account: string): void {
   if (!store || !prefix) {
     return;
   }
-  keptTextKeys(store, prefix).forEach((key) => removeKey(store, key));
+  storedKeys(store, prefix).forEach((key) => removeKey(store, key));
 }
 
 /**
@@ -216,5 +219,5 @@ export function removeExpiredKeptTexts(now: number = Date.now()): void {
   if (!store) {
     return;
   }
-  keptTextKeys(store, KEPT_TEXT_KEY_PREFIX).forEach((key) => readEntry(store, key, now));
+  storedKeys(store, KEPT_TEXT_KEY_PREFIX).forEach((key) => readEntry(store, key, now));
 }

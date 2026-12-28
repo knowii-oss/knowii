@@ -12,7 +12,7 @@ import {
   MY_PROGRAMS_URL,
   NOTIFICATIONS_URL,
   REGISTER_URL,
-  removeKeptTextsOfAccount,
+  removeWhatIsKeptOfAccount,
   USER_NOTIFICATIONS_URL,
   USER_PROFILE_URL,
   USER_REPORTS_URL,
@@ -92,7 +92,7 @@ export default function AppLayout(props: Props) {
   // The "Catch up" entry of the user menu shows while the card has a date, until the member clears it (#1476)
   const catchUpSince = useActiveCatchUp(page.props.catchUp?.since);
 
-  // The texts that the account did not send leave the browser with it (#1622), when the log out starts: a log out that a
+  // The texts that the account did not send (#1622) and its places in films (#1937) leave the browser with it, when the log out starts: a log out that a
   // page stops before it starts (the question of LeaveGuard, #1421) keeps them, and the same log out sent again after
   // "Discard" removes them
   const userCuid = user?.cuid;
@@ -104,7 +104,7 @@ export default function AppLayout(props: Props) {
     return router.on('start', (event) => {
       const { visit } = event.detail;
       if (visit.method === 'post' && visit.url.pathname === logoutPath) {
-        removeKeptTextsOfAccount(userCuid);
+        removeWhatIsKeptOfAccount(userCuid);
       }
     });
   }, [userCuid, logoutPath]);
