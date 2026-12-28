@@ -1,28 +1,35 @@
 <?php
 
 use App\Contracts\Communities\DeletesCommunities;
+use App\Contracts\Events\DeletesEvents;
 use App\Contracts\Pages\DeletesPages;
 use App\Contracts\Spaces\DeletesSpaces;
 use App\Contracts\Users\UpdatesAvatars;
 use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiModerationGround;
 use App\Enums\KnowiiSpaceType;
 use App\Events\Spaces\SpaceTreeChanged;
 use App\Models\Community;
 use App\Models\CommunityResource;
 use App\Models\CourseMaterial;
+use App\Models\Event as EventModel;
 use App\Models\Page;
+use App\Models\Replay;
 use App\Models\Resource;
 use App\Models\Space;
 use App\Models\Upload;
 use App\Models\User;
 use App\Support\ArticleImages;
+use App\Support\Films\MediaDisk;
 use App\Support\ResourceImages;
+use App\Support\StorageUse;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Laravel\Jetstream\Contracts\DeletesUsers;
 use Tests\StorageFiles;
 
@@ -34,6 +41,7 @@ use Tests\StorageFiles;
 beforeEach(function () {
     Storage::fake('public');
     Storage::fake('local');
+    Storage::fake('replays');
 });
 
 /**
@@ -355,3 +363,43 @@ test('the avatar of before goes only after the commit', function () {
 
     expect(StorageFiles::paths())->toBe([$user->fresh()->avatar_path])->not->toBe([$first]);
 });
+
+/**
+ * What the writers of a film do (#1937): the row under the lock of the storage and of the event, and no file without its row
+ */
+function filesWriteFilm(int $event): void
+{
+    $path = MediaDisk::FILMS.'/written/'.Str::random(40).'.mp4';
+    Storage::disk(MediaDisk::DISK)->put($path, 'film');
+    $community = Community::query()->findOrFail(EventModel::query()->findOrFail($event)->community_id);
+    $film = null;
+    try {
+        $film = StorageUse::record($community, static function () use ($event, $path): ?Replay {
+            $locked = EventModel::query()->whereKey($event)->lockForUpdate()->first();
+
+            return $locked === null ? null : Replay::factory()->of($locked)->film()->create(['path' => $path]);
+        });
+    } finally {
+        if ($film === null) {
+            Storage::disk(MediaDisk::DISK)->delete($path);
+        }
+    }
+}
+
+test('the deletion of an event takes the film that comes at the same moment (#1937)', function (bool $isFilmFirst) {
+    withoutTestTransaction(function () use ($isFilmFirst): void {
+        ['community' => $community, 'owner' => $owner] = filesCommunity();
+        $event = StorageFiles::event($community);
+        $film = static fn () => filesWriteFilm($event->id);
+        $delete = static fn () => app(DeletesEvents::class)->delete(User::query()->findOrFail($owner->id), EventModel::query()->findOrFail($event->id), ['ground' => KnowiiModerationGround::PolicySpam->value]);
+
+        $result = $isFilmFirst
+            ? filesAtTheSameMoment($film, $delete, 'events', 'for update')
+            : filesAtTheSameMoment($delete, $film, 'events', 'for update');
+
+        expect($result)->toBeNull()
+            ->and(EventModel::query()->whereKey($event->id)->exists())->toBeFalse()
+            ->and(Replay::query()->count())->toBe(0)
+            ->and(StorageFiles::paths())->toBe([]);
+    });
+})->with(['the film first' => [true], 'the deletion first' => [false]]);

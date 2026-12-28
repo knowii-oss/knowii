@@ -14,6 +14,7 @@ use App\Exceptions\BusinessException;
 use App\Models\Event;
 use App\Models\ModerationCase;
 use App\Models\User;
+use App\Support\ContentFiles;
 use App\Support\RemovalReason;
 use App\Support\Rooms\RoomSessions;
 use Closure;
@@ -23,8 +24,8 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Delete an event (#1513, ADR 0053): the host, and the moderators of the space who rank above the host. The database
- * deletes its answers, its comments, its upload usages and its notification rows by cascade; `uploads:prune` deletes the
- * images that nothing else uses.
+ * deletes its answers, its comments, its replay, its upload usages and its notification rows by cascade; the film of the replay
+ * goes at once (ContentFiles), and `uploads:prune` deletes the images that nothing else uses.
  *
  * The delete of the event of another host names the rule and makes a decided case, or decides the open report on it (#1394,
  * TeamRemovals), and its author reads a statement. A person of the team who deletes an event with an open case about another
@@ -119,8 +120,11 @@ class DeleteEvent implements DeletesEvents
             $assertMayDelete($locked);
             // Built before the delete: it needs the space of the event. A draft sends nothing on the space channel
             $broadcast = $locked->isDraft() ? null : SpaceContentChanged::forEvent(SpaceContentChanged::EVENT_DELETED, $event);
+            // Under the lock and before the row goes: a film that is written at this moment is in the list, or finds no event
+            $files = ContentFiles::ofEvent($locked);
             RoomSessions::endWith(Event::query()->whereKey($locked->id));
             $locked->delete();
+            $files->deleteAfterCommit();
 
             return $broadcast;
         }, TeamRemovals::ATTEMPTS);
