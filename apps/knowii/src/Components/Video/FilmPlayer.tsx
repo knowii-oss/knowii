@@ -184,11 +184,24 @@ export function FilmPlayer({ account, film, url, durationMs, title, onTryAgain }
     video.current?.load();
   };
 
-  useEffect(() => {
-    const onChange = () => setIsFull(document.fullscreenElement === figure.current);
-    document.addEventListener('fullscreenchange', onChange);
-    return () => document.removeEventListener('fullscreenchange', onChange);
+  // In full screen, the controls go away while the film plays and nothing moves
+  const timer = useRef<number>(undefined);
+  const wake = useCallback(() => {
+    setQuiet(false);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setQuiet(true), HIDE_AFTER_MS);
   }, []);
+  useEffect(() => {
+    const onChange = () => {
+      setIsFull(document.fullscreenElement === figure.current);
+      wake();
+    };
+    document.addEventListener('fullscreenchange', onChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange);
+      window.clearTimeout(timer.current);
+    };
+  }, [wake]);
   const toggleFull = () => {
     if (isFull) {
       void document.exitFullscreen();
@@ -200,17 +213,6 @@ export function FilmPlayer({ account, film, url, durationMs, title, onTryAgain }
     }
   };
 
-  // In full screen, the controls go away while the film plays and nothing moves
-  const timer = useRef<number>(undefined);
-  const wake = useCallback(() => {
-    setQuiet(false);
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setQuiet(true), HIDE_AFTER_MS);
-  }, []);
-  useEffect(() => {
-    wake();
-    return () => window.clearTimeout(timer.current);
-  }, [wake, isFull, playing]);
   const hidden = isFull && playing && quiet;
 
   // The place stays in this browser, every 5 seconds and at each pause
@@ -280,6 +282,7 @@ export function FilmPlayer({ account, film, url, durationMs, title, onTryAgain }
           onPlay={() => {
             setPlaying(true);
             setEnded(false);
+            wake();
           }}
           onPlaying={() => setWaiting(false)}
           onWaiting={() => setWaiting(true)}

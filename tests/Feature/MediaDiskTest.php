@@ -54,9 +54,12 @@ test('an instance without a film and without recordings has no line about them',
 });
 
 test('the free space is the one of the disk of the films, also before the first film', function () {
+    Storage::fake('local');
     Storage::fake('replays');
     $made = app(MediaDisk::class)->freeBytes();
-    config()->set('filesystems.disks.replays', ['driver' => 'local', 'root' => storage_path('app/not-there/replays')]);
+    // The folder comes with the first film
+    $folder = Storage::disk('local')->path('not-there/replays');
+    config()->set('filesystems.disks.replays', ['driver' => 'local', 'root' => $folder]);
     Storage::forgetDisk('replays');
 
     expect($made)->toBeGreaterThan(0)->and(app(MediaDisk::class)->freeBytes())->toBeGreaterThan(0);
