@@ -171,7 +171,10 @@ test('an event that is over with a replay, published or not, or with notes is no
 test('"there is no replay" goes by itself when the event moves to a later time, and stays with an earlier one', function () {
     Replay::factory()->of($this->event)->none()->create();
 
-    eafPatch('owner', $this->event, ['starts_at' => '2026-11-02T17:00:00+01:00', 'ends_at' => '2026-11-02T18:00:00+01:00'])->assertOk()->assertJsonPath('data.replay.state', 'unavailable');
+    eafPatch('owner', $this->event, ['starts_at' => '2026-11-02T17:00:00+01:00', 'ends_at' => '2026-11-02T18:00:00+01:00'])->assertOk()
+        ->assertJsonPath('data.replay.state', 'unavailable')
+        // The planned replay of an event of long ago is not available either: only the row says why
+        ->assertJsonPath('data.replay.team.state', 'none');
     eafPatch('owner', $this->event, ['starts_at' => '2026-11-20T17:00:00+01:00', 'ends_at' => '2026-11-20T18:00:00+01:00'])->assertOk()
         ->assertJsonPath('data.replay.state', 'planned')
         ->assertJsonPath('data.replay.team.state', null);

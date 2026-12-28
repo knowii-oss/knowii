@@ -179,6 +179,7 @@ test('the export of a person holds the events whose replay they published', func
     $published = rraEvent('a link');
     $published->replay->update(['published_by_id' => $this->c['admin']->id]);
     $other = rraEvent('a link');
+    $other->replay->update(['published_by_id' => $this->c['member']->id]);
     $own = EventModel::factory()->inSpace($this->space)->hostedBy($this->c['admin'])->create();
 
     $events = rraExported(app(ExportsUsers::class)->export($this->c['admin']));
