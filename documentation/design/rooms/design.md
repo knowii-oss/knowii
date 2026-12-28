@@ -1,6 +1,6 @@
 # Live rooms, recordings and replays design for the Knowii Platform (2026-12-27)
 
-Status: Approved (2026-12-27). Nothing is built. Tracking issue: #1412, with #1334 (stored video), #1388 (events) and #1835 (cohorts). Decision records: [ADR 0092](../../adr/0092-a-live-room-is-the-place-of-an-event.md) (the room and its session), [ADR 0093](../../adr/0093-a-place-in-a-room-ends-with-the-access.md) (the end of an access), [ADR 0094](../../adr/0094-a-recording-stores-the-tracks-and-the-film-comes-after.md) (the recording), [ADR 0095](../../adr/0095-only-a-person-who-says-yes-is-in-a-recording.md) (the yes of a person) and [ADR 0096](../../adr/0096-a-replay-is-one-film-with-its-transcript-from-any-source.md) (the replay).
+Status: Approved (2026-12-27). Built: R1a (#1930), the media server beside the application. No page uses it yet. Tracking issue: #1412, with #1334 (stored video), #1388 (events) and #1835 (cohorts). Decision records: [ADR 0092](../../adr/0092-a-live-room-is-the-place-of-an-event.md) (the room and its session), [ADR 0093](../../adr/0093-a-place-in-a-room-ends-with-the-access.md) (the end of an access), [ADR 0094](../../adr/0094-a-recording-stores-the-tracks-and-the-film-comes-after.md) (the recording), [ADR 0095](../../adr/0095-only-a-person-who-says-yes-is-in-a-recording.md) (the yes of a person) and [ADR 0096](../../adr/0096-a-replay-is-one-film-with-its-transcript-from-any-source.md) (the replay).
 
 A host opens a room on the page of an event. The people see, hear and write to each other there. Afterwards the same page shows the replay and its text. It serves a session of 2 to 30 people. Most sessions have fewer than 10.
 
@@ -333,7 +333,7 @@ A replay is the same thing for the reader, wherever it comes from.
 
 ## 10. The containers
 
-An operator who wants none of this has no new container, port, header, script or button. `compose.production.yaml` gets one volume, `media-work`, which then stays empty. **`compose.media.yaml` is a project of its own**, `<project>-media`, which joins the network and the volumes of the application by name. An update of the application never touches it, and a session goes on during one.
+An operator who wants none of this has no new container, port, header, script or button. **`compose.media.yaml` is a project of its own**, `<project>-media`, which joins the network and the volumes of the application by name. It has a folder and an `.env` of its own: the trial of R1a showed that the `COMPOSE_PROJECT_NAME` in the `.env` of the application wins over the name in the file. The volume `media-work` comes with K1a, the first service that writes there. An update of the application never touches it, and a session goes on during one.
 
 | Service    | Profile      | Setting that turns it on | What it is                                           | Limits and weight                        |
 | ---------- | ------------ | ------------------------ | ---------------------------------------------------- | ---------------------------------------- |
@@ -344,18 +344,18 @@ An operator who wants none of this has no new container, port, header, script or
 
 The weight is on the container, because a priority inside a container counts only there. No service needs Redis. The last three have no published port, and accept the application only (`MEDIA_SECRET`). The application gives the recorder a token that is ready to use, for one session. The secret of the media server stays with the application.
 
-**What our server asks of the media server** is one contract, `App\Contracts\Rooms\MediaServer`, with a client of our own over HTTP and JSON: make a room, end it, list the rooms, list the people, remove, mute, write an attribute, sign a place. A place is a signed token of 2 minutes for one session and one person, with the cuid as the only name. Nobody can open a room there but our server (`room.auto_create: false`). `departure_timeout` is 300, so that 3.3 decides when an empty session ends, and its log level writes no person.
+**What our server asks of the media server** is one contract, `App\Contracts\Rooms\MediaServer`, with a client of our own over HTTP and JSON: make a room, end it, list the rooms, list the people, remove, mute, write an attribute, ask the time, sign a place. A place is a signed token of 2 minutes for one session and one person, with the cuid as the only name. Nobody can open a room there but our server (`room.auto_create: false`). `departure_timeout` is 300, so that 3.3 decides when an empty session ends, and its log level is `fatal`: the trial of R1a showed the cuid of a person at every other level. So the health check says what is wrong, and an operator raises the level for a short time only.
 
 **Ports**
 
-| Port                 | For                                                                                              |
-| -------------------- | ------------------------------------------------------------------------------------------------ |
-| 443 TCP              | The connection of the page, through the proxy, on a name of its own (`rooms.example.org`)        |
-| 7882 UDP             | All voices and pictures                                                                          |
-| 7881 TCP             | The same, for a network that blocks UDP                                                          |
-| 443 UDP and 5349 TCP | The relay of the media server, for strict networks. 443 UDP is free when the proxy has no HTTP/3 |
+| Port     | For                                                                                         |
+| -------- | ------------------------------------------------------------------------------------------- |
+| 443 TCP  | The connection of the page, through the proxy, on a name of its own (`rooms.example.org`)   |
+| 7882 UDP | All voices and pictures                                                                     |
+| 7881 TCP | The same, for a network that blocks UDP                                                     |
+| 443 UDP  | The relay of the media server, for strict networks. It is free when the proxy has no HTTP/3 |
 
-A few company networks let only TCP on port 443 through. On one server the proxy has that port, so these people read the sentence of 6, point 10. A second server, or a second address, closes this gap. The relay is on, so that no browser asks another company for its address. The name of the rooms points to the server itself: a content network does not carry this traffic.
+A few company networks let only TCP on port 443 through. On one server the proxy has that port, so these people read the sentence of 6, point 10. A second server, or a second address, closes this gap, with the relay over TCP: the trial of R1a showed that the media server gives the browsers port 443 for it, whatever port it listens on, so another port is of no use. The relay works only when the ports are on the public address of the server itself. The relay is on, so that no browser asks another company for its address. The name of the rooms points to the server itself: a content network does not carry this traffic.
 
 **Headers.** With `ROOMS_URL`: `connect-src` gets the `wss://` and the `https://` form of it, and the permissions `display-capture` and `screen-wake-lock` open for the site. The client of LiveKit is in our build and loads with the room only.
 
