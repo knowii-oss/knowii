@@ -988,7 +988,16 @@ Optional, and only with [live rooms](#live-rooms). A small program beside the me
    | `MEDIA_SECRET`      | The same as in step 3                                                    |
    | `MEDIA_MIN_FREE_GB` | Optional: a recording ends when the server has less than this free (`5`) |
 
-5. **Check it** with `docker compose -f compose.production.yaml exec -T app php artisan app:health --only=media`. `OK   media` says that the recorder answers, that both have the same secret and the same volume, and that 15 GB are free. Every other line names the cause.
+5. **The firewall of the server.** The media server and the recorder need nothing of the server itself. Refuse the new connections from their network to it. The first command prints the addresses of the network, for example `172.20.0.0/16`, and the second one is for `ufw`:
+
+   ```bash
+   docker network inspect --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}' <project>_media
+   sudo ufw prepend deny from <addresses>
+   ```
+
+   With another firewall, write the same rule for the incoming connections of the server (`INPUT`). The services go on reaching each other. When you delete the network and make it again, look at its addresses again.
+
+6. **Check it** with `docker compose -f compose.production.yaml exec -T app php artisan app:health --only=media`. `OK   media` says that the recorder answers, that both have the same secret and the same volume, and that 15 GB are free. Every other line names the cause.
 
 **Never put the volume `media-work` in a backup.** It holds the voices and the pictures of people for a short time only, and a copy would outlive their deletion.
 

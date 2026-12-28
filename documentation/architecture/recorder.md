@@ -9,7 +9,7 @@ This page is the contract between the recorder and the application: the calls, t
 ## What it does and what it does not
 
 1. It enters a room as a hidden participant, with a place that the application signs (`MediaServer::signRecorder`). It never has the secret of the media server.
-2. It stores a track only while the attribute `recorded` of its person is exactly `yes`. Nothing, or another word, is a no. A new answer counts at once: after a no, every packet is thrown away on arrival. The page of a person cannot write the attribute, only our server can.
+2. It stores a track only while the attribute `recorded` of its person is exactly `yes`. Nothing, or another word, is a no. A new answer counts at once: after a no, every packet is thrown away on arrival. The page of a person cannot write the attribute, only our server can. A no comes through the connection to the media server. When that connection is away, nobody is stored until it is back and the recorder has read every answer again. The state says `away`, and the list has a `gap`. The recorder notices a silent connection within about 5 seconds.
 3. It writes the tracks as they arrive and decodes nothing. The film is made after the session.
 4. It decides nothing else. The application starts it, asks it and stops it. The recorder never calls the application.
 5. It knows a person by the identifier in the room only, and its log names nobody: a line has the identifier of the recording and what happened.
@@ -45,19 +45,21 @@ HTTP and JSON on port 8090, inside the network `media` only. Every call needs `A
 2. `ended`: a recording with this identifier ran before. No file is ever written over. `refused`: the media server does not take the token, or has no such room. `unreachable`: the media server does not answer. `busy`: four recordings run. `space`: less than `min_free_bytes` is free.
 3. `unknown`: the recording never began, or the recorder started again since. Then the list says what is there.
 4. **`start` and `store` are two calls**, so that the application shows the mark "Recorded" between them. A recorder that does not come never shows a mark, and nothing is stored before the mark.
-5. `disk_mark` is the content of the file `.mark` in the volume. The application reads the same file, and so knows that both have the same volume.
+5. The answers are small. The application takes no answer above 16 KB.
+6. `disk_mark` is the content of the file `.mark` in the volume. The application reads the same file, and so knows that both have the same volume.
 
 The state:
 
-| Field        | What it is                                                         |
-| ------------ | ------------------------------------------------------------------ |
-| `state`      | `ready` (in the room, nothing is stored), `recording` or `stopped` |
-| `why`        | Why it stopped (below). Only with `stopped`                        |
-| `at_ms`      | How long it stores, or stored, in milliseconds                     |
-| `bytes`      | What the files take                                                |
-| `free_bytes` | The free space of the disk, at the last look                       |
-| `people`     | How many people are stored now                                     |
-| `left_out`   | Somebody who is not stored had the microphone on                   |
+| Field        | What it is                                                                                                   |
+| ------------ | ------------------------------------------------------------------------------------------------------------ |
+| `state`      | `ready` (in the room, nothing is stored), `recording` or `stopped`                                           |
+| `why`        | Why it stopped (below). Only with `stopped`                                                                  |
+| `at_ms`      | How long it stores, or stored, in milliseconds                                                               |
+| `bytes`      | What the files take                                                                                          |
+| `free_bytes` | The free space of the disk, at the last look                                                                 |
+| `people`     | How many people are stored now                                                                               |
+| `away`       | The recorder has no connection to the media server, or does not know the answers again yet. Nobody is stored |
+| `left_out`   | Somebody who is not stored had the microphone on                                                             |
 
 It stops by itself, and says why:
 
@@ -98,7 +100,7 @@ The volume `media-work` holds the folder `recordings/<id>/` with the list, `list
 | `off`, `on` | `track`, `at`                                                                                  | A microphone or a camera goes off, and on again                                           |
 | `speaking`  | `at`, `people`                                                                                 | Who speaks from this moment on. Only people who are stored                                |
 | `left_out`  | `at`                                                                                           | Once: somebody who is not stored had the microphone on. Without a name                    |
-| `gap`       | `from`, `to`                                                                                   | The recorder had no connection to the room                                                |
+| `gap`       | `from`, `to`                                                                                   | The recorder had no connection to the room, and stored nobody                             |
 | `refused`   | `person`, `kind`, `cause`, `at`                                                                | A track that it cannot store: another codec, or too many tracks                           |
 | `track_end` | `track`, `at`, and numbers about the connection                                                | A track ends                                                                              |
 | `stop`      | `at`, `why`                                                                                    | The recording ends. A line `stored` can still follow                                      |
@@ -107,7 +109,7 @@ The volume `media-work` holds the folder `recordings/<id>/` with the list, `list
 2. **No line says that a person said no, came or left.** A person who takes the yes back is a `track_end`, like a person who turns the camera off.
 3. The list names the people who are stored, so it lives and goes with the files.
 
-`App\Support\Rooms\RecordingList::read()` reads it, and never fails because of what a list holds:
+The list of four hours with twelve people who talk, mute and share takes about 9 MB in 47,000 lines. `App\Support\Rooms\RecordingList::read()` reads it, and never fails because of what a list holds:
 
 | The list                                                      | What the reader says                                             |
 | ------------------------------------------------------------- | ---------------------------------------------------------------- |
@@ -115,7 +117,7 @@ The volume `media-work` holds the folder `recordings/<id>/` with the list, `list
 | Has no `stop`, or a file without a `file_end`                 | `isComplete()` is false. The file ends at its last line `stored` |
 | Has a line that is cut, or that says something that cannot be | `isDamaged`. The line is left out, the rest stays                |
 | Has another version                                           | `isNewer`. The lines that the reader knows are there             |
-| Has a line above 64 KB, or is larger than 64 MB               | `isDamaged`. The reader stops there                              |
+| Has a line above 64 KB, more than 150,000 lines or 27 MB      | `isDamaged`. The reader stops there                              |
 
 ## One clock for all tracks
 
@@ -130,5 +132,5 @@ Each track counts its own time from a number of its own. The media server passes
 
 1. `bash tools/test/recorder.sh` runs the checks and the tests of `media/` and looks at the image. It needs Docker and no Go.
 2. `bash tools/test/rooms.sh` starts the media server and the recorder from `compose.media.yaml` and runs `tests/Unit/RecorderContractTest.php` against them: the same cases as for `Tests\Fakes\FakeRecorder`. A new rule goes into that test first. Then it stops the recorder by force and plays what is left.
-3. **A change of what the image holds needs a new version**, in `media/VERSION` and in `compose.media.yaml`. The CI job "Rooms" says so. The workflow `media-image.yml` publishes a version once, after the merge into `main`.
+3. **A change of what the image holds needs a new version**, in `media/VERSION` and in `compose.media.yaml`. The CI job "Rooms" says so. The workflow `media-image.yml` publishes a version once, after the merge into `main` ([the runbook](../runbooks/publish-the-media-image.md)).
 4. A change of the calls or of the list changes this page, the recorder and the application in one pull request.
