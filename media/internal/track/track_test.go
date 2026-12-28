@@ -457,6 +457,19 @@ func TestTheMicrophoneStandsStill(t *testing.T) {
 	}
 }
 
+// A quiet microphone sends one word and then nothing for a while. The word must not be written before its place is known.
+func TestTheMicrophoneStandsStillBeforeOneWord(t *testing.T) {
+	g := newStage(t, newSender(Microphone))
+	g.run(0, 10*second, direct)
+	g.sender.timestamp -= 400 * 48
+	g.run(10400*ms, 10500*ms, direct)
+	g.run(10500*ms, 11400*ms, nil)
+	g.run(11400*ms, 20*second, direct)
+	if stats, sounds := g.end(); stats.ClockChanges != 1 || sounds != 935 {
+		t.Errorf("%d sounds, %+v", sounds, stats)
+	}
+}
+
 func TestSoundsThatNeverWereAreNotStored(t *testing.T) {
 	g := newStage(t, newSender(Microphone))
 	g.run(0, 10*second, direct)
