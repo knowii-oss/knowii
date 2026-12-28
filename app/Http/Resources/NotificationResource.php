@@ -12,6 +12,7 @@ use App\Models\Page;
 use App\Models\Post;
 use App\Support\ContentPreview;
 use App\Support\ModerationMessages;
+use App\Support\Rooms\RoomSessions;
 use App\Support\StorageMessages;
 use Illuminate\Http\Request;
 
@@ -66,10 +67,10 @@ class NotificationResource extends AbstractKnowiiJsonResource
             'event_ends_at' => $notification->event?->ends_at,
             // What an `event_changed` row says (#1482): moved, details, cancelled, restored. Null for the other kinds
             'event_change' => $notification->event_change,
-            // The 1-hour reminder of an event with a meeting address says "Join" (#1482, ADR 0080), until the event ends.
+            // The 1-hour reminder of an event with a meeting address or a live room (#1931) says "Join" (#1482, ADR 0080), until the event ends.
             // The row exists only for a Yes, which sees the address (ADR 0053 point 6, `viewLocation`): a new answer deletes
             // it. False otherwise
-            'can_join' => $notification->kind === KnowiiNotificationKind::EventReminder1h && $notification->event !== null && $notification->event->meeting_url !== null && ! $notification->event->isPast(),
+            'can_join' => $notification->kind === KnowiiNotificationKind::EventReminder1h && $notification->event !== null && ($notification->event->meeting_url !== null || RoomSessions::isInRoom($notification->event)) && ! $notification->event->isPast(),
             // The group and the end of a row about the end of an access (#1452): the client writes the end in the zone of the
             // reader. Null for the other kinds
             'access' => self::accessOf($notification),

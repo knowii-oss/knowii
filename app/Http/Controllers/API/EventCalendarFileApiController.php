@@ -11,6 +11,7 @@ use App\Models\Event;
 use App\Models\Space;
 use App\Models\User;
 use App\Support\IcsFile;
+use App\Support\Rooms\RoomSessions;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Dedoc\Scramble\Attributes\Response as OpenApiResponse;
@@ -39,7 +40,8 @@ class EventCalendarFileApiController extends Controller
      * The calendar file of an event (`text/calendar`, RFC 5545), as an attachment: one VEVENT with the start and the end
      * in UTC, the title, the first 300 characters of the description, the address of the page, the sequence (a moved
      * event gives the same UID and a higher SEQUENCE) and the status (CONFIRMED, or CANCELLED for a cancelled event).
-     * The meeting address and the place are in it only when you may see them, as in `GET .../events/{event}`. For the
+     * The meeting address and the place are in it only when you may see them, as in `GET .../events/{event}`. For an event in
+     * a live room without a place, the place is then the address of the page. For the
      * members of the community who can see the event: 401 without an account; a space that you cannot read answers first
      * (`SpaceAccess`: 404 for a person who is not a member, 403 for a member); then 404 for an event that you may not see
      * (a draft of another host), 403 for a person who is not a member, 422 for a draft. A refusal is the JSON error
@@ -74,6 +76,9 @@ class EventCalendarFileApiController extends Controller
         // The one check of the meeting address and the place, as the resource of the event asks it
         $seesLocation = Gate::forUser($user)->check('viewLocation', $event);
 
+        $pageUrl = route('events.show', ['communitySlug' => $community->slug, 'spaceSlug' => $space->slug, 'eventSlug' => $event->slug]);
+
+        // An event in a live room (#1931) has the address of its page as its place: the door is there
         $file = IcsFile::event(
             uid: $event->cuid,
             stamp: self::stamp($user, $event),
@@ -81,9 +86,9 @@ class EventCalendarFileApiController extends Controller
             end: $event->ends_at,
             title: $event->title,
             descriptionHtml: $event->body_html,
-            pageUrl: route('events.show', ['communitySlug' => $community->slug, 'spaceSlug' => $space->slug, 'eventSlug' => $event->slug]),
+            pageUrl: $pageUrl,
             meetingUrl: $seesLocation ? $event->meeting_url : null,
-            place: $seesLocation ? $event->place : null,
+            place: $seesLocation ? $event->place ?? (RoomSessions::isInRoom($event) ? $pageUrl : null) : null,
             sequence: $event->sequence,
             cancelled: $event->state === KnowiiEventState::Cancelled,
         );
