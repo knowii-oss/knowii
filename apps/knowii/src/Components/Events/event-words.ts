@@ -67,6 +67,7 @@ export const EVENT_WORDS = {
   opensInNewTab: 'Opens in a new tab',
   place: 'Place',
   meetingToCome: 'Meeting address to come',
+  meetingInRoom: 'This event is here, in a live room.',
   meetingForMembers: 'The meeting address is for members.',
   signIn: 'Sign in',
   // [W] A member of an event whose address is for the members who answer Yes, while the event takes answers
@@ -187,14 +188,27 @@ export const EVENT_WORDS = {
   twiceMissing: 'Choose summer time or winter time',
   endBeforeStart: 'The end must be after the start',
   tooLong: (hours: number) => `An event lasts ${hours} hours at most`,
+  // "Where" (#1933, rooms design 3.1)
+  where: 'Where',
+  whereRoom: 'Here, in a live room',
+  whereAddress: 'At another address',
+  wherePlace: 'In a place',
+  roomSize: (people: number, minutes: number) =>
+    `This room holds ${people} people: the host and ${people - 1} more. An event in it lasts ${durationInWords(minutes)} at most.`,
+  placeToo: 'Also in a place (optional)',
+  whoJoins: 'Who can join the room',
+  capacityHintRoomGoing: (people: number) => `Leave empty for all the places of the room: ${people - 1}, and one for the host.`,
+  capacityHintRoomMembers: (people: number) => `Leave empty: every member can answer Yes. The first ${people} people get in.`,
+  chooseFreeStart: 'Choose one of them:',
+  freeStartChosen: (when: string) => `Now: ${when}. Nothing is saved yet.`,
   fieldMeetingUrl: 'Meeting address',
   meetingUrlHint: 'An address that starts with https://. Only members see it.',
   // [W] The hint when the address is for the members who answer Yes
   meetingUrlHintGoing: 'An address that starts with https://. Only members who answer Yes see it.',
   fieldPlace: 'Place',
-  placeHint: 'For an event in a room. Only members see it.',
+  placeHint: 'For example a street address. Only members see it.',
   // [W]
-  placeHintGoing: 'For an event in a room. Only members who answer Yes see it.',
+  placeHintGoing: 'For example a street address. Only members who answer Yes see it.',
   // The three fields of the answers (#1515, design 6.3 point 2). [W] Every text below, except "A replay will exist"
   fieldLocationVisibility: 'Who sees the meeting address and the place',
   locationVisibilityMembers: 'Every member',
@@ -338,3 +352,17 @@ export const EVENT_WORDS = {
   myEventsEmptyUpcomingDescription: 'The events that you answer Yes or Replay only, and the events that you host, show here.',
   myEventsEmptyPastDescription: 'Your events that ended show here.',
 } as const;
+
+/**
+ * "3 hours and 40 minutes"
+ */
+function durationInWords(minutes: number): string {
+  const parts = [
+    [Math.floor(minutes / 60), 'hour'],
+    [minutes % 60, 'minute'],
+  ] as const;
+  return parts
+    .filter(([count]) => count > 0)
+    .map(([count, unit]) => `${count} ${unit}${count === 1 ? '' : 's'}`)
+    .join(' and ');
+}

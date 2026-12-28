@@ -482,6 +482,22 @@ test('in a groups space, a member of the access group who is not the host gets 4
     }
 });
 
+test('the form gets the size of a live room when the community may use the rooms (#1933)', function () {
+    $rooms = fn (string $address) => evpProps(evpGet('host', $address)->assertOk())['rooms'];
+    $new = evpCreateUrl($this->spaces['members']);
+    $event = $this->published['members'];
+    expect($rooms($new))->toBeNull()->and($rooms(evpEventUrl($event, 'events.edit')))->toBeNull();
+
+    roomsConfigured();
+    config()->set('rooms.max_people', 8);
+    config()->set('rooms.max_minutes', 90);
+    expect($rooms($new))->toBe(['max_people' => 8, 'longest_minutes' => 70])
+        ->and($rooms(evpEventUrl($event, 'events.edit')))->toBe(['max_people' => 8, 'longest_minutes' => 70]);
+
+    config()->set('features.off', ['rooms']);
+    expect($rooms($new))->toBeNull();
+});
+
 test('the form gets the event with its description, the zones of the server and the rights of the reader', function () {
     $event = $this->published['members'];
 

@@ -40,6 +40,7 @@ const props = {
   space: eventsSpace,
   spaceGroups: [],
   timeZones: ['UTC', 'Europe/Brussels'],
+  rooms: { max_people: 8, longest_minutes: 40 },
   // The owner or an admin: the field "Host" is theirs (ADR 0053 point 5)
   permissions: { canNotifyNow: false, canManageAllEvents: true, canChooseHost: true },
 };
@@ -57,6 +58,8 @@ describe('the page of the form of an event (#1514, design 6.3)', () => {
     expect(screen.getByRole('form', { name: 'New event' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Remove Ada Lovelace' })).toBeInTheDocument();
     expect(screen.getByLabelText('Title')).toHaveValue('');
+    // The size of a room comes from the server (#1933)
+    expect(screen.getByText('This room holds 8 people: the host and 7 more. An event in it lasts 40 minutes at most.')).toBeInTheDocument();
   });
 
   it('is "Edit the event" with an event, filled with its values and its host', () => {
