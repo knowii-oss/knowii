@@ -1,19 +1,29 @@
 <?php
 
 use App\Contracts\Communities\DeletesCommunities;
+use App\Contracts\Events\DeletesEvents;
+use App\Contracts\Events\RemovesReplays;
 use App\Contracts\Spaces\DeletesSpaces;
 use App\Contracts\Uploads\UploadsImages;
+use App\Enums\KnowiiEventState;
+use App\Enums\KnowiiModerationGround;
 use App\Enums\KnowiiSpaceType;
 use App\Events\Spaces\SpaceTreeChanged;
 use App\Models\Community;
 use App\Models\CommunityResource;
+use App\Models\Event as EventModel;
+use App\Models\Replay;
 use App\Models\Resource;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\StorageUse;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Tests\StorageFiles;
 
 beforeEach(function () {
     Event::fake([SpaceTreeChanged::class]);
@@ -74,4 +84,73 @@ test('deleting an account deletes the files of the communities it owns (#1265)',
 
     expect(Community::query()->whereKey($community->id)->exists())->toBeFalse();
     Storage::disk('public')->assertMissing($upload->path);
+});
+
+/**
+ * Two films of one community, in two spaces: the first one goes in a test, the second one stays
+ *
+ * @return array{Replay, Replay}
+ */
+function twoFilms(Community $community): array
+{
+    Storage::fake('replays');
+    $films = [StorageFiles::film(StorageFiles::event($community)), StorageFiles::film(StorageFiles::event($community))];
+    expect(Storage::disk('replays')->allFiles())->toHaveCount(2);
+
+    return $films;
+}
+
+test('a film goes with its replay, its event and its space, and nothing else does (#1937)', function (Closure $delete) {
+    [$film, $other] = twoFilms($this->c['community']);
+
+    $delete($this->c, $film->event);
+
+    expect(Storage::disk('replays')->allFiles())->toBe([$other->path])
+        ->and(Replay::query()->pluck('id')->all())->toBe([$other->id])
+        ->and(StorageUse::of($this->c['community']))->toBe($other->size_bytes);
+})->with([
+    'the replay' => [fn (array $c, EventModel $event) => app(RemovesReplays::class)->remove($c['owner'], $event)],
+    'the event, by its host' => [function (array $c, EventModel $event): void {
+        $event->update(['host_id' => $c['member']->id, 'created_by' => $c['member']->id, 'state' => KnowiiEventState::Cancelled]);
+        app(DeletesEvents::class)->delete($c['member'], $event->fresh());
+    }],
+    'the event, with a rule' => [fn (array $c, EventModel $event) => app(DeletesEvents::class)->delete($c['owner'], $event, ['ground' => KnowiiModerationGround::PolicySpam->value])],
+    'the space' => [fn (array $c, EventModel $event) => app(DeletesSpaces::class)->delete($c['owner'], $event->space)],
+]);
+
+test('the films go with their community, and the ones of another community stay (#1937)', function () {
+    twoFilms($this->c['community']);
+    $other = StorageFiles::film(StorageFiles::event(Community::factory()->create()));
+
+    app(DeletesCommunities::class)->delete($this->c['owner'], $this->c['community']);
+
+    expect(Storage::disk('replays')->allFiles())->toBe([$other->path]);
+});
+
+test('a delete that is taken back keeps the film (#1937)', function () {
+    [$film] = twoFilms($this->c['community']);
+
+    try {
+        DB::transaction(function () use ($film): void {
+            app(RemovesReplays::class)->remove($this->c['owner'], $film->event);
+            app(DeletesSpaces::class)->delete($this->c['owner'], $film->event->space);
+            throw new RuntimeException('The end of the work around it');
+        });
+    } catch (RuntimeException) {
+        // Nothing happened
+    }
+
+    expect(Storage::disk('replays')->allFiles())->toContain($film->path)->and($film->fresh())->not->toBeNull();
+});
+
+test('a film that its disk does not delete is an error in the log, and the replay is gone (#1937)', function () {
+    [$film] = twoFilms($this->c['community']);
+    Log::spy();
+    Storage::set('replays', $disk = Mockery::mock(Storage::disk('replays'))->makePartial());
+    $disk->shouldReceive('delete')->andReturnFalse();
+
+    app(RemovesReplays::class)->remove($this->c['owner'], $film->event);
+
+    expect($film->fresh())->toBeNull();
+    Log::shouldHaveReceived('error')->with('The film of a deleted replay is still on its disk', ['disk' => 'replays', 'path' => $film->path]);
 });

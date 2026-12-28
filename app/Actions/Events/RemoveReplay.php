@@ -6,6 +6,7 @@ use App\Contracts\Events\RemovesReplays;
 use App\Models\Event;
 use App\Models\Replay;
 use App\Models\User;
+use App\Support\ContentFiles;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\Validator;
 /**
  * Remove the replay of an event, or take "there is no replay" back (#1936, ADR 0096): for the people who run the event, at
  * any time. With `expected_version`, only the replay that the person saw goes (ReplayChange). Without it, nothing happens when
- * there is nothing to remove
+ * there is nothing to remove. A stored film goes with its replay, at once and for good (#1937)
  */
 class RemoveReplay implements RemovesReplays
 {
@@ -27,7 +28,9 @@ class RemoveReplay implements RemovesReplays
         $validated = Validator::make($input, [ReplayChange::FIELD_EXPECTED_VERSION => ReplayChange::EXPECTED_VERSION_RULES])->validate();
 
         return ReplayChange::of($user, $event, $validated['expected_version'] ?? null, static function (Event $locked, ?Replay $replay): void {
+            $files = ContentFiles::ofEvent($locked);
             $replay?->delete();
+            $files->deleteAfterCommit();
         });
     }
 }

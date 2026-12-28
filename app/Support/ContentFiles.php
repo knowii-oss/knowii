@@ -5,7 +5,9 @@ namespace App\Support;
 use App\Models\Community;
 use App\Models\CommunityResource;
 use App\Models\CourseMaterial;
+use App\Models\Event;
 use App\Models\Page;
+use App\Models\Replay;
 use App\Models\Resource;
 use App\Models\Space;
 use App\Models\Upload;
@@ -29,16 +31,18 @@ final class ContentFiles
      * @param  list<int>  $resourceIds
      * @param  list<string>  $communityResourceCuids
      * @param  list<array{disk: string, path: string}>  $materials  the files of course materials (#1336)
+     * @param  list<array{disk: string, path: string}>  $films  the stored films of the replays (#1937)
      */
     private function __construct(
         private readonly array $uploads,
         private readonly array $resourceIds,
         private readonly array $communityResourceCuids,
         private readonly array $materials = [],
+        private readonly array $films = [],
     ) {}
 
     /**
-     * The uploads of the community and the resources it shares.
+     * The uploads of the community, the resources it shares, and the films of its replays.
      */
     public static function ofCommunity(Community $community): self
     {
@@ -47,11 +51,12 @@ final class ContentFiles
             self::resourceIds(CommunityResource::query()->where('community_id', $community->id)),
             self::communityResourceCuids(CommunityResource::query()->where('community_id', $community->id)),
             self::materials(CourseMaterial::query()->where('community_id', $community->id)),
+            self::films(Replay::query()->where('community_id', $community->id)),
         );
     }
 
     /**
-     * The resources shared in a resources space. Uploads stay: posts elsewhere can quote them, and `uploads:prune`
+     * The resources shared in a resources space, the files of a course and the films of an events space. Uploads stay: posts elsewhere can quote them, and `uploads:prune`
      * deletes the unused ones.
      */
     public static function ofSpace(Space $space): self
@@ -61,7 +66,16 @@ final class ContentFiles
             self::resourceIds(CommunityResource::query()->where('space_id', $space->id)),
             self::communityResourceCuids(CommunityResource::query()->where('space_id', $space->id)),
             self::materials(CourseMaterial::query()->where('space_id', $space->id)),
+            self::films(Replay::query()->whereRelation('event', 'space_id', $space->id)),
         );
+    }
+
+    /**
+     * The film of the replay of an event (#1937): when the replay goes alone, and when the event takes it along.
+     */
+    public static function ofEvent(Event $event): self
+    {
+        return new self([], [], [], [], self::films(Replay::query()->where('event_id', $event->id)));
     }
 
     /**
@@ -111,6 +125,13 @@ final class ContentFiles
             Storage::disk($material['disk'])->deleteDirectory(dirname($material['path']));
         }
 
+        foreach ($this->films as $film) {
+            // The replay is gone for everybody, so a film that stays is for the operator: `storage:compare` names it each night too
+            if (! Storage::disk($film['disk'])->delete($film['path'])) {
+                Log::error('The film of a deleted replay is still on its disk', $film);
+            }
+        }
+
         // The captured content of the community resources (ADR 0018): the database deletes their rows by cascade
         CommunityResourceFiles::delete($this->communityResourceCuids);
 
@@ -138,7 +159,7 @@ final class ContentFiles
             }
         }
 
-        Log::info('Content files deleted', ['uploads' => count($this->uploads), 'resources' => $deleted]);
+        Log::info('Content files deleted', ['uploads' => count($this->uploads), 'resources' => $deleted, 'films' => count($this->films)]);
     }
 
     /**
@@ -167,6 +188,24 @@ final class ContentFiles
         foreach ($query->whereNotNull('path')->get(['disk', 'path']) as $material) {
             if (is_string($material->disk) && is_string($material->path)) {
                 $files[] = ['disk' => $material->disk, 'path' => $material->path];
+            }
+        }
+
+        return $files;
+    }
+
+    /**
+     * The stored films (a link and "there is no replay" have none).
+     *
+     * @param  Builder<Replay>  $query
+     * @return list<array{disk: string, path: string}>
+     */
+    private static function films($query): array
+    {
+        $files = [];
+        foreach ($query->whereNotNull('path')->get(['disk', 'path']) as $film) {
+            if ($film->disk !== null && $film->path !== null) {
+                $files[] = ['disk' => $film->disk, 'path' => $film->path];
             }
         }
 

@@ -78,8 +78,11 @@ test('only these classes see the row of a replay', function () {
         'app/Http/Resources/EventReplayResource.php',
         // The one place
         'app/Models/Event.php',
+        // The films that go with their replay, their event, their space or their community
+        'app/Support/ContentFiles.php',
         // Whether the instance stores a film: the legal texts then say so
         'app/Support/FeatureParts.php',
+        // The disk of the films, their sizes and their place
         'app/Support/Films/MediaDisk.php',
         'app/Support/LargestFiles.php',
         'app/Support/StorageMessages.php',
