@@ -2,17 +2,15 @@
 
 namespace App\Actions\Comments;
 
-use App\Actions\Events\EventComments;
 use App\Constants;
 use App\Contracts\Comments\CreatesComments;
+use App\Contracts\Comments\HoldsComments;
 use App\Contracts\Notifications\FollowsThreads;
 use App\Contracts\Notifications\Notifies;
 use App\Contracts\Notifications\TracksSpaceVisits;
 use App\Enums\KnowiiFollowReason;
 use App\Events\Spaces\SpaceContentChanged;
 use App\Models\Comment;
-use App\Models\CommunityResource;
-use App\Models\Event;
 use App\Models\Post;
 use App\Models\User;
 use App\Rules\MaxMarkdownImages;
@@ -27,15 +25,13 @@ class CreateComment implements CreatesComments
      * Comment a post, a resource (#1034) or an event (#1516), or reply to a comment. A reply to a reply goes to the
      * top-level comment (one level only).
      *
-     * An event first gives the answers of its other routes (EventComments): 404 for a person who may not see it, 403 for
-     * a person who is not a member, 422 for a draft. The comment then waits for a change of state of the event that runs
-     * (SetEventState holds the lock of the row): a draft never holds a comment.
+     * An item first gives the answers of its other routes (CommentRefusals), an event for example: 404 for a person who may
+     * not see it, 403 for a person who is not a member, 422 for a draft. The comment then waits for a change of the item that
+     * runs (SetEventState holds the lock of the row): a draft never holds a comment.
      */
-    final public function create(User $user, Post|CommunityResource|Event $subject, array $input): Comment
+    final public function create(User $user, HoldsComments $subject, array $input): Comment
     {
-        if ($subject instanceof Event) {
-            EventComments::assertAllowed($user, $subject, true);
-        }
+        CommentRefusals::assertAllowed($user, $subject, true);
         Gate::forUser($user)->authorize('comment', $subject);
 
         /** @var array{body: string, parent_cuid?: string|null} $validated */
@@ -55,16 +51,10 @@ class CreateComment implements CreatesComments
         }
 
         $comment = DB::transaction(function () use ($subject, $user, $parentId, $validated) {
-            if ($subject instanceof Event) {
-                // A shared lock: comments do not wait for each other, a change of state waits for them, and they for it.
-                // The state of the row as it is now decides
-                EventComments::assertNotDraft(Event::query()->whereKey($subject->id)->sharedLock()->firstOrFail(['id', 'state']));
-            }
+            CommentRefusals::assertStillAllowed($subject);
             $comment = Comment::create([
                 'community_id' => $subject->community_id,
-                'post_id' => $subject instanceof Post ? $subject->id : null,
-                'community_resource_id' => $subject instanceof CommunityResource ? $subject->id : null,
-                'event_id' => $subject instanceof Event ? $subject->id : null,
+                $subject::commentColumn() => $subject->id,
                 'author_id' => $user->id,
                 'parent_id' => $parentId,
                 'body' => $validated['body'],

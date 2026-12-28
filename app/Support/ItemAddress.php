@@ -2,12 +2,11 @@
 
 namespace App\Support;
 
+use App\Contracts\Comments\HoldsComments;
 use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Community;
-use App\Models\CommunityResource;
 use App\Models\Conversation;
-use App\Models\Event;
 use App\Models\Post;
 use App\Models\Space;
 
@@ -28,15 +27,11 @@ final class ItemAddress
 
     public const string MESSAGE = 'message';
 
-    public static function ofPage(Post|CommunityResource|Event $page, Community $community, Space $space): string
+    public static function ofPage(HoldsComments $page, Community $community, Space $space): string
     {
-        $parameters = ['communitySlug' => $community->slug, 'spaceSlug' => $space->slug];
+        ['name' => $route, 'parameter' => $parameter] = $page::commentPage();
 
-        return match (true) {
-            $page instanceof Post => route('posts.show', [...$parameters, 'postSlug' => $page->slug]),
-            $page instanceof CommunityResource => route('resources.show', [...$parameters, 'resourceSlug' => $page->slug]),
-            $page instanceof Event => route('events.show', [...$parameters, 'eventSlug' => $page->slug]),
-        };
+        return route($route, ['communitySlug' => $community->slug, 'spaceSlug' => $space->slug, $parameter => $page->slug]);
     }
 
     /**
@@ -51,10 +46,10 @@ final class ItemAddress
      * The address of an item for an email. A reader who is signed out goes to the sign-in page first, and a browser never sends
      * the part after "#" to the server: so the query names the item too, and the page opens it with either form.
      *
-     * @param  Post|CommunityResource|Event|null  $page  the page of a comment or of a post, or null for a message of a chat.
-     *                                                   A reply in a chat needs its parent loaded
+     * @param  HoldsComments|null  $page  the page of a comment or of a post, or null for a message of a chat.
+     *                                    A reply in a chat needs its parent loaded
      */
-    public static function forMail(Post|Comment|ChatMessage $item, Community $community, Space $space, Post|CommunityResource|Event|null $page): string
+    public static function forMail(Post|Comment|ChatMessage $item, Community $community, Space $space, ?HoldsComments $page): string
     {
         if ($item instanceof ChatMessage) {
             $thread = $item->parent === null ? [] : [self::THREAD => $item->parent->cuid];

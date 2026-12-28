@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Contracts\Comments\HoldsComments;
 use App\Enums\KnowiiCaptureStatus;
 use App\Enums\KnowiiResourceLevel;
 use App\Enums\KnowiiResourceType;
@@ -74,7 +75,7 @@ use Illuminate\Support\Facades\DB;
  * @mixin \Eloquent
  */
 #[UseResource(CommunityResourceResource::class)]
-class CommunityResource extends Model
+class CommunityResource extends Model implements HoldsComments
 {
     // Automatically generate cuid2 for the model
     use GeneratesCuid;
@@ -205,6 +206,26 @@ class CommunityResource extends Model
     final public function comments(): HasMany
     {
         return $this->hasMany(Comment::class)->orderBy('created_at')->orderBy('id');
+    }
+
+    public static function commentColumn(): string
+    {
+        return 'community_resource_id';
+    }
+
+    public static function commentPayloadKey(): string
+    {
+        return 'resource_cuid';
+    }
+
+    public static function commentPage(): array
+    {
+        return ['name' => 'resources.show', 'parameter' => 'resourceSlug'];
+    }
+
+    final public function commentTitle(): string
+    {
+        return $this->name;
     }
 
     /**

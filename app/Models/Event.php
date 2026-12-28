@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Constants;
+use App\Contracts\Comments\HoldsComments;
 use App\Enums\KnowiiEventAnswer;
 use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiEventReplayState;
@@ -134,7 +135,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @mixin \Eloquent
  */
 #[UseResource(EventResource::class)]
-class Event extends Model
+class Event extends Model implements HoldsComments
 {
     use GeneratesCuid;
 
@@ -398,6 +399,26 @@ class Event extends Model
     final public function comments(): HasMany
     {
         return $this->hasMany(Comment::class)->orderBy('created_at')->orderBy('id');
+    }
+
+    public static function commentColumn(): string
+    {
+        return 'event_id';
+    }
+
+    public static function commentPayloadKey(): string
+    {
+        return 'event_cuid';
+    }
+
+    public static function commentPage(): array
+    {
+        return ['name' => 'events.show', 'parameter' => 'eventSlug'];
+    }
+
+    final public function commentTitle(): string
+    {
+        return $this->title;
     }
 
     /**

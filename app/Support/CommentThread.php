@@ -3,10 +3,8 @@
 namespace App\Support;
 
 use App\Constants;
+use App\Contracts\Comments\HoldsComments;
 use App\Models\Comment;
-use App\Models\CommunityResource;
-use App\Models\Event;
-use App\Models\Post;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
@@ -33,7 +31,7 @@ final class CommentThread
      * page that holds this comment, whatever the offset. For a reader who may read the list: a comment that is not in it
      * (deleted, unknown, of another item, or no valid text) gives one and the same 404
      */
-    public static function pagination(Request $request, Post|CommunityResource|Event $subject): Pagination
+    public static function pagination(Request $request, HoldsComments $subject): Pagination
     {
         $pagination = Pagination::fromRequest($request, Constants::COMMENTS_PER_PAGE, Constants::COMMENTS_PER_PAGE);
         $comment = $request->query('comment');
@@ -50,7 +48,7 @@ final class CommentThread
     /**
      * How many comments of the item are before this one, in the order of the page, or null when the list does not hold it
      */
-    private static function positionOf(Post|CommunityResource|Event $subject, string $cuid): ?int
+    private static function positionOf(HoldsComments $subject, string $cuid): ?int
     {
         $ranked = $subject->comments()
             ->reorder()
@@ -76,7 +74,7 @@ final class CommentThread
      * @param  ?User  $reader  The author of a marker reads that the team removed it (ModerationCases::attachRemovals())
      * @return array{items: Collection<int, Comment>, metadata: array{totalCount: int, pagination: array<string, int|null>}, shown: list<int>|null}
      */
-    public static function page(Post|CommunityResource|Event $subject, Pagination $pagination, ?User $reader): array
+    public static function page(HoldsComments $subject, Pagination $pagination, ?User $reader): array
     {
         $total = $subject->comments()->count();
 

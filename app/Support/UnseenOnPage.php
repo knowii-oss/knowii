@@ -3,10 +3,9 @@
 namespace App\Support;
 
 use App\Constants;
+use App\Contracts\Comments\HoldsComments;
 use App\Enums\KnowiiNotificationKind;
 use App\Models\Comment;
-use App\Models\CommunityResource;
-use App\Models\Event;
 use App\Models\ModerationCase;
 use App\Models\Notification;
 use App\Models\Post;
@@ -34,7 +33,7 @@ final class UnseenOnPage
      * @param  list<int>|null  $shown  the comments that the page shows, or null for all of them (CommentThread::page())
      * @return list<array{cuid: string, updated_at: string}>
      */
-    public static function of(?User $user, Post|CommunityResource|Event $item, ?array $shown = null): array
+    public static function of(?User $user, HoldsComments $item, ?array $shown = null): array
     {
         return $user === null ? [] : self::lines($user, $item, $shown, $item instanceof Post);
     }
@@ -45,7 +44,7 @@ final class UnseenOnPage
      * @param  list<int>|null  $shown  the comments of the page, or null when it holds all of them
      * @return list<array{cuid: string, updated_at: string}>
      */
-    public static function ofComments(Request $request, Post|CommunityResource|Event $item, ?array $shown): array
+    public static function ofComments(Request $request, HoldsComments $item, ?array $shown): array
     {
         $user = $request->user();
         if ($user === null) {
@@ -62,13 +61,9 @@ final class UnseenOnPage
      * @param  list<int>|null  $shown
      * @return list<array{cuid: string, updated_at: string}>
      */
-    private static function lines(User $user, Post|CommunityResource|Event $item, ?array $shown, bool $withPost): array
+    private static function lines(User $user, HoldsComments $item, ?array $shown, bool $withPost): array
     {
-        $column = match (true) {
-            $item instanceof Post => 'post_id',
-            $item instanceof CommunityResource => 'community_resource_id',
-            $item instanceof Event => 'event_id',
-        };
+        $column = $item::commentColumn();
 
         return self::linesOf($user, static fn (Builder $query) => $query
             ->when(
