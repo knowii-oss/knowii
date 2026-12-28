@@ -1060,6 +1060,7 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
   });
 
   describe('the errors (rule 30)', () => {
+    // The errors show first, and the focus moves after them (`useFocusOnRefusal`): a test waits for each of the two
     it('shows the errors of the form next to their fields, gives the focus to the first one, and sends nothing', async () => {
       renderForm();
       const button = screen.getByRole('button', { name: 'Save as draft' });
@@ -1072,7 +1073,7 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       expect(screen.getByText('Choose an end time')).toHaveAttribute('role', 'alert');
       expect(screen.getByLabelText('Title')).toHaveAttribute('aria-invalid', 'true');
       expect(screen.getByLabelText('Title')).toHaveAttribute('aria-describedby', 'event-title-error');
-      expect(screen.getByLabelText('Title')).toHaveFocus();
+      await waitFor(() => expect(screen.getByLabelText('Title')).toHaveFocus());
       expect(formError()).toHaveTextContent(EVENT_WORDS.fixTheFields);
       expect(formError()).toHaveAttribute('role', 'alert');
       expect(create).not.toHaveBeenCalled();
@@ -1119,7 +1120,7 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       expect(screen.getByText('Choose a member of the community who can read this space')).toHaveAttribute('id', 'event-host-error');
       expect(screen.getByText('Choose an image uploaded in this community')).toHaveAttribute('id', 'event-cover-error');
       // The focus goes to the first field with an error, and the page stays
-      expect(screen.getByLabelText('Title')).toHaveFocus();
+      await waitFor(() => expect(screen.getByLabelText('Title')).toHaveFocus());
       expect(shared.visit).not.toHaveBeenCalled();
       expect(formError()).toBeEmptyDOMElement();
     });
@@ -1486,7 +1487,7 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       // Each error is next to its field: nothing above the buttons
       expect(formError()).toBeEmptyDOMElement();
       // The first one belongs to a group: the focus goes to its choice
-      expect(within(visibility()).getByRole('radio', { checked: true })).toHaveFocus();
+      await waitFor(() => expect(within(visibility()).getByRole('radio', { checked: true })).toHaveFocus());
       expect(shared.visit).not.toHaveBeenCalled();
     });
 
@@ -1602,7 +1603,7 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       const error = await screen.findByText('Add the notes once the event is published and over.');
       expect(error).toHaveAttribute('role', 'alert');
       expect(error).toHaveAttribute('id', 'event-notes-error');
-      expect(screen.getByLabelText('Notes')).toHaveFocus();
+      await waitFor(() => expect(screen.getByLabelText('Notes')).toHaveFocus());
       expect(shared.visit).not.toHaveBeenCalled();
       const results = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } });
       expect(results.violations.map((violation) => violation.id)).toEqual([]);
