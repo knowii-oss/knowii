@@ -8,11 +8,13 @@ use App\Exceptions\RecorderException;
 use App\Exceptions\RecorderRefusedException;
 use App\Exceptions\RecorderRejectedException;
 use App\Exceptions\RecorderUnavailableException;
+use App\Support\Rooms\HttpRecorder;
 use App\Support\Rooms\RecorderHealth;
 use App\Support\Rooms\RecorderStart;
 use App\Support\Rooms\RecorderState;
 use GuzzleHttp\Psr7\Response as Psr7Response;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
@@ -28,7 +30,7 @@ uses(TestCase::class);
 
 const RECORDER_SECRET = 'a-secret-of-forty-characters-for-a-test-0';
 const RECORDING = 'recording0001';
-const RECORDER_READY = '{"state":"ready","at_ms":0,"bytes":0,"free_bytes":9000000000,"people":0,"left_out":false}';
+const RECORDER_READY = '{"state":"ready","at_ms":0,"bytes":0,"free_bytes":9000000000,"people":0,"away":false,"left_out":false}';
 
 beforeEach(function () {
     config()->set('recorder', ['url' => 'http://recorder:8090', 'secret' => RECORDER_SECRET, 'min_free_gb' => 5]);
@@ -72,13 +74,13 @@ test('each call goes to its own address, with the secret and a limit of time', f
 
 test('a state says where the recording is, how much it holds, and why it ended', function () {
     Http::fake(['*' => Http::sequence()
-        ->push('{"state":"recording","at_ms":61000,"bytes":7000,"free_bytes":8000000000,"people":3,"left_out":true}')
-        ->push('{"state":"stopped","why":"disk","at_ms":62000,"bytes":7100,"free_bytes":4000000000,"people":0,"left_out":false}')
+        ->push('{"state":"recording","at_ms":61000,"bytes":7000,"free_bytes":8000000000,"people":0,"away":true,"left_out":true}')
+        ->push('{"state":"stopped","why":"disk","at_ms":62000,"bytes":7100,"free_bytes":4000000000,"people":0,"away":false,"left_out":false}')
         // A word and a field that a later recorder adds
         ->push('{"state":"stopped","why":"a_new_cause","at_ms":1,"bytes":1,"free_bytes":1,"people":0,"left_out":false,"new":1}')]);
 
-    expect(recorder()->state(RECORDING))->toEqual(new RecorderState(KnowiiRecorderPhase::Recording, null, 61_000, 7_000, 8_000_000_000, 3, true))
-        ->and(recorder()->stop(RECORDING))->toEqual(new RecorderState(KnowiiRecorderPhase::Stopped, KnowiiRecorderEnd::DiskFull, 62_000, 7_100, 4_000_000_000, 0, false))
+    expect(recorder()->state(RECORDING))->toEqual(new RecorderState(KnowiiRecorderPhase::Recording, null, 61_000, 7_000, 8_000_000_000, 0, true, true))
+        ->and(recorder()->stop(RECORDING))->toEqual(new RecorderState(KnowiiRecorderPhase::Stopped, KnowiiRecorderEnd::DiskFull, 62_000, 7_100, 4_000_000_000, 0, false, false))
         ->and(recorder()->state(RECORDING)?->end)->toBe(KnowiiRecorderEnd::Other);
 });
 
@@ -129,8 +131,25 @@ test('another secret, no answer and a strange answer are three different things'
     'the page of something else' => [static fn () => Http::response('<html>', 404), RecorderUnavailableException::class, 'the status 404'],
     'a way to another place' => [static fn () => Http::response('', 302, ['Location' => 'http://elsewhere']), RecorderUnavailableException::class, 'the status 302'],
     'no state' => [static fn () => Http::response('{"at_ms":4}'), RecorderUnavailableException::class, 'its answer has no state'],
+    'a very long answer' => [static fn () => Http::response(RECORDER_READY.str_repeat(' ', 20_000)), RecorderUnavailableException::class, 'its answer is too large'],
     'a list' => [static fn () => Http::response('[]'), RecorderUnavailableException::class, 'the status 200'],
 ]);
+
+test('an answer that never ends is cut off, also when its length is a lie', function (string $head) {
+    // Real sockets: the limit works while the answer comes
+    $code = '$s = stream_socket_server("tcp://127.0.0.1:0"); echo stream_socket_get_name($s, false), "\n"; $c = stream_socket_accept($s, 20); fread($c, 9999);'
+        .'fwrite($c, "HTTP/1.1 200 OK\r\n'.$head.'\r\n"); while (@fwrite($c, str_repeat("x", 8192))) {}';
+    $server = proc_open([PHP_BINARY, '-r', $code], [1 => ['pipe', 'w']], $pipes);
+    $address = trim((string) fgets($pipes[1]));
+    $begin = microtime(true);
+    try {
+        expect(static fn () => new HttpRecorder(new Factory, 'http://'.$address, RECORDER_SECRET)->state(RECORDING))->toThrow(RecorderUnavailableException::class, 'its answer is too large');
+    } finally {
+        proc_terminate($server);
+        proc_close($server);
+    }
+    expect(microtime(true) - $begin)->toBeLessThan(3);
+})->with(['no length' => [''], 'a large length' => ['Content-Length: 900000000\r\n'], 'packed' => ['Content-Encoding: gzip\r\n']]);
 
 test('no secret, no place and no answer is in an exception or in the log', function (Closure $answer) {
     Log::spy();
@@ -155,6 +174,7 @@ test('no secret, no place and no answer is in an exception or in the log', funct
     'refused' => [static fn () => Http::response('{"error":"secret","text":"what-it-said"}', 401)],
     'rejected' => [static fn () => Http::response('{"error":"what-it-said"}', 422)],
     'strange' => [static fn () => Http::response('what-it-said', 500)],
+    'too large' => [static fn () => Http::response(str_repeat('what-it-said', 2_000))],
     'no connection' => [static fn () => static fn (Request $request) => throw new ConnectionException('what-it-said '.$request->body())],
 ]);
 

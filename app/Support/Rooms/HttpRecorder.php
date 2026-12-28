@@ -31,6 +31,11 @@ final readonly class HttpRecorder implements Recorder
      */
     private const int LONG_TIMEOUT_SECONDS = 10;
 
+    /**
+     * Its longest answer has about 250 bytes
+     */
+    private const int ANSWER_MAX_BYTES = 16_384;
+
     public function __construct(
         private Factory $http,
         private string $url,
@@ -91,17 +96,31 @@ final readonly class HttpRecorder implements Recorder
      */
     private function send(int $seconds, callable $call): Response
     {
+        $tooLarge = new RecorderUnavailableException('its answer is too large');
         try {
-            return $call($this->http->baseUrl($this->url)
+            $answer = $call($this->http->baseUrl($this->url)
                 ->withToken($this->secret)
                 ->connectTimeout(self::CONNECT_TIMEOUT_SECONDS)
                 ->timeout($seconds)
                 ->withoutRedirecting()
+                ->withOptions([
+                    // It never packs an answer, and a small one could unpack to a large one
+                    'decode_content' => false,
+                    // An exception ends the connection
+                    'progress' => static fn (int $total, int $loaded) => throw_if(max($total, $loaded) > self::ANSWER_MAX_BYTES, $tooLarge),
+                ])
                 ->acceptJson());
-        } catch (HttpClientException) {
+        } catch (HttpClientException $exception) {
+            for ($cause = $exception; $cause !== null && $cause !== $tooLarge;) {
+                $cause = $cause->getPrevious();
+            }
+
             // Without the first exception: it holds the request
-            throw new RecorderUnavailableException('no connection to RECORDER_URL');
+            throw $cause ?? new RecorderUnavailableException('no connection to RECORDER_URL');
         }
+        throw_if(strlen($answer->body()) > self::ANSWER_MAX_BYTES, $tooLarge);
+
+        return $answer;
     }
 
     private function known(Response $answer): ?RecorderState
@@ -148,6 +167,7 @@ final readonly class HttpRecorder implements Recorder
             self::number($content, 'free_bytes'),
             self::number($content, 'people'),
             ($content->left_out ?? false) === true,
+            ($content->away ?? false) === true,
         );
     }
 

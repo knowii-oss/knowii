@@ -104,7 +104,7 @@ test('a recording goes from ready to recording to stopped, and each call can com
     [$room, $name] = [newRecordingName(), newRecordingName()];
     $server->makeRoom($room, 5);
 
-    expect($recorder->start(startIn($server, $room, $name)))->phase->toBe(KnowiiRecorderPhase::Ready)->end->toBeNull()->storedMs->toBe(0)->bytes->toBe(0)->people->toBe(0)
+    expect($recorder->start(startIn($server, $room, $name)))->phase->toBe(KnowiiRecorderPhase::Ready)->end->toBeNull()->storedMs->toBe(0)->bytes->toBe(0)->people->toBe(0)->isMediaServerAway->toBeFalse()
         // The second start uses no place
         ->and($recorder->start(new RecorderStart($name, 'no-place', 0, 600))->phase)->toBe(KnowiiRecorderPhase::Ready)
         ->and($recorder->state($name)?->phase)->toBe(KnowiiRecorderPhase::Ready)
@@ -114,7 +114,7 @@ test('a recording goes from ready to recording to stopped, and each call can com
     $recorder instanceof FakeRecorder ? $this->travel(2)->seconds() : sleep(2);
     $last = $recorder->stop($name);
 
-    expect($last)->phase->toBe(KnowiiRecorderPhase::Stopped)->end->toBe(KnowiiRecorderEnd::Asked)->people->toBe(0)->hadPeopleLeftOut->toBeFalse()
+    expect($last)->phase->toBe(KnowiiRecorderPhase::Stopped)->end->toBe(KnowiiRecorderEnd::Asked)->people->toBe(0)->hadPeopleLeftOut->toBeFalse()->isMediaServerAway->toBeFalse()
         ->and($last?->storedMs)->toBeGreaterThanOrEqual(2_000)->toBeLessThan(10_000)
         ->and($recorder->stop($name))->toEqual($last)
         ->and($recorder->state($name)?->storedMs)->toBe($last?->storedMs)
@@ -260,6 +260,26 @@ test('another secret opens nothing', function () {
 
     expect(static fn () => $recorder->health())->toThrow(RecorderRefusedException::class)
         ->and(static fn () => $recorder->state(newRecordingName()))->toThrow(RecorderRefusedException::class);
+});
+
+test('the recorder in memory can lose the media server: it stores nobody, and it goes on after', function () {
+    [$recorder, $server] = recorderInMemory();
+    assert($recorder instanceof FakeRecorder);
+    [$room, $name] = [newRecordingName(), newRecordingName()];
+    $server->makeRoom($room, 5);
+    $server->join($server->signPlace(new MediaPlace($room, 'somebody', [KnowiiMediaSource::Microphone])));
+    $server->publish($room, 'somebody', KnowiiMediaSource::Microphone);
+    $server->setAttributes($room, 'somebody', ['recorded' => 'yes']);
+    $recorder->start(startIn($server, $room, $name));
+    expect($recorder->store($name))->people->toBe(1)->isMediaServerAway->toBeFalse();
+
+    $recorder->isMediaServerAway = true;
+    expect($recorder->state($name))->phase->toBe(KnowiiRecorderPhase::Recording)->people->toBe(0)->isMediaServerAway->toBeTrue();
+
+    $recorder->isMediaServerAway = false;
+    expect($recorder->state($name))->people->toBe(1)->isMediaServerAway->toBeFalse();
+    $recorder->isMediaServerAway = true;
+    expect($recorder->stop($name))->phase->toBe(KnowiiRecorderPhase::Stopped)->isMediaServerAway->toBeFalse();
 });
 
 test('the recorder in memory can be away, start again, and have a full disk', function () {
