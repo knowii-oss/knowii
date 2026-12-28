@@ -5,10 +5,10 @@ namespace App\Support\Rooms;
 use App\Contracts\Rooms\MediaServer;
 use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiMediaSource;
-use App\Exceptions\BusinessException;
-use App\Exceptions\ConflictException;
 use App\Exceptions\MediaServerException;
 use App\Exceptions\MediaServerRejectedException;
+use App\Exceptions\RoomChangedException;
+use App\Exceptions\RoomRefusedException;
 use App\Jobs\CheckRoomPlaces;
 use App\Models\Event;
 use App\Models\RoomSession;
@@ -48,7 +48,8 @@ final class RoomPlaces
      * Give a place in the open session of the event
      *
      * @throws ModelNotFoundException<Event> The person may not join, or not any more
-     * @throws BusinessException The room is not open, or it is full
+     * @throws RoomRefusedException The room is not open, or it is full
+     * @throws RoomChangedException The sign-in or the room changed meanwhile
      * @throws MediaServerException|LockTimeoutException
      */
     public static function give(User $user, Event $event): RoomPlace
@@ -56,18 +57,20 @@ final class RoomPlaces
         $askedAt = self::askedAt();
         $token = self::tokenId($user);
         RoomRights::assertJoins($user, $event);
-        $session = RoomSessions::openOf($event) ?? throw new BusinessException(self::NOT_OPEN_MESSAGE);
+        $session = RoomSessions::openOf($event) ?? throw new RoomRefusedException(self::NOT_OPEN_MESSAGE);
         $session = RoomSessions::withRoom($session);
         self::assertFree($user, $event, app(MediaServer::class)->people($session->room_name));
 
-        RoomNote::give($session, $user->cuid, $askedAt, $token);
+        if (! RoomNote::give($session, $user->cuid, $askedAt, $token)) {
+            throw new RoomChangedException(self::TRY_AGAIN_MESSAGE);
+        }
         $signed = app(MediaServer::class)->signPlace(new MediaPlace($session->room_name, $user->cuid, self::SOURCES));
         $expiresAt = now()->addSeconds(MediaPlace::SECONDS);
 
         // Everything again, from the database and not from what the request loaded
         $out = RoomNote::read($session)[$user->cuid]['out'] ?? null;
         if ($out !== null && $out >= $askedAt) {
-            throw new ConflictException(self::TRY_AGAIN_MESSAGE);
+            throw new RoomChangedException(self::TRY_AGAIN_MESSAGE);
         }
         $event = Event::query()->whereKey($event->id)->first() ?? throw RoomRights::notFound($event);
         $user = User::query()->whereKey($user->id)->first() ?? throw RoomRights::notFound($event);
@@ -80,7 +83,7 @@ final class RoomPlaces
             if ($open === null) {
                 RoomNote::forget($session);
             }
-            throw $open === null ? new BusinessException(self::NOT_OPEN_MESSAGE) : new ConflictException('The room changed meanwhile. Try again.');
+            throw $open === null ? new RoomRefusedException(self::NOT_OPEN_MESSAGE) : new RoomChangedException('The room changed meanwhile. Try again.');
         }
 
         return new RoomPlace(RoomsSettings::publicUrl(), $signed, $expiresAt);
@@ -187,7 +190,7 @@ final class RoomPlaces
             $at = self::now();
             foreach (self::openSessions() as $session) {
                 foreach ($cuids as $cuid) {
-                    rescue(static fn () => RoomNote::signedOut($session, $cuid, $at));
+                    RoomNote::signedOut($session, $cuid, $at);
                 }
                 CheckRoomPlaces::dispatch($session->cuid);
             }
@@ -225,7 +228,7 @@ final class RoomPlaces
     }
 
     /**
-     * @param  array<string, array{given: ?float, seen: float, out: ?float, token: ?int}>  $entries
+     * @param  array<string, array{given: ?float, seen: float, out: ?float, tokens: list<int>}>  $entries
      * @return list<string>
      */
     private static function withoutRight(RoomSession $session, array $entries): array
@@ -236,14 +239,14 @@ final class RoomPlaces
         // Everything is loaded again: the check follows the database of now
         $event = Event::query()->whereKey($session->event_id)->first();
         $accounts = self::accounts(array_keys($entries));
-        $tokens = PersonalAccessToken::query()->whereKey(array_filter(array_column($entries, 'token')))->get()->keyBy('id');
+        $tokens = PersonalAccessToken::query()->whereKey(array_unique(array_merge(...array_column($entries, 'tokens'))))->get()->keyBy('id');
 
         return array_keys(array_filter($entries, static function (array $entry, string $cuid) use ($event, $accounts, $tokens): bool {
             $user = $accounts->get($cuid);
 
             return $user === null || $event === null
                 || ($entry['out'] !== null && ($entry['given'] === null || $entry['given'] <= $entry['out']))
-                || ($entry['token'] !== null && ! self::opens($tokens->get($entry['token'])))
+                || array_any($entry['tokens'], static fn (int $id): bool => ! self::opens($tokens->get($id)))
                 || ! Gate::forUser($user)->allows('joinRoom', $event);
         }, ARRAY_FILTER_USE_BOTH));
     }
@@ -276,7 +279,7 @@ final class RoomPlaces
      *
      * @param  list<MediaPerson>  $people
      *
-     * @throws BusinessException
+     * @throws RoomRefusedException
      */
     private static function assertFree(User $user, Event $event, array $people): void
     {
@@ -284,10 +287,10 @@ final class RoomPlaces
         $most = RoomsSettings::maxPeople();
         $count = count($others);
         if ($count >= $most) {
-            throw new BusinessException("{$count} of {$most} people are in the room.");
+            throw new RoomRefusedException("{$count} of {$most} people are in the room.");
         }
         if ($count === $most - 1 && ! Gate::forUser($user)->allows('runRoom', $event) && ! self::holdSomebodyWhoRuns($others, $event)) {
-            throw new BusinessException("{$count} of {$most} people are in the room. The last place is for a person who runs it.");
+            throw new RoomRefusedException("{$count} of {$most} people are in the room. The last place is for a person who runs it.");
         }
     }
 

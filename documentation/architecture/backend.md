@@ -196,7 +196,7 @@ An event with `has_room` takes place in a live room, in place of a meeting addre
 1. **`RoomSessions`**: the rows of `room_sessions`, one open session for an event at most. Every write is conditional (the session is open, and its room is still the one that was read), so two runs at the same moment give the result of one. A row changes in the transaction of the change; the room on the media server ends in the job `EndRooms` after the commit. Nobody who saves or deletes waits for the media server.
 2. **`RoomPlaces::give`** gives a place: the right, the note, the signature, then the right again from the database. The place is a signed token of `MediaPlace::SECONDS` for one account and one room. It gives no right to act on another person.
 3. **`RoomPlaces::check`** ends places. It asks `EventPolicy::joinRoom` for each person who is there or who got a place in the last `RoomNote::MINUTES` minutes, and removes the ones for whom it is false. It never removes "because something changed".
-4. **`RoomNote`** is that memory, in the cache only. Who was in a room is stored in no table and written to no log.
+4. **`RoomNote`** is that memory, in the cache only. Who was in a room is stored in no table and written to no log: a refusal of a place is a `RoomRefusedException` or a `RoomChangedException`, and none of them is reported.
 5. **`RoomWebhook`** checks the signature and the hash of a message of the media server, and reads one value of it: the name of the room. Then the session is checked again.
 
 `LiveConnections` starts the check of every open session, so a new change of access that calls it has the rooms too. Two rules for new code:
@@ -204,7 +204,7 @@ An event with `has_room` takes place in a live room, in place of a meeting addre
 1. A new caller of `LiveConnections` needs a case in `tests/Feature/RoomAccessEndsTest.php`: the test fails without one.
 2. A new change that decides who joins one event calls `RoomPlaces::checkOf($event)`. One that ends the event or its place calls `RoomSessions::endOf($event, ...)`, in its transaction. A delete that takes events away with it calls `RoomSessions::endWith($events)` before the delete.
 
-`rooms:settle` runs each minute: it checks every open session, makes a room again that the media server lost, ends what is over (nobody there, nobody who can run it, too long, the feature switched off) and ends each room without a session. While the media server does not answer, the job `CheckRoomPlaces` tries again after 1, 5 and 15 seconds, then this command goes on. An instance without live rooms pays one short query a minute.
+`rooms:settle` runs each minute: it checks every open session, makes a room again that the media server lost, ends what is over (nobody there, nobody who can run it, too long, the feature switched off) and ends each room without a session. While the media server does not answer, the job `CheckRoomPlaces` tries again after 1, 5 and 15 seconds, then this command goes on. After a call without an answer, the jobs ask nobody for `MediaServerPause::SECONDS` seconds: their worker sends the live updates of the whole instance too. An instance without live rooms pays one short query a minute.
 
 For a test: `roomsSetUp($this)` makes a community, an event in a room and a media server in memory. `roomOpen()`, `roomEnter()`, `roomCall()` and `roomPeople()` play the people.
 

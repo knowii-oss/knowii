@@ -186,7 +186,7 @@ test('no call follows an address elsewhere or waits long', function () {
     mediaServer()->rooms();
     mediaServer()->clock();
 
-    expect($seen)->toBe([[false, 2, 5], [false, 2, 5]]);
+    expect($seen)->toBe([[false, 2, 2], [false, 2, 2]]);
 });
 
 test('a mute turns a track off, never on', function () {

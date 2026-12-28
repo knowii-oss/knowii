@@ -30,7 +30,11 @@ final readonly class LiveKitMediaServer implements MediaServer
 {
     public const int CONNECT_TIMEOUT_SECONDS = 2;
 
-    public const int TIMEOUT_SECONDS = 5;
+    /**
+     * A healthy media server answers in some milliseconds. A person and the worker of the live updates wait this long at most for a
+     * call
+     */
+    public const int TIMEOUT_SECONDS = 2;
 
     /**
      * How long the token of a call of our server holds
