@@ -1,6 +1,6 @@
 # 0092. A live room is the place of an event, and the platform decides who is in it
 
-- Status: Accepted (approved on 2026-12-27). Built by the API: points 1 to 7 (#1930, #1931). Not built yet: the slots of point 8, and the page
+- Status: Accepted (approved on 2026-12-27). Built by the API: points 1 to 8 (#1930, #1931, #1932). Not built yet: the page
 - Date: 2026-12-27
 - Issue: #1412
 - Design: [Live rooms, recordings and replays](../design/rooms/design.md), sections 1, 4, 5, 10 and 11

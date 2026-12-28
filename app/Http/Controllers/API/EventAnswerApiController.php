@@ -61,7 +61,8 @@ class EventAnswerApiController extends Controller
     /**
      * Set your answer to an event: it replaces the answer that you gave before. For the members of the community who
      * can see the event, while it is published and not over: a cancelled event and an event that ended answer 422. A new
-     * Yes on an event that is full answers 422, "This event is full."; the same answer again changes nothing. Only you
+     * Yes on an event that is full answers 422: the message starts with "This event is full.". With a live room, the event
+     * is full when its other places are taken. The same answer again changes nothing. Only you
      * and the host, the owner and the admins of the community see your answer. Nobody is told.
      *
      * @throws AuthenticationException
