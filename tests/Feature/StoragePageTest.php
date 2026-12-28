@@ -35,6 +35,7 @@ beforeEach(function () {
     $this->withoutVite();
     Storage::fake('public');
     Storage::fake('local');
+    Storage::fake('replays');
     $this->c = communityWithMembers();
     $this->community = $this->c['community'];
     $this->owner = $this->c['owner'];
@@ -93,6 +94,7 @@ test('the numbers are the sum of now, by kind', function () {
     StorageFiles::image($this->owner, $this->community);
     StorageFiles::material($this->owner, StorageFiles::space($this->community, KnowiiSpaceType::Course));
     StorageFiles::article(StorageFiles::space($this->community, KnowiiSpaceType::Resources));
+    StorageFiles::film(StorageFiles::event($this->community));
     $kinds = StorageUse::ofKinds($this->community);
     $used = array_sum($kinds);
 
@@ -105,11 +107,12 @@ test('the numbers are the sum of now, by kind', function () {
         ->assertJsonPath('data.community_bytes', $used)
         ->assertJsonPath('data.unused_images_days', 7)
         ->assertJsonPath('data.kinds', [
+            ['kind' => 'replays', 'bytes' => $kinds['replays'], 'files' => 1],
             ['kind' => 'images', 'bytes' => $kinds['images'], 'files' => 1],
             ['kind' => 'course_files', 'bytes' => $kinds['course_files'], 'files' => 1],
             ['kind' => 'article_images', 'bytes' => $kinds['article_images'], 'files' => 1],
         ])
-        ->assertJsonCount(3, 'data.largest_files');
+        ->assertJsonCount(4, 'data.largest_files');
 });
 
 test('without a limit the answer has none, and no state', function () {
@@ -338,3 +341,17 @@ test('the number of requests to the database does not grow with the files', func
 
     expect($count())->toBeLessThanOrEqual($one + 1);
 })->with(['owner', 'admin'], ['members' => [KnowiiSpaceVisibility::Members], 'access groups' => [KnowiiSpaceVisibility::Groups]]);
+
+test('a film is in the list with its event, whether it is published or not', function () {
+    $event = StorageFiles::event($this->community);
+    StorageFiles::film($event, more: ['published_at' => null]);
+
+    storageAnswer($this->owner)->assertJsonPath('data.largest_files.0', [
+        'kind' => 'replays', 'name' => null, 'bytes' => 30 * 1024,
+        'place' => [
+            'kind' => 'event', 'title' => $event->title, 'space' => $event->space->name, 'community' => null,
+            'url' => route('events.show', ['communitySlug' => $this->community->slug, 'spaceSlug' => $event->space->slug, 'eventSlug' => $event->slug]), 'others' => 0,
+        ],
+        'is_private' => false, 'goes_on' => null,
+    ]);
+});

@@ -11,13 +11,17 @@ use App\Enums\KnowiiSpaceType;
 use App\Models\Community;
 use App\Models\CommunityResource;
 use App\Models\CourseMaterial;
+use App\Models\Event;
 use App\Models\Page;
+use App\Models\Replay;
 use App\Models\ResourceCapture;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\Upload;
 use App\Models\User;
 use App\Support\ArticleImages;
+use App\Support\Films\MediaDisk;
+use App\Support\StorageUse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
@@ -83,6 +87,32 @@ final class StorageFiles
         return ArticleImages::store($resource, $markdown, static fn (): string => self::png());
     }
 
+    /**
+     * An event that is over
+     */
+    public static function event(Community $community, ?Space $space = null): Event
+    {
+        return Event::factory()->past()->create(['community_id' => $community->id, 'space_id' => ($space ?? self::space($community, KnowiiSpaceType::Events))->id]);
+    }
+
+    /**
+     * The stored film of an event (#1937), counted as its writers do: a published one, unless the state says something else
+     *
+     * @param  array<string, mixed>  $more
+     */
+    public static function film(Event $event, int $kilobytes = 30, array $more = []): Replay
+    {
+        $replay = StorageUse::record($event->community, static function () use ($event, $kilobytes, $more): Replay {
+            $film = Replay::factory()->of($event)->film()->create(['size_bytes' => $kilobytes * 1024, ...$more]);
+            Storage::disk(MediaDisk::DISK)->put((string) $film->path, str_repeat('0123456789abcdef', $kilobytes * 64));
+
+            return $film;
+        });
+        $event->unsetRelation('replay');
+
+        return $replay;
+    }
+
     public static function png(): string
     {
         ob_start();
@@ -96,7 +126,7 @@ final class StorageFiles
      *
      * @param  list<string>  $disks
      */
-    public static function bytesOnDisk(array $disks = ['public', 'local']): int
+    public static function bytesOnDisk(array $disks = ['public', 'local', 'replays']): int
     {
         return array_sum(array_map(static fn (string $disk): int => array_sum(array_map(Storage::disk($disk)->size(...), Storage::disk($disk)->allFiles())), $disks));
     }
@@ -106,6 +136,6 @@ final class StorageFiles
      */
     public static function paths(): array
     {
-        return [...Storage::disk('public')->allFiles(), ...Storage::disk('local')->allFiles()];
+        return [...Storage::disk('public')->allFiles(), ...Storage::disk('local')->allFiles(), ...Storage::disk('replays')->allFiles()];
     }
 }

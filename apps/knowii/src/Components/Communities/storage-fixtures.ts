@@ -20,6 +20,7 @@ export const storageOf = (changes: Partial<CommunityStorage> = {}): CommunitySto
   state: 'room',
   community_bytes: 3 * GB,
   kinds: [
+    { kind: 'replays', bytes: 0, files: 0 },
     { kind: 'images', bytes: 2 * GB, files: 2814 },
     { kind: 'course_files', bytes: GB, files: 1 },
     { kind: 'article_images', bytes: 0, files: 0 },

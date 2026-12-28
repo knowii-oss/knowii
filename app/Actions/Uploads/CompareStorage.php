@@ -6,9 +6,12 @@ use App\Constants;
 use App\Contracts\Uploads\ComparesStorage;
 use App\Models\CommunityResource;
 use App\Models\CourseMaterial;
+use App\Models\Event;
+use App\Models\Replay;
 use App\Models\Upload;
 use App\Support\CommunityResourceFiles;
 use App\Support\CourseMaterials;
+use App\Support\Films\MediaDisk;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Closure;
@@ -42,6 +45,11 @@ final class CompareStorage implements ComparesStorage
         foreach (self::disks(CourseMaterial::query()->whereNotNull('disk')->distinct()->get(['disk']), CourseMaterials::disk()) as $disk) {
             $rows = static fn (string $community): array => self::rows(CourseMaterial::query()->where('disk', $disk)->whereNotNull('path')->whereRelation('community', 'cuid', $community)->get(['path', 'size_bytes', 'created_at']), static fn (CourseMaterial $row): array => [(string) $row->path, $row->size_bytes, $row->created_at]);
             self::folders($found, $disk, 'course-materials', self::communities(CourseMaterial::query()->where('disk', $disk)->with('community:id,cuid')->distinct()->get(['community_id'])), static fn (string $path): string => $path, $rows, $before);
+        }
+        // A replay has its row before its film: the time of the row is the one of its last change
+        foreach (self::disks(Replay::query()->whereNotNull('disk')->distinct()->get(['disk']), MediaDisk::DISK) as $disk) {
+            $rows = static fn (string $community): array => self::rows(Replay::query()->where('disk', $disk)->whereNotNull('path')->whereRelation('event.community', 'cuid', $community)->get(['path', 'size_bytes', 'updated_at']), static fn (Replay $row): array => [(string) $row->path, $row->size_bytes, $row->updated_at ?? CarbonImmutable::now()]);
+            self::folders($found, $disk, MediaDisk::FILMS, self::communities(Replay::query()->where('disk', $disk)->with('event.community:id,cuid')->get()->map(static fn (Replay $film): Event => $film->event)), static fn (string $path): string => $path, $rows, $before);
         }
         self::articles($found, $before);
 
@@ -147,7 +155,7 @@ final class CompareStorage implements ComparesStorage
     }
 
     /**
-     * @template TRow of Upload|CourseMaterial
+     * @template TRow of Upload|CourseMaterial|Replay
      *
      * @param  iterable<int, TRow>  $rows
      * @param  Closure(TRow): array{0: string, 1: int|null, 2: CarbonInterface}  $values
@@ -167,7 +175,7 @@ final class CompareStorage implements ComparesStorage
     /**
      * The disk of new files, and each disk that a row names
      *
-     * @param  iterable<int, Upload|CourseMaterial>  $rows
+     * @param  iterable<int, Upload|CourseMaterial|Replay>  $rows
      * @return list<string>
      */
     private static function disks(iterable $rows, string $current): array
@@ -181,7 +189,7 @@ final class CompareStorage implements ComparesStorage
     }
 
     /**
-     * @param  iterable<int, Upload|CourseMaterial>  $rows
+     * @param  iterable<int, Upload|CourseMaterial|Event>  $rows
      * @return list<string>
      */
     private static function communities(iterable $rows): array

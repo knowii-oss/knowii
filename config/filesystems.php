@@ -50,6 +50,14 @@ return [
             'throw' => false,
         ],
 
+        // The films of the replays (#1937, ADR 0096), in a place of their own: a row of a replay and the address of the web server
+        // name nothing but a film. Private: the application asks the right before each part
+        'replays' => [
+            'driver' => 'local',
+            'root' => storage_path('app/replays'),
+            'throw' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

@@ -68,14 +68,22 @@ test('only these classes see the row of a replay', function () {
         'app/Actions/Events/SaveReplay.php',
         // An event that is over and has a replay, published or not, does not move to a later time
         'app/Actions/Events/UpdateEvent.php',
+        // The files of a community and their sizes: the row of a film has its path and what it takes
+        'app/Actions/Uploads/CompareStorage.php',
         // Which replays the person published
         'app/Actions/Users/ExportUser.php',
+        // The name of the kind of these files
+        'app/Enums/KnowiiStorageKind.php',
         // What the people who run the event get beside the answer for the members
         'app/Http/Resources/EventReplayResource.php',
         // The one place
         'app/Models/Event.php',
         // Whether the instance stores a film: the legal texts then say so
         'app/Support/FeatureParts.php',
+        'app/Support/Films/MediaDisk.php',
+        'app/Support/LargestFiles.php',
+        'app/Support/StorageMessages.php',
+        'app/Support/StorageUse.php',
     ]);
 });
 
