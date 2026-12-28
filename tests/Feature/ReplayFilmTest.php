@@ -132,6 +132,22 @@ test('only the people who run the event save the film as a file, with the name o
         : $response->assertHeaderMissing('Content-Disposition');
 })->with([[null, 401], ['outsider', 403], ['member', 403], ['moderator', 403], ['host', 200], ['admin', 200], ['owner', 200]]);
 
+test('an event that a person cannot see is an event that does not exist', function () {
+    flmMake('published');
+    $this->event->update(['state' => KnowiiEventState::Draft]);
+
+    flmAsk('member')->assertNotFound();
+    flmAsk('host')->assertOk();
+});
+
+test('the address names one film, and the type of the answer is the one of the film', function () {
+    $film = flmMake('published');
+
+    flmAsk('member', query: ['film' => FilmResponse::version($film)])->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+    flmAsk('member', query: ['film' => 'abc'])->assertNotFound();
+    flmAsk('member', query: ['film[]' => (string) FilmResponse::version($film)])->assertNotFound();
+});
+
 test('the access group of the space decides, at each request', function () {
     $space = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Events, 'visibility' => KnowiiSpaceVisibility::Groups]);
     $buyers = AccessGroup::query()->create(['community_id' => $this->c['community']->id, 'name' => 'Buyers']);
@@ -314,6 +330,16 @@ test('a row names nothing but a film in the folder of the films', function (?str
     'a link to a file outside' => ['{folder}/linked.mp4'],
     'a link to a folder outside' => ['films/linkedfolder/one.mp4'],
 ])->with(['PHP' => [null], 'the web server' => ['web-server']]);
+
+test('a film that the application cannot read is no film, and an error in the log', function (?string $sentBy) {
+    config()->set('replays.sent_by', $sentBy);
+    $film = flmMake('published');
+    chmod(Storage::disk(MediaDisk::DISK)->path((string) $film->path), 0);
+    Log::spy();
+
+    flmAsk('member')->assertNotFound()->assertHeaderMissing('X-Accel-Redirect')->assertHeaderMissing('Accept-Ranges');
+    Log::shouldHaveReceived('error')->once();
+})->with(['PHP' => [null], 'the web server' => ['web-server']]);
 
 test('a film of a disk that is not of this server is no film yet', function () {
     flmMake('published');
