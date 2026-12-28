@@ -92,7 +92,8 @@ test('up: each event with a link gets a published row, a cancelled one too, and 
         ->and(Replay::query()->count())->toBe(2)
         ->and($without->fresh()->replay)->toBeNull();
     foreach ([[$told, 'told', '2026-11-02 10:00:00'], [$untold, 'untold', '2026-11-06 10:00:00']] as [$event, $word, $day]) {
-        $replay = $event->fresh()->publishedReplay();
+        // The row itself: a cancelled event keeps its replay, and its readers do not see it
+        $replay = $event->fresh()->replay;
         expect($replay?->url)->toBe('https://example.com/'.$word)
             ->and($replay->source)->toBe(KnowiiReplaySource::Link)
             ->and($replay->community_id)->toBe($event->community_id)
