@@ -210,8 +210,8 @@ function storedChoice(date: string, time: string, zone: string, offsetMinutes: n
  * says so when the person leaves the field. "A replay will exist" offers the answer "Replay only".
  *
  * After the event (#1516, design 2.4): the form of a published event that ended has the group "After the event" with
- * "Replay link" (described by the sentence about the agreement of the people in a recording, and who sees the link) and
- * "Notes" (Markdown). They are sent only when they changed; an empty field clears the value.
+ * "Notes" (Markdown). They are sent only when they changed; an empty field clears the value. The replay is on the page of
+ * the event (#1936).
  */
 export function EventForm({ community, space, event, timeZones, permissions, currentUser }: EventFormProps) {
   const { showToast } = useAppData();
@@ -316,7 +316,7 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
   const [formError, setFormError] = useState<string | null>(null);
 
   const isDraft = current === null || current.state === 'draft';
-  // "After the event" (#1516): the replay link and the notes, for a published event that ended, as the server says it
+  // "After the event" (#1516): the notes, for a published event that ended, as the server says it
   const showsAfterEvent = current !== null && current.state === 'published' && current.is_past;
   const slugs = { communitySlug: community.slug, spaceSlug: space.slug };
   const cancelHref = current ? route(EVENT_URL, { ...slugs, eventSlug: current.slug }) : route(SPACE_URL, slugs);
