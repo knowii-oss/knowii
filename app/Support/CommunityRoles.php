@@ -126,7 +126,7 @@ final class CommunityRoles
     /**
      * Whether a member has this role: the known one inside a callback of `withKnownAdmins`, else the one of the database
      */
-    private static function has(User $user, Community $community, KnowiiCommunityMemberRole $role): bool
+    public static function has(User $user, Community $community, KnowiiCommunityMemberRole $role): bool
     {
         return array_key_exists($user->id, self::$knownRoles[$community->id] ?? [])
             ? self::$knownRoles[$community->id][$user->id] === $role && $user->belongsToCommunity($community)

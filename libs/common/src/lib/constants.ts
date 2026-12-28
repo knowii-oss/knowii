@@ -522,12 +522,12 @@ export const COMMUNITY_SPACE_MATERIALS_ORDER_API_PATH = `${COMMUNITY_SPACE_MATER
 export const COMMUNITY_SPACE_MATERIAL_API_PATH = `${COMMUNITY_SPACE_MATERIALS_API_PATH}/${SPACE_API_PARAM_MATERIAL}`;
 export const COMMUNITY_SPACE_MATERIAL_DOWNLOAD_API_PATH = `${COMMUNITY_SPACE_MATERIAL_API_PATH}/download`;
 export const COMMUNITY_SPACE_PAGE_PROGRESS_API_PATH = `${COMMUNITY_SPACE_PAGE_API_PATH}/progress`;
-// The free previews (#1881, ADR 0086): the mark of a page, what every member reads, and the own mark of a member
 // The comments of a lesson or a page, and their switch (#1440)
 export const COMMUNITY_SPACE_PAGE_COMMENTS_API_PATH = `${COMMUNITY_SPACE_PAGE_API_PATH}/comments`;
 export const COMMUNITY_SPACE_PAGE_COMMENT_API_PATH = `${COMMUNITY_SPACE_PAGE_COMMENTS_API_PATH}/{commentCuid}`;
 export const COMMUNITY_SPACE_PAGE_COMMENT_REACTIONS_API_PATH = `${COMMUNITY_SPACE_PAGE_COMMENT_API_PATH}/reactions`;
 export const COMMUNITY_SPACE_PAGE_COMMENTS_CLOSED_API_PATH = `${COMMUNITY_SPACE_PAGE_API_PATH}/comments-closed`;
+// The free previews (#1881, ADR 0086): the mark of a page, what every member reads, and the own mark of a member
 export const COMMUNITY_SPACE_PAGE_FREE_PREVIEW_API_PATH = `${COMMUNITY_SPACE_PAGE_API_PATH}/free-preview`;
 export const COMMUNITY_FREE_PREVIEWS_API_PATH = `${COMMUNITY_API_PATH}/free-previews`;
 export const COMMUNITY_FREE_PREVIEW_API_PATH = `${COMMUNITY_FREE_PREVIEWS_API_PATH}/${SPACE_API_PARAM_PAGE}`;

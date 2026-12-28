@@ -27,7 +27,7 @@ Three things make a lesson different:
 ### Who reads and writes
 
 3. The readers of the space read the comments (`PagePolicy::viewComments`), visitors of a public space too. Each member who reads them can write (`PagePolicy::comment`). A free preview opens the lesson only: a person who tries it gets no comment, no count and no word about them.
-4. **A quiz that gives a grade keeps the comments of its lesson until the first attempt.** Before it, a member reads one number, the count, and gets a button to the quiz. A pass is not asked: the review of an attempt shows the right answers. A quiz with a pass mark of 0 is a self-check and keeps nothing.
+4. **A quiz that gives a grade keeps the comments of its lesson until the first attempt.** Before it, a member reads one number, the count, and gets a button to the quiz. A person who is not a member, in a public course, reads nothing, not even the number: they cannot take the quiz. A pass is not asked: the review of an attempt shows the right answers. A quiz with a pass mark of 0 is a self-check and keeps nothing.
 5. The people who manage the pages (`SpacePolicy::managePages`) read the comments without an attempt: they answer the questions.
 6. The rule of point 4 is asked again at each read, because new questions delete the results of the members. It holds in each place that shows words of a comment: the page, the API, the addresses of images and reactions, the notifications, the emails, the reports and their exports. `LessonCommentAccess` is the one rule, for one person and one lesson and for many in a fixed number of queries. A new place that shows the words of a comment asks it too, and gets a line in `LessonCommentQuizTest`.
 

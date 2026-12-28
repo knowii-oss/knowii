@@ -61,6 +61,14 @@ export function LessonMenu({ community, space, page, canManageFreePreview, onDel
   const kind = lessonKind(space);
   const hasCommentsSwitch = space.comments_enabled === true;
   const areCommentsOn = page.comments_closed !== true;
+  // The note under the lesson and another manager change the comments too: the line says what is true now
+  const [seenCommentsOn, setSeenCommentsOn] = useState(areCommentsOn);
+  if (seenCommentsOn !== areCommentsOn) {
+    setSeenCommentsOn(areCommentsOn);
+    if (changed?.what === 'comments' && changed.on !== areCommentsOn) {
+      setChanged({ what: 'comments', on: areCommentsOn });
+    }
+  }
   const isFree = page.free_preview === true;
   const canChange = canManageFreePreview && space.visibility === 'groups' && SHARED_COMMUNITIES.includes(community.visibility);
 

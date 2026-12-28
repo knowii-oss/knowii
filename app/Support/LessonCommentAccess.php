@@ -30,8 +30,8 @@ final class LessonCommentAccess
 
     /**
      * The pairs of a person and a page whose comments this person does not read because of a quiz, with the keys of key(). A
-     * fixed number of queries for the quizzes and the results, whatever the number of pairs. The pages need their space and
-     * its community
+     * fixed number of queries for the quizzes, the results and the roles, whatever the number of pairs. The pages need their
+     * space and its community, and the persons their communities
      *
      * @param  list<array{0: User, 1: Page}>  $pairs
      * @return array<string, true>
@@ -52,15 +52,28 @@ final class LessonCommentAccess
             ->get(['user_id', 'quiz_id'])
             ->mapWithKeys(static fn (QuizResult $result): array => [$result->user_id.':'.$result->quiz_id => true]);
 
-        $closed = [];
-        foreach ($pairs as [$user, $page]) {
-            $quizId = $quizzes[$page->id] ?? null;
-            if ($quizId !== null && ! self::passes($user, $page, $answered->has($user->id.':'.$quizId))) {
-                $closed[self::key($user->id, $page->id)] = true;
-            }
+        // Who did not open the comments with an attempt: their role decides
+        $others = array_values(array_filter($pairs, static fn (array $pair): bool => isset($quizzes[$pair[1]->id]) && ! self::hasOpened($pair[0], $pair[1], $answered->has($pair[0]->id.':'.$quizzes[$pair[1]->id]))));
+        if ($others === []) {
+            return [];
+        }
+        $communities = [];
+        $userIds = [];
+        foreach ($others as [$user, $page]) {
+            $communities[$page->space->community_id] = $page->space->community;
+            $userIds[$user->id] = $user->id;
         }
 
-        return $closed;
+        return CommunityRoles::withKnownAdminsIn($communities, array_values($userIds), static function () use ($others): array {
+            $closed = [];
+            foreach ($others as [$user, $page]) {
+                if (! Gate::forUser($user)->allows('managePages', $page->space)) {
+                    $closed[self::key($user->id, $page->id)] = true;
+                }
+            }
+
+            return $closed;
+        });
     }
 
     public static function key(int $userId, int $pageId): string
@@ -69,12 +82,11 @@ final class LessonCommentAccess
     }
 
     /**
-     * An allow list. A result stays when its member leaves the community: it opens nothing then
+     * A result stays when its member leaves the community: it opens nothing then
      */
-    private static function passes(User $user, Page $page, bool $hasAnswered): bool
+    private static function hasOpened(User $user, Page $page, bool $hasAnswered): bool
     {
-        return ($hasAnswered && $user->belongsToCommunity($page->space->community))
-            || Gate::forUser($user)->allows('managePages', $page->space);
+        return $hasAnswered && $user->belongsToCommunity($page->space->community);
     }
 
     /**

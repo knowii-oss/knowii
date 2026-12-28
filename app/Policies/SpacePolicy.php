@@ -134,8 +134,7 @@ class SpacePolicy
     {
         $community = $space->community;
 
-        return $user->ownsCommunity($community)
-            || $user->hasCommunityRole($community, KnowiiCommunityMemberRole::Admin)
-            || $user->hasCommunityRole($community, KnowiiCommunityMemberRole::Moderator);
+        return CommunityRoles::isOwnerOrAdmin($user, $community)
+            || CommunityRoles::has($user, $community, KnowiiCommunityMemberRole::Moderator);
     }
 }
