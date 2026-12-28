@@ -366,6 +366,22 @@ test('an event that is deleted at the moment of an opening stands in the way of 
     expect($isDeleted)->toBeTrue()->and(RoomSession::query()->whereKey($gone->id)->exists())->toBeFalse();
 });
 
+test('a session that an opening ends does not close another one', function () {
+    config()->set('rooms.max_sessions', 2);
+    config()->set('rooms.max_minutes', 120);
+    // Its slot is over at 12:00, with its longest time, and the one of the late session at 11:40
+    $long = lateEvent('10:30', '11:50');
+    $this->travelTo(lateMoment('09:40'));
+    $ended = roomOpen($long);
+    $this->travelTo(lateMoment('10:20'));
+    $late = roomOpen();
+    $next = lateEvent('12:10', '12:40');
+
+    $this->travelTo(lateMoment('12:00'));
+    roomOpen($next);
+    expect($ended->refresh()->end_reason)->toBe(KnowiiRoomEndReason::TooLong)->and($late->refresh()->ended_at)->toBeNull();
+});
+
 test('an opening reads the other sessions one time, however many run late', function () {
     config()->set('rooms.max_sessions', 20);
     foreach (range(1, 6) as $i) {
