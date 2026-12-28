@@ -163,8 +163,9 @@ final class StorageUse
      * Writes the row of a file that exists already, and that nobody can refuse any more: the film of a session that is over. It
      * counts, the managers are told as after an upload, and a full community keeps it.
      *
-     * `$write` runs under the lock of the storage. It takes the lock of the event after it, as every writer does (community, space,
-     * event), and writes nothing when the event is gone: the caller then deletes the file.
+     * `$write` runs under the lock of the community, also of a personal one, whose storage has the lock of the account: a delete of
+     * the community or of a space waits, and then finds the row with its file. It takes the lock of the event after it, as every
+     * writer does (community, space, event), and writes nothing when the event is gone: the caller then deletes the file.
      *
      * @template TRow of Model|null
      *
@@ -174,6 +175,7 @@ final class StorageUse
     public static function record(Community $community, Closure $write): ?Model
     {
         return DB::transaction(static function () use ($community, $write): ?Model {
+            Community::query()->whereKey($community->id)->lock('for no key update')->firstOrFail(['id']);
             self::lock($community);
             $before = self::of($community);
             $row = $write();
