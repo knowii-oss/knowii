@@ -229,7 +229,7 @@ test('a chat message of a public chat space: its source for the members in the A
         $response = sourceReadAs($reader, $page)->assertOk();
         expect((string) json_encode($response->viewData('page')['props']))->toContain('The message');
         if ($expected === null) {
-            expect((string) json_encode($response->viewData('page')['props']))->not->toContain('SOURCE-OF-THE-MESSAGE', $reader);
+            expect(str_contains((string) json_encode($response->viewData('page')['props']), 'SOURCE-OF-THE-MESSAGE'))->toBeFalse($reader);
         } else {
             expect((string) json_encode($response->viewData('page')['props']))->toContain($expected);
         }

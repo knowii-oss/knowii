@@ -49,7 +49,7 @@ it('limits styles, fonts, images, media and manifests to explicit origins', func
     $directives = cspDirectives((string) $this->get('/')->headers->get('Content-Security-Policy'));
 
     expect($directives['style-src'])->toContain("'self'")
-        ->and($directives['style-src'])->not->toContain("'unsafe-inline'", 'https://fonts.googleapis.com')
+        ->and($directives['style-src'])->not->toContain("'unsafe-inline'")->not->toContain('https://fonts.googleapis.com')
         ->and(collect($directives['style-src'])->contains(fn (string $source) => str_starts_with($source, "'nonce-")))->toBeTrue()
         ->and($directives['font-src'])->toBe(["'self'", 'data:'])
         ->and($directives['img-src'])->toBe(["'self'", 'data:', 'blob:'])
@@ -66,7 +66,7 @@ it('loads no font from a font service: Knowii serves its font itself (#1341)', f
     }
 
     $directives = cspDirectives((string) $this->get('/')->headers->get('Content-Security-Policy'));
-    expect(implode(' ', [...$directives['font-src'], ...$directives['style-src']]))->not->toContain('google', 'gstatic');
+    expect(implode(' ', [...$directives['font-src'], ...$directives['style-src']]))->not->toContain('google')->not->toContain('gstatic');
 });
 
 it('allows WebSockets to the Reverb host only', function () {
@@ -75,7 +75,7 @@ it('allows WebSockets to the Reverb host only', function () {
     $expectedReverb = ContentSecurityPolicySources::reverbOrigin(env('REVERB_HOST'), env('REVERB_PORT'), env('REVERB_SCHEME'));
 
     expect($directives['connect-src'])->toContain("'self'")
-        ->and($directives['connect-src'])->not->toContain('ws:', 'wss:');
+        ->and($directives['connect-src'])->not->toContain('ws:')->not->toContain('wss:');
 
     if ($expectedReverb !== null) {
         expect($directives['connect-src'])->toContain($expectedReverb);
@@ -134,5 +134,5 @@ it('sends on the page of an event with a replay the same frame-src as on a lesso
     expect($frames($eventPage))->toBe($frames($lessonPage))
         ->and($frames($eventPage))->toContain(...VideoEmbed::PLAYER_HOSTS)
         ->and(array_diff($frames($eventPage), $frames($this->get('/'))))->toBe([])
-        ->and($frames($eventPage))->not->toContain('https://www.youtube.com', 'https://vimeo.com');
+        ->and($frames($eventPage))->not->toContain('https://www.youtube.com')->not->toContain('https://vimeo.com');
 });

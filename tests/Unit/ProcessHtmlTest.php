@@ -25,7 +25,10 @@ test('purifyHtml removes scripts, event handlers and iframes, and keeps text and
     $clean = (string) processHtml()->purifyHtml(htmlFixture('article'));
 
     expect($clean)->toContain('permanent notes', 'href="https://example.com/notes"')
-        ->not->toContain('<script', 'onerror', '<iframe', 'alert(');
+        ->not->toContain('<script')
+        ->not->toContain('onerror')
+        ->not->toContain('<iframe')
+        ->not->toContain('alert(');
 });
 
 test('getHtmlPageMeta reads name, property and http-equiv tags in any attribute order, with entities decoded', function () {

@@ -353,8 +353,9 @@ test('a mail prints a value of a person as one line of plain text, and its links
     // No attribute of any element holds a part of the typed text: no address, no title, no alternative text
     foreach ($document->querySelectorAll('*') as $element) {
         foreach ($element->attributes as $attribute) {
-            expect($attribute->value)->not->toContain('other.example', $element->tagName.' '.$attribute->name)
-                ->and($attribute->value)->not->toContain('Sam O', $element->tagName.' '.$attribute->name);
+            $where = $element->tagName.' '.$attribute->name;
+            expect(str_contains($attribute->value, 'other.example'))->toBeFalse($where)
+                ->and(str_contains($attribute->value, 'Sam O'))->toBeFalse($where);
         }
     }
 

@@ -169,7 +169,7 @@ test('an outsider of a community without a public page gets 403, the page withou
         unset($scanned['ziggy']['location']);
         $json = (string) json_encode($scanned);
         foreach ([$community->cuid, $community->slug, NO_ACCESS_COMMUNITY_NAME] as $secret) {
-            expect($json)->not->toContain($secret, "the page {$name} holds {$secret}");
+            expect(str_contains($json, $secret))->toBeFalse("the page {$name} holds {$secret}");
         }
         expect((string) $response->getContent())->not->toContain(NO_ACCESS_COMMUNITY_NAME);
         noAccessAssertNoSecret($response);

@@ -287,7 +287,7 @@ test('a create holds the defaults gray and managers, and refuses a wrong color o
         ->and($response->json('data.color'))->toBe('gray')
         ->and($response->json('data.visibility'))->toBe('managers')
         ->and($response->json('data.members_count'))->toBe(0)
-        ->and(array_keys($response->json('data')))->not->toContain('id', 'community_id');
+        ->and(array_keys($response->json('data')))->not->toContain('id')->not->toContain('community_id');
 
     $this->postJson(mtagPath($this->community), ['name' => 'Pink', 'color' => 'magenta'])->assertStatus(400)->assertJsonPath('type', KnowiiApiResponseType::ValidationIssue->value);
     $this->postJson(mtagPath($this->community), ['name' => 'Public', 'visibility' => 'public'])->assertStatus(400);

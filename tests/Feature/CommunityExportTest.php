@@ -580,6 +580,6 @@ test('the export holds the programs with their whole path, a draft and a step wi
     ProgramEnrolment::query()->create([...$mine, 'program_id' => Program::query()->where('title', 'Notes that work')->sole()->id, 'started_at' => '2021-02-03 04:05:06', 'last_activity_at' => '2021-02-03 04:05:06']);
     ProgramMark::query()->create([...$mine, 'page_id' => $page->id, 'marked_at' => '2021-02-03 04:05:06']);
     foreach (runCommunityExport($f['community']) as $name => $content) {
-        expect($content)->not->toContain('2021-02-03', $name);
+        expect(str_contains($content, '2021-02-03'))->toBeFalse($name);
     }
 });

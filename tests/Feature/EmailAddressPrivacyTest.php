@@ -148,14 +148,14 @@ function eapEmailValues(array $data): array
  */
 function eapAssertNoAddressOfOthersIn(string $text, array $data, ?User $reader, string $where): void
 {
-    expect($text)->not->toContain(EAP_ADDRESS_OF_B, $where)
-        ->and($text)->not->toContain(EAP_LOCAL_PART_OF_B, $where);
+    expect(str_contains($text, EAP_ADDRESS_OF_B))->toBeFalse($where)
+        ->and(str_contains($text, EAP_LOCAL_PART_OF_B))->toBeFalse($where);
 
     foreach (User::query()->get() as $person) {
         if ($reader !== null && $person->is($reader)) {
             continue;
         }
-        expect($text)->not->toContain($person->email, $where);
+        expect(str_contains($text, $person->email))->toBeFalse($where);
     }
 
     foreach (eapEmailValues($data) as $value) {
@@ -407,8 +407,8 @@ test('the emails that name B to another person do not hold the address of B', fu
     foreach ($mails as $where => $mail) {
         $html = $mail->render();
         expect($html)->toContain(EAP_NAME_OF_B)
-            ->and($html)->not->toContain(EAP_ADDRESS_OF_B, $where)
-            ->and($html)->not->toContain(EAP_LOCAL_PART_OF_B, $where)
+            ->and(str_contains($html, EAP_ADDRESS_OF_B))->toBeFalse($where)
+            ->and(str_contains($html, EAP_LOCAL_PART_OF_B))->toBeFalse($where)
             ->and($mail->hasFrom(EAP_ADDRESS_OF_B))->toBeFalse($where)
             ->and($mail->hasReplyTo(EAP_ADDRESS_OF_B))->toBeFalse($where)
             ->and($mail->hasCc(EAP_ADDRESS_OF_B))->toBeFalse($where)

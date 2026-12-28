@@ -46,7 +46,7 @@ it('keeps the headings for the legal pages alone (#1889)', function () {
 it('escapes raw HTML instead of passing it through', function (string $markdown) {
     $html = Markdown::render($markdown);
 
-    expect($html)->not->toContain('<script', '<img src=x onerror', '<iframe', '<style');
+    expect($html)->not->toContain('<script')->not->toContain('<img src=x onerror')->not->toContain('<iframe')->not->toContain('<style');
 })->with([
     'script' => ['<script>alert(1)</script>'],
     'event handler' => ['<img src=x onerror=alert(1)>'],
@@ -55,7 +55,8 @@ it('escapes raw HTML instead of passing it through', function (string $markdown)
 ]);
 
 it('removes unsafe links', function (string $markdown) {
-    expect(Markdown::render($markdown))->not->toContain('javascript:', 'vbscript:');
+    // The text of the link stays, and nothing opens the address
+    expect(Markdown::render($markdown))->not->toContain('href');
 })->with([
     'javascript link' => ['[click](javascript:alert(1))'],
     'vbscript link' => ['[click](vbscript:msgbox(1))'],
