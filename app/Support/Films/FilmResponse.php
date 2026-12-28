@@ -49,6 +49,16 @@ final class FilmResponse
     }
 
     /**
+     * The words for the operator, or null: an instance in production that stores a film lets its web server send it
+     */
+    public static function problem(): ?string
+    {
+        return app()->isProduction() && config('replays.sent_by') === null && Replay::query()->whereNotNull('path')->exists()
+            ? 'set REPLAYS_SENT_BY='.self::SENT_BY_WEB_SERVER.', with the location /_films/ in the web server (SELF_HOSTING.md, "Films of replays")'
+            : null;
+    }
+
+    /**
      * Which film this is, as one short text in its address: the parts of two films never mix in one player. Null: no film
      */
     public static function version(?Replay $film): ?string
