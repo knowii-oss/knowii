@@ -337,7 +337,7 @@ function HandMark({ step, isSaving, isRefused, onMark }: { step: ProgramStep; is
           'to come': PROGRAM_WORDS.markFrom(dayText(step.event.starts_at, zone), hourText(step.event.starts_at, zone)),
           now: PROGRAM_WORDS.markEventNow,
           replay: PROGRAM_WORDS.markEvent,
-          over: PROGRAM_WORDS.markEventOver,
+          over: step.event.replay === 'planned' ? PROGRAM_WORDS.markEventOverNotYet : PROGRAM_WORDS.markEventOver,
         }[state];
   return (
     <div className="flex flex-col items-start gap-3">

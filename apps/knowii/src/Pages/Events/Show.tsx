@@ -289,6 +289,9 @@ export default function EventPage({
 
                 {/* After the event (#1516, design 6.2 point 2): the replay, the notes, and the link of the host to the form */}
                 <EventAfter
+                  communityCuid={community.cuid}
+                  spaceCuid={space.cuid}
+                  onChanged={reloadPage}
                   event={event}
                   canUpdate={permissions.canUpdate}
                   editHref={`${route(EVENT_EDIT_URL, { communitySlug: community.slug, spaceSlug: space.slug, eventSlug: event.slug })}#event-after`}

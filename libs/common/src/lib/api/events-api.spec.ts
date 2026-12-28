@@ -33,9 +33,7 @@ const event = {
   space: { cuid: 's1', slug: 'office-hours', name: 'Office hours' },
   body: null,
   body_html: null,
-  can_view_replay: true,
-  replay_url: null,
-  replay: null,
+  replay: { state: 'absent', source: null, url: null, video: null, published_at: null, planned_until: null, team: null },
   notes: null,
   notes_html: null,
   created_at: '2026-11-10T10:00:00.000000Z',
@@ -284,6 +282,25 @@ describe('the calls of events (#1514, ADR 0053)', () => {
       expect(callOf(fetchMock).options.method).toBe('DELETE');
       expect(callOf(fetchMock).options.body).toBeUndefined();
       expect(result.ok).toBe(true);
+    });
+
+    it('reads, saves and removes the replay of an event (#1936)', async () => {
+      const { replay } = event;
+      const { get, save, remove } = knowiiApiClient.communities.events.replay;
+      let fetchMock = answer({ message: 'Replay', data: replay });
+      expect(await get('c1', 's1', 'e1')).toMatchObject({ ok: true, data: { state: 'absent', team: null } });
+      expect(callOf(fetchMock)).toMatchObject({ url: '/api/v1/communities/c1/spaces/s1/events/e1/replay', options: { method: 'GET' } });
+
+      fetchMock = answer({ message: 'Replay', data: replay });
+      expect((await save('c1', 's1', 'e1', { published: false })).ok).toBe(true);
+      expect(callOf(fetchMock)).toMatchObject({
+        url: '/api/v1/communities/c1/spaces/s1/events/e1/replay',
+        options: { method: 'PATCH', body: JSON.stringify({ published: false }) },
+      });
+
+      fetchMock = noContent();
+      expect((await remove('c1', 's1', 'e1')).ok).toBe(true);
+      expect(callOf(fetchMock)).toMatchObject({ url: '/api/v1/communities/c1/spaces/s1/events/e1/replay', options: { method: 'DELETE' } });
     });
 
     it('lists the members of one answer, with the pagination and the three numbers', async () => {

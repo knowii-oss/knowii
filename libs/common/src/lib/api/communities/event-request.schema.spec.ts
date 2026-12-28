@@ -11,6 +11,7 @@ import {
   EVENT_SCOPES,
   eventCapacityOf,
   eventFormSchema,
+  eventReplayRequestSchema,
   eventRequestSchema,
   eventScopeSchema,
   eventUpdateRequestSchema,
@@ -30,7 +31,6 @@ const form = {
   location_visibility: 'members',
   capacity: '',
   replay_expected: false,
-  replay_url: '',
   notes: '',
 };
 
@@ -77,7 +77,6 @@ describe('eventFormSchema (#1514, design 6.3)', () => {
       location_visibility: 'members',
       capacity: '',
       replay_expected: false,
-      replay_url: '',
       notes: '',
     });
 
@@ -184,17 +183,35 @@ describe('eventRequestSchema (#1514, ADR 0053)', () => {
     expect(changed).toEqual({ title: 'A better title', location_visibility: 'going', capacity: null, replay_expected: false });
   });
 
-  it('takes the replay link and the notes in a change only, empty or null to clear them (#1516)', () => {
-    expect(eventUpdateRequestSchema.parse({ replay_url: 'https://example.com/replay', notes: 'The **slides**' })).toEqual({
-      replay_url: 'https://example.com/replay',
+  it('takes the notes in a change only, empty or null to clear them, and never the replay (#1516, #1936)', () => {
+    expect(eventUpdateRequestSchema.parse({ notes: 'The **slides**', replay_url: 'https://example.com/replay' })).toEqual({
       notes: 'The **slides**',
     });
-    expect(eventUpdateRequestSchema.safeParse({ replay_url: null, notes: null }).success).toBe(true);
-    expect(eventUpdateRequestSchema.safeParse({ replay_url: '' }).success).toBe(true);
-    expect(eventUpdateRequestSchema.safeParse({ replay_url: ['java', 'script:alert(1)'].join('') }).success).toBe(false);
-    expect(eventUpdateRequestSchema.safeParse({ replay_url: `https://example.com/${'a'.repeat(2048)}` }).success).toBe(false);
+    expect(eventUpdateRequestSchema.safeParse({ notes: null }).success).toBe(true);
+    expect(eventUpdateRequestSchema.safeParse({ notes: '' }).success).toBe(true);
     expect(eventUpdateRequestSchema.safeParse({ notes: 'x'.repeat(20001) }).success).toBe(false);
-    expect(eventRequestSchema.parse({ ...request, replay_url: 'https://example.com/replay' })).not.toHaveProperty('replay_url');
+    expect(eventRequestSchema.parse({ ...request, notes: 'The slides' })).not.toHaveProperty('notes');
+  });
+
+  it('takes a link of a replay, its publication, or "there is no replay" alone (#1936)', () => {
+    const takes = (input: unknown) => eventReplayRequestSchema.safeParse(input).success;
+
+    expect(eventReplayRequestSchema.parse({ url: ' https://example.com/replay ' })).toEqual({ url: 'https://example.com/replay' });
+    expect([{ url: 'https://example.com', published: false }, { published: true }, { state: 'none' }].map(takes)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(
+      [
+        {},
+        { url: '' },
+        { url: ['java', 'script:alert(1)'].join('') },
+        { url: `https://example.com/${'a'.repeat(2048)}` },
+        { state: 'ready' },
+        { state: 'none', published: true },
+      ].filter(takes),
+    ).toEqual([]);
   });
 
   it('accepts a change of one field', () => {

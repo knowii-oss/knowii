@@ -307,14 +307,17 @@ export const PROGRAM_WORDS = {
 
   // An event as a step
   draftEvent: 'Draft, members do not see it',
-  over: 'Over, no replay yet',
+  over: 'Over, no replay',
+  // The host said that a replay will exist, and it is not late (#1936)
+  overNotYet: 'Over, no replay yet',
   cancelled: 'Cancelled',
   nowUntil: (hour: string) => `Now, until ${hour}`,
   replay: 'Replay',
   // Before the title of the next event: "On 14 January, 18:00:"
   onDay: (day: string, hour: string) => `On ${day}, ${hour}:`,
   markEvent: 'Mark it when you were there, or when you watched the replay.',
-  markEventOver: 'It is over and has no replay yet. Were you there? Then mark it. If not, your program does not wait for it.',
+  markEventOver: 'It is over and has no replay. Were you there? Then mark it. If not, your program does not wait for it.',
+  markEventOverNotYet: 'It is over and has no replay yet. Were you there? Then mark it. If not, your program does not wait for it.',
   markEventNow: 'Mark it when you were there.',
   markFrom: (day: string, hour: string) => `It starts on ${day} at ${hour}. You can mark it from then on.`,
   wereYouThere: 'Were you there? Press the circle.',

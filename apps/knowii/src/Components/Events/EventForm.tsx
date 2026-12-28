@@ -27,7 +27,6 @@ import {
   MAX_EVENT_DURATION_HOURS,
   MAX_LENGTH_EVENT_COVER_ALT,
   MAX_LENGTH_EVENT_PLACE,
-  MAX_LENGTH_EVENT_REPLAY_URL,
   MAX_LENGTH_EVENT_TITLE,
   MAX_UPLOAD_SIZE_BYTES,
   MIN_EVENT_CAPACITY,
@@ -161,7 +160,6 @@ function startValues(event: SpaceEvent | null, defaultZone: string): EventFormVa
     capacity: typeof event?.capacity === 'number' ? String(event.capacity) : '',
     replay_expected: event?.replay_expected ?? false,
     // After the event (#1516): empty means none
-    replay_url: event?.replay_url ?? '',
     notes: event?.notes ?? '',
   };
 }
@@ -454,7 +452,6 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
       location_visibility: 'location_visibility',
       capacity: 'capacity',
       replay_expected: 'replay_expected',
-      replay_url: 'replay_url',
       notes: 'notes',
     };
     let shown = false;
@@ -599,10 +596,6 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
       // After the event (#1516): only the form of a published event that ended shows the two fields. An empty field
       // clears its value
       if (showsAfterEvent) {
-        const replayUrl = values.replay_url.trim();
-        if (replayUrl !== before.replay_url) {
-          changes.replay_url = replayUrl === '' ? null : replayUrl;
-        }
         if (values.notes !== before.notes) {
           changes.notes = values.notes;
         }
@@ -1057,31 +1050,6 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
       {showsAfterEvent && (
         <fieldset id="event-after" className="flex flex-col gap-4 rounded-xl border border-border p-4">
           <legend className="px-1 text-base font-extrabold">{EVENT_WORDS.afterEventLegend}</legend>
-          <div>
-            <InputLabel htmlFor="event-replay-url">{EVENT_WORDS.fieldReplayUrl}</InputLabel>
-            <TextInput
-              id="event-replay-url"
-              type="url"
-              inputMode="url"
-              autoComplete="off"
-              wrapperClassName="mt-1"
-              maxLength={MAX_LENGTH_EVENT_REPLAY_URL}
-              invalid={!!errors.replay_url}
-              aria-describedby={describedBy(
-                'event-replay-url-consent',
-                'event-replay-url-who',
-                errors.replay_url && 'event-replay-url-error',
-              )}
-              {...form.register('replay_url')}
-            />
-            <p id="event-replay-url-consent" className="mt-1 text-xs text-muted">
-              {EVENT_WORDS.replayConsent}
-            </p>
-            <p id="event-replay-url-who" className="mt-1 text-xs text-muted">
-              {EVENT_WORDS.replayWho}
-            </p>
-            <InputError id="event-replay-url-error" className="mt-2" message={errors.replay_url?.message} />
-          </div>
           <div>
             <InputLabel htmlFor="event-notes">{EVENT_WORDS.fieldNotes}</InputLabel>
             <div className="mt-1">

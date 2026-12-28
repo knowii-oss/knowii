@@ -8,7 +8,7 @@ import {
 } from '../constants';
 import { characterCount } from './space-lock-screen.schema';
 import { baseEntitySchema } from './base-entity.schema';
-import { eventStateSchema } from './event.schema';
+import { eventReplayStateSchema, eventStateSchema } from './event.schema';
 import { resourceTypeSchema } from './resource.schema';
 import { lockedSpaceSchema, spaceTypeSchema } from './space.schema';
 
@@ -33,6 +33,8 @@ const programEventSchema = z.object({
   ends_at: z.coerce.date(),
   state: eventStateSchema,
   has_replay: z.boolean(),
+  // Without a replay: whether one can still come (#1936)
+  replay: eventReplayStateSchema,
 });
 
 const targetSpaceSchema = z.object({ cuid: z.string(), slug: z.string() });

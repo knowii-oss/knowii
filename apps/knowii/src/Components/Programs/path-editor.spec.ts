@@ -34,6 +34,7 @@ const EVENT = {
   ends_at: new Date('2020-01-01T11:00:00Z'),
   state: 'published',
   has_replay: true,
+  replay: 'published' as const,
 } as const;
 const PAGE: ProgramTarget = {
   type: 'page',
@@ -634,7 +635,7 @@ describe('every kind of target (#1865)', () => {
 
   it.each<[string, Partial<EditStep>, boolean]>([
     ['an event with a replay', { event }, false],
-    ['an event over without a replay', { event: { ...event, has_replay: false } }, true],
+    ['an event over without a replay', { event: { ...event, has_replay: false, replay: 'absent' } }, true],
     ['a cancelled event', { event: { ...event, state: 'cancelled' } }, true],
     ['a course with lessons', { lessons: 1 }, false],
     ['a course without a lesson', { lessons: 0 }, true],

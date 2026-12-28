@@ -154,7 +154,13 @@ const CHAT: ProgramTarget = { ...inSpace('space', 'Say hello', 'hello'), space_t
 const CALL: ProgramTarget = {
   ...inSpace('event', 'The first call', 'Live'),
   minutes: 60,
-  event: { starts_at: new Date('2020-01-14T18:00:00Z'), ends_at: new Date('2020-01-14T19:00:00Z'), state: 'published', has_replay: true },
+  event: {
+    starts_at: new Date('2020-01-14T18:00:00Z'),
+    ends_at: new Date('2020-01-14T19:00:00Z'),
+    state: 'published',
+    has_replay: true,
+    replay: 'published',
+  },
 };
 const VIDEO: ProgramTarget = { ...inSpace('resource', 'A talk', 'Library'), minutes: 12, resource_type: 'video' };
 

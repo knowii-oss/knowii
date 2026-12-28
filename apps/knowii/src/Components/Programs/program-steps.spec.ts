@@ -114,7 +114,12 @@ describe('the address of a step (#1866)', () => {
 });
 
 describe('the row of an event that is a draft (#1865)', () => {
-  const event = { starts_at: new Date('2027-01-14T18:00:00Z'), ends_at: new Date('2027-01-14T19:00:00Z'), has_replay: false };
+  const event = {
+    starts_at: new Date('2027-01-14T18:00:00Z'),
+    ends_at: new Date('2027-01-14T19:00:00Z'),
+    has_replay: false,
+    replay: 'absent' as const,
+  };
 
   it('says to a person who sees it that the members do not', () => {
     const row = (state: 'draft' | 'published') =>
@@ -219,6 +224,7 @@ const eventAt = (from: number, to: number, changes: Partial<NonNullable<ProgramS
     ends_at: new Date(NOW.getTime() + to * HOUR),
     state: 'published',
     has_replay: false,
+    replay: changes.has_replay === true ? 'published' : 'absent',
     ...changes,
   },
 });
@@ -242,6 +248,8 @@ const STATES: Record<string, Partial<ProgramStep>> = {
   'event now': eventAt(-0.5, 0.5),
   'event replay': eventAt(-2, -1, { has_replay: true }),
   'event over': eventAt(-2, -1),
+  'event over, planned': eventAt(-2, -1, { replay: 'planned' }),
+  'event over, late': eventAt(-2, -1, { replay: 'unavailable' }),
   'event cancelled': eventAt(1, 2, { state: 'cancelled' }),
   'event draft': eventAt(1, 2, { state: 'draft' }),
 };
@@ -284,7 +292,9 @@ describe('what a row says about each kind of step (#1865)', () => {
     ['event to come', 'Event, 14 January, 20:30, 10 min'],
     ['event now', 'Event, now, until 20:00'],
     ['event replay', 'Event, replay, 10 min'],
-    ['event over', 'Event, over, no replay yet'],
+    ['event over', 'Event, over, no replay'],
+    ['event over, late', 'Event, over, no replay'],
+    ['event over, planned', 'Event, over, no replay yet'],
     ['event cancelled', 'Event, cancelled'],
     ['course with lessons', 'Course, 8 lessons, 10 min'],
     ['course without a lesson', 'Course, no lesson yet'],
@@ -311,7 +321,13 @@ describe('the way past each kind of step (#1865)', () => {
   const page = (cuid: string) => programStepOf(cuid);
   const toCome = programStepOf('call', {
     ...eventAt(0, 0),
-    event: { starts_at: new Date(Date.now() + HOUR), ends_at: new Date(Date.now() + 2 * HOUR), state: 'published', has_replay: false },
+    event: {
+      starts_at: new Date(Date.now() + HOUR),
+      ends_at: new Date(Date.now() + 2 * HOUR),
+      state: 'published',
+      has_replay: false,
+      replay: 'absent',
+    },
   });
   const cancelled = programStepOf('off', { ...eventAt(1, 2, { state: 'cancelled' }), counts: false });
 
@@ -433,7 +449,7 @@ describe('the end of a stage (#1865)', () => {
 
   it('gives no result of a stage with only an event that is a draft: the members do not see it', () => {
     const at = new Date();
-    const event = { starts_at: at, ends_at: at, state: 'draft' as const, has_replay: false };
+    const event = { starts_at: at, ends_at: at, state: 'draft' as const, has_replay: false, replay: 'absent' as const };
     const stage = programStageOf('s3', [programStepOf('d', { type: 'event', event })], { title: 'Share', result: 'one talk' });
     expect(stagesWithResults(stagedOf([first, { ...second, result: 'ten links' }, stage])).map(({ cuid }) => cuid)).toEqual(['s1', 's2']);
   });
