@@ -217,8 +217,14 @@ export function FilmPlayer({ account, film, url, durationMs, title, onTryAgain }
 
   // The place stays in this browser, every 5 seconds and at each pause
   const last = useRef(0);
+  const before = useRef(0);
   const onTime = () => {
     const now = video.current?.currentTime ?? 0;
+    // A film that moves is loaded. After fast jumps, Safari can play on without the event that says it
+    if (now > before.current && now - before.current < 1 && video.current?.seeking === false) {
+      setWaiting(false);
+    }
+    before.current = now;
     // A jump that waits: the film is still at the place of before
     if (seek.current.to === null) {
       setAt(now);
@@ -291,7 +297,8 @@ export function FilmPlayer({ account, film, url, durationMs, title, onTryAgain }
             setPlaying(false);
             keepFilmPlace(account, film, video.current?.currentTime ?? 0, total);
           }}
-          onEnded={() => setEnded(true)}
+          // A jump that waits: the person left the end already
+          onEnded={() => setEnded(seek.current.to === null)}
           onError={() => {
             // The control that has the focus works no more: the focus goes to the one that helps
             if (figure.current?.contains(document.activeElement) === true) {
@@ -375,6 +382,8 @@ export function FilmPlayer({ account, film, url, durationMs, title, onTryAgain }
           <Line part={total === 0 ? 0 : at / total} loaded={total === 0 ? 0 : loaded / total} />
           <input
             type="range"
+            // The line below goes from left to right in every language, as the ones of all players
+            dir="ltr"
             min={0}
             max={Math.floor(total)}
             step={1}
@@ -443,6 +452,7 @@ export function FilmPlayer({ account, film, url, durationMs, title, onTryAgain }
                   <Line part={muted ? 0 : volume} />
                   <input
                     type="range"
+                    dir="ltr"
                     min={0}
                     max={100}
                     step={5}
