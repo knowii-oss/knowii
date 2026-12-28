@@ -36,6 +36,17 @@ describe('the meeting of an event in a live room (#1933)', () => {
     expect(screen.queryByText(HERE)).toBeNull();
   });
 
+  it.each([
+    [true, true, 'The room is for the members who answer Yes.'],
+    [true, false, 'The room is for the members who answered Yes.'],
+    [false, true, 'The meeting address is for the members who answer Yes.'],
+  ])('tells a member without a Yes who it is for (room: %s, takes answers: %s)', (has_room, can_answer, words) => {
+    const event = eventFixture('e1', 'Review', { has_room, can_answer, can_view_location: false, meeting_url: null, place: null });
+    render(<EventMeeting event={event} isMember now={EVENT_TEST_NOW} />);
+    expect(screen.getByText(words)).toBeVisible();
+    expect(screen.queryByText(HERE)).toBeNull();
+  });
+
   it('says that an address comes for an event without a room', () => {
     render(<EventMeeting event={eventFixture('e1', 'Review', { meeting_url: null, place: null })} isMember now={EVENT_TEST_NOW} />);
     expect(screen.getByText('Meeting address to come')).toBeVisible();

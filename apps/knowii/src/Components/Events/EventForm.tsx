@@ -390,7 +390,12 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
       typedAddress.current = form.getValues('meeting_url');
     }
     setWhere(choice);
-    form.clearErrors('meeting_url');
+    // What the server or the form said about the choice of before: also a room that is too small, or an event that is too long for it
+    form.clearErrors(['meeting_url', 'place', 'capacity']);
+    if (formError !== EVENT_WORDS.fixTheFields) {
+      setFormError(null);
+    }
+    setFreeStarts([]);
     // A hidden field never stops a save
     form.setValue('meeting_url', choice === 'address' ? typedAddress.current : '', { shouldDirty: true });
   };
@@ -563,9 +568,12 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
    * words of the server; a field error shows next to its field. `savedBefore`: what the requests before this one saved.
    */
   const fail = (result: Extract<ApiMetadataResult<unknown>, { ok: false }>, savedBefore?: string) => {
-    const messages = [showFieldErrors(result) ? undefined : result.message, savedBefore].filter((message) => message !== undefined);
+    const starts = freeStartsOf(result.metadata);
+    const words = [showFieldErrors(result) ? undefined : result.message, savedBefore].filter((message) => message !== undefined);
+    // The free times stand under the sentence that names them
+    const messages = starts.length > 0 ? words.reverse() : words;
     setFormError(messages.length === 0 ? null : messages.join(' '));
-    setFreeStarts(freeStartsOf(result.metadata));
+    setFreeStarts(starts);
   };
 
   /**
@@ -625,6 +633,14 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
     }
     if (choosesHost && chosenHost === null) {
       setHostError(EVENT_WORDS.hostMissing);
+      setFormError(EVENT_WORDS.fixTheFields);
+      refused();
+      return;
+    }
+    // A draft can wait for its place. The members read a published event
+    const isForMembers = intent === 'publish' || (intent === 'save' && current?.state === 'published');
+    if (where === 'place' && values.place.trim() === '' && isForMembers) {
+      form.setError('place', { message: EVENT_WORDS.placeMissing });
       setFormError(EVENT_WORDS.fixTheFields);
       refused();
       return;
@@ -771,6 +787,9 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
         setChecked(whenOf(form.getValues()));
         setChoiceMissing(true);
         setFormError(EVENT_WORDS.fixTheFields);
+        // No words of the last answer stay beside the ones of this one
+        setFreeStarts([]);
+        setChosenStart('');
         refused();
       },
     );

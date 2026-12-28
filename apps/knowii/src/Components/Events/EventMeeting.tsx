@@ -33,6 +33,13 @@ export function EventMeeting({ event, isMember, now }: EventMeetingProps) {
   const url = canJoin ? safeHttpUrl(event.meeting_url) : null;
   const canHappen = event.state !== 'cancelled' && !isOver(event, now);
   const place = event.place?.trim() ?? '';
+  const forYes = event.has_room
+    ? event.can_answer
+      ? EVENT_WORDS.roomForYes
+      : EVENT_WORDS.roomForYesClosed
+    : event.can_answer
+      ? EVENT_WORDS.meetingForYes
+      : EVENT_WORDS.meetingForYesClosed;
   if (event.can_view_location && place === '' && !(event.has_room ? canHappen : canJoin)) {
     return null;
   }
@@ -75,7 +82,7 @@ export function EventMeeting({ event, isMember, now }: EventMeetingProps) {
           <SignInPrompt>{EVENT_WORDS.signIn}</SignInPrompt>
         </>
       ) : (
-        <p>{isMember ? (event.can_answer ? EVENT_WORDS.meetingForYes : EVENT_WORDS.meetingForYesClosed) : EVENT_WORDS.meetingForMembers}</p>
+        <p>{isMember ? forYes : EVENT_WORDS.meetingForMembers}</p>
       )}
     </section>
   );
