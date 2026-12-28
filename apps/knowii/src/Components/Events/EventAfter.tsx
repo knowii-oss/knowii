@@ -2,7 +2,7 @@ import type { SpaceEvent } from '@knowii/common';
 import { toDate } from '@knowii/common';
 import { useLayoutEffect, useRef } from 'react';
 import { FaPen } from 'react-icons/fa6';
-import { cn, ErrorBoundary, focusInView, LinkButton, MarkdownContent } from '@/Components/ui';
+import { ErrorBoundary, focusInView, LinkButton, MarkdownContent } from '@/Components/ui';
 import { EVENT_WORDS } from './event-words';
 import { EventReplay } from './EventReplay';
 import { ReplayMedia } from './ReplayMedia';
@@ -54,7 +54,7 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
   }
   if (event.state === 'cancelled' && replay?.team?.state === 'ready') {
     return (
-      <section aria-labelledby="event-after-title" className="flex flex-col gap-4 pb-6">
+      <section aria-labelledby="event-after-title" className="flex flex-col gap-4">
         <h2 id="event-after-title" className="text-lg font-extrabold">
           {EVENT_WORDS.replay}
         </h2>
@@ -75,7 +75,7 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
     <section
       ref={section}
       aria-labelledby="event-after-title"
-      className={cn('flex flex-col gap-4', !isFirst && 'pb-6')}
+      className="flex flex-col gap-4"
       onFocus={(focus) => {
         lastFocused.current = focus.target;
       }}

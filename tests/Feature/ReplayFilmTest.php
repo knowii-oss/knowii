@@ -215,15 +215,17 @@ test('a part is the bytes that were asked', function (string $range, int $start,
     'more than the whole, from the end' => ['bytes=-99999', 0, FLM_BYTES],
 ]);
 
-test('a range has 2 MB at most when PHP sends it, a film without a range is whole, and a HEAD has no body', function () {
+test('a range without an end has 2 MB at most when PHP sends it, one with an end is as asked, a film without a range is whole, and a HEAD has no body', function () {
     $film = StorageFiles::film($this->event, 5 * 1024);
     $size = 5 * 1024 * 1024;
 
-    foreach (['bytes=0-' => 0, 'bytes=100-' => 100, 'bytes=3000000-5200000' => 3_000_000, 'bytes=-4000000' => $size - 4_000_000] as $range => $start) {
+    foreach (['bytes=0-' => 0, 'bytes=100-' => 100, 'bytes=-4000000' => $size - 4_000_000] as $range => $start) {
         $part = flmAsk('member', ['Range' => $range])->assertStatus(206)
             ->assertHeader('Content-Range', "bytes {$start}-".min($size - 1, $start + FilmPart::MAX_BYTES - 1).'/'.$size);
         expect(strlen(flmBody($part)))->toBe((int) $part->headers->get('Content-Length'))->toBeLessThanOrEqual(FilmPart::MAX_BYTES);
     }
+    $asked = flmAsk('member', ['Range' => 'bytes=1000000-5199999'])->assertStatus(206)->assertHeader('Content-Range', "bytes 1000000-5199999/{$size}");
+    expect(strlen(flmBody($asked)))->toBe(4_200_000);
     // Several ranges in one request: the whole film, as the RFC allows
     expect(strlen(flmBody(flmAsk('member')->assertOk())))->toBe($size)
         ->and(strlen(flmBody(flmAsk('member', ['Range' => 'bytes=0-1,5-6'])->assertOk())))->toBe($size);

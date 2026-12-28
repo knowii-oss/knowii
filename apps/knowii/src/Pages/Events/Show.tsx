@@ -79,7 +79,7 @@ interface Props {
  * The page of an event of an events space (#1514, #1515, ADR 0053, design 6.2). In this order: the title (the only h1),
  * the state as text, the cover, the date in the zone of the reader, "Add to calendar" for a member (#1515), the host,
  * the answer of the reader, where it happens, the description, the replay and the notes after the event (#1516), and
- * after the article the comments (#1516). A visitor and
+ * after the article the comments (#1516). A published replay and the notes stand directly after the date (#1937). A visitor and
  * a person who is not a member read it in a public space, without the meeting address: the server cuts it. A visitor
  * reads the comments with the prompt to sign in.
  *
@@ -255,7 +255,7 @@ export default function EventPage({
         <WithProgram community={community} beside={beside}>
           {(bar) => (
             <>
-              <article aria-labelledby="event-title" className="flex flex-col gap-6">
+              <article aria-labelledby="event-title" className="flex flex-col gap-6 pb-6">
                 <header className="flex flex-col gap-3">
                   <h1
                     dir="auto"
