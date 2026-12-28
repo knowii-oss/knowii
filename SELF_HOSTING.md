@@ -990,14 +990,15 @@ Optional, and only with [live rooms](#live-rooms). A small program beside the me
 
    Two numbers protect the disk, because they answer two questions. Under **15 GB** nothing new begins: no film is made or accepted, and the health check warns you. This number is no setting. Under **`MEDIA_MIN_FREE_GB`** a recording that runs ends too. What is between them is for that recording, because a session does not take place again. So the warning always comes before a recording ends.
 
-5. **The firewall of the server.** The media server and the recorder need nothing of the server itself. Refuse the new connections from their network to it. The first command prints the addresses of the network, for example `172.20.0.0/16`, and the second one is for `ufw`:
+5. **The firewall of the server.** The media server and the recorder need nothing of the server itself. Refuse the new connections from their network to it. The first command prints the addresses of the network, for example `172.20.0.0/16`, and the two others are for `ufw`:
 
    ```bash
    docker network inspect --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}' <project>_media
    sudo ufw prepend deny from <addresses>
+   sudo ufw status numbered
    ```
 
-   With another firewall, write the same rule for the incoming connections of the server (`INPUT`). The services go on reaching each other. When you delete the network and make it again, look at its addresses again.
+   The last one must say `Status: active`, with your rule as the first one. `ufw` keeps it after a restart of the server. When the first command prints two addresses (IPv4 and IPv6), write one rule for each. With another firewall, write the same rule for the incoming connections of the server (`INPUT`). The services go on reaching each other. When you delete the network and make it again, look at its addresses again.
 
 6. **Check it** with `docker compose -f compose.production.yaml exec -T app php artisan app:health --only=media`. `OK   media` says that the recorder answers, that both have the same secret and the same volume, and that 15 GB are free. Every other line names the cause.
 
