@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef } from 'react';
 
+/**
+ * The minimum time between two loads of a page that nobody asked for: a change of the live connection, or the return to the tab
+ */
+export const SHELL_RELOAD_GAP_MS = 10_000;
+
 interface SpacedState {
   running: boolean;
   // A call came while a run was on

@@ -16,6 +16,7 @@ import {
 import { FaPlus } from 'react-icons/fa6';
 import { useIsVisitor } from '@/Components/Reader/Reader';
 import { EmptyState, ErrorBoundary, LinkButton, LinkTabs, LoadMoreButton, useFocusAfterRender } from '@/Components/ui';
+import { moveFocusFrom, useListAfterDrop } from '@/Components/ShownAgain/use-list-after-drop';
 import { comparePast, compareUpcoming, useNow } from './event-state';
 import { EVENT_WORDS } from './event-words';
 import { EventCard } from './EventCard';
@@ -175,26 +176,19 @@ function EventCards({ community, space, initialEvents, scope, sectionRef, emptyA
       (link) => link.dataset['eventLink'] === eventCuid,
     );
 
+  // The last card of the list went away: the link of the open list takes the focus
+  const openListLink = useCallback(() => sectionRef.current?.querySelector<HTMLElement>('a[aria-current="page"]') ?? null, [sectionRef]);
+
   /**
    * Remove the card of an event. When the focus is in it, the link of the next card takes it first (else the one of
    * the card before): a card that goes away would drop the focus on the page.
    */
   const removeCard = useCallback(
     (eventCuid: string) => {
-      const section = sectionRef.current;
-      const item = Array.from(section?.querySelectorAll<HTMLElement>('[data-event-card]') ?? []).find(
-        (card) => card.dataset['eventCard'] === eventCuid,
-      );
-      if (item && item.contains(document.activeElement)) {
-        const neighbour = item.nextElementSibling ?? item.previousElementSibling;
-        // The last card of the list: the link of the open list takes the focus
-        const target =
-          neighbour?.querySelector<HTMLElement>('[data-event-link]') ?? section?.querySelector<HTMLElement>('a[aria-current="page"]');
-        target?.focus();
-      }
+      moveFocusFrom(sectionRef.current, (cuid) => cuid === eventCuid, openListLink);
       setEvents((current) => current.filter((event) => event.cuid !== eventCuid));
     },
-    [sectionRef],
+    [sectionRef, openListLink],
   );
 
   /**
@@ -242,6 +236,23 @@ function EventCards({ community, space, initialEvents, scope, sectionRef, emptyA
     },
   });
 
+  // The changes of the time without a connection
+  useListAfterDrop<SpaceEvent>({
+    channel,
+    enabled: !isVisitor,
+    items: events,
+    nextOffset,
+    loading,
+    pageSize: EVENTS_PER_PAGE,
+    list: (limit, offset) => knowiiApiClient.communities.events.list(community.cuid, space.cuid, scope, limit, offset),
+    sectionRef,
+    whenEmpty: openListLink,
+    onLoaded: (loaded) => {
+      setEvents(loaded.items);
+      setNextOffset(loaded.nextOffset);
+    },
+  });
+
   const loadMore = async () => {
     if (nextOffset === null || loading) {
       return;
@@ -279,7 +290,7 @@ function EventCards({ community, space, initialEvents, scope, sectionRef, emptyA
       ) : (
         <ul aria-label={scope === 'past' ? EVENT_WORDS.pastList : EVENT_WORDS.upcomingList} className="flex flex-col gap-3">
           {events.map((event) => (
-            <li key={event.cuid} data-event-card={event.cuid}>
+            <li key={event.cuid} data-list-item={event.cuid}>
               <ErrorBoundary variant="block" label={`the event "${event.title}"`}>
                 <EventCard
                   event={event}

@@ -4,6 +4,7 @@ import { knowiiApiClient, POST_URL, POSTS_PER_PAGE, useAppData, useSocket } from
 import { FaArrowUp, FaPen } from 'react-icons/fa6';
 import { SignInPrompt, useIsVisitor } from '@/Components/Reader/Reader';
 import { Button, EmptyState, ErrorBoundary, LoadMoreButton } from '@/Components/ui';
+import { useListAfterDrop } from '@/Components/ShownAgain/use-list-after-drop';
 import { PostCard } from './PostCard';
 import { PostComposer } from './PostComposer';
 
@@ -92,6 +93,26 @@ export function PostList({ community, space, initialPosts, canContribute, canRea
     },
   });
 
+  // The posts of the time without a connection: the new ones wait behind the button too
+  useListAfterDrop<Post>({
+    channel,
+    enabled: !isVisitor,
+    items: posts,
+    nextOffset,
+    loading,
+    pageSize: POSTS_PER_PAGE,
+    list: (limit, offset) => knowiiApiClient.communities.posts.list(community.cuid, space.cuid, limit, offset),
+    sectionRef,
+    onLoaded: (loaded) => {
+      const shown = new Set(posts.map((post) => post.cuid));
+      const lastShown = loaded.items.findLastIndex((post) => shown.has(post.cuid));
+      const isNew = (post: Post, at: number) => at < lastShown && !shown.has(post.cuid);
+      setPosts(loaded.items.filter((post, at) => !isNew(post, at)));
+      setNewPosts(loaded.items.filter(isNew).map((post) => post.cuid));
+      setNextOffset(loaded.nextOffset);
+    },
+  });
+
   const showNewPosts = async () => {
     const result = await knowiiApiClient.communities.posts.list(community.cuid, space.cuid, POSTS_PER_PAGE, 0);
     if (!result.ok) {
@@ -161,7 +182,7 @@ export function PostList({ community, space, initialPosts, canContribute, canRea
       ) : (
         <ul className="flex flex-col gap-3">
           {posts.map((post) => (
-            <li key={post.cuid}>
+            <li key={post.cuid} data-list-item={post.cuid}>
               <ErrorBoundary variant="block" label={`the post "${post.title}"`}>
                 <PostCard
                   post={post}

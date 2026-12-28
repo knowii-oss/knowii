@@ -1,11 +1,11 @@
 import { describe, expect, it, vi, beforeAll } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Community, Post, Space } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { PostList } from './PostList';
 import { menuEntries } from '@/test-utils/content-menu';
-import { emitSocketEvent } from '@/test-utils/fake-echo';
+import { dropAndReconnect, emitSocketEvent } from '@/test-utils/fake-echo';
 
 vi.mock('@inertiajs/react', () => ({
   // Nobody is signed in: the editors keep no text in the browser (#1622)
@@ -262,6 +262,93 @@ describe('PostList live updates (#1180)', () => {
 
     await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(1));
     expect(screen.queryByRole('link', { name: 'Second' })).not.toBeInTheDocument();
+  });
+
+  describe('after a lost connection', () => {
+    it('has "Load more" when the space has more than before', async () => {
+      const list = vi
+        .spyOn(knowiiApiClient.communities.posts, 'list')
+        .mockResolvedValue(answers([post('p8', 'New'), post('p1', 'Pinned', true), post('p2', 'Second')], 20));
+      renderLive();
+      drop();
+      await userEvent.click(await screen.findByRole('button', { name: 'Load more posts' }));
+      expect(list).toHaveBeenLastCalledWith('c1', 's1', 20, 20);
+    });
+    const answers = (items: Post[], next: number | null = null) => ({
+      ok: true as const,
+      message: '',
+      data: { items, pagination: pagination(next, items.length) },
+    });
+    const shown = () => screen.getAllByRole('article').map((card) => within(card).getAllByRole('link')[0]?.textContent);
+    const drop = () => act(() => dropAndReconnect(channel));
+
+    it('loads the posts that changed, and the new ones wait behind the button: the list does not move', async () => {
+      const list = vi
+        .spyOn(knowiiApiClient.communities.posts, 'list')
+        .mockResolvedValue(answers([post('p8', 'New'), post('p9', 'Newer'), { ...post('p2', 'Second'), title: 'Second, edited' }]));
+      renderLive();
+      const link = screen.getByRole('link', { name: 'Second' });
+      link.focus();
+      await userEvent.click(screen.getByRole('button', { name: /New post/ }));
+      await userEvent.type(await screen.findByLabelText(/^Title/), 'My text');
+
+      drop();
+
+      expect(await screen.findByText('2 new posts')).toBeInTheDocument();
+      expect(list).toHaveBeenCalledExactlyOnceWith('c1', 's1', 20, 0);
+      // The deleted one is out, and the element of the other one is the same
+      expect(link).toHaveTextContent('Second, edited');
+      expect(link).toBeInTheDocument();
+      expect(document.querySelectorAll('article')).toHaveLength(1);
+      expect(screen.getByLabelText(/^Title/)).toHaveValue('My text');
+      expect(screen.queryByText('Load more posts')).toBeNull();
+    });
+
+    it('reads once more when the list changed during the read: the answer can be older', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      let answer: (result: ReturnType<typeof answers>) => void = () => undefined;
+      const list = vi
+        .spyOn(knowiiApiClient.communities.posts, 'list')
+        .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+        .mockResolvedValue(answers([post('p2', 'Second, now')]));
+      renderLive();
+      drop();
+      act(() => emitSocketEvent(channel, 'space.post.deleted', { space_cuid: 's1', post_cuid: 'p1' }));
+      await act(async () => answer(answers([post('p1', 'Pinned', true), post('p2', 'Second')])));
+      expect(shown()).toEqual(['Second']);
+
+      // The gap between two reads
+      act(() => vi.advanceTimersByTime(9_000));
+      expect(list).toHaveBeenCalledOnce();
+      act(() => vi.advanceTimersByTime(1_000));
+      await waitFor(() => expect(shown()).toEqual(['Second, now']));
+      expect(list).toHaveBeenCalledTimes(2);
+      vi.useRealTimers();
+    });
+
+    it('shows the posts of an empty list at once', async () => {
+      const list = vi.spyOn(knowiiApiClient.communities.posts, 'list').mockResolvedValue(answers([]));
+      renderLive();
+      drop();
+      expect(await screen.findByText('No posts yet')).toBeInTheDocument();
+      cleanup();
+
+      render(
+        <AppDataProvider>
+          <PostList
+            community={community}
+            space={space}
+            initialPosts={{ items: [], pagination: pagination(null, 0) }}
+            canContribute
+            canReact
+          />
+        </AppDataProvider>,
+      );
+      list.mockResolvedValue(answers([post('p8', 'First')]));
+      drop();
+      expect(await screen.findByRole('link', { name: 'First' })).toBeInTheDocument();
+      expect(screen.queryByText('1 new post')).toBeNull();
+    });
   });
 
   it('ignores posts that are not shown and reactions of comments', () => {
