@@ -136,3 +136,29 @@ it('sends on the page of an event with a replay the same frame-src as on a lesso
         ->and(array_diff($frames($eventPage), $frames($this->get('/'))))->toBe([])
         ->and($frames($eventPage))->not->toContain('https://www.youtube.com')->not->toContain('https://vimeo.com');
 });
+
+it('lets a page connect to the media server of the live rooms, and to it alone, when the instance has one (#1933)', function () {
+    $headers = static function (?string $url): array {
+        $before = [$_SERVER['ROOMS_URL'] ?? null, $_ENV['ROOMS_URL'] ?? null];
+        try {
+            $_SERVER['ROOMS_URL'] = $_ENV['ROOMS_URL'] = $url;
+            $config = require config_path('secure-headers.php');
+        } finally {
+            [$_SERVER['ROOMS_URL'], $_ENV['ROOMS_URL']] = $before;
+        }
+
+        return [$config['csp']['connect-src']['allow'], $config['permissions-policy']];
+    };
+    [$without, $closed] = $headers('');
+    [$with, $open] = $headers('wss://rooms.example.com/');
+    [$local] = $headers('ws://localhost:3402');
+
+    expect(array_values(array_diff($with, $without)))->toBe(['wss://rooms.example.com', 'https://rooms.example.com'])
+        ->and(array_values(array_diff($local, $without)))->toBe(['ws://localhost:3402', 'http://localhost:3402'])
+        // The screen of a phone stays on in a room. A shared screen comes later
+        ->and($closed['screen-wake-lock']['self'])->toBeFalse()
+        ->and($open['screen-wake-lock']['self'])->toBeTrue()
+        ->and($open['display-capture']['self'])->toBeFalse()
+        ->and($open['camera']['self'])->toBeTrue()
+        ->and($open['microphone']['self'])->toBeTrue();
+});

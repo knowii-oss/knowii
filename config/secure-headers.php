@@ -18,6 +18,8 @@ $cspStorage = Sources::origin(env('UPLOADS_PUBLIC_URL'));
 $cspAnalytics = filled(env('PLAUSIBLE_DOMAIN')) ? Sources::origin(env('PLAUSIBLE_PROXY_URL')) : null;
 // The OpenID Connect provider of the instance (#1385), when it has one: the browser follows the redirect of a form to it
 $cspSignInProvider = Sources::origin(env('OIDC_ISSUER'));
+// The media server of the live rooms (#1933), when the instance has one: the page of a room connects to it
+$cspRooms = Sources::roomsOrigins(env('ROOMS_URL'));
 
 return [
 
@@ -440,10 +442,11 @@ return [
             'origins' => [],
         ],
 
+        // The screen of a phone stays on in a live room (#1933)
         'screen-wake-lock' => [
             'none' => false,
             '*' => false,
-            'self' => false,
+            'self' => $cspRooms !== [],
             'origins' => [],
         ],
 
@@ -548,6 +551,7 @@ return [
             'allow' => Sources::unique([
                 $cspReverb,
                 $cspAnalytics !== null ? $cspAnalytics.'/api/v1/event' : null,
+                ...$cspRooms,
                 ...array_slice($cspViteDevServer, 1),
                 ...Sources::list(env('CSP_CONNECT_SRC')),
             ]),
