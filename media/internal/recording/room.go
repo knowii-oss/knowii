@@ -65,8 +65,9 @@ type Events interface {
 	Begin(Media) Sink
 	// Speaking gives the sessions that speak now.
 	Speaking(sessions []string)
-	// Lost and Back say that the connection to the media server went away and came again.
+	// Lost says that the connection to the media server went away: what People gives can be old.
 	Lost()
+	// Back says that it came again, and that People gives the answers of now.
 	Back()
 	// Ended says that the recorder is out of the room and does not come back by itself.
 	Ended(why Why)

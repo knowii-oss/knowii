@@ -575,6 +575,54 @@ func TestAShortOutageIsAGap(t *testing.T) {
 	})
 }
 
+func TestNobodyIsStoredWhileTheMediaServerIsAway(t *testing.T) {
+	play(t, func(s *stage) {
+		s.store()
+		s.room.set("s1", "p1", Yes, microphone(false), camera)
+		s.room.set("s2", "p2", Yes, camera)
+		s.wait(4 * time.Second)
+		s.room.events.Lost() // the packets go on
+		s.wait(100 * time.Millisecond)
+		if state := s.r.State(); state.People != 0 || !state.Away || state.State != Running {
+			t.Errorf("%+v", state)
+		}
+		before := s.files()
+		s.wait(10 * time.Second)
+		if after := s.files(); after["p1"] != before["p1"] || after["p2"] != before["p2"] || after["p1"] == 0 || after["p2"] == 0 {
+			t.Errorf("%v, and then %v", before, after)
+		}
+		s.room.mu.Lock() // a no that the recorder could not hear
+		s.room.people[0].Answer = "no"
+		s.room.mu.Unlock()
+		s.room.events.Back()
+		s.wait(4 * time.Second)
+		if state := s.r.State(); state.People != 1 || state.Away {
+			t.Errorf("%+v", state)
+		}
+		if after := s.files(); after["p1"] != before["p1"] || after["p2"] <= before["p2"] {
+			t.Errorf("%v, and after it came back %v", before, after)
+		}
+	})
+}
+
+func TestAnOutageThatBeganBeforeStore(t *testing.T) {
+	play(t, func(s *stage) {
+		s.room.events.Lost()
+		s.wait(2 * time.Second)
+		if state := s.r.State(); state.State != Ready || !state.Away {
+			t.Errorf("%+v", state)
+		}
+		s.store()
+		s.wait(3 * time.Second)
+		if state := s.r.Stop(Asked); state.Away {
+			t.Errorf("an ended recording waits for nothing: %+v", state)
+		}
+		if gap := s.lines("gap"); len(gap) != 1 || gap[0]["from"] != 0.0 || gap[0]["to"] != 3000.0 {
+			t.Errorf("%v", gap)
+		}
+	})
+}
+
 func TestReadyWithoutStoreLeavesByItself(t *testing.T) {
 	play(t, func(s *stage) {
 		begin := time.Now()

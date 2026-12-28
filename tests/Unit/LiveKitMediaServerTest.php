@@ -116,7 +116,7 @@ test('a person whose permission names no source may send everything', function (
     expect(mediaServer()->people('a')[0]->sources)->toBe(KnowiiMediaSource::cases());
 });
 
-test('the recorder gets a place for one room: it sees and hears, nobody sees it, and it can do nothing (#1938)', function () {
+test('the recorder gets a place for one room: it sees and hears, nobody sees it, and it sends nothing (#1938)', function () {
     $this->freezeSecond();
 
     expect(mediaClaims(mediaServer()->signRecorder('a-room', 'a-recorder')))->toBe([
@@ -132,7 +132,7 @@ test('the recorder gets a place for one room: it sees and hears, nobody sees it,
             'canPublish' => false,
             'canSubscribe' => true,
             'canPublishData' => false,
-            'canUpdateOwnMetadata' => false,
+            'canUpdateOwnMetadata' => true,
         ],
     ]);
     Http::assertNothingSent();

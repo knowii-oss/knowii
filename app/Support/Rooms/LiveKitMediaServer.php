@@ -185,7 +185,8 @@ final readonly class LiveKitMediaServer implements MediaServer
             'canPublish' => false,
             'canSubscribe' => true,
             'canPublishData' => false,
-            'canUpdateOwnMetadata' => false,
+            // After an outage it writes a word on its own place, and what comes back says that it has every answer again
+            'canUpdateOwnMetadata' => true,
         ], MediaPlace::SECONDS, $identity);
     }
 

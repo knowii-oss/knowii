@@ -50,6 +50,7 @@ type State struct {
 	Bytes     int64 `json:"bytes"`
 	FreeBytes int64 `json:"free_bytes"`
 	People    int   `json:"people"` // who are stored now
+	Away      bool  `json:"away"`   // the media server: nobody is stored until it is back
 	LeftOut   bool  `json:"left_out"`
 }
 
@@ -171,6 +172,7 @@ func (r *Recording) State() State {
 	defer r.mu.Unlock()
 	r.askedAt = time.Now()
 	s := State{State: r.phase, Why: r.why, Bytes: bytes, FreeBytes: r.free, People: len(people), LeftOut: r.leftOut, At: r.length}
+	s.Away = !r.lostAt.IsZero() && (r.phase == Ready || r.phase == Running)
 	switch s.State {
 	case Running:
 		s.At = time.Since(r.start).Milliseconds()
@@ -228,11 +230,12 @@ func (r *Recording) Changed() {
 	r.choosing.Lock()
 	defer r.choosing.Unlock()
 	r.mu.Lock()
-	running, room, leftOut := r.phase == Running, r.room, r.leftOut
+	// Without the media server no answer is known: a no could be on its way, and the packets can still come.
+	running, lost, room, leftOut := r.phase == Running, !r.lostAt.IsZero(), r.room, r.leftOut
 	r.mu.Unlock()
 
 	people := map[string]Person{}
-	if running {
+	if running && !lost {
 		for _, p := range room.People() {
 			people[p.Session] = p
 		}
@@ -259,6 +262,9 @@ func (r *Recording) Changed() {
 				r.list.add(leftOutLine{"left_out", r.nowMs()})
 			}
 		}
+	}
+	if lost { // the same people come back, and their clocks stay
+		return
 	}
 	r.mu.Lock()
 	for session := range r.clocks {
@@ -323,16 +329,17 @@ func (r *Recording) Speaking(sessions []string) {
 	r.speakers = slices.Clone(sessions)
 }
 
-// Lost says that the media server does not answer.
+// Lost says that the media server does not answer. Nobody is stored until the answers are known again.
 func (r *Recording) Lost() {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	if r.lostAt.IsZero() {
 		r.lostAt = time.Now()
 	}
+	r.mu.Unlock()
+	r.Changed()
 }
 
-// Back says that it answers again.
+// Back says that they are.
 func (r *Recording) Back() {
 	r.mu.Lock()
 	lost, running := r.lostAt, r.phase == Running
