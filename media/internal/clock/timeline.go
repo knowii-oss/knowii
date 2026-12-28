@@ -92,7 +92,7 @@ func (t *Timeline) Report(rtp, sent, at int64) {
 	t.reports++
 	if t.arrival {
 		// The arrival drifts, so two reports that agree are better than it.
-		if t.reported.report(rtp, sent, at) {
+		if t.reported.report(rtp, sent) {
 			t.person.Report(sent, at)
 		}
 		if len(t.reported.offsets) < 2 {
@@ -101,8 +101,14 @@ func (t *Timeline) Report(rtp, sent, at int64) {
 		t.reported.changes += t.samples.changes + 1
 		t.samples, t.arrival = t.reported, false
 		t.usual, t.usualAt, t.pause, t.slip = [2]int64{}, at, nil, nil
-	} else if t.samples.report(rtp, sent, at) {
-		t.person.Report(sent, at)
+	} else {
+		changes := t.samples.changes
+		if t.samples.report(rtp, sent) {
+			t.person.Report(sent, at)
+		}
+		if t.samples.changes != changes { // what was usual belongs to the relation of before
+			t.usual, t.usualAt, t.pause, t.slip = [2]int64{}, at, nil, nil
+		}
 	}
 	t.reportAt = at
 }
@@ -117,7 +123,7 @@ func (t *Timeline) Known(at int64, end bool) bool {
 		return false
 	}
 	t.arrival, t.usual, t.usualAt = true, [2]int64{}, at
-	t.samples.report(t.firstRTP, t.firstAt, at)
+	t.samples.report(t.firstRTP, t.firstAt)
 	return true
 }
 
@@ -174,12 +180,16 @@ func (t *Timeline) endPause(at int64) (Shift, bool) {
 	if !known {
 		late = t.usually()
 	}
-	shift := Shift{From: t.pause.from, By: t.pause.least - max(late, t.usually())}
+	usual := max(late, t.usually())
+	if t.pause.least < t.usually() { // it comes too early. The pictures say what the network does now: it can be faster, or slower
+		usual = late
+	}
+	shift := Shift{From: t.pause.from, By: t.pause.least - usual}
 	t.pause = nil
 	if near(shift.By, 0, smallestShift) {
 		return shift, false
 	}
-	t.samples.shift(shift.By, at)
+	t.samples.shift(shift.By, t.person.toPerson(at))
 	return shift, true
 }
 
@@ -207,7 +217,7 @@ func (t *Timeline) watchSlip(rtp, at int64) []Shift {
 	shift := Shift{From: t.slip.from, By: t.slip.least - max(late, t.usually())}
 	t.slip = nil
 	if silent && !near(shift.By, 0, arrivalSlip) || !silent && known && shift.By > smallestSlip {
-		t.samples.shift(shift.By, at)
+		t.samples.shift(shift.By, t.person.toPerson(at))
 		return []Shift{shift}
 	}
 	return nil

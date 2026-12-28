@@ -97,6 +97,13 @@ func (p *Person) ToRecording(sent int64) int64 {
 	return sent + p.delay
 }
 
+// toPerson gives the moment on the clock of the person for a moment of the recording.
+func (p *Person) toPerson(at int64) int64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return at - p.delay
+}
+
 // packet notes how late a packet of a track came.
 func (p *Person) packet(track string, sent, at int64) {
 	p.mu.Lock()
@@ -139,8 +146,8 @@ type samples struct {
 	changes int // how often the relation became another one
 
 	guessed    bool  // the relation comes from a shift, and no report has told it yet
-	before     int64 // the relation before that shift. A report that still tells it was sent earlier
-	beforeTill int64
+	before     int64 // the relation before that shift
+	beforeTill int64 // on the clock of the person: a report that was sent until then can still tell the relation of before
 }
 
 const (
@@ -153,9 +160,9 @@ func (s *samples) duration(count int64) int64 { return int64(float64(count) * 1e
 
 // report takes one report: the sample count belongs to the moment sent. One strange report is noise, and the answer is false. Two
 // that agree are a new relation, for example after a pause.
-func (s *samples) report(count, sent, at int64) bool {
+func (s *samples) report(count, sent int64) bool {
 	offset := sent - s.duration(count)
-	if at < s.beforeTill && near(offset, s.before, sameRelation) {
+	if sent < s.beforeTill && near(offset, s.before, sameRelation) {
 		return true
 	}
 	if s.guessed && near(offset, s.target, newRelation) {
@@ -184,11 +191,12 @@ func (s *samples) report(count, sent, at int64) bool {
 }
 
 // shift moves everything from now on, because the count stood still or jumped. The next report tells it seconds later.
-func (s *samples) shift(by, at int64) {
-	if at > s.beforeTill || !s.guessed {
+// The moment sent is the one of the shift, on the clock of the person.
+func (s *samples) shift(by, sent int64) {
+	if !s.guessed {
 		s.before = s.target
 	}
-	s.beforeTill, s.guessed = at+15*Second, true
+	s.beforeTill, s.guessed = sent+Second, true
 	s.target += by
 	s.value += by
 	s.offsets, s.odd = []int64{s.target}, nil
