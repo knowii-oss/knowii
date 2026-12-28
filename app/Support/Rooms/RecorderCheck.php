@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Support\Rooms;
+
+use App\Contracts\Rooms\Recorder;
+use App\Enums\KnowiiFeature;
+use App\Exceptions\RecorderException;
+use App\Exceptions\RecorderUnavailableException;
+use App\Support\Features;
+use Illuminate\Support\Facades\Storage;
+
+/**
+ * The part of the check `media` of `app:health` that is about the recorder (#1938): it answers, knows the secret, writes a list that this version reads, shares its
+ * volume with the application, and the disk of the server has room for a recording. Each text names what to look at, and never a
+ * value.
+ */
+final readonly class RecorderCheck
+{
+    /**
+     * Below this, no new film is made (design, 7.7), so the operator reads it before a recording has to end
+     */
+    public const int FREE_GB = 15;
+
+    /**
+     * The recorder makes this file in the volume (media/internal/disk/disk.go)
+     */
+    public const string MARK = '.mark';
+
+    public function __construct(private Recorder $recorder) {}
+
+    /**
+     * Whether the operator set the recorder, and neither the recordings nor the live rooms that they need are switched off
+     */
+    public static function applies(): bool
+    {
+        return RecorderSettings::areSet() && ! Features::isSwitchedOff(KnowiiFeature::Recordings) && ! Features::isSwitchedOff(KnowiiFeature::Rooms);
+    }
+
+    /**
+     * The first problem, or none: the next one can come from it
+     *
+     * @return list<string>
+     */
+    public function problems(): array
+    {
+        $problem = $this->problem();
+
+        return $problem === null ? [] : [$problem];
+    }
+
+    private function problem(): ?string
+    {
+        try {
+            $health = $this->recorder->health();
+        } catch (RecorderUnavailableException $exception) {
+            return $exception->getMessage().' Is RECORDER_URL right, and does the media project run with the profile recordings?';
+        } catch (RecorderException $exception) {
+            return $exception->getMessage();
+        }
+
+        $mark = trim((string) Storage::disk(RecordingList::DISK)->get(self::MARK));
+        $freeGb = intdiv($health->freeBytes, 1_000_000_000);
+
+        return match (true) {
+            $health->listVersion !== RecordingList::VERSION => "The recorder {$health->version} writes a list of the version {$health->listVersion}, and this application reads the version ".RecordingList::VERSION.'. Use the compose.media.yaml of the commit that you run.',
+            $mark === '' || ! hash_equals($health->diskMark, $mark) => 'The application and the recorder do not share the volume media-work. Both need the one that compose.production.yaml makes.',
+            $freeGb < self::FREE_GB => "The disk of the recordings has {$freeGb} GB free, and ".self::FREE_GB.' GB is the least for a recording and its film. Make room on the server.',
+            default => null,
+        };
+    }
+}

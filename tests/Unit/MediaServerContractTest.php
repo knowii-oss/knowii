@@ -12,7 +12,6 @@ use App\Support\Rooms\MediaPlace;
 use App\Support\Rooms\MediaRoom;
 use App\Support\Rooms\MediaServerCheck;
 use Carbon\CarbonImmutable;
-use Firebase\JWT\JWT;
 use Illuminate\Http\Client\Factory;
 use Tests\Fakes\FakeMediaServer;
 use Tests\TestCase;
@@ -208,6 +207,20 @@ test('a person who is there and tries again with an earlier place stays out (#19
     $server->endRoom($room);
 })->with('media servers');
 
+test('the recorder comes in with a place of its own, and takes the place of nobody (#1938)', function (MediaServer $server) {
+    $room = newRoomName();
+    $server->makeRoom($room, 1);
+
+    expect(enterRoom($server, $server->signRecorder($room, 'recorder')))->toBe(101)
+        ->and(enterAs($server, $room, 'first'))->toBe(101)
+        ->and(enterAs($server, $room, 'second'))->toBe(500)
+        // The application sees it in the list of the people, so it has to know the name that it gave
+        ->and(waitUntil(static fn (): bool => identitiesIn($server, $room) === ['first', 'recorder']))->toBeTrue()
+        ->and(enterRoom($server, $server->signRecorder(newRoomName(), 'recorder')))->toBe(404);
+
+    $server->endRoom($room);
+})->with('media servers');
+
 test('an old place opens nothing, and one of before that still does', function (MediaServer $server) {
     $room = newRoomName();
     $server->makeRoom($room, 5);
@@ -269,18 +282,9 @@ test('a person may send what their place says, until our server says something e
 test('a participant that nobody sees is in the list, and is no person who counts', function (MediaServer $server) {
     $room = newRoomName();
     $server->makeRoom($room, 5);
-    expect(enterAs($server, $room, 'first'))->toBe(101);
-    if ($server instanceof FakeMediaServer) {
-        $server->enterHidden($room, 'recorder');
-    } else {
-        // Our server signs no such place yet: this one is signed here
-        $place = JWT::encode(['iss' => (string) getenv('ROOMS_TEST_API_KEY'), 'sub' => 'recorder', 'nbf' => time(), 'exp' => time() + 60, 'video' => [
-            'roomJoin' => true, 'room' => $room, 'hidden' => true, 'canPublish' => false, 'canSubscribe' => true,
-        ]], (string) getenv('ROOMS_TEST_API_SECRET'), 'HS256');
-        expect(enterRoom($server, $place))->toBe(101);
-    }
-
-    expect(waitUntil(static fn (): bool => identitiesIn($server, $room) === ['first', 'recorder']))->toBeTrue()
+    expect(enterAs($server, $room, 'first'))->toBe(101)
+        ->and(enterRoom($server, $server->signRecorder($room, 'recorder')))->toBe(101)
+        ->and(waitUntil(static fn (): bool => identitiesIn($server, $room) === ['first', 'recorder']))->toBeTrue()
         ->and(MediaPerson::counted($server->people($room)))->toBe(['first']);
 
     $server->endRoom($room);
@@ -333,6 +337,8 @@ test('a wrong room, a wrong person or wrong attributes never leave the applicati
             static fn () => $server->setAttributes('room', $wrong, ['hand' => 'up']),
             static fn () => new MediaPlace($wrong, 'first', []),
             static fn () => new MediaPlace('room', $wrong, []),
+            static fn () => $server->signRecorder($wrong, 'recorder'),
+            static fn () => $server->signRecorder('room', $wrong),
         ] as $call) {
             expect($call)->toThrow(InvalidArgumentException::class);
         }

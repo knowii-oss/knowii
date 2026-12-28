@@ -320,6 +320,7 @@ use App\Contracts\Retention\PrunesMailingListContacts;
 use App\Contracts\Rooms\JoinsRooms;
 use App\Contracts\Rooms\MediaServer;
 use App\Contracts\Rooms\ModeratesRooms;
+use App\Contracts\Rooms\Recorder;
 use App\Contracts\Rooms\RunsRooms;
 use App\Contracts\SpaceGroups\CreatesSpaceGroups;
 use App\Contracts\SpaceGroups\DeletesSpaceGroups;
@@ -365,6 +366,7 @@ use App\Support\RequestCredential;
 use App\Support\ResendClient;
 use App\Support\ReverbLiveConnections;
 use App\Support\ReverbPresenceChannels;
+use App\Support\Rooms\HttpRecorder;
 use App\Support\Rooms\LiveKitMediaServer;
 use App\Support\SpaceAccess;
 use Barryvdh\LaravelIdeHelper\IdeHelperServiceProvider;
@@ -468,6 +470,13 @@ class AppServiceProvider extends ServiceProvider
             config()->string('rooms.api_url'),
             config()->string('rooms.api_key'),
             config()->string('rooms.api_secret'),
+        ));
+
+        // The recorder of the live rooms (#1938, ADR 0094). Only an instance with its settings asks for it
+        app()->singleton(Recorder::class, static fn (Application $app): HttpRecorder => new HttpRecorder(
+            $app->make(HttpFactory::class),
+            config()->string('recorder.url'),
+            config()->string('recorder.secret'),
         ));
 
         // Register singletons implementing contracts (cfr \App\Contracts)

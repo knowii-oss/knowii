@@ -1,0 +1,187 @@
+<?php
+
+namespace Tests\Fakes;
+
+use App\Contracts\Rooms\Recorder;
+use App\Enums\KnowiiMediaSource;
+use App\Enums\KnowiiRecorderEnd;
+use App\Enums\KnowiiRecorderPhase;
+use App\Enums\KnowiiRecorderRefusal;
+use App\Exceptions\RecorderException;
+use App\Exceptions\RecorderRejectedException;
+use App\Exceptions\RecorderUnavailableException;
+use App\Support\Rooms\MediaPerson;
+use App\Support\Rooms\RecorderHealth;
+use App\Support\Rooms\RecorderStart;
+use App\Support\Rooms\RecorderState;
+use App\Support\Rooms\RecordingList;
+use Carbon\CarbonImmutable;
+
+/**
+ * The recorder in memory (#1938, ADR 0094), for the tests. It is in the rooms of a FakeMediaServer and follows the clock of the test.
+ * RecorderContractTest runs the same cases against it and against the real one, so change a rule here only with a case there.
+ *
+ * It writes no file: `RecordingList` has tests with the list of a real recorder. And it never stops because nobody asks it, which the
+ * real one does after ten minutes.
+ */
+final class FakeRecorder implements Recorder
+{
+    private const int MOST_RUNNING = 4;
+
+    private const int BYTES_PER_SECOND = 100_000;
+
+    public int $freeBytes = 100_000_000_000;
+
+    /**
+     * @var array<string, array{room: string, identity: string, minFree: int, maxSeconds: int, phase: KnowiiRecorderPhase, end: KnowiiRecorderEnd|null, storesFrom: CarbonImmutable|null, storedMs: int, people: int, leftOut: bool}>
+     */
+    private array $recordings = [];
+
+    private int $failures = 0;
+
+    /**
+     * The names that have a folder: it stays when the recorder starts again
+     *
+     * @var list<string>
+     */
+    private array $folders = [];
+
+    public function __construct(private readonly FakeMediaServer $mediaServer) {}
+
+    /**
+     * The next calls get no answer
+     */
+    public function fail(int $times = 1): void
+    {
+        $this->failures = $times;
+    }
+
+    /**
+     * The recorder starts again: it knows no recording, and the folders stay
+     */
+    public function restart(): void
+    {
+        foreach ($this->recordings as $recording) {
+            $this->mediaServer->leave($recording['room'], $recording['identity']);
+        }
+        $this->recordings = [];
+    }
+
+    public function start(RecorderStart $start): RecorderState
+    {
+        $this->answer();
+        $known = $this->look($start->recording);
+        if ($known !== null) {
+            return $known->phase === KnowiiRecorderPhase::Stopped ? throw new RecorderRejectedException(KnowiiRecorderRefusal::Ended) : $known;
+        }
+        $running = array_filter(array_keys($this->recordings), fn (string $name): bool => $this->look($name)?->phase !== KnowiiRecorderPhase::Stopped);
+        throw_if(count($running) >= self::MOST_RUNNING, new RecorderRejectedException(KnowiiRecorderRefusal::Busy));
+        throw_if($this->freeBytes < $start->minFreeBytes, new RecorderRejectedException(KnowiiRecorderRefusal::Space));
+        throw_if(in_array($start->recording, $this->folders, true), new RecorderRejectedException(KnowiiRecorderRefusal::Ended));
+        throw_if($this->mediaServer->join($start->place) !== 101, new RecorderRejectedException(KnowiiRecorderRefusal::Refused));
+
+        [$room, $identity] = FakeMediaServer::placeOf($start->place);
+        $this->folders[] = $start->recording;
+        $this->recordings[$start->recording] = [
+            'room' => $room, 'identity' => $identity, 'minFree' => $start->minFreeBytes, 'maxSeconds' => $start->maxSeconds,
+            'phase' => KnowiiRecorderPhase::Ready, 'end' => null, 'storesFrom' => null, 'storedMs' => 0, 'people' => 0, 'leftOut' => false,
+        ];
+
+        return $this->look($start->recording) ?? throw new RecorderRejectedException(KnowiiRecorderRefusal::Unknown);
+    }
+
+    public function store(string $recording): RecorderState
+    {
+        RecorderStart::checkRecording($recording);
+        $this->answer();
+        $state = $this->look($recording) ?? throw new RecorderRejectedException(KnowiiRecorderRefusal::Unknown);
+        throw_if($state->phase === KnowiiRecorderPhase::Stopped, new RecorderRejectedException(KnowiiRecorderRefusal::Ended));
+        $this->recordings[$recording]['phase'] = KnowiiRecorderPhase::Recording;
+        $this->recordings[$recording]['storesFrom'] ??= CarbonImmutable::now();
+
+        return $this->look($recording) ?? $state;
+    }
+
+    public function state(string $recording): ?RecorderState
+    {
+        RecorderStart::checkRecording($recording);
+        $this->answer();
+
+        return $this->look($recording);
+    }
+
+    public function stop(string $recording): ?RecorderState
+    {
+        RecorderStart::checkRecording($recording);
+        $this->answer();
+        if ($this->look($recording)?->phase !== KnowiiRecorderPhase::Stopped && isset($this->recordings[$recording])) {
+            $this->end($recording, KnowiiRecorderEnd::Asked);
+        }
+
+        return $this->look($recording);
+    }
+
+    public function health(): RecorderHealth
+    {
+        $this->answer();
+
+        return new RecorderHealth('0.0.0', RecordingList::VERSION, $this->freeBytes, count(array_filter($this->recordings, static fn (array $one): bool => $one['phase'] !== KnowiiRecorderPhase::Stopped)), 'the-mark-of-the-tests');
+    }
+
+    /**
+     * What a recording is now: its room, its time and the disk can have ended it since the last look
+     */
+    private function look(string $recording): ?RecorderState
+    {
+        $one = $this->recordings[$recording] ?? null;
+        if ($one === null) {
+            return null;
+        }
+        if ($one['phase'] !== KnowiiRecorderPhase::Stopped) {
+            $people = $this->mediaServer->peopleIn($one['room']);
+            $others = array_filter($people ?? [], static fn (MediaPerson $person): bool => $person->identity !== $one['identity']);
+            $stored = array_filter($others, static fn (MediaPerson $person): bool => ($person->attributes['recorded'] ?? '') === 'yes' && $person->tracks !== []);
+            $isStoring = $one['phase'] === KnowiiRecorderPhase::Recording;
+            $this->recordings[$recording]['people'] = $isStoring ? count($stored) : 0;
+            $this->recordings[$recording]['leftOut'] = $one['leftOut'] || $isStoring && array_any($others, static fn (MediaPerson $person): bool => ($person->attributes['recorded'] ?? '') !== 'yes' && $person->track(KnowiiMediaSource::Microphone)?->isMuted === false);
+            $end = match (true) {
+                $people === null || count($others) === count($people) => KnowiiRecorderEnd::RoomEnded,
+                $this->freeBytes < $one['minFree'] => KnowiiRecorderEnd::DiskFull,
+                ($one['storesFrom']?->diffInSeconds(CarbonImmutable::now()) ?? 0) >= $one['maxSeconds'] => KnowiiRecorderEnd::TooLong,
+                default => null,
+            };
+            if ($end !== null) {
+                $this->end($recording, $end);
+            }
+        }
+        $one = $this->recordings[$recording];
+        $storedMs = $one['phase'] === KnowiiRecorderPhase::Recording ? (int) $one['storesFrom']?->diffInMilliseconds(CarbonImmutable::now()) : $one['storedMs'];
+
+        return new RecorderState($one['phase'], $one['end'], $storedMs, intdiv($storedMs * self::BYTES_PER_SECOND, 1000), $this->freeBytes, $one['people'], $one['leftOut']);
+    }
+
+    private function end(string $recording, KnowiiRecorderEnd $end): void
+    {
+        $one = $this->recordings[$recording];
+        $this->mediaServer->leave($one['room'], $one['identity']);
+        if ($one['storesFrom'] === null) {
+            // Nothing was stored, so no folder stays
+            $this->folders = array_values(array_diff($this->folders, [$recording]));
+        }
+        $this->recordings[$recording] = [
+            ...$one, 'phase' => KnowiiRecorderPhase::Stopped, 'end' => $end, 'people' => 0,
+            'storedMs' => (int) $one['storesFrom']?->diffInMilliseconds(CarbonImmutable::now()),
+        ];
+    }
+
+    /**
+     * @throws RecorderException
+     */
+    private function answer(): void
+    {
+        if ($this->failures > 0) {
+            $this->failures--;
+            throw new RecorderUnavailableException('no connection to RECORDER_URL');
+        }
+    }
+}

@@ -1,0 +1,250 @@
+<?php
+
+namespace App\Support\Rooms;
+
+use App\Enums\KnowiiMediaSource;
+use App\Enums\KnowiiRecorderEnd;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Storage;
+use stdClass;
+
+/**
+ * The list of a recording (#1938, ADR 0094): what the recorder stored, line by line, in the volume that it shares with the
+ * application. The page documentation/architecture/recorder.md describes each line.
+ *
+ * Reading never fails because of what a list holds. A recorder that was stopped by force leaves a list without an end, and another
+ * version can write lines that this one does not know: what can be read is read, and the flags say the rest.
+ */
+final readonly class RecordingList
+{
+    /**
+     * The disk of config/filesystems.php, and the folder of the recordings in it
+     */
+    public const string DISK = 'media-work';
+
+    public const string FOLDER = 'recordings';
+
+    public const string NAME = 'list.jsonl';
+
+    /**
+     * The version that this class knows. A newer one can give another meaning to a line
+     */
+    public const int VERSION = 1;
+
+    private const int LINE_MAX_BYTES = 65_536;
+
+    private const int MAX_BYTES = 67_108_864;
+
+    /**
+     * @param  list<RecordingPart>  $parts  In the order in which they began
+     * @param  list<array{track: string, atMs: int, isOn: bool}>  $switches  When a microphone or a camera went off and on again
+     * @param  list<array{atMs: int, people: list<string>}>  $speaking  Who spoke from this moment on, only people who are stored
+     * @param  list<array{fromMs: int, toMs: int}>  $gaps  When the recorder had no connection to the room
+     * @param  bool  $hadPeopleLeftOut  Somebody who is not in the recording had the microphone on
+     * @param  int  $lengthMs  The last moment that the list knows
+     * @param  KnowiiRecorderEnd|null  $end  Why the recording stopped. Null: the list has no end
+     * @param  bool  $isMissing  There is no list, or an empty one
+     * @param  bool  $isDamaged  A line could not be read, or says something that cannot be. It is left out
+     * @param  bool  $isNewer  Another version of the recorder wrote it
+     */
+    private function __construct(
+        public array $parts,
+        public array $switches,
+        public array $speaking,
+        public array $gaps,
+        public bool $hadPeopleLeftOut,
+        public ?CarbonImmutable $startedAt,
+        public int $lengthMs,
+        public ?KnowiiRecorderEnd $end,
+        public bool $isMissing,
+        public bool $isDamaged,
+        public bool $isNewer,
+    ) {}
+
+    /**
+     * Whether the recorder ended it by itself, and closed every file
+     */
+    public function isComplete(): bool
+    {
+        return $this->end !== null && array_all($this->parts, static fn (RecordingPart $part): bool => $part->isClosed);
+    }
+
+    /**
+     * How long the recorder stored, without its gaps
+     */
+    public function storedMs(): int
+    {
+        return max(0, $this->lengthMs - array_sum(array_map(static fn (array $gap): int => $gap['toMs'] - $gap['fromMs'], $this->gaps)));
+    }
+
+    public static function read(string $recording): self
+    {
+        RecorderStart::checkRecording($recording);
+
+        $stream = Storage::disk(self::DISK)->readStream(self::FOLDER."/{$recording}/".self::NAME);
+        $tracks = $files = $switches = $speaking = $gaps = [];
+        $hadPeopleLeftOut = $isDamaged = $isNewer = $isStarted = false;
+        $startedAt = $end = null;
+        $lengthMs = $bytes = 0;
+        while (is_resource($stream) && ($text = fgets($stream, self::LINE_MAX_BYTES + 2)) !== false) {
+            $bytes += strlen($text);
+            if (strlen($text) > self::LINE_MAX_BYTES || $bytes > self::MAX_BYTES) {
+                $isDamaged = true;
+                break;
+            }
+            $line = json_decode($text, flags: JSON_BIGINT_AS_STRING);
+            $type = $line instanceof stdClass ? self::text($line, 'type') : null;
+            if (! $line instanceof stdClass || $type === null) {
+                $isDamaged = true;
+
+                continue;
+            }
+
+            $at = self::number($line, $type === 'file' || $type === 'file_end' ? 'from' : 'at');
+            $isGood = true;
+            switch ($type) {
+                case 'start':
+                    $version = self::number($line, 'version');
+                    $isNewer = $version !== null && $version > self::VERSION;
+                    $startedAt = self::time($line);
+                    $isGood = ! $isStarted && $version !== null && $startedAt !== null;
+                    $isStarted = true;
+                    break;
+                case 'track':
+                    $track = self::text($line, 'track');
+                    $person = self::text($line, 'person');
+                    $source = self::source($line);
+                    if ($isGood = $track !== null && $person !== null && $source !== null && $at !== null && ! isset($tracks[$track])) {
+                        $tracks[$track] = [$person, $source];
+                    }
+                    break;
+                case 'file':
+                    $file = self::fileName($line);
+                    [$person, $source] = $tracks[self::text($line, 'track') ?? ''] ?? [null, null];
+                    $codec = self::text($line, 'codec');
+                    $isSound = $source === KnowiiMediaSource::Microphone || $source === KnowiiMediaSource::ScreenSound;
+                    $width = $isSound ? null : self::number($line, 'width');
+                    $height = $isSound ? null : self::number($line, 'height');
+                    if ($isGood = $file !== null && $person !== null && $codec !== null && $at !== null && ($isSound || $width > 0 && $height > 0) && ! isset($files[$file])) {
+                        $files[$file] = new RecordingPart($file, (string) self::text($line, 'track'), $person, $source, $codec, $width, $height, $at, $at, 0, false);
+                    }
+                    break;
+                case 'file_end':
+                    $isGood = self::extend($files, $line, true);
+                    $at = self::number($line, 'to');
+                    break;
+                case 'stored':
+                    $stored = $line->files ?? null;
+                    $isGood = $at !== null && is_array($stored);
+                    foreach (is_array($stored) ? $stored : [] as $one) {
+                        $isGood = $one instanceof stdClass && self::extend($files, $one, false) && $isGood;
+                    }
+                    break;
+                case 'off':
+                case 'on':
+                    $track = self::text($line, 'track');
+                    if ($isGood = $at !== null && isset($tracks[$track ?? ''])) {
+                        $switches[] = ['track' => (string) $track, 'atMs' => (int) $at, 'isOn' => $type === 'on'];
+                    }
+                    break;
+                case 'speaking':
+                    $people = $line->people ?? null;
+                    if ($isGood = $at !== null && is_array($people) && array_all($people, static fn ($person): bool => is_string($person))) {
+                        $speaking[] = ['atMs' => (int) $at, 'people' => array_values(array_filter((array) $people, is_string(...)))];
+                    }
+                    break;
+                case 'left_out':
+                    $hadPeopleLeftOut = true;
+                    break;
+                case 'gap':
+                    $from = self::number($line, 'from');
+                    $at = self::number($line, 'to');
+                    if ($isGood = $from !== null && $at !== null && $from <= $at) {
+                        $gaps[] = ['fromMs' => (int) $from, 'toMs' => (int) $at];
+                    }
+                    break;
+                case 'stop':
+                    $isGood = $at !== null;
+                    $end = KnowiiRecorderEnd::tryFrom(self::text($line, 'why') ?? '') ?? KnowiiRecorderEnd::Other;
+                    break;
+            }
+            $isDamaged = $isDamaged || ! $isGood;
+            $lengthMs = $isGood ? max($lengthMs, $at ?? 0) : $lengthMs;
+        }
+        if (is_resource($stream)) {
+            fclose($stream);
+        }
+
+        $parts = array_values($files);
+        usort($parts, static fn (RecordingPart $one, RecordingPart $other): int => $one->fromMs <=> $other->fromMs);
+
+        return new self($parts, $switches, $speaking, $gaps, $hadPeopleLeftOut, $startedAt, $lengthMs, $end, $bytes === 0, $isDamaged || $bytes > 0 && ! $isStarted, $isNewer);
+    }
+
+    /**
+     * Give a file a later end. An end before its start, or a file that did not begin, says nothing
+     *
+     * @param  array<string, RecordingPart>  $files
+     */
+    private static function extend(array &$files, stdClass $line, bool $isClosed): bool
+    {
+        $part = $files[self::fileName($line) ?? ''] ?? null;
+        $to = self::number($line, 'to');
+        $bytes = self::number($line, 'bytes');
+        if ($part === null || $to === null || $to < $part->fromMs || $bytes === null || $part->isClosed && $isClosed) {
+            return false;
+        }
+        if ($part->isClosed) {
+            // The line of what is safe on the disk can come after the file was closed, and then it says less
+            return true;
+        }
+        $files[$part->file] = new RecordingPart($part->file, $part->track, $part->person, $part->source, $part->codec, $part->width, $part->height, $part->fromMs, max($part->toMs, $to), max($part->bytes, $bytes), $isClosed);
+
+        return true;
+    }
+
+    /**
+     * The name in the form that the recorder gives. It becomes a part of a path, so no other form is read
+     */
+    private static function fileName(stdClass $line): ?string
+    {
+        $name = self::text($line, 'file') ?? '';
+
+        return preg_match('/^t\d{1,9}-\d{1,9}\.mkv$/D', $name) === 1 ? $name : null;
+    }
+
+    private static function source(stdClass $line): ?KnowiiMediaSource
+    {
+        return match (self::text($line, 'kind')) {
+            'microphone' => KnowiiMediaSource::Microphone,
+            'camera' => KnowiiMediaSource::Camera,
+            'screen' => KnowiiMediaSource::Screen,
+            'screen_sound' => KnowiiMediaSource::ScreenSound,
+            default => null,
+        };
+    }
+
+    private static function time(stdClass $line): ?CarbonImmutable
+    {
+        $time = CarbonImmutable::createFromFormat('Y-m-d\TH:i:s.vp', self::text($line, 'started_at') ?? '');
+
+        return $time instanceof CarbonImmutable ? $time->utc() : null;
+    }
+
+    private static function text(stdClass $line, string $name): ?string
+    {
+        $value = $line->{$name} ?? null;
+
+        return is_string($value) && $value !== '' ? $value : null;
+    }
+
+    /**
+     * A whole number that is not below zero
+     */
+    private static function number(stdClass $line, string $name): ?int
+    {
+        $value = $line->{$name} ?? null;
+
+        return is_int($value) && $value >= 0 ? $value : null;
+    }
+}

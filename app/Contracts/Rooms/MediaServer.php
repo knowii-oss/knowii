@@ -14,7 +14,7 @@ use InvalidArgumentException;
  * What the application asks of the media server (#1930, ADR 0092). The platform decides, the media server carries: it knows a
  * room by a random name and a person by a cuid, and nothing else.
  *
- * Every call but signPlace() goes to the media server and throws MediaServerException when it gets no answer or a refusal. A
+ * Every call but signPlace() and signRecorder() goes to the media server and throws MediaServerException when it gets no answer or a refusal. A
  * MediaServerRejectedException is a refusal for good: the same call gets the same answer the next time. No call is tried again here. A room, a person or attributes in a wrong form are an InvalidArgumentException, before any call.
  *
  * Two implementations: App\Support\Rooms\LiveKitMediaServer, and Tests\Fakes\FakeMediaServer in memory. The same test runs
@@ -92,6 +92,14 @@ interface MediaServer
      * The signed place of one person in one room. The media server is not asked
      */
     public function signPlace(MediaPlace $place): string;
+
+    /**
+     * The signed place of the recorder in one room (#1938): it hears and sees, nobody sees it, and it sends nothing. The media server is
+     * not asked, and its secret stays with the application
+     *
+     * @throws InvalidArgumentException
+     */
+    public function signRecorder(string $room, string $identity): string;
 
     /**
      * What time it is on the media server

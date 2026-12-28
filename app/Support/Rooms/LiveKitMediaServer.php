@@ -172,6 +172,23 @@ final readonly class LiveKitMediaServer implements MediaServer
         ], MediaPlace::SECONDS, $place->identity);
     }
 
+    public function signRecorder(string $room, string $identity): string
+    {
+        MediaRoom::checkName($room);
+        MediaPerson::checkIdentity($identity);
+
+        return $this->sign([
+            'roomJoin' => true,
+            'room' => $room,
+            'hidden' => true,
+            'recorder' => true,
+            'canPublish' => false,
+            'canSubscribe' => true,
+            'canPublishData' => false,
+            'canUpdateOwnMetadata' => false,
+        ], MediaPlace::SECONDS, $identity);
+    }
+
     public function clock(): CarbonImmutable
     {
         $answer = $this->send(static fn (PendingRequest $request): Response => $request->get('/'));

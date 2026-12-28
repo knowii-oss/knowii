@@ -262,7 +262,7 @@ test('a participant that nobody sees takes no place at the door, and finds one o
     $this->event->update(['location_visibility' => $audience]);
     $members = sizeSaidYes(2);
     $session = roomOpen();
-    $this->media->enterHidden($session->room_name, 'a-recorder');
+    expect($this->media->join($this->media->signRecorder($session->room_name, 'a-recorder')))->toBe(101);
     foreach (['host', ...$members] as $person) {
         roomEnter($person);
     }

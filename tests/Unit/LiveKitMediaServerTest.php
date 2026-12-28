@@ -116,6 +116,28 @@ test('a person whose permission names no source may send everything', function (
     expect(mediaServer()->people('a')[0]->sources)->toBe(KnowiiMediaSource::cases());
 });
 
+test('the recorder gets a place for one room: it sees and hears, nobody sees it, and it can do nothing (#1938)', function () {
+    $this->freezeSecond();
+
+    expect(mediaClaims(mediaServer()->signRecorder('a-room', 'a-recorder')))->toBe([
+        'iss' => 'knowii-key',
+        'sub' => 'a-recorder',
+        'nbf' => now()->getTimestamp(),
+        'exp' => now()->getTimestamp() + 120,
+        'video' => [
+            'roomJoin' => true,
+            'room' => 'a-room',
+            'hidden' => true,
+            'recorder' => true,
+            'canPublish' => false,
+            'canSubscribe' => true,
+            'canPublishData' => false,
+            'canUpdateOwnMetadata' => false,
+        ],
+    ]);
+    Http::assertNothingSent();
+});
+
 test('only the named fields of an answer leave the client', function () {
     Http::fake([
         '*/ListRooms' => Http::response('{"rooms":[{"sid":"RM_1","name":"a","creation_time":"1798459200","turn_password":"a-password"}]}'),
