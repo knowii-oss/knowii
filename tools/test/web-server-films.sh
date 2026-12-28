@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# The web server of the production image sends the stored films (#1937, ADR 0096): the right bytes, only after an answer of PHP,
+# and nothing outside the folder of the films. It runs docker/production/Caddyfile in the image, with a page of PHP that names
+# the address of each check in place of the application.
+#
+# Usage: tools/test/web-server-films.sh <image>
+set -euo pipefail
+
+image="${1:?Usage: tools/test/web-server-films.sh <image>}"
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+work="$(mktemp -d)"
+name="films-check-$$"
+trap 'docker rm -f "$name" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+
+mkdir -p "$work/public" "$work/storage/app/replays/films/community"
+seq -w 1 100000 >"$work/storage/app/replays/films/community/one.mp4"
+echo 'SECRET' >"$work/storage/app/replays/outside.mp4"
+echo 'SECRET' >"$work/storage/app/outside.mp4"
+cat >"$work/public/index.php" <<'PHP'
+<?php
+// The address comes from a header of this check, as the application would name it
+$film = $_SERVER['HTTP_X_CHECK_FILM'] ?? null;
+if ($film === null) {
+    http_response_code(404);
+    exit('NO PAGE');
+}
+header('Content-Type: video/mp4');
+header('X-Content-Type-Options: nosniff');
+header('Cache-Control: private, no-store');
+header('X-Accel-Redirect: '.$film);
+PHP
+chmod -R a+rX "$work"
+
+docker run -d --name "$name" -p 127.0.0.1::8000 -e SERVER_PORT=8000 --entrypoint frankenphp \
+    -v "$root/docker/production/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$work/public:/app/public:ro" -v "$work/storage:/app/storage:ro" \
+    "$image" run --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
+base="http://$(docker port "$name" 8000/tcp | head -n 1)"
+for _ in $(seq 1 50); do
+    curl -s -o /dev/null "$base/" && break
+    sleep 0.2
+done
+
+failed=0
+check() { # what, expected, found
+    if [ "$2" = "$3" ]; then echo "OK    $1"; else echo "FAIL  $1: expected \"$2\", found \"$3\""; failed=1; fi
+}
+film() { curl -s --path-as-is -H "X-Check-Film: $1" "${@:2}" "$base/film"; }
+status() { film "$1" -o /dev/null -w '%{http_code}' "${@:2}"; }
+
+one=/_films/community/one.mp4
+size="$(stat -c %s "$work/storage/app/replays/films/community/one.mp4")"
+check 'the whole film' "$size" "$(film "$one" | wc -c)"
+check 'a part: its status' 206 "$(status "$one" -r 6000-6009)"
+check 'a part: its bytes' "$(dd if="$work/storage/app/replays/films/community/one.mp4" bs=1 skip=6000 count=10 status=none | base64)" "$(film "$one" -r 6000-6009 | base64)"
+check 'a part after the end' 416 "$(status "$one" -r "$size-")"
+headers="$(film "$one" -r 0-9 -D - -o /dev/null | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
+check 'the length of a HEAD' "content-length: $size" "$(film "$one" -I | tr -d '\r' | tr '[:upper:]' '[:lower:]' | grep '^content-length')"
+for header in 'content-type: video/mp4' 'x-content-type-options: nosniff' 'cache-control: private, no-store' "content-range: bytes 0-9/$size" 'accept-ranges: bytes'; do
+    check "the header $header" "$header" "$(grep -F "$header" <<<"$headers" || true)"
+done
+check 'the address of the film stays inside' '' "$(grep '^x-accel' <<<"$headers" || true)"
+
+# The address from outside is a page of the application that does not exist
+for address in /_films/community/one.mp4 //_films/community/one.mp4 /_films/%2e%2e/outside.mp4 /_films/../storage/app/outside.mp4; do
+    check "from outside, $address" 'NO PAGE' "$(curl -s --path-as-is "$base$address")"
+done
+
+# Whatever address PHP names, nothing outside the folder of the films goes out
+for address in /_films/../outside.mp4 /_films/community/../../outside.mp4 /_films/%2e%2e/outside.mp4 /_films/%2e%2e%2foutside.mp4 /_films/..%2foutside.mp4 \
+    /_films/%252e%252e/outside.mp4 /_films//../outside.mp4 /_films//app/storage/app/outside.mp4 '/_films/..\outside.mp4' /_films/ /_films/community/ /_films/community/none.mp4; do
+    check "PHP names $address" 'nothing' "$(film "$address" | grep -q 'SECRET\|one.mp4' && echo 'a file' || echo 'nothing')"
+done
+exit "$failed"

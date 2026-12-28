@@ -252,6 +252,9 @@ final class ApiRoutes
     // The replay of an event (#1936, ADR 0096)
     public const COMMUNITY_SPACE_EVENT_REPLAY = self::COMMUNITY_SPACE_EVENT.'/replay';
 
+    // The stored film of a replay, part by part (#1937)
+    public const COMMUNITY_SPACE_EVENT_REPLAY_FILM = self::COMMUNITY_SPACE_EVENT_REPLAY.'/film';
+
     // The live room of an event (#1931, ADR 0092 and 0093)
     public const COMMUNITY_SPACE_EVENT_ROOM = self::COMMUNITY_SPACE_EVENT.'/room';
 

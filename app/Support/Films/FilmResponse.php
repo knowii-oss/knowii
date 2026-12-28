@@ -1,0 +1,119 @@
+<?php
+
+namespace App\Support\Films;
+
+use App\Models\Replay;
+use App\Support\PlainText;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\HeaderUtils;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * One request for a stored film (#1937, ADR 0096). The caller asked the right, for this request: a player asks for a film part by
+ * part, so a right that ends stops the film at its next part.
+ *
+ * Who sends the bytes is the setting `REPLAYS_SENT_BY`. `web-server`: the answer has no body and names the film to the web
+ * server in front, so a long film holds no PHP process. Empty: PHP sends a part itself (FilmPart).
+ *
+ * The path comes from the row and from nothing else, and it must have the form of the paths that the writers make.
+ */
+final class FilmResponse
+{
+    public const string SENT_BY_WEB_SERVER = 'web-server';
+
+    /** What the web server reads. WARNING: aligned with docker/production/Caddyfile and SELF_HOSTING.md */
+    public const string HEADER = 'X-Accel-Redirect';
+
+    /** The address of the folder of the films for the web server alone. WARNING: aligned as HEADER */
+    public const string ADDRESS = '/_films/';
+
+    private const string PATH = '#\A'.MediaDisk::FILMS.'/([a-z0-9]{1,64}/[A-Za-z0-9]{1,80}\.mp4)\z#';
+
+    private const string TYPE = 'video/mp4';
+
+    /**
+     * The value of `REPLAYS_SENT_BY`. A wrong one stops the start: with it, no film would play
+     */
+    public static function sentBy(mixed $value): ?string
+    {
+        return match ($value) {
+            null, '' => null,
+            self::SENT_BY_WEB_SERVER => self::SENT_BY_WEB_SERVER,
+            default => throw new InvalidArgumentException('REPLAYS_SENT_BY is "'.self::SENT_BY_WEB_SERVER.'" or empty.'),
+        };
+    }
+
+    /**
+     * Which film this is, as one short text in its address: the parts of two films never mix in one player. Null: no film
+     */
+    public static function version(?Replay $film): ?string
+    {
+        return $film?->path === null ? null : substr(hash('sha256', $film->path), 0, 16);
+    }
+
+    public static function isVersion(Replay $film, string $version): bool
+    {
+        return hash_equals((string) self::version($film), $version);
+    }
+
+    /**
+     * @param  ?string  $downloadAs  The name of the file for a download. Null: to play it
+     */
+    public static function of(Request $request, Replay $film, ?string $downloadAs = null): Response
+    {
+        $file = self::file($film);
+        if ($file === null) {
+            // The row says that there is a film. The operator reads which one, the person reads that there is none
+            Log::error('A stored film cannot be sent', ['replay' => $film->cuid, 'disk' => $film->disk, 'path' => $film->path]);
+            abort(404);
+        }
+        [$address, $path] = $file;
+        $headers = [
+            'Content-Type' => self::TYPE,
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+            'Accept-Ranges' => 'bytes',
+            ...($downloadAs === null ? [] : ['Content-Disposition' => self::attachment($downloadAs)]),
+        ];
+
+        return config('replays.sent_by') === self::SENT_BY_WEB_SERVER
+            // The proxy in front of the web server passes the film on, and writes it to no temporary file
+            ? response('', 200, [...$headers, self::HEADER => self::ADDRESS.$address, 'X-Accel-Buffering' => 'no'])
+            : new FilmPart($path, $headers);
+    }
+
+    /**
+     * The film as the web server names it, and its real path. Null: another form of path, another place than this server, no
+     * file, or a file that is not in the folder of the films
+     *
+     * @return array{string, string}|null
+     */
+    private static function file(Replay $film): ?array
+    {
+        if (preg_match(self::PATH, (string) $film->path, $parts) !== 1 || config("filesystems.disks.{$film->disk}.driver") !== 'local') {
+            return null;
+        }
+        $disk = Storage::disk((string) $film->disk);
+        $folder = realpath($disk->path(MediaDisk::FILMS));
+        $path = realpath($disk->path((string) $film->path));
+
+        return $folder !== false && $path === $folder.DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $parts[1]) && is_file($path)
+            ? [$parts[1], $path]
+            : null;
+    }
+
+    /**
+     * One line of plain text without a sign of a path, and a name in plain letters for an old browser
+     */
+    private static function attachment(string $title): string
+    {
+        $name = Str::squish((string) preg_replace('#[/\\\\"%]+#u', ' ', PlainText::oneLine($title) ?? ''));
+        $plain = Str::squish((string) preg_replace('#[^\x20-\x7E]|[/\\\\"%]#', '', Str::ascii($name)));
+
+        return HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, ($name === '' ? 'film' : mb_substr($name, 0, 150)).'.mp4', ($plain === '' ? 'film' : substr($plain, 0, 150)).'.mp4');
+    }
+}

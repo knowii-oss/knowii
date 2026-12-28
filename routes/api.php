@@ -281,6 +281,7 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
             // The replay of an event (#1936, ADR 0096): the members read what is published, the host, the owner and the admins
             // change it
             Route::get(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY, [EventReplayApiController::class, 'show'])->middleware('ability:events:read');
+            Route::get(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY_FILM, [EventReplayApiController::class, 'film'])->middleware('ability:events:read');
             Route::patch(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY, [EventReplayApiController::class, 'update'])->middleware('ability:events:write');
             Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY, [EventReplayApiController::class, 'destroy'])->middleware('ability:events:write');
             // The live room of an event (#1931, ADR 0092 and 0093). `rooms:join` never runs a room, and `rooms:run` gives no place
