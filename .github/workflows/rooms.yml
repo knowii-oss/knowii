@@ -1,7 +1,7 @@
 name: Rooms
 
-# The media server of the live rooms, for real (#1930, ADR 0092): tools/test/rooms.sh starts compose.media.yaml and runs the
-# contract test of the media server against it. And the recorder (#1938, ADR 0094): tools/test/recorder.sh tests the programs of
+# The media server and the recorder of the live rooms, for real (#1930, ADR 0092): tools/test/rooms.sh starts compose.media.yaml and
+# runs the contract tests of both against it. And the recorder (#1938, ADR 0094): tools/test/recorder.sh tests the programs of
 # media/ and their image. The job `rooms` of ci.yml calls this file for each pull request. The first step of each job ends it in
 # seconds when the pull request changes nothing of it.
 on:
@@ -26,15 +26,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       # A step, not a condition of the job: a job that is skipped is not green for the job `main` of ci.yml
-      - name: Look for a change of the media server
+      - name: Look for a change of the media server or the recorder
         id: changes
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
           paths=(
             compose.media.yaml
+            media
             composer.lock
             config/rooms.php
+            config/recorder.php
             app/Contracts/Rooms
             app/Enums/KnowiiMediaServerRefusal.php
             app/Enums/KnowiiMediaSource.php
@@ -42,17 +44,27 @@ jobs:
             app/Exceptions/MediaServerRefusedException.php
             app/Exceptions/MediaServerRejectedException.php
             app/Exceptions/MediaServerUnavailableException.php
+            app/Enums/KnowiiRecorderEnd.php
+            app/Enums/KnowiiRecorderPhase.php
+            app/Enums/KnowiiRecorderRefusal.php
+            app/Exceptions/RecorderException.php
+            app/Exceptions/RecorderRefusedException.php
+            app/Exceptions/RecorderRejectedException.php
+            app/Exceptions/RecorderUnavailableException.php
             app/Http/Controllers/Webhooks/RoomWebhookController.php
             app/Http/Middleware/AnswerOnlyForOwnHostNames.php
             app/Support/Rooms
             tests/Fakes/FakeMediaServer.php
+            tests/Fakes/FakeRecorder.php
             tests/Unit/MediaServerContractTest.php
+            tests/Unit/RecorderContractTest.php
+            tests/Unit/RecordingByForceTest.php
             tests/Unit/RoomWebhookSignatureTest.php
             tools/test/rooms.sh
             .github/workflows/rooms.yml
           )
           if [ -n "$BASE_REF" ] && git diff --quiet "$(git merge-base "origin/$BASE_REF" HEAD)" HEAD -- "${paths[@]}"; then
-            echo 'Nothing of the media server changed'
+            echo 'Nothing of the media server or the recorder changed'
             echo 'found=false' >>"$GITHUB_OUTPUT"
           else
             echo 'found=true' >>"$GITHUB_OUTPUT"
@@ -77,7 +89,7 @@ jobs:
           php -r "file_exists('.env') || copy('.env.example', '.env');"
           composer install -q --no-ansi --no-interaction --no-scripts --no-progress --prefer-dist
           php artisan key:generate
-      - name: Test against the media server
+      - name: Test against the media server and the recorder
         if: steps.changes.outputs.found == 'true'
         run: bash tools/test/rooms.sh
 

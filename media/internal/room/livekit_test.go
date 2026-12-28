@@ -39,6 +39,7 @@ func TestOneFileKnowsTheMediaServer(t *testing.T) {
 				if strings.Contains(name, "livekit/server-sdk-go") {
 					seen++
 				}
+			case strings.HasSuffix(path, "internal/room/relay_test.go"): // a guest, not the recorder
 			case name == "github.com/pion/rtp/codecs" && strings.Contains(path, "internal/codec/"):
 			case strings.Contains(name, "livekit"), strings.Contains(name, "/pion/"):
 				t.Errorf("%s imports %s", path, name)

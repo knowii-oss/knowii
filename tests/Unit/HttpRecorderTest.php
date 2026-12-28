@@ -142,7 +142,7 @@ test('no secret, no place and no answer is in an exception or in the log', funct
         $this->fail('The answer was accepted');
     } catch (RecorderException $exception) {
         for ($one = $exception, $text = ''; $one !== null; $one = $one->getPrevious()) {
-            $text .= $one->getMessage().json_encode(array_map(static fn (array $call): array => array_filter($call['args'] ?? [], is_scalar(...)), $one->getTrace()));
+            $text .= $one->getMessage().json_encode(array_map(static fn (array $call): array => array_filter($call['args'] ?? [], static fn ($argument): bool => ! is_object($argument)), $one->getTrace()));
         }
         expect($text)->not->toContain(RECORDER_SECRET)->not->toContain('the-signed-place')->not->toContain('what-it-said');
     } finally {

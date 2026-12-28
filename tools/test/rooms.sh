@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# The media server for real (#1930, ADR 0092): starts compose.media.yaml as it ships beside a small application project, and runs
-# the contract test of the media server against it. CI runs it (.github/workflows/rooms.yml). It needs Docker, and leaves nothing.
+# The media server and the recorder for real (#1930, ADR 0092, #1938, ADR 0094): starts compose.media.yaml as it ships beside a small
+# application project, and runs the contract tests of both against it. CI runs it (.github/workflows/rooms.yml). It needs Docker, and
+# leaves nothing.
 #
 #   bash tools/test/rooms.sh
 #
 # With PHP in the development container (Sail), from the root of the repository:
 #
 #   ROOMS_TEST_HOST=host.docker.internal \
-#   ROOMS_TEST_PEST='docker compose exec -T -e ROOMS_TEST_API_URL -e ROOMS_TEST_API_KEY -e ROOMS_TEST_API_SECRET -e ROOMS_TEST_MESSAGES laravel.test php vendor/bin/pest' \
+#   ROOMS_TEST_PEST='docker compose exec -T -e ROOMS_TEST_API_URL -e ROOMS_TEST_API_KEY -e ROOMS_TEST_API_SECRET -e ROOMS_TEST_MESSAGES -e ROOMS_TEST_RECORDER_URL -e ROOMS_TEST_RECORDER_SECRET -e ROOMS_TEST_FILES laravel.test php vendor/bin/pest' \
 #   bash tools/test/rooms.sh
+# ROOMS_TEST_CACHE=<name> keeps the modules of Go in the Docker volume <name>, for a faster second run.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -16,25 +18,35 @@ cd "$root"
 
 # The guest: a program of the maker of the media server that joins and sends a picture, as a browser does
 guest_image='livekit/livekit-cli:v3.0.2@sha256:c9b4ac38e81d7eecb261ae7854e53750e1519e1d3f16239d56f4fadd25f8620c'
+# It makes the voice of two guests, and looks at the files of the recorder
+ffmpeg_image='mwader/static-ffmpeg:7.1.1@sha256:11a44711684c0b9f754c047dcd64235b8b52deab251bd0e0a86f22faa160749c'
 project="${ROOMS_TEST_PROJECT:-knowii-rooms-test}"
 host="${ROOMS_TEST_HOST:-127.0.0.1}"
+go_image="$(sed -n 's/^ARG GO_IMAGE=//p' media/Dockerfile)"
+cache=()
+[ -z "${ROOMS_TEST_CACHE:-}" ] || cache=(--volume "$ROOMS_TEST_CACHE:/go-cache")
 read -r -a pest <<<"${ROOMS_TEST_PEST:-php vendor/bin/pest}"
 port="${ROOMS_TEST_PORT:-13402}"
+recorder_port="${ROOMS_TEST_RECORDER_PORT:-13490}"
 
 folder="$(mktemp -d)"
-guest=''
+guests=()
+# Where PHP finds a copy of the recordings: Git ignores this folder, and the development container sees it
+files="storage/framework/testing/$project"
+built=''
 app=(docker compose --project-directory "$folder/app" --file "$folder/app/compose.yaml")
-media=(docker compose --project-directory "$folder/media" --file "$folder/media/compose.media.yaml" --profile rooms)
+media=(docker compose --project-directory "$folder/media" --file "$folder/media/compose.media.yaml" --profile rooms --profile recordings)
 
 clean_up() {
-  if [ -n "$guest" ]; then
+  for guest in "${guests[@]}"; do
     kill "$guest" 2>/dev/null || true
     wait "$guest" 2>/dev/null || true
-  fi
-  docker rm --force "$project-guest" >/dev/null 2>&1 || true
+  done
+  docker rm --force "$project-guest" "$project-yes" "$project-no" >/dev/null 2>&1 || true
   "${media[@]}" down --volumes >/dev/null 2>&1 || true
   "${app[@]}" down --volumes >/dev/null 2>&1 || true
-  rm -rf "$folder"
+  [ -z "$built" ] || docker image rm "$built" >/dev/null 2>&1 || true
+  rm -rf "$folder" "$files"
 }
 trap clean_up EXIT
 
@@ -46,9 +58,15 @@ fail() {
 mkdir "$folder/app" "$folder/media"
 cp compose.media.yaml "$folder/media/"
 secret="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+recorder_secret="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+
+# The image of the recorder comes from this folder, under the name that the file asks for: its version can be a new one
+recorder_image="$(sed -n 's/^    image: \(ghcr.io\/knowii-oss\/knowii-media:.*\)$/\1/p' compose.media.yaml)"
+docker image inspect "$recorder_image" >/dev/null 2>&1 || built="$recorder_image"
+docker build --quiet --tag "$recorder_image" media >/dev/null
 
 # The two folders of a server. The application is a container with the image that is there already: it answers 200 to each message
-# of the media server, and keeps it
+# of the media server, and keeps it. The second one leads the calls of PHP to the recorder, which has no port of its own
 image="$(sed -n 's/^    image: \(livekit\/livekit-server:.*\)$/\1/p' compose.media.yaml)"
 printf 'COMPOSE_PROJECT_NAME=%s\n' "$project" >"$folder/app/.env"
 cat >"$folder/app/keep-message.sh" <<'KEEP'
@@ -71,8 +89,20 @@ services:
   app:
     image: $image
     entrypoint: ['nc', '-lk', '-p', '8000', '-e', 'sh', '/keep-message.sh']
-    volumes: ['./keep-message.sh:/keep-message.sh:ro']
+    volumes: ['./keep-message.sh:/keep-message.sh:ro', 'media-work:/media-work']
+    networks: [default, media]
     init: true
+  way-in:
+    image: $image
+    entrypoint: ['nc', '-lk', '-p', '8090', '-e', 'nc', 'recorder', '8090']
+    ports: ['127.0.0.1:$recorder_port:8090']
+    networks: [default, media]
+    init: true
+networks:
+  media:
+    internal: true
+volumes:
+  media-work:
 YAML
 cat >"$folder/media/.env" <<ENV
 KNOWII_PROJECT=$project
@@ -83,18 +113,23 @@ ROOMS_NODE_IP=127.0.0.1
 ROOMS_TCP_PORT=17881
 ROOMS_UDP_PORT=17882
 ROOMS_RELAY_PORT=13478
+MEDIA_SECRET=$recorder_secret
 ENV
 
 echo '== The start, beside the application'
 "${app[@]}" up --detach --wait
+# The image of the application gives the volume its owner
+"${app[@]}" exec -T app chown 1000:1000 /media-work </dev/null
 "${media[@]}" up --detach --wait
 container="$("${media[@]}" ps --quiet livekit)"
+recorder="$("${media[@]}" ps --quiet recorder)"
 
 echo '== The application reaches the media server by its name'
 [ "$("${app[@]}" exec -T app wget --quiet --output-document=- http://livekit:7880/ </dev/null)" = OK ] || fail 'no answer at http://livekit:7880'
 
 echo '== The contract, in memory and for real'
 docker pull --quiet "$guest_image" >/dev/null
+docker pull --quiet "$ffmpeg_image" >/dev/null
 # The guest tries until the test makes its room
 while true; do
   docker run --rm --name "$project-guest" --network host \
@@ -102,7 +137,7 @@ while true; do
     "$guest_image" room join --identity rooms-test-guest --publish-demo contract-guest || true
   sleep 1
 done >"$folder/guest.log" 2>&1 &
-guest=$!
+guests+=($!)
 export ROOMS_TEST_API_URL="http://$host:$port" ROOMS_TEST_API_KEY=rooms-test ROOMS_TEST_API_SECRET="$secret"
 "${pest[@]}" --fail-on-skipped tests/Unit/MediaServerContractTest.php </dev/null || {
   tail --lines 20 "$folder/guest.log" >&2
@@ -124,15 +159,74 @@ ROOMS_TEST_MESSAGES="$("${app[@]}" exec -T app find /tmp -name 'message.*' -size
 export ROOMS_TEST_MESSAGES
 "${pest[@]}" --fail-on-skipped tests/Unit/RoomWebhookSignatureTest.php </dev/null || fail 'the test of the messages failed'
 
+echo '== The recorder stores who said yes, for real'
+mkdir "$folder/voice"
+docker run --rm --network none --user "$(id -u):$(id -g)" --volume "$folder/voice:/voice" "$ffmpeg_image" \
+  -loglevel error -f lavfi -i 'sine=frequency=440:duration=900' -ac 1 -ar 48000 -c:a libopus -b:a 24k -page_duration 20000 /voice/voice.ogg
+for name in yes no; do
+  while true; do
+    docker run --rm --name "$project-$name" --network host --volume "$folder/voice:/voice:ro" \
+      --env LIVEKIT_URL="ws://127.0.0.1:$port" --env LIVEKIT_API_KEY=rooms-test --env LIVEKIT_API_SECRET="$secret" --env LIVEKIT_LEGACY_AUTH=1 \
+      "$guest_image" room join --identity "rooms-test-$name" --publish-demo --publish /voice/voice.ogg contract-recorded || true
+    sleep 1
+  done >"$folder/$name.log" 2>&1 &
+  guests+=($!)
+done
+export ROOMS_TEST_RECORDER_URL="http://$host:$recorder_port" ROOMS_TEST_RECORDER_SECRET="$recorder_secret"
+"${pest[@]}" --fail-on-skipped tests/Unit/RecorderContractTest.php </dev/null || {
+  tail --lines 20 "$folder/yes.log" >&2
+  docker logs --tail 20 "$recorder" >&2
+  fail 'the contract test of the recorder failed'
+}
+
+echo '== A stop by force leaves files that play'
+"${pest[@]}" --fail-on-skipped --filter 'begins and goes on' tests/Unit/RecordingByForceTest.php </dev/null || fail 'no recording to stop'
+docker kill --signal KILL "$recorder" >/dev/null
+"${media[@]}" up --detach --wait
+rm -rf "$files"
+mkdir -p "$files"
+docker cp --quiet "$recorder:/media-work/." "$files/"
+chmod -R a+rX "$files"
+ROOMS_TEST_FILES="$files" "${pest[@]}" --fail-on-skipped --filter 'after the force' tests/Unit/RecordingByForceTest.php </dev/null || fail 'the list or the files are not good'
+parts=0
+for file in "$files"/recordings/forced0000001/*.mkv; do
+  docker run --rm --network none --volume "$root/$files/recordings/forced0000001:/files:ro" "$ffmpeg_image" -v fatal -xerror -i "/files/${file##*/}" -f null - \
+    || fail "a file does not play: ${file##*/}"
+  parts=$((parts + 1))
+done
+[ "$parts" -ge 2 ] || fail 'the voice and the picture are not both there'
+
+echo '== The recorder has no way out, and the relay has no way in'
+[ "$(docker network inspect --format '{{.Internal}}' "${project}_media")" = true ] || fail 'the network of the recorder has a way out'
+[ "$(docker inspect --format '{{len .NetworkSettings.Networks}} {{len .HostConfig.PortBindings}}' "$recorder")" = '1 0' ] || fail 'the recorder has another network or a port'
+if docker run --rm --network "container:$recorder" --entrypoint ip "$image" route | grep default; then
+  fail 'the recorder has a way out'
+fi
+inside="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{.Gateway}} {{end}}' "$container" "$recorder" "$("${app[@]}" ps --quiet app)" | tr '\n' ' ')"
+place="$(docker run --rm --env LIVEKIT_API_KEY=rooms-test --env LIVEKIT_API_SECRET="$secret" --env LIVEKIT_LEGACY_AUTH=1 "$guest_image" \
+  token create --join --room contract-recorded --identity rooms-test-relay --valid-for 5m --token-only)"
+docker run --rm --network host --volume "$root/media:/src:ro" --workdir /src "${cache[@]}" \
+  --env GOMODCACHE=/go-cache/modules --env GOCACHE=/go-cache/build --env GOFLAGS=-mod=readonly \
+  --env RELAY_TEST_PLACE="ws://127.0.0.1:$port/rtc?protocol=15&access_token=$place" --env RELAY_TEST_ADDRESS=127.0.0.1:13478 --env RELAY_TEST_INSIDE="$inside" \
+  "$go_image" go test -count=1 -run TestTheRelayLeadsToNoAddressInside ./internal/room || fail 'the relay leads inside'
+
+echo '== The application deletes a recording'
+"${app[@]}" exec -T --user 1000:1000 app rm -r /media-work/recordings/forced0000001 </dev/null || fail 'the application cannot delete the files'
+
 echo '== An update of the application leaves the media server alone'
 "${app[@]}" up --detach --wait --force-recreate --remove-orphans
 [ "$("${media[@]}" ps --quiet livekit)" = "$container" ] || fail 'the container of the media server is another one'
-[ "$(docker inspect --format '{{.State.Running}} {{.RestartCount}}' "$container")" = 'true 0' ] || fail 'the media server stopped'
+[ "$("${media[@]}" ps --quiet recorder)" = "$recorder" ] || fail 'the container of the recorder is another one'
+for one in "$container" "$recorder"; do
+  [ "$(docker inspect --format '{{.State.Running}} {{.RestartCount}}' "$one")" = 'true 0' ] || fail 'the media server or the recorder stopped'
+done
 
-echo '== The log of the media server names nobody and no room'
+echo '== The logs name nobody and no room'
 docker logs "$container" >"$folder/media.log" 2>&1 || fail 'the log of the media server could not be read'
-if grep --extended-regexp 'rooms-test-guest|contract-|first|second' "$folder/media.log"; then
-  fail 'the log holds a person or a room'
+docker logs "$recorder" >"$folder/recorder.log" 2>&1 || fail 'the log of the recorder could not be read'
+grep --quiet forced0000001 "$folder/recorder.log" || fail 'the log of the recorder does not name the recording'
+if grep --extended-regexp "rooms-test-|contract-|first|second|eyJ|$secret|$recorder_secret" "$folder/media.log" "$folder/recorder.log"; then
+  fail 'a log holds a person, a room or a secret'
 fi
 
 echo '== All good'
