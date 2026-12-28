@@ -46,5 +46,20 @@
 		}
 	}
 
+	# A film that is not there answers as every address that does not exist: an empty 404
+	handle_errors {
+		@film vars_regexp {http.intercept.header.X-Accel-Redirect} ^/_films/
+		handle @film {
+			header {
+				-X-Accel-Redirect
+				-X-Accel-Buffering
+				-Accept-Ranges
+				-Content-Disposition
+				-Content-Type
+			}
+			respond 404
+		}
+	}
+
 	php_server
 }

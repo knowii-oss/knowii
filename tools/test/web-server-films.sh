@@ -10,12 +10,21 @@ image="${1:?Usage: tools/test/web-server-films.sh <image>}"
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 work="$(mktemp -d)"
 name="films-check-$$"
-trap 'docker rm -f "$name" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+failed=0
+finish() {
+    # The log of the web server says why a check failed
+    if [ "$failed" != 0 ]; then docker logs --tail 40 "$name" 2>&1 || true; fi
+    docker rm -f "$name" >/dev/null 2>&1 || true
+    chmod -R u+rwX "$work" 2>/dev/null || true
+    rm -rf "$work"
+}
+trap finish EXIT
 
 mkdir -p "$work/public" "$work/storage/app/replays/films/community"
 seq -w 1 100000 >"$work/storage/app/replays/films/community/one.mp4"
 echo 'SECRET' >"$work/storage/app/replays/outside.mp4"
 echo 'SECRET' >"$work/storage/app/outside.mp4"
+echo 'SECRET' >"$work/storage/app/replays/films/community/closed.mp4"
 cat >"$work/public/index.php" <<'PHP'
 <?php
 // The address comes from a header of this check, as the application would name it
@@ -27,12 +36,16 @@ if ($film === null) {
 header('Content-Type: video/mp4');
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: private, no-store');
+header('Accept-Ranges: bytes');
+header('Content-Disposition: attachment; filename="Weekly review.mp4"');
 header('X-Accel-Redirect: '.$film);
 PHP
 chmod -R a+rX "$work"
+chmod 000 "$work/storage/app/replays/films/community/closed.mp4"
 
+# The folder of the image, and not the one above it: the image has a volume there, which would hide the files of this check
 docker run -d --name "$name" -p 127.0.0.1::8000 -e SERVER_PORT=8000 --entrypoint frankenphp \
-    -v "$root/docker/production/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$work/public:/app/public:ro" -v "$work/storage:/app/storage:ro" \
+    -v "$root/docker/production/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$work/public:/app/public:ro" -v "$work/storage/app:/app/storage/app:ro" \
     "$image" run --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
 base="http://$(docker port "$name" 8000/tcp | head -n 1)"
 for _ in $(seq 1 50); do
@@ -40,12 +53,16 @@ for _ in $(seq 1 50); do
     sleep 0.2
 done
 
-failed=0
 check() { # what, expected, found
     if [ "$2" = "$3" ]; then echo "OK    $1"; else echo "FAIL  $1: expected \"$2\", found \"$3\""; failed=1; fi
 }
 film() { curl -s --path-as-is -H "X-Check-Film: $1" "${@:2}" "$base/film"; }
 status() { film "$1" -o /dev/null -w '%{http_code}' "${@:2}"; }
+
+# Without these files in the container, a check that expects nothing would say nothing
+for file in outside.mp4 replays/outside.mp4; do
+    check "the container holds $file" SECRET "$(docker exec "$name" cat "/app/storage/app/$file" 2>&1)"
+done
 
 one=/_films/community/one.mp4
 size="$(stat -c %s "$work/storage/app/replays/films/community/one.mp4")"
@@ -69,5 +86,14 @@ done
 for address in /_films/../outside.mp4 /_films/community/../../outside.mp4 /_films/%2e%2e/outside.mp4 /_films/%2e%2e%2foutside.mp4 /_films/..%2foutside.mp4 \
     /_films/%252e%252e/outside.mp4 /_films//../outside.mp4 /_films//app/storage/app/outside.mp4 '/_films/..\outside.mp4' /_films/ /_films/community/ /_films/community/none.mp4; do
     check "PHP names $address" 'nothing' "$(film "$address" | grep -q 'SECRET\|one.mp4' && echo 'a file' || echo 'nothing')"
+done
+
+# A film that is not there answers as every address that does not exist: an empty 404
+for address in /_films/community/none.mp4 /_films/community/closed.mp4; do
+    for range in '' 0-9; do
+        answer="$(film "$address" ${range:+-r "$range"} -D - | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
+        check "no film at $address ${range:+(a part)}" 'http/1.1 404 not found' "$(head -n 1 <<<"$answer")"
+        check "that answer is only a 404" '' "$(grep -E '^(x-accel|accept-ranges|content-range|content-disposition|content-type: video)|secret' <<<"$answer" || true)"
+    done
 done
 exit "$failed"
