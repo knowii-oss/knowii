@@ -1185,7 +1185,7 @@ function previewMarkPath(Page $page): string
  */
 function roomsConfigured(): FakeMediaServer
 {
-    config()->set('rooms', ['url' => 'wss://rooms.example.com', 'api_url' => 'http://livekit:7880', 'api_key' => 'knowii', 'api_secret' => str_repeat('a1B2', 16), 'max_people' => 12, 'max_minutes' => 240]);
+    config()->set('rooms', ['url' => 'wss://rooms.example.com', 'api_url' => 'http://livekit:7880', 'api_key' => 'knowii', 'api_secret' => str_repeat('a1B2', 16), 'max_people' => 12, 'max_minutes' => 240, 'max_sessions' => 1, 'max_booked' => 30]);
     $server = new FakeMediaServer;
     app()->instance(MediaServer::class, $server);
 

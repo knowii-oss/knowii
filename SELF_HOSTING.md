@@ -865,12 +865,25 @@ A network that lets only TCP on port 443 out cannot take part in both cases, bec
 
    Set the four of them, or none. With only a part of them, or with a wrong value, the application does not start, and its log names the setting.
 
-   Two more values are optional:
+   Four more values are optional:
 
-   | Value               | What it does                                                                                |
-   | ------------------- | ------------------------------------------------------------------------------------------- |
-   | `ROOMS_MAX_PEOPLE`  | How many people one room holds: 2 to 100 (`12`). One place is kept for a person who runs it |
-   | `ROOMS_MAX_MINUTES` | How long a session can last: 15 to 1440 minutes (`240`)                                     |
+   | Value                | What it does                                                                                                                 |
+   | -------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+   | `ROOMS_MAX_PEOPLE`   | How many people one room holds: 2 to 100 (`12`). One place is kept for a person who runs it                                  |
+   | `ROOMS_MAX_MINUTES`  | How long a session can last: 30 to 1440 minutes (`240`). An event with a live room lasts 20 minutes less at most (see below) |
+   | `ROOMS_MAX_SESSIONS` | How many events with a live room can take place at the same time, in all the communities of the instance: 1 to 20 (`1`)      |
+   | `ROOMS_MAX_BOOKED`   | How many events with a live room one community can have ahead: 1 to 1000 (`30`)                                              |
+
+   **The rooms are booked.** A published event with a live room keeps the rooms from 10 minutes before its start to 10 minutes after its end. When they are taken at that time, the event is not published or moved, and the person reads the next free times. So nobody comes to a room that cannot open. With `ROOMS_MAX_SESSIONS=1`, there are 20 minutes between two events. A session that lasts longer than planned goes on until the rooms are booked for another event. The people in it read this 15 minutes before.
+
+   **When you lower a value**, every event that is published already keeps its time and its places:
+
+   1. `ROOMS_MAX_SESSIONS`: these events all take place, so more sessions than the new number can run then.
+   2. `ROOMS_MAX_MINUTES`: a longer event still lasts to its planned end.
+   3. `ROOMS_MAX_BOOKED`: a community with more events ahead keeps them, and publishes a new one when it is below the number.
+   4. `ROOMS_MAX_PEOPLE`: a "Yes only" event with more Yes answers than the new size keeps a place for each of them, so its room is larger.
+
+   Change these values while no room is open: a session that lasts longer than planned can close without its warning.
 
 8. **Check it**, in the folder of the application:
 
