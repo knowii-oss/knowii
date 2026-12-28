@@ -78,6 +78,7 @@ describe('the card of a program that the person started (#1864, #1868)', () => {
           ends_at: new Date(Date.now() + (from + 1) * 3_600_000),
           state: 'published',
           has_replay: false,
+          replay: 'absent',
         },
       });
     const { rerender } = render(cardOf({ ...running, done: 6, next: eventAt(48) }));

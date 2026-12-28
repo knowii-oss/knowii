@@ -1,4 +1,4 @@
-import type { Community, Pagination, Space, SpaceEvent } from '@knowii/common';
+import type { Community, EventReplay, Pagination, Space, SpaceEvent } from '@knowii/common';
 
 /**
  * Data of the specs of the screens of events (#1514). The instant of the journeys of the design: 18 November 2026,
@@ -27,6 +27,22 @@ export const eventsSpace = {
   posting_policy: 'moderators',
   emoji: '',
 } as Space;
+
+/**
+ * The replay of an event, as a member reads it. By default nobody spoke of one (#1936)
+ */
+export function replayFixture(changes: Partial<Record<keyof EventReplay, unknown>> = {}): EventReplay {
+  return {
+    state: 'absent',
+    source: null,
+    url: null,
+    video: null,
+    published_at: null,
+    planned_until: null,
+    team: null,
+    ...changes,
+  } as EventReplay;
+}
 
 /**
  * An event as the page gets it from the server: the dates of an Inertia prop are texts (rules.md, Front-end 6)
@@ -60,9 +76,7 @@ export function eventFixture(cuid: string, title: string, changes: Partial<Recor
     body: null,
     body_html: null,
     // After the event (#1516): no replay and no notes
-    can_view_replay: true,
-    replay_url: null,
-    replay: null,
+    replay: replayFixture(),
     notes: null,
     notes_html: null,
     created_at: '2026-11-10T10:00:00.000000Z',

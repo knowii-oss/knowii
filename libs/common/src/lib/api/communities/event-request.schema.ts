@@ -59,13 +59,13 @@ const meetingUrlSchema = z
   .trim()
   .max(MAX_LENGTH_EVENT_MEETING_URL, { error: `The address is too long (maximum ${MAX_LENGTH_EVENT_MEETING_URL} characters)` })
   .refine((value) => value === '' || safeHttpUrl(value) !== null, { error: 'Use an address that starts with http:// or https://' });
-// After the event (#1516): empty, or an absolute http or https address. The page shows the player of a lesson for a link
-// of its two video hosts, and a plain link for any other address
+// The replay (#1516): an absolute http or https address. The page shows the player of a lesson for a link of its two video
+// hosts, and a plain link for any other address
 const replayUrlSchema = z
   .string()
   .trim()
   .max(MAX_LENGTH_EVENT_REPLAY_URL, { error: `The address is too long (maximum ${MAX_LENGTH_EVENT_REPLAY_URL} characters)` })
-  .refine((value) => value === '' || safeHttpUrl(value) !== null, { error: 'Use an address that starts with http:// or https://' });
+  .refine((value) => safeHttpUrl(value) !== null, { error: 'Use an address that starts with http:// or https://' });
 const notesSchema = z
   .string()
   .max(MAX_LENGTH_EVENT_NOTES, { error: `The notes are too long (maximum ${MAX_LENGTH_EVENT_NOTES} characters)` });
@@ -125,7 +125,6 @@ export const eventFormSchema = z.object({
   // "A replay will exist": "Replay only" is then an answer
   replay_expected: z.boolean(),
   // After the event (#1516): the form of a published event that ended shows them
-  replay_url: replayUrlSchema,
   notes: notesSchema,
 });
 export type EventForm = z.infer<typeof eventFormSchema>;
@@ -164,11 +163,20 @@ export type EventRequest = z.infer<typeof eventRequestSchema>;
 
 /**
  * What the API takes to change an event: every field of a create is optional, and the state has its own call
- * (`setState`). The replay link and the notes (#1516) are for a change only: a value that is not empty needs a published
- * event that ended, and null or an empty text clears it. WARNING: aligned with UpdateEvent.php
+ * (`setState`). The notes (#1516) are for a change only: notes that are not empty need a published event that ended, and null
+ * or an empty text clears them. The replay has its own call (`replay.save`). WARNING: aligned with UpdateEvent.php
  */
 export const eventUpdateRequestSchema = eventRequestSchema.omit({ state: true, notify_now: true }).partial().extend({
-  replay_url: replayUrlSchema.nullable().optional(),
   notes: notesSchema.nullable().optional(),
 });
 export type EventUpdateRequest = z.infer<typeof eventUpdateRequestSchema>;
+
+/**
+ * A change of the replay of an event (#1936): its link, whether the members have it, both, or "there is no replay" alone
+ */
+export const eventReplayRequestSchema = z.union([
+  z.strictObject({ url: replayUrlSchema, published: z.boolean().optional() }),
+  z.strictObject({ published: z.boolean() }),
+  z.strictObject({ state: z.literal('none') }),
+]);
+export type EventReplayRequest = z.infer<typeof eventReplayRequestSchema>;

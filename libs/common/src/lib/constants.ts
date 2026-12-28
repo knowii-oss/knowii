@@ -437,6 +437,8 @@ export const COMMUNITY_SPACE_EVENT_DUPLICATE_API_PATH = `${COMMUNITY_SPACE_EVENT
 // The answer of the member to an event, and the answers that the host and the team read (#1515)
 export const COMMUNITY_SPACE_EVENT_ANSWER_API_PATH = `${COMMUNITY_SPACE_EVENT_API_PATH}/answer`;
 export const COMMUNITY_SPACE_EVENT_ANSWERS_API_PATH = `${COMMUNITY_SPACE_EVENT_API_PATH}/answers`;
+// The replay of an event (#1936)
+export const COMMUNITY_SPACE_EVENT_REPLAY_API_PATH = `${COMMUNITY_SPACE_EVENT_API_PATH}/replay`;
 // The calendar file of an event, for a member (#1515): a plain link downloads it
 export const COMMUNITY_SPACE_EVENT_CALENDAR_FILE_API_PATH = `${COMMUNITY_SPACE_EVENT_API_PATH}/calendar-file`;
 // The comments of an event (#1516), as the comments of a resource. No reaction on the event itself

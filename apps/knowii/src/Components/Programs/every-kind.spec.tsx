@@ -115,6 +115,7 @@ const eventAt = (from: number, to: number, changes: Partial<NonNullable<ProgramS
       ends_at: new Date(Date.now() + to * HOUR),
       state: 'published',
       has_replay: false,
+      replay: changes.has_replay === true ? 'published' : 'absent',
       ...changes,
     },
     ...step,
@@ -316,6 +317,11 @@ describe('the page of an event (#1865)', () => {
     [
       'over, without a replay',
       eventAt(-3, -2, {}, { counts: false }),
+      'It is over and has no replay. Were you there? Then mark it. If not, your program does not wait for it.',
+    ],
+    [
+      'over, with a replay that is planned',
+      eventAt(-3, -2, { replay: 'planned' }, { counts: false }),
       'It is over and has no replay yet. Were you there? Then mark it. If not, your program does not wait for it.',
     ],
   ])('is marked by the person alone when it is %s', async (_when, step, words) => {

@@ -5,7 +5,7 @@ import axe from 'axe-core';
 import type { Comment, Community, EventPermissions, Pagination, SpaceEvent } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { emitSocketEvent } from '@/test-utils/fake-echo';
-import { EVENT_TEST_NOW, eventFixture, eventsCommunity, eventsRoute, eventsSpace } from '@/test-utils/events';
+import { EVENT_TEST_NOW, eventFixture, eventsCommunity, eventsRoute, eventsSpace, replayFixture } from '@/test-utils/events';
 import { Toaster } from '@/Components/ui';
 import EventPage from './Show';
 
@@ -265,7 +265,12 @@ describe('the page of an event (#1514, design 6.2)', () => {
     it('follow the description and the section after the event, in the order of the design (6.2 point 2)', async () => {
       vi.setSystemTime(new Date('2026-11-19T09:00:00Z'));
       const { container } = renderPage(
-        withBody({ is_past: true, notes: 'The slides', notes_html: '<p>The slides of the session</p>', replay_expected: true }),
+        withBody({
+          is_past: true,
+          notes: 'The slides',
+          notes_html: '<p>The slides of the session</p>',
+          replay: replayFixture({ state: 'planned' }),
+        }),
         { comments: thread, permissions: { ...NONE, canComment: true } },
       );
 
@@ -283,6 +288,20 @@ describe('the page of an event (#1514, design 6.2)', () => {
       expect(screen.getByText('The host plans a replay. It shows here when the host adds it.')).toBeInTheDocument();
       const results = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } });
       expect(results.violations).toEqual([]);
+    });
+
+    it('"Take back" in the block of the replay asks for the page again, and a status of the page says what happened (#1936)', async () => {
+      vi.setSystemTime(new Date('2026-11-19T09:00:00Z'));
+      const team = { state: 'ready', url: 'https://example.com/replay', video: null, members_told: true };
+      const replay = replayFixture({ state: 'published', source: 'link', url: team.url, team });
+      vi.spyOn(knowiiApiClient.communities.events.replay, 'save').mockResolvedValue({ ok: true, message: '', data: replay });
+      renderPage(withBody({ is_past: true, replay }), { permissions: ALL });
+
+      await userEvent.click(screen.getByRole('button', { name: 'Take back' }));
+
+      const words = 'Members do not see the replay any more. Its link stays here.';
+      await waitFor(() => expect(screen.getAllByRole('status').some((status) => status.textContent?.includes(words))).toBe(true));
+      expect(shared.reload).toHaveBeenCalled();
     });
 
     it('show a visitor the comments with the prompt to sign in, and no form', async () => {

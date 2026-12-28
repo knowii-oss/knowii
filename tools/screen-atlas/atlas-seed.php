@@ -31,6 +31,7 @@ use App\Actions\Conversations\StartConversation;
 use App\Actions\CourseMaterials\CreateCourseMaterial;
 use App\Actions\Events\AnswerEvent;
 use App\Actions\Events\CreateEvent;
+use App\Actions\Events\SaveReplay;
 use App\Actions\Events\SetEventState;
 use App\Actions\Events\UpdateEvent;
 use App\Actions\Fortify\CreateNewUser;
@@ -819,12 +820,13 @@ require_once __DIR__.'/atlas-shared.php';
             'state' => 'draft',
         ]);
 
-        // After the event (#1516). The host adds the replay link and the notes through the action, once the event is over: a
-        // past event with the player of a lesson, a past event with a plain link and notes, and a past event whose host
-        // plans a replay that is not there yet
-        $after = static function (EventModel $past, array $fields) use ($owner): void {
-            if ($past->replay_url === null && $past->notes === '') {
-                app(UpdateEvent::class)->update($owner, $past, $fields);
+        // After the event (#1516, #1936). The owner adds the replay and the notes through the actions, once the event is over:
+        // a past event with the player of a lesson, one with a plain link and notes, one whose host plans a replay that is
+        // not there yet, one with a replay that is not published, and one without a replay
+        $after = static function (EventModel $past, array $replay, string $notes = '') use ($owner): void {
+            app(SaveReplay::class)->save($owner, $past, $replay);
+            if ($notes !== '' && $past->notes === '') {
+                app(UpdateEvent::class)->update($owner, $past, ['notes' => $notes]);
             }
         };
         $replayPlayer = $event($owner, $gardenEvents, $moderator, 'Seed saving, recorded session', -10, 18, [
@@ -832,24 +834,38 @@ require_once __DIR__.'/atlas-shared.php';
             'meeting_url' => 'https://example.com/atlas/meet/seed-saving',
             'replay_expected' => true,
         ]);
-        $after($replayPlayer, [
-            'replay_url' => 'https://vimeo.com/76979871',
-            'notes' => "Thank you for the questions.\n\n- Dry the seeds on paper, never on a plate.\n- Keep them in a paper bag with the name and the year.",
-        ]);
+        $after(
+            $replayPlayer,
+            ['url' => 'https://vimeo.com/76979871', 'published' => true],
+            "Thank you for the questions.\n\n- Dry the seeds on paper, never on a plate.\n- Keep them in a paper bag with the name and the year.",
+        );
         $replayLink = $event($owner, $gardenEvents, $moderator, 'Watering systems, recorded talk', -14, 19, [
             'body' => 'Drip lines, wicks and bottles: what works on a balcony.',
             'meeting_url' => 'https://example.com/atlas/meet/watering-talk',
             'replay_expected' => true,
         ]);
-        $after($replayLink, [
-            'replay_url' => 'https://example.com/atlas/replays/watering-systems',
-            'notes' => "## What we said\n\n1. A wick works for small pots.\n2. A drip line needs a timer.\n\nThe **slides** are in the resources space.",
-        ]);
+        $after(
+            $replayLink,
+            ['url' => 'https://example.com/atlas/replays/watering-systems', 'published' => true],
+            "## What we said\n\n1. A wick works for small pots.\n2. A drip line needs a timer.\n\nThe **slides** are in the resources space.",
+        );
         $replayExpected = $event($owner, $gardenEvents, $moderator, 'Soil test evening', -2, 19, [
             'body' => 'We test the soil of three beds and read the results together.',
             'meeting_url' => 'https://example.com/atlas/meet/soil-test',
             'replay_expected' => true,
         ]);
+        $replayHidden = $event($owner, $gardenEvents, $moderator, 'Pruning fruit trees, recorded talk', -3, 18, [
+            'body' => 'Where to cut an apple tree, and when.',
+            'meeting_url' => 'https://example.com/atlas/meet/pruning-talk',
+            'replay_expected' => true,
+        ]);
+        $after($replayHidden, ['url' => 'https://example.com/atlas/replays/pruning', 'published' => false]);
+        $replayNone = $event($owner, $gardenEvents, $moderator, 'Open garden, questions and answers', -4, 18, [
+            'body' => 'Bring one question about your garden.',
+            'meeting_url' => 'https://example.com/atlas/meet/open-garden',
+            'replay_expected' => true,
+        ]);
+        $after($replayNone, ['state' => 'none']);
 
         // The comments of an event (#1516): on the past question hour, with replies
         $question = $comment($tomas, $past, 'Can I put the peels of oranges in the compost?');
@@ -857,7 +873,7 @@ require_once __DIR__.'/atlas-shared.php';
         $comment($member, $past, 'Thank you, that was my question too.', $question);
         $comment($lena, $past, 'The tip about the brown leaves saved my compost. Thank you!');
 
-        return compact('swap', 'workshop', 'cancelled', 'draft', 'past', 'answers', 'answered', 'full', 'cancelledAnswered', 'many', 'replayOnly', 'onePlace', 'memberHosts', 'memberDraft', 'replayPlayer', 'replayLink', 'replayExpected');
+        return compact('swap', 'workshop', 'cancelled', 'draft', 'past', 'answers', 'answered', 'full', 'cancelledAnswered', 'many', 'replayOnly', 'onePlace', 'memberHosts', 'memberDraft', 'replayPlayer', 'replayLink', 'replayExpected', 'replayHidden', 'replayNone');
     });
     $say('events ready');
 
@@ -988,8 +1004,8 @@ require_once __DIR__.'/atlas-shared.php';
         'many' => [10, 19], 'replayOnly' => [7, 18], 'onePlace' => [9, 15],
         // "My events" (#1515)
         'memberHosts' => [4, 17], 'memberDraft' => [15, 18],
-        // After the event (#1516)
-        'replayPlayer' => [-10, 18], 'replayLink' => [-14, 19], 'replayExpected' => [-2, 19],
+        // After the event (#1516, #1936)
+        'replayPlayer' => [-10, 18], 'replayLink' => [-14, 19], 'replayExpected' => [-2, 19], 'replayHidden' => [-3, 18], 'replayNone' => [-4, 18],
     ];
     foreach ($distances as $key => [$days, $hour]) {
         app(UpdateEvent::class)->update($owner, $events[$key]->refresh(), ['starts_at' => $eventTime($days, $hour), 'ends_at' => $eventTime($days, $hour + 1), 'time_zone' => 'Europe/Brussels']);
@@ -1073,8 +1089,10 @@ require_once __DIR__.'/atlas-shared.php';
             'answers-many' => $events['many']->slug, 'replay-only' => $events['replayOnly']->slug, 'one-place' => $events['onePlace']->slug,
             // "My events" (#1515): an event that the member hosts, and a draft of the member
             'member-hosts' => $events['memberHosts']->slug, 'member-draft' => $events['memberDraft']->slug,
-            // After the event (#1516): the player, a plain link with notes, a planned replay; the comments; cancel it first
+            // After the event (#1516, #1936): the player, a plain link with notes, a planned replay, a replay that is not
+            // published, no replay; the comments; cancel it first
             'replay-player' => $events['replayPlayer']->slug, 'replay-link' => $events['replayLink']->slug, 'replay-expected' => $events['replayExpected']->slug,
+            'replay-hidden' => $events['replayHidden']->slug, 'replay-none' => $events['replayNone']->slug,
             'comments' => $events['past']->slug, 'cancel-first' => $events['answered']->slug,
         ],
         'conversations' => ['direct' => $direct->cuid, 'group' => $group->cuid, 'owner' => $direct2->cuid],

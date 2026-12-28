@@ -2229,7 +2229,7 @@
       "path": "/community/{garden}/space/{spaces.events}/event/{events.replay-link}",
       "roles": ["visitor", "member", "owner"],
       "component": "Pages/Events/Show.tsx",
-      "note": "Another address is a plain link that opens in a new tab. A visitor reads the notes and nothing about the replay; the owner gets \"Edit the replay and notes\".",
+      "note": "Another address is a plain link that opens in a new tab. A visitor reads the notes and nothing about the replay; the owner reads \"Published\" with \"Take back\", \"Change the link\" and \"Remove\", and gets \"Edit the notes\".",
       "steps": [
         ["scroll", "#event-after-title"],
         ["wait", 300]
@@ -2243,7 +2243,35 @@
       "path": "/community/{garden}/space/{spaces.events}/event/{events.replay-expected}",
       "roles": ["member", "owner"],
       "component": "Pages/Events/Show.tsx",
-      "note": "No link yet: a member reads that the host plans a replay; the owner gets \"Add the replay and notes\".",
+      "note": "No link yet: a member reads that the host plans a replay; the owner gets the field for the link, \"Publish the replay\" and \"There will be no replay\".",
+      "steps": [
+        ["scroll", "#event-after-title"],
+        ["wait", 300]
+      ]
+    },
+    {
+      "area": "events",
+      "screen": "event-after",
+      "state": "replay-hidden",
+      "name": "Event page, after the event, a replay that is not published",
+      "path": "/community/{garden}/space/{spaces.events}/event/{events.replay-hidden}",
+      "roles": ["member", "owner"],
+      "component": "Pages/Events/Show.tsx",
+      "note": "The owner reads \"Not published\" with the link, and \"Publish the replay\"; a member reads that the host plans a replay, and nothing about the link.",
+      "steps": [
+        ["scroll", "#event-after-title"],
+        ["wait", 300]
+      ]
+    },
+    {
+      "area": "events",
+      "screen": "event-after",
+      "state": "replay-none",
+      "name": "Event page, after the event, there is no replay",
+      "path": "/community/{garden}/space/{spaces.events}/event/{events.replay-none}",
+      "roles": ["member", "owner"],
+      "component": "Pages/Events/Show.tsx",
+      "note": "The owner reads \"No replay\" with \"Undo\"; a member reads that the replay is not available for this session.",
       "steps": [
         ["scroll", "#event-after-title"],
         ["wait", 300]
@@ -2271,7 +2299,7 @@
       "path": "/community/{garden}/space/{spaces.events}/event/{events.replay-link}/edit",
       "roles": ["owner"],
       "component": "Pages/Events/Form.tsx",
-      "note": "The group \"After the event\" of a published event that ended: \"Replay link\" with the approved sentence about the agreement of the people in a recording, and \"Notes\".",
+      "note": "The group \"After the event\" of a published event that ended: \"Notes\". The replay is on the page of the event.",
       "steps": [
         ["scroll", "#event-after"],
         ["wait", 300]

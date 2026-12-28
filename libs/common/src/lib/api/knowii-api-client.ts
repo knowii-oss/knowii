@@ -146,6 +146,7 @@ import {
   COMMUNITY_SPACE_EVENT_DUPLICATE_API_PATH,
   COMMUNITY_SPACE_EVENT_ANSWER_API_PATH,
   COMMUNITY_SPACE_EVENT_ANSWERS_API_PATH,
+  COMMUNITY_SPACE_EVENT_REPLAY_API_PATH,
   COMMUNITY_SPACE_EVENT_CALENDAR_FILE_API_PATH,
   EVENT_ANSWERS_PER_PAGE,
   SPACE_API_PARAM_EVENT,
@@ -245,9 +246,9 @@ import {
 } from '../types/program.schema';
 import type { ApiMetadataResult, ApiReplaceResult, ApiResult } from './api-result';
 import { apiPageRequest, apiPageRequestWith, apiPath, apiReplaceRequest, apiRequest, apiRequestWith, fieldErrors } from './api-result';
-import type { EventRequest, EventScope, EventUpdateRequest } from './communities/event-request.schema';
-import type { EventState, SpaceEvent } from '../types/event.schema';
-import { eventSchema } from '../types/event.schema';
+import type { EventReplayRequest, EventRequest, EventScope, EventUpdateRequest } from './communities/event-request.schema';
+import type { EventReplay, EventState, SpaceEvent } from '../types/event.schema';
+import { eventReplaySchema, eventSchema } from '../types/event.schema';
 import type { EventAnswer, EventAnswerCounts, EventAnswerMember, EventAnswerValue } from '../types/event-answer.schema';
 import { eventAnswerCountsSchema, eventAnswerMemberSchema, eventAnswerSchema } from '../types/event-answer.schema';
 import type { Space, SpaceCreateInput, SpaceForm, SpaceGroup, SpaceGroupForm } from '../types/space.schema';
@@ -991,6 +992,40 @@ export const knowiiApiClient = {
             eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ANSWER_API_PATH),
             null,
             'Failed to save your answer.',
+          ),
+      },
+      /**
+       * The replay of an event (#1936, ADR 0096). A member reads what is published. The host, the owner and the admins change
+       * it, once the event is over (400 with the words of the field before)
+       */
+      replay: {
+        get: (communityCuid: string, spaceCuid: string, eventCuid: string): Promise<ApiResult<EventReplay>> =>
+          apiRequest(
+            'get',
+            eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_REPLAY_API_PATH),
+            eventReplaySchema,
+            'Failed to load the replay.',
+          ),
+        /**
+         * A new link is published, unless `published` is false. A change of a link keeps it as it is
+         */
+        save: (communityCuid: string, spaceCuid: string, eventCuid: string, input: EventReplayRequest): Promise<ApiResult<EventReplay>> =>
+          apiRequest(
+            'patch',
+            eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_REPLAY_API_PATH),
+            eventReplaySchema,
+            'Failed to save the replay.',
+            input,
+          ),
+        /**
+         * Removes the replay, or takes "there is no replay" back (204, also when there was nothing)
+         */
+        remove: (communityCuid: string, spaceCuid: string, eventCuid: string): Promise<ApiResult<undefined>> =>
+          apiRequest(
+            'delete',
+            eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_REPLAY_API_PATH),
+            null,
+            'Failed to remove the replay.',
           ),
       },
       /**

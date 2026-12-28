@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eventLocationVisibilitySchema, eventSchema, eventStateSchema } from './event.schema';
+import { eventLocationVisibilitySchema, eventReplaySchema, eventSchema, eventStateSchema } from './event.schema';
 
 // The shape that EventResource.php sends, for a member who may read the meeting address
 const fromServer = {
@@ -26,9 +26,7 @@ const fromServer = {
   space: { cuid: 's1', slug: 'office-hours', name: 'Office hours' },
   body: null,
   body_html: null,
-  can_view_replay: true,
-  replay_url: null,
-  replay: null,
+  replay: { state: 'absent', source: null, url: null, video: null, published_at: null, planned_until: null, team: null },
   notes: null,
   notes_html: null,
   created_at: '2026-11-10T10:00:00.000000Z',
@@ -119,35 +117,36 @@ describe('eventSchema (#1513)', () => {
     const member = eventSchema.parse({
       ...fromServer,
       is_past: true,
-      replay_url: player.url,
-      replay: player,
+      replay: {
+        state: 'published',
+        source: 'link',
+        url: player.url,
+        video: player,
+        published_at: '2026-11-19T09:00:00.000000Z',
+        planned_until: null,
+        team: { state: 'ready', url: player.url, video: player, members_told: true },
+      },
       notes: 'The **slides**',
       notes_html: '<p>The <strong>slides</strong></p>',
     });
-    expect(member.can_view_replay).toBe(true);
-    expect(member.replay?.provider).toBe('youtube');
+    expect(member.replay?.video?.provider).toBe('youtube');
+    expect(member.replay?.published_at).toEqual(new Date('2026-11-19T09:00:00Z'));
+    expect(member.replay?.team?.members_told).toBe(true);
     expect(member.notes_html).toContain('<strong>slides</strong>');
 
-    const link = eventSchema.parse({ ...fromServer, replay_url: 'https://example.com/replay', replay: null });
-    expect(link.replay_url).toBe('https://example.com/replay');
-    expect(link.replay).toBeNull();
-
-    const visitor = eventSchema.parse({ ...fromServer, can_view_replay: false, replay_url: null, replay: null, notes: 'The slides' });
-    expect(visitor.can_view_replay).toBe(false);
-    expect(visitor.replay_url).toBeNull();
+    const visitor = eventSchema.parse({ ...fromServer, replay: null, notes: 'The slides' });
+    expect(visitor.replay).toBeNull();
     expect(visitor.notes).toBe('The slides');
   });
 
-  it('refuses an event without the five fields of the replay and the notes, and a player of another host (#1516)', () => {
-    for (const field of ['can_view_replay', 'replay_url', 'replay', 'notes', 'notes_html'] as const) {
+  it('refuses an event without the replay or the notes, an unknown state and a player of another host (#1516, #1936)', () => {
+    for (const field of ['replay', 'notes', 'notes_html'] as const) {
       const { [field]: _dropped, ...without } = fromServer;
       expect(eventSchema.safeParse(without).success, field).toBe(false);
     }
-    expect(
-      eventSchema.safeParse({
-        ...fromServer,
-        replay: { provider: 'other', id: 'x', url: 'https://example.com', embed_url: 'https://example.com' },
-      }).success,
-    ).toBe(false);
+    const player = { provider: 'other', id: 'x', url: 'https://example.com', embed_url: 'https://example.com' };
+    expect(eventReplaySchema.safeParse(fromServer.replay).success).toBe(true);
+    expect(eventReplaySchema.safeParse({ ...fromServer.replay, video: player }).success).toBe(false);
+    expect(eventReplaySchema.safeParse({ ...fromServer.replay, state: 'ready' }).success).toBe(false);
   });
 });

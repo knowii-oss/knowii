@@ -933,6 +933,7 @@ describe('every kind of step on the page of the program (#1865)', () => {
         ends_at: new Date(Date.now() + to * HOUR),
         state: 'published',
         has_replay: false,
+        replay: 'absent',
         ...changes,
       },
     }) as const;

@@ -20,6 +20,39 @@ export const eventLocationVisibilitySchema = z.enum(EVENT_LOCATION_VISIBILITIES)
 export type EventLocationVisibility = z.infer<typeof eventLocationVisibilitySchema>;
 
 /**
+ * What the members read about the replay of an event (#1936, ADR 0096). WARNING: aligned with KnowiiEventReplayState.php
+ */
+export const eventReplayStateSchema = z.enum(['published', 'planned', 'unavailable', 'absent']);
+export type EventReplayState = z.infer<typeof eventReplayStateSchema>;
+
+/**
+ * The replay of an event (#1936, ADR 0096), for the members who can see the event. Every field but `team` is what they read, the
+ * same for every reader: a replay that is not published is not in them. `team` is for the people who run the event, else null.
+ */
+export const eventReplaySchema = z.object({
+  state: eventReplayStateSchema,
+  // WARNING: aligned with KnowiiReplaySource.php
+  source: z.enum(['recording', 'file', 'link']).nullable(),
+  url: z.string().nullable(),
+  // The click-to-load player of a lesson, for a link of one of its two video hosts
+  video: pageVideoSchema.nullable(),
+  published_at: z.coerce.date().nullable(),
+  // From this moment on, a planned replay is not available
+  planned_until: z.coerce.date().nullable(),
+  team: z
+    .object({
+      // Null: nothing yet. `none`: the team said that there is no replay
+      state: z.enum(['ready', 'none']).nullable(),
+      url: z.string().nullable(),
+      video: pageVideoSchema.nullable(),
+      // The members who answered were told, which happens once
+      members_told: z.boolean(),
+    })
+    .nullable(),
+});
+export type EventReplay = z.infer<typeof eventReplaySchema>;
+
+/**
  * An event of an events space (#1513, ADR 0053). The start and the end are UTC instants; `time_zone` is the zone in which
  * the host entered them. The server cuts the meeting address and the place for the readers who may not see them: they are
  * null and `can_view_location` is false. Lists carry no description: get one event for its Markdown and its HTML.
@@ -28,10 +61,9 @@ export type EventLocationVisibility = z.infer<typeof eventLocationVisibilitySche
  * places that are left when the event has a limit. `capacity`, the limit itself, is only for the people who read the
  * answers (the host, the owner and the admins). A visitor and a person who is not a member get null, false, null and null.
  *
- * After the event (#1516): `replay_url` and `replay` (the player of one of the two video hosts of lessons, else null) are
- * for the members who can see the event (`can_view_replay`): a visitor and a person who is not a member get false, null
- * and null, and nothing that says whether a replay exists. `notes` (Markdown) and `notes_html` are for every reader of the
- * event, with the description: lists carry none.
+ * After the event (#1516, #1936): `replay` is for the members who can see the event. A visitor and a person who is not a
+ * member get null, and nothing that says whether a replay exists. `notes` (Markdown) and `notes_html` are for every reader
+ * of the event, with the description: lists carry none.
  * WARNING: aligned with EventResource.php
  */
 export const eventSchema = z.object({
@@ -71,10 +103,8 @@ export const eventSchema = z.object({
   body: z.string().nullable(),
   body_html: z.string().nullable(),
   // After the event (#1516): the server cuts the replay for a visitor and a person who is not a member
-  can_view_replay: z.boolean(),
-  replay_url: z.string().nullable(),
-  // The click-to-load player of a lesson, for a link of one of its two video hosts. Null: another address, or no replay
-  replay: pageVideoSchema.nullable(),
+  // Null for them
+  replay: eventReplaySchema.nullable(),
   // With the description only. Empty: no notes
   notes: z.string().nullable(),
   notes_html: z.string().nullable(),
