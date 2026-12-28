@@ -12,6 +12,7 @@ use App\Models\Program;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\Markdown;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
@@ -123,11 +124,13 @@ test('a course with a short name makes a program with a title', function () {
 });
 
 test('a lesson that says no time, or more than a step can have, makes a step without one', function () {
-    fillCourse(['One', 'Two', 'Three']);
+    fillCourse(['One', 'Two', 'Three', 'Four']);
     $this->course->pages()->where('title', 'Three')->update(['body' => str_repeat('a ', 290000)]);
-    $this->course->pages()->orderBy('position')->firstOrFail()->update(['video_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ']);
+    $video = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+    $this->course->pages()->where('title', 'Four')->update(['body' => $video, 'body_html' => Markdown::render($video)]);
+    $this->course->pages()->orderBy('position')->firstOrFail()->update(['video_url' => $video]);
 
-    expect(array_column(fromCourse()->json('data.stages.0.steps'), 'minutes'))->toBe([null, 2, null]);
+    expect(array_column(fromCourse()->json('data.stages.0.steps'), 'minutes'))->toBe([null, 2, null, null]);
 });
 
 test('a course that a manager cannot read, another space and a cuid of nothing give one answer', function () {

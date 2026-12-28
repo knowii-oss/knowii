@@ -13,6 +13,15 @@ use League\CommonMark\Util\HtmlElement;
  */
 final class VideoEmbedRenderer implements NodeRendererInterface
 {
+    // not-prose: the typography of the text does not apply to the player
+    private const string CSS_CLASS = 'video-embed not-prose';
+
+    /**
+     * How the HTML of a video starts. The text of a person never has it: its signs are escaped, in a code block too. So a saved
+     * HTML with it shows a player to its reader (ProgramTargets counts no minutes then)
+     */
+    public const string START = '<div class="'.self::CSS_CLASS.'"';
+
     public function render(Node $node, ChildNodeRendererInterface $childRenderer): HtmlElement
     {
         VideoEmbedBlock::assertInstanceOf($node);
@@ -20,8 +29,8 @@ final class VideoEmbedRenderer implements NodeRendererInterface
         $video = $node->video;
 
         return new HtmlElement('div', [
-            // not-prose: the typography of the text does not apply to the player
-            'class' => 'video-embed not-prose',
+            // First: START holds it
+            'class' => self::CSS_CLASS,
             'data-video-provider' => $video['provider'],
             'data-video-id' => $video['id'],
             'data-video-url' => $video['url'],
