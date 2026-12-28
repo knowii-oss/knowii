@@ -779,7 +779,7 @@ Every service of `compose.production.yaml` writes its log with the `local` drive
 
 ### Health checks
 
-`/up` answers without touching the database: Docker and the proxy use it. `php artisan app:health` is the deep check: it tests the database, the migrations, the cache, the queue connection, the mail worker (`mail-queue`, with the `database` queue only: it fails when a job of the mail queue waits for more than 10 minutes and the worker ended no job of that queue in the same time, so a long backlog behind the rate limit is not a failure) and Reverb, prints one line per check and exits with 1 when one fails. With [live rooms](#live-rooms), it also tests the media server: a problem there is a line `WARN` and leaves the exit code alone, because the application works without it (`--only=rooms` exits with 1). `--json` prints one JSON object with the same results. It runs only on the command line, so it shows no detail to the internet.
+`/up` answers without touching the database: Docker and the proxy use it. `php artisan app:health` is the deep check: it tests the database, the migrations, the cache, the queue connection, the mail worker (`mail-queue`, with the `database` queue only: it fails when a job of the mail queue waits for more than 10 minutes and the worker ended no job of that queue in the same time, so a long backlog behind the rate limit is not a failure) and Reverb, prints one line per check and exits with 1 when one fails. With [live rooms](#live-rooms), it also tests the media server: a problem there is a line `WARN` and leaves the exit code alone, because the application works without it (`--only=rooms` exits with 1). Without live rooms there is no such line, and `--only=rooms` says that they are not set. `--json` prints one JSON object with the same results. It runs only on the command line, so it shows no detail to the internet.
 
 ### Live rooms
 
@@ -871,7 +871,7 @@ A network that lets only TCP on port 443 out cannot take part in both cases, bec
    docker compose -f compose.production.yaml exec -T app php artisan app:health --only=rooms
    ```
 
-   `OK   rooms` says that the application reaches the media server, that both have the same key, secret and time, and that the name of step 1 leads to it. It cannot see the firewall in front of the server: test the ports as the next part says.
+   `OK   rooms` says that the application reaches the media server, that both have the same key, secret and time, and that the name of step 1 leads to it. `The live rooms are not set on this instance` says that the settings of step 7 did not reach the application. It cannot see the firewall in front of the server: test the ports as the next part says.
 
 #### When it does not work
 

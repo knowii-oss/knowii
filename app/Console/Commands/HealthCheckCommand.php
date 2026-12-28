@@ -29,7 +29,7 @@ use Throwable;
  *
  * `rooms` (#1930, ADR 0092) is a service beside the application: an instance without it has no line, and in a full run its problem
  * is a line `WARN` that leaves the exit code alone, because the update script goes back to the image of before on a failure. Asked
- * by its name (`--only=rooms`), it fails as the others.
+ * by its name (`--only=rooms`), it fails as the others, and an instance without the service says so.
  *
  * `--json` prints `{"healthy": bool, "checks": [{"name", "status": "ok" | "warn" | "fail", "problem"}]}`. `healthy` says the same as the
  * exit code, so a warning shows in `checks` only.
@@ -48,6 +48,10 @@ class HealthCheckCommand extends Command
      */
     private const array BESIDE_THE_APPLICATION = ['rooms'];
 
+    private const string ROOMS_NOT_SET = 'The live rooms are not set on this instance (ROOMS_URL). Nothing was checked.';
+
+    private const string ROOMS_OFF = 'The live rooms are switched off on this instance (FEATURES_OFF). Nothing was checked.';
+
     public function handle(): int
     {
         $only = $this->option('only');
@@ -64,11 +68,16 @@ class HealthCheckCommand extends Command
         }
 
         $results = [];
+        $notChecked = [];
         foreach (self::CHECKS as $name) {
             if (! in_array($name, $names, true)) {
                 continue;
             }
             if ($name === 'rooms' && (! Features::isConfigured(KnowiiFeature::Rooms) || Features::isSwitchedOff(KnowiiFeature::Rooms))) {
+                if (! $isFullRun) {
+                    $notChecked[] = Features::isConfigured(KnowiiFeature::Rooms) ? self::ROOMS_OFF : self::ROOMS_NOT_SET;
+                }
+
                 continue;
             }
 
@@ -96,15 +105,16 @@ class HealthCheckCommand extends Command
         }
 
         $isHealthy = ! in_array('fail', array_column($results, 'status'), true);
-        $this->report($results, $isHealthy);
+        $this->report($results, $notChecked, $isHealthy);
 
         return $isHealthy ? self::SUCCESS : self::FAILURE;
     }
 
     /**
      * @param  list<array{name: string, status: 'ok'|'warn'|'fail', problem: string|null}>  $results
+     * @param  list<string>  $notChecked  Why a check that was asked by its name did not run
      */
-    private function report(array $results, bool $isHealthy): void
+    private function report(array $results, array $notChecked, bool $isHealthy): void
     {
         if ($this->option('json') === true) {
             $this->line(json_encode(['healthy' => $isHealthy, 'checks' => $results], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
@@ -112,6 +122,9 @@ class HealthCheckCommand extends Command
             return;
         }
 
+        foreach ($notChecked as $words) {
+            $this->line($words);
+        }
         foreach ($results as ['name' => $name, 'status' => $status, 'problem' => $problem]) {
             $this->line(str_pad(strtoupper($status), 4).' '.$name.($problem === null ? '' : ': '.$problem));
         }

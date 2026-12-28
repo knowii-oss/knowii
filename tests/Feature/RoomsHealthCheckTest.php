@@ -37,19 +37,23 @@ function instanceWithRooms(array $answers = []): void
     ]);
 }
 
-test('an instance without live rooms has no line about them (#1930)', function (array $config) {
+test('an instance without live rooms has no line about them in a full run, and says why when the check is asked by its name (#1930)', function (array $config, string $words) {
     instanceWithRooms();
     config()->set($config);
 
-    foreach ([[], ['--only' => 'rooms'], ['--json' => true]] as $options) {
+    foreach ([[], ['--json' => true], ['--only' => 'cache']] as $options) {
         Artisan::call('app:health', $options);
         expect(Artisan::output())->not->toContain('rooms');
     }
-    $this->artisan('app:health', ['--only' => 'rooms'])->assertSuccessful();
+    $this->artisan('app:health', ['--only' => 'rooms'])->expectsOutput($words)->assertSuccessful();
+    $this->artisan('app:health', ['--only' => 'cache,rooms'])->expectsOutput($words)->expectsOutput('OK   cache')->assertSuccessful();
+    // One JSON object, and nothing beside it
+    Artisan::call('app:health', ['--only' => 'rooms', '--json' => true]);
+    expect(json_decode(Artisan::output(), true))->toBe(['healthy' => true, 'checks' => []]);
     Http::assertNothingSent();
 })->with([
-    'no media server' => [['rooms.url' => null, 'queue.default' => 'sync']],
-    'the live rooms are switched off' => [['features.off' => ['rooms'], 'queue.default' => 'sync']],
+    'no media server' => [['rooms.url' => null, 'queue.default' => 'sync'], 'The live rooms are not set on this instance (ROOMS_URL). Nothing was checked.'],
+    'the live rooms are switched off' => [['features.off' => ['rooms'], 'queue.default' => 'sync'], 'The live rooms are switched off on this instance (FEATURES_OFF). Nothing was checked.'],
 ]);
 
 test('the media server passes when it answers inside and at its public address (#1930)', function () {
