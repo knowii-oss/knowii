@@ -350,7 +350,11 @@ test('a session whose event moved away counts too when the next slot comes', fun
     expect($late->refresh()->end_reason)->toBe(KnowiiRoomEndReason::Booked)->and($session->refresh()->ended_at)->toBeNull();
 });
 
-test('an event that is deleted at the moment of an opening stands in the way of nobody', function () {
+test('an event that is deleted at the moment of an opening or a booking stands in the way of nobody', function (Closure $asks) {
+    config()->set('rooms.max_sessions', 3);
+    // An earlier session is asked about too, beside the one that goes
+    $earlier = lateEvent('08:00', '08:30');
+    RoomSession::factory()->of($earlier)->create(['opened_at' => now()]);
     $other = lateEvent('08:00', '08:30');
     $gone = RoomSession::factory()->create(['event_id' => $other->id, 'community_id' => $other->community_id, 'opened_at' => now()]);
     $isDeleted = false;
@@ -362,9 +366,15 @@ test('an event that is deleted at the moment of an opening stands in the way of 
     });
 
     $this->travelTo(lateMoment('10:10'));
-    roomOpen();
+    $asks();
     expect($isDeleted)->toBeTrue()->and(RoomSession::query()->whereKey($gone->id)->exists())->toBeFalse();
-});
+})->with([
+    'an opening' => [static fn () => roomOpen()],
+    'a booking' => [static function (): void {
+        $draft = lateEvent('10:30', '11:00', ['state' => KnowiiEventState::Draft]);
+        app(SetsEventStates::class)->setState($draft->host, $draft, ['state' => 'published']);
+    }],
+]);
 
 test('a session that an opening ends does not close another one', function () {
     config()->set('rooms.max_sessions', 2);
