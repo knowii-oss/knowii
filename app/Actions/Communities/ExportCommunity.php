@@ -432,6 +432,8 @@ final class ExportCommunity implements ExportsCommunities
                 'default_notification_level' => $space->default_notification_level?->value,
                 // The members without access see the space with a lock (#1421, ADR 0082)
                 'show_locked' => $space->show_locked,
+                // People comment on the lessons or the pages (#1440)
+                'comments_enabled' => $space->comments_enabled,
                 'position' => $space->position,
                 'created_at' => $this->date($space->created_at),
             ];
@@ -488,13 +490,15 @@ final class ExportCommunity implements ExportsCommunities
      */
     private function comments(Community $community): Generator
     {
-        foreach (Comment::query()->where('community_id', $community->id)->whereNull('deleted_at')->with(['post', 'communityResource', 'event', 'parent', 'author'])->lazyById(self::CHUNK) as $comment) {
+        foreach (Comment::query()->where('community_id', $community->id)->whereNull('deleted_at')->with(['post', 'communityResource', 'event', 'page', 'parent', 'author'])->lazyById(self::CHUNK) as $comment) {
             yield [
                 'cuid' => $comment->cuid,
                 'post' => $comment->post?->cuid,
                 'resource' => $comment->communityResource?->cuid,
                 // A comment on an event (#1516)
                 'event' => $comment->event?->cuid,
+                // A comment on a lesson or a page (#1440)
+                'page' => $comment->page?->cuid,
                 'parent' => $comment->parent?->cuid,
                 ...$this->person('author', $comment->author),
                 'body' => $comment->body,
@@ -521,6 +525,7 @@ final class ExportCommunity implements ExportsCommunities
                 'body' => $page->body,
                 'video_url' => $page->video_url,
                 'free_preview' => $page->free_preview,
+                'comments_closed' => $page->comments_closed,
                 'position' => $page->position,
                 'created_at' => $this->date($page->created_at),
                 'updated_at' => $this->date($page->updated_at),
@@ -1016,7 +1021,7 @@ final class ExportCommunity implements ExportsCommunities
         $descriptions = [
             'community.json' => 'the community, who can join it, the landing space of new members, its members, invitations (with who sent each one, the access groups and the member tags that it gives at the join, for how many days it gives the groups (`access_days`, empty without an end), and whether it hides the person from the member lists at the join), the imports of invitations from a file with their rows (the address, the role, the names of the groups and the tags, the result and the reason), the people removed who cannot join again by themselves, access groups (whether every new member gets each, its members, and why each one is in it: the kind of the reason, who gave it or took it away, the invite link, the dates, the number of days that an invitation or a link gave and the note, and the reasons that ended), member tags (the name, the color, who sees it and the members who have it), invite links (the name, the state, the end, the maximum and the count of the joins, the access groups (with the number of days) and the member tags that each gives, and who joined through it and when; never the address of a link), space groups and spaces',
             'posts.json' => 'the posts (Markdown)',
-            'comments.json' => 'the comments on posts, on resources and on events (Markdown)',
+            'comments.json' => 'the comments on posts, on resources, on events and on lessons and pages (Markdown)',
             'pages.json' => 'the pages and the lessons (Markdown)',
             'programs.json' => 'the programs, the drafts too, with the access groups whose people can start each one by their cuid, the link for the others, the programs that come next by their cuid with the words that say for whom each one is, their stages and their steps in order: what the managers wrote, and the page, the lesson, the course or the space, the event or the resource of each step by its cuid, or its web address; never what a member did in a program',
             'events.json' => 'the events of the events spaces, with their host and the member who created them, their description (Markdown), times, zone, meeting address, live room and place, their replay (its link, its state and the date of its publication; for a stored film its source, its size in bytes, its length in milliseconds and its file) and their notes (Markdown)',

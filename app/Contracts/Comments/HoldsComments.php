@@ -35,14 +35,14 @@ interface HoldsComments
     /**
      * The column of `comments` that points to the item
      *
-     * @return 'post_id'|'community_resource_id'|'event_id'
+     * @return 'post_id'|'community_resource_id'|'event_id'|'page_id'
      */
     public static function commentColumn(): string;
 
     /**
      * The key of the item in the live updates of its comments. WARNING: aligned with use-socket.ts (libs/common)
      *
-     * @return 'post_cuid'|'resource_cuid'|'event_cuid'
+     * @return 'post_cuid'|'resource_cuid'|'event_cuid'|'page_cuid'
      */
     public static function commentPayloadKey(): string;
 

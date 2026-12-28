@@ -77,10 +77,10 @@ final class ReaderMembership
     }
 
     /**
-     * Whether the reader manages the pages of the space of this page (SpacePolicy::managePages): false for a visitor. The
+     * Whether the reader manages the pages of this space, or of the space of this page (SpacePolicy::managePages): false for a visitor. The
      * policy is asked once per space and request, so a list reads the space of its first page only
      */
-    public static function managesPages(Request $request, Page $page): bool
+    public static function managesPages(Request $request, Page|Space $item): bool
     {
         $user = $request->user();
         if (! $user instanceof User) {
@@ -89,10 +89,10 @@ final class ReaderMembership
 
         /** @var array<string, bool> $known */
         $known = $request->attributes->get(self::MANAGES_PAGES_ATTRIBUTE, []);
-        $key = $user->id.':'.$page->space_id;
+        $key = $user->id.':'.($item instanceof Page ? $item->space_id : $item->id);
 
         if (! array_key_exists($key, $known)) {
-            $known[$key] = Gate::forUser($user)->check('managePages', $page->loadMissing('space.community')->space);
+            $known[$key] = Gate::forUser($user)->check('managePages', $item instanceof Page ? $item->loadMissing('space.community')->space : $item->loadMissing('community'));
             $request->attributes->set(self::MANAGES_PAGES_ATTRIBUTE, $known);
         }
 

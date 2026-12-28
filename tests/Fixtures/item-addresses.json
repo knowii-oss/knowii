@@ -23,6 +23,12 @@
     "app": "#comment-k1",
     "mail": "?comment=k1#comment-k1"
   },
+  "a comment of a lesson": {
+    "target": { "page_slug": "first-lesson", "comment_cuid": "k1" },
+    "page": { "route": "pages.show", "slug": "first-lesson" },
+    "app": "#comment-k1",
+    "mail": "?comment=k1#comment-k1"
+  },
   "a message of a chat": {
     "target": { "chat_message_cuid": "m1" },
     "page": { "route": "spaces.show", "slug": null },

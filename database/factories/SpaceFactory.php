@@ -30,6 +30,8 @@ class SpaceFactory extends Factory
             'visibility' => KnowiiSpaceVisibility::Members,
             'posting_policy' => KnowiiSpacePostingPolicy::Members,
             'position' => 0,
+            // As CreateSpace: the comments of a course are on
+            'comments_enabled' => fn (array $attributes) => $attributes['type'] === KnowiiSpaceType::Course || $attributes['type'] === KnowiiSpaceType::Course->value,
             'space_group_id' => SpaceGroup::factory(),
             // The space belongs to the community of its group
             'community_id' => fn (array $attributes) => SpaceGroup::query()->whereKey($attributes['space_group_id'])->value('community_id'),

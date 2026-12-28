@@ -38,6 +38,8 @@ final class SpaceInputRules
             'access_groups.*' => ['string'],
             // Link spaces only (#1294, ADR 0026): the page outside Knowii that the navigation opens
             'url' => ['sometimes', 'string', Constants::RULE_WEB_ADDRESS, 'max:'.Constants::MAX_LENGTH_SPACE_URL],
+            // A course and a pages space only (#1440, ADR 0097): whether people comment on the lessons or the pages
+            'comments_enabled' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -53,6 +55,20 @@ final class SpaceInputRules
             'posting_policy' => ['required_unless:type,'.KnowiiSpaceType::Link->value, Rule::enum(KnowiiSpacePostingPolicy::class)],
             'url' => ['required_if:type,'.KnowiiSpaceType::Link->value, 'prohibited_unless:type,'.KnowiiSpaceType::Link->value, 'string', Constants::RULE_WEB_ADDRESS, 'max:'.Constants::MAX_LENGTH_SPACE_URL],
         ];
+    }
+
+    /**
+     * Only a course and a pages space have the switch of the comments (#1440). The other types keep their own rules
+     *
+     * @param  array<string, array<array-key, string>|bool|int|string|null>  $input  the validated fields
+     *
+     * @throws ValidationException
+     */
+    public static function refuseCommentsOfOtherTypes(KnowiiSpaceType $type, array $input): void
+    {
+        if (array_key_exists('comments_enabled', $input) && ! $type->holdsPages()) {
+            throw ValidationException::withMessages(['comments_enabled' => 'Only a course and a pages space have this choice']);
+        }
     }
 
     /**

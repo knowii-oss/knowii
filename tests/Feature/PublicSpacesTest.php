@@ -452,6 +452,7 @@ function publicApiUrls(string $visibility): array
         'comments' => ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_POST_COMMENTS, [...$space($t->discussion[$visibility]), ApiRoutes::PARAM_POST => $t->post[$visibility]->cuid]),
         'pages' => ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_PAGES, $space($t->pagesSpace[$visibility])),
         'page' => ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_PAGE, [...$space($t->pagesSpace[$visibility]), ApiRoutes::PARAM_PAGE => $t->page[$visibility]->cuid]),
+        'page comments' => ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_PAGE_COMMENTS, [...$space($t->pagesSpace[$visibility]), ApiRoutes::PARAM_PAGE => $t->page[$visibility]->cuid]),
         'materials' => ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_MATERIALS, $space($t->course[$visibility])),
         'resources' => ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_RESOURCES, $space($t->resourcesSpace[$visibility])),
         'resource' => ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_RESOURCE, [...$space($t->resourcesSpace[$visibility]), ApiRoutes::PARAM_RESOURCE => $t->resource[$visibility]->cuid]),
@@ -472,7 +473,7 @@ function publicReadApiAs(string $reader, string $url): TestResponse
     return $test->actingAs($test->c[$reader])->getJson($url);
 }
 
-dataset('public api reads', ['space', 'posts', 'post', 'comments', 'pages', 'page', 'materials', 'resources', 'resource', 'resource comments']);
+dataset('public api reads', ['space', 'posts', 'post', 'comments', 'pages', 'page', 'page comments', 'materials', 'resources', 'resource', 'resource comments']);
 
 test('API: a public space is read by a visitor, an outsider and a member', function (string $route) {
     $url = publicApiUrls('public')[$route];

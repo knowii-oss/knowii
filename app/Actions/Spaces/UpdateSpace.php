@@ -40,7 +40,7 @@ class UpdateSpace implements UpdatesSpaces
         Gate::forUser($user)->authorize('view', $space);
 
         PlainText::clean($input, ['name', 'emoji'], ['description']);
-        /** @var array{name?: string, description?: string|null, emoji?: string|null, visibility?: string, posting_policy?: string, space_group_cuid?: string, access_groups?: list<string>, url?: string, default_notification_level?: string|null} $validated */
+        /** @var array{name?: string, description?: string|null, emoji?: string|null, visibility?: string, posting_policy?: string, space_group_cuid?: string, access_groups?: list<string>, url?: string, default_notification_level?: string|null, comments_enabled?: bool|int|string} $validated */
         $validated = Validator::make($input, [
             ...SpaceInputRules::editable(false),
             // What the members who did not choose get (#1475, ADR 0042): "Everything" or "Only what is for me". A manager
@@ -54,6 +54,8 @@ class UpdateSpace implements UpdatesSpaces
         if (($validated['default_notification_level'] ?? null) === KnowiiSpaceNotificationLevel::All->value && ! in_array($space->type, [KnowiiSpaceType::Discussion, KnowiiSpaceType::Events], true)) {
             throw ValidationException::withMessages(['default_notification_level' => 'Everything is the default of a discussion space or an events space only. A chat space is never at Everything by default']);
         }
+
+        SpaceInputRules::refuseCommentsOfOtherTypes($space->type, $validated);
 
         // Only a link space has a URL (#1294, ADR 0026)
         if (array_key_exists('url', $validated) && $space->type !== KnowiiSpaceType::Link) {
@@ -90,6 +92,10 @@ class UpdateSpace implements UpdatesSpaces
 
             if (array_key_exists('default_notification_level', $validated)) {
                 $changes['default_notification_level'] = $validated['default_notification_level'];
+            }
+
+            if (array_key_exists('comments_enabled', $validated)) {
+                $changes['comments_enabled'] = filter_var($validated['comments_enabled'], FILTER_VALIDATE_BOOLEAN);
             }
 
             foreach (['visibility', 'posting_policy'] as $field) {

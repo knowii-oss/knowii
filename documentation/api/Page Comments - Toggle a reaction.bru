@@ -1,0 +1,24 @@
+meta {
+  name: Page Comments - Toggle a reaction
+  type: http
+  seq: 319
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of a course or a pages space>/pages/<page cuid>/comments/<comment cuid>/reactions
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  { "emoji": "👍" }
+}
+
+docs {
+  Adds or removes the reaction of the member to a comment of a lesson or a page. Returns the new summary. 422 while the comments are off. There is no reaction on the lesson itself. Ability pages:write.
+}

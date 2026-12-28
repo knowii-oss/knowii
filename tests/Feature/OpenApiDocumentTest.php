@@ -107,6 +107,8 @@ test('every write operation documents its request body', function () {
         // A free preview, and the own mark on it (#1881): the page is in the path
         'PUT /v1/communities/{community}/spaces/{space}/pages/{page}/free-preview',
         'PUT /v1/communities/{community}/free-previews/{previewPage}/done',
+        // Turn the comments of a lesson off (#1440): the page is in the path
+        'PUT /v1/communities/{community}/spaces/{space}/pages/{page}/comments-closed',
         // Join an open community (#1486): the person is the signed-in account, the community is in the path
         'POST /v1/communities/{community}/membership',
         // Follow or mute a thread (#1475): the thread is in the path
@@ -285,6 +287,7 @@ test('the deletes of a comment and of a post document their option and both answ
         $post.'/comments/{comment}' => 'delete_replies',
         '/v1/communities/{community}/spaces/{space}/resources/{resource}/comments/{comment}' => 'delete_replies',
         '/v1/communities/{community}/spaces/{space}/events/{event}/comments/{comment}' => 'delete_replies',
+        '/v1/communities/{community}/spaces/{space}/pages/{page}/comments/{comment}' => 'delete_replies',
         $post => 'delete_comments',
     ] as $path => $option) {
         $operation = $paths[$path]['delete'] ?? [];
@@ -389,6 +392,25 @@ test('the routes of the comments of an event are documented, with their body and
         ->and($reactions)->toHaveKeys(['get', 'post'])
         ->and($reactions['post']['requestBody']['content']['application/json']['schema']['required'] ?? [])->toBe(['emoji'])
         ->and($paths)->not->toHaveKey($event.'/reactions');
+});
+
+test('the routes of the comments of a lesson are documented, with the quiz, the switch and no reaction on the lesson itself (#1440)', function () {
+    $paths = openApiDocument()['paths'];
+    $page = '/v1/communities/{community}/spaces/{space}/pages/{page}';
+    $comments = $paths[$page.'/comments'] ?? [];
+    $body = $comments['post']['requestBody']['content']['application/json']['schema'] ?? [];
+
+    expect($comments)->toHaveKeys(['get', 'post'])
+        ->and($comments['get']['description'] ?? '')->toContain('answered the quiz once')
+        ->and($body['required'] ?? [])->toBe(['body'])
+        ->and($body['properties']['body']['description'] ?? '')->toContain('anyone on the internet can read it')
+        ->and($paths[$page.'/comments/{comment}'] ?? [])->toHaveKeys(['patch', 'delete'])
+        ->and($paths[$page.'/comments/{comment}/reactions'] ?? [])->toHaveKeys(['get', 'post'])
+        ->and($paths[$page.'/comments-closed'] ?? [])->toHaveKeys(['put', 'delete'])
+        ->and($paths)->not->toHaveKey($page.'/reactions');
+    foreach ([['/v1/communities/{community}/spaces', 'post'], ['/v1/communities/{community}/spaces/{space}', 'patch']] as [$path, $method]) {
+        expect($paths[$path][$method]['requestBody']['content']['application/json']['schema']['properties'] ?? [])->toHaveKey('comments_enabled');
+    }
 });
 
 test('the calendar file of an event and "My events" are documented, the file as text/calendar with its refusals (#1515)', function () {
@@ -502,6 +524,7 @@ test('each answer with an author says which ability a token needs for "can_open"
     '/communities/{community}/spaces/{space}/events',
     '/communities/{community}/spaces/{space}/events/{event}',
     '/communities/{community}/spaces/{space}/events/{event}/comments',
+    '/communities/{community}/spaces/{space}/pages/{page}/comments',
     '/communities/{community}/conversations/{conversation}/messages',
     '/communities/{community}/events',
     '/user/events',

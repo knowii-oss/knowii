@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Models\Comment;
+use App\Models\Page;
 use App\Models\User;
 use App\Support\CommunityRoles;
 use Illuminate\Auth\Access\HandlesAuthorization;
@@ -10,8 +11,9 @@ use Illuminate\Support\Facades\Gate;
 
 /**
  * Who can read and change a comment (#1175). Writing a comment is PostPolicy::comment,
- * CommunityResourcePolicy::comment (#1034) or EventPolicy::comment (#1516). Editing or deleting a comment needs the
- * access to its space (SpacePolicy::view), for the comments of posts, resources and events alike.
+ * CommunityResourcePolicy::comment (#1034), EventPolicy::comment (#1516) or PagePolicy::comment (#1440). Editing or deleting a
+ * comment needs the access to its space (SpacePolicy::view), for the comments of each item alike, and for a comment of a lesson
+ * the access to its comments (PagePolicy::viewComments).
  */
 class CommentPolicy
 {
@@ -19,11 +21,13 @@ class CommentPolicy
 
     final public function view(?User $user, Comment $comment): bool
     {
-        return Gate::forUser($user)->check('view', $comment->subject());
+        $subject = $comment->subject();
+
+        return Gate::forUser($user)->check($subject instanceof Page ? 'viewComments' : 'view', $subject);
     }
 
     /**
-     * Members who can comment the post, the resource or the event can react to its comments.
+     * Members who can comment the item of the comment can react to its comments.
      */
     final public function react(User $user, Comment $comment): bool
     {
@@ -37,7 +41,8 @@ class CommentPolicy
     {
         return ! $comment->isDeleted()
             && $comment->author_id === $user->id && $user->belongsToCommunity($comment->community)
-            && Gate::forUser($user)->check('view', $comment->subject()->space);
+            && Gate::forUser($user)->check('view', $comment->subject()->space)
+            && ($comment->page_id === null || $this->view($user, $comment));
     }
 
     /**

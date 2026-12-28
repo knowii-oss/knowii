@@ -22,7 +22,7 @@ use Illuminate\Validation\ValidationException;
 class CreateComment implements CreatesComments
 {
     /**
-     * Comment a post, a resource (#1034) or an event (#1516), or reply to a comment. A reply to a reply goes to the
+     * Comment a post, a resource (#1034), an event (#1516) or a lesson (#1440), or reply to a comment. A reply to a reply goes to the
      * top-level comment (one level only).
      *
      * An item first gives the answers of its other routes (CommentRefusals), an event for example: 404 for a person who may
@@ -51,7 +51,7 @@ class CreateComment implements CreatesComments
         }
 
         $comment = DB::transaction(function () use ($subject, $user, $parentId, $validated) {
-            CommentRefusals::assertStillAllowed($subject);
+            CommentRefusals::assertStillAllowed($user, $subject);
             $comment = Comment::create([
                 'community_id' => $subject->community_id,
                 $subject::commentColumn() => $subject->id,
@@ -69,7 +69,7 @@ class CreateComment implements CreatesComments
             return $comment;
         });
 
-        // The comment of a post is new content of its space, the one of a resource or of an event only a visit (#1476)
+        // The comment of a post is new content of its space, each other one only a visit (#1476)
         app(TracksSpaceVisits::class)->wroteIn($user, $subject->space, $subject instanceof Post);
         // A member who comments a post follows its thread, unless they stopped following it or muted it (#1475)
         if ($subject instanceof Post) {

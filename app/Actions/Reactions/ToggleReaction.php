@@ -27,7 +27,7 @@ class ToggleReaction implements TogglesReactions
     final public function toggle(User $user, Post|Comment|ChatMessage $reactable, array $input): array
     {
         if ($reactable instanceof Comment) {
-            CommentRefusals::assertAllowedOn($user, $reactable);
+            CommentRefusals::assertMayReact($user, $reactable);
         }
         Gate::forUser($user)->authorize('react', $reactable);
 

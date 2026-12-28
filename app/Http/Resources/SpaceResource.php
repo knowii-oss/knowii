@@ -46,6 +46,9 @@ class SpaceResource extends AbstractKnowiiJsonResource
             // The members without access see the space with a lock (#1421, ADR 0082). A setting, for the people who manage the
             // spaces only: a policy decides whether a member sees the space locked, never this field
             'show_locked' => $this->when($this->canManageSpaces($request), fn () => $this->show_locked),
+            // Whether people comment on its lessons or its pages (#1440, ADR 0097). A course and a pages space only, for the people
+            // who manage the spaces, and on the answer about one space for the people who manage its pages
+            'comments_enabled' => $this->when($this->type->holdsPages() && $this->managesComments($request), fn () => $this->comments_enabled),
             // How many of its lessons or pages are free previews (#1881, ADR 0086): they go when the space opens to every member.
             // For the people who manage the spaces only
             'free_previews_count' => $this->when($this->canManageSpaces($request), fn () => PreviewAccess::countOf($space)),
@@ -72,6 +75,14 @@ class SpaceResource extends AbstractKnowiiJsonResource
         $space = $this->resource;
 
         return ReaderMembership::managesSpaces($request, $space);
+    }
+
+    private function managesComments(Request $request): bool
+    {
+        /** @var Space $space */
+        $space = $this->resource;
+
+        return $this->canManageSpaces($request) || ($this->serializeLargeFields && ReaderMembership::managesPages($request, $space));
     }
 
     /**

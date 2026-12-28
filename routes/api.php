@@ -45,6 +45,7 @@ use App\Http\Controllers\API\OnboardingApiController;
 use App\Http\Controllers\API\OnlineMemberApiController;
 use App\Http\Controllers\API\OwnMarkApiController;
 use App\Http\Controllers\API\PageApiController;
+use App\Http\Controllers\API\PageCommentApiController;
 use App\Http\Controllers\API\PageFreePreviewApiController;
 use App\Http\Controllers\API\PingApiController;
 use App\Http\Controllers\API\PostApiController;
@@ -100,6 +101,8 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
         // Pages and lessons
         Route::get(ApiRoutes::COMMUNITY_SPACE_PAGES, [PageApiController::class, 'index'])->middleware('ability:pages:read');
         Route::get(ApiRoutes::COMMUNITY_SPACE_PAGE, [PageApiController::class, 'show'])->middleware('ability:pages:read');
+        // The comments of a lesson or a page (#1440): of a lesson with a graded quiz, for the members who answered it
+        Route::get(ApiRoutes::COMMUNITY_SPACE_PAGE_COMMENTS, [PageCommentApiController::class, 'index'])->middleware('ability:pages:read');
         // The list of the course materials (the download needs an account)
         Route::get(ApiRoutes::COMMUNITY_SPACE_MATERIALS, [CourseMaterialApiController::class, 'index'])->middleware('ability:pages:read');
         // Resources and their comments
@@ -236,6 +239,15 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
             Route::post(ApiRoutes::COMMUNITY_SPACE_PAGES_ORDER, [PageApiController::class, 'reorder'])->middleware('ability:pages:write');
             Route::patch(ApiRoutes::COMMUNITY_SPACE_PAGE, [PageApiController::class, 'update'])->middleware('ability:pages:write');
             Route::delete(ApiRoutes::COMMUNITY_SPACE_PAGE, [PageApiController::class, 'destroy'])->middleware('ability:pages:write');
+
+            // The comments of a lesson or a page (#1440, ADR 0097), as the comments of an event, and their switch
+            Route::post(ApiRoutes::COMMUNITY_SPACE_PAGE_COMMENTS, [PageCommentApiController::class, 'store'])->middleware('ability:pages:write')->middleware('throttle:comments');
+            Route::patch(ApiRoutes::COMMUNITY_SPACE_PAGE_COMMENT, [PageCommentApiController::class, 'update'])->middleware('ability:pages:write')->middleware('throttle:comments');
+            Route::delete(ApiRoutes::COMMUNITY_SPACE_PAGE_COMMENT, [PageCommentApiController::class, 'destroy'])->middleware('ability:pages:write');
+            Route::get(ApiRoutes::COMMUNITY_SPACE_PAGE_COMMENT_REACTIONS, [ReactionApiController::class, 'listPageComment'])->middleware('ability:pages:read');
+            Route::post(ApiRoutes::COMMUNITY_SPACE_PAGE_COMMENT_REACTIONS, [ReactionApiController::class, 'togglePageComment'])->middleware('ability:pages:write')->middleware('throttle:reactions');
+            Route::put(ApiRoutes::COMMUNITY_SPACE_PAGE_COMMENTS_CLOSED, [PageCommentApiController::class, 'close'])->middleware('ability:pages:write');
+            Route::delete(ApiRoutes::COMMUNITY_SPACE_PAGE_COMMENTS_CLOSED, [PageCommentApiController::class, 'open'])->middleware('ability:pages:write');
 
             // The free previews (#1881, ADR 0086). The mark says who reads a page, so it is a setting of the space and not a text:
             // communities:write. Every member reads the free ones, and changes only their own marks

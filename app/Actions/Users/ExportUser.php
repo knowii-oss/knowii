@@ -874,15 +874,15 @@ final class ExportUser implements ExportsUsers
     }
 
     /**
-     * The comments of the member. The post, the resource or the event (#1516) that they answer shows its cuid and its
-     * title only.
+     * The comments of the member. The post, the resource, the event (#1516) or the lesson (#1440) that they answer shows its cuid
+     * and its title only.
      *
      * @return Generator<int, Row>
      */
     private function comments(User $user): Generator
     {
-        foreach (Comment::query()->where('author_id', $user->id)->with(['post.space', 'communityResource.space', 'event.space', 'parent'])->lazyById(self::CHUNK) as $comment) {
-            $space = $comment->post->space ?? $comment->communityResource->space ?? $comment->event?->space;
+        foreach (Comment::query()->where('author_id', $user->id)->with(['post.space', 'communityResource.space', 'event.space', 'page.space', 'parent'])->lazyById(self::CHUNK) as $comment) {
+            $space = $comment->post->space ?? $comment->communityResource->space ?? $comment->event->space ?? $comment->page?->space;
 
             yield [
                 'cuid' => $comment->cuid,
@@ -890,6 +890,7 @@ final class ExportUser implements ExportsUsers
                 'post' => $comment->post === null ? null : ['cuid' => $comment->post->cuid, 'title' => $comment->post->title],
                 'resource' => $comment->communityResource === null ? null : ['cuid' => $comment->communityResource->cuid, 'name' => $comment->communityResource->name],
                 'event' => $comment->event === null ? null : ['cuid' => $comment->event->cuid, 'title' => $comment->event->title],
+                'page' => $comment->page === null ? null : ['cuid' => $comment->page->cuid, 'title' => $comment->page->title],
                 'parent' => $comment->parent?->cuid,
                 'body' => $comment->body,
                 'edited_at' => $this->date($comment->edited_at),
@@ -1437,7 +1438,7 @@ final class ExportUser implements ExportsUsers
             'memberships.json' => 'your communities, your role and the state of your "Getting started" card in each (`getting_started`: open, hidden by you, or done; empty without a card), the communities you own, your access groups and why you have each one (`reasons`: added by a manager, an invitation, an invite link, a group of every new member, or a rule on your account at the sign-in provider, with the dates, the number of days when you got it for a time, and the note, and the ones that ended; `joined_at` is empty for a group that you are not in any more), the tags that the managers of a community put on you (the name, who sees it: the members or the managers only, and the date), the invitations sent to your email address (with the access groups and the member tags that each gives when you join, whether it hides you from the member lists when you join, and whether our mail provider reported that the invitation email could not be delivered), the invitations that you sent and that nobody accepted yet (the address, the role, the access groups with the number of days, the tags and the date), the rows of the imports of invitations from a file with your address (the community, the date, whether the invitation hides you from the member lists, whether the invitation went out and why a row was refused), the communities where a manager removed you and where you cannot join again by yourself, and the invite links through which you joined a community (the community, the cuid and the name of the link, and the date)',
             'activity.json' => 'the lessons you marked as done, your quiz results, the programs that you started (with the step that you opened last and the dates), the steps that you marked as done in them, and the stages whose result you said you have, your answers to events (the event by its identifier and its title, and your answer: yes, replay only or no), the live sessions that you opened (the event by its identifier and its title, the start and the end), what you read in chat spaces and conversations, the members you blocked, where you were mentioned, your notifications (kind, community, the items by identifier, with the report that you sent or the decision about you, only the community for a new report that you could decide on, and the dates, never a text), the threads that you follow or muted and the level that you chose for each space, the date when you last visited each space, your API tokens, your sessions, the invitation emails that you sent in the last days (the community and the time), and the record of each email that we sent you (its kind, its state, its dates, the number that our mail provider gave it and the identifiers of the notifications and the conversations that it held, without its subject or its text)',
             'posts.json' => 'your posts (Markdown)',
-            'comments.json' => 'your comments (Markdown) on posts, resources and events, with the cuid and the title of what they answer',
+            'comments.json' => 'your comments (Markdown) on posts, resources, events, lessons and pages, with the cuid and the title of what they answer',
             'pages.json' => 'the pages and lessons you wrote (Markdown)',
             'events.json' => 'the events that you host or created, or whose replay you published, with their title, times, zone and state, and for each one which of the three it is',
             'chat-messages.json' => 'your messages in chat spaces',

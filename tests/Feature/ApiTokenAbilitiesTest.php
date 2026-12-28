@@ -235,6 +235,8 @@ test('the API routes that a visitor may call are these, all of them GET, limited
         'api/v1/communities/{community}/spaces/{space}/posts/{post}/comments',
         'api/v1/communities/{community}/spaces/{space}/pages',
         'api/v1/communities/{community}/spaces/{space}/pages/{page}',
+        // The comments of a lesson or a page (#1440)
+        'api/v1/communities/{community}/spaces/{space}/pages/{page}/comments',
         'api/v1/communities/{community}/spaces/{space}/materials',
         'api/v1/communities/{community}/spaces/{space}/resources',
         'api/v1/communities/{community}/spaces/{space}/resources/{resource}',

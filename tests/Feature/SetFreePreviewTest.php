@@ -353,8 +353,8 @@ test('the page of a lesson says who makes it a free preview: the people who can 
     $moderator = $this->c['moderator'];
     $this->staff->members()->attach($moderator);
 
-    expect($can($this->c['owner']))->toBe(['canManagePages' => true, 'canManageFreePreview' => true])
-        ->and($can($this->insider))->toBe(['canManagePages' => false, 'canManageFreePreview' => false]);
+    expect($can($this->c['owner']))->toBe(['canManagePages' => true, 'canComment' => true, 'canModerateComments' => true, 'canManageFreePreview' => true])
+        ->and($can($this->insider))->toBe(['canManagePages' => false, 'canComment' => true, 'canModerateComments' => false, 'canManageFreePreview' => false]);
     foreach ([true, false] as $managesSpaces) {
         $this->community->update(['moderator_permissions' => [KnowiiModeratorPermission::ManageSpaces->value => $managesSpaces]]);
         expect($can($moderator))->toHaveKey('canManageFreePreview', $managesSpaces);

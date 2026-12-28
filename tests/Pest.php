@@ -2,12 +2,14 @@
 
 use App\Actions\Resources\CaptureResourcePage;
 use App\ApiRoutes;
+use App\Contracts\Comments\CreatesComments;
 use App\Contracts\Rooms\MediaServer;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiCourseMaterialKind;
 use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiPageKind;
+use App\Enums\KnowiiSpacePostingPolicy;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Events\Spaces\SpaceTreeChanged;
@@ -28,6 +30,7 @@ use App\Models\Notification as NotificationLine;
 use App\Models\Page;
 use App\Models\Post;
 use App\Models\Quiz;
+use App\Models\QuizResult;
 use App\Models\RoomSession;
 use App\Models\Space;
 use App\Models\SpaceGroup;
@@ -843,6 +846,7 @@ function hiddenSpacesSetUp(TestCase $test): void
     ]);
     $test->event = EventModel::factory()->inSpace($test->spaces['events'])->hostedBy($test->c['owner'])->create(['title' => 'Board meeting']);
     $test->eventComment = Comment::factory()->onEvent($test->event)->create(['author_id' => $test->insider->id]);
+    $test->lessonComment = Comment::factory()->onPage($test->lesson)->create(['author_id' => $test->insider->id]);
 }
 
 /**
@@ -938,6 +942,11 @@ function hiddenKinds(): array
         'api: list the materials' => $api('GET', ApiRoutes::COMMUNITY_SPACE_MATERIALS, $space('course'), null, $noSpace()),
         'api: download a material' => $api('GET', ApiRoutes::COMMUNITY_SPACE_MATERIAL_DOWNLOAD, $space('course', $material), $space('course', [ApiRoutes::PARAM_MATERIAL => $missing]), $noSpace([ApiRoutes::PARAM_MATERIAL => $missing])),
         'api: change a material' => $api('PATCH', ApiRoutes::COMMUNITY_SPACE_MATERIAL, $space('course', $material), $space('course', [ApiRoutes::PARAM_MATERIAL => $missing]), $noSpace([ApiRoutes::PARAM_MATERIAL => $missing])),
+        // The comments of a lesson (#1440)
+        'api: list the comments of a lesson' => $api('GET', ApiRoutes::COMMUNITY_SPACE_PAGE_COMMENTS, $space('course', $noQuiz), $space('course', [ApiRoutes::PARAM_PAGE => $missing]), $noSpace([ApiRoutes::PARAM_PAGE => $missing]), $space('course', $quiz)),
+        'api: comment a lesson' => $api('POST', ApiRoutes::COMMUNITY_SPACE_PAGE_COMMENTS, $space('course', $noQuiz), $space('course', [ApiRoutes::PARAM_PAGE => $missing]), $noSpace([ApiRoutes::PARAM_PAGE => $missing]), $space('course', $quiz)),
+        'api: delete a comment of a lesson' => $api('DELETE', ApiRoutes::COMMUNITY_SPACE_PAGE_COMMENT, $space('course', [...$noQuiz, ApiRoutes::PARAM_COMMENT => $t->lessonComment->cuid]), $space('course', [...$noQuiz, ApiRoutes::PARAM_COMMENT => $missing]), $noSpace([ApiRoutes::PARAM_PAGE => $missing, ApiRoutes::PARAM_COMMENT => $missing])),
+        'api: turn the comments of a lesson off' => $api('PUT', ApiRoutes::COMMUNITY_SPACE_PAGE_COMMENTS_CLOSED, $space('course', $noQuiz), $space('course', [ApiRoutes::PARAM_PAGE => $missing]), $noSpace([ApiRoutes::PARAM_PAGE => $missing])),
         // Resources
         'api: read a resource' => $api('GET', ApiRoutes::COMMUNITY_SPACE_RESOURCE, $space('resources', $resource), $space('resources', [ApiRoutes::PARAM_RESOURCE => $missing]), $noSpace([ApiRoutes::PARAM_RESOURCE => $missing])),
         'api: list the comments of a resource' => $api('GET', ApiRoutes::COMMUNITY_SPACE_RESOURCE_COMMENTS, $space('resources', $resource), $space('resources', [ApiRoutes::PARAM_RESOURCE => $missing]), $noSpace([ApiRoutes::PARAM_RESOURCE => $missing])),
@@ -966,7 +975,9 @@ const HIDDEN_KIND_NAMES = [
     'api: read the space', 'api: change the space', 'api: visit the space', 'api: list the posts', 'api: read a post',
     'api: change a post', 'api: follow a post', 'api: list the comments of a post', 'api: change a comment of a post',
     'api: read a page', 'api: add a page', 'api: read a quiz', 'api: delete a quiz', 'api: answer a quiz',
-    'api: list the materials', 'api: download a material', 'api: change a material', 'api: read a resource',
+    'api: list the materials', 'api: download a material', 'api: change a material',
+    'api: list the comments of a lesson', 'api: comment a lesson', 'api: delete a comment of a lesson',
+    'api: turn the comments of a lesson off', 'api: read a resource',
     'api: list the comments of a resource', 'api: delete a comment of a resource', 'api: read an event',
     'api: list the comments of an event', 'api: answer an event', 'api: delete a comment of an event', 'web: the space',
     'web: a post', 'web: a page', 'web: a lesson', 'web: a resource', 'web: an event', 'web: the form of a new event',
@@ -1270,4 +1281,74 @@ function roomPeople(?EventModel $event = null): array
     sort($names);
 
     return $names;
+}
+
+/*
+|--------------------------------------------------------------------------
+| The comments of a lesson (#1440, ADR 0097)
+|--------------------------------------------------------------------------
+*/
+
+/**
+ * Words of a comment that a person who may not read it never gets, in any answer
+ */
+const LESSON_COMMENT_SECRET = 'pelican';
+
+/**
+ * A course for the members with a lesson, a lesson with a graded quiz and a section, a pages space with its comments on, and a
+ * public course. The author of the lessons is the admin
+ */
+function lessonCommentsSetUp(TestCase $test): void
+{
+    $test->c = communityWithMembers();
+    $test->group = SpaceGroup::factory()->create(['community_id' => $test->c['community']->id]);
+    $space = static fn (KnowiiSpaceType $type, KnowiiSpaceVisibility $visibility, string $name, array $more = []): Space => Space::factory()->inGroup($test->group)->create(['type' => $type, 'visibility' => $visibility, 'name' => $name, 'posting_policy' => KnowiiSpacePostingPolicy::Moderators, ...$more]);
+    $test->spaces = [
+        'course' => $space(KnowiiSpaceType::Course, KnowiiSpaceVisibility::Members, 'Writing course'),
+        'pages' => $space(KnowiiSpaceType::Pages, KnowiiSpaceVisibility::Members, 'Handbook', ['comments_enabled' => true]),
+        'public' => $space(KnowiiSpaceType::Course, KnowiiSpaceVisibility::Public, 'Open course'),
+    ];
+    $in = static fn (string $space, string $title, array $more = []): Page => Page::factory()->inSpace($test->spaces[$space])->create(['title' => $title, 'author_id' => $test->c['admin']->id, ...$more]);
+    $test->lesson = $in('course', 'Write a title');
+    $test->quizLesson = $in('course', 'Link your notes', ['position' => 1]);
+    $test->section = $in('course', 'Week two', ['position' => 2, 'kind' => KnowiiPageKind::Section, 'body' => '', 'body_html' => '']);
+    $test->page = $in('pages', 'The house rules');
+    $test->publicLesson = $in('public', 'What a note is');
+    $test->publicQuizLesson = $in('public', 'Two notes', ['position' => 1]);
+    lessonQuiz($test->quizLesson);
+    lessonQuiz($test->publicQuizLesson);
+}
+
+function lessonQuiz(Page $page, int $passMark = 80): Quiz
+{
+    return Quiz::query()->create(['community_id' => $page->community_id, 'page_id' => $page->id, 'pass_mark' => $passMark]);
+}
+
+/**
+ * A first attempt that did not pass: it opens the comments all the same
+ */
+function lessonQuizAnswered(Page $page, User $user): QuizResult
+{
+    return QuizResult::query()->create(['community_id' => $page->community_id, 'user_id' => $user->id, 'quiz_id' => Quiz::query()->where('page_id', $page->id)->firstOrFail()->id, 'best_score' => 0, 'last_score' => 0, 'last_answers' => [], 'attempts' => 1]);
+}
+
+/**
+ * The address of the comments of a lesson, of one comment, or of what is under it
+ */
+function lessonCommentsPath(Page $page, ?Comment $comment = null, string $rest = ''): string
+{
+    return ApiRoutes::path($comment === null ? ApiRoutes::COMMUNITY_SPACE_PAGE_COMMENTS : ApiRoutes::COMMUNITY_SPACE_PAGE_COMMENT, array_filter([
+        ApiRoutes::PARAM_COMMUNITY => $page->community->cuid,
+        ApiRoutes::PARAM_SPACE => $page->space->cuid,
+        ApiRoutes::PARAM_PAGE => $page->cuid,
+        ApiRoutes::PARAM_COMMENT => $comment?->cuid,
+    ])).$rest;
+}
+
+/**
+ * A comment through the action, by an account as the database holds it now
+ */
+function lessonComment(User $author, Page $page, string $body = 'A question', ?Comment $parent = null): Comment
+{
+    return app(CreatesComments::class)->create(User::query()->findOrFail($author->id), Page::query()->findOrFail($page->id), ['body' => $body, 'parent_cuid' => $parent?->cuid]);
 }

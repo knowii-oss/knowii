@@ -305,6 +305,16 @@ final class ApiRoutes
     // The mark "Free preview" of a page (#1881, ADR 0086)
     public const COMMUNITY_SPACE_PAGE_FREE_PREVIEW = self::COMMUNITY_SPACE_PAGE.'/free-preview';
 
+    // The comments of a lesson or a page (#1440, ADR 0097), as the comments of an event. No reaction on the page itself
+    public const COMMUNITY_SPACE_PAGE_COMMENTS = self::COMMUNITY_SPACE_PAGE.'/comments';
+
+    public const COMMUNITY_SPACE_PAGE_COMMENT = self::COMMUNITY_SPACE_PAGE_COMMENTS.'/{'.self::PARAM_COMMENT.'}';
+
+    public const COMMUNITY_SPACE_PAGE_COMMENT_REACTIONS = self::COMMUNITY_SPACE_PAGE_COMMENT.'/reactions';
+
+    // The switch of the comments of one lesson or page (#1440)
+    public const COMMUNITY_SPACE_PAGE_COMMENTS_CLOSED = self::COMMUNITY_SPACE_PAGE.'/comments-closed';
+
     // The free previews of a community, for each of its members (#1881, ADR 0086)
     public const COMMUNITY_FREE_PREVIEWS = self::COMMUNITY.'/free-previews';
 

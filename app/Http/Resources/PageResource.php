@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Models\Page;
 use App\Models\User;
+use App\Support\LessonComments;
 use App\Support\MentionLinks;
 use App\Support\ReaderMembership;
 use Illuminate\Http\Request;
@@ -15,6 +16,18 @@ use Illuminate\Http\Request;
  */
 class PageResource extends AbstractKnowiiJsonResource
 {
+    private bool $sendsComments = false;
+
+    /**
+     * Say how the reader finds the comments of the page: a count for each page, so not for lists
+     */
+    final public function withComments(): static
+    {
+        $this->sendsComments = true;
+
+        return $this;
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -40,6 +53,10 @@ class PageResource extends AbstractKnowiiJsonResource
             'has_quiz' => $this->hasQuiz(),
             // Every member reads it (#1881, ADR 0086). For the people who manage the pages
             'free_preview' => $this->when(ReaderMembership::managesPages($request, $page), fn () => $this->free_preview),
+            // Nobody adds a comment, whatever the space says (#1440, ADR 0097). For the people who manage the pages
+            'comments_closed' => $this->when(ReaderMembership::managesPages($request, $page), fn () => $this->comments_closed),
+            // How this reader finds the comments; null when they have nothing to see. On the answer about one page only
+            'comments' => $this->when($this->sendsComments, fn () => LessonComments::summary($request->user(), $page)),
             'author' => $this->whenLoaded('author', fn (?User $author) => $author?->toResource(AuthorResource::class)),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

@@ -1,0 +1,19 @@
+meta {
+  name: Pages - Turn the comments off
+  type: http
+  seq: 321
+}
+
+put {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of a course or a pages space>/pages/<page cuid>/comments-closed
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Turns the comments of one lesson or page off: nobody adds a comment, a reply or a reaction. The ones that are there stay readable, and their authors change and delete them. The people who manage the pages of the space. Idempotent; the date of the page stays. 422 for a section. The comments of the whole space: `comments_enabled` in Spaces - Update. Ability pages:write.
+}

@@ -486,7 +486,21 @@ test('the export holds the comments on events with the cuid of their event (#151
     $row = collect(json_decode($files['comments.json'], true)['comments'])->firstWhere('cuid', $comment->cuid);
 
     expect($row)->toMatchArray(['post' => null, 'resource' => null, 'event' => $event->cuid, 'body' => 'Thank you for the **session**'])
-        ->and($files['README.txt'])->toContain('the comments on posts, on resources and on events');
+        ->and($files['README.txt'])->toContain('the comments on posts, on resources, on events and on lessons and pages');
+});
+
+test('the export holds the comments on lessons with the cuid of their lesson, and the two switches of the comments (#1440)', function () {
+    $f = communityExportFixture();
+    $course = Space::factory()->inGroup(SpaceGroup::query()->where('community_id', $f['community']->id)->firstOrFail())->create(['type' => KnowiiSpaceType::Course]);
+    $lesson = Page::factory()->inSpace($course)->create(['comments_closed' => true]);
+    $comment = Comment::factory()->onPage($lesson)->create(['author_id' => $f['member']->id, 'body' => 'A **question**']);
+
+    $files = runCommunityExport($f['community']);
+    $of = fn (string $name, string $cuid, ?string $file = null) => collect(json_decode($files[($file ?? $name).'.json'], true)[$name])->firstWhere('cuid', $cuid);
+
+    expect($of('comments', $comment->cuid))->toMatchArray(['post' => null, 'resource' => null, 'event' => null, 'page' => $lesson->cuid, 'body' => 'A **question**'])
+        ->and($of('spaces', $course->cuid, 'community')['comments_enabled'])->toBeTrue()
+        ->and($of('pages', $lesson->cuid)['comments_closed'])->toBeTrue();
 });
 
 test('the export holds the member tags of both visibilities with the cuids of their members, and none of another community (#1389)', function () {

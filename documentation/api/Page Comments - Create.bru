@@ -1,0 +1,24 @@
+meta {
+  name: Page Comments - Create
+  type: http
+  seq: 315
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of a course or a pages space>/pages/<page cuid>/comments
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  { "body": "Does this also work for a **short** note?" }
+}
+
+docs {
+  Comments a lesson or a page (Markdown): the members of the community who read its comments, whatever the posting policy of the space. 403 before you answered the quiz of the lesson (a quiz that gives a grade), 403 for a person who is not a member, 422 while the comments are off ("Comments are off here."). In a public space anyone on the internet reads the comment with the name and the picture of its author. Rate limited: 10 per minute. Ability pages:write.
+}

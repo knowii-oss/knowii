@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Contracts\Comments\HoldsComments;
 use App\Enums\KnowiiPageKind;
 use App\Http\Resources\PageResource;
 use App\Support\VideoEmbed;
@@ -34,6 +35,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property ?string $video_url Lessons of a course space: a YouTube or Vimeo address (#1188)
  * @property int $position
  * @property bool $free_preview Every member of the community reads it, also without access to its space (#1881)
+ * @property bool $comments_closed Nobody adds a comment to this lesson or page, whatever its space says (#1440)
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property-read Community $community
@@ -45,7 +47,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @method TResource toResource<TResource of \Illuminate\Http\Resources\Json\JsonResource = \App\Http\Resources\PageResource>(class-string<TResource>|null $resourceClass = null)
  */
 #[UseResource(PageResource::class)]
-class Page extends Model
+class Page extends Model implements HoldsComments
 {
     use GeneratesCuid;
 
@@ -60,10 +62,10 @@ class Page extends Model
      *
      * @var list<string>
      */
-    public const array LIST_COLUMNS = ['id', 'cuid', 'community_id', 'space_id', 'kind', 'author_id', 'title', 'slug', 'video_url', 'position', 'free_preview', 'created_at', 'updated_at'];
+    public const array LIST_COLUMNS = ['id', 'cuid', 'community_id', 'space_id', 'kind', 'author_id', 'title', 'slug', 'video_url', 'position', 'free_preview', 'comments_closed', 'created_at', 'updated_at'];
 
     /**
-     * Never `free_preview`: SetFreePreview writes it, with a right of its own
+     * Never `free_preview` and `comments_closed`: SetFreePreview and SetCommentsClosed write them, each with a right of its own
      *
      * @var list<string>
      */
@@ -84,7 +86,7 @@ class Page extends Model
     /**
      * @var array<string, bool>
      */
-    protected $attributes = ['free_preview' => false];
+    protected $attributes = ['free_preview' => false, 'comments_closed' => false];
 
     /**
      * @var list<string>
@@ -105,6 +107,7 @@ class Page extends Model
             'kind' => KnowiiPageKind::class,
             'position' => 'integer',
             'free_preview' => 'boolean',
+            'comments_closed' => 'boolean',
         ];
     }
 
@@ -157,6 +160,36 @@ class Page extends Model
     final public function hasQuiz(): bool
     {
         return array_key_exists('quiz_exists', $this->attributes) ? (bool) $this->attributes['quiz_exists'] : $this->quiz()->exists();
+    }
+
+    /**
+     * The comments on the lesson or the page (#1440), oldest first
+     *
+     * @return HasMany<Comment, covariant $this>
+     */
+    final public function comments(): HasMany
+    {
+        return $this->hasMany(Comment::class)->orderBy('created_at')->orderBy('id');
+    }
+
+    public static function commentColumn(): string
+    {
+        return 'page_id';
+    }
+
+    public static function commentPayloadKey(): string
+    {
+        return 'page_cuid';
+    }
+
+    public static function commentPage(): array
+    {
+        return ['name' => 'pages.show', 'parameter' => 'pageSlug'];
+    }
+
+    final public function commentTitle(): string
+    {
+        return $this->title;
     }
 
     /**

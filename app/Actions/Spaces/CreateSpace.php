@@ -5,6 +5,7 @@ namespace App\Actions\Spaces;
 use App\Constants;
 use App\Contracts\Spaces\CreatesSpaces;
 use App\Enums\KnowiiSpacePostingPolicy;
+use App\Enums\KnowiiSpaceType;
 use App\Events\Spaces\SpaceTreeChanged;
 use App\Exceptions\BusinessException;
 use App\Models\Community;
@@ -31,9 +32,10 @@ class CreateSpace implements CreatesSpaces
         Gate::forUser($user)->authorize('manageSpaces', $community);
 
         PlainText::clean($input, ['name', 'emoji'], ['description']);
-        /** @var array{name: string, description?: string|null, emoji?: string|null, type: string, visibility: string, posting_policy?: string, space_group_cuid: string, access_groups?: list<string>, url?: string} $validated */
+        /** @var array{name: string, description?: string|null, emoji?: string|null, type: string, visibility: string, posting_policy?: string, space_group_cuid: string, access_groups?: list<string>, url?: string, comments_enabled?: bool|int|string} $validated */
         $validated = Validator::make($input, SpaceInputRules::create())->validate();
         SpaceInputRules::refusePublicInPersonalCommunity($community, $validated['visibility']);
+        SpaceInputRules::refuseCommentsOfOtherTypes(KnowiiSpaceType::from($validated['type']), $validated);
 
         $spaceGroup = self::findSpaceGroup($community, $validated['space_group_cuid']);
 
@@ -56,6 +58,8 @@ class CreateSpace implements CreatesSpaces
                 // Link spaces only (#1294, ADR 0026)
                 'url' => isset($validated['url']) ? trim($validated['url']) : null,
                 'position' => $position,
+                // The comments of a course start on, the ones of a pages space off (#1440, ADR 0097)
+                'comments_enabled' => filter_var($validated['comments_enabled'] ?? $validated['type'] === KnowiiSpaceType::Course->value, FILTER_VALIDATE_BOOLEAN),
             ]);
             SpaceAccessGroups::sync($space, $validated['access_groups'] ?? null);
 

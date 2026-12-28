@@ -18,8 +18,9 @@ use Laravel\Sanctum\Sanctum;
  * Course progress per member (#1304, ADR 0034), and the outline of the course on the lesson page (#1592).
  */
 
-// The most queries of a lesson page, for any number of lessons
-const LESSON_PAGE_MAX_QUERIES = 40;
+// The most queries of a lesson page, for any number of lessons. The comments (#1440) take five of them: the rule of the quiz,
+// their number, their first page, and the notifications about them
+const LESSON_PAGE_MAX_QUERIES = 45;
 
 beforeEach(function () {
     $this->c = communityWithMembers();

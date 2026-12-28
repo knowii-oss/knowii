@@ -1,0 +1,29 @@
+meta {
+  name: Page Comments - List
+  type: http
+  seq: 314
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of a course or a pages space>/pages/<page cuid>/comments?limit=100&offset=0
+  body: none
+  auth: none
+}
+
+params:query {
+  limit: 100
+  offset: 0
+  ~comment: <comment cuid>
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  The comments of a lesson or a page (#1440), oldest first, each with its replies. metadata.totalCount counts the replies too. Get a page cuid with Pages - List. Offset pagination (limit, offset; metadata.pagination): at most 100 comments per answer, the replies counted (the default and largest limit is 100); a page that starts inside a thread has its top-level comment again, with the next replies only. With comment (a cuid), the answer is the page that holds this comment, whatever the offset; 404 when the list does not hold it (deleted, unknown, of another item).
+  A lesson with a quiz that gives a grade: the members who answered the quiz once, and the people who manage the lessons (403 for the others). Comments that are off stay readable. 404 for a section.
+  metadata.unseenNotifications (#1853): the lines of your notifications that you did not see and whose last comment is on this page (cuid, updated_at). Send them to Notifications - Mark as seen when the page is on screen. Empty for a visitor, and for a token without the ability notifications:read.
+  The Markdown source of a comment (body) is for the members of the community: null for a visitor and a person who is not a member, who get the HTML (body_html).
+  Public: in a public space this request works without a session and without a token (the response carries the name, username and avatar of the authors, never more). Every other space answers 401 without an account. A person who reads the lesson as a free preview gets 403. Ability pages:read.
+}

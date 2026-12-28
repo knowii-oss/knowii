@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\API;
 
 use App\Actions\Events\EventPublication;
+use App\Actions\Pages\PageComments;
 use App\Contracts\Reactions\TogglesReactions;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\AuthorResource;
@@ -12,6 +13,7 @@ use App\Models\Community;
 use App\Models\CommunityResource;
 use App\Models\Conversation;
 use App\Models\Event;
+use App\Models\Page;
 use App\Models\Post;
 use App\Models\Reaction;
 use App\Models\Space;
@@ -108,6 +110,35 @@ class ReactionApiController extends Controller
     }
 
     /**
+     * Add or remove the reaction of the member to a comment on a lesson or a page (#1440). Returns the new summary. The refusals
+     * are the ones of a new comment: 403 before the quiz of the lesson is answered and for a person who is not a member, 422 when
+     * the comments are off. There is no reaction on the page itself.
+     *
+     * @throws AuthenticationException
+     */
+    #[BodyParameter('emoji', description: self::EMOJI_DESCRIPTION, required: true, type: 'string', example: '👍')]
+    final public function togglePageComment(Request $request, Community $community, Space $space, Page $page, Comment $comment): JsonResponse
+    {
+        self::ofPage($community, $space, $page, $comment);
+
+        return $this->toggle($request, $comment);
+    }
+
+    /**
+     * Who reacted to a comment on a lesson or a page, per emoji (#1440): a read, for the people who read the comments.
+     *
+     * @throws AuthenticationException
+     */
+    final public function listPageComment(Request $request, Community $community, Space $space, Page $page, Comment $comment): JsonResponse
+    {
+        self::ofPage($community, $space, $page, $comment);
+        PageComments::assertReadable($request->user() ?? throw new AuthenticationException, $page);
+        Gate::authorize('view', $comment);
+
+        return self::whoReacted($comment);
+    }
+
+    /**
      * Who reacted to a post, per emoji.
      */
     final public function listPost(Community $community, Space $space, Post $post): JsonResponse
@@ -178,6 +209,17 @@ class ReactionApiController extends Controller
         $event->setRelation('space', $space);
         $event->setRelation('community', $community);
         $comment->setRelation('event', $event);
+    }
+
+    /**
+     * As ofEvent()
+     */
+    private static function ofPage(Community $community, Space $space, Page $page, Comment $comment): void
+    {
+        $space->setRelation('community', $community);
+        $page->setRelation('space', $space);
+        $page->setRelation('community', $community);
+        $comment->setRelation('page', $page);
     }
 
     /**
