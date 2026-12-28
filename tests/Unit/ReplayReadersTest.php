@@ -72,6 +72,8 @@ test('only these classes see the row of a replay', function () {
         'app/Actions/Uploads/CompareStorage.php',
         // Which replays the person published
         'app/Actions/Users/ExportUser.php',
+        // The words of the option that puts the films in the export
+        'app/Console/Commands/ExportCommunityCommand.php',
         // The name of the kind of these files
         'app/Enums/KnowiiStorageKind.php',
         // The film for the people who run the event, before it is published

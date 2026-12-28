@@ -34,16 +34,19 @@ use App\Models\ProgramStep;
 use App\Models\Quiz;
 use App\Models\QuizResult;
 use App\Models\Reaction;
+use App\Models\Replay;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\Upload;
 use App\Models\User;
+use App\Support\Films\MediaDisk;
 use App\Support\InvitationGrants;
 use App\Support\MemberTagAssignments;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Tests\StorageFiles;
 
 /*
  * The export of a community (#1353): the return of the data that the DPA promises.
@@ -101,11 +104,12 @@ function communityExportFixture(): array
 /**
  * Runs the command and reads the zip file that it prints.
  *
+ * @param  array<string, bool>  $options
  * @return array<string, string> the content of each file of the zip, by name
  */
-function runCommunityExport(Community $community, bool $withDirectMessages = false): array
+function runCommunityExport(Community $community, bool $withDirectMessages = false, array $options = []): array
 {
-    $status = Artisan::call('communities:export', ['slug' => $community->slug] + ($withDirectMessages ? ['--with-direct-messages' => true] : []));
+    $status = Artisan::call('communities:export', ['slug' => $community->slug, ...$options] + ($withDirectMessages ? ['--with-direct-messages' => true] : []));
     expect($status)->toBe(0);
 
     $path = trim(Artisan::output());
@@ -341,7 +345,62 @@ test('the export holds the replay link and the notes of an event, the notes in M
         ->and($row['replay_published_at'])->not->toBeNull()
         ->and($row['notes'])->toBe('The **slides**')
         ->and($row)->not->toHaveKey('notes_html')
-        ->and($files['README.txt'])->toContain('their replay (its link, its state and the date of its publication) and their notes (Markdown)');
+        ->and($files['README.txt'])->toContain('their replay (its link, its state and the date of its publication; for a stored film its source, its size in bytes, its length in milliseconds and its file) and their notes (Markdown)');
+});
+
+/**
+ * The community of the fixture with two stored films (#1937), and the one of another community
+ *
+ * @return array{community: Community, events: list<Event>, films: list<Replay>}
+ */
+function communityExportFilms(): array
+{
+    Storage::fake('replays');
+    $community = communityExportFixture()['community'];
+    $events = [StorageFiles::event($community), StorageFiles::event($community)];
+    $films = [StorageFiles::film($events[0], 20), StorageFiles::film($events[1], 10, ['published_at' => null, 'published_by_id' => null])];
+    StorageFiles::film(StorageFiles::event(Community::factory()->create()));
+
+    return ['community' => $community, 'events' => $events, 'films' => $films];
+}
+
+test('the export names the stored films with their size, and holds them only with its option (#1937)', function () {
+    ['community' => $community, 'events' => $events, 'films' => $films] = communityExportFilms();
+
+    $files = runCommunityExport($community);
+    $rows = collect(json_decode($files['events.json'], true)['events'])->keyBy('cuid');
+    expect($rows[$events[0]->cuid])->toMatchArray(['replay_url' => null, 'replay_source' => 'recording', 'replay_size_bytes' => 20 * 1024, 'replay_duration_ms' => 3_600_000, 'replay_file' => null])
+        ->and(collect($files)->keys()->filter(fn (string $name): bool => str_contains($name, 'replays')))->toBeEmpty()
+        ->and($files['README.txt'])->toContain('6. The stored films of the replays: events.json has the size of each one.')->not->toContain('files/replays/');
+
+    $this->travel(1)->minutes();
+    $files = runCommunityExport($community, options: ['--with-films' => true]);
+    $rows = collect(json_decode($files['events.json'], true)['events'])->keyBy('cuid');
+    expect(collect($files)->keys()->filter(fn (string $name): bool => str_starts_with($name, 'files/replays/'))->values()->all())
+        ->toEqualCanonicalizing(["files/replays/{$events[0]->cuid}.mp4", "files/replays/{$events[1]->cuid}.mp4"]);
+    foreach ($events as $index => $event) {
+        expect($files[$rows[$event->cuid]['replay_file']])->toBe(Storage::disk('replays')->get((string) $films[$index]->path));
+    }
+    expect($files['README.txt'])->toContain('files/replays/: the stored films of the replays')->not->toContain('6. The stored films')->not->toContain('was not on the server');
+});
+
+test('a film that is not on the server any more is named in the export, and the others are there (#1937)', function () {
+    ['community' => $community, 'events' => $events, 'films' => $films] = communityExportFilms();
+    Storage::disk('replays')->delete((string) $films[0]->path);
+
+    $files = runCommunityExport($community, options: ['--with-films' => true]);
+
+    expect($files)->toHaveKey("files/replays/{$events[1]->cuid}.mp4")->not->toHaveKey("files/replays/{$events[0]->cuid}.mp4")
+        ->and($files['README.txt'])->toContain('These events have a film that was not on the server any more: '.$events[0]->cuid."\n");
+});
+
+test('an export with the films needs the space for them, and one without them does not ask (#1937)', function () {
+    ['community' => $community] = communityExportFilms();
+    $this->partialMock(MediaDisk::class, fn ($disk) => $disk->shouldReceive('freeBytes')->andReturn(MediaDisk::MIN_FREE_BYTES + 30 * 1024 - 1));
+
+    $this->artisan('communities:export', ['slug' => $community->slug, '--with-films' => true])->expectsOutput(MediaDisk::NO_ROOM)->assertFailed();
+    expect(Storage::disk('local')->allFiles('exports'))->toBe([]);
+    $this->artisan('communities:export', ['slug' => $community->slug])->assertSuccessful();
 });
 
 test('the export holds the comments on events with the cuid of their event (#1516)', function () {
