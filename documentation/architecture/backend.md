@@ -181,12 +181,12 @@ To add a feature: make `isBuilt()` true for it, fill its `FeatureParts`, put `fe
 
 ## The media server of the live rooms
 
-The voices and the pictures of a live room go through a media server beside the application (#1930, [ADR 0092](../adr/0092-a-live-room-is-the-place-of-an-event.md), the [design](../design/rooms/design.md)). The API uses it (next section). No page does yet.
+The voices and the pictures of a live room go through a media server beside the application (#1930, [ADR 0092](../adr/0092-a-live-room-is-the-place-of-an-event.md), the [design](../design/rooms/design.md)). The API uses it (next section). No page connects to it yet: the Content Security Policy already lets a page do it, with the two forms of `ROOMS_URL` (`wss://` and `https://`).
 
-1. `App\Contracts\Rooms\MediaServer` is all that the application asks of it: make a room, end it, list the rooms and the people, remove, mute, write attributes, sign a place, ask the time. There is no call that turns the microphone of another person on.
+1. `App\Contracts\Rooms\MediaServer` is all that the application asks of it: make a room, end it, list the rooms and the people, remove, mute, say what a person may send, write attributes, sign a place, ask the time. There is no call that turns the microphone of another person on.
 2. `App\Support\Rooms\LiveKitMediaServer` is the client: HTTP and JSON, no package. Each call signs a token of 30 seconds with the one right that it needs, for one room. It writes no log, tries nothing again, and gives only the fields that it names. No answer is a `MediaServerUnavailableException`, a refusal a `MediaServerRefusedException`: both are a `MediaServerException`, and none holds a secret or the text of an answer.
 3. `Tests\Fakes\FakeMediaServer` is the same in memory, for the tests: `fail()` makes the next calls fail, `join()` opens a room with a place as a browser does. `tests/Unit/MediaServerContractTest.php` runs the same cases against both. `bash tools/test/rooms.sh` starts the real one, on your machine and in the CI job "Rooms". A new rule goes into that test first.
-4. `config/rooms.php` reads the four settings through `RoomsSettings`: all, or none. The four limits (people, minutes, sessions, booked events) have a default. A wrong one stops the start with a text that names it. `Features::exists(KnowiiFeature::Rooms)` needs them too.
+4. `config/rooms.php` reads the four settings through `RoomsSettings`: all, or none. The five limits (people, cameras, minutes, sessions, booked events) have a default. A wrong one stops the start with a text that names it. `Features::exists(KnowiiFeature::Rooms)` needs them too.
 5. `MediaServerCheck` is the check `rooms` of `app:health`. In a full run its problem is a warning, because a failure there would undo an update of the application. Asked by its name on an instance without the service, the command says that the live rooms are not set. `rooms:idle` tells the update script whether a room is open, and with an exit code of its own that the media server does not answer: only then can the files of the media project be the cause.
 
 ## The live room of an event
@@ -197,7 +197,8 @@ An event with `has_room` takes place in a live room, in place of a meeting addre
 2. **`RoomPlaces::give`** gives a place: the right, the note, the signature, then the right again from the database. The place is a signed token of `MediaPlace::SECONDS` for one account and one room. The media server takes it for a minute more, so it counts as a person for `MediaPlace::OPENS_SECONDS`. It gives no right to act on another person.
 3. **`RoomPlaces::check`** ends places. It asks `EventPolicy::joinRoom` for each person who is there or who got a place in the last `RoomNote::MINUTES` minutes, and removes the ones for whom it is false. It never removes "because something changed".
 4. **`RoomNote`** is that memory, in the cache only. Who was in a room is stored in no table and written to no log: a refusal of a place is a `RoomRefusedException` or a `RoomChangedException`, and none of them is reported.
-5. **`RoomWebhook`** checks the signature and the hash of a message of the media server, and reads one value of it: the name of the room. Then the session is checked again.
+5. **`RoomCameras`** gives the right to send a camera (#1933): a place has none, and `PATCH /room/place` asks for it. At most `ROOMS_MAX_CAMERAS` count in one session. No number is stored: under one lock for the session, it counts the people who are there and send a camera, or who got the right in the last `SECONDS_TO_START` seconds. A right that nobody uses is taken back when somebody else needs it. Never count cameras anywhere else, and never write a counter: a person who leaves and a call without an answer would stay in it.
+6. **`RoomWebhook`** checks the signature and the hash of a message of the media server, and reads one value of it: the name of the room. Then the session is checked again.
 
 `LiveConnections` starts the check of every open session, so a new change of access that calls it has the rooms too.
 
