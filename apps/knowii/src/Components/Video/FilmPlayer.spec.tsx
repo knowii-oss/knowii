@@ -248,6 +248,31 @@ describe('FilmPlayer (#1937)', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
+  it('says after 10 seconds without a move what the person can do, once, and starts again at the next wait', async () => {
+    vi.useFakeTimers();
+    const { container } = mount();
+    fireEvent.click(button('Play'));
+    fireEvent.waiting(film.video());
+    act(() => vi.advanceTimersByTime(9_900));
+    fireEvent.waiting(film.video());
+    expect(screen.getByRole('status')).toHaveTextContent(/^The film loads$/);
+    const status = screen.getByRole('status');
+
+    act(() => vi.advanceTimersByTime(200));
+    // The same status with other words: a screen reader reads them once, and the words on the picture are not read again
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status).toHaveTextContent(/^This takes longer than normal. Check your connection.$/);
+    expect(container.querySelector('p[aria-hidden]')).toHaveTextContent('This takes longer than normal. Check your connection.');
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(screen.getAllByRole('status')).toEqual([status]);
+
+    film.reach(1);
+    film.reach(1.3);
+    expect(screen.queryByRole('status')).toBeNull();
+    fireEvent.waiting(film.video());
+    expect(screen.getByRole('status')).toHaveTextContent(/^The film loads$/);
+  });
+
   it('starts again after the end', async () => {
     mount();
     await userEvent.click(button('Play'));

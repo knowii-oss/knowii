@@ -22,6 +22,8 @@ const HIDE_AFTER_MS = 3000;
 const KEEP_EVERY_SECONDS = 5;
 // A person who drags the time bar or holds an arrow asks for a new part at most once in this time
 const SEEK_EVERY_MS = 500;
+// A film that does not move for so long: "The film loads" becomes a sentence that helps
+const SLOW_AFTER_MS = 10_000;
 
 export interface FilmPlayerProps {
   /**
@@ -86,6 +88,31 @@ function Line({ part, loaded = 0 }: { part: number; loaded?: number }) {
       <span className="absolute inset-y-0 left-0 rounded-full bg-muted/50" style={width(loaded)} />
       <span className="absolute inset-y-0 left-0 rounded-full bg-secondary-text" style={width(part)} />
     </span>
+  );
+}
+
+/**
+ * Over the picture while the film loads. The status changes once, so a screen reader says the second sentence once
+ */
+function Loading() {
+  const [isSlow, setIsSlow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setIsSlow(true), SLOW_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-3">
+      <div
+        className={cn('flex items-center justify-center gap-3 bg-black/70', isSlow ? 'max-w-sm rounded-xl p-4' : 'size-16 rounded-full')}
+      >
+        <Spinner className="shrink-0" label={isSlow ? FILM_WORDS.slow : FILM_WORDS.loading} />
+        {isSlow && (
+          <p aria-hidden="true" className="text-sm font-bold text-white">
+            {FILM_WORDS.slow}
+          </p>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -335,13 +362,7 @@ export function FilmPlayer({ account, film, url, durationMs, title, onTryAgain }
             </Button>
           </div>
         )}
-        {waiting && !failed && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <span className="flex size-16 items-center justify-center rounded-full bg-black/70">
-              <Spinner label={FILM_WORDS.loading} />
-            </span>
-          </div>
-        )}
+        {waiting && !failed && <Loading />}
         {failed && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/85 p-3 text-center text-sm text-white @lg:gap-3 @lg:text-base">
             <div role="alert">
