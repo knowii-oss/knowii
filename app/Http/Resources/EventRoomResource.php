@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Support\Rooms\MediaPerson;
 use App\Support\Rooms\RoomPlaces;
 use App\Support\Rooms\RoomSessions;
+use App\Support\Rooms\RoomSlots;
 use App\Support\Rooms\RoomsSettings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -52,12 +53,18 @@ class EventRoomResource extends AbstractKnowiiJsonResource
         /** @var Event $event */
         $event = $this->resource;
         $gate = Gate::forUser($request->user());
+        $closing = $this->session === null ? null : RoomSlots::closing($this->session, $event);
+        $closing = $closing?->isAnnounced() === true ? $closing : null;
 
         return [
             'open' => $this->session !== null,
             'opened_at' => $this->session?->opened_at,
             // From this moment on, the people who run the room can open it
             'opens_at' => RoomSessions::opensAt($event),
+            // The room closes by itself (#1932): booked, 15 minutes before the rooms are needed for another event, or too_long, 10
+            // minutes before the end of the longest session. Null before that
+            'closes_at' => $closing?->at,
+            'closes_because' => $closing?->reason,
             'max_people' => RoomsSettings::maxPeople(),
             'can_join' => $gate->check('joinRoom', $event),
             'can_run' => $gate->check('runRoom', $event),

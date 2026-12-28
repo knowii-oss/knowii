@@ -4,12 +4,16 @@ namespace App\Support\Rooms;
 
 use App\Constants;
 use App\Enums\KnowiiEventState;
+use App\Enums\KnowiiRoomEndReason;
 use App\Exceptions\BusinessException;
 use App\Models\Event;
+use App\Models\RoomSession;
+use App\Models\User;
 use App\Support\AdvisoryLocks;
 use App\Support\EventTimes;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -23,6 +27,9 @@ use Illuminate\Validation\ValidationException;
  * Every question that ends in "yes, it is yours" is asked under one lock of the instance, the last lock of its transaction: the rows
  * are saved first, and a refusal takes the save back. So a request that holds it waits for no row of an event, of a community or of
  * an account. An event without a room asks nothing.
+ *
+ * A session outside of the slot of its event has the rooms while nobody booked them. It closes for the slot of another event, and the
+ * people in it read this 15 minutes before: so a new booking starts after these minutes.
  *
  * A refusal says when the rooms are free, and never which event or community has them.
  */
@@ -70,15 +77,85 @@ final class RoomSlots
         }
         $now = CarbonImmutable::now();
         $needed = $slot->from($now);
-        if (! self::calendar($event, $needed)->isFree($needed)) {
-            throw self::taken($event, $now);
+        $holds = self::holds($event, $now);
+        if (! self::calendar($event, $needed, $holds)->isFree($needed)) {
+            throw self::taken($event, $holds, $now);
         }
     }
 
     /**
-     * One booking at a time on the instance, until the end of the transaction
+     * Whether the room of this event opens now. In its slot, always. Before its slot the rooms must be free until then, and after it
+     * for some minutes. The caller holds the lock, and ended the sessions that are over
+     *
+     * @throws BusinessException
      */
-    private static function lock(): void
+    public static function assertOpens(User $user, Event $event): void
+    {
+        $now = CarbonImmutable::now();
+        $slot = self::of($event);
+        if ($slot?->holds($now) === true) {
+            return;
+        }
+
+        // A late session of another event closes for a slot only, so it has the rooms until then
+        $holds = [];
+        foreach (self::otherSessions($event) as $session) {
+            if (self::of($session->event)?->holds($now) !== true) {
+                $holds[] = new RoomSlot($now, self::closing($session, $session->event)->at);
+            }
+        }
+        if ($slot !== null) {
+            $free = self::calendar($event, new RoomSlot($now, $slot->start), $holds)->freeUntil($slot->start, $now);
+        } else {
+            $last = $event->ends_at->toImmutable()->addHours(RoomSessions::CLOSES_HOURS_AFTER);
+            $free = self::calendar($event, new RoomSlot($now, $last->addMinutes(RoomClosing::BOOKED_WARNING_MINUTES)), $holds)->freeFor(RoomClosing::BOOKED_WARNING_MINUTES, $now, $last);
+        }
+        if ($free === null) {
+            throw new BusinessException('The rooms are booked until this event can no longer open. Create a new event to meet again.');
+        }
+        if ($free->gt($now)) {
+            $zone = $user->timeZone() ?? config()->string('app.timezone');
+            $words = $free->setTimezone($zone)->isSameDay($now->setTimezone($zone)) ? 'at '.$free->setTimezone($zone)->format('H:i') : 'on '.self::words($free, $zone, $now);
+
+            throw new BusinessException("The rooms are free {$words}. You can open this one then.", metadata: ['free_from' => $free->utc()->toIso8601ZuluString()]);
+        }
+    }
+
+    /**
+     * When this open session closes by itself. It has the slot of its event, and goes on after it while the rooms are not needed for
+     * the slots of others, until its longest time. When only some of the late sessions have to close, the one that is over for the
+     * longest time closes first
+     */
+    public static function closing(RoomSession $session, Event $event): RoomClosing
+    {
+        $now = CarbonImmutable::now();
+        $slot = RoomSlot::ofEvent($event);
+        $isOwn = self::isOwn($session, $slot);
+        $limit = $session->opened_at->toImmutable()->addMinutes(RoomsSettings::maxMinutes());
+        // A room that opened early, or a setting that was lowered, does not end the event before its planned end
+        $limit = $isOwn ? $limit->max($slot->end) : $limit;
+        $from = $slot->end->gt($now) && ($isOwn || $slot->holds($now)) ? $slot->end : $now;
+
+        $over = static fn (RoomSession $of, RoomSlot $its): array => [self::isOwn($of, $its) ? $its->end->getTimestamp() : $of->opened_at->getTimestamp(), $of->id];
+        $holds = [];
+        foreach (self::otherSessions($event) as $other) {
+            $its = RoomSlot::ofEvent($other->event);
+            if ($over($other, $its) > $over($session, $slot)) {
+                $holds[] = new RoomSlot($its->end->max($now), $limit->max($now)->addDay());
+            }
+        }
+        $full = self::calendar($event, new RoomSlot($from, $limit), $holds)->fullFrom($from);
+
+        return $full !== null && $full->lt($limit)
+            ? new RoomClosing($full, KnowiiRoomEndReason::Booked)
+            : new RoomClosing($limit, KnowiiRoomEndReason::TooLong);
+    }
+
+    /**
+     * One booking and one opening at a time on the instance, until the end of the transaction. After it, the transaction waits for
+     * rows of sessions only
+     */
+    public static function lock(): void
     {
         DB::select('select pg_advisory_xact_lock(?, ?)', [AdvisoryLocks::ROOM_BOOKING, 0]);
     }
@@ -96,16 +173,59 @@ final class RoomSlots
     }
 
     /**
-     * What the other events keep during this time
+     * Whether the session is the one of this slot: it opened from an hour before the event on. When the event moved to another day
+     * meanwhile, it is not
      */
-    private static function calendar(Event $event, RoomSlot $during): RoomCalendar
+    private static function isOwn(RoomSession $session, RoomSlot $slot): bool
+    {
+        return $session->opened_at->gte(self::opensBefore($slot));
+    }
+
+    private static function opensBefore(RoomSlot $slot): CarbonImmutable
+    {
+        return $slot->start->subMinutes(RoomSessions::OPENS_MINUTES_BEFORE - RoomSlot::MARGIN_MINUTES);
+    }
+
+    /**
+     * What the open sessions of the other events need outside of their slots: until its slot when the room opened before it, else the
+     * minutes of the warning
+     *
+     * @return list<RoomSlot>
+     */
+    private static function holds(Event $event, CarbonImmutable $now): array
+    {
+        $holds = [];
+        foreach (self::otherSessions($event) as $session) {
+            $slot = self::of($session->event);
+            if ($slot?->holds($now) !== true) {
+                $holds[] = new RoomSlot($now, $slot !== null && self::opensBefore($slot)->lte($now) ? $slot->start : $now->addMinutes(RoomClosing::BOOKED_WARNING_MINUTES));
+            }
+        }
+
+        return $holds;
+    }
+
+    /**
+     * @return Collection<int, RoomSession>
+     */
+    private static function otherSessions(Event $event): Collection
+    {
+        return RoomSession::query()->open()->where('event_id', '!=', $event->id)->with('event')->orderBy('id')->get();
+    }
+
+    /**
+     * What the other events keep during this time, and what their open sessions need
+     *
+     * @param  list<RoomSlot>  $holds
+     */
+    private static function calendar(Event $event, RoomSlot $during, array $holds): RoomCalendar
     {
         $slots = self::booked($event, $during->start)
             ->where('starts_at', '<', $during->end->addMinutes(RoomSlot::MARGIN_MINUTES))
             ->get(['starts_at', 'ends_at'])
             ->map(RoomSlot::ofEvent(...));
 
-        return new RoomCalendar(array_values($slots->all()), RoomsSettings::maxSessions());
+        return new RoomCalendar([...array_values($slots->all()), ...$holds], RoomsSettings::maxSessions());
     }
 
     /**
@@ -129,15 +249,17 @@ final class RoomSlots
     /**
      * The refusal of a slot, with the next start that fits and the same time of the clock on the next free day, in the zone of the
      * event: the times of its form are in this zone
+     *
+     * @param  list<RoomSlot>  $holds
      */
-    private static function taken(Event $event, CarbonImmutable $now): BusinessException
+    private static function taken(Event $event, array $holds, CarbonImmutable $now): BusinessException
     {
         $wished = $event->starts_at->toImmutable();
         $from = $wished->max($now);
         $last = $from->addDays(self::DAYS_SHOWN);
         $seconds = (int) $event->starts_at->diffInSeconds($event->ends_at);
         // One day more: an event can start on the last day, and a week can have 169 hours
-        $calendar = self::calendar($event, new RoomSlot($from->subMinutes(RoomSlot::MARGIN_MINUTES)->max($now), $last->addSeconds($seconds)->addDay()));
+        $calendar = self::calendar($event, new RoomSlot($from->subMinutes(RoomSlot::MARGIN_MINUTES)->max($now), $last->addSeconds($seconds)->addDay()), $holds);
 
         $starts = array_filter([
             $calendar->nextStart($seconds, $from, $last, $now),

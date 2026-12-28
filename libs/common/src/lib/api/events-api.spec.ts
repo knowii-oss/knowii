@@ -290,6 +290,8 @@ describe('the calls of events (#1514, ADR 0053)', () => {
         open: true,
         opened_at: '2026-11-18T16:10:00.000000Z',
         opens_at: '2026-11-18T15:00:00.000000Z',
+        closes_at: '2026-11-18T18:20:00.000000Z',
+        closes_because: 'booked',
         max_people: 12,
         can_join: true,
         can_run: true,

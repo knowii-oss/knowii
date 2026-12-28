@@ -82,10 +82,11 @@ test('a session without a person who can run it ends after ten minutes, unless o
 });
 
 test('a session ends after the longest time, also while the media server does not answer', function () {
-    config()->set('rooms.max_minutes', 60);
+    // Longer than the slot of its event, which ends 100 minutes later
+    config()->set('rooms.max_minutes', 120);
     $session = roomOpen();
     roomEnter('host');
-    $this->travel(59)->minutes();
+    $this->travel(119)->minutes();
     roomSettle();
     expect($session->refresh()->ended_at)->toBeNull();
 
@@ -283,6 +284,7 @@ test('a second run, a job and a run at the same moment give the rows of one', fu
 });
 
 test('five changes of access that wait are one job for each open session, whatever the size of the community', function () {
+    config()->set('rooms.max_sessions', 2);
     roomOpen();
     $other = EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->withRoom()->create(['starts_at' => now(), 'ends_at' => now()->addHour()]);
     roomOpen($other);
@@ -366,6 +368,7 @@ test('after a call without an answer, the jobs ask nobody for some seconds: thei
 });
 
 test('a refusal of the media server for one session does not stop the look at the others', function () {
+    config()->set('rooms.max_sessions', 2);
     $refused = roomOpen();
     $event = EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->withRoom()->create(['starts_at' => now(), 'ends_at' => now()->addHour()]);
     $next = roomOpen($event);
