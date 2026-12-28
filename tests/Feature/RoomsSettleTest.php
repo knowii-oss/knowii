@@ -317,6 +317,15 @@ test('nobody is taken out twice for one loss, and a second look comes once', fun
     expect(Cache::get('rooms:note:'.$session->cuid))->toHaveKey($this->c['host']->cuid);
 });
 
+test('a person who had a place and was not there yet is looked for once more after the removal', function () {
+    roomOpen();
+    roomCall('POST', '/place', 'member')->assertCreated();
+    $this->travel(5)->seconds();
+    $this->media->calls = [];
+    app(RemovesCommunityMembers::class)->remove($this->c['owner'], $this->c['community'], $this->c['member']->cuid);
+    expect($this->media->calls)->toBe(['people', 'removePerson', 'people']);
+});
+
 test('an identity that is no account is taken out', function () {
     $session = roomOpen();
     $place = $this->media->signPlace(new MediaPlace($session->room_name, 'nobody', []));

@@ -847,7 +847,7 @@ A network that lets only TCP on port 443 out cannot take part in both cases, bec
    docker compose -f compose.media.yaml --profile rooms up -d --wait
    ```
 
-6. **The proxy.** `deploy/server/nginx-rooms-site.conf.template` is the site of the name of step 1. It sends `/rtc` to the media server, answers 404 to everything else, and limits the new connections of one address. It needs a certificate for that name, and it answers on port 443 only: a certificate that is checked over port 80 needs a site of its own there, or a check by DNS. The first line needs `base` of step 3: set it again in a new terminal. This file writes no log, because the address holds a personal key. With another proxy, keep these rules.
+6. **The proxy.** In the site of the application, write no access log for the addresses of a live room (`^/api/v1/communities/[^/]+/spaces/[^/]+/events/[^/]+/room(/|$)`), because they name the event and the person: `deploy/server/nginx-site.conf.template` does it with a `location` of its own, so take it over in your own web server. `deploy/server/nginx-rooms-site.conf.template` is the site of the name of step 1. It sends `/rtc` to the media server, answers 404 to everything else, and limits the new connections of one address. It needs a certificate for that name, and it answers on port 443 only: a certificate that is checked over port 80 needs a site of its own there, or a check by DNS. The first line needs `base` of step 3: set it again in a new terminal. This file writes no log, because the address holds a personal key. With another proxy, keep these rules.
 
    ```bash
    curl -fsSLO "$base/deploy/server/nginx-rooms-site.conf.template"

@@ -1055,8 +1055,8 @@ export const knowiiApiClient = {
           ),
       },
       /**
-       * The live room of an event (#1931, ADR 0092 and 0093). 404 for a person who may neither join it nor run it, and 503 when the
-       * rooms do not answer
+       * The live room of an event (#1931, ADR 0092 and 0093). 404 for a person who may neither join it nor run it, or who was
+       * removed from the open session, and 503 when the rooms do not answer
        */
       room: {
         /**
@@ -1127,7 +1127,8 @@ export const knowiiApiClient = {
             { [what]: false },
           ),
         /**
-         * Removes a person until the session ends (204). 403 for a person with the same role or a higher one
+         * Removes a person until the session ends (204). 403 for a person with the same role or a higher one. Only the
+         * owner and the admins remove the host
          */
         remove: (communityCuid: string, spaceCuid: string, eventCuid: string, userCuid: string): Promise<ApiResult<undefined>> =>
           apiRequest(

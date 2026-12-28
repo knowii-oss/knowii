@@ -8,8 +8,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * A person whom the team removed from a session of a live room (#1931, ADR 0092): they do not come back to this session
- * (EventPolicy::joinRoom). The rows go when the session ends.
+ * A person whom the team removed from a session of a live room (#1931, ADR 0092): they do not come back to this session, and do
+ * not run it (EventPolicy::joinRoom, runRoom). The rows go when the session ends.
  *
  * @property-read int $id
  * @property-read string $cuid

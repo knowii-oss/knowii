@@ -16,5 +16,5 @@ headers {
 }
 
 docs {
-  Removes a person from the live room until the session ends (#1931): a person with a lower role, never yourself (403). A host removes every person whose role is member. 204, and the person goes out within some seconds. 404 when the person is not in the room. Ability rooms:run.
+  Removes a person from the live room until the session ends (#1931): a person with a lower role, never yourself (403). A host removes every person whose role is member. Only the owner and the admins remove the host (403). The person neither joins nor runs this session any more. 204, and the person goes out within some seconds. 404 when the person is not in the room. Ability rooms:run.
 }

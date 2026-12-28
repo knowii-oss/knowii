@@ -97,11 +97,11 @@ test('who removes whom', function (string $reader, string $person, int $status) 
     expect(roomPeople())->toBe($status === 204 ? [] : [$person])->and(RoomSessionRemoval::query()->count())->toBe($status === 204 ? 1 : 0);
 })->with([
     // A role below
-    ['owner', 'admin', 204], ['owner', 'moderator', 204], ['owner', 'host', 204], ['admin', 'moderator', 204], ['admin', 'member', 204], ['moderator', 'member', 204],
+    ['owner', 'admin', 204], ['owner', 'moderator', 204], ['admin', 'moderator', 204], ['admin', 'member', 204], ['moderator', 'member', 204],
     // The host is a member, and removes members
     ['host', 'member', 204], ['host', 'moderator', 403], ['host', 'admin', 403], ['host', 'owner', 403],
-    // The host of the event is a member for the moderator
-    ['moderator', 'host', 204],
+    // Only the owner and the admins remove the host of the event
+    ['owner', 'host', 204], ['admin', 'host', 204], ['moderator', 'host', 403],
     // The same role, a role above, and oneself
     ['admin', 'owner', 403], ['moderator', 'admin', 403], ['host', 'host', 403], ['owner', 'owner', 403], ['moderator', 'moderator', 403],
 ]);
@@ -149,14 +149,50 @@ test('a person who got a place and is not in the room yet is removed too, while 
     roomCall('PATCH', '/people/'.$this->c['member']->cuid, 'host', ['microphone' => false])->assertServiceUnavailable();
 });
 
-test('an owner whom an admin of another role removed keeps the right to run the room', function () {
+test('a host is removed by the owner and the admins only, whatever the role of the host is', function (KnowiiCommunityMemberRole $role, array $answers) {
+    $this->c['community']->users()->updateExistingPivot($this->c['host']->id, ['role' => $role]);
     roomOpen();
-    roomEnter('admin');
-    roomCall('DELETE', '/people/'.$this->c['admin']->cuid, 'owner')->assertNoContent();
+    roomEnter('host');
+    foreach ($answers as $reader => $status) {
+        roomCall('DELETE', '/people/'.$this->c['host']->cuid, $reader)->assertStatus($status);
+    }
+    expect(roomPeople())->toBe([]);
+})->with([
+    [KnowiiCommunityMemberRole::Member, ['moderator' => 403, 'admin' => 204]],
+    [KnowiiCommunityMemberRole::Moderator, ['moderator' => 403, 'admin' => 204]],
+    [KnowiiCommunityMemberRole::Admin, ['moderator' => 403, 'admin' => 403, 'owner' => 204]],
+]);
 
-    roomCall('GET', '', 'admin')->assertOk()->assertJsonPath('data.can_join', false)->assertJsonPath('data.can_run', true);
-    roomCall('POST', '/place', 'admin')->assertNotFound();
-    roomCall('POST', '/end', 'admin')->assertNoContent();
+test('a removed person who runs the room or moderates it gets a 404 on every address of it until the session ends', function (string $person, string $reader) {
+    $session = roomOpen();
+    roomEnter('member');
+    roomEnter($person);
+    $answer = roomCall('GET', '', 'outsider')->assertNotFound()->json();
+    roomCall('DELETE', '/people/'.$this->c[$person]->cuid, $reader)->assertNoContent();
+
+    $member = '/people/'.$this->c['member']->cuid;
+    foreach ([['GET', ''], ['POST', '/sessions'], ['POST', '/end'], ['POST', '/place'], ['DELETE', '/place'], ['PATCH', $member], ['DELETE', $member]] as [$method, $path]) {
+        expect(roomCall($method, $path, $person, ['microphone' => false])->assertNotFound()->json())->toBe($answer);
+    }
+    expect(roomPeople())->toBe(['member'])->and(RoomSession::query()->open()->sole()->id)->toBe($session->id);
+
+    // The next session is open to them again
+    roomCall('POST', '/end', 'owner')->assertNoContent();
+    roomCall('GET', '', $person)->assertOk()->assertJsonPath('data.can_join', true)->assertJsonPath('data.can_run', $person !== 'moderator')->assertJsonPath('data.can_moderate', true);
+    roomOpen();
+    roomEnter($person);
+})->with([['host', 'owner'], ['host', 'admin'], ['admin', 'owner'], ['moderator', 'admin']]);
+
+test('a session whose host was removed ends like one without a person who runs it', function () {
+    roomOpen();
+    roomEnter('member');
+    roomEnter('host');
+    roomCall('DELETE', '/people/'.$this->c['host']->cuid, 'owner')->assertNoContent();
+    foreach (range(1, 12) as $minute) {
+        $this->travel(1)->minutes();
+        $this->artisan('rooms:settle')->assertSuccessful();
+    }
+    expect(RoomSession::query()->sole()->end_reason)->toBe(KnowiiRoomEndReason::NoHost);
 });
 
 test('the policy itself gives a moderator no act on a room that they may not be in', function () {
