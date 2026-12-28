@@ -97,12 +97,14 @@ final class RoomSlots
             return;
         }
 
-        // A late session of another event closes for a slot only, so it has the rooms until then
+        // A late session of another event closes for a slot only, so it has the rooms until then. One in the last minutes of its slot
+        // has the time of its warning
         $holds = [];
         foreach (self::otherSessions($event) as $session) {
-            if (self::of($session->event)?->holds($now) !== true) {
-                $holds[] = new RoomSlot($now, self::closing($session, $session->event)->at);
-            }
+            $its = self::of($session->event);
+            $holds[] = $its?->holds($now) === true
+                ? new RoomSlot($its->end, $now->addMinutes(RoomClosing::BOOKED_WARNING_MINUTES))
+                : new RoomSlot($now, self::closing($session, $session->event)->at);
         }
         if ($slot !== null) {
             $free = self::calendar($event, new RoomSlot($now, $slot->start), $holds)->freeUntil($slot->start, $now);
@@ -132,19 +134,20 @@ final class RoomSlots
         $slot = RoomSlot::ofEvent($event);
         $isOwn = self::isOwn($session, $slot);
         $limit = $session->opened_at->toImmutable()->addMinutes(RoomsSettings::maxMinutes());
-        // A room that opened early, or a setting that was lowered, does not end the event before its planned end
-        $limit = $isOwn ? $limit->max($slot->end) : $limit;
+        // A room that opened early, an event that moved, or a setting that was lowered: no session ends in its slot
+        $limit = $isOwn || $slot->holds($limit) ? $limit->max($slot->end) : $limit;
         $from = $slot->end->gt($now) && ($isOwn || $slot->holds($now)) ? $slot->end : $now;
 
         $over = static fn (RoomSession $of, RoomSlot $its): array => [self::isOwn($of, $its) ? $its->end->getTimestamp() : $of->opened_at->getTimestamp(), $of->id];
         $holds = [];
         foreach (self::otherSessions($event) as $other) {
             $its = RoomSlot::ofEvent($other->event);
-            // A room that opened early has its place until its slot, which counts then
-            if (self::isOwn($other, $its) && $its->start->gt($now)) {
+            $closesLater = $over($other, $its) > $over($session, $slot);
+            // A room that opened early has its place until its slot, which counts then. So has one whose event moved, when it closes later
+            if ($its->start->gt($now) && ($closesLater || self::isOwn($other, $its))) {
                 $holds[] = new RoomSlot($now, $its->start);
             }
-            if ($over($other, $its) > $over($session, $slot)) {
+            if ($closesLater) {
                 $holds[] = new RoomSlot($its->end->max($now), $limit->max($now)->addDay());
             }
         }
@@ -192,7 +195,7 @@ final class RoomSlots
 
     /**
      * What the open sessions of the other events need outside of their slots: until its slot when the room opened before it, else the
-     * minutes of the warning
+     * minutes of the warning. In the last minutes of its slot, a session needs what is left of the warning after it
      *
      * @return list<RoomSlot>
      */
@@ -201,20 +204,27 @@ final class RoomSlots
         $holds = [];
         foreach (self::otherSessions($event) as $session) {
             $slot = self::of($session->event);
-            if ($slot?->holds($now) !== true) {
-                $holds[] = new RoomSlot($now, $slot !== null && self::opensBefore($slot)->lte($now) ? $slot->start : $now->addMinutes(RoomClosing::BOOKED_WARNING_MINUTES));
-            }
+            $warned = $now->addMinutes(RoomClosing::BOOKED_WARNING_MINUTES);
+            $holds[] = match (true) {
+                $slot?->holds($now) === true => new RoomSlot($slot->end, $warned),
+                $slot !== null && self::opensBefore($slot)->lte($now) => new RoomSlot($now, $slot->start),
+                default => new RoomSlot($now, $warned),
+            };
         }
 
         return $holds;
     }
 
     /**
+     * The open sessions of the other events. The events are read in a second statement: one that is deleted in between has no session
+     * any more
+     *
      * @return Collection<int, RoomSession>
      */
     private static function otherSessions(Event $event): Collection
     {
-        return RoomSession::query()->open()->where('event_id', '!=', $event->id)->with('event')->orderBy('id')->get();
+        return RoomSession::query()->open()->where('event_id', '!=', $event->id)->with('event')->orderBy('id')->get()
+            ->filter(static fn (RoomSession $session): bool => $session->getRelation('event') !== null);
     }
 
     /**

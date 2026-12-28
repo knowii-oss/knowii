@@ -151,6 +151,18 @@ test('a room that opened early lasts to the end of its slot', function () {
     expect($session->refresh()->end_reason)->toBe(KnowiiRoomEndReason::TooLong);
 });
 
+test('a room that opened early lasts to the end of its slot, also when the longest session is over before it', function () {
+    config()->set('rooms.max_minutes', 30);
+    $this->event->update(['ends_at' => lateMoment('10:40')->utc()]);
+    $this->travelTo(lateMoment('09:30'));
+    $session = roomOpen();
+    roomEnter('host');
+    lateMinute('10:49');
+    expect($session->refresh()->ended_at)->toBeNull()->and(lateWarning())->toBe(['10:50', 'too_long']);
+    lateMinute('10:50');
+    expect($session->refresh()->end_reason)->toBe(KnowiiRoomEndReason::TooLong);
+});
+
 test('a session whose event moved lasts as long as any other one', function () {
     $session = roomOpen();
     roomEnter('host');
@@ -158,6 +170,19 @@ test('a session whose event moved lasts as long as any other one', function () {
     lateMinute('13:59');
     expect($session->refresh()->ended_at)->toBeNull();
     lateMinute('14:00');
+    expect($session->refresh()->end_reason)->toBe(KnowiiRoomEndReason::TooLong);
+});
+
+test('no session closes in the slot of its event, also when the event moved after the opening', function () {
+    $this->event->update(['ends_at' => lateMoment('14:00')->utc()]);
+    $this->travelTo(lateMoment('09:30'));
+    $session = roomOpen();
+    roomEnter('host');
+    // Five minutes later, so the room opened more than an hour before the start
+    $this->event->update(['starts_at' => lateMoment('10:35')->utc(), 'ends_at' => lateMoment('14:05')->utc()]);
+    lateMinute('14:14');
+    expect($session->refresh()->ended_at)->toBeNull()->and(lateWarning())->toBe(['14:15', 'too_long']);
+    lateMinute('14:15');
     expect($session->refresh()->end_reason)->toBe(KnowiiRoomEndReason::TooLong);
 });
 
@@ -280,6 +305,66 @@ test('a new booking leaves a late session its warning', function () {
     expect(lateWarning())->toBe([null, null]);
     $publish(lateEvent('12:25', '13:00', ['state' => KnowiiEventState::Draft]));
     expect(lateWarning())->toBe(['12:15', 'booked']);
+});
+
+test('a booking in the last minutes of a slot leaves the session its warning too', function () {
+    roomOpen();
+    roomEnter('host');
+    $publish = static fn (EventModel $event) => app(SetsEventStates::class)->setState($event->host, $event, ['state' => 'published']);
+    // The slot of the session is over at 11:40, 14 minutes from now
+    $this->travelTo(lateMoment('11:26'));
+    expect(static fn () => $publish(lateEvent('11:50', '12:00', ['state' => KnowiiEventState::Draft])))->toThrow(BusinessException::class, 'The rooms are not free at this time.');
+    $publish(lateEvent('11:51', '12:00', ['state' => KnowiiEventState::Draft]));
+    expect(lateWarning())->toBe(['11:41', 'booked']);
+});
+
+test('an early opening in the last minutes of a slot leaves the session its warning too', function () {
+    config()->set('rooms.max_sessions', 2);
+    roomOpen();
+    roomEnter('host');
+    // Its slot is from 11:42, the one of the event that opens early from 12:10
+    lateEvent('11:52', '12:30');
+    $early = lateEvent('12:20', '13:00');
+    $early->host->forceFill(['time_zone' => 'Europe/Brussels'])->save();
+
+    $this->travelTo(lateMoment('11:38'));
+    roomCall('POST', '/sessions', $early->host, event: $early)->assertUnprocessable()->assertJsonPath('message', 'The rooms are free at 12:00. You can open this one then.');
+    expect(lateWarning())->toBe([null, null]);
+    $this->travelTo(lateMoment('11:27'));
+    roomOpen($early);
+    expect(lateWarning())->toBe(['11:42', 'booked']);
+});
+
+test('a session whose event moved away counts too when the next slot comes', function () {
+    config()->set('rooms.max_sessions', 2);
+    $late = roomOpen();
+    roomEnter('host');
+    $moved = lateEvent('12:00', '12:20');
+    $this->travelTo(lateMoment('12:00'));
+    $session = roomOpen($moved);
+    roomEnter($moved->host, $moved);
+    $moved->update(['starts_at' => lateMoment('17 12:00')->utc(), 'ends_at' => lateMoment('17 13:00')->utc()]);
+    lateEvent('12:40', '13:00');
+
+    lateMinute('12:30');
+    expect($late->refresh()->end_reason)->toBe(KnowiiRoomEndReason::Booked)->and($session->refresh()->ended_at)->toBeNull();
+});
+
+test('an event that is deleted at the moment of an opening stands in the way of nobody', function () {
+    $other = lateEvent('08:00', '08:30');
+    $gone = RoomSession::factory()->create(['event_id' => $other->id, 'community_id' => $other->community_id, 'opened_at' => now()]);
+    $isDeleted = false;
+    $mine = $this->event->id;
+    DB::listen(static function ($query) use ($other, $mine, &$isDeleted): void {
+        if (! $isDeleted && str_contains($query->sql, 'from "room_sessions"') && str_contains($query->sql, '"event_id" !=') && in_array($mine, $query->bindings, true)) {
+            $isDeleted = true;
+            DB::table('events')->where('id', $other->id)->delete();
+        }
+    });
+
+    $this->travelTo(lateMoment('10:10'));
+    roomOpen();
+    expect($isDeleted)->toBeTrue()->and(RoomSession::query()->whereKey($gone->id)->exists())->toBeFalse();
 });
 
 test('a room that opened early keeps the rooms until its event', function () {
