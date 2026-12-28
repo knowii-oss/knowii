@@ -31,6 +31,11 @@ server {
     # Limits of the body (SELF_HOSTING.md, "Limits of requests and of the body"). Every path: 1 MB
     client_max_body_size 1m;
 
+    # The headers of a page (the content policy, the cookies, the list of its files) are longer than the 4 KB that nginx keeps for
+    # them by default. Every location below has this value
+    proxy_buffer_size 16k;
+    proxy_buffers 8 16k;
+
     # The upload routes: the image of a post or a page, the avatar, the file of a course and the file of invitations.
     # The size of the largest upload (post_max_size of docker/production/php.ini)
     location ~ ^/api/v1/(user/avatar|communities/[^/]+/(uploads|invitation-imports|spaces/[^/]+/materials))$ {

@@ -44,6 +44,15 @@ test('the template limits the body like SELF_HOSTING.md, with the same upload ro
         ->and($template)->toMatch('/^        client_max_body_size 55m;$/m');
 });
 
+test('the template keeps room for the headers of a page, as the guide says, and so does every location (#1937)', function () {
+    $template = nginxSiteTemplate();
+    $lines = "\n    proxy_buffer_size 16k;\n    proxy_buffers 8 16k;\n";
+
+    expect($template)->toContain($lines)
+        ->and((string) file_get_contents(dirname(__DIR__, 2).'/SELF_HOSTING.md'))->toContain($lines)
+        ->and(substr_count($template, 'proxy_buffer'))->toBe(2);
+});
+
 test('the template writes no access log for the addresses of a live room, and sends them to the app like the others (#1931)', function () {
     $template = nginxSiteTemplate();
     preg_match('/^    location ~ (\S+\/room\S*) \{\n(.*?)\n    \}/ms', $template, $room);
