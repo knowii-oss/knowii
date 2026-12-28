@@ -61,6 +61,16 @@ describe('FilmPlayer (#1937)', () => {
     expect(button('Play')).toBeInTheDocument();
   });
 
+  it('still says "Play" when the browser refuses to start', async () => {
+    mount();
+    film.play.mockRejectedValue(new DOMException('No gesture', 'NotAllowedError'));
+    await userEvent.click(button('Play'));
+
+    expect(film.play).toHaveBeenCalledOnce();
+    expect(button('Play')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('goes back and forward with its buttons and with the keys of the bar, never beyond an end', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
@@ -79,6 +89,8 @@ describe('FilmPlayer (#1937)', () => {
     await goes(() => user.keyboard('{ArrowRight}'), 5);
     // Alt and an arrow go to the page of before: the player leaves them alone
     await goes(() => user.keyboard('{Alt>}{ArrowLeft}{/Alt}'), 5);
+    await goes(() => user.keyboard('{Control>}{ArrowRight}{/Control}'), 5);
+    await goes(() => user.keyboard('{Meta>}{ArrowRight}{/Meta}'), 5);
     await goes(() => user.keyboard('{ArrowUp}'), 10);
     await goes(() => user.keyboard('{PageUp}'), 70);
     await goes(() => user.keyboard('{ArrowLeft}'), 65);
@@ -220,6 +232,22 @@ describe('FilmPlayer (#1937)', () => {
     });
   });
 
+  it('says that the film loads until it plays or moves, and a jump is no move', async () => {
+    mount();
+    await userEvent.click(button('Play'));
+    fireEvent.waiting(film.video());
+    expect(screen.getByRole('status')).toHaveTextContent('The film loads');
+    fireEvent.playing(film.video());
+    expect(screen.queryByRole('status')).toBeNull();
+
+    fireEvent.waiting(film.video());
+    film.reach(600);
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    // Safari does not always say that it plays again
+    film.reach(600.3);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   it('starts again after the end', async () => {
     mount();
     await userEvent.click(button('Play'));
@@ -230,6 +258,19 @@ describe('FilmPlayer (#1937)', () => {
     await userEvent.click(button('Play again'));
     expect(film.video().currentTime).toBe(0);
     expect(button('Pause')).toBeInTheDocument();
+  });
+
+  it('plays from where the person went, when the film says that it is over after they left its end', () => {
+    vi.useFakeTimers();
+    mount();
+    fireEvent.change(bar(), { target: { value: String(LENGTH) } });
+    vi.advanceTimersByTime(100);
+    fireEvent.keyDown(bar(), { key: 'ArrowLeft' });
+    fireEvent.ended(film.video());
+    act(() => vi.advanceTimersByTime(1000));
+    fireEvent.click(button('Play'));
+
+    expect(film.seeks.at(-1)).toBe(LENGTH - 5);
   });
 
   it('changes its speed and its volume, and a phone keeps the volume of its own buttons', async () => {
