@@ -4,6 +4,8 @@ namespace Tests\Fakes;
 
 use App\Contracts\Rooms\MediaServer;
 use App\Enums\KnowiiMediaSource;
+use App\Exceptions\MediaServerException;
+use App\Exceptions\MediaServerRejectedException;
 use App\Exceptions\MediaServerUnavailableException;
 use App\Support\Rooms\LiveKitMediaServer;
 use App\Support\Rooms\MediaPerson;
@@ -39,7 +41,21 @@ final class FakeMediaServer implements MediaServer
      */
     private array $goodFrom = [];
 
+    /**
+     * The names of the calls that arrived, in their order, also the ones that got no answer. signPlace() is no call
+     *
+     * @var list<string>
+     */
+    public array $calls = [];
+
     private int $failures = 0;
+
+    /**
+     * The calls that are refused for good
+     *
+     * @var list<string>
+     */
+    private array $rejected = [];
 
     /**
      * The next calls get no answer
@@ -49,11 +65,36 @@ final class FakeMediaServer implements MediaServer
         $this->failures = $times;
     }
 
+    /**
+     * From now on, the calls with these names are refused for good. Without a name: none is
+     */
+    public function reject(string ...$calls): void
+    {
+        $this->rejected = array_values($calls);
+    }
+
+    /**
+     * The media server starts again: it holds its rooms, its people and the places that are worthless in its memory only
+     */
+    public function restart(): void
+    {
+        $this->rooms = [];
+        $this->goodFrom = [];
+    }
+
+    /**
+     * A person goes: they close the page, or lose the connection
+     */
+    public function leave(string $room, string $identity): void
+    {
+        unset($this->rooms[$room]['people'][$identity]);
+    }
+
     public function makeRoom(string $room, int $maxPeople): void
     {
         MediaRoom::checkName($room);
         MediaRoom::checkSize($maxPeople);
-        $this->answer();
+        $this->answer('makeRoom');
 
         $this->rooms[$room] ??= ['room' => new MediaRoom($room, CarbonImmutable::now()->startOfSecond()), 'max' => $maxPeople, 'people' => []];
     }
@@ -61,14 +102,14 @@ final class FakeMediaServer implements MediaServer
     public function endRoom(string $room): void
     {
         MediaRoom::checkName($room);
-        $this->answer();
+        $this->answer('endRoom');
 
         unset($this->rooms[$room]);
     }
 
     public function rooms(): array
     {
-        $this->answer();
+        $this->answer('rooms');
 
         return array_column(array_values($this->rooms), 'room');
     }
@@ -76,7 +117,7 @@ final class FakeMediaServer implements MediaServer
     public function people(string $room): array
     {
         MediaRoom::checkName($room);
-        $this->answer();
+        $this->answer('people');
 
         return array_values($this->rooms[$room]['people'] ?? []);
     }
@@ -85,7 +126,7 @@ final class FakeMediaServer implements MediaServer
     {
         MediaRoom::checkName($room);
         MediaPerson::checkIdentity($identity);
-        $this->answer();
+        $this->answer('removePerson');
 
         $this->goodFrom[$room][$identity] = now()->getTimestamp() + 1;
         unset($this->rooms[$room]['people'][$identity]);
@@ -95,7 +136,7 @@ final class FakeMediaServer implements MediaServer
     {
         MediaRoom::checkName($room);
         MediaPerson::checkIdentity($identity);
-        $this->answer();
+        $this->answer('mute');
 
         $person = $this->rooms[$room]['people'][$identity] ?? null;
         if ($person?->track($source) === null) {
@@ -114,7 +155,7 @@ final class FakeMediaServer implements MediaServer
         MediaRoom::checkName($room);
         MediaPerson::checkIdentity($identity);
         MediaPerson::checkAttributes($attributes);
-        $this->answer();
+        $this->answer('setAttributes');
 
         $person = $this->rooms[$room]['people'][$identity] ?? null;
         if ($person === null) {
@@ -123,7 +164,7 @@ final class FakeMediaServer implements MediaServer
         $all = array_filter([...$person->attributes, ...$attributes], static fn (string $value): bool => $value !== '');
         // The limit is for all attributes of the person together, and the real one refuses the call
         if (array_sum(array_map(static fn (string|int $name, string $value): int => strlen((string) $name) + strlen($value), array_keys($all), $all)) > MediaPerson::ATTRIBUTES_MAX_BYTES) {
-            throw new MediaServerUnavailableException('it answered with the status 400');
+            throw new MediaServerRejectedException;
         }
         $this->rooms[$room]['people'][$identity] = new MediaPerson($identity, $person->joinedAt, $all, $person->tracks);
 
@@ -138,7 +179,7 @@ final class FakeMediaServer implements MediaServer
 
     public function clock(): CarbonImmutable
     {
-        $this->answer();
+        $this->answer('clock');
 
         return CarbonImmutable::now()->startOfSecond();
     }
@@ -184,11 +225,18 @@ final class FakeMediaServer implements MediaServer
         $this->rooms[$room]['people'][$identity] = new MediaPerson($identity, $person->joinedAt, $person->attributes, [...$person->tracks, $track]);
     }
 
-    private function answer(): void
+    /**
+     * @throws MediaServerException
+     */
+    private function answer(string $call): void
     {
+        $this->calls[] = $call;
         if ($this->failures > 0) {
             $this->failures--;
             throw new MediaServerUnavailableException('no connection to ROOMS_API_URL');
+        }
+        if (in_array($call, $this->rejected, true)) {
+            throw new MediaServerRejectedException;
         }
     }
 }

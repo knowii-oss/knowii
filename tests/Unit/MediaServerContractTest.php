@@ -4,6 +4,7 @@ use App\Contracts\Rooms\MediaServer;
 use App\Enums\KnowiiMediaServerRefusal;
 use App\Enums\KnowiiMediaSource;
 use App\Exceptions\MediaServerRefusedException;
+use App\Exceptions\MediaServerRejectedException;
 use App\Exceptions\MediaServerUnavailableException;
 use App\Support\Rooms\LiveKitMediaServer;
 use App\Support\Rooms\MediaPerson;
@@ -287,7 +288,7 @@ test('the attributes of a person have one limit together', function (MediaServer
     $server->makeRoom($room, 5);
     expect(enterAs($server, $room, 'first'))->toBe(101)
         ->and($server->setAttributes($room, 'first', ['one' => str_repeat('x', 40_000)]))->toBeTrue()
-        ->and(static fn () => $server->setAttributes($room, 'first', ['two' => str_repeat('x', 40_000)]))->toThrow(MediaServerUnavailableException::class);
+        ->and(static fn () => $server->setAttributes($room, 'first', ['two' => str_repeat('x', 40_000)]))->toThrow(MediaServerRejectedException::class);
 
     $server->endRoom($room);
 })->with('media servers');
