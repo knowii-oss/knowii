@@ -11,6 +11,7 @@ use App\Models\Replay;
 use App\Models\Resource;
 use App\Models\Space;
 use App\Models\Upload;
+use App\Support\Films\MediaDisk;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -32,6 +33,7 @@ final class ContentFiles
      * @param  list<string>  $communityResourceCuids
      * @param  list<array{disk: string, path: string}>  $materials  the files of course materials (#1336)
      * @param  list<array{disk: string, path: string}>  $films  the stored films of the replays (#1937)
+     * @param  ?string  $filmFolder  the folder of the films of a community that goes
      */
     private function __construct(
         private readonly array $uploads,
@@ -39,10 +41,11 @@ final class ContentFiles
         private readonly array $communityResourceCuids,
         private readonly array $materials = [],
         private readonly array $films = [],
+        private readonly ?string $filmFolder = null,
     ) {}
 
     /**
-     * The uploads of the community, the resources it shares, and the films of its replays.
+     * The uploads of the community, the resources it shares, and the films of its replays with their folder.
      */
     public static function ofCommunity(Community $community): self
     {
@@ -52,6 +55,7 @@ final class ContentFiles
             self::communityResourceCuids(CommunityResource::query()->where('community_id', $community->id)),
             self::materials(CourseMaterial::query()->where('community_id', $community->id)),
             self::films(Replay::query()->where('community_id', $community->id)),
+            MediaDisk::FILMS.'/'.$community->cuid,
         );
     }
 
@@ -130,6 +134,9 @@ final class ContentFiles
             if (! Storage::disk($film['disk'])->delete($film['path'])) {
                 Log::error('The film of a deleted replay is still on its disk', $film);
             }
+        }
+        if ($this->filmFolder !== null) {
+            Storage::disk(MediaDisk::DISK)->deleteDirectory($this->filmFolder);
         }
 
         // The captured content of the community resources (ADR 0018): the database deletes their rows by cascade

@@ -124,7 +124,20 @@ test('the films go with their community, and the ones of another community stay 
 
     app(DeletesCommunities::class)->delete($this->c['owner'], $this->c['community']);
 
-    expect(Storage::disk('replays')->allFiles())->toBe([$other->path]);
+    // The folder of the community goes with them, and the one of the other community stays
+    expect(Storage::disk('replays')->allFiles())->toBe([$other->path])
+        ->and(Storage::disk('replays')->directories('films'))->toBe([dirname((string) $other->path)]);
+});
+
+test('the folder of the films goes with the community, also when its last film went before (#1937)', function () {
+    [$one, $two] = twoFilms($this->c['community']);
+    foreach ([$one, $two] as $film) {
+        app(RemovesReplays::class)->remove($this->c['owner'], $film->event);
+    }
+
+    app(DeletesCommunities::class)->delete($this->c['owner'], $this->c['community']);
+
+    expect(Storage::disk('replays')->directories('films'))->toBe([]);
 });
 
 test('a delete that is taken back keeps the film (#1937)', function () {
