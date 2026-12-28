@@ -1,0 +1,103 @@
+<?php
+
+/*
+ * One place says whether the members of an event have a replay (#1936, ADR 0096, rule 21 of the rooms design): Event, with
+ * hasPublishedReplay(), publishedReplay(), withPublishedReplay(), publishedReplaySql() and replayState(). Everything else asks
+ * one of them, and only the classes of this file see the row itself.
+ */
+
+/**
+ * The ways to the row that do not pass through the event
+ */
+const REPLAY_WAYS = [
+    // The model, by its import or by its name beside it
+    '/\bModels\\\\Replay\b/',
+    '/(?<!::)\bReplay::/',
+    // The relation, and the table in a query of text
+    '/->replay\b/',
+    '/\breplays\b/i',
+    // The column of before
+    '/replay_url/',
+];
+
+/**
+ * Whether the code of a file, without its comments, holds one of these expressions
+ *
+ * @param  list<string>  $expressions
+ */
+function replayFileHolds(string $path, array $expressions): bool
+{
+    $code = php_strip_whitespace($path);
+
+    return array_any($expressions, static fn (string $expression): bool => preg_match($expression, $code) === 1);
+}
+
+/**
+ * The files of app/ and routes/ that hold one of these expressions
+ *
+ * @param  list<string>  $expressions
+ * @return list<string>
+ */
+function replayFilesThatHold(array $expressions): array
+{
+    $root = dirname(__DIR__, 2);
+    $files = [];
+    foreach (['app', 'routes'] as $directory) {
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/'.$directory, FilesystemIterator::SKIP_DOTS)) as $file) {
+            if ($file->getExtension() === 'php' && replayFileHolds($file->getPathname(), $expressions)) {
+                $files[] = str_replace('\\', '/', substr($file->getPathname(), strlen($root) + 1));
+            }
+        }
+    }
+    sort($files);
+
+    return $files;
+}
+
+test('only these classes see the row of a replay', function () {
+    expect(replayFilesThatHold(REPLAY_WAYS))->toBe([
+        // The export of a community holds the row as it is, published or not: it is for the owner
+        'app/Actions/Communities/ExportCommunity.php',
+        // The writers
+        'app/Actions/Events/RemoveReplay.php',
+        'app/Actions/Events/ReplayChange.php',
+        'app/Actions/Events/SaveReplay.php',
+        // An event that is over and has a replay, published or not, does not move to a later time
+        'app/Actions/Events/UpdateEvent.php',
+        // Which replays the person published
+        'app/Actions/Users/ExportUser.php',
+        // What the people who run the event get beside the answer for the members
+        'app/Http/Resources/EventReplayResource.php',
+        // The one place
+        'app/Models/Event.php',
+    ]);
+});
+
+test('a class that loads the replay with its events is a list of events, a path of a program, a report or an export', function () {
+    // The name of the relation in a load. "Replay only", an answer of a member, is the same word
+    expect(replayFilesThatHold(["/\\b(with|without|load|loadMissing|has|whereHas|whereDoesntHave|whereRelation|withExists|withCount)\\([^();]*'replay'/", "/RELATIONS = \\[[^\\]]*'replay'/"]))->toBe([
+        'app/Actions/Communities/ExportCommunity.php',
+        'app/Actions/Users/ExportUser.php',
+        'app/Support/MyEvents.php',
+        'app/Support/ProgramPaths.php',
+        'app/Support/ProgramTargets.php',
+        'app/Support/ReportableItems.php',
+        'app/Support/UpcomingEvents.php',
+    ]);
+});
+
+test('a new reader that goes around the event is found', function (string $code, bool $isFound) {
+    $file = tempnam(sys_get_temp_dir(), 'replay');
+    file_put_contents($file, '<?php '.$code);
+    $holds = replayFileHolds($file, REPLAY_WAYS);
+    unlink($file);
+
+    expect($holds)->toBe($isFound);
+})->with([
+    'the relation' => ['return $event->replay !== null;', true],
+    'the relation, when there is an event' => ['return $event?->replay?->url;', true],
+    'the model' => ['use App\Models\Replay; return Replay::query()->exists();', true],
+    'the table' => ["return DB::table('replays')->count();", true],
+    'a query of text' => ["return DB::select('SELECT 1 FROM replays');", true],
+    'the event' => ['/* The replays of $event->replay */ return $event->hasPublishedReplay() && $answer === KnowiiEventAnswer::Replay;', false],
+]);

@@ -99,6 +99,6 @@ final readonly class ProgramStepView
     {
         $event = $this->event();
 
-        return $event !== null && ($event->state === KnowiiEventState::Cancelled || ($event->isPast() && $event->replay_url === null));
+        return $event !== null && ($event->state === KnowiiEventState::Cancelled || ($event->isPast() && ! $event->hasPublishedReplay()));
     }
 }

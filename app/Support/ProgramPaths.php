@@ -31,7 +31,7 @@ final class ProgramPaths
     /**
      * What a step and its reading rule need of a target
      */
-    private const array OF_AN_EVENT = ['id', 'cuid', 'community_id', 'space_id', 'host_id', 'slug', 'title', 'starts_at', 'ends_at', 'state', 'replay_url'];
+    private const array OF_AN_EVENT = ['id', 'cuid', 'community_id', 'space_id', 'host_id', 'slug', 'title', 'starts_at', 'ends_at', 'state', 'replay_expected'];
 
     private const array OF_A_RESOURCE = ['id', 'cuid', 'community_id', 'space_id', 'slug', 'name', 'type'];
 
@@ -153,7 +153,7 @@ final class ProgramPaths
         /** @var Collection<int, Page> $pages */
         $pages = $ids['page_id'] === [] ? new Collection : Page::query()->select(Page::LIST_COLUMNS)->whereKey($ids['page_id'])->get();
         /** @var Collection<int, Event> $events */
-        $events = $ids['event_id'] === [] ? new Collection : Event::query()->select(self::OF_AN_EVENT)->whereKey($ids['event_id'])->get();
+        $events = $ids['event_id'] === [] ? new Collection : Event::query()->select(self::OF_AN_EVENT)->with('replay')->whereKey($ids['event_id'])->get();
         /** @var Collection<int, CommunityResource> $resources */
         $resources = $ids['community_resource_id'] === [] ? new Collection : CommunityResource::query()->select(self::OF_A_RESOURCE)->whereKey($ids['community_resource_id'])->get();
         $spaceIds = $ids['space_id'];

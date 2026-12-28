@@ -122,7 +122,7 @@ it('sends on the page of an event with a replay the same frame-src as on a lesso
     $group = SpaceGroup::factory()->create(['community_id' => $c['community']->id]);
     $events = Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Events, 'visibility' => KnowiiSpaceVisibility::Members]);
     $course = Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Members]);
-    $event = EventModel::factory()->inSpace($events)->hostedBy($c['member'])->past()->create(['replay_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ']);
+    $event = EventModel::factory()->inSpace($events)->hostedBy($c['member'])->past()->withReplay('https://www.youtube.com/watch?v=dQw4w9WgXcQ')->create();
     $lesson = Page::factory()->inSpace($course)->create(['author_id' => $c['owner']->id, 'video_url' => 'https://vimeo.com/76979871', 'position' => 1]);
     $this->actingAs($c['member']);
     $slugs = ['communitySlug' => $c['community']->slug];

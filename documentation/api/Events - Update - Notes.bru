@@ -1,0 +1,26 @@
+meta {
+  name: Events - Update - Notes
+  type: http
+  seq: 235
+}
+
+patch {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event that ended>
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "notes": "The **slides** and the links of the session."
+  }
+}
+
+docs {
+  After the event (#1516): the owner, the admins and the host add the notes (Markdown, up to 20 000 characters) of a published event whose end passed. null or an empty text removes them, at any time. sequence does not move. Every reader of the event reads the notes. A create and a duplicate ignore them. The replay has its own route (#1936). Ability events:write.
+}

@@ -1,0 +1,19 @@
+meta {
+  name: Events - Replay - Remove
+  type: http
+  seq: 306
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event that ended>/replay
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Removes the replay of an event, or takes "there is no replay" back (#1936), at any time: 204, also when there is nothing to remove. Ability events:write.
+}

@@ -1,0 +1,26 @@
+meta {
+  name: Events - Replay - Add a link
+  type: http
+  seq: 303
+}
+
+patch {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event that ended>/replay
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "url": "https://replays.example.com/weekly-review"
+  }
+}
+
+docs {
+  The host, the owner and the admins add or change the link of the replay (#1936), once the event is published and over (400 before: "Add the replay once the event is published and over."). A new link is published, unless published is false. A change of a link keeps it as it is, published or not. The server never opens the link. The members who answered Yes or Replay only are told at the first publication, once. Ability events:write.
+}

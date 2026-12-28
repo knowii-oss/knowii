@@ -1,0 +1,380 @@
+<?php
+
+use App\ApiRoutes;
+use App\Contracts\Events\RemovesReplays;
+use App\Contracts\Events\SavesReplays;
+use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiReplaySource;
+use App\Enums\KnowiiReplayState;
+use App\Enums\KnowiiSpaceType;
+use App\Enums\KnowiiSpaceVisibility;
+use App\Events\Spaces\SpaceContentChanged;
+use App\Exceptions\BusinessException;
+use App\Models\Event as EventModel;
+use App\Models\EventAnswer;
+use App\Models\Notification;
+use App\Models\Replay;
+use App\Models\Space;
+use App\Models\SpaceGroup;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\Sanctum;
+
+/*
+ * The routes of the replay of an event (#1936, ADR 0096): who reads and changes it, what each change does, and what a member
+ * never learns. The server never opens the link: the addresses of the tests are never fetched.
+ */
+
+const RPL_LINK = 'https://replays.example.com/the-office-hour';
+
+const RPL_YOUTUBE = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+
+const RPL_TOO_EARLY = 'Add the replay once the event is published and over.';
+
+beforeEach(function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-10T09:00:00Z'));
+    Event::fake([SpaceContentChanged::class]);
+    $this->c = communityWithMembers();
+    $this->c['host'] = User::factory()->withUserProfile()->create();
+    $this->c['community']->users()->attach($this->c['host'], ['role' => KnowiiCommunityMemberRole::Member]);
+    $this->group = SpaceGroup::factory()->create(['community_id' => $this->c['community']->id]);
+    $this->space = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Events, 'visibility' => KnowiiSpaceVisibility::Public]);
+    // It ended on 3 November at 10:00
+    $this->event = EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->past()->create(['replay_expected' => true]);
+});
+
+/**
+ * @param  array<string, mixed>  $input
+ */
+function rplCall(string $method, ?string $reader, array $input = [], ?EventModel $event = null): TestResponse
+{
+    app('auth')->forgetGuards();
+    if ($reader !== null) {
+        test()->actingAs(User::query()->findOrFail(test()->c[$reader]->id));
+    }
+    $event ??= test()->event;
+    $path = ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY, [ApiRoutes::PARAM_COMMUNITY => $event->community->cuid, ApiRoutes::PARAM_SPACE => $event->space->cuid, ApiRoutes::PARAM_EVENT => $event->cuid]);
+
+    return test()->json($method, $path, $input);
+}
+
+/**
+ * The replay of the event in each of its cases, by one word
+ */
+function rplMake(string $case, ?EventModel $event = null): ?Replay
+{
+    $replay = Replay::factory()->of($event ?? test()->event);
+
+    return match ($case) {
+        'nothing' => null,
+        'published' => $replay->create(['url' => RPL_LINK, 'published_at' => now()->subDay()]),
+        'not published' => $replay->unpublished()->create(['url' => RPL_LINK]),
+        'no replay' => $replay->none()->create(),
+    };
+}
+
+const RPL_CASES = ['nothing', 'published', 'not published', 'no replay'];
+
+// Who
+// ---------------------------------------------------------------------------------------------------------------------
+
+test('the host, the owner and the admins add, publish, take back and remove the replay', function (string $reader) {
+    rplCall('PATCH', $reader, ['url' => RPL_LINK])->assertOk()
+        ->assertJsonPath('data.state', 'published')
+        ->assertJsonPath('data.source', 'link')
+        ->assertJsonPath('data.url', RPL_LINK)
+        ->assertJsonPath('data.published_at', '2026-11-10T09:00:00.000000Z')
+        ->assertJsonPath('data.team', ['state' => 'ready', 'url' => RPL_LINK, 'video' => null, 'members_told' => true]);
+    expect(Replay::query()->sole()->published_by_id)->toBe($this->c[$reader]->id);
+
+    rplCall('PATCH', $reader, ['published' => false])->assertOk()
+        ->assertJsonPath('data.state', 'planned')
+        ->assertJsonPath('data.source', null)
+        ->assertJsonPath('data.url', null)
+        ->assertJsonPath('data.published_at', null)
+        ->assertJsonPath('data.team.state', 'ready')
+        ->assertJsonPath('data.team.url', RPL_LINK);
+    expect(Replay::query()->sole()->published_by_id)->toBeNull();
+
+    rplCall('PATCH', $reader, ['published' => true])->assertOk()->assertJsonPath('data.state', 'published');
+    rplCall('DELETE', $reader)->assertNoContent();
+    rplCall('GET', $reader)->assertOk()->assertJsonPath('data.team.state', null);
+    rplCall('PATCH', $reader, ['state' => 'none'])->assertOk()->assertJsonPath('data.state', 'unavailable')->assertJsonPath('data.team.state', 'none');
+    expect(Replay::query()->sole()->source)->toBeNull();
+})->with(['host', 'owner', 'admin']);
+
+test('a person who does not run the event gets the same answer whatever its replay is, before the request is read', function (string $method, ?string $reader, int $status) {
+    $answers = [];
+    foreach (RPL_CASES as $case) {
+        Replay::query()->delete();
+        $before = rplMake($case)?->fresh()?->getAttributes();
+        // A request that is not valid gives no other status
+        foreach ($method === 'PATCH' ? [['url' => RPL_LINK], ['state' => 'nothing'], []] : [[]] as $input) {
+            $answers[] = rplCall($method, $reader, $input)->assertStatus($status)->getContent();
+        }
+        expect(Replay::query()->first()?->getAttributes())->toBe($before);
+    }
+
+    expect(array_unique($answers))->toHaveCount(1);
+})->with(['PATCH', 'DELETE'])->with([
+    'a member' => ['member', 403],
+    'a moderator' => ['moderator', 403],
+    'a person who is not a member' => ['outsider', 403],
+    'a visitor' => [null, 401],
+]);
+
+test('a person who is not a member learns nothing of a replay', function (?string $reader, int $status) {
+    $answers = [];
+    foreach (RPL_CASES as $case) {
+        Replay::query()->delete();
+        rplMake($case);
+        $answers[] = rplCall('GET', $reader)->assertStatus($status)->getContent();
+    }
+
+    expect(array_unique($answers))->toHaveCount(1);
+})->with(['a person who is not a member' => ['outsider', 403], 'a visitor' => [null, 401]]);
+
+test('an event that a member cannot see gives them the answer of an event that does not exist, whatever its replay is', function (string $where, string $method, int $status) {
+    $event = $where === 'a draft'
+        ? EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->past()->draft()->create()
+        : EventModel::factory()->inSpace(Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Events, 'visibility' => KnowiiSpaceVisibility::Groups]))->hostedBy($this->c['owner'])->past()->create();
+    $missing = (clone $event)->forceFill(['cuid' => 'nothinghere']);
+    $answers = [rplCall($method, 'member', ['url' => RPL_LINK], $missing)->assertStatus($status)->getContent()];
+    foreach (RPL_CASES as $case) {
+        Replay::query()->delete();
+        rplMake($case, $event);
+        $answers[] = rplCall($method, 'member', ['url' => RPL_LINK], $event)->assertStatus($status)->getContent();
+    }
+
+    expect(array_unique($answers))->toHaveCount(1);
+})->with(['a draft' => ['a draft', 'GET', 404], 'a draft, to change' => ['a draft', 'PATCH', 404], 'a draft, to remove' => ['a draft', 'DELETE', 404],
+    'a hidden space' => ['a hidden space', 'GET', 403], 'a hidden space, to change' => ['a hidden space', 'PATCH', 403], 'a hidden space, to remove' => ['a hidden space', 'DELETE', 403]]);
+
+test('a token reads with events:read and changes with events:write', function () {
+    $as = function (array $abilities): void {
+        app('auth')->forgetGuards();
+        Sanctum::actingAs(User::query()->findOrFail($this->c['host']->id), $abilities);
+    };
+    $path = ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_SPACE => $this->space->cuid, ApiRoutes::PARAM_EVENT => $this->event->cuid]);
+
+    $as(['events:read']);
+    $this->getJson($path)->assertOk();
+    $this->patchJson($path, ['url' => RPL_LINK])->assertForbidden();
+    $this->deleteJson($path)->assertForbidden();
+    $as(['events:write']);
+    $this->patchJson($path, ['url' => RPL_LINK])->assertOk();
+    $this->deleteJson($path)->assertNoContent();
+    $as(['communities:read', 'pages:read', 'resources:write']);
+    $this->getJson($path)->assertForbidden();
+});
+
+// What a member reads
+// ---------------------------------------------------------------------------------------------------------------------
+
+test('a member reads the same answer with a replay that is not published as without a replay', function (bool $expected, int $days) {
+    $this->event->update(['replay_expected' => $expected]);
+    $this->travelTo($this->event->ends_at->addDays($days));
+    $routes = [
+        ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT, $names = [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_SPACE => $this->space->cuid, ApiRoutes::PARAM_EVENT => $this->event->cuid]),
+        ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY, $names),
+        ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENTS, array_slice($names, 0, 2)).'?scope=past',
+    ];
+    $this->actingAs(User::query()->findOrFail($this->c['member']->id));
+    $read = fn (): array => array_map(fn (string $route): string => (string) $this->getJson($route)->assertOk()->getContent(), $routes);
+
+    $without = $read();
+    app(SavesReplays::class)->save($this->c['host'], $this->event, ['url' => RPL_LINK, 'published' => false]);
+    $with = $read();
+    app(SavesReplays::class)->save($this->c['host'], $this->event, ['url' => RPL_YOUTUBE]);
+
+    expect($with)->toBe($without)->and($read())->toBe($without);
+})->with(['a planned replay' => [true, 1], 'a late one' => [true, 8], 'no promise' => [false, 1]]);
+
+test('the live update goes when what the members read changes, and never for a replay that is not published', function () {
+    $sent = function (Closure $change): int {
+        Event::fake([SpaceContentChanged::class]);
+        $change();
+
+        return Event::dispatched(SpaceContentChanged::class, static fn (SpaceContentChanged $event) => $event->broadcastAs() === SpaceContentChanged::EVENT_UPDATED)->count();
+    };
+    $save = fn (array $input) => fn () => app(SavesReplays::class)->save($this->c['host'], $this->event, $input);
+    $remove = fn () => app(RemovesReplays::class)->remove($this->c['host'], $this->event);
+    $changedAt = $this->event->fresh()->updated_at;
+
+    $this->travel(1)->minutes();
+    expect($sent($save(['url' => RPL_LINK, 'published' => false])))->toBe(0)
+        ->and($sent($save(['url' => RPL_YOUTUBE])))->toBe(0)
+        ->and($sent($save(['published' => false])))->toBe(0)
+        ->and($sent($remove))->toBe(0)
+        ->and($sent($remove))->toBe(0)
+        // The date of the event says nothing either
+        ->and($this->event->fresh()->updated_at->equalTo($changedAt))->toBeTrue()
+        ->and($sent($save(['url' => RPL_LINK])))->toBe(1)
+        ->and($sent($save(['published' => true])))->toBe(0)
+        ->and($sent($save(['url' => RPL_YOUTUBE])))->toBe(1)
+        ->and($sent($save(['published' => false])))->toBe(1)
+        ->and($sent($remove))->toBe(0)
+        ->and($sent($save(['state' => 'none'])))->toBe(1)
+        ->and($sent($save(['state' => 'none'])))->toBe(0)
+        ->and($sent($remove))->toBe(1);
+});
+
+test('a link of one of the two video hosts has its player, for the members once it is published', function () {
+    rplCall('PATCH', 'host', ['url' => RPL_YOUTUBE, 'published' => false])->assertOk()->assertJsonPath('data.video', null)->assertJsonPath('data.team.video.url', RPL_YOUTUBE);
+    rplCall('GET', 'member')->assertOk()->assertJsonPath('data.team', null)->assertJsonPath('data.video', null);
+
+    rplCall('PATCH', 'host', ['published' => true])->assertOk();
+    rplCall('GET', 'member')->assertOk()->assertJsonPath('data.team', null)->assertJsonPath('data.video.url', RPL_YOUTUBE)->assertJsonPath('data.url', RPL_YOUTUBE);
+});
+
+test('a planned replay is not available from 7 days after the end on, to the second', function (int $seconds, string $state) {
+    $end = $this->event->ends_at;
+    $this->travelTo($end->addDays(7)->addSeconds($seconds));
+
+    $answer = rplCall('GET', 'member')->assertOk()->assertJsonPath('data.state', $state);
+
+    expect($answer->json('data.planned_until'))->toBe($state === 'planned' ? '2026-11-10T10:00:00.000000Z' : null);
+})->with(['one second before' => [-1, 'planned'], 'the moment' => [0, 'unavailable'], 'one second after' => [1, 'unavailable']]);
+
+// What each change does
+// ---------------------------------------------------------------------------------------------------------------------
+
+test('a link, a publication and "there is no replay" need a published event that is over', function (string $state, array $input) {
+    $factory = EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host']);
+    $event = match ($state) {
+        'future' => $factory->create(),
+        'now' => $factory->create(['starts_at' => now()->subMinutes(30), 'ends_at' => now()->addMinutes(30)]),
+        'cancelled' => $factory->past()->cancelled()->create(),
+        'draft' => $factory->past()->draft()->create(),
+    };
+    $row = isset($input['published']) ? rplMake('not published', $event) : null;
+
+    rplCall('PATCH', 'host', $input, $event)->assertStatus(400)->assertJsonPath('errors.'.array_key_first($input).'.0', RPL_TOO_EARLY);
+
+    expect(Replay::query()->first()?->published_at)->toBeNull()->and(Replay::query()->count())->toBe($row === null ? 0 : 1);
+})->with(['future', 'now', 'cancelled', 'draft'])->with(['a link' => [['url' => RPL_LINK]], 'a publication' => [['published' => true]], 'no replay' => [['state' => 'none']]]);
+
+test('a replay is taken back and removed at any time, also on an event that was cancelled later', function () {
+    rplMake('published');
+    $this->event->update(['state' => 'cancelled']);
+
+    rplCall('GET', 'member')->assertOk()->assertJsonPath('data.state', 'published');
+    rplCall('PATCH', 'host', ['published' => false])->assertOk()->assertJsonPath('data.state', 'absent');
+    rplCall('DELETE', 'host')->assertNoContent();
+    rplCall('DELETE', 'host')->assertNoContent();
+    expect(Replay::query()->count())->toBe(0);
+});
+
+test('a change of a link keeps it as it is, published or not', function (string $case, bool $isPublished) {
+    $before = rplMake($case);
+
+    rplCall('PATCH', 'host', ['url' => RPL_YOUTUBE])->assertOk();
+
+    $replay = Replay::query()->sole();
+    expect($replay->id)->toBe($before->id)
+        ->and($replay->url)->toBe(RPL_YOUTUBE)
+        ->and($replay->published_at?->toJSON())->toBe($before->published_at?->toJSON())
+        ->and($replay->published_at !== null)->toBe($isPublished);
+})->with([['published', true], ['not published', false]]);
+
+test('a link takes the place of "there is no replay", which takes the place of nothing', function () {
+    rplMake('no replay');
+    rplCall('PATCH', 'host', ['url' => RPL_LINK])->assertOk()->assertJsonPath('data.state', 'published');
+
+    rplCall('PATCH', 'host', ['state' => 'none'])->assertStatus(422)->assertJsonPath('message', 'Remove the replay first.');
+    rplCall('PATCH', 'host', ['published' => false])->assertOk();
+    rplCall('PATCH', 'host', ['state' => 'none'])->assertStatus(422)->assertJsonPath('message', 'Remove the replay first.');
+    expect(Replay::query()->sole()->url)->toBe(RPL_LINK);
+});
+
+test('a link does not take the place of a film', function () {
+    Replay::factory()->of($this->event)->film()->create();
+
+    rplCall('PATCH', 'host', ['url' => RPL_LINK])->assertStatus(422)->assertJsonPath('message', 'Remove the replay first.');
+    expect(Replay::query()->sole()->source)->toBe(KnowiiReplaySource::Recording);
+});
+
+test('a publication needs a link, and to take back what is not there changes nothing', function (string $case) {
+    rplMake($case);
+
+    rplCall('PATCH', 'host', ['published' => true])->assertStatus(400)->assertJsonPath('errors.url.0', 'Add the link of the replay first.');
+    rplCall('PATCH', 'host', ['published' => false])->assertOk()->assertJsonPath('data.team.state', $case === 'nothing' ? null : 'none');
+    rplCall('PATCH', 'host', [])->assertOk();
+    expect(Replay::query()->count())->toBe($case === 'nothing' ? 0 : 1);
+})->with(['nothing', 'no replay']);
+
+test('the fields are checked', function (array $input, string $field) {
+    rplCall('PATCH', 'host', $input)->assertStatus(400)->assertJsonValidationErrors([$field]);
+    expect(Replay::query()->count())->toBe(0);
+})->with([
+    'another scheme' => [['url' => 'ftp://example.com/recording'], 'url'],
+    'not an address' => [['url' => 'the recording'], 'url'],
+    'an empty link' => [['url' => ''], 'url'],
+    'too long' => [['url' => 'https://example.com/'.str_repeat('a', 2030)], 'url'],
+    'not yes or no' => [['published' => 'later'], 'published'],
+    'a state of a film' => [['state' => 'ready'], 'state'],
+    '"there is no replay" with a link' => [['state' => 'none', 'url' => RPL_LINK], 'state'],
+    '"there is no replay" with a publication' => [['state' => 'none', 'published' => true], 'state'],
+]);
+
+test('the change is decided from the locked row of the event, not from the model of the caller', function () {
+    $stale = EventModel::query()->findOrFail($this->event->id);
+    expect($stale->replay)->toBeNull();
+    // Another request added a link after the caller read the event
+    rplMake('not published');
+    $statements = [];
+    DB::listen(function ($query) use (&$statements) {
+        $statements[] = strtolower($query->sql);
+    });
+
+    expect(fn () => app(SavesReplays::class)->save($this->c['host'], $stale, ['state' => 'none']))->toThrow(BusinessException::class, 'Remove the replay first.');
+    app(SavesReplays::class)->save($this->c['host'], $stale, ['url' => RPL_YOUTUBE]);
+    expect(Replay::query()->sole()->published_at)->toBeNull()
+        ->and($stale->replay?->url)->toBe(RPL_YOUTUBE)
+        ->and(collect($statements)->contains(fn (string $sql) => preg_match('/from "events" where .* for update$/', $sql) === 1))->toBeTrue();
+
+    EventModel::query()->whereKey($this->event->id)->update(['state' => 'cancelled']);
+    expect(fn () => app(SavesReplays::class)->save($this->c['host'], $stale, ['published' => true]))->toThrow(ValidationException::class, RPL_TOO_EARLY);
+});
+
+// The lines of the members who answered (#1482)
+// ---------------------------------------------------------------------------------------------------------------------
+
+test('the members who answered are told at the first publication, once, and not before', function () {
+    $this->space->update(['visibility' => KnowiiSpaceVisibility::Members]);
+    EventAnswer::factory()->to($this->event)->of($this->c['member'])->replay()->create();
+    EventAnswer::factory()->to($this->event)->of($this->c['moderator'])->yes()->create();
+    $kinds = fn (): array => Notification::query()->orderBy('kind')->pluck('kind')->map(static fn ($kind) => $kind->value)->all();
+
+    rplCall('PATCH', 'host', ['url' => RPL_LINK, 'published' => false])->assertOk()->assertJsonPath('data.team.members_told', false);
+    expect($kinds())->toBe([])->and($this->event->fresh()->replay_notified_at)->toBeNull();
+
+    rplCall('PATCH', 'host', ['published' => true])->assertOk()->assertJsonPath('data.team.members_told', true);
+    expect($kinds())->toBe(['event_replay', 'event_replay_yes']);
+
+    Notification::query()->delete();
+    rplCall('PATCH', 'host', ['published' => false])->assertOk();
+    rplCall('PATCH', 'host', ['published' => true])->assertOk();
+    rplCall('DELETE', 'host')->assertNoContent();
+    rplCall('PATCH', 'host', ['url' => RPL_LINK])->assertOk();
+    expect($kinds())->toBe([]);
+});
+
+test('"there is no replay" tells nobody, and a replay after it is told', function () {
+    EventAnswer::factory()->to($this->event)->of($this->c['member'])->replay()->create();
+
+    rplCall('PATCH', 'host', ['state' => 'none'])->assertOk();
+    expect(Notification::query()->count())->toBe(0);
+    rplCall('PATCH', 'host', ['url' => RPL_LINK])->assertOk();
+    expect(Notification::query()->count())->toBe(1);
+});
+
+test('the state of the row is never one of a film for a link', function () {
+    rplCall('PATCH', 'host', ['url' => RPL_LINK])->assertOk();
+
+    expect(Replay::query()->sole())->state->toBe(KnowiiReplayState::Ready)->disk->toBeNull()->path->toBeNull()->size_bytes->toBeNull();
+});

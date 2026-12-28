@@ -302,6 +302,8 @@ test('a search that is not a text is no search', function () {
 });
 
 test('one answer holds 20 items at most, with 8 courses at most, and the ones that it does not hold cost no query', function () {
+    // The events bring their replays, with one query for all of them (#1936)
+    Event::factory()->inSpace(targetSpace(['name' => 'Calendar of notes', 'type' => KnowiiSpaceType::Events]))->create(['title' => 'Notes event']);
     $few = targetQueries(fn () => targetCall('moderator', query: ['search' => 'notes']));
     foreach (range(1, 10) as $index) {
         targetPage(targetSpace(['name' => 'Notes course '.$index, 'type' => KnowiiSpaceType::Course]), 'Notes lesson '.$index);
@@ -322,7 +324,7 @@ test('one answer holds 20 items at most, with 8 courses at most, and the ones th
 
     // The search alone, on top of what each request of the API reads: the person, the community and the right
     $base = targetQueries(fn () => targetCall('moderator', '/course/'.str_repeat('a', 24)));
-    expect($many)->toBeLessThanOrEqual($base + 5)->toBeLessThanOrEqual(15);
+    expect($many)->toBeLessThanOrEqual($base + 6)->toBeLessThanOrEqual(16);
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -351,7 +353,7 @@ test('a search finds the events, the resources and the spaces too, each with wha
     $in = static fn (Space $space): array => ['cuid' => $space->cuid, 'slug' => $space->slug, 'name' => $space->name];
 
     expect($data['events'])->toEqual([['type' => 'event', 'cuid' => $event->cuid, 'slug' => $event->slug, 'title' => 'Notes hour', 'minutes' => 90, 'space' => $in($calendar),
-        'event' => ['starts_at' => $event->starts_at->toJSON(), 'ends_at' => $event->ends_at->toJSON(), 'state' => 'published', 'has_replay' => false], 'page_access' => ['access' => 'members', 'space_name' => 'Calendar']]])
+        'event' => ['starts_at' => $event->starts_at->toJSON(), 'ends_at' => $event->ends_at->toJSON(), 'state' => 'published', 'has_replay' => false, 'replay' => 'absent'], 'page_access' => ['access' => 'members', 'space_name' => 'Calendar']]])
         ->and($data['resources'])->toEqual([
             ['type' => 'resource', 'cuid' => $bare->cuid, 'slug' => $bare->slug, 'title' => 'Notes without a copy', 'minutes' => null, 'space' => $in($library), 'resource_type' => 'article', 'page_access' => ['access' => 'members', 'space_name' => 'Library']],
             ['type' => 'resource', 'cuid' => $saved->cuid, 'slug' => $saved->slug, 'title' => 'How to take notes', 'minutes' => 12, 'space' => $in($library), 'resource_type' => 'book', 'page_access' => ['access' => 'members', 'space_name' => 'Library']],

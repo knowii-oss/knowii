@@ -24,6 +24,7 @@ use App\Models\ProgramEnrolment;
 use App\Models\ProgramMark;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
+use App\Models\Replay;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
@@ -73,14 +74,27 @@ function kindEvent(string $state): array
         'to come' => ['starts_at' => now()->addWeek(), 'ends_at' => now()->addWeek()->addHour()],
         // It started a while ago
         'now' => ['starts_at' => now()->subMinutes(30), 'ends_at' => now()->addHour()],
-        'replay' => ['starts_at' => now()->subWeek(), 'ends_at' => now()->subWeek()->addHour(), 'replay_url' => 'https://example.com/'.KIND_SECRET],
-        'over' => ['starts_at' => now()->subWeek(), 'ends_at' => now()->subWeek()->addHour()],
+        'replay', 'over' => ['starts_at' => now()->subWeek(), 'ends_at' => now()->subWeek()->addHour()],
         'cancelled' => ['starts_at' => now()->addWeek(), 'ends_at' => now()->addWeek()->addHour(), 'state' => KnowiiEventState::Cancelled],
         // To come, as most drafts: no other rule takes it out of the count
         'draft' => ['starts_at' => now()->addWeek(), 'ends_at' => now()->addWeek()->addHour(), 'state' => KnowiiEventState::Draft],
         'deleted' => ['starts_at' => now()->subWeek(), 'ends_at' => now()->subWeek()->addHour()],
         default => ['starts_at' => now(), 'ends_at' => now()->addHour()],
     };
+}
+
+/**
+ * Puts the event in this state, with its replay or without one
+ */
+function kindChangeEvent(Event $event, string $state): Event
+{
+    $event->update(['state' => KnowiiEventState::Published, ...kindEvent($state)]);
+    $event->replay()->delete();
+    if ($state === 'replay') {
+        Replay::factory()->of($event)->create(['url' => 'https://example.com/'.KIND_SECRET]);
+    }
+
+    return $event;
 }
 
 /**
@@ -95,7 +109,7 @@ function kindStep(string $kind, string $state = 'there', bool $open = true, arra
         'page' => [KnowiiProgramStepKind::Page, Page::factory()->inSpace(kindSpace(KnowiiSpaceType::Pages, $open, $space))->create(['title' => 'Page '.KIND_SECRET])],
         'lesson' => [KnowiiProgramStepKind::Page, Page::factory()->inSpace(kindSpace(KnowiiSpaceType::Course, $open, $space))->create(['title' => 'Lesson '.KIND_SECRET])],
         'resource' => [KnowiiProgramStepKind::Resource, CommunityResource::factory()->create(['space_id' => kindSpace(KnowiiSpaceType::Resources, $open, $space)->id, 'name' => 'Resource '.KIND_SECRET])],
-        'event' => [KnowiiProgramStepKind::Event, Event::factory()->inSpace(kindSpace(KnowiiSpaceType::Events, $open, $space))->hostedBy(test()->c['owner'])->create(['title' => 'Event '.KIND_SECRET, ...kindEvent($state)])],
+        'event' => [KnowiiProgramStepKind::Event, kindChangeEvent(Event::factory()->inSpace(kindSpace(KnowiiSpaceType::Events, $open, $space))->hostedBy(test()->c['owner'])->create(['title' => 'Event '.KIND_SECRET]), $state)],
         'space' => [KnowiiProgramStepKind::Space, kindSpace(KnowiiSpaceType::Discussion, $open, $space)],
         'course' => [KnowiiProgramStepKind::Space, kindSpace(KnowiiSpaceType::Course, $open, $space)],
     };
@@ -290,7 +304,7 @@ test('an event that gets its replay is a step again, and a completed program sta
     kindCall('PUT', '/steps/'.$page->cuid.'/mark')->assertOk()->assertJsonPath('data.progress.next_step', null);
     expect(kindCall('GET')->json('data.progress.completed_at'))->not->toBeNull();
 
-    $event->event->update(['replay_url' => 'https://example.com/replay']);
+    Replay::factory()->of($event->event)->create();
 
     $program = kindCall('GET')->assertJsonPath('data.counts.steps', 2)->assertJsonPath('data.progress.next_step', $event->cuid);
     expect($program->json('data.progress.completed_at'))->not->toBeNull()
@@ -375,7 +389,7 @@ test('an open step of each kind gives its type, its title and what its address n
         ->and($steps[$event->cuid])->toEqual(['cuid' => $event->cuid, 'type' => 'event', 'title' => 'Event zebra', ...$line, ...$mine,
             'target' => ['type' => 'event', 'cuid' => $event->event->cuid, 'slug' => $event->event->slug, 'space' => $in($event->event->space)],
             // The address of the replay is on the page of the event
-            'event' => ['starts_at' => $event->event->starts_at->toJSON(), 'ends_at' => $event->event->ends_at->toJSON(), 'state' => 'published', 'has_replay' => true]])
+            'event' => ['starts_at' => $event->event->starts_at->toJSON(), 'ends_at' => $event->event->ends_at->toJSON(), 'state' => 'published', 'has_replay' => true, 'replay' => 'published']])
         ->and($steps[$resource->cuid])->toEqual(['cuid' => $resource->cuid, 'type' => 'resource', 'title' => 'Resource zebra', ...$line, ...$mine,
             'target' => ['type' => 'resource', 'cuid' => $resource->communityResource->cuid, 'slug' => $resource->communityResource->slug, 'space' => $in($resource->communityResource->space)],
             'resource_type' => 'article'])
@@ -408,7 +422,7 @@ test('a closed event and a closed course answer the same whatever happens to the
     $answers = [];
     foreach ($states as $state) {
         if ($kind === 'event') {
-            $step->event->update(['state' => KnowiiEventState::Published, 'replay_url' => null, ...kindEvent($state)]);
+            kindChangeEvent($step->event, $state);
         } elseif ($state === 'without a lesson') {
             Page::query()->where('space_id', $step->space_id)->delete();
         }
@@ -1052,8 +1066,8 @@ test('a path takes the same number of queries for 3 steps and for 60, with every
     }
 
     expect($queries[1])->toBe($queries[0]);
-    // The account is read by the test
-    expect($queries[0][0] - 1)->toBeLessThanOrEqual(15)->and($queries[0][1] - 1)->toBeLessThanOrEqual(4);
+    // The account is read by the test. The replays of the events are one query (#1936)
+    expect($queries[0][0] - 1)->toBeLessThanOrEqual(16)->and($queries[0][1] - 1)->toBeLessThanOrEqual(4);
 })->with(['member', 'moderator', 'owner']);
 
 test('a closed event and a closed course take the same queries in each state, in the path, in a list and in the line of a page', function (string $kind, array $states, string $role) {
@@ -1075,7 +1089,7 @@ test('a closed event and a closed course take the same queries in each state, in
     $queries = [];
     foreach ($states as $state) {
         if ($kind === 'event') {
-            $step->event->update(['state' => KnowiiEventState::Published, 'replay_url' => null, ...kindEvent($state)]);
+            kindChangeEvent($step->event, $state);
         } elseif ($state === 'without a lesson') {
             Page::query()->where('space_id', $step->space_id)->delete();
         }

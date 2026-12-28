@@ -564,7 +564,7 @@ final class ExportCommunity implements ExportsCommunities
      */
     private function events(Community $community): Generator
     {
-        foreach (Event::query()->where('community_id', $community->id)->with(['space', 'host', 'creator', 'cover'])->lazyById(self::CHUNK) as $event) {
+        foreach (Event::query()->where('community_id', $community->id)->with(['space', 'host', 'creator', 'cover', 'replay'])->lazyById(self::CHUNK) as $event) {
             yield [
                 'cuid' => $event->cuid,
                 'space' => $event->space->cuid,
@@ -583,8 +583,10 @@ final class ExportCommunity implements ExportsCommunities
                 'location_visibility' => $event->location_visibility->value,
                 'capacity' => $event->capacity,
                 'replay_expected' => $event->replay_expected,
-                // After the event (#1516): the replay link and the notes in Markdown
-                'replay_url' => $event->replay_url,
+                // After the event (#1516): the replay, also when it is not published (#1936), and the notes in Markdown
+                'replay_url' => $event->replay?->url,
+                'replay_state' => $event->replay?->state->value,
+                'replay_published_at' => $this->date($event->replay?->published_at),
                 'notes' => $event->notes,
                 'cover_upload' => $event->cover?->cuid,
                 'cover_alt' => $event->cover_alt,
@@ -945,7 +947,7 @@ final class ExportCommunity implements ExportsCommunities
             'comments.json' => 'the comments on posts, on resources and on events (Markdown)',
             'pages.json' => 'the pages and the lessons (Markdown)',
             'programs.json' => 'the programs, the drafts too, with the access groups whose people can start each one by their cuid, the link for the others, the programs that come next by their cuid with the words that say for whom each one is, their stages and their steps in order: what the managers wrote, and the page, the lesson, the course or the space, the event or the resource of each step by its cuid, or its web address; never what a member did in a program',
-            'events.json' => 'the events of the events spaces, with their host and the member who created them, their description (Markdown), times, zone, meeting address and place, and their replay link and notes (Markdown)',
+            'events.json' => 'the events of the events spaces, with their host and the member who created them, their description (Markdown), times, zone, meeting address and place, their replay (its link, its state and the date of its publication) and their notes (Markdown)',
             'chat-messages.json' => 'the messages of the chat spaces',
             'reactions.json' => 'the reactions to posts, comments and messages',
             'resources.json' => 'the resources with their address and the saved copy of the page (Markdown)',

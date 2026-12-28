@@ -6,6 +6,7 @@ use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiSpaceType;
 use App\Models\Event;
+use App\Models\Replay;
 use App\Models\Space;
 use App\Models\User;
 use App\Support\Markdown;
@@ -80,6 +81,16 @@ class EventFactory extends Factory
     final public function cancelled(): static
     {
         return $this->state(fn () => ['state' => KnowiiEventState::Cancelled]);
+    }
+
+    /**
+     * The event has this link as its replay
+     */
+    final public function withReplay(string $url, bool $published = true): static
+    {
+        return $this->afterCreating(static function (Event $event) use ($url, $published): void {
+            Replay::factory()->of($event)->create(['url' => $url, 'published_at' => $published ? now() : null]);
+        });
     }
 
     /**

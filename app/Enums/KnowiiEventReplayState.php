@@ -1,0 +1,19 @@
+<?php
+
+namespace App\Enums;
+
+/**
+ * What the members read about the replay of an event (#1936, ADR 0096): Event::replayState() says it, and it is never
+ * stored. A replay that is not published changes nothing here.
+ * WARNING: aligned with eventReplayStateSchema (event.schema.ts)
+ */
+enum KnowiiEventReplayState: string
+{
+    case Published = 'published';
+    // The host said that a replay will exist, and it is not late
+    case Planned = 'planned';
+    // The team said that there is none, or the planned one did not come in time
+    case Unavailable = 'unavailable';
+    // Nobody spoke of a replay
+    case Absent = 'absent';
+}

@@ -1,0 +1,19 @@
+meta {
+  name: Events - Replay - Get
+  type: http
+  seq: 302
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event that ended>/replay
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  The replay of an event (#1936), for the members of the community who can see the event (403 for a person who is not a member). state is what the members read: published, planned, unavailable or absent. url, video, source and published_at hold a published replay only. team is for the host, the owner and the admins, null for the others: the replay as it is, published or not. Ability events:read.
+}

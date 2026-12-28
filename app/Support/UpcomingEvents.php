@@ -27,7 +27,7 @@ final class UpcomingEvents
     /**
      * The relations that the resource of an event of a list needs
      */
-    public const array RELATIONS = ['host', 'cover'];
+    public const array RELATIONS = ['host', 'cover', 'replay'];
 
     /**
      * The events spaces that the reader can read, by id

@@ -2,9 +2,12 @@
 
 namespace App\Models;
 
+use App\Constants;
 use App\Enums\KnowiiEventAnswer;
 use App\Enums\KnowiiEventLocationVisibility;
+use App\Enums\KnowiiEventReplayState;
 use App\Enums\KnowiiEventState;
+use App\Enums\KnowiiReplayState;
 use App\Http\Resources\EventResource;
 use App\Support\CommunityRoles;
 use App\Support\SpaceReaders;
@@ -20,6 +23,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * A dated item of an events space (#1513, ADR 0053): a title, a Markdown description, a start and an end, a host, a
@@ -28,7 +32,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  *
  * Members answer it (#1515): Yes, Replay only or No, one row per member in `event_answers`. `capacity` limits the Yes
  * answers; `replay_expected` offers "Replay only". Members comment it (#1516), with the comments of posts and resources.
- * After the event the host adds a replay link and notes (#1516); the platform never receives a recording.
+ * After the event the host adds a replay and notes (#1516). The replay has its own row (#1936, ADR 0096), and this class is
+ * the one place that says whether the members have it: `hasPublishedReplay`, `publishedReplay` and `replayState`.
  *
  * Not to confuse with the broadcast events of `app/Events/`.
  *
@@ -52,7 +57,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?string $cover_alt Empty: a decorative image
  * @property ?int $capacity The limit of places (1 to 5 000), which counts the Yes answers only. Null: no limit
  * @property bool $replay_expected The host says that a replay will exist: members may answer "Replay only"
- * @property ?string $replay_url The replay link that the host pastes after the event (#1516): never opened by the server
  * @property string $notes The notes of the host after the event, in Markdown. Empty: no notes
  * @property string $notes_html
  * @property KnowiiEventState $state
@@ -68,6 +72,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property-read ?User $host
  * @property-read ?User $creator
  * @property-read ?Upload $cover
+ * @property-read ?Replay $replay For the people who run the event. A reader asks `publishedReplay`
  * @property-read Collection<int, UploadUsage> $uploadUsages
  * @property-read ?int $upload_usages_count
  * @property-read Collection<int, EventAnswer> $answers
@@ -107,7 +112,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @method static Builder<static>|Event whereReminded24hAt($value)
  * @method static Builder<static>|Event whereReplayExpected($value)
  * @method static Builder<static>|Event whereReplayNotifiedAt($value)
- * @method static Builder<static>|Event whereReplayUrl($value)
  * @method static Builder<static>|Event whereSequence($value)
  * @method static Builder<static>|Event whereSlug($value)
  * @method static Builder<static>|Event whereSpaceId($value)
@@ -116,6 +120,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @method static Builder<static>|Event whereTimeZone($value)
  * @method static Builder<static>|Event whereTitle($value)
  * @method static Builder<static>|Event whereUpdatedAt($value)
+ * @method static Builder<static>|Event withPublishedReplay()
  * @method static Builder<static>|Event withUniqueSlugConstraints(\Illuminate\Database\Eloquent\Model $model, string $attribute, array<string, scalar|list<string>|null> $config, string $slug)
  *
  * @mixin \Eloquent
@@ -155,7 +160,6 @@ class Event extends Model
         'cover_alt',
         'capacity',
         'replay_expected',
-        'replay_url',
         'notes',
         'notes_html',
         'state',
@@ -281,6 +285,76 @@ class Event extends Model
     final public function answers(): HasMany
     {
         return $this->hasMany(EventAnswer::class);
+    }
+
+    /**
+     * The row of the replay (#1936), published or not
+     *
+     * @return HasOne<Replay, covariant $this>
+     */
+    final public function replay(): HasOne
+    {
+        return $this->hasOne(Replay::class);
+    }
+
+    /**
+     * The replay that the members have, or null: the one place of the rule, with `publishedReplaySql` for the database
+     */
+    final public function publishedReplay(): ?Replay
+    {
+        $replay = $this->replay;
+
+        return $replay !== null && $replay->state === KnowiiReplayState::Ready && $replay->published_at !== null ? $replay : null;
+    }
+
+    final public function hasPublishedReplay(): bool
+    {
+        return $this->publishedReplay() !== null;
+    }
+
+    /**
+     * The rule of `publishedReplay` for the database
+     *
+     * @param  literal-string  $events  The table or the alias of the events
+     * @return literal-string
+     */
+    public static function publishedReplaySql(string $events): string
+    {
+        return 'EXISTS (SELECT 1 FROM replays WHERE replays.event_id = '.$events.".id AND replays.state = 'ready' AND replays.published_at IS NOT NULL)";
+    }
+
+    /**
+     * The events whose replay the members have
+     *
+     * @param  Builder<Event>  $query
+     * @return Builder<Event>
+     */
+    final public function scopeWithPublishedReplay(Builder $query): Builder
+    {
+        return $query->whereRaw(self::publishedReplaySql('events'));
+    }
+
+    /**
+     * What the members read about the replay (#1936, ADR 0096), worked out at each read. A replay that is not published
+     * changes nothing: the answer is the one of an event without a replay
+     */
+    final public function replayState(): KnowiiEventReplayState
+    {
+        return match (true) {
+            $this->hasPublishedReplay() => KnowiiEventReplayState::Published,
+            $this->replay?->state === KnowiiReplayState::None => KnowiiEventReplayState::Unavailable,
+            ! $this->replay_expected || $this->state === KnowiiEventState::Cancelled => KnowiiEventReplayState::Absent,
+            $this->replayPlannedUntil()->isFuture() => KnowiiEventReplayState::Planned,
+            default => KnowiiEventReplayState::Unavailable,
+        };
+    }
+
+    /**
+     * From this moment on, a planned replay that did not come is not available
+     */
+    final public function replayPlannedUntil(): Carbon
+    {
+        return $this->ends_at->copy()->addDays(Constants::EVENT_REPLAY_WAIT_DAYS);
     }
 
     /**

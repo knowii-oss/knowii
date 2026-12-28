@@ -385,6 +385,26 @@ test('a host who lost the access group, and a host who left, read no answer and 
     expect(Gate::forUser($host)->allows('viewAnswers', $event))->toBeFalse()->and(Gate::forUser($host)->allows('answer', $event))->toBeFalse();
 });
 
+test('the replay of an event before it is published, and its changes: the people who change the event and can see it (#1936)', function (string $visibility, string $state) {
+    [$c, $event] = policyEventOf($this->c, $visibility, $state);
+
+    foreach (POLICY_EVENT_READERS as $role) {
+        expect(Gate::forUser($c[$role])->allows('manageReplay', $event))->toBe(in_array($role, ['owner', 'admin', 'host'], true), "{$role}, manageReplay");
+    }
+})->with([['public', 'past'], ['members', 'past'], ['groups', 'past'], ['members', 'cancelled'], ['members', 'draft']]);
+
+test('the right to change an event is not enough for its replay: the person can see the event too (#1936)', function () {
+    [$c, $event] = policyEventOf($this->c, 'public', 'past');
+    $event->community->update(['visibility' => KnowiiCommunityVisibility::Personal]);
+    $event = Event::query()->findOrFail($event->id);
+
+    // The space of a personal community is for its owner
+    expect(Gate::forUser($c['admin'])->allows('update', $event))->toBeTrue()
+        ->and(Gate::forUser($c['admin'])->allows('view', $event))->toBeFalse()
+        ->and(Gate::forUser($c['admin'])->allows('manageReplay', $event))->toBeFalse()
+        ->and(Gate::forUser($c['owner'])->allows('manageReplay', $event))->toBeTrue();
+});
+
 test('the address of a "going" event: also the members who answered Yes, never Replay only or No (#1515)', function () {
     $events = policyEvents($this->c);
     $going = $events['goingEvent'];
