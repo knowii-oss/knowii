@@ -53,6 +53,11 @@ test('the template keeps room for the headers of a page, as the guide says, and 
         ->and(substr_count($template, 'proxy_buffer'))->toBe(2);
 });
 
+test('the example of the guide for PHP-FPM keeps the same room (#1937)', function () {
+    expect((string) file_get_contents(dirname(__DIR__, 2).'/SELF_HOSTING.md'))
+        ->toContain("\n        fastcgi_buffer_size 16k;\n        fastcgi_buffers 8 16k;\n");
+});
+
 test('the template writes no access log for the addresses of a live room, and sends them to the app like the others (#1931)', function () {
     $template = nginxSiteTemplate();
     preg_match('/^    location ~ (\S+\/room\S*) \{\n(.*?)\n    \}/ms', $template, $room);

@@ -386,7 +386,7 @@ test('the export names the stored films with their size, and holds them only wit
     $zip = new ZipArchive;
     expect($zip->open(collect(Storage::disk('local')->allFiles('exports'))->map(Storage::disk('local')->path(...))->sortBy(fn (string $path): int => (int) filesize($path))->last()))->toBeTrue()
         ->and($zip->statName("files/replays/{$events[0]->cuid}.mp4")['comp_method'] ?? null)->toBe(ZipArchive::CM_STORE);
-    expect($files['README.txt'])->toContain('files/replays/: the stored films of the replays')->not->toContain('6. The stored films')->not->toContain('was not on the server');
+    expect($files['README.txt'])->toContain('files/replays/: the stored films of the replays')->not->toContain('6. The stored films')->not->toContain('These events have a film');
 });
 
 test('a film that is not on the server any more is named in the export, and the others are there (#1937)', function () {
@@ -396,7 +396,7 @@ test('a film that is not on the server any more is named in the export, and the 
     $files = runCommunityExport($community, options: ['--with-films' => true]);
 
     expect($files)->toHaveKey("files/replays/{$events[1]->cuid}.mp4")->not->toHaveKey("files/replays/{$events[0]->cuid}.mp4")
-        ->and($files['README.txt'])->toContain('These events have a film that was not on the server any more: '.$events[0]->cuid."\n");
+        ->and($files['README.txt'])->toContain('These events have a film that was deleted, or that the server could not read: '.$events[0]->cuid."\n");
 });
 
 test('a film that goes while the export runs does not stop it (#1937)', function () {
@@ -413,7 +413,7 @@ test('a film that goes while the export runs does not stop it (#1937)', function
     $files = runCommunityExport($community, options: ['--with-films' => true]);
 
     expect($files)->toHaveKey("files/replays/{$events[1]->cuid}.mp4")->not->toHaveKey("files/replays/{$events[0]->cuid}.mp4")
-        ->and($files['README.txt'])->toContain('These events have a film that was not on the server any more: '.$events[0]->cuid."\n");
+        ->and($files['README.txt'])->toContain('These events have a film that was deleted, or that the server could not read: '.$events[0]->cuid."\n");
 });
 
 test('an export takes the room for more films than a process of Linux may open at its start (#1937)', function () {
@@ -433,7 +433,27 @@ test('an export takes the room for more films than a process of Linux may open a
 
     expect(array_filter(array_keys($files), fn (string $name): bool => str_starts_with($name, 'files/replays/')))->toHaveCount(60)
         ->and($files)->toHaveKey("files/replays/{$events[0]->cuid}.mp4")
-        ->and($files['README.txt'])->not->toContain('was not on the server');
+        ->and($files['README.txt'])->not->toContain('These events have a film');
+});
+
+test('an export stops at a film that is there and cannot be opened, and names its event (#1937)', function () {
+    ['community' => $community] = communityExportFilms();
+    foreach (range(1, 58) as $_) {
+        StorageFiles::film(StorageFiles::event($community), 1);
+    }
+    // The room is not taken: the limit is reached in the middle of the films
+    $this->partialMock(OpenFiles::class, fn ($files) => $files->shouldReceive('limits')->andReturn([PHP_INT_MAX, PHP_INT_MAX]));
+    ['soft openfiles' => $soft, 'hard openfiles' => $hard] = posix_getrlimit();
+    $hard = is_numeric($hard) ? (int) $hard : POSIX_RLIMIT_INFINITY;
+    posix_setrlimit(POSIX_RLIMIT_NOFILE, count((array) scandir('/proc/self/fd')) + 40, $hard);
+
+    try {
+        expect(fn () => runCommunityExport($community, options: ['--with-films' => true]))
+            ->toThrow(RuntimeException::class, 'Cannot read the film of the event ');
+    } finally {
+        posix_setrlimit(POSIX_RLIMIT_NOFILE, is_numeric($soft) ? (int) $soft : POSIX_RLIMIT_INFINITY, $hard);
+    }
+    expect(Storage::disk('local')->allFiles('exports'))->toBe([]);
 });
 
 test('an export that the server may not open so many films for says what to do, and writes nothing (#1937)', function () {
