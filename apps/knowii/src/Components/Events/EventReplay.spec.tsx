@@ -76,8 +76,11 @@ function mount(replay: EventReplayData, after: EventReplayData = replay) {
 }
 
 const save = () => vi.spyOn(knowiiApiClient.communities.events.replay, 'save');
-const remove = () =>
-  vi.spyOn(knowiiApiClient.communities.events.replay, 'remove').mockResolvedValue({ ok: true, message: '', data: undefined });
+// A delete answers nothing: the block asks for the state of now
+const remove = (now: EventReplayData = missing()) => {
+  vi.spyOn(knowiiApiClient.communities.events.replay, 'get').mockResolvedValue(saved(now));
+  return vi.spyOn(knowiiApiClient.communities.events.replay, 'remove').mockResolvedValue({ ok: true, message: '', data: undefined });
+};
 const button = (name: string) => screen.getByRole('button', { name });
 const buttons = () => screen.getAllByRole('button').map((one) => one.textContent);
 const title = () => screen.getByRole('heading', { level: 3 });
@@ -187,7 +190,7 @@ describe('the replay for the people who run the event (#1936)', () => {
     });
 
     it('"Remove" asks first, and says that "Take back" keeps the link', async () => {
-      const call = remove();
+      const call = remove(missing({ members_told: true }));
       mount(published(), missing({ members_told: true }));
 
       await userEvent.click(button('Remove'));
@@ -218,9 +221,10 @@ describe('the replay for the people who run the event (#1936)', () => {
     });
 
     it.each([
-      ['published', published(), 'Members see the new link at once. Nobody is told again.', 'Published'],
-      ['not published', unpublished(), 'Members see it only after you publish it.', 'Not published'],
-    ])('"Change the link" of a replay that is %s keeps it as it is', async (_case, replay, hint, state) => {
+      ['published', published(), 'Members see the new link at once. Nobody is told again.', 'Published', {}],
+      // The request says it too: another person can have removed the replay meanwhile, and a new link is published
+      ['not published', unpublished(), 'Members see it only after you publish it.', 'Not published', { published: false }],
+    ])('"Change the link" of a replay that is %s keeps it as it is', async (_case, replay, hint, state, extra) => {
       const call = save().mockResolvedValue(saved(replay));
       mount(replay);
 
@@ -233,7 +237,7 @@ describe('the replay for the people who run the event (#1936)', () => {
       await userEvent.type(field(), `${LINK}/2`);
       await userEvent.click(button('Save the link'));
 
-      expect(call).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', { url: `${LINK}/2` });
+      expect(call).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', { url: `${LINK}/2`, ...extra });
       await expectState(state, 'The link is saved.');
     });
 
@@ -248,6 +252,52 @@ describe('the replay for the people who run the event (#1936)', () => {
       expect(buttons()).toEqual(['Take back', 'Change the link', 'Remove']);
       expect(call).not.toHaveBeenCalled();
       expect(showToast).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the page brings the event later than the answer, or never', () => {
+    // The page keeps the event of before: only the answer of the server says the new state
+    const act = async (replay: EventReplayData, press: () => Promise<void>) => {
+      const { reload } = mount(replay);
+      await press();
+      await waitFor(() => expect(title()).toHaveFocus());
+      expect(reload).toHaveBeenCalledOnce();
+    };
+
+    it('the title says the new state when it takes the focus: a publication', async () => {
+      save().mockResolvedValue(saved(published()));
+      await act(missing(), async () => {
+        await userEvent.type(field(), LINK);
+        await userEvent.click(button('Publish the replay'));
+      });
+      expect(title()).toHaveAccessibleName('Replay: Published');
+      expect(buttons()).toEqual(['Take back', 'Change the link', 'Remove']);
+    });
+
+    it('the title says the new state when it takes the focus: "Take back"', async () => {
+      save().mockResolvedValue(saved(unpublished()));
+      await act(published(), () => userEvent.click(button('Take back')));
+      expect(title()).toHaveAccessibleName('Replay: Not published');
+    });
+
+    it('the title says the new state when it takes the focus: "Remove"', async () => {
+      remove();
+      await act(published(), async () => {
+        await userEvent.click(button('Remove'));
+        await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      });
+      expect(title()).toHaveAccessibleName('Replay: No replay yet');
+    });
+
+    it('the event of the page counts again once it comes', async () => {
+      save().mockResolvedValue(saved(unpublished()));
+      // Another person published it again between the answer and the load
+      mount(published(), published(`${LINK}/2`));
+      await userEvent.click(button('Take back'));
+      await waitFor(() => expect(title()).toHaveFocus());
+      expect(title()).toHaveAccessibleName('Replay: Published');
+      expect(screen.getByRole('link', { name: /Watch the replay/ })).toHaveAttribute('href', `${LINK}/2`);
     });
   });
 
@@ -299,6 +349,19 @@ describe('the replay for the people who run the event (#1936)', () => {
 
       expect(await screen.findByText('Add the replay once the event is published and over.')).toHaveAttribute('role', 'alert');
       expect(button('Take back')).toHaveFocus();
+    });
+
+    it('of "There will be no replay" is not an error of the field, and the focus stays on the button', async () => {
+      save().mockResolvedValue(refused('Remove the replay first.'));
+      const { container } = mount(missing());
+
+      await userEvent.click(button('There will be no replay'));
+
+      expect(await screen.findByText('Remove the replay first.')).toHaveAttribute('role', 'alert');
+      expect(field()).toBeValid();
+      expect(field().getAttribute('aria-describedby')).not.toContain('replay-error');
+      expect(button('There will be no replay')).toHaveFocus();
+      await noViolation(container);
     });
 
     it('of "Remove" stays in the dialog', async () => {

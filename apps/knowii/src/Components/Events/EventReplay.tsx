@@ -11,6 +11,7 @@ import {
   InputLabel,
   TextInput,
   useAccountTimeZone,
+  useFocusAfterRemoval,
   useFocusAfterRender,
 } from '@/Components/ui';
 import { EVENT_WORDS } from './event-words';
@@ -30,29 +31,46 @@ type Action = 'publish' | 'take-back' | 'save' | 'never' | 'undo';
  * The replay for the people who run the event (#1936): its state in one word, what the members read now, and what to do next.
  * Each button says what it does, and the sentence above it says who sees the result and who is told
  */
-export function EventReplay({ ids, title, replay, team, onChanged }: EventReplayProps) {
+export function EventReplay({ ids, title, replay: given, team: givenTeam, onChanged }: EventReplayProps) {
   const { showToast } = useAppData();
   const zone = useAccountTimeZone();
   const focusAfterRender = useFocusAfterRender();
   const [busy, setBusy] = useState<Action | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ words: string; isOfField: boolean } | null>(null);
+  // What the server answered to the last act. It shows until the page brings the event again, so the title never says the
+  // state of before when it takes the focus
+  const [answer, setAnswer] = useState<{ to: EventReplayData; now: EventReplayData } | null>(null);
+  const replay = answer?.to === given ? answer.now : given;
+  const team = replay.team ?? givenTeam;
   const [link, setLink] = useState('');
   const [changing, setChanging] = useState(false);
   const [removing, setRemoving] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const field = useRef<HTMLInputElement>(null);
+  const focusAfterRemoval = useFocusAfterRemoval(() => heading.current);
   const isPublished = replay.state === 'published';
   const status = team.state === 'none' ? 'none' : team.state === null ? 'missing' : isPublished ? 'published' : 'unpublished';
 
   // The controls of the state before go away: the title of the card takes the focus, and a screen reader reads the new state
-  const done = (words: string) => {
+  const done = (words: string, now: EventReplayData | null) => {
     showToast({ severity: 'success', summary: words });
     setChanging(false);
     setLink('');
+    if (now !== null) {
+      setAnswer({ to: given, now });
+    }
     onChanged();
-    focusAfterRender(() => heading.current);
   };
-  const run = async (action: Action, call: () => Promise<ApiResult<unknown>>, words: string) => {
+  // A delete answers nothing: the state of now is asked. Without an answer, the next load of the page brings it
+  const remove = async (): Promise<ApiResult<EventReplayData | null>> => {
+    const removed = await knowiiApiClient.communities.events.replay.remove(...ids);
+    if (!removed.ok) {
+      return removed;
+    }
+    const now = await knowiiApiClient.communities.events.replay.get(...ids);
+    return { ok: true, message: removed.message, data: now.ok ? now.data : null };
+  };
+  const run = async (action: Action, call: () => Promise<ApiResult<EventReplayData | null>>, words: string) => {
     if (busy !== null) {
       return;
     }
@@ -61,22 +79,27 @@ export function EventReplay({ ids, title, replay, team, onChanged }: EventReplay
     const result = await call();
     setBusy(null);
     if (!result.ok) {
-      setError(Object.values(result.errors)[0]?.[0] ?? result.message);
-      // Only a form has the field: every other act keeps the focus on its button
-      field.current?.focus();
+      // "There will be no replay" is beside the field, and its refusal is not about the link: the focus stays on the button
+      const isOfField = field.current !== null && action !== 'never';
+      setError({ words: Object.values(result.errors)[0]?.[0] ?? result.message, isOfField });
+      if (isOfField) {
+        field.current?.focus();
+      }
       return;
     }
-    done(words);
+    done(words, result.data);
+    focusAfterRender(() => heading.current);
   };
   const save = (input: EventReplayRequest) => () => knowiiApiClient.communities.events.replay.save(...ids, input);
   const sendLink = () => {
     if (safeHttpUrl(link.trim()) === null) {
-      setError(link.trim() === '' ? EVENT_WORDS.replayLinkMissing : EVENT_WORDS.replayLinkWrong);
+      setError({ words: link.trim() === '' ? EVENT_WORDS.replayLinkMissing : EVENT_WORDS.replayLinkWrong, isOfField: true });
       field.current?.focus();
       return;
     }
     void (changing
-      ? run('save', save({ url: link.trim() }), EVENT_WORDS.replayDone.linkSaved)
+      ? // The words above the button hold: a link that takes the place of a replay that another person removed is not published
+        run('save', save({ url: link.trim(), ...(isPublished ? {} : { published: false }) }), EVENT_WORDS.replayDone.linkSaved)
       : run('publish', save({ url: link.trim(), published: true }), EVENT_WORDS.replayDone.published));
   };
 
@@ -148,10 +171,10 @@ export function EventReplay({ ids, title, replay, team, onChanged }: EventReplay
               maxLength={MAX_LENGTH_EVENT_REPLAY_URL}
               value={link}
               onChange={(event) => setLink(event.target.value)}
-              invalid={error !== null}
-              aria-describedby={`replay-consent replay-hint${error === null ? '' : ' replay-error'}`}
+              invalid={error?.isOfField === true}
+              aria-describedby={`replay-consent replay-hint${error?.isOfField === true ? ' replay-error' : ''}`}
             />
-            <InputError id="replay-error" className="mt-2" message={error ?? undefined} />
+            <InputError id="replay-error" className="mt-2" message={error?.isOfField === true ? error.words : undefined} />
             <p id="replay-consent" className="mt-1 text-xs text-muted">
               {EVENT_WORDS.replayConsent}
             </p>
@@ -159,6 +182,7 @@ export function EventReplay({ ids, title, replay, team, onChanged }: EventReplay
           <p id="replay-hint" className="text-sm">
             {hint}
           </p>
+          <InputError message={error?.isOfField === false ? error.words : undefined} />
           <div className="flex flex-wrap gap-2">
             <Button type="submit" className="h-11 md:h-10" loading={busy === 'publish' || busy === 'save'}>
               {changing ? EVENT_WORDS.replaySaveLink : EVENT_WORDS.replayPublish}
@@ -198,16 +222,14 @@ export function EventReplay({ ids, title, replay, team, onChanged }: EventReplay
               {EVENT_WORDS.replayAtOnce} {tells}
             </p>
           )}
-          <InputError message={error ?? undefined} />
+          <InputError message={error?.words} />
           <div className="flex flex-wrap gap-2">
             {status === 'none' && (
               <Button
                 variant="secondary"
                 className="h-11 md:h-10"
                 loading={busy === 'undo'}
-                onClick={() =>
-                  void run('undo', () => knowiiApiClient.communities.events.replay.remove(...ids), EVENT_WORDS.replayDone.undone)
-                }
+                onClick={() => void run('undo', remove, EVENT_WORDS.replayDone.undone)}
               >
                 {EVENT_WORDS.replayUndo}
               </Button>
@@ -258,16 +280,19 @@ export function EventReplay({ ids, title, replay, team, onChanged }: EventReplay
       <ConfirmDialog
         open={removing}
         onClose={() => setRemoving(false)}
+        onAfterClose={focusAfterRemoval.onAfterClose}
         title={EVENT_WORDS.replayRemoveQuestion}
         description={isPublished ? EVENT_WORDS.replayRemoveExplanation : EVENT_WORDS.replayRemoveUnpublishedExplanation}
         confirmLabel={EVENT_WORDS.replayRemove}
         onConfirm={async () => {
-          const result = await knowiiApiClient.communities.events.replay.remove(...ids);
+          const result = await remove();
           if (!result.ok) {
             return result.message;
           }
           setRemoving(false);
-          done(EVENT_WORDS.replayDone.removed);
+          // The dialog gives the focus back to "Remove", which is gone: the title takes it once the dialog is closed
+          focusAfterRemoval.removed(undefined);
+          done(EVENT_WORDS.replayDone.removed, result.data);
           return undefined;
         }}
       />
