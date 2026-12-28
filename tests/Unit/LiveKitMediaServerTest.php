@@ -5,6 +5,7 @@ use App\Enums\KnowiiMediaServerRefusal;
 use App\Enums\KnowiiMediaSource;
 use App\Exceptions\MediaServerException;
 use App\Exceptions\MediaServerRefusedException;
+use App\Exceptions\MediaServerRejectedException;
 use App\Exceptions\MediaServerUnavailableException;
 use App\Support\Rooms\MediaPlace;
 use Carbon\CarbonImmutable;
@@ -152,13 +153,21 @@ test('an answer that is no answer is an error', function (int $status, string $b
     expect(static fn () => mediaServer()->rooms())->toThrow(MediaServerUnavailableException::class, 'The media server did not answer: '.($status === 200 && $body[0] === '{' ? 'its answer has no list' : 'it answered with the status '.$status));
 })->with([
     'a server error' => [503, '{"code":"unavailable"}'],
-    'a refused call' => [400, '{"code":"invalid_argument"}'],
+    'a proxy that takes no such call' => [400, '<html>The plain HTTP request was sent to HTTPS port</html>'],
+    'another service' => [400, '{"error":"no"}'],
     'a page' => [200, '<html></html>'],
     'a page that is not there' => [404, 'not found'],
     'an address elsewhere' => [302, ''],
     'an object without the list' => [200, '{}'],
     'a list that is no list' => [200, '{"rooms":"none"}'],
 ]);
+
+test('a call that the media server refuses for good has its own error (#1931)', function () {
+    Http::fake(['*' => Http::response('{"code":"invalid_argument","msg":"words-of-the-answer"}', 400)]);
+
+    expect(static fn () => mediaServer()->removePerson('a', 'p'))->toThrow(MediaServerRejectedException::class, 'it answered with the status 400')
+        ->and(new MediaServerRejectedException)->toBeInstanceOf(MediaServerException::class);
+});
 
 test('a list of the rooms that does not exist is an error, not a list without rooms', function () {
     Http::fake(['*' => Http::response('{"code":"not_found","msg":"it does not exist"}', 404)]);

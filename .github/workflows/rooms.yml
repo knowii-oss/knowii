@@ -39,6 +39,7 @@ jobs:
             app/Enums/KnowiiMediaSource.php
             app/Exceptions/MediaServerException.php
             app/Exceptions/MediaServerRefusedException.php
+            app/Exceptions/MediaServerRejectedException.php
             app/Exceptions/MediaServerUnavailableException.php
             app/Support/Rooms
             tests/Fakes/FakeMediaServer.php

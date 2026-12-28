@@ -6,6 +6,7 @@ use App\Contracts\Rooms\MediaServer;
 use App\Enums\KnowiiMediaServerRefusal;
 use App\Enums\KnowiiMediaSource;
 use App\Exceptions\MediaServerRefusedException;
+use App\Exceptions\MediaServerRejectedException;
 use App\Exceptions\MediaServerUnavailableException;
 use Carbon\CarbonImmutable;
 use DateTimeImmutable;
@@ -190,6 +191,10 @@ final readonly class LiveKitMediaServer implements MediaServer
         $content = $answer->object();
         if ($answer->notFound() && $content instanceof stdClass && ($content->code ?? null) === 'not_found') {
             return null;
+        }
+        // Only an answer of the room service itself: a proxy in front can answer 400 too
+        if ($answer->badRequest() && $content instanceof stdClass && is_string($content->code ?? null)) {
+            throw new MediaServerRejectedException;
         }
         if (! $answer->ok() || ! $content instanceof stdClass) {
             throw new MediaServerUnavailableException('it answered with the status '.$answer->status());
