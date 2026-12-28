@@ -45,6 +45,10 @@ class EventRoomApiController extends Controller
      * else, and for a person who was removed from the open session, until it ends. `people` is null while the media server does not
      * answer. `can_join`, `can_run` and `can_moderate` are about you.
      *
+     * `closes_at` and `closes_because` say when the open room closes by itself: `booked`, from 15 minutes before the rooms of the
+     * instance are needed for another event, or `too_long`, from 10 minutes before the end of the longest session. Both are null
+     * before that, and again when the reason is gone.
+     *
      * @throws AuthenticationException
      */
     final public function show(Request $request, Community $community, Space $space, Event $event): JsonResponse
@@ -56,11 +60,12 @@ class EventRoomApiController extends Controller
 
     /**
      * Open the live room of an event: the host, the owner and the admins, from 60 minutes before the start until 2 hours after
-     * the end. 201 with the new session, and 200 when the room is open already.
+     * the end. 201 with the new session, and 200 when the room is open already. From 10 minutes before the start to 10 minutes after
+     * the end it always opens. Before and after that, the rooms of the instance must be free.
      *
      * @throws AuthenticationException
      */
-    #[OpenApiResponse(422, 'Outside of the time of the event', type: 'array{message: string}')]
+    #[OpenApiResponse(422, 'Outside of the time of the event, or the rooms of the instance are booked: "The rooms are free at 16:30. You can open this one then." metadata.free_from is this moment in UTC', type: 'array{message: string, metadata: array{free_from: string}|null}')]
     #[OpenApiResponse(503, 'The media server does not answer. Try again', type: 'array{message: string}')]
     final public function open(Request $request, Community $community, Space $space, Event $event): JsonResponse
     {
@@ -89,8 +94,9 @@ class EventRoomApiController extends Controller
 
     /**
      * Get a place in the open live room, for yourself: the address of the media server, and a token that opens the room for two
-     * minutes. Others see you there by your name. The place ends with your access, your sign-in or your API token. 422 while the
-     * room is not open or is full. 409 when your sign-in or the room changed at the same moment: ask again.
+     * minutes. Others see you there by your name. It counts as a person for these two minutes, and leaving gives it back at once. The place ends with your access, your sign-in or your API token. 422 while the
+     * room is not open or is full, and for a person who runs the room of an event for the members who said Yes, did not say Yes, and
+     * would take the place of one of them. 409 when your sign-in or the room changed at the same moment: ask again.
      *
      * @throws AuthenticationException
      */

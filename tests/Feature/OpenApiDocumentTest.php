@@ -337,6 +337,18 @@ test('the change of an event documents the notes, and its delete the refusal "ca
         ->and(array_keys($paths[$event]['delete']['responses'] ?? []))->toContain(204, 422);
 });
 
+test('the routes that book the live rooms document the next free times, and the room says when it closes (#1932)', function () {
+    $paths = openApiDocument()['paths'];
+    $events = '/v1/communities/{community}/spaces/{space}/events';
+    $metadata = static fn (array $operation): string => (string) json_encode($operation['responses'][422]['content']['application/json']['schema']['properties']['metadata'] ?? null);
+
+    foreach ([$paths[$events]['post'], $paths[$events.'/{event}']['patch'], $paths[$events.'/{event}/state']['put']] as $operation) {
+        expect($metadata($operation))->toContain('free_starts');
+    }
+    expect($metadata($paths[$events.'/{event}/room/sessions']['post']))->toContain('free_from')
+        ->and($paths[$events.'/{event}/room']['get']['description'] ?? '')->toContain('closes_at', 'closes_because');
+});
+
 test('the routes of the replay of an event are documented, with their fields and the refusal of "there is no replay" (#1936)', function () {
     $replay = openApiDocument()['paths']['/v1/communities/{community}/spaces/{space}/events/{event}/replay'] ?? [];
     $fields = $replay['patch']['requestBody']['content']['application/json']['schema']['properties'] ?? [];

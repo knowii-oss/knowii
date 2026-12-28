@@ -289,6 +289,26 @@ test('the refusal reads the slots of two weeks, on the index of the published ev
     }
 });
 
+test('each action that publishes an event or moves it books the rooms, as the last step of its transaction', function () {
+    $of = static function (string $call): array {
+        $files = [];
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path(), FilesystemIterator::SKIP_DOTS)) as $file) {
+            if ($file->getExtension() === 'php' && str_contains(php_strip_whitespace($file->getPathname()), $call)) {
+                $files[] = $file->getBasename('.php');
+            }
+        }
+        sort($files);
+
+        return $files;
+    };
+
+    // These actions open the reminders of an event: it is published, or it has a new time
+    expect($of('RoomSlots::book('))->toBe(['CreateEvent', 'SetEventState', 'UpdateEvent'])->toBe($of('EventReminders::arm('));
+    foreach ($of('RoomSlots::book(') as $action) {
+        expect(preg_match('/RoomSlots::book\([^;]*\);\s*return [^;]*;\s*}\);/', php_strip_whitespace(app_path("Actions/Events/{$action}.php"))))->toBe(1, $action);
+    }
+});
+
 test('the second of two publications waits for the first one, and reads it', function () {
     withoutTestTransaction(function (): void {
         [$one, $two] = slotDrafts(2);

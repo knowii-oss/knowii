@@ -36,7 +36,7 @@ use Illuminate\Validation\ValidationException;
  * address and the place are cut on the server for the readers who may not see them. An event carries the answer of the
  * reader (`my_answer`) and, with a limit of places, the places that are left (`places_left`): never the answer of another
  * member, and the limit itself (`capacity`) only for the host, the owner and the admins, and with a token only with the
- * ability `event-answers:read` (#1515, `EventAnswerApiController`).
+ * ability `event-answers:read` (#1515, `EventAnswerApiController`). With a live room, both follow its places (#1932).
  */
 class EventApiController extends Controller
 {
@@ -136,16 +136,18 @@ class EventApiController extends Controller
     #[BodyParameter('ends_at', description: 'End in ISO 8601 with the offset of the time zone: after the start, at most 24 hours later', required: true, type: 'string', format: 'date-time', example: '2026-11-18T18:00:00+01:00')]
     #[BodyParameter('time_zone', description: 'The IANA time zone in which the times are entered. It never changes the moment. An older name of a zone is stored under the current name', required: true, type: 'string', example: 'Europe/Brussels')]
     #[BodyParameter('meeting_url', description: 'Meeting address: an absolute http or https URL (up to 2048 characters). Knowii never opens it. Never shown to a visitor or to a person who is not a member', required: false, type: 'string', format: 'uri', example: 'https://meet.example.com/abc-defg-hij')]
-    #[BodyParameter('has_room', description: 'true: the event takes place in a live room of the platform, in place of a meeting address (400 with both, and on an instance without live rooms). Default false', required: false, type: 'bool', example: false)]
+    #[BodyParameter('has_room', description: 'true: the event takes place in a live room of the platform, in place of a meeting address (400 with both, and on an instance without live rooms). A published event with a live room books the rooms of the instance: see the answer 422. Default false', required: false, type: 'bool', example: false)]
     #[BodyParameter('place', description: 'Place (up to 255 characters). Never shown to a visitor or to a person who is not a member', required: false, type: 'string', example: 'Room 2, Main street 1, Brussels')]
     #[BodyParameter('location_visibility', description: 'Who gets the meeting address and the place: members (default, every member who can see the event) or going (the members who answer Yes, the host, the owner and the admins)', required: false, type: 'string', example: 'members')]
-    #[BodyParameter('capacity', description: 'The limit of places: 1 to 5 000, or null for no limit (the default). It counts the Yes answers only: a new Yes on a full event is refused. Members read the places that are left, never the limit', required: false, type: 'int', example: 40)]
+    #[BodyParameter('capacity', description: 'The limit of places: 1 to 5 000, or null for no limit (the default). It counts the Yes answers only: a new Yes on a full event is refused. Members read the places that are left, never the limit. With a live room, not above its places: one place is kept for a person who runs it (400)', required: false, type: 'int', example: 40)]
     #[BodyParameter('replay_expected', description: 'true: a replay will exist, and members may answer "Replay only". Default false', required: false, type: 'bool', example: false)]
     #[BodyParameter('cover_upload_cuid', description: 'The cuid of an image uploaded in this community (POST communities/{community}/uploads). In a public space, anyone on the internet can see it', required: false, type: 'string')]
     #[BodyParameter('cover_alt', description: 'Text alternative of the cover (up to 125 characters). Empty: a decorative image', required: false, type: 'string')]
     #[BodyParameter('host_cuid', description: 'The user cuid of the host: a member of the community who can read the space. Default: you. Another member is for the owner and the admins only (400 for the others). In a public space, anyone on the internet can read the name, the username and the picture of the host', required: false, type: 'string')]
     #[BodyParameter('state', description: 'draft (default) or published. A published event with a start in the future tells the members at Everything after 5 minutes', required: false, type: 'string', example: 'draft')]
     #[BodyParameter('notify_now', description: 'With state published: true tells the members at Everything now, without the 5 minutes of waiting. For the people who can moderate the space only (403 for the others). Default false', required: false, type: 'bool', example: false)]
+    #[OpenApiResponse(422, 'With state published and has_room true: the rooms of the instance are not free at this time (metadata.free_starts gives the next free starts in UTC, and nothing says which event has the rooms), the event is longer than a live room stays open, or the community has as many events with a live room ahead as it can',
+        type: 'array{message: string, metadata: array{free_starts: list<string>}|null}')]
     final public function store(Request $request, Community $community, Space $space): JsonResponse
     {
         $event = app(CreatesEvents::class)->create($request->user() ?? throw new AuthenticationException, $space, $request->only([
@@ -171,12 +173,14 @@ class EventApiController extends Controller
     #[BodyParameter('has_room', description: 'true: the event takes place in a live room of the platform, and its meeting address goes. false: no live room any more, and an open session ends. A new meeting address ends the live room too; an empty one does not', required: false, type: 'bool')]
     #[BodyParameter('place', description: 'Place (up to 255 characters); empty removes it', required: false, type: 'string')]
     #[BodyParameter('location_visibility', description: 'members (every member who can see the event) or going (the members who answer Yes, the host, the owner and the admins)', required: false, type: 'string')]
-    #[BodyParameter('capacity', description: 'The limit of places: 1 to 5 000; null removes the limit. A value under the number of Yes answers is accepted: nobody is removed, and no new Yes passes', required: false, type: 'int', example: 40)]
+    #[BodyParameter('capacity', description: 'The limit of places: 1 to 5 000; null removes the limit. A value under the number of Yes answers is accepted: nobody is removed, and no new Yes passes. With a live room, not above its places (400)', required: false, type: 'int', example: 40)]
     #[BodyParameter('replay_expected', description: 'true: a replay will exist, and members may answer "Replay only". false keeps the "Replay only" answers that exist', required: false, type: 'bool')]
     #[BodyParameter('cover_upload_cuid', description: 'The cuid of an image uploaded in this community; null removes the cover', required: false, type: 'string')]
     #[BodyParameter('cover_alt', description: 'Text alternative of the cover (up to 125 characters)', required: false, type: 'string')]
     #[BodyParameter('host_cuid', description: 'The user cuid of the new host: a member of the community who can read the space. Another host than the one of today is for the owner and the admins only, and an admin ranks above the host of today or is this host (400 for the others)', required: false, type: 'string')]
     #[BodyParameter('notes', description: 'After the event (#1516): notes in Markdown (up to 20 000 characters). Only on a published event whose end passed (400 otherwise); empty removes them at any time. Every reader of the event reads them, in a public space anyone on the internet', required: false, type: 'string')]
+    #[OpenApiResponse(422, 'A change that the event does not take now. For a published event with a live room, a new time or a longer one: the rooms of the instance are not free (metadata.free_starts gives the next free starts in UTC). A live room for the members who said Yes, with more Yes answers than places',
+        type: 'array{message: string, metadata: array{free_starts: list<string>}|null}')]
     final public function update(Request $request, Community $community, Space $space, Event $event): JsonResponse
     {
         $event = app(UpdatesEvents::class)->update($request->user() ?? throw new AuthenticationException, $event, $request->only([
@@ -192,10 +196,15 @@ class EventApiController extends Controller
      * there). Any other change is refused (422). The same state again changes nothing. A cancel is for the owner, the
      * admins, the host and the moderators of the space; the other changes for the owner, the admins and the host.
      *
+     * A published event with a live room has its slot: from 10 minutes before the start to 10 minutes after the end. A draft and a
+     * cancelled event have none. A change of the state counts in the limit of the new events of a minute (429).
+     *
      * @throws AuthenticationException
      */
     #[BodyParameter('state', description: 'draft, published or cancelled', required: true, type: 'string', example: 'published')]
     #[BodyParameter('notify_now', description: 'With state published: true tells the members at Everything now, without the 5 minutes of waiting. For the people who can moderate the space only (403 for the others). Default false', required: false, type: 'bool', example: false)]
+    #[OpenApiResponse(422, 'This change of the state is refused. For a publication of an event with a live room, also of a cancelled one: the rooms of the instance are not free (metadata.free_starts gives the next free starts in UTC), the event is longer than a live room stays open, or the community has as many events with a live room ahead as it can',
+        type: 'array{message: string, metadata: array{free_starts: list<string>}|null}')]
     final public function state(Request $request, Community $community, Space $space, Event $event): JsonResponse
     {
         $event = app(SetsEventStates::class)->setState($request->user() ?? throw new AuthenticationException, $event, $request->only(['state', 'notify_now']));

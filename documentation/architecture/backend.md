@@ -186,7 +186,7 @@ The voices and the pictures of a live room go through a media server beside the 
 1. `App\Contracts\Rooms\MediaServer` is all that the application asks of it: make a room, end it, list the rooms and the people, remove, mute, write attributes, sign a place, ask the time. There is no call that turns the microphone of another person on.
 2. `App\Support\Rooms\LiveKitMediaServer` is the client: HTTP and JSON, no package. Each call signs a token of 30 seconds with the one right that it needs, for one room. It writes no log, tries nothing again, and gives only the fields that it names. No answer is a `MediaServerUnavailableException`, a refusal a `MediaServerRefusedException`: both are a `MediaServerException`, and none holds a secret or the text of an answer.
 3. `Tests\Fakes\FakeMediaServer` is the same in memory, for the tests: `fail()` makes the next calls fail, `join()` opens a room with a place as a browser does. `tests/Unit/MediaServerContractTest.php` runs the same cases against both. `bash tools/test/rooms.sh` starts the real one, on your machine and in the CI job "Rooms". A new rule goes into that test first.
-4. `config/rooms.php` reads the four settings through `RoomsSettings`: all, or none. A wrong one stops the start with a text that names it. `Features::exists(KnowiiFeature::Rooms)` needs them too.
+4. `config/rooms.php` reads the four settings through `RoomsSettings`: all, or none. The four limits (people, minutes, sessions, booked events) have a default. A wrong one stops the start with a text that names it. `Features::exists(KnowiiFeature::Rooms)` needs them too.
 5. `MediaServerCheck` is the check `rooms` of `app:health`. In a full run its problem is a warning, because a failure there would undo an update of the application. Asked by its name on an instance without the service, the command says that the live rooms are not set. `rooms:idle` tells the update script whether a room is open, and with an exit code of its own that the media server does not answer: only then can the files of the media project be the cause.
 
 ## The live room of an event
@@ -199,12 +199,22 @@ An event with `has_room` takes place in a live room, in place of a meeting addre
 4. **`RoomNote`** is that memory, in the cache only. Who was in a room is stored in no table and written to no log: a refusal of a place is a `RoomRefusedException` or a `RoomChangedException`, and none of them is reported.
 5. **`RoomWebhook`** checks the signature and the hash of a message of the media server, and reads one value of it: the name of the room. Then the session is checked again.
 
-`LiveConnections` starts the check of every open session, so a new change of access that calls it has the rooms too. Two rules for new code:
+`LiveConnections` starts the check of every open session, so a new change of access that calls it has the rooms too. **The rooms are booked** (#1932). Every event with a room that is published has a slot, from 10 minutes before its start to 10 minutes after its end, and at most `ROOMS_MAX_SESSIONS` slots overlap on the instance:
+
+1. **`RoomSlots::book($event, $slotBefore)`** is the last step of the transaction of `CreateEvent`, `UpdateEvent` and `SetEventState`. The event is saved, then the lock of the bookings is taken (`AdvisoryLocks::ROOM_BOOKING`), then the question is asked, and a refusal takes the change back. After this lock, a transaction waits for rows of `room_sessions` only. An event without a room, a draft and a shorter event take no lock and make no query.
+2. A refusal names the next free times. It never says which event or community has the rooms.
+3. **`RoomSlots::assertOpens`** lets a room open before or after its slot when the rooms are free. In its slot it always opens.
+4. **`RoomSlots::closing`** says when an open session closes by itself, and why (`RoomClosing`). `endIfOver` and `GET /room` ask it. A session is safe until the end of its own slot.
+5. **`RoomCalendar`** holds the arithmetic, without the database. `tests/Unit/RoomCalendarTest.php` has its cases.
+6. **`RoomSize`** says how many Yes answers an event takes (`Event::placesLimit()`), how many people its room holds, and who finds a place at the door. Read the limit there, and never `capacity` alone.
+
+Three rules for new code:
 
 1. A new caller of `LiveConnections` needs a case in `tests/Feature/RoomAccessEndsTest.php`: the test fails without one.
 2. A new change that decides who joins one event calls `RoomPlaces::checkOf($event)`. One that ends the event or its place calls `RoomSessions::endOf($event, ...)`, in its transaction. A delete that takes events away with it calls `RoomSessions::endWith($events)` before the delete.
+3. A new action that changes the state, the times or `has_room` of an event calls `RoomSlots::book` as its last step. A new advisory lock gets its number in `App\Support\AdvisoryLocks`.
 
-`rooms:settle` runs each minute: it checks every open session, makes a room again that the media server lost, ends what is over (nobody there, nobody who can run it, too long, the feature switched off) and ends each room without a session. While the media server does not answer, the job `CheckRoomPlaces` tries again after 1, 5 and 15 seconds, then this command goes on. After a call without an answer, the jobs ask nobody for `MediaServerPause::SECONDS` seconds: their worker sends the live updates of the whole instance too. An instance without live rooms pays one short query a minute.
+`rooms:settle` runs each minute: it checks every open session, makes a room again that the media server lost, ends what is over (nobody there, nobody who can run it, too long, the rooms are booked, the feature switched off) and ends each room without a session. While the media server does not answer, the job `CheckRoomPlaces` tries again after 1, 5 and 15 seconds, then this command goes on. After a call without an answer, the jobs ask nobody for `MediaServerPause::SECONDS` seconds: their worker sends the live updates of the whole instance too. An instance without live rooms pays one short query a minute.
 
 For a test: `roomsSetUp($this)` makes a community, an event in a room and a media server in memory. `roomOpen()`, `roomEnter()`, `roomCall()` and `roomPeople()` play the people.
 

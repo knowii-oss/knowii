@@ -23,5 +23,5 @@ body:json {
 }
 
 docs {
-  Changes the state (#1513): draft to published, published to draft (not once it started), published to cancelled, cancelled to published. The same state again changes nothing (200). A cancel is for the owner, the admins, the host and the moderators of the space. The first publication of an event in the future tells the members at Everything. Ability events:write.
+  Changes the state (#1513): draft to published, published to draft (not once it started), published to cancelled, cancelled to published. The same state again changes nothing (200). A cancel is for the owner, the admins, the host and the moderators of the space. The first publication of an event in the future tells the members at Everything. An event with a live room, also a cancelled one, is published only when the rooms of the instance are free (#1932): 422, "The rooms are not free at this time. The next free times: ...", with metadata.free_starts. At most 5 new events and changes of a state a minute. Ability events:write.
 }
