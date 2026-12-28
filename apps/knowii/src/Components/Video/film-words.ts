@@ -36,6 +36,7 @@ export function filmLength(ms: number): string {
 export const FILM_WORDS = {
   film: 'Film',
   loading: 'The film loads',
+  slow: 'This takes longer than normal. Check your connection.',
   normalSpeed: 'Normal',
   goOn: (seconds: number) => `Go on at ${clock(seconds)}`,
   fromStart: 'Start from the beginning',
