@@ -229,6 +229,8 @@ describe('FilmPlayer (#1937)', () => {
 
       expect(await screen.findByRole('alert')).toBeInTheDocument();
       expect(film.load).not.toHaveBeenCalled();
+      // "Play" is disabled again: the focus does not get lost with it
+      await waitFor(() => expect(button('Try again')).toHaveFocus());
     });
   });
 

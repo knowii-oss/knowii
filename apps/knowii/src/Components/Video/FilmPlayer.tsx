@@ -204,6 +204,10 @@ export function FilmPlayer({ account, film, url, durationMs, title, onTryAgain }
     // The button "Try again" goes away, and "Play" works again
     focusAfterRender(() => playButton.current);
     if ((await onTryAgain?.()) === false) {
+      // "Play" works no more: the focus stays in the player until the page shows what is there now (EventAfter)
+      if (figure.current?.contains(document.activeElement) === true) {
+        focusAfterRender(() => againButton.current);
+      }
       setWaiting(false);
       setFailed(true);
       return;
