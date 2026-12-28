@@ -301,6 +301,16 @@ test('five changes of access that wait are one job for each open session, whatev
     Queue::assertPushed(CheckRoomPlaces::class, 4);
 });
 
+test('a recorder that no recording knows is taken out, as everybody without an account', function () {
+    $session = roomOpen();
+    roomEnter('host');
+    expect($this->media->join($this->media->signRecorder($session->room_name, 'a-recorder')))->toBe(101)
+        ->and($this->media->people($session->room_name))->toHaveCount(2);
+
+    roomSettle();
+    expect(roomPeople())->toBe(['host']);
+});
+
 test('nobody is taken out twice for one loss, and a second look comes once', function () {
     $session = roomOpen();
     roomEnter('host');
