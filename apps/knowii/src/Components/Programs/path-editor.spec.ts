@@ -10,6 +10,7 @@ import {
   draftOf,
   EMPTY_DRAFT,
   inputOf,
+  holdText,
   isOnHold,
   mergeMine,
   missingOf,
@@ -646,6 +647,17 @@ describe('every kind of target (#1865)', () => {
     const preview = previewOf({ ...EMPTY_DRAFT, steps: [step] }, null);
     expect(preview.counts.steps).toBe(holds ? 0 : 1);
     expect(preview.stages?.[0]?.steps[0]?.counts).toBe(holds ? false : undefined);
+  });
+
+  it.each([
+    ['a planned replay', { event: { ...event, replay: 'planned' as const } }, 'Members do not wait for it, until it has a replay.'],
+    ['no promise', { event: { ...event, replay: 'absent' as const } }, 'Members do not wait for it, until it has a replay.'],
+    ['no replay comes', { event: { ...event, replay: 'unavailable' as const } }, 'Members do not wait for it.'],
+    ['cancelled', { event: { ...event, state: 'cancelled' as const, replay: 'absent' as const } }, 'Members do not wait for it.'],
+    ['a draft', { event: { ...event, state: 'draft' as const } }, 'The event is a draft. Members do not see the step.'],
+    ['a course without a lesson', { lessons: 0 }, 'The course has no lesson yet. Members do not wait for it.'],
+  ])('says to the person who writes the program why a step is on hold: %s', (_what, changes, words) => {
+    expect(holdText({ ...newStep(PAGE), ...changes })).toBe(words);
   });
 
   it('leaves an event that is a draft out of the view of a member, and keeps its row without a number', () => {

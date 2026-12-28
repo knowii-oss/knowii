@@ -15,6 +15,12 @@ export type ApiResult<T> =
 export type ApiReplaceResult<T> = Extract<ApiResult<T>, { ok: true }> | (Extract<ApiResult<T>, { ok: false }> & { current?: T });
 
 /**
+ * Result of a removal that names the state it removes: as above, and nothing after a success
+ */
+export type ApiRemovalResult<T> =
+  Extract<ApiResult<undefined>, { ok: true }> | (Extract<ApiResult<undefined>, { ok: false }> & { current?: T });
+
+/**
  * Result of a call whose refusal can hold more than a message: `metadata` is not parsed
  */
 export type ApiMetadataResult<T> = Extract<ApiResult<T>, { ok: true }> | (Extract<ApiResult<T>, { ok: false }> & { metadata?: unknown });
@@ -156,6 +162,18 @@ export async function apiReplaceRequest<T>(
   return parsed.success
     ? { ok: true, message: answer.message, data: parsed.data }
     : { ok: false, status: answer.status, message: failureMessage, errors: {} };
+}
+
+/**
+ * `apiReplaceRequest()` for a removal: a success holds nothing (204)
+ */
+export async function apiRemovalRequest<T>(url: string, schema: z.ZodType<T>, failureMessage: string): Promise<ApiRemovalResult<T>> {
+  const answer = await callApi('delete', url, failureMessage);
+  if (answer.ok) {
+    return { ok: true, message: answer.message, data: undefined };
+  }
+  const current = answer.status === HttpStatus.CONFLICT ? schema.safeParse(answer.envelope?.['data']) : null;
+  return { ...refusalOf(answer), ...(current?.success === true ? { current: current.data } : {}) };
 }
 
 /**

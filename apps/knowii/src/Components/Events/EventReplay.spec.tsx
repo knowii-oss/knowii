@@ -30,21 +30,28 @@ const PLAYER = {
 } as const;
 
 type Team = NonNullable<EventReplayData['team']>;
-const team = (changes: Partial<Team> = {}): Team => ({ state: null, url: null, video: null, members_told: false, ...changes });
+const team = (changes: Partial<Team> = {}): Team => ({
+  state: null,
+  url: null,
+  video: null,
+  version: 'v-nothing',
+  members_told: false,
+  ...changes,
+});
 const planned = { state: 'planned', planned_until: '2026-11-25T17:00:00.000000Z' } as const;
 // The four cases of the block, as the server gives them after the end of an event that promised a replay
 const missing = (changes: Partial<Team> = {}) => replayFixture({ ...planned, team: team(changes) });
 const unpublished = (changes: Partial<Team> = {}) =>
-  replayFixture({ ...planned, team: team({ state: 'ready', url: LINK, members_told: true, ...changes }) });
+  replayFixture({ ...planned, team: team({ state: 'ready', url: LINK, version: 'v-hidden', members_told: true, ...changes }) });
 const published = (url: string = LINK) =>
   replayFixture({
     state: 'published',
     source: 'link',
     url,
     published_at: '2026-11-19T09:00:00.000000Z',
-    team: team({ state: 'ready', url, members_told: true }),
+    team: team({ state: 'ready', url, version: `v-published ${url}`, members_told: true }),
   });
-const none = () => replayFixture({ state: 'unavailable', team: team({ state: 'none' }) });
+const none = () => replayFixture({ state: 'unavailable', team: team({ state: 'none', version: 'v-none' }) });
 
 const saved = (data: EventReplayData): ApiResult<EventReplayData> => ({ ok: true, message: 'Replay', data });
 const refused = (message: string, errors: Record<string, string[]> = {}) => ({ ok: false, status: 400, message, errors }) as const;
@@ -54,8 +61,11 @@ const refused = (message: string, errors: Record<string, string[]> = {}) => ({ o
  */
 function mount(replay: EventReplayData, after: EventReplayData = replay) {
   const reload = vi.fn();
+  // Another person changes the replay, and the live update brings it
+  let changeElsewhere: (now: EventReplayData) => void = () => undefined;
   function Page() {
     const [shown, setShown] = useState(replay);
+    changeElsewhere = setShown;
     return (
       <main>
         <h2>After the event</h2>
@@ -72,7 +82,7 @@ function mount(replay: EventReplayData, after: EventReplayData = replay) {
       </main>
     );
   }
-  return { ...render(<Page />), reload };
+  return { ...render(<Page />), reload, changeElsewhere: (now: EventReplayData) => act(() => changeElsewhere(now)) };
 }
 
 const save = () => vi.spyOn(knowiiApiClient.communities.events.replay, 'save');
@@ -163,7 +173,7 @@ describe('the replay for the people who run the event (#1936)', () => {
       await userEvent.type(field(), ` ${LINK} `);
       await userEvent.click(button('Publish the replay'));
 
-      expect(call).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', { url: LINK, published: true });
+      expect(call).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', { url: LINK, published: true, expected_version: 'v-nothing' });
       expect(reload).toHaveBeenCalledOnce();
       await expectState('Published', 'The replay is published.');
     });
@@ -174,7 +184,7 @@ describe('the replay for the people who run the event (#1936)', () => {
 
       await userEvent.click(button('Publish the replay'));
 
-      expect(call).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', { published: true });
+      expect(call).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', { published: true, expected_version: 'v-hidden' });
       await expectState('Published', 'The replay is published.');
     });
 
@@ -184,7 +194,7 @@ describe('the replay for the people who run the event (#1936)', () => {
 
       await userEvent.click(button('Take back'));
 
-      expect(call).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', { published: false });
+      expect(call).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', { published: false, expected_version: `v-published ${LINK}` });
       await expectState('Not published', 'Members do not see the replay any more. Its link stays here.');
       expect(screen.getByRole('link', { name: /Watch the replay/ })).toBeInTheDocument();
     });
@@ -199,7 +209,7 @@ describe('the replay for the people who run the event (#1936)', () => {
       expect(call).not.toHaveBeenCalled();
       await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
 
-      expect(call).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1');
+      expect(call).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', `v-published ${LINK}`);
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       await expectState('No replay yet', 'The replay is removed.');
     });
@@ -208,7 +218,7 @@ describe('the replay for the people who run the event (#1936)', () => {
       const call = save().mockResolvedValue(saved(none()));
       const { unmount } = mount(missing(), none());
       await userEvent.click(button('There will be no replay'));
-      expect(call).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', { state: 'none' });
+      expect(call).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', { state: 'none', expected_version: 'v-nothing' });
       await expectState('No replay', 'Saved. Members read that the replay is not available.');
       unmount();
 
@@ -216,13 +226,13 @@ describe('the replay for the people who run the event (#1936)', () => {
       const undo = remove();
       mount(none(), missing());
       await userEvent.click(button('Undo'));
-      expect(undo).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1');
+      expect(undo).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', 'v-none');
       await expectState('No replay yet', 'Undone. You can add a replay.');
     });
 
     it.each([
       ['published', published(), 'Members see the new link at once. Nobody is told again.', 'Published', {}],
-      // The request says it too: another person can have removed the replay meanwhile, and a new link is published
+      // The request says it too: this person can have read that another one removed the replay, and a new link is published
       ['not published', unpublished(), 'Members see it only after you publish it.', 'Not published', { published: false }],
     ])('"Change the link" of a replay that is %s keeps it as it is', async (_case, replay, hint, state, extra) => {
       const call = save().mockResolvedValue(saved(replay));
@@ -237,7 +247,11 @@ describe('the replay for the people who run the event (#1936)', () => {
       await userEvent.type(field(), `${LINK}/2`);
       await userEvent.click(button('Save the link'));
 
-      expect(call).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', { url: `${LINK}/2`, ...extra });
+      expect(call).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', {
+        url: `${LINK}/2`,
+        ...extra,
+        expected_version: replay.team?.version,
+      });
       await expectState(state, 'The link is saved.');
     });
 
@@ -335,8 +349,42 @@ describe('the replay for the people who run the event (#1936)', () => {
       expect(await screen.findByText(words)).toHaveAttribute('role', 'alert');
       expect(field()).toHaveValue(LINK);
       expect(field()).toHaveFocus();
-      expect(reload).not.toHaveBeenCalled();
+      // The refusal can be about the event, which another person cancelled or moved: the page reads it again
+      expect(reload).toHaveBeenCalledOnce();
       expect(showToast).not.toHaveBeenCalled();
+    });
+
+    it('without an answer of the server changes nothing on the page', async () => {
+      save().mockResolvedValue({ ok: false, status: 0, message: 'Failed to save the replay.', errors: {} });
+      const { reload } = mount(published());
+
+      await userEvent.click(button('Take back'));
+
+      expect(await screen.findByText('Failed to save the replay.')).toHaveAttribute('role', 'alert');
+      expect(button('Take back')).toHaveFocus();
+      expect(reload).not.toHaveBeenCalled();
+    });
+
+    it('that takes the block away with the event is a message of the page', async () => {
+      save().mockResolvedValue(
+        refused('The provided data is invalid', { published: ['Add the replay once the event is published and over.'] }),
+      );
+      function Page() {
+        const [isThere, setIsThere] = useState(true);
+        const replay = unpublished();
+        return isThere ? (
+          <EventReplay ids={['c1', 's1', 'e1']} title="A" replay={replay} team={replay.team as Team} onChanged={() => setIsThere(false)} />
+        ) : null;
+      }
+      const { container } = render(<Page />);
+
+      await userEvent.click(button('Publish the replay'));
+
+      await waitFor(() => expect(container).toBeEmptyDOMElement());
+      expect(showToast).toHaveBeenCalledExactlyOnceWith({
+        severity: 'error',
+        summary: 'Add the replay once the event is published and over.',
+      });
     });
 
     it('of "Take back" stays in the block, with the words of the server and the focus on the button', async () => {
@@ -374,6 +422,135 @@ describe('the replay for the people who run the event (#1936)', () => {
 
       expect(await within(dialog).findByText('Failed to remove the replay.')).toBeInTheDocument();
       expect(showToast).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('another person changed the replay', () => {
+    const WORDS = 'The replay was changed in another place, and nothing was saved.';
+    const NOTE = 'The replay was changed in another place. This is how it is now.';
+    // The server answers with the replay of now (409)
+    const conflict = (current: EventReplayData) => ({ ok: false, status: 409, message: WORDS, errors: {}, current }) as const;
+    const note = () => screen.getAllByRole('status').map((one) => one.textContent);
+
+    it.each([
+      ['"Undo"', none(), 'Undo', published(), 'Published', ['Take back', 'Change the link', 'Remove']],
+      ['"Take back"', published(), 'Take back', missing(), 'No replay yet', ['Publish the replay', 'There will be no replay']],
+      [
+        '"There will be no replay"',
+        missing(),
+        'There will be no replay',
+        published(),
+        'Published',
+        ['Take back', 'Change the link', 'Remove'],
+      ],
+      ['"Publish the replay"', unpublished(), 'Publish the replay', none(), 'No replay', ['Undo']],
+    ])('%s on an old page is refused, and the block shows the replay of now', async (_case, seen, press, now, state, acts) => {
+      save().mockResolvedValue(conflict(now));
+      const undo = vi.spyOn(knowiiApiClient.communities.events.replay, 'remove').mockResolvedValue(conflict(now));
+      // The page keeps the event of before: the answer is enough
+      const { container, reload } = mount(seen);
+
+      await userEvent.click(button(press));
+
+      expect(await screen.findByText(WORDS)).toHaveAttribute('role', 'alert');
+      expect(title()).toHaveAccessibleName(`Replay: ${state}`);
+      expect(buttons()).toEqual(acts);
+      // The button is gone: the title has the focus, and never the page
+      await waitFor(() => expect(title()).toHaveFocus());
+      expect(reload).toHaveBeenCalledOnce();
+      expect(showToast).not.toHaveBeenCalled();
+      expect(undo).toHaveBeenCalledTimes(press === 'Undo' ? 1 : 0);
+      // Said once
+      expect(note()).toEqual(['']);
+      await noViolation(container);
+    });
+
+    it('the next act names the replay that the refusal showed', async () => {
+      const call = save().mockResolvedValueOnce(conflict(unpublished())).mockResolvedValueOnce(saved(published()));
+      mount(missing(), unpublished());
+
+      await userEvent.type(field(), `${LINK}/mine`);
+      await userEvent.click(button('Publish the replay'));
+      await screen.findByText(WORDS);
+      await userEvent.click(button('Publish the replay'));
+
+      await waitFor(() => expect(call).toHaveBeenLastCalledWith('c1', 's1', 'e1', { published: true, expected_version: 'v-hidden' }));
+    });
+
+    it('the question "Remove this replay?" is about the replay of the moment it opened', async () => {
+      const call = vi.spyOn(knowiiApiClient.communities.events.replay, 'remove').mockResolvedValue(conflict(published(`${LINK}/2`)));
+      const { changeElsewhere } = mount(published(), published(`${LINK}/2`));
+
+      await userEvent.click(button('Remove'));
+      const dialog = await screen.findByRole('dialog');
+      changeElsewhere(published(`${LINK}/2`));
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+
+      expect(call).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', `v-published ${LINK}`);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(screen.getByText(WORDS)).toHaveAttribute('role', 'alert');
+      await waitFor(() => expect(title()).toHaveFocus());
+      expect(screen.getByRole('link', { name: /Watch the replay/ })).toHaveAttribute('href', `${LINK}/2`);
+    });
+
+    it.each([
+      ['a publication', published(), 'Published'],
+      ['"There will be no replay"', none(), 'No replay'],
+    ])(
+      'while this person types a link: %s takes the form away, the title takes the focus, and the link stays',
+      async (_case, now, state) => {
+        const { changeElsewhere } = mount(missing());
+        expect(note()).toEqual(['']);
+        await userEvent.type(field(), `${LINK}/mine`);
+
+        changeElsewhere(now);
+
+        expect(title()).toHaveFocus();
+        expect(title()).toHaveAccessibleName(`Replay: ${state}`);
+        expect(note()).toEqual([NOTE]);
+
+        changeElsewhere(missing());
+        expect(field()).toHaveValue(`${LINK}/mine`);
+      },
+    );
+
+    it('"Change the link" then offers the link that this person typed', async () => {
+      const { changeElsewhere } = mount(missing());
+      await userEvent.type(field(), `${LINK}/mine`);
+      changeElsewhere(published());
+
+      await userEvent.click(button('Change the link'));
+
+      expect(field()).toHaveValue(`${LINK}/mine`);
+      // "Cancel" forgets it
+      await userEvent.click(button('Cancel'));
+      await userEvent.click(button('Change the link'));
+      expect(field()).toHaveValue(LINK);
+    });
+
+    it('does not move the focus of a person who is somewhere else, or whose control stays', async () => {
+      const { changeElsewhere } = mount(missing());
+      changeElsewhere(unpublished());
+      expect(document.body).toHaveFocus();
+      expect(note()).toEqual([NOTE]);
+
+      button('Remove').focus();
+      changeElsewhere(published());
+      expect(button('Remove')).toHaveFocus();
+    });
+
+    it('says nothing after an act of this person, also when nobody could say what is there now', async () => {
+      vi.spyOn(knowiiApiClient.communities.events.replay, 'get').mockResolvedValue(refused('Failed to load the replay.'));
+      vi.spyOn(knowiiApiClient.communities.events.replay, 'remove').mockResolvedValue({ ok: true, message: '', data: undefined });
+      const { changeElsewhere } = mount(none(), missing());
+
+      await userEvent.click(button('Undo'));
+
+      await expectState('No replay yet', 'Undone. You can add a replay.');
+      expect(note()).toEqual(['']);
+      // The next change is of another person again
+      changeElsewhere(published());
+      expect(note()).toEqual([NOTE]);
     });
   });
 

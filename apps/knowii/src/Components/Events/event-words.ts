@@ -262,6 +262,11 @@ export const EVENT_WORDS = {
   replayRemoveQuestion: 'Remove this replay?',
   replayRemoveExplanation: 'The link goes. To hide the replay and keep its link, use \u201cTake back\u201d.',
   replayRemoveUnpublishedExplanation: 'The link goes. Members do not see it now.',
+  // The page follows a change of another manager, or of another tab
+  replayChangedElsewhere: 'The replay was changed in another place. This is how it is now.',
+  // A cancelled event has no replay for its members, and the people who run it keep the link
+  replayOfCancelled:
+    'The event is cancelled, so members do not see its replay. Only the people who run this event see it. When the event is published again, the replay is as it was.',
   replayLinkMissing: 'Paste the address of the replay',
   replayLinkWrong: 'Use an address that starts with http:// or https://',
   replayDone: {

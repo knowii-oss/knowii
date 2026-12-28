@@ -17,10 +17,11 @@ headers {
 
 body:json {
   {
-    "url": "https://replays.example.com/weekly-review"
+    "url": "https://replays.example.com/weekly-review",
+    "expected_version": "<team.version of the last read>"
   }
 }
 
 docs {
-  The host, the owner and the admins add or change the link of the replay (#1936), once the event is published and over (400 before: "Add the replay once the event is published and over."). A new link is published, unless published is false. A change of a link keeps it as it is, published or not. The server never opens the link. The members who answered Yes or Replay only are told at the first publication, once. Ability events:write.
+  The host, the owner and the admins add or change the link of the replay (#1936), once the event is published and over (400 before: "Add the replay once the event is published and over."). A new link is published, unless published is false. A change of a link keeps it as it is, published or not. The server never opens the link. The members who answered Yes or Replay only are told at the first publication, once. Send the team.version of your last read as expected_version: when the replay is another one now, nothing is changed, and the 409 says what is there and holds the replay of now in data. Ability events:write.
 }

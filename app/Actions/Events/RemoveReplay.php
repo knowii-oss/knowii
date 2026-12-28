@@ -8,20 +8,25 @@ use App\Models\Replay;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
 
 /**
  * Remove the replay of an event, or take "there is no replay" back (#1936, ADR 0096): for the people who run the event, at
- * any time. Nothing happens when there is nothing to remove
+ * any time. With `expected_version`, only the replay that the person saw goes (ReplayChange). Without it, nothing happens when
+ * there is nothing to remove
  */
 class RemoveReplay implements RemovesReplays
 {
-    final public function remove(User $user, Event $event): Event
+    final public function remove(User $user, Event $event, array $input = []): Event
     {
         EventPublication::assertVisible($user, $event);
         Gate::forUser($user)->authorize('manageReplay', $event);
         Log::info('Processing request to remove the replay of an event', ['event' => $event->cuid]);
 
-        return ReplayChange::of($user, $event, static function (Event $locked, ?Replay $replay): void {
+        /** @var array{expected_version?: string} $validated */
+        $validated = Validator::make($input, [ReplayChange::FIELD_EXPECTED_VERSION => ReplayChange::EXPECTED_VERSION_RULES])->validate();
+
+        return ReplayChange::of($user, $event, $validated['expected_version'] ?? null, static function (Event $locked, ?Replay $replay): void {
             $replay?->delete();
         });
     }

@@ -27,7 +27,7 @@ export type EventReplayState = z.infer<typeof eventReplayStateSchema>;
 
 /**
  * The replay of an event (#1936, ADR 0096), for the members who can see the event. Every field but `team` is what they read, the
- * same for every reader: a replay that is not published is not in them. `team` is for the people who run the event, else null.
+ * same for every reader: a replay that is not published is not in them, and a cancelled event gives none. `team` is for the people who run the event, else null.
  */
 export const eventReplaySchema = z.object({
   state: eventReplayStateSchema,
@@ -45,6 +45,8 @@ export const eventReplaySchema = z.object({
       state: z.enum(['ready', 'none']).nullable(),
       url: z.string().nullable(),
       video: pageVideoSchema.nullable(),
+      // What the replay is now: a change names it (`expected_version`), and another one is refused (409)
+      version: z.string(),
       // The members who answered were told, which happens once
       members_told: z.boolean(),
     })

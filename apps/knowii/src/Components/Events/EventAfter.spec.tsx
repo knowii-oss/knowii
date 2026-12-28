@@ -55,6 +55,30 @@ describe('EventAfter, the section after the event (#1516, design 2.4 and 6.2 poi
     }
   });
 
+  it('gives the people who run a cancelled event the link of its replay, and says that members do not see it', async () => {
+    const team = { state: 'ready', url: 'https://example.com/replay', video: null, version: 'v1', members_told: true };
+    const cancelled = past({ state: 'cancelled', replay: replayFixture({ team }), notes: 'The slides', notes_html: '<p>The slides</p>' });
+    const { container, unmount } = renderAfter(cancelled, { canUpdate: true });
+
+    const section = screen.getByRole('region', { name: 'Replay' });
+    expect(within(section).getByText(EVENT_WORDS.replayOfCancelled)).toBeInTheDocument();
+    expect(within(section).getByRole('link', { name: /Watch the replay/ })).toHaveAttribute('href', 'https://example.com/replay');
+    expect(within(section).queryByRole('button')).toBeNull();
+    expect(screen.queryByText('The slides')).toBeNull();
+    await expectNoViolation(container);
+    unmount();
+
+    // Before the end, and without a link, there is nothing to say
+    for (const [event, now] of [
+      [cancelled, BEFORE],
+      [past({ state: 'cancelled', replay: replayFixture({ team: { ...team, state: 'none', url: null } }) }), AFTER],
+    ] as const) {
+      const { container: empty, unmount: away } = renderAfter(event, { canUpdate: true, now });
+      expect(empty.querySelector('section')).toBeNull();
+      away();
+    }
+  });
+
   it('shows the player of a lesson that loads nothing before Play, then the notes, then the link of the host', async () => {
     const { container } = renderAfter(
       past({ replay: PUBLISHED, notes: 'The **slides**', notes_html: '<p>The <strong>slides</strong></p>' }),
@@ -112,7 +136,7 @@ describe('EventAfter, the section after the event (#1516, design 2.4 and 6.2 poi
   });
 
   it('shows the block of the team when the server sends it, and never without it (#1936)', () => {
-    const team = { state: 'ready', url: 'https://example.com/replay', video: null, members_told: true };
+    const team = { state: 'ready', url: 'https://example.com/replay', video: null, version: 'v1', members_told: true };
     const { unmount } = renderAfter(past({ replay: replayFixture({ state: 'planned', team }) }), { canUpdate: true });
     expect(screen.getByRole('heading', { level: 3, name: 'Replay: Not published' })).toBeInTheDocument();
     unmount();

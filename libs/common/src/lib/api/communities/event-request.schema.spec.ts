@@ -196,12 +196,15 @@ describe('eventRequestSchema (#1514, ADR 0053)', () => {
   it('takes a link of a replay, its publication, or "there is no replay" alone (#1936)', () => {
     const takes = (input: unknown) => eventReplayRequestSchema.safeParse(input).success;
 
-    expect(eventReplayRequestSchema.parse({ url: ' https://example.com/replay ' })).toEqual({ url: 'https://example.com/replay' });
-    expect([{ url: 'https://example.com', published: false }, { published: true }, { state: 'none' }].map(takes)).toEqual([
-      true,
-      true,
-      true,
-    ]);
+    const seen = { expected_version: 'v1' };
+    expect(eventReplayRequestSchema.parse({ url: ' https://example.com/replay ', ...seen })).toEqual({
+      url: 'https://example.com/replay',
+      ...seen,
+    });
+    const changes = [{ url: 'https://example.com', published: false }, { published: true }, { state: 'none' }];
+    expect(changes.map((change) => takes({ ...change, ...seen }))).toEqual([true, true, true]);
+    // Each one says which replay the person saw
+    expect(changes.filter(takes)).toEqual([]);
     expect(
       [
         {},
@@ -210,7 +213,7 @@ describe('eventRequestSchema (#1514, ADR 0053)', () => {
         { url: `https://example.com/${'a'.repeat(2048)}` },
         { state: 'ready' },
         { state: 'none', published: true },
-      ].filter(takes),
+      ].filter((change) => takes({ ...change, ...seen })),
     ).toEqual([]);
   });
 

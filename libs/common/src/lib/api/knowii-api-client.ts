@@ -244,8 +244,17 @@ import {
   programTargetsSchema,
   userProgramSchema,
 } from '../types/program.schema';
-import type { ApiMetadataResult, ApiReplaceResult, ApiResult } from './api-result';
-import { apiPageRequest, apiPageRequestWith, apiPath, apiReplaceRequest, apiRequest, apiRequestWith, fieldErrors } from './api-result';
+import type { ApiMetadataResult, ApiRemovalResult, ApiReplaceResult, ApiResult } from './api-result';
+import {
+  apiPageRequest,
+  apiPageRequestWith,
+  apiPath,
+  apiRemovalRequest,
+  apiReplaceRequest,
+  apiRequest,
+  apiRequestWith,
+  fieldErrors,
+} from './api-result';
 import type { EventReplayRequest, EventRequest, EventScope, EventUpdateRequest } from './communities/event-request.schema';
 import type { EventReplay, EventState, SpaceEvent } from '../types/event.schema';
 import { eventReplaySchema, eventSchema } from '../types/event.schema';
@@ -1007,10 +1016,16 @@ export const knowiiApiClient = {
             'Failed to load the replay.',
           ),
         /**
-         * A new link is published, unless `published` is false. A change of a link keeps it as it is
+         * A new link is published, unless `published` is false. A change of a link keeps it as it is. When the replay is not the one
+         * of `expected_version` any more, nothing is saved (409), and `current` holds the replay of now
          */
-        save: (communityCuid: string, spaceCuid: string, eventCuid: string, input: EventReplayRequest): Promise<ApiResult<EventReplay>> =>
-          apiRequest(
+        save: (
+          communityCuid: string,
+          spaceCuid: string,
+          eventCuid: string,
+          input: EventReplayRequest,
+        ): Promise<ApiReplaceResult<EventReplay>> =>
+          apiReplaceRequest(
             'patch',
             eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_REPLAY_API_PATH),
             eventReplaySchema,
@@ -1018,13 +1033,17 @@ export const knowiiApiClient = {
             input,
           ),
         /**
-         * Removes the replay, or takes "there is no replay" back (204, also when there was nothing)
+         * Removes the replay that the person saw, or takes "there is no replay" back (204). `expectedVersion` as in `save`
          */
-        remove: (communityCuid: string, spaceCuid: string, eventCuid: string): Promise<ApiResult<undefined>> =>
-          apiRequest(
-            'delete',
-            eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_REPLAY_API_PATH),
-            null,
+        remove: (
+          communityCuid: string,
+          spaceCuid: string,
+          eventCuid: string,
+          expectedVersion: string,
+        ): Promise<ApiRemovalResult<EventReplay>> =>
+          apiRemovalRequest(
+            `${eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_REPLAY_API_PATH)}?expected_version=${encodeURIComponent(expectedVersion)}`,
+            eventReplaySchema,
             'Failed to remove the replay.',
           ),
       },

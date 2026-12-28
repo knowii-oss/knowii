@@ -298,13 +298,11 @@ class Event extends Model
     }
 
     /**
-     * The replay that the members have, or null: the one place of the rule, with `publishedReplaySql` for the database
+     * The replay that the members have, or null: `replayState` holds the rule
      */
     final public function publishedReplay(): ?Replay
     {
-        $replay = $this->replay;
-
-        return $replay !== null && $replay->state === KnowiiReplayState::Ready && $replay->published_at !== null ? $replay : null;
+        return $this->replayState() === KnowiiEventReplayState::Published ? $this->replay : null;
     }
 
     final public function hasPublishedReplay(): bool
@@ -313,14 +311,14 @@ class Event extends Model
     }
 
     /**
-     * The rule of `publishedReplay` for the database
+     * The rule of a published replay (`replayState`) for the database
      *
      * @param  literal-string  $events  The table or the alias of the events
      * @return literal-string
      */
     public static function publishedReplaySql(string $events): string
     {
-        return 'EXISTS (SELECT 1 FROM replays WHERE replays.event_id = '.$events.".id AND replays.state = 'ready' AND replays.published_at IS NOT NULL)";
+        return '('.$events.".state <> 'cancelled' AND EXISTS (SELECT 1 FROM replays WHERE replays.event_id = ".$events.".id AND replays.state = 'ready' AND replays.published_at IS NOT NULL))";
     }
 
     /**
@@ -336,17 +334,32 @@ class Event extends Model
 
     /**
      * What the members read about the replay (#1936, ADR 0096), worked out at each read. A replay that is not published
-     * changes nothing: the answer is the one of an event without a replay
+     * changes nothing: the answer is the one of an event without a replay. A cancelled event gives no replay: its row stays
+     * for the people who run it, and the members have it again when the event is back
      */
     final public function replayState(): KnowiiEventReplayState
     {
+        $replay = $this->replay;
+
         return match (true) {
-            $this->hasPublishedReplay() => KnowiiEventReplayState::Published,
-            $this->replay?->state === KnowiiReplayState::None => KnowiiEventReplayState::Unavailable,
-            ! $this->replay_expected || $this->state === KnowiiEventState::Cancelled => KnowiiEventReplayState::Absent,
+            $this->state === KnowiiEventState::Cancelled => KnowiiEventReplayState::Absent,
+            $replay?->state === KnowiiReplayState::Ready && $replay->published_at !== null => KnowiiEventReplayState::Published,
+            $replay?->state === KnowiiReplayState::None => KnowiiEventReplayState::Unavailable,
+            ! $this->replay_expected => KnowiiEventReplayState::Absent,
             $this->replayPlannedUntil()->isFuture() => KnowiiEventReplayState::Planned,
             default => KnowiiEventReplayState::Unavailable,
         };
+    }
+
+    /**
+     * What the people who run the event see of the replay, as one short text: a change of the replay names the version that the
+     * person saw (ReplayChange). The same row gives the same text, and nothing is stored
+     */
+    final public function replayVersion(): string
+    {
+        $replay = $this->replay;
+
+        return substr(hash('sha256', serialize([$replay?->state->value, $replay?->source?->value, $replay?->url, $replay?->path, $replay?->published_at !== null])), 0, 16);
     }
 
     /**

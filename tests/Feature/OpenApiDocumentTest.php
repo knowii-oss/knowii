@@ -339,10 +339,12 @@ test('the routes of the replay of an event are documented, with their fields and
 
     expect($replay)->toHaveKeys(['get', 'patch', 'delete'])
         ->and(($replay['get']['summary'] ?? '').($replay['get']['description'] ?? ''))->toContain('what the members read')
-        ->and(array_keys($fields))->toBe(['url', 'published', 'state'])
+        ->and(array_keys($fields))->toBe(['url', 'published', 'state', 'expected_version'])
         ->and($fields['url']['description'] ?? '')->toContain('never a visitor')
-        ->and(array_keys($replay['patch']['responses'] ?? []))->toContain(200, 422)
-        ->and(array_keys($replay['delete']['responses'] ?? []))->toContain(204);
+        ->and(array_keys($replay['patch']['responses'] ?? []))->toContain(200, 409, 422)
+        ->and(array_keys($replay['delete']['responses'] ?? []))->toContain(204, 409)
+        // The version that the person saw is in the address of a removal
+        ->and(array_column($replay['delete']['parameters'] ?? [], 'in', 'name')['expected_version'] ?? null)->toBe('query');
 });
 
 test('the routes of the comments of an event are documented, with their body and no reaction on the event itself (#1516)', function () {

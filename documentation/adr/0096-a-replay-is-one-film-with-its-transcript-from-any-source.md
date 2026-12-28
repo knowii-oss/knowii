@@ -17,8 +17,9 @@ An event has a replay link today. Communities use other meeting tools, their fil
 4. The transcript is a list of lines with a start, an end, a speaker and a text. The captions are made from the lines, and nothing else holds the text.
 5. The speech model runs on the server of the instance, behind an interface, after the session. The name of a speaker comes from the file of their microphone. No voice is compared with another one.
 6. The text says that a machine wrote it. A person can correct each line, and a corrected line is not overwritten.
-7. An event that promised a replay says "not available" 7 days after its end.
+7. An event that promised a replay says "not available" 7 days after its end. A cancelled event gives no replay to its readers: the people who run it keep it, and it is back when the event is.
 8. The feature `recordings` holds the stored films, the text by a machine and the recording of rooms. It does not need `rooms` any more, which amends the list of [ADR 0087](0087-one-class-answers-which-features-an-instance-has.md). A link needs no plan.
+9. An act on a replay names the version that the person saw (`expected_version`), as a save of a program does. When another replay is there, the server changes nothing, answers 409 and says what is there now.
 
 ## Consequences
 

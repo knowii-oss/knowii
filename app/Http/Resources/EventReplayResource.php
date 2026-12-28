@@ -45,6 +45,8 @@ class EventReplayResource extends AbstractKnowiiJsonResource
                 // The row, published or not: ready, or none ("there is no replay"). Null: nothing yet
                 'state' => $event->replay?->state->value,
                 ...self::media($event->replay),
+                // What this is now. A change names it (`expected_version`)
+                'version' => $event->replayVersion(),
                 // The members who answered are told once
                 'members_told' => $event->replay_notified_at !== null,
             ] : null,
