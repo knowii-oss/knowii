@@ -5,6 +5,7 @@ namespace App\Actions\Events;
 use App\Contracts\Notifications\Notifies;
 use App\Enums\KnowiiEventNotice;
 use App\Enums\KnowiiReplayState;
+use App\Events\Events\ReplayChanged;
 use App\Events\Spaces\SpaceContentChanged;
 use App\Exceptions\ConflictException;
 use App\Models\Event;
@@ -21,7 +22,8 @@ use Illuminate\Support\Facades\DB;
  * A change can name the version that the person saw (`expected_version`, Event::replayVersion()). When the replay is another one
  * under the lock, nothing is saved, and the refusal (409) says what is there now.
  *
- * The live update goes only when what the members read changes. The members who answered Yes or Replay only are told when the
+ * The live update of the space goes only when what the members read changes. Another change goes to the people who run the event, and
+ * to nobody else (ReplayChanged). The members who answered Yes or Replay only are told when the
  * event has a published replay for the first time, once (`replay_notified_at`, #1482).
  */
 final class ReplayChange
@@ -41,12 +43,13 @@ final class ReplayChange
      */
     public static function of(User $user, Event $event, ?string $expectedVersion, Closure $write): Event
     {
-        [$isRead, $isFirst] = DB::transaction(static function () use ($event, $expectedVersion, $write): array {
+        [$isRead, $isChanged, $isFirst] = DB::transaction(static function () use ($event, $expectedVersion, $write): array {
             $locked = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
             if ($expectedVersion !== null && ! hash_equals($locked->replayVersion(), $expectedVersion)) {
                 throw new ConflictException(self::CHANGED_MEANWHILE.' '.self::whatIsThere($locked->replay));
             }
             $before = self::whatMembersRead($locked);
+            $versionBefore = $locked->replayVersion();
             $write($locked, $locked->replay);
             $locked->unsetRelation('replay');
             $isFirst = $locked->replay_notified_at === null && $locked->hasPublishedReplay();
@@ -58,11 +61,14 @@ final class ReplayChange
             $event->setRawAttributes($locked->getAttributes(), true);
             $event->setRelation('replay', $locked->replay);
 
-            return [self::whatMembersRead($locked) !== $before, $isFirst];
+            return [self::whatMembersRead($locked) !== $before, $locked->replayVersion() !== $versionBefore, $isFirst];
         });
 
-        if ($isRead) {
+        // The space of a draft hears nothing: its replay is a matter of the people who run it
+        if ($isRead && ! $event->isDraft()) {
             EventPublication::broadcast(SpaceContentChanged::EVENT_UPDATED, $event, $user);
+        } elseif ($isChanged) {
+            event(ReplayChanged::for($event));
         }
         if ($isFirst) {
             app(Notifies::class)->notifyAnswers($event, KnowiiEventNotice::Replay, $user->id);

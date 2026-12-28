@@ -6,10 +6,12 @@ use App\Contracts\Events\RemovesReplays;
 use App\Contracts\Events\SavesReplays;
 use App\Contracts\Events\SetsEventStates;
 use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiReplaySource;
 use App\Enums\KnowiiReplayState;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
+use App\Events\Events\ReplayChanged;
 use App\Events\Spaces\SpaceContentChanged;
 use App\Exceptions\BusinessException;
 use App\Exceptions\ConflictException;
@@ -22,6 +24,7 @@ use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Support\Films\FilmResponse;
 use Carbon\CarbonImmutable;
+use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
@@ -227,6 +230,57 @@ test('the live update goes when what the members read changes, and never for a r
         ->and($sent($save(['state' => 'none'])))->toBe(1)
         ->and($sent($save(['state' => 'none'])))->toBe(0)
         ->and($sent($remove))->toBe(1);
+});
+
+test('a change that the members do not read reaches the people who run the event only, with identifiers', function () {
+    $sent = function (Closure $change): array {
+        Event::fake([SpaceContentChanged::class, ReplayChanged::class]);
+        $change();
+
+        return Event::dispatched(ReplayChanged::class)->map(static fn (array $arguments): ReplayChanged => $arguments[0])->all();
+    };
+    $save = fn (array $input) => fn () => app(SavesReplays::class)->save($this->c['host'], $this->event, $input);
+    $channelsOf = fn (string ...$people): array => array_map(fn (string $person): string => 'private-user.'.$this->c[$person]->cuid, $people);
+
+    $updates = $sent($save(['url' => RPL_LINK, 'published' => false]));
+    expect($updates)->toHaveCount(1);
+    // The owner, the admins and the host, each on a channel that nobody else can join. Not the moderator, not a member, no space
+    expect(array_map(static fn (PrivateChannel $channel): string => $channel->name, $updates[0]->broadcastOn()))->toEqualCanonicalizing($channelsOf('owner', 'admin', 'host'))
+        ->and($updates[0]->broadcastWith())->toBe(['community_cuid' => $this->c['community']->cuid, 'event_cuid' => $this->event->cuid]);
+    Event::assertNotDispatched(SpaceContentChanged::class);
+
+    // The same link again: nothing changed
+    expect($sent($save(['url' => RPL_LINK, 'published' => false])))->toBe([])
+        ->and($sent($save(['url' => RPL_YOUTUBE])))->toHaveCount(1)
+        // The members read these: the update of the space goes to everybody, once
+        ->and($sent($save(['published' => true])))->toBe([])
+        ->and($sent($save(['published' => false])))->toBe([])
+        // The replay that is not published goes
+        ->and($sent(fn () => app(RemovesReplays::class)->remove($this->c['owner'], $this->event)))->toHaveCount(1);
+});
+
+test('the update of a cancelled event and of a draft goes to the people who run it, and a host who left gets none', function () {
+    rplMake('published');
+    $this->event->update(['state' => KnowiiEventState::Cancelled]);
+    Event::fake([SpaceContentChanged::class, ReplayChanged::class]);
+    app(SavesReplays::class)->save($this->c['owner'], $this->event->fresh(), ['published' => false]);
+    Event::assertDispatchedTimes(ReplayChanged::class, 1);
+
+    $this->event->update(['state' => KnowiiEventState::Draft]);
+    $this->c['community']->users()->detach($this->c['host']);
+    Event::fake([SpaceContentChanged::class, ReplayChanged::class]);
+    app(RemovesReplays::class)->remove($this->c['owner'], $this->event->fresh());
+    $update = Event::dispatched(ReplayChanged::class)->sole()[0];
+    expect($update->userCuids)->toEqualCanonicalizing([$this->c['owner']->cuid, $this->c['admin']->cuid]);
+    Event::assertNotDispatched(SpaceContentChanged::class);
+});
+
+test('the page that changed the replay does not get its own update back', function () {
+    Event::fake([ReplayChanged::class]);
+    $this->withHeaders(['X-Socket-ID' => '1234.5678']);
+    rplCall('PATCH', 'host', ['url' => RPL_LINK, 'published' => false])->assertOk();
+
+    expect(Event::dispatched(ReplayChanged::class)->sole()[0]->socket)->toBe('1234.5678');
 });
 
 test('a link of one of the two video hosts has its player, for the members once it is published', function () {

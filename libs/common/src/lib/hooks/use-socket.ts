@@ -142,6 +142,16 @@ export interface ModerationCasesChangedPayload {
   community_cuid: string;
 }
 
+// The replay of an event changed, and the members do not see it (#1936): only the people who run the event hear it, each on their own
+// channel. Identifiers only, the page of the event loads again. WARNING: aligned with ReplayChanged.php
+export const REPLAY_EVENTS = ['event.replay.changed'] as const;
+export type ReplayEvent = (typeof REPLAY_EVENTS)[number];
+
+export interface ReplayChangedPayload {
+  community_cuid: string;
+  event_cuid: string;
+}
+
 type CommunityEvent = (typeof CommunityEvents)[keyof typeof CommunityEvents];
 type ResourceEvent = (typeof ResourceEvents)[keyof typeof ResourceEvents];
 
@@ -151,7 +161,13 @@ type CommunityChannelEvent =
 type SpaceChannelEvent = ResourceEvent | SpaceContentEvent;
 
 type AllEvents =
-  CommunityChannelEvent | SpaceChannelEvent | ConversationEvent | NotificationEvent | InvitationImportEvent | ModerationCaseEvent;
+  | CommunityChannelEvent
+  | SpaceChannelEvent
+  | ConversationEvent
+  | NotificationEvent
+  | InvitationImportEvent
+  | ModerationCaseEvent
+  | ReplayEvent;
 
 // Map events to their payload types
 type EventPayloadMap = {
@@ -177,6 +193,8 @@ type EventPayloadMap = {
   [K in InvitationImportEvent]: InvitationImportChangedPayload;
 } & {
   [K in ModerationCaseEvent]: ModerationCasesChangedPayload;
+} & {
+  [K in ReplayEvent]: ReplayChangedPayload;
 };
 
 // Define the hook options with improved type safety
@@ -185,7 +203,7 @@ type ChannelEvent<ChannelType extends Channel> = ChannelType['type'] extends 'co
   : ChannelType['type'] extends 'space'
     ? SpaceChannelEvent
     : ChannelType['type'] extends 'user'
-      ? ConversationEvent | NotificationEvent | InvitationImportEvent | ModerationCaseEvent
+      ? ConversationEvent | NotificationEvent | InvitationImportEvent | ModerationCaseEvent | ReplayEvent
       : ConversationEvent;
 
 type UseSocketOptions<ChannelType extends Channel, EventType extends ChannelEvent<ChannelType>> = {
@@ -223,7 +241,7 @@ const getAllEventsForChannelType = (channelType: Channel['type']): AllEvents[] =
   }
 
   if (channelType === 'user') {
-    return [...CONVERSATION_EVENTS, ...NOTIFICATION_EVENTS, ...INVITATION_IMPORT_EVENTS, ...MODERATION_CASE_EVENTS];
+    return [...CONVERSATION_EVENTS, ...NOTIFICATION_EVENTS, ...INVITATION_IMPORT_EVENTS, ...MODERATION_CASE_EVENTS, ...REPLAY_EVENTS];
   }
 
   if (channelType === 'conversation') {

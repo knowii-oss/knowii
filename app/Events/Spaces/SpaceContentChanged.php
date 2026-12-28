@@ -10,12 +10,12 @@ use App\Models\Event;
 use App\Models\Page;
 use App\Models\Post;
 use App\Models\Space;
+use App\Traits\LeavesOutTheSender;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 use Illuminate\Foundation\Events\Dispatchable;
-use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Str;
 
 /**
@@ -29,7 +29,7 @@ use Illuminate\Support\Str;
  */
 class SpaceContentChanged implements ShouldBroadcast, ShouldDispatchAfterCommit
 {
-    use Dispatchable, InteractsWithSockets;
+    use Dispatchable, InteractsWithSockets, LeavesOutTheSender;
 
     public const string POST_CREATED = 'space.post.created';
 
@@ -160,19 +160,6 @@ class SpaceContentChanged implements ShouldBroadcast, ShouldDispatchAfterCommit
     private static function subjectPayload(HoldsComments $subject): array
     {
         return [$subject::commentPayloadKey() => $subject->cuid];
-    }
-
-    /**
-     * The page that made the change does not get it back: it sent the id of its live connection in the `X-Socket-ID` header
-     * of its request (the API client). A request without a live connection, or a value that is not the id of one, leaves
-     * no page out
-     */
-    private function leaveOutTheSender(): self
-    {
-        $socket = Broadcast::socket();
-        $this->socket = is_string($socket) && preg_match('/\A\d+\.\d+\z/', $socket) === 1 ? $socket : null;
-
-        return $this;
     }
 
     /**

@@ -1465,6 +1465,26 @@ describe('the page of an event (#1514, design 6.2)', () => {
       expect(comments).toHaveBeenCalledOnce();
     });
 
+    it('loads the page of the people who run the event again when a replay that is not published changed', () => {
+      // The signal comes on the channel of the person: the members of the space hear nothing (ADR 0096)
+      const change = (eventCuid: string) =>
+        act(() => emitSocketEvent('user.me', 'event.replay.changed', { community_cuid: 'c1', event_cuid: eventCuid }));
+      renderPage(withBody(), { permissions: ALL });
+
+      change('e2');
+      expect(shared.reload).not.toHaveBeenCalled();
+      change('e1');
+      expect(shared.reload).toHaveBeenCalledExactlyOnceWith(WHOLE_PAGE);
+    });
+
+    it('does not listen for the replay in the page of a member', () => {
+      renderPage(withBody());
+
+      act(() => emitSocketEvent('user.me', 'event.replay.changed', { community_cuid: 'c1', event_cuid: 'e1' }));
+
+      expect(shared.reload).not.toHaveBeenCalled();
+    });
+
     it('does nothing for another event', () => {
       renderPage(withBody());
 

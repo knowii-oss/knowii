@@ -87,6 +87,7 @@ interface Props {
  * page loads again, and the server decides what the reader then sees. The changes that the reader makes here load the
  * page themselves. When the places of the event changed (`space.event.answers.changed`), and after each answer of the
  * reader, the page gets the event alone again: the places, the answer and the meeting address are the ones of the server.
+ * A change of a replay that is not published comes to the people who run the event only, on their own channel.
  * After a lost connection the page loads again too: the changes of that time did not come.
  *
  * One load at a time: every load of this page brings the event, and two loads can land in the other order. A new load
@@ -189,6 +190,19 @@ export default function EventPage({
       // The own changes of the reader already load the page, or leave it (a delete): their events do not come back to
       // this page
       reloadPage();
+    },
+  });
+
+  // A replay that is not published changed: the space hears nothing, and the people who run the event hear it on their own channel
+  const userChannel = useMemo(() => ({ type: 'user' as const, userCuid: user?.cuid ?? '' }), [user?.cuid]);
+  useSocket({
+    channel: userChannel,
+    enabled: !!user && permissions.canUpdate,
+    event: 'event.replay.changed',
+    callback: (_name, payload) => {
+      if (payload.event_cuid === event.cuid) {
+        reloadPage();
+      }
     },
   });
 
