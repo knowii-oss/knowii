@@ -1,6 +1,7 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { router } from '@inertiajs/react';
 import axe from 'axe-core';
 import type { Paginated, UserProgram } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
@@ -113,8 +114,9 @@ describe('"Your programs" (#1868)', () => {
     expect(screen.getByRole('link')).toHaveAttribute('href', '/programs.index/tests');
 
     rerender(viewOf(pageOf([]), []));
-    expect(screen.queryByRole('link')).toBeNull();
-    expect(screen.getByText(/Your communities have none yet/)).toBeInTheDocument();
+    // Nowhere to start a program: the way on is the list of the communities
+    expect(screen.getByRole('link', { name: 'See your communities' })).toHaveAttribute('href', '/dashboard');
+    expect(screen.getByText(/None of your communities has one yet/)).toBeInTheDocument();
   });
 
   it('loads more: the focus goes to the first new program, also when "Completed" holds it, and a mark starts the list again', async () => {
@@ -144,6 +146,61 @@ describe('"Your programs" (#1868)', () => {
     rerender(viewOf(pageOf([userProgramOf({ done: 4 })], 3)));
     expect(screen.queryByText('Read music')).toBeNull();
     expect(screen.getByRole('button', { name: 'Load more' })).toBeInTheDocument();
+  });
+
+  describe('when the person comes back to the tab', () => {
+    const wait = (ms: number) => vi.advanceTimersByTime(ms);
+    const comeBack = () => act(() => void window.dispatchEvent(new Event('focus')));
+    beforeEach(() => vi.useFakeTimers({ toFake: ['performance'] }));
+    afterEach(() => vi.useRealTimers());
+
+    it('loads the list again, at most once in 10 seconds: the managers can have taken a program back', () => {
+      render(viewOf(pageOf([userProgramOf()])));
+      comeBack();
+      wait(9_999);
+      comeBack();
+      expect(router.reload).not.toHaveBeenCalled();
+
+      wait(1);
+      comeBack();
+      comeBack();
+      expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['programs', 'communities'] }));
+      // Nobody asked for it: an answer that failed keeps the page
+      const [options] = vi.mocked(router.reload).mock.calls[0] ?? [];
+      expect(options?.onHttpException?.({} as never)).toBe(false);
+      expect(options?.onNetworkError?.({} as never)).toBe(false);
+
+      wait(10_000);
+      act(() => void document.dispatchEvent(new Event('visibilitychange')));
+      expect(router.reload).toHaveBeenCalledTimes(2);
+
+      // The tab goes away
+      wait(10_000);
+      const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      act(() => void document.dispatchEvent(new Event('visibilitychange')));
+      expect(router.reload).toHaveBeenCalledTimes(2);
+      state.mockRestore();
+    });
+
+    it('keeps the pages of "Load more" and the focus', async () => {
+      const [first, second] = [userProgramOf(), userProgramOf({ cuid: 'p2', title: 'Read music' })];
+      render(viewOf(pageOf([first], 3)));
+      vi.spyOn(mine, 'list').mockResolvedValueOnce({ ok: true, message: '', data: pageOf([second], 3, 1) });
+      await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+      const link = await screen.findByRole('link', { name: 'Read music' });
+      await waitFor(() => expect(link).toHaveFocus());
+
+      const gone: UserProgram = { is_here: false, cuid: first.cuid, community: CHOIR, started_at: new Date('2026-10-03T10:00:00Z') };
+      vi.mocked(mine.list).mockResolvedValueOnce({ ok: true, message: '', data: pageOf([gone, second], 3) });
+      wait(10_000);
+      comeBack();
+
+      expect(await screen.findByText('This program is not here now.')).toBeInTheDocument();
+      expect(mine.list).toHaveBeenLastCalledWith(0, 20);
+      expect(router.reload).not.toHaveBeenCalled();
+      expect(link).toHaveFocus();
+      expect(screen.getByRole('button', { name: 'Load more' })).toBeInTheDocument();
+    });
   });
 
   it('keeps the list and says so when more do not load', async () => {

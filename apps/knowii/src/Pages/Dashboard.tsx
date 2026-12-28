@@ -12,6 +12,7 @@ import CreateCommunityDialog from '@/Components/Communities/CreateCommunityDialo
 import { FaHome, FaSearch } from 'react-icons/fa';
 import { Link } from '@inertiajs/react';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
+import { useReloadAtFocus } from '@/Components/ShownAgain/use-reload-at-focus';
 import { UserProgramCard } from '@/Components/Programs/UserProgramCard';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import type { BreadcrumbItem } from '@/Components/ui';
@@ -63,6 +64,9 @@ export default function DashboardPage(props: Props) {
       router.reload({ only: ['gettingStarted', 'programs'] });
     }
   }, []);
+
+  // The managers can take a program back while this page is open: it has no live updates
+  useReloadAtFocus(useCallback(() => router.reload({ only: ['programs'], onHttpException: () => false, onNetworkError: () => false }), []));
 
   const breadcrumbItems: BreadcrumbItem[] = [{ label: 'Home', icon: <FaHome /> }];
 

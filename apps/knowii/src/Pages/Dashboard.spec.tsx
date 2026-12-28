@@ -74,6 +74,25 @@ describe('Dashboard', () => {
     fromHistory.mockRestore();
   });
 
+  it('loads the programs again when the person comes back to the tab, at most once in 10 seconds', () => {
+    Object.defineProperty(globalThis, 'route', { value: (name: string) => `/${name}`, writable: true, configurable: true });
+    vi.useFakeTimers({ toFake: ['performance'] });
+    vi.mocked(router.reload).mockReset();
+    render(
+      <AppDataProvider>
+        <DashboardPage communities={[]} gettingStarted={null} programs={[userProgramOf()]} showCommunity={false} />
+      </AppDataProvider>,
+    );
+    const comeBack = () => act(() => void window.dispatchEvent(new Event('focus')));
+    comeBack();
+    expect(router.reload).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(10_000);
+    comeBack();
+    comeBack();
+    expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['programs'] }));
+    vi.useRealTimers();
+  });
+
   it('shows the "Getting started" card before "My Communities" (#1398)', () => {
     const card = gettingStartedFixture({}, { card: { community: { cuid: 'c1', name: 'Garden Club', slug: 'garden' } } });
     const { unmount } = render(
