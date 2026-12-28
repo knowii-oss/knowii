@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Middleware\AnswerOnlyForOwnHostNames;
+
 /*
  * The Compose file of the media services (#1930, ADR 0092) keeps the rules of the design: a project of its own, a weight, a log
  * without people, a fixed version, and ports where they belong. It is read as text, as in ComposeLogLimitTest
@@ -75,6 +77,18 @@ test('the media server names nobody in its log, and lets nobody but the applicat
         ->and((string) file_get_contents(dirname(__DIR__, 2).'/.env.media.example'))->not->toContain('ROOMS_LOG_LEVEL');
 });
 
+test('the media server tells the application about a room, by its name in the network of the application (#1931)', function () {
+    preg_match("~urls: \\['http://([a-z]+):(\d+)(/[a-z/]+)'\\]~", mediaServices()['livekit'], $address);
+    $application = (string) file_get_contents(dirname(__DIR__, 2).'/compose.production.yaml');
+
+    expect($address[3])->toBe(AnswerOnlyForOwnHostNames::ROOMS_WEBHOOK_PATH)
+        ->and($address[1])->toBe(AnswerOnlyForOwnHostNames::SERVICE_NAME)
+        ->and($application)->toContain("\n  {$address[1]}:\n    <<: *knowii\n    ports:\n      - '127.0.0.1:\${KNOWII_APP_PORT:-3400}:{$address[2]}'\n");
+    expect(mediaServices()['livekit'])->toContain(
+        "          api_key: \${ROOMS_API_KEY}\n          filter_params:\n            include_events: [participant_joined, participant_left, participant_connection_aborted, room_finished]\n",
+    );
+});
+
 test('the media server answers the proxy on the server itself, and the media ports have one number inside and outside (#1930)', function () {
     preg_match("/^    ports:\n((?:      - '.*'\n)+)/m", mediaServices()['livekit'], $list);
     preg_match_all("/- '(.*)'/", $list[1] ?? '', $ports);
@@ -107,6 +121,7 @@ test('the CI job of the media server looks at files that exist, and runs as a pa
     $workflow = (string) file_get_contents($root.'/.github/workflows/rooms.yml');
     expect($workflow)->toContain("\npermissions:\n  contents: read\n\njobs:\n")
         ->and($workflow)->not->toContain('write')->not->toContain('secrets.')->not->toContain('pull_request_target')
-        ->and((string) file_get_contents($root.'/tools/test/rooms.sh'))->toContain('--fail-on-skipped tests/Unit/MediaServerContractTest.php');
+        ->and((string) file_get_contents($root.'/tools/test/rooms.sh'))->toContain('--fail-on-skipped tests/Unit/MediaServerContractTest.php')
+        ->toContain('--fail-on-skipped tests/Unit/RoomWebhookSignatureTest.php');
     expect((string) file_get_contents($root.'/.github/workflows/ci.yml'))->toContain("  rooms:\n    name: Rooms\n    uses: ./.github/workflows/rooms.yml\n");
 });

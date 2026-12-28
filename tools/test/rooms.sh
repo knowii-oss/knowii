@@ -7,7 +7,7 @@
 # With PHP in the development container (Sail), from the root of the repository:
 #
 #   ROOMS_TEST_HOST=host.docker.internal \
-#   ROOMS_TEST_PEST='docker compose exec -T -e ROOMS_TEST_API_URL -e ROOMS_TEST_API_KEY -e ROOMS_TEST_API_SECRET laravel.test php vendor/bin/pest' \
+#   ROOMS_TEST_PEST='docker compose exec -T -e ROOMS_TEST_API_URL -e ROOMS_TEST_API_KEY -e ROOMS_TEST_API_SECRET -e ROOMS_TEST_MESSAGES laravel.test php vendor/bin/pest' \
 #   bash tools/test/rooms.sh
 set -euo pipefail
 
@@ -47,15 +47,31 @@ mkdir "$folder/app" "$folder/media"
 cp compose.media.yaml "$folder/media/"
 secret="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
 
-# The two folders of a server. The application is a container that waits, with the image that is there already
+# The two folders of a server. The application is a container with the image that is there already: it answers 200 to each message
+# of the media server, and keeps it
 image="$(sed -n 's/^    image: \(livekit\/livekit-server:.*\)$/\1/p' compose.media.yaml)"
 printf 'COMPOSE_PROJECT_NAME=%s\n' "$project" >"$folder/app/.env"
+cat >"$folder/app/keep-message.sh" <<'KEEP'
+file="$(mktemp /tmp/message.XXXXXX)"
+length=0
+while IFS= read -r line; do
+  printf '%s\n' "$line" >>"$file"
+  line="$(printf '%s' "$line" | tr -d '\r')"
+  case "$line" in
+    [Cc]ontent-[Ll]ength:*) length="${line##*: }" ;;
+    '') break ;;
+  esac
+done
+head -c "$length" >>"$file"
+printf 'HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'
+KEEP
 cat >"$folder/app/compose.yaml" <<YAML
 name: \${COMPOSE_PROJECT_NAME}
 services:
   app:
     image: $image
-    entrypoint: ['sleep', 'infinity']
+    entrypoint: ['nc', '-lk', '-p', '8000', '-e', 'sh', '/keep-message.sh']
+    volumes: ['./keep-message.sh:/keep-message.sh:ro']
     init: true
 YAML
 cat >"$folder/media/.env" <<ENV
@@ -92,6 +108,20 @@ export ROOMS_TEST_API_URL="http://$host:$port" ROOMS_TEST_API_KEY=rooms-test ROO
   tail --lines 20 "$folder/guest.log" >&2
   fail 'the contract test failed'
 }
+
+echo '== The messages of the media server have a signature that the application knows'
+# They come one after the other, a moment after what they tell
+for try in $(seq 1 30); do
+  if "${app[@]}" exec -T app sh -c 'cat /tmp/message.* | grep -q participant_joined' </dev/null; then
+    break
+  fi
+  [ "$try" -lt 30 ] || fail 'no message about the guest'
+  sleep 1
+done
+sleep 1
+ROOMS_TEST_MESSAGES="$("${app[@]}" exec -T app sh -c 'cat /tmp/message.* | tail -c 90000' </dev/null | base64 | tr -d '\n')"
+export ROOMS_TEST_MESSAGES
+"${pest[@]}" --fail-on-skipped tests/Unit/RoomWebhookSignatureTest.php </dev/null || fail 'the test of the messages failed'
 
 echo '== An update of the application leaves the media server alone'
 "${app[@]}" up --detach --wait --force-recreate --remove-orphans

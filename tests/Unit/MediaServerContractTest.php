@@ -188,6 +188,25 @@ test('the removal holds for a person who is not in the room yet, and for a room 
     $server->endRoom($room);
 })->with('media servers');
 
+test('a person who is there and tries again with an earlier place stays out (#1931)', function (MediaServer $server) {
+    $room = newRoomName();
+    $server->makeRoom($room, 5);
+    $places = array_map(static fn (): string => $server->signPlace(new MediaPlace($room, 'first', [])), range(1, 3));
+    expect(enterRoom($server, $places[0]))->toBe(101)
+        ->and(waitUntil(static fn (): bool => identitiesIn($server, $room) === ['first']))->toBeTrue();
+
+    $server->removePerson($room, 'first');
+    // As a browser that tries again at once, with each place that it holds
+    foreach (range(1, 5) as $time) {
+        foreach ($places as $place) {
+            expect(enterRoom($server, $place))->toBe(401);
+        }
+    }
+    expect(waitUntil(static fn (): bool => $server->people($room) === []))->toBeTrue();
+
+    $server->endRoom($room);
+})->with('media servers');
+
 test('an old place opens nothing', function (MediaServer $server) {
     $room = newRoomName();
     $server->makeRoom($room, 5);

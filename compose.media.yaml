@@ -63,6 +63,13 @@ services:
         token_revocation:
           enabled: true
           ttl: 15m
+        # Tells the application to look at a room again, by the name of its service in this network. The application checks the
+        # signature, and asks the media server who is there
+        webhook:
+          urls: ['http://app:8000/webhooks/rooms']
+          api_key: ${ROOMS_API_KEY}
+          filter_params:
+            include_events: [participant_joined, participant_left, participant_connection_aborted, room_finished]
     # The page connects through the proxy to the first port. The three others carry the voices and the pictures: they are
     # on the public address, and the relay needs that. The number inside and outside is the same: browsers get it
     ports:
