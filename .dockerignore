@@ -21,6 +21,9 @@ vendor
 .phpunit.cache
 .phpunit.result.cache
 
+# The media programs have an image of their own (media/Dockerfile)
+media
+
 # Helper scripts for the people who work on the code (not part of the application)
 tools
 
