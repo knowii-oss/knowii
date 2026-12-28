@@ -17,6 +17,12 @@ use Symfony\Component\HttpFoundation\Response;
 class AnswerRefusalsInJson
 {
     /**
+     * The addresses that programs call: the API and the webhooks. Every error there is JSON, whatever the `Accept` header says, also an
+     * error that comes before the middleware of the route (bootstrap/app.php)
+     */
+    public const array ADDRESSES = ['api/*', 'webhooks/*'];
+
+    /**
      * @param  Closure(Request): Response  $next
      */
     public function handle(Request $request, Closure $next): Response

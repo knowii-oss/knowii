@@ -248,13 +248,14 @@ return Application::configure(basePath: dirname(__DIR__))
         // second factor in the session: the profile page reads the error of the set-up instead (UserProfileController).
         $exceptions->dontFlash(['token', 'code', 'recovery_code']);
 
-        // Every error of an address of the API is the JSON of ADR 0011, whatever the `Accept` header says (#1716): a client
-        // such as curl sends `*/*`. The render callbacks below and the response hook read `expectsJson()`, so the request of
-        // the API is marked as one that wants JSON, as `json-refusals` does. A page request does not change
-        $rendersJson = static fn (Request $request): bool => $request->is('api/*') || $request->expectsJson();
+        // Every error of an address of the API and of a webhook is the JSON of ADR 0011, whatever the `Accept` header says (#1716): a
+        // client such as curl sends `*/*`. The render callbacks below and the response hook read `expectsJson()`, so the request of
+        // a program is marked as one that wants JSON, as `json-refusals` does. A page request does not change
+        $isOfAProgram = static fn (Request $request): bool => $request->is(...AnswerRefusalsInJson::ADDRESSES);
+        $rendersJson = static fn (Request $request): bool => $isOfAProgram($request) || $request->expectsJson();
         $exceptions->shouldRenderJsonWhen($rendersJson);
-        $exceptions->render(function (Throwable $e, Request $request) {
-            if ($request->is('api/*') && ! $request->expectsJson()) {
+        $exceptions->render(function (Throwable $e, Request $request) use ($isOfAProgram) {
+            if ($isOfAProgram($request) && ! $request->expectsJson()) {
                 $request->headers->set('Accept', 'application/json');
             }
 
