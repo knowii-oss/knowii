@@ -30,7 +30,16 @@ function renderAfter(event: SpaceEvent, { canUpdate = false, now = AFTER }: { ca
   return render(
     <AppDataProvider>
       <main>
-        <EventAfter communityCuid="c1" spaceCuid="s1" event={event} canUpdate={canUpdate} editHref={EDIT} now={now} onChanged={vi.fn()} />
+        <EventAfter
+          communityCuid="c1"
+          spaceCuid="s1"
+          event={event}
+          canUpdate={canUpdate}
+          editHref={EDIT}
+          isFirst={false}
+          now={now}
+          onChanged={vi.fn()}
+        />
       </main>
     </AppDataProvider>,
   );

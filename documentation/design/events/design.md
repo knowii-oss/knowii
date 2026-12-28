@@ -269,7 +269,7 @@ The same moment: Tuesday 18 November 2026, 16:00 UTC = 17:00 in Brussels, 11:00 
 ### 6.2 The event page
 
 1. Route `/community/{communitySlug}/space/{spaceSlug}/event/{eventSlug}` (`events.show`), in the `auth.optional` group of `routes/web.php`, like `resources.show`.
-2. Order: title (the only `h1`), state line, cover, date block, host, answer group, meeting block, description, notes and replay (after the event), comments.
+2. Order: title (the only `h1`), state line, cover, date block, host, answer group, meeting block, description, notes and replay (after the event), comments. Once the replay is published, it is what people come for: notes and replay then stand directly after the date block (#1937).
 3. The date block is text: weekday, date, time range, zone in words, and the host's time when it differs. Never an image of a calendar page.
 4. "Join the meeting" is always there for those who may see it, because the member needs the link for the calendar. A cancelled event shows the banner; a past one says "This event is over".
 

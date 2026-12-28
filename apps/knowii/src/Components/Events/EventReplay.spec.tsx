@@ -1,15 +1,20 @@
 import { useState } from 'react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { ApiResult, EventReplay as EventReplayData } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import { replayFixture } from '@/test-utils/events';
+import { stubFilm } from '@/test-utils/film';
 import { EventReplay } from './EventReplay';
 
 const showToast = vi.fn();
-vi.mock('@knowii/common', async (original) => ({ ...(await original<object>()), useAppData: () => ({ showToast }) }));
+vi.mock('@knowii/common', async (original) => ({
+  ...(await original<object>()),
+  useAppData: () => ({ showToast }),
+  useTypedPage: () => ({ props: { auth: { user: { cuid: 'ada' } } } }),
+}));
 
 beforeAll(() => {
   // jsdom has no scrollIntoView: the title of the block takes the focus after an act
@@ -53,6 +58,14 @@ const published = (url: string = LINK) =>
     team: team({ state: 'ready', url, version: `v-published ${url}`, members_told: true }),
   });
 const none = () => replayFixture({ state: 'unavailable', team: team({ state: 'none', version: 'v-none' }) });
+
+// A film of this server (#1937)
+const FILM = { url: '/film?film=f1', download_url: '/film?film=f1&download=1', duration_ms: 3_720_000, size_bytes: 432_013_312 };
+const film = (isPublished: boolean, changes: Partial<Team> = {}) =>
+  replayFixture({
+    ...(isPublished ? { state: 'published', source: 'recording', film: { url: FILM.url, duration_ms: FILM.duration_ms } } : planned),
+    team: team({ state: 'ready', film: FILM, version: `v-film ${isPublished}`, members_told: true, ...changes }),
+  });
 
 const saved = (data: EventReplayData): ApiResult<EventReplayData> => ({ ok: true, message: 'Replay', data });
 const refused = (message: string, errors: Record<string, string[]> = {}) => ({ ok: false, status: 400, message, errors }) as const;
@@ -606,5 +619,100 @@ describe('the replay for the people who run the event (#1936)', () => {
     await act(async () => answer(saved(unpublished())));
 
     await expectState('Not published', 'Members do not see the replay any more. Its link stays here.');
+  });
+
+  describe('a film of this server (#1937)', () => {
+    beforeEach(() => {
+      stubFilm(3720);
+    });
+
+    it('is checked by the people who run the event before the members have it, with its length, its size and its file', async () => {
+      const { container } = mount(film(false));
+
+      expect(title()).toHaveAccessibleName('Replay: Not published');
+      expect(screen.getByText(/^The replay is ready to check\. Only the people who run this event see it\./)).toBeInTheDocument();
+      expect(screen.getByRole('figure', { name: 'Film: Weekly review' })).toBeInTheDocument();
+      expect(screen.getByText('Film, 1 h 2 min, 412 MB')).toBeInTheDocument();
+      const download = screen.getByRole('link', { name: 'Download the film' });
+      expect(download).toHaveAttribute('href', FILM.download_url);
+      expect(download).toHaveAttribute('download');
+      expect(button('Publish the replay')).toBeInTheDocument();
+      expect(button('Delete the replay')).toBeInTheDocument();
+      // A link does not take the place of a film
+      expect(screen.queryByRole('button', { name: 'Change the link' })).toBeNull();
+      await noViolation(container);
+    });
+
+    it('is published and taken back, and stays there', async () => {
+      const send = save().mockResolvedValue(saved(film(true)));
+      const { unmount } = mount(film(false), film(true));
+      await userEvent.click(button('Publish the replay'));
+      await expectState('Published', 'The replay is published.');
+      expect(send).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', { published: true, expected_version: 'v-film false' });
+      unmount();
+
+      showToast.mockClear();
+      send.mockResolvedValue(saved(film(false)));
+      mount(film(true), film(false));
+      await userEvent.click(button('Take back'));
+      await expectState('Not published', 'Members do not see the replay any more. The film stays here.');
+      expect(screen.getByRole('figure', { name: 'Film: Weekly review' })).toBeInTheDocument();
+    });
+
+    it.each([
+      [
+        true,
+        'The film goes for good (1 h 2 min, 412 MB), and members can no longer watch it. This cannot be undone. To hide it and keep the film, use “Take back”.',
+      ],
+      [false, 'The film goes for good (1 h 2 min, 412 MB). Members do not see it now. This cannot be undone.'],
+    ])('is deleted after a question that says what goes (published: %s)', async (isPublished, words) => {
+      const send = remove();
+      mount(film(isPublished), missing());
+      await userEvent.click(button('Delete the replay'));
+      const dialog = await screen.findByRole('dialog', { name: 'Delete this replay?' });
+      expect(dialog).toHaveAccessibleDescription(words);
+      expect(send).not.toHaveBeenCalled();
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Delete the replay' }));
+      await expectState('No replay yet', 'The replay is deleted.');
+      expect(send).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', `v-film ${isPublished}`);
+    });
+
+    it('says its size alone when nobody knows its length', () => {
+      mount(film(false, { film: { ...FILM, duration_ms: null } }));
+
+      expect(screen.getByText('Film, 412 MB')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['uploading', 'Uploading', 'The film of the replay is being uploaded.'],
+      ['waiting', 'Waiting', 'We make the replay when the rooms are quiet.'],
+      ['making', 'Being made', 'The replay is being made.'],
+      ['failed', 'Failed', 'The film of the replay could not be made.'],
+    ] as const)('%s says so, and what the members read', async (state, badge, words) => {
+      const { container } = mount(missing({ state }));
+
+      expect(title()).toHaveAccessibleName(`Replay: ${badge}`);
+      expect(screen.getByText(new RegExp(`^${words}`))).toHaveTextContent('Members read:');
+      expect(screen.queryByRole('button')).toBeNull();
+      expect(screen.queryByRole('figure')).toBeNull();
+      await noViolation(container);
+    });
+
+    it.each([
+      ['another film is there', saved(film(false, { film: { ...FILM, url: '/film?film=f2' } })), true],
+      ['the event closed to this person', { ok: false, status: 404, message: 'Not found', errors: {} } as const, true],
+      ['the server does not answer', { ok: false, status: 0, message: 'offline', errors: {} } as const, false],
+      ['the film is there', saved(film(false)), false],
+    ])('"Try again" asks for the replay of now: %s', async (_case, now, isGone) => {
+      const player = stubFilm(3720);
+      vi.spyOn(knowiiApiClient.communities.events.replay, 'get').mockResolvedValue(now);
+      const { reload } = mount(film(false));
+      fireEvent.error(player.video());
+      await userEvent.click(button('Try again'));
+
+      await waitFor(() => expect(isGone ? reload : player.load).toHaveBeenCalledOnce());
+      expect(isGone ? player.load : reload).not.toHaveBeenCalled();
+    });
   });
 });

@@ -131,6 +131,7 @@ export const EVENT_WORDS = {
   deleteQuestion: 'Delete this event?',
   // [W] #1516: the delete takes the comments and the answers with it
   deleteExplanation: 'Its comments and the answers of members are deleted too. This cannot be undone.',
+  deleteWithReplayExplanation: 'Its replay, its comments and the answers of members are deleted too. This cannot be undone.',
   // [W] #1516: a published event that members still expect is cancelled first (design 7.2 point 3)
   cancelFirstQuestion: 'Cancel this event first?',
   cancelFirstExplanation: 'Members answered Yes or Replay only. Cancel it first, so members are told.',
@@ -241,7 +242,33 @@ export const EVENT_WORDS = {
   // [W] The replay (#1936). The sentence of the design (3.4), 7 days after the end or once the team said it
   replayUnavailable: 'The replay is not available for this session.',
   replay: 'Replay',
-  replayBadges: { missing: 'No replay yet', unpublished: 'Not published', published: 'Published', none: 'No replay' },
+  replayBadges: {
+    missing: 'No replay yet',
+    unpublished: 'Not published',
+    published: 'Published',
+    none: 'No replay',
+    uploading: 'Uploading',
+    waiting: 'Waiting',
+    making: 'Being made',
+    failed: 'Failed',
+  },
+  // A film of this server (#1937), before it is ready: the words of the rooms design (7.5)
+  replayFilmStates: {
+    uploading: 'The film of the replay is being uploaded.',
+    waiting: 'We make the replay when the rooms are quiet.',
+    making: 'The replay is being made.',
+    failed: 'The film of the replay could not be made.',
+  },
+  replayReadyToCheck: 'The replay is ready to check. Only the people who run this event see it.',
+  // [W] "Film, 1 h 2 min, 412 MB"
+  replayFilm: (film: string) => `Film, ${film}`,
+  replayDownload: 'Download the film',
+  replayDelete: 'Delete the replay',
+  replayDeleteQuestion: 'Delete this replay?',
+  replayDeleteExplanation: (film: string) =>
+    `The film goes for good (${film}), and members can no longer watch it. This cannot be undone. To hide it and keep the film, use \u201cTake back\u201d.`,
+  replayDeleteUnpublishedExplanation: (film: string) =>
+    `The film goes for good (${film}). Members do not see it now. This cannot be undone.`,
   replayPublishedWho: 'Members who can see this event see it. Visitors do not.',
   replayUnpublishedWho: 'Only the people who run this event see it.',
   replayMembersRead: (sentence: string) => `Members read: \u201c${sentence}\u201d`,
@@ -273,7 +300,9 @@ export const EVENT_WORDS = {
     published: 'The replay is published.',
     takenBack: 'Members do not see the replay any more. Its link stays here.',
     linkSaved: 'The link is saved.',
+    filmTakenBack: 'Members do not see the replay any more. The film stays here.',
     removed: 'The replay is removed.',
+    deleted: 'The replay is deleted.',
     never: 'Saved. Members read that the replay is not available.',
     undone: 'Undone. You can add a replay.',
   },

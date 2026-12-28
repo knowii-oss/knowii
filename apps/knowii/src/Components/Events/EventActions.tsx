@@ -79,6 +79,9 @@ export function EventActions({ community, space, event, permissions, deleteReade
     }
   }, [event.state]);
   const ids = [community.cuid, space.cuid, event.cuid] as const;
+  // What this person reads about the replay: a moderator who may delete the event does not see one that is not published
+  const ofTeam = event.replay?.team?.state ?? 'none';
+  const takesReplay = event.replay?.state === 'published' || ofTeam !== 'none';
   const slugs = { communitySlug: community.slug, spaceSlug: space.slug };
 
   const canPublish = event.state === 'draft' && permissions.canUpdate;
@@ -318,7 +321,7 @@ export function EventActions({ community, space, event, permissions, deleteReade
         onClose={() => setConfirming(null)}
         onAfterClose={focusMenuButton}
         title={EVENT_WORDS.deleteQuestion}
-        description={EVENT_WORDS.deleteExplanation}
+        description={takesReplay ? EVENT_WORDS.deleteWithReplayExplanation : EVENT_WORDS.deleteExplanation}
         authorName={deleteReaderName}
         busy={busy === 'delete'}
         cancelLabel={EVENT_WORDS.keep}

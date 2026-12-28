@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
-import type { SpaceGroup } from '@knowii/common';
+import type { Space, SpaceGroup } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import { SpaceTreeEditor } from './SpaceTreeEditor';
@@ -161,6 +161,21 @@ describe('SpaceTreeEditor', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Move Learn up' }));
 
     expect(reorder).toHaveBeenCalledWith('community', ['learn', 'start']);
+  });
+
+  it('names the replays in the question before the delete of a space of events (#1937)', async () => {
+    const [start] = groups;
+    const events = { ...(start?.spaces?.[0] as Space), cuid: 'calls', name: 'Calls', type: 'events' as const };
+    render(
+      <AppDataProvider>
+        <SpaceTreeEditor communityCuid="community" spaceGroups={[{ ...(start as SpaceGroup), spaces: [events] }]} onChanged={vi.fn()} />
+      </AppDataProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Delete Calls' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Delete Calls?' })).toHaveAccessibleDescription(
+      'The space, its events and their replays are deleted. This cannot be undone.',
+    );
   });
 
   it('gives the focus to the space that takes the place of a deleted one, and to its group after the last one (#1577)', async () => {
