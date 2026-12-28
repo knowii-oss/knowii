@@ -31,7 +31,7 @@ final class EventAnswers
         $mine = EventAnswer::query()->where('user_id', $user->id)->whereIn('event_id', $events->modelKeys())->pluck('answer', 'event_id');
         // Only an event with a limit shows its places. Only the Yes answers of the members who can read the space of
         // their event today take a place (EventAnswer::scopeOfReaders): the database counts them, for the whole list
-        $limited = $events->filter(static fn (Event $event): bool => $event->capacity !== null)->modelKeys();
+        $limited = $events->filter(static fn (Event $event): bool => $event->placesLimit() !== null)->modelKeys();
         $yes = $limited === []
             ? collect()
             : EventAnswer::query()
@@ -47,7 +47,7 @@ final class EventAnswers
             $answer = $mine->get($event->id);
             $total = $yes->get($event->id);
             // The Yes answers are counted only for an event with a limit: the others keep their count unknown
-            $event->knowAnswers($user, $answer instanceof KnowiiEventAnswer ? $answer : null, $event->capacity === null ? null : (is_numeric($total) ? (int) $total : 0));
+            $event->knowAnswers($user, $answer instanceof KnowiiEventAnswer ? $answer : null, $event->placesLimit() === null ? null : (is_numeric($total) ? (int) $total : 0));
         }
     }
 

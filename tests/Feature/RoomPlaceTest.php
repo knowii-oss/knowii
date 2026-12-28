@@ -141,6 +141,21 @@ test('a room holds as many people as the setting says, and keeps the last place 
     expect(roomPeople())->toBe(['host', 'member', 'moderator']);
 });
 
+test('a second person who asks at the same moment finds the place taken', function () {
+    config()->set('rooms.max_people', 3);
+    roomOpen();
+    roomEnter('host');
+    roomEnter('member');
+    // Between the look at the room and the note of the first one, the other one gets the last place
+    $second = null;
+    whenTheRoomIsRead(function () use (&$second): void {
+        $second = roomCall('POST', '/place', 'other')->status();
+        $this->actingAs(User::query()->findOrFail($this->c['moderator']->id), 'web');
+    });
+    roomCall('POST', '/place', 'moderator')->assertUnprocessable()->assertJsonPath('message', '3 of 3 people are in the room.');
+    expect($second)->toBe(201);
+});
+
 test('a person leaves, and comes back with a new place', function () {
     roomCall('DELETE', '/place', 'member')->assertNoContent();
     roomOpen();

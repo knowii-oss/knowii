@@ -10,8 +10,8 @@ use App\Models\User;
 use App\Support\Rooms\MediaPerson;
 use App\Support\Rooms\RoomPlaces;
 use App\Support\Rooms\RoomSessions;
+use App\Support\Rooms\RoomSize;
 use App\Support\Rooms\RoomSlots;
-use App\Support\Rooms\RoomsSettings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
@@ -65,7 +65,7 @@ class EventRoomResource extends AbstractKnowiiJsonResource
             // minutes before the end of the longest session. Null before that
             'closes_at' => $closing?->at,
             'closes_because' => $closing?->reason,
-            'max_people' => RoomsSettings::maxPeople(),
+            'max_people' => RoomSize::peopleOf($event),
             'can_join' => $gate->check('joinRoom', $event),
             'can_run' => $gate->check('runRoom', $event),
             'can_moderate' => $gate->check('moderateRoom', $event),

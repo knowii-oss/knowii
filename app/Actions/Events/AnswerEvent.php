@@ -13,6 +13,7 @@ use App\Models\Event;
 use App\Models\EventAnswer;
 use App\Models\User;
 use App\Support\Rooms\RoomPlaces;
+use App\Support\Rooms\RoomSessions;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -78,9 +79,10 @@ class AnswerEvent implements AnswersEvents
             }
 
             $wasYes = $current?->answer === KnowiiEventAnswer::Yes;
+            $limit = $locked->placesLimit();
             // The database counts the Yes answers that take a place: the ones of the members who can read the space today
-            if ($target === KnowiiEventAnswer::Yes && $locked->capacity !== null && $locked->yesCount() >= $locked->capacity) {
-                throw new BusinessException(self::FULL_MESSAGE);
+            if ($target === KnowiiEventAnswer::Yes && $limit !== null && $locked->yesCount() >= $limit) {
+                throw new BusinessException(self::fullMessage($locked));
             }
 
             // One statement: the unique index decides when the same member sends two answers at once
@@ -92,7 +94,7 @@ class AnswerEvent implements AnswersEvents
 
             return [
                 EventAnswer::query()->where('event_id', $locked->id)->where('user_id', $user->id)->firstOrFail(),
-                $locked->capacity !== null && $wasYes !== ($target === KnowiiEventAnswer::Yes),
+                $limit !== null && $wasYes !== ($target === KnowiiEventAnswer::Yes),
             ];
         });
 
@@ -122,7 +124,7 @@ class AnswerEvent implements AnswersEvents
             $current->delete();
 
             // A member who leaves a Yes frees a place. Nobody is promoted: there is no waiting list
-            return $locked->capacity !== null && $current->answer === KnowiiEventAnswer::Yes;
+            return $locked->placesLimit() !== null && $current->answer === KnowiiEventAnswer::Yes;
         });
 
         $event->forgetAnswers();
@@ -169,6 +171,15 @@ class AnswerEvent implements AnswersEvents
         if ($answer === KnowiiEventAnswer::Replay && ! $event->replay_expected) {
             throw ValidationException::withMessages(['answer' => self::NO_REPLAY_MESSAGE]);
         }
+    }
+
+    /**
+     * With a live room (#1932), the way on: there is no waiting list
+     */
+    private static function fullMessage(Event $event): string
+    {
+        return ! RoomSessions::isInRoom($event) ? self::FULL_MESSAGE
+            : self::FULL_MESSAGE.' A place is free again when somebody takes their Yes back.'.($event->replay_expected ? ' You can answer Replay only.' : '');
     }
 
     /**

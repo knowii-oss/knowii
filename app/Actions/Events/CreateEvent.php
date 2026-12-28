@@ -23,6 +23,7 @@ use App\Support\EventTimes;
 use App\Support\Features;
 use App\Support\Markdown;
 use App\Support\PlainText;
+use App\Support\Rooms\RoomSize;
 use App\Support\Rooms\RoomSlots;
 use App\Support\TimeZones;
 use Carbon\CarbonImmutable;
@@ -76,6 +77,9 @@ class CreateEvent implements CreatesEvents
         }
 
         $hasRoom = self::hasRoom($validated) ?? false;
+        if ($hasRoom) {
+            RoomSize::assertFits(self::capacity($validated['capacity'] ?? null));
+        }
 
         $community = $space->community;
         $times = self::times($user, $community, $validated, null);
