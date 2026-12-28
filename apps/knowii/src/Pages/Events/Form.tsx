@@ -1,4 +1,4 @@
-import type { Author, Community, EventFormPermissions, Space, SpaceEvent, NavigationSpaceGroup } from '@knowii/common';
+import type { Author, Community, EventFormPermissions, EventFormRooms, Space, SpaceEvent, NavigationSpaceGroup } from '@knowii/common';
 import { COMMUNITY_URL, EVENT_URL, SPACE_TYPE_LABELS, SPACE_URL, useTypedPage } from '@knowii/common';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
@@ -18,6 +18,8 @@ interface Props {
   event: SpaceEvent | null;
   // The zones that the server accepts
   timeZones: string[];
+  // Null: the community may not use the live rooms
+  rooms: EventFormRooms | null;
   permissions: EventFormPermissions;
 }
 
@@ -25,7 +27,7 @@ interface Props {
  * The form of the host of an event (#1514, ADR 0053, design 6.3): a page, not a dialog, because it is long and a page
  * is simpler on a phone. A new event (`event` is null), or a change of an event that the reader may change.
  */
-export default function EventFormPage({ community, space, spaceGroups, event, timeZones, permissions }: Props) {
+export default function EventFormPage({ community, space, spaceGroups, event, timeZones, rooms, permissions }: Props) {
   const user = useTypedPage().props.auth.user;
   const title = event ? EVENT_WORDS.editEventTitle : EVENT_WORDS.newEventTitle;
   const slugs = { communitySlug: community.slug, spaceSlug: space.slug };
@@ -69,6 +71,7 @@ export default function EventFormPage({ community, space, spaceGroups, event, ti
             space={space}
             event={event}
             timeZones={timeZones}
+            rooms={rooms}
             permissions={permissions}
             currentUser={currentUser}
           />

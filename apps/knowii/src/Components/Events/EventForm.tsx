@@ -3,11 +3,12 @@ import { Link, router } from '@inertiajs/react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type {
-  ApiResult,
+  ApiMetadataResult,
   Author,
   Community,
   EventForm as EventFormValues,
   EventFormPermissions,
+  EventFormRooms,
   EventRequest,
   EventUpdateRequest,
   Space,
@@ -70,6 +71,10 @@ export interface EventFormProps {
    * The zones that the server accepts
    */
   timeZones: readonly string[];
+  /**
+   * The size of a live room and its longest event (#1933). Null: the community may not use the rooms
+   */
+  rooms: EventFormRooms | null;
   permissions: EventFormPermissions;
   /**
    * The reader: the host of a new event, unless they are the owner or an admin and name another member
@@ -81,6 +86,11 @@ export interface EventFormProps {
  * What the person wants from a save
  */
 type Intent = 'draft' | 'publish' | 'save';
+
+/**
+ * "Where" (#1933): a live room of the platform, a meeting address, or a place alone. With the first two, the event can have a place too
+ */
+type Where = 'room' | 'address' | 'place';
 
 /**
  * The five fields of "When", as they were when the person left a field: the sentence, the alerts and the questions
@@ -105,6 +115,41 @@ const whenOf = (values: EventFormValues): WhenValues => ({
 });
 
 /**
+ * The choice of "Where" that the event has now. A new event is in a room when the community has them
+ */
+function whereOf(event: SpaceEvent | null, hasRooms: boolean): Where {
+  if (event === null) {
+    return hasRooms ? 'room' : 'address';
+  }
+  if (event.has_room) {
+    return 'room';
+  }
+  return !event.meeting_url && event.place ? 'place' : 'address';
+}
+
+/**
+ * The next free times that a refusal of the rooms names
+ */
+function freeStartsOf(metadata: unknown): Date[] {
+  const starts = typeof metadata === 'object' && metadata !== null && 'free_starts' in metadata ? metadata.free_starts : null;
+  return Array.isArray(starts)
+    ? starts.map((start) => new Date(typeof start === 'string' ? start : '')).filter((start) => !Number.isNaN(start.getTime()))
+    : [];
+}
+
+/**
+ * "17:30", or "Wed, 18 Nov, 17:30" on another day than the one of the form
+ */
+function freeStartLabel(start: Date, zone: string, day: string): string {
+  const local = instantToZonedDateTime(start, zone);
+  if (local === null) {
+    return '';
+  }
+  const date = start.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: zone });
+  return local.date === day ? local.time : `${date}, ${local.time}`;
+}
+
+/**
  * The day after a date of a date field: "2026-11-18" gives "2026-11-19". An empty text for a text that is no date.
  */
 function nextDay(date: string): string {
@@ -122,6 +167,12 @@ function nextDay(date: string): string {
 function endsOnAnotherDay(startTime: string, endTime: string): boolean {
   return startTime !== '' && endTime !== '' && endTime <= startTime;
 }
+
+const WHERE_LABELS: Record<Where, string> = {
+  room: EVENT_WORDS.whereRoom,
+  address: EVENT_WORDS.whereAddress,
+  place: EVENT_WORDS.wherePlace,
+};
 
 const choiceKey = (date: string, time: string, zone: string) => `${date}T${time}@${zone}`;
 
@@ -209,11 +260,14 @@ function storedChoice(date: string, time: string, zone: string, offsetMinutes: n
  * answers once, and says it under the limit. A limit under that number is accepted: nobody is removed, and the line
  * says so when the person leaves the field. "A replay will exist" offers the answer "Replay only".
  *
+ * "Where" (#1933, rooms design 3.1): the room says how many people it holds and how long an event in it lasts. The rooms are
+ * booked: a publication that they refuse names the next free times, and each one is a button that moves the event there.
+ *
  * After the event (#1516, design 2.4): the form of a published event that ended has the group "After the event" with
  * "Notes" (Markdown). They are sent only when they changed; an empty field clears the value. The replay is on the page of
  * the event (#1936).
  */
-export function EventForm({ community, space, event, timeZones, permissions, currentUser }: EventFormProps) {
+export function EventForm({ community, space, event, timeZones, rooms, permissions, currentUser }: EventFormProps) {
   const { showToast } = useAppData();
   const accountZone = useAccountTimeZone();
   const browserZone = useMemo(() => browserTimeZone(), []);
@@ -314,6 +368,32 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
   const [busy, setBusy] = useState<Intent | null>(null);
   const busyRef = useRef(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [freeStarts, setFreeStarts] = useState<Date[]>([]);
+  const [chosenStart, setChosenStart] = useState('');
+  const saveBlock = useRef<HTMLDivElement>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  // The focus stays on the button that was pressed. The words above it push it down: the block of both comes into view, from
+  // its top on a screen that is too small for it. One scroll: a second one would stop it
+  useEffect(() => {
+    if (formError !== null) {
+      saveBlock.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [formError, freeStarts]);
+
+  const [where, setWhere] = useState<Where>(() => whereOf(event, rooms !== null));
+  const inRoom = where === 'room';
+  // The address that the person typed comes back with "At another address"
+  const typedAddress = useRef(initial.meeting_url);
+
+  const chooseWhere = (choice: Where) => {
+    if (where === 'address') {
+      typedAddress.current = form.getValues('meeting_url');
+    }
+    setWhere(choice);
+    form.clearErrors('meeting_url');
+    // A hidden field never stops a save
+    form.setValue('meeting_url', choice === 'address' ? typedAddress.current : '', { shouldDirty: true });
+  };
 
   const isDraft = current === null || current.state === 'draft';
   // "After the event" (#1516): the notes, for a published event that ended, as the server says it
@@ -438,7 +518,7 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
   /**
    * The errors of the server next to their fields. True when one field took an error.
    */
-  const showFieldErrors = (result: Extract<ApiResult<unknown>, { ok: false }>): boolean => {
+  const showFieldErrors = (result: Extract<ApiMetadataResult<unknown>, { ok: false }>): boolean => {
     const fields: Record<string, keyof EventFormValues> = {
       title: 'title',
       body: 'body',
@@ -482,9 +562,40 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
    * A request failed. A refused rule (422), a missing right, a failure of the network: above the buttons, with the
    * words of the server; a field error shows next to its field. `savedBefore`: what the requests before this one saved.
    */
-  const fail = (result: Extract<ApiResult<unknown>, { ok: false }>, savedBefore?: string) => {
+  const fail = (result: Extract<ApiMetadataResult<unknown>, { ok: false }>, savedBefore?: string) => {
     const messages = [showFieldErrors(result) ? undefined : result.message, savedBefore].filter((message) => message !== undefined);
     setFormError(messages.length === 0 ? null : messages.join(' '));
+    setFreeStarts(freeStartsOf(result.metadata));
+  };
+
+  /**
+   * A free time of the rooms: the event moves there and lasts as long as before. The person saves it with the same button
+   */
+  const chooseStart = (start: Date) => {
+    const { startInstant, endInstant } = resolve(whenOf(form.getValues()), startChoice, endChoice);
+    const zone = form.getValues('time_zone');
+    if (!startInstant || !endInstant) {
+      return;
+    }
+    const end = new Date(start.getTime() + new Date(endInstant.iso).getTime() - new Date(startInstant.iso).getTime());
+    const from = instantToZonedDateTime(start, zone);
+    const to = instantToZonedDateTime(end, zone);
+    if (from === null || to === null) {
+      return;
+    }
+    const options = { shouldDirty: true };
+    form.setValue('start_date', from.date, options);
+    form.setValue('start_time', from.time, options);
+    form.setValue('end_date', to.date === from.date ? '' : to.date, options);
+    form.setValue('end_time', to.time, options);
+    // A time that exists twice is the one that the server named
+    setStartChoice(storedChoice(from.date, from.time, zone, from.offsetMinutes));
+    setEndChoice(storedChoice(to.date, to.time, zone, to.offsetMinutes));
+    setChecked(whenOf(form.getValues()));
+    setFormError(null);
+    setFreeStarts([]);
+    setChosenStart(EVENT_WORDS.freeStartChosen(formatEventRange(start, end, zone)));
+    saveButton.current?.focus();
   };
 
   /**
@@ -498,6 +609,8 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
 
   const save = async (intent: Intent, values: EventFormValues) => {
     setFormError(null);
+    setFreeStarts([]);
+    setChosenStart('');
     setHostError(null);
     setCoverError(null);
     setChecked(whenOf(values));
@@ -541,6 +654,7 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
       const request: EventRequest = {
         ...fields,
         ...answerFields,
+        ...(inRoom ? { has_room: true } : {}),
         // Absent: the person who creates the event is its host
         ...(choosesHost && chosenHost !== null && chosenHost.cuid !== currentUser.cuid ? { host_cuid: chosenHost.cuid } : {}),
         state: intent === 'publish' ? 'published' : 'draft',
@@ -571,6 +685,9 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
         changes.starts_at = fields.starts_at;
         changes.ends_at = fields.ends_at;
         changes.time_zone = fields.time_zone;
+      }
+      if (inRoom !== (current.has_room === true)) {
+        changes.has_room = inRoom;
       }
       if ((fields.meeting_url ?? '') !== before.meeting_url) {
         changes.meeting_url = fields.meeting_url;
@@ -917,49 +1034,74 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
         </p>
       </fieldset>
 
-      <div>
-        <InputLabel htmlFor="event-meeting-url">{EVENT_WORDS.fieldMeetingUrl}</InputLabel>
-        <TextInput
-          id="event-meeting-url"
-          type="url"
-          inputMode="url"
-          autoComplete="off"
-          wrapperClassName="mt-1"
-          invalid={!!errors.meeting_url}
-          aria-describedby={describedBy('event-meeting-url-hint', errors.meeting_url && 'event-meeting-url-error')}
-          {...form.register('meeting_url')}
-        />
-        <p id="event-meeting-url-hint" className="mt-1 text-xs text-muted">
-          {forGoing ? EVENT_WORDS.meetingUrlHintGoing : EVENT_WORDS.meetingUrlHint}
+      <fieldset className="flex flex-col gap-4 rounded-xl border border-border p-4">
+        <legend className="px-1 text-base font-extrabold">{EVENT_WORDS.where}</legend>
+        <div className="flex flex-col gap-1">
+          {([...(rooms === null ? [] : ['room' as const]), 'address', 'place'] as const).map((value) => (
+            <label key={value} className="flex min-h-11 cursor-pointer items-center gap-3 md:min-h-0 md:py-1">
+              <Radio
+                name="event-where"
+                value={value}
+                checked={where === value}
+                onChange={() => chooseWhere(value)}
+                aria-describedby={describedBy(value === 'room' && inRoom && 'event-room-size')}
+              />
+              {WHERE_LABELS[value]}
+            </label>
+          ))}
+        </div>
+        {/* Always in the page and in the accessibility tree (empty, it takes no room): read when the choice is the room */}
+        <p id="event-room-size" role="status" aria-live="polite" className="text-sm empty:sr-only">
+          {inRoom && rooms !== null ? EVENT_WORDS.roomSize(rooms.max_people, rooms.longest_minutes) : ''}
         </p>
-        <InputError id="event-meeting-url-error" className="mt-2" message={errors.meeting_url?.message} />
-      </div>
+        {where === 'address' && (
+          <div>
+            <InputLabel htmlFor="event-meeting-url">{EVENT_WORDS.fieldMeetingUrl}</InputLabel>
+            <TextInput
+              id="event-meeting-url"
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              wrapperClassName="mt-1"
+              invalid={!!errors.meeting_url}
+              aria-describedby={describedBy('event-meeting-url-hint', errors.meeting_url && 'event-meeting-url-error')}
+              {...form.register('meeting_url')}
+            />
+            <p id="event-meeting-url-hint" className="mt-1 text-xs text-muted">
+              {forGoing ? EVENT_WORDS.meetingUrlHintGoing : EVENT_WORDS.meetingUrlHint}
+            </p>
+            <InputError id="event-meeting-url-error" className="mt-2" message={errors.meeting_url?.message} />
+          </div>
+        )}
 
-      <div>
-        <InputLabel htmlFor="event-place">{EVENT_WORDS.fieldPlace}</InputLabel>
-        <TextInput
-          id="event-place"
-          wrapperClassName="mt-1"
-          maxLength={MAX_LENGTH_EVENT_PLACE}
-          invalid={!!errors.place}
-          aria-describedby={describedBy('event-place-hint', errors.place && 'event-place-error')}
-          {...form.register('place')}
-        />
-        <p id="event-place-hint" className="mt-1 text-xs text-muted">
-          {forGoing ? EVENT_WORDS.placeHintGoing : EVENT_WORDS.placeHint}
-        </p>
-        <InputError id="event-place-error" className="mt-2" message={errors.place?.message} />
-      </div>
+        <div>
+          <InputLabel htmlFor="event-place">{where === 'place' ? EVENT_WORDS.fieldPlace : EVENT_WORDS.placeToo}</InputLabel>
+          <TextInput
+            id="event-place"
+            wrapperClassName="mt-1"
+            maxLength={MAX_LENGTH_EVENT_PLACE}
+            invalid={!!errors.place}
+            aria-describedby={describedBy('event-place-hint', errors.place && 'event-place-error')}
+            {...form.register('place')}
+          />
+          <p id="event-place-hint" className="mt-1 text-xs text-muted">
+            {forGoing ? EVENT_WORDS.placeHintGoing : EVENT_WORDS.placeHint}
+          </p>
+          <InputError id="event-place-error" className="mt-2" message={errors.place?.message} />
+        </div>
+      </fieldset>
 
       <fieldset
         className="flex flex-col gap-1"
         data-invalid={!!errors.location_visibility || undefined}
         aria-describedby={describedBy(
-          forGoing && 'event-location-visibility-hint',
+          forGoing && !inRoom && 'event-location-visibility-hint',
           errors.location_visibility && 'event-location-visibility-error',
         )}
       >
-        <legend className="mb-1 text-sm font-bold text-primary">{EVENT_WORDS.fieldLocationVisibility}</legend>
+        <legend className="mb-1 text-sm font-bold text-primary">
+          {inRoom ? EVENT_WORDS.whoJoins : EVENT_WORDS.fieldLocationVisibility}
+        </legend>
         <Controller
           name="location_visibility"
           control={form.control}
@@ -983,7 +1125,7 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
         {/* Shows with "Members who answer Yes". Always in the page and in the accessibility tree (empty, it takes no room,
             but it is never `display: none`), so that a screen reader reads it when it comes */}
         <p id="event-location-visibility-hint" role="status" aria-live="polite" className="text-xs text-muted empty:sr-only">
-          {forGoing ? EVENT_WORDS.locationVisibilityGoingHint : ''}
+          {forGoing && !inRoom ? EVENT_WORDS.locationVisibilityGoingHint : ''}
         </p>
         <InputError id="event-location-visibility-error" className="mt-1" message={errors.location_visibility?.message} />
       </fieldset>
@@ -1007,7 +1149,11 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
           {...form.register('capacity', { onBlur: () => afterPress(() => setCheckedCapacity(form.getValues('capacity'))) })}
         />
         <p id="event-capacity-hint" className="mt-1 text-xs text-muted">
-          {EVENT_WORDS.capacityHint}
+          {!inRoom || rooms === null
+            ? EVENT_WORDS.capacityHint
+            : forGoing
+              ? EVENT_WORDS.capacityHintRoomGoing(rooms.max_people)
+              : EVENT_WORDS.capacityHintRoomMembers(rooms.max_people)}
         </p>
         {/* "12 members answered Yes.", and what a limit under that number means: a hint, never an error. Always in the
             page and in the accessibility tree. It changes when the field is left, never at each key */}
@@ -1101,12 +1247,27 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
         </div>
       )}
 
-      <div className="flex flex-col gap-3 border-t border-border pt-4">
+      <div ref={saveBlock} className="flex scroll-my-4 flex-col gap-3 border-t border-border pt-4">
         {/* A refusal of the server (422), or what stops the save: always in the page and in the accessibility tree (empty,
             it takes no room, but it is never `display: none`), read when it comes */}
         <div role="alert" data-slot="event-form-error" className="text-sm font-bold text-danger-text empty:sr-only">
           {formError}
         </div>
+        {freeStarts.length > 0 && (
+          <div role="group" aria-labelledby="event-free-starts" className="flex flex-wrap items-center gap-2">
+            <span id="event-free-starts" className="text-sm">
+              {EVENT_WORDS.chooseFreeStart}
+            </span>
+            {freeStarts.map((start) => (
+              <Button key={start.toISOString()} variant="secondary" className="max-md:h-11" onClick={() => chooseStart(start)}>
+                {freeStartLabel(start, checked.time_zone, checked.start_date)}
+              </Button>
+            ))}
+          </div>
+        )}
+        <p role="status" aria-live="polite" data-slot="event-chosen-start" className="text-sm font-bold empty:sr-only">
+          {chosenStart}
+        </p>
         {isDraft && permissions.canNotifyNow && (
           <div>
             <label className="flex min-h-11 cursor-pointer items-center gap-3 md:min-h-0">
@@ -1128,12 +1289,12 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
               <Button type="submit" variant="secondary" loading={busy === 'draft'}>
                 {EVENT_WORDS.saveAsDraft}
               </Button>
-              <Button loading={busy === 'publish'} onClick={() => void submit('publish')()}>
+              <Button ref={saveButton} loading={busy === 'publish'} onClick={() => void submit('publish')()}>
                 {EVENT_WORDS.publish}
               </Button>
             </>
           ) : (
-            <Button type="submit" loading={busy === 'save'}>
+            <Button ref={saveButton} type="submit" loading={busy === 'save'}>
               {EVENT_WORDS.saveChanges}
             </Button>
           )}

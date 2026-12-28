@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
-import type { Author, EventFormPermissions, SpaceEvent } from '@knowii/common';
+import type { Author, EventFormPermissions, EventFormRooms, SpaceEvent } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { AccountTimeZoneProvider, Toaster } from '@/Components/ui';
 import { EVENT_TEST_NOW, eventFixture, eventsCommunity, eventsRoute, eventsSpace } from '@/test-utils/events';
@@ -47,6 +47,8 @@ const HOST: EventFormPermissions = { canNotifyNow: false, canManageAllEvents: fa
 const MODERATOR: EventFormPermissions = { canNotifyNow: true, canManageAllEvents: false, canChooseHost: false };
 const OWNER: EventFormPermissions = { canNotifyNow: true, canManageAllEvents: true, canChooseHost: true };
 
+const ROOMS: EventFormRooms = { max_people: 12, longest_minutes: 220 };
+
 // The real formatter, kept before any spy replaces it
 const RealDateTimeFormat = Intl.DateTimeFormat;
 
@@ -68,9 +70,10 @@ interface Options {
   event?: SpaceEvent | null;
   permissions?: EventFormPermissions;
   accountZone?: string | null;
+  rooms?: EventFormRooms | null;
 }
 
-function renderForm({ event = null, permissions = HOST, accountZone = 'Europe/Brussels' }: Options = {}) {
+function renderForm({ event = null, permissions = HOST, accountZone = 'Europe/Brussels', rooms = null }: Options = {}) {
   return render(
     <AppDataProvider>
       <AccountTimeZoneProvider value={accountZone}>
@@ -81,6 +84,7 @@ function renderForm({ event = null, permissions = HOST, accountZone = 'Europe/Br
             space={eventsSpace}
             event={event}
             timeZones={ZONES}
+            rooms={rooms}
             permissions={permissions}
             currentUser={ME}
           />
@@ -195,8 +199,10 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
         'Start time',
         'End time',
         'Time zone',
+        'At another address',
+        'In a place',
         'Meeting address',
-        'Place',
+        'Also in a place (optional)',
         // The three fields of the answers (#1515), after "Place" and before "Host"
         'Every member',
         'Members who answer Yes',
@@ -636,7 +642,7 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       renderForm();
       fillTimes();
       fill('Meeting address', 'https://meet.example.com/abc');
-      fill('Place', 'Room 2');
+      fill('Also in a place (optional)', 'Room 2');
 
       await userEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
 
@@ -913,7 +919,7 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
     it('removes an address and a place with null', async () => {
       renderForm({ event: eventFixture('e1', 'Weekly review', { place: 'Room 2', host: ME }) });
       fill('Meeting address', '');
-      fill('Place', '');
+      fill('Also in a place (optional)', '');
 
       await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
@@ -922,7 +928,7 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
 
     it('saves a draft with one call, and says "Draft saved"', async () => {
       renderForm({ event: draft() });
-      fill('Place', 'Room 3');
+      fill('Also in a place (optional)', 'Room 3');
 
       await userEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
 
@@ -1211,7 +1217,13 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
     it('puts them after "Place" and before "Host", in their order (rule 45)', () => {
       renderForm({ permissions: OWNER });
 
-      const order = [screen.getByLabelText('Place'), visibility(), limit(), replay(), screen.getByRole('combobox', { name: 'Host' })];
+      const order = [
+        screen.getByLabelText('Also in a place (optional)'),
+        visibility(),
+        limit(),
+        replay(),
+        screen.getByRole('combobox', { name: 'Host' }),
+      ];
       for (let index = 1; index < order.length; index++) {
         expect(
           (order[index - 1] as HTMLElement).compareDocumentPosition(order[index] as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -1261,14 +1273,14 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
     it('writes the hints of "Meeting address" and "Place" for the choice (rule 47)', async () => {
       renderForm();
       const address = screen.getByLabelText('Meeting address');
-      const place = screen.getByLabelText('Place');
+      const place = screen.getByLabelText('Also in a place (optional)');
       expect(address).toHaveAccessibleDescription('An address that starts with https://. Only members see it.');
-      expect(place).toHaveAccessibleDescription('For an event in a room. Only members see it.');
+      expect(place).toHaveAccessibleDescription('For example a street address. Only members see it.');
 
       await userEvent.click(within(visibility()).getByRole('radio', { name: 'Members who answer Yes' }));
 
       expect(address).toHaveAccessibleDescription('An address that starts with https://. Only members who answer Yes see it.');
-      expect(place).toHaveAccessibleDescription('For an event in a room. Only members who answer Yes see it.');
+      expect(place).toHaveAccessibleDescription('For example a street address. Only members who answer Yes see it.');
     });
 
     it('has a field "Limit of places" with its label and its hint, empty for a new event (rule 48)', () => {
@@ -1533,6 +1545,197 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
 
       expect(limit()).toHaveValue('30');
       expect(answersList).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('"Where" and the live rooms (#1933, rooms design 3.1)', () => {
+    const where = () => screen.getByRole('group', { name: 'Where' });
+    const choice = (name: string) => within(where()).getByRole<HTMLInputElement>('radio', { name });
+    const choices = () =>
+      within(where())
+        .getAllByRole('radio')
+        .map((radio) => [radio.closest('label')?.textContent, (radio as HTMLInputElement).checked]);
+    const refused = (metadata: unknown) => ({
+      ok: false as const,
+      status: 422,
+      message: 'The rooms are not free at this time. The next free times: ...',
+      errors: {},
+      metadata,
+    });
+    // The comma after the day depends on the version of the browser
+    const THURSDAY = /^Thu,? 19 Nov, 17:00$/;
+    // 17:30 the same day, and 17:00 the day after, in Brussels
+    const FREE = { free_starts: ['2026-11-18T16:30:00Z', '2026-11-19T16:00:00Z'] };
+
+    it('starts a new event in a live room when the community has them, with the size and the longest event', async () => {
+      renderForm({ rooms: ROOMS });
+
+      expect(choices()).toEqual([
+        ['Here, in a live room', true],
+        ['At another address', false],
+        ['In a place', false],
+      ]);
+      const size = 'This room holds 12 people: the host and 11 more. An event in it lasts 3 hours and 40 minutes at most.';
+      expect(choice('Here, in a live room')).toHaveAccessibleDescription(size);
+      expect(screen.queryByLabelText('Meeting address')).toBeNull();
+      expect(screen.getByLabelText('Also in a place (optional)')).toBeInTheDocument();
+
+      fillTimes();
+      await userEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
+      await waitFor(() => expect(create).toHaveBeenCalled());
+      expect(create.mock.calls[0]?.[2]).toMatchObject({ has_room: true, meeting_url: null, place: null });
+    });
+
+    it('says the length in words', () => {
+      renderForm({ rooms: { max_people: 2, longest_minutes: 61 } });
+      expect(
+        screen.getByText('This room holds 2 people: the host and 1 more. An event in it lasts 1 hour and 1 minute at most.'),
+      ).toBeVisible();
+    });
+
+    it('starts a new event at another address when the community may not use the rooms', async () => {
+      renderForm();
+
+      expect(choices()).toEqual([
+        ['At another address', true],
+        ['In a place', false],
+      ]);
+      fillTimes();
+      fill('Meeting address', 'https://meet.example.com/new');
+      await userEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
+      await waitFor(() => expect(create).toHaveBeenCalled());
+      expect(create.mock.calls[0]?.[2]).toMatchObject({ meeting_url: 'https://meet.example.com/new' });
+      expect(create.mock.calls[0]?.[2]).not.toHaveProperty('has_room');
+    });
+
+    it.each([
+      ['a room', { has_room: true, meeting_url: null, place: 'Library' }, 'Here, in a live room'],
+      ['an address', { place: 'Library' }, 'At another address'],
+      ['a place alone', { meeting_url: null, place: 'Library' }, 'In a place'],
+      ['nothing yet', { meeting_url: null, place: null }, 'At another address'],
+    ])(
+      'keeps the choice of an event with %s, and sends nothing for it (also for the copy of "Duplicate")',
+      async (_name, changes, checked) => {
+        renderForm({ rooms: ROOMS, event: eventFixture('e1', 'Weekly review', { ...changes, state: 'draft', host: ME }) });
+
+        expect(choice(checked)).toBeChecked();
+        expect(screen.getByLabelText(checked === 'In a place' ? 'Place' : 'Also in a place (optional)')).toHaveValue(changes.place ?? '');
+        await userEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
+        await waitFor(() => expect(update).toHaveBeenCalledWith('c1', 's1', 'e1', {}));
+      },
+    );
+
+    it('moves an event from its address to a room and back, and keeps the address that the person typed', async () => {
+      renderForm({ rooms: ROOMS, event: eventFixture('e1', 'Weekly review', { state: 'draft', host: ME }) });
+      // A wrong address behind another choice stops no save
+      fill('Meeting address', 'no address');
+      await userEvent.click(choice('Here, in a live room'));
+      await userEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
+      await waitFor(() => expect(update).toHaveBeenCalledWith('c1', 's1', 'e1', { has_room: true, meeting_url: null }));
+
+      await userEvent.click(choice('At another address'));
+      expect(screen.getByLabelText('Meeting address')).toHaveValue('no address');
+    });
+
+    it('takes the room away', async () => {
+      const event = eventFixture('e1', 'Weekly review', { state: 'draft', has_room: true, meeting_url: null, host: ME });
+      renderForm({ rooms: ROOMS, event });
+      await userEvent.click(choice('In a place'));
+      await userEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
+      await waitFor(() => expect(update).toHaveBeenCalledWith('c1', 's1', 'e1', { has_room: false }));
+    });
+
+    it('asks who can join the room, and says what an empty limit means there: never "no limit"', async () => {
+      renderForm({ rooms: ROOMS });
+      const limit = screen.getByLabelText('Limit of places');
+      const who = screen.getByRole('group', { name: 'Who can join the room' });
+      expect(limit).toHaveAccessibleDescription('Leave empty: every member can answer Yes. The first 12 people get in.');
+
+      await userEvent.click(within(who).getByRole('radio', { name: 'Members who answer Yes' }));
+      expect(limit).toHaveAccessibleDescription('Leave empty for all the places of the room: 11, and one for the host.');
+      expect(who).not.toHaveAccessibleDescription();
+
+      await userEvent.click(choice('At another address'));
+      expect(limit).toHaveAccessibleDescription('Leave empty for no limit. Only the Yes answers take a place.');
+      expect(screen.getByRole('group', { name: 'Who sees the meeting address and the place' })).toBeInTheDocument();
+    });
+
+    it('offers the next free times as buttons: one press moves the event, and the next one publishes it', async () => {
+      create.mockResolvedValueOnce(refused(FREE));
+      renderForm({ rooms: ROOMS });
+      fillTimes('2026-11-18', '17:00', '18:30');
+      const scroll = vi.mocked(Element.prototype.scrollIntoView);
+      scroll.mockClear();
+      const publish = screen.getByRole('button', { name: 'Publish' });
+      await userEvent.click(publish);
+
+      const times = await screen.findByRole('group', { name: 'Choose one of them:' });
+      expect(
+        within(times)
+          .getAllByRole('button')
+          .map((button) => button.textContent),
+      ).toEqual(['17:30', expect.stringMatching(THURSDAY)]);
+      // The focus stays, and the block with the words and the button comes into view, with one scroll
+      expect(publish).toHaveFocus();
+      expect(scroll.mock.calls).toEqual([[{ block: 'nearest' }]]);
+      const shown = scroll.mock.contexts[0] as Element;
+      expect([formError(), times, publish].map((part) => shown.contains(part))).toEqual([true, true, true]);
+      expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+
+      await userEvent.click(within(times).getByRole('button', { name: THURSDAY }));
+      expect(screen.getByLabelText('Start date')).toHaveValue('2026-11-19');
+      expect(screen.getByLabelText('Start time')).toHaveValue('17:00');
+      expect(screen.getByLabelText('End time')).toHaveValue('18:30');
+      expect(screen.queryByRole('group', { name: 'Choose one of them:' })).toBeNull();
+      expect(formError()).toBeEmptyDOMElement();
+      expect(publish).toHaveFocus();
+      expect(document.querySelector('[data-slot="event-chosen-start"]')).toHaveTextContent(
+        /^Now: Thursday 19 November, 17:00 to 18:30.*Nothing is saved yet\.$/,
+      );
+
+      await userEvent.click(publish);
+      await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+      expect(create.mock.calls[1]?.[2]).toMatchObject({
+        starts_at: '2026-11-19T17:00:00+01:00',
+        ends_at: '2026-11-19T18:30:00+01:00',
+        state: 'published',
+      });
+    });
+
+    it('moves a published event with "Save changes", over midnight, and to the second 02:30 of the night when the clocks go back', async () => {
+      update.mockResolvedValueOnce(refused({ free_starts: ['2026-11-18T22:30:00Z'] }));
+      renderForm({ rooms: ROOMS, event: eventFixture('e1', 'Weekly review', { has_room: true, meeting_url: null, host: ME }) });
+      fill('Start time', '16:30');
+      await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      await userEvent.click(await screen.findByRole('button', { name: '23:30' }));
+      expect(screen.getByLabelText('End time')).toHaveValue('01:00');
+      expect(screen.getByLabelText('End date')).toHaveValue('2026-11-19');
+      expect(screen.getByRole('button', { name: 'Save changes' })).toHaveFocus();
+
+      // 02:30 in winter time
+      update.mockResolvedValueOnce(refused({ free_starts: ['2027-10-31T01:30:00Z'] }));
+      await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+      await userEvent.click(await screen.findByRole('button', { name: /^Sun,? 31 Oct, 02:30$/ }));
+      await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => expect(update).toHaveBeenCalledTimes(3));
+      expect(update.mock.calls[2]?.[3]).toMatchObject({ starts_at: '2027-10-31T02:30:00+01:00', ends_at: '2027-10-31T04:00:00+01:00' });
+    });
+
+    it.each([
+      [undefined],
+      [null],
+      ['text'],
+      [{ free_starts: 'soon' }],
+      [{ free_starts: ['no time', 4] }],
+      [{ free_from: '2026-11-18T16:30:00Z' }],
+    ])('offers no time when the refusal names none: %j', async (metadata) => {
+      create.mockResolvedValueOnce(refused(metadata));
+      renderForm({ rooms: ROOMS });
+      fillTimes();
+      await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+      await waitFor(() => expect(formError()).toHaveTextContent('The rooms are not free at this time.'));
+      expect(screen.queryByText('Choose one of them:')).toBeNull();
     });
   });
 

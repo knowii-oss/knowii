@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Inertia;
 
 use App\Actions\Events\DeleteEvent;
 use App\Contracts\Notifications\TracksSpaceVisits;
+use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiSpaceType;
 use App\Models\Community;
 use App\Models\Event;
@@ -11,7 +12,10 @@ use App\Models\Space;
 use App\Support\AuthorLinks;
 use App\Support\CommentThread;
 use App\Support\CommunityRoles;
+use App\Support\Features;
 use App\Support\ProgramContext;
+use App\Support\Rooms\RoomSessions;
+use App\Support\Rooms\RoomsSettings;
 use App\Support\SpaceAccess;
 use App\Support\SpaceTree;
 use App\Support\TimeZones;
@@ -128,6 +132,10 @@ class EventController extends Controller
             'event' => $event?->toResource()->withLargeFields(),
             // The zones that the server accepts: the form offers no other one
             'timeZones' => TimeZones::identifiers(),
+            // The live rooms (#1933). Null: the community may not use them. An event that is in a room keeps its choice
+            'rooms' => Features::allows($community, KnowiiFeature::Rooms) || ($event !== null && RoomSessions::isInRoom($event))
+                ? ['max_people' => RoomsSettings::maxPeople(), 'longest_minutes' => RoomsSettings::longestEventMinutes()]
+                : null,
             'permissions' => [
                 // "Publish now" skips the 5 minutes before the members are told
                 'canNotifyNow' => Gate::check('moderate', $space),
