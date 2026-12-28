@@ -803,7 +803,7 @@ Every service of `compose.production.yaml` writes its log with the `local` drive
 
 ### Health checks
 
-`/up` answers without touching the database: Docker and the proxy use it. `php artisan app:health` is the deep check: it tests the database, the migrations, the cache, the queue connection, the mail worker (`mail-queue`, with the `database` queue only: it fails when a job of the mail queue waits for more than 10 minutes and the worker ended no job of that queue in the same time, so a long backlog behind the rate limit is not a failure) and Reverb, prints one line per check and exits with 1 when one fails. With [live rooms](#live-rooms), it also tests the media server: a problem there is a line `WARN` and leaves the exit code alone, because the application works without it (`--only=rooms` exits with 1). Without live rooms there is no such line, and `--only=rooms` says that they are not set. When your instance stores a film of a replay, the line `media` warns in the same way when the disk of the films has less than 15 GB free: under that number, no new film is made or accepted. `--json` prints one JSON object with the same results. It runs only on the command line, so it shows no detail to the internet.
+`/up` answers without touching the database: Docker and the proxy use it. `php artisan app:health` is the deep check: it tests the database, the migrations, the cache, the queue connection, the mail worker (`mail-queue`, with the `database` queue only: it fails when a job of the mail queue waits for more than 10 minutes and the worker ended no job of that queue in the same time, so a long backlog behind the rate limit is not a failure) and Reverb, prints one line per check and exits with 1 when one fails. With [live rooms](#live-rooms), it also tests the media server: a problem there is a line `WARN` and leaves the exit code alone, because the application works without it (`--only=rooms` exits with 1). Without live rooms there is no such line, and `--only=rooms` says that they are not set. The line `media` warns in the same way, about what your instance has: the disk of the [films](#films-of-replays), when it stores one, and the [recorder](#recordings-of-live-rooms), when it is set. An instance with neither has no such line. `--json` prints one JSON object with the same results. It runs only on the command line, so it shows no detail to the internet.
 
 ### Live rooms
 
@@ -961,10 +961,38 @@ This starts the media server again, so do it while no live room is open. **The l
 
 #### Update it, change it, turn it off
 
-1. **Its version.** `compose.media.yaml` names one tested version. Take `compose.media.yaml` (not the `.env`) again from the commit of a newer release, as in step 3, and start it as in step 5, while no live room is open. `docker compose -f compose.production.yaml exec -T app php artisan rooms:idle` in the folder of the application says if one is. An update of the application never touches the media server.
+1. **Its version.** `compose.media.yaml` names one tested version. Take `compose.media.yaml` (not the `.env`) again from the commit of a newer release, as in step 3, and start it as in step 5, while no live room is open. `docker compose -f compose.production.yaml exec -T app php artisan rooms:idle` in the folder of the application says if one is. Update the application first: it makes a network that the media project needs. An update of the application never touches the media server.
 2. **By itself.** `knowii-update.sh` can look after the media project too: it starts it again after a change of `compose.media.yaml` or of its `.env`, and before its log is `LOG_DAILY_DAYS` old. It waits while a live room is open, and it goes back to the files of before when the new ones do not start or do not answer the application. When the cause is elsewhere (the certificate, the DNS record, the proxy, or an application that is away), the new files stay: the log says `warning:` with the cause, the exit code is 1, and the next run checks again, so you correct the cause and nothing else. `systemctl status knowii-update@<name>-media.service` shows the last run. It needs a second file of settings and a second timer: [the runbook, "The media services"](documentation/runbooks/deploy-and-roll-back-acceptance.md#the-media-services). Without this timer, run step 5 with `--force-recreate` before the container is `LOG_DAILY_DAYS` days old (["Logs"](#logs)).
 3. **The key or the secret.** Change them in both `.env` files, then start the media server (step 5) and the application (step 7) again, while no live room is open.
 4. **Turn it off.** Empty the four values in the `.env` of the application and start it again. Stop the timer of the media project if you have one. Then run `docker compose -f compose.media.yaml --profile rooms down` in the media folder, delete the site of the proxy and the DNS record, and close the ports.
+
+### Recordings of live rooms
+
+Optional, and only with [live rooms](#live-rooms). A small program beside the media server, the recorder, stores the people of a live room who said yes ([its page](documentation/architecture/recorder.md)). **This version records nothing yet**: a later version starts a recording from the page of an event. You can prepare your server.
+
+1. **Look at the disk.** An hour with ten cameras and a shared screen takes about 3.6 GB until its film is made. `df -h /var/lib/docker` must show 15 GB free or more. The recorder takes at most half a processor and 256 MB of memory.
+2. **The application first.** `compose.production.yaml` of this version makes the network `<project>_media` and the volume `<project>_media-work`, and the media project needs both, with recordings and without. So update the application before you take the new `compose.media.yaml`.
+3. **The media project.** Write `MEDIA_SECRET` in `<media folder>/.env` (`openssl rand -hex 32` makes one), then start both services while no live room is open:
+
+   ```bash
+   docker compose -f compose.media.yaml --profile rooms --profile recordings up -d --wait
+   ```
+
+   With `knowii-update.sh`, write `KNOWII_COMPOSE_PROFILES=rooms,recordings` in the settings of the media project.
+
+4. **The application.** Set these in its `.env`, then start it again:
+
+   | Value               | What to write                                                            |
+   | ------------------- | ------------------------------------------------------------------------ |
+   | `RECORDER_URL`      | `http://recorder:8090`                                                   |
+   | `MEDIA_SECRET`      | The same as in step 3                                                    |
+   | `MEDIA_MIN_FREE_GB` | Optional: a recording ends when the server has less than this free (`5`) |
+
+5. **Check it** with `docker compose -f compose.production.yaml exec -T app php artisan app:health --only=media`. `OK   media` says that the recorder answers, that both have the same secret and the same volume, and that 15 GB are free. Every other line names the cause.
+
+**Never put the volume `media-work` in a backup.** It holds the voices and the pictures of people for a short time only, and a copy would outlive their deletion.
+
+**Turn it off:** empty `RECORDER_URL` and `MEDIA_SECRET` in the `.env` of the application and start it again, then run `docker compose -f compose.media.yaml --profile recordings rm -sf recorder` in the media folder.
 
 ### Run an Artisan command
 
