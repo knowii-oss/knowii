@@ -91,14 +91,6 @@ final class FakeMediaServer implements MediaServer
     }
 
     /**
-     * A participant that the people do not see comes in, as the recorder will
-     */
-    public function enterHidden(string $room, string $identity): void
-    {
-        $this->rooms[$room]['people'][$identity] = new MediaPerson($identity, CarbonImmutable::now()->startOfSecond(), [], [], true);
-    }
-
-    /**
      * How many participants this room takes
      */
     public function sizeOf(string $room): int
@@ -210,6 +202,33 @@ final class FakeMediaServer implements MediaServer
         return new LiveKitMediaServer(new Factory, 'http://fake', 'fake', self::SECRET)->signPlace($place);
     }
 
+    public function signRecorder(string $room, string $identity): string
+    {
+        return new LiveKitMediaServer(new Factory, 'http://fake', 'fake', self::SECRET)->signRecorder($room, $identity);
+    }
+
+    /**
+     * The room and the identity of a place, for the recorder in memory
+     *
+     * @return array{string, string}
+     */
+    public static function placeOf(string $place): array
+    {
+        $claims = json_decode((string) base64_decode(strtr(explode('.', $place)[1] ?? '', '-_', '+/')));
+
+        return [$claims->video->room, $claims->sub];
+    }
+
+    /**
+     * The people of a room as the recorder sees them, which is no call of the application. Null: the room is not there
+     *
+     * @return list<MediaPerson>|null
+     */
+    public function peopleIn(string $room): ?array
+    {
+        return isset($this->rooms[$room]) ? array_values($this->rooms[$room]['people']) : null;
+    }
+
     public function clock(): CarbonImmutable
     {
         $this->answer('clock');
@@ -240,7 +259,9 @@ final class FakeMediaServer implements MediaServer
         }
         // The second connection of a person takes the place of the first
         unset($this->rooms[$room]['people'][$claims->sub]);
-        if (count($this->rooms[$room]['people']) >= $this->rooms[$room]['max']) {
+        // The recorder does not count for the size of the room. It is the only one that nobody sees
+        $isRecorder = ($claims->video->recorder ?? false) === true;
+        if (! $isRecorder && count(MediaPerson::counted(array_values($this->rooms[$room]['people']))) >= $this->rooms[$room]['max']) {
             return 500;
         }
         $this->rooms[$room]['people'][$claims->sub] = new MediaPerson(
@@ -248,7 +269,9 @@ final class FakeMediaServer implements MediaServer
             CarbonImmutable::now()->startOfSecond(),
             [],
             [],
-            sources: array_map(KnowiiMediaSource::from(...), $claims->video->canPublishSources),
+            isHidden: $isRecorder,
+            // The place of a recorder names none: it sends nothing
+            sources: array_map(KnowiiMediaSource::from(...), $claims->video->canPublishSources ?? []),
         );
 
         return 101;

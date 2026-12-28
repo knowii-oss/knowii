@@ -42,6 +42,16 @@ return [
             'throw' => false,
         ],
 
+        /*
+        | The volume that the application shares with the recorder of the live rooms (#1938, ADR 0094). Private, and outside
+        | storage/app: the files of a recording are in no backup, and no address leads to them.
+        */
+        'media-work' => [
+            'driver' => 'local',
+            'root' => storage_path('media-work'),
+            'throw' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),
