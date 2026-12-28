@@ -34,6 +34,7 @@ const team = (changes: Partial<Team> = {}): Team => ({
   state: null,
   url: null,
   video: null,
+  film: null,
   version: 'v-nothing',
   members_told: false,
   ...changes,

@@ -103,6 +103,11 @@ test('every address gives the same bytes after the same number of queries as wit
     expect(Replay::query()->sole()->published_at)->toBeNull();
 
     expect($read())->toBe($without);
+
+    // A stored film (#1937)
+    Replay::query()->delete();
+    Replay::factory()->of($event)->film()->unpublished()->create();
+    expect($read())->toBe($without);
 })->with(['member', 'moderator', 'outsider', 'visitor'])
     ->with(['planned' => [true, 1], 'no promise' => [false, 1], 'too late' => [true, 9]]);
 
@@ -120,3 +125,18 @@ test('a list asks for the same number of queries for one event as for five, for 
     expect($response->assertOk()->json('data.items') ?? $response->json('data'))->toHaveCount(5)
         ->and($five)->toBe($one);
 })->with(['member', 'host', 'admin', 'owner']);
+
+test('a list of stored films asks for the same number of queries for one as for five (#1937)', function (string $reader) {
+    $add = static fn () => Replay::factory()->of(rnpEvent())->film()->create();
+    $list = ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENTS, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_SPACE => $this->space->cuid]).'?scope=past';
+    $all = ApiRoutes::path(ApiRoutes::USER_EVENTS).'?scope=past';
+    $counts = static fn (): array => [rnpGet($list, $reader)[1], rnpGet($all, $reader)[1]];
+    $add();
+    $counts();
+    $one = $counts();
+    foreach (range(1, 4) as $_) {
+        $add();
+    }
+
+    expect($counts())->toBe($one)->and(json_encode(rnpGet($list, $reader)[0]->json('data')))->toContain('film?film=');
+})->with(['member', 'host', 'owner']);

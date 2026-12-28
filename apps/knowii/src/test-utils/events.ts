@@ -37,6 +37,7 @@ export function replayFixture(changes: Partial<Record<keyof EventReplay, unknown
     source: null,
     url: null,
     video: null,
+    film: null,
     published_at: null,
     planned_until: null,
     team: null,

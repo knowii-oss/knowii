@@ -27,7 +27,7 @@ const fromServer = {
   space: { cuid: 's1', slug: 'office-hours', name: 'Office hours' },
   body: null,
   body_html: null,
-  replay: { state: 'absent', source: null, url: null, video: null, published_at: null, planned_until: null, team: null },
+  replay: { state: 'absent', source: null, url: null, video: null, film: null, published_at: null, planned_until: null, team: null },
   notes: null,
   notes_html: null,
   created_at: '2026-11-10T10:00:00.000000Z',
@@ -126,9 +126,10 @@ describe('eventSchema (#1513)', () => {
         source: 'link',
         url: player.url,
         video: player,
+        film: null,
         published_at: '2026-11-19T09:00:00.000000Z',
         planned_until: null,
-        team: { state: 'ready', url: player.url, video: player, version: '3f1c9a0b7d52e846', members_told: true },
+        team: { state: 'ready', url: player.url, video: player, film: null, version: '3f1c9a0b7d52e846', members_told: true },
       },
       notes: 'The **slides**',
       notes_html: '<p>The <strong>slides</strong></p>',
@@ -151,6 +152,11 @@ describe('eventSchema (#1513)', () => {
     const player = { provider: 'other', id: 'x', url: 'https://example.com', embed_url: 'https://example.com' };
     expect(eventReplaySchema.safeParse(fromServer.replay).success).toBe(true);
     expect(eventReplaySchema.safeParse({ ...fromServer.replay, video: player }).success).toBe(false);
+    // A film is an address of this server and a length that can be unknown (#1937)
+    expect(eventReplaySchema.safeParse({ ...fromServer.replay, film: { url: '/api/v1/film?film=a', duration_ms: null } }).success).toBe(
+      true,
+    );
+    expect(eventReplaySchema.safeParse({ ...fromServer.replay, film: { url: null, duration_ms: 1000 } }).success).toBe(false);
     expect(eventReplaySchema.safeParse({ ...fromServer.replay, state: 'ready' }).success).toBe(false);
   });
 });

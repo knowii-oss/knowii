@@ -292,7 +292,7 @@ describe('the page of an event (#1514, design 6.2)', () => {
 
     it('"Take back" in the block of the replay asks for the page again, and a status of the page says what happened (#1936)', async () => {
       vi.setSystemTime(new Date('2026-11-19T09:00:00Z'));
-      const team = { state: 'ready', url: 'https://example.com/replay', video: null, version: 'v1', members_told: true };
+      const team = { state: 'ready', url: 'https://example.com/replay', video: null, film: null, version: 'v1', members_told: true };
       const replay = replayFixture({ state: 'published', source: 'link', url: team.url, team });
       vi.spyOn(knowiiApiClient.communities.events.replay, 'save').mockResolvedValue({ ok: true, message: '', data: replay });
       renderPage(withBody({ is_past: true, replay }), { permissions: ALL });

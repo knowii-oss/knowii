@@ -34,7 +34,7 @@ const event = {
   space: { cuid: 's1', slug: 'office-hours', name: 'Office hours' },
   body: null,
   body_html: null,
-  replay: { state: 'absent', source: null, url: null, video: null, published_at: null, planned_until: null, team: null },
+  replay: { state: 'absent', source: null, url: null, video: null, film: null, published_at: null, planned_until: null, team: null },
   notes: null,
   notes_html: null,
   created_at: '2026-11-10T10:00:00.000000Z',
@@ -374,7 +374,10 @@ describe('the calls of events (#1514, ADR 0053)', () => {
 
     it('gives the replay of now when a change or a removal is about another one (409), and only then', async () => {
       const { save, remove } = knowiiApiClient.communities.events.replay;
-      const now = { ...event.replay, team: { state: 'ready', url: 'https://example.com', video: null, version: 'v2', members_told: true } };
+      const now = {
+        ...event.replay,
+        team: { state: 'ready', url: 'https://example.com', video: null, film: null, version: 'v2', members_told: true },
+      };
       const calls = [() => save('c1', 's1', 'e1', { published: false, expected_version: 'v1' }), () => remove('c1', 's1', 'e1', 'v1')];
       for (const call of calls) {
         answer({ message: 'It is published now.', data: now }, 409);

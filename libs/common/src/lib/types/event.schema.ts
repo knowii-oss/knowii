@@ -36,15 +36,20 @@ export const eventReplaySchema = z.object({
   url: z.string().nullable(),
   // The click-to-load player of a lesson, for a link of one of its two video hosts
   video: pageVideoSchema.nullable(),
+  // A film of this server (#1937): the browser asks for it part by part. Its length can be unknown until the browser reads it
+  film: z.object({ url: z.string(), duration_ms: z.number().nullable() }).nullable(),
   published_at: z.coerce.date().nullable(),
   // From this moment on, a planned replay is not available
   planned_until: z.coerce.date().nullable(),
   team: z
     .object({
-      // Null: nothing yet. `none`: the team said that there is no replay
-      state: z.enum(['ready', 'none']).nullable(),
+      // Null: nothing yet. `none`: the team said that there is no replay. A film can be anything but `none`, a link is `ready`.
+      // WARNING: aligned with KnowiiReplayState.php
+      state: z.enum(['uploading', 'waiting', 'making', 'ready', 'failed', 'none']).nullable(),
       url: z.string().nullable(),
       video: pageVideoSchema.nullable(),
+      // Only a film that can be watched, published or not
+      film: z.object({ url: z.string(), download_url: z.string(), duration_ms: z.number().nullable(), size_bytes: z.number() }).nullable(),
       // What the replay is now: a change names it (`expected_version`), and another one is refused (409)
       version: z.string(),
       // The members who answered were told, which happens once
