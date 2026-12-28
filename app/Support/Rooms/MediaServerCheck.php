@@ -25,6 +25,11 @@ final readonly class MediaServerCheck
      */
     public const int CLOCK_MAX_DIFFERENCE_SECONDS = 10;
 
+    /**
+     * The public address goes over the DNS, the certificate and the proxy, and no job of the live updates waits for this check
+     */
+    private const int PUBLIC_TIMEOUT_SECONDS = 5;
+
     public function __construct(private MediaServer $mediaServer, private Factory $http) {}
 
     /**
@@ -58,7 +63,7 @@ final readonly class MediaServerCheck
         try {
             $answer = $this->http->baseUrl(RoomsSettings::publicHttpUrl())
                 ->connectTimeout(LiveKitMediaServer::CONNECT_TIMEOUT_SECONDS)
-                ->timeout(LiveKitMediaServer::TIMEOUT_SECONDS)
+                ->timeout(self::PUBLIC_TIMEOUT_SECONDS)
                 ->withoutRedirecting()
                 ->get('/rtc/validate', ['access_token' => $place]);
         } catch (HttpClientException $exception) {
