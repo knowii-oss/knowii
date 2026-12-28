@@ -18,6 +18,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -101,11 +102,15 @@ final class RoomSessions
             User::query()->whereKey($user->id)->lock('for key share')->first(['id']);
             // Another opening and a booking wait for this lock, or come before it (#1932)
             RoomSlots::lock();
-            foreach (RoomSession::query()->open()->orderBy('id')->get() as $other) {
+            // Read once: every question below is about the same sessions
+            $sessions = RoomSlots::openSessions();
+            foreach ($sessions as $other) {
                 // A late session of another event had to close for this slot: nobody waits for the next minute
-                self::endIfOver($other);
+                if (self::endIfOver($other, $sessions)) {
+                    $sessions = $sessions->except([$other->id]);
+                }
             }
-            RoomSlots::assertOpens($user, $locked);
+            RoomSlots::assertOpens($user, $locked, $sessions);
 
             return [$locked->roomSessions()->create([
                 'community_id' => $locked->community_id,
@@ -190,8 +195,10 @@ final class RoomSessions
     /**
      * End the session when it is over whatever the media server says: the feature is off, the event has no room any more, the rooms
      * are booked for another event, or it lasted as long as it can
+     *
+     * @param  Collection<int, RoomSession>|null  $open  The open sessions of now, when the caller has them (RoomSlots::openSessions)
      */
-    public static function endIfOver(RoomSession $session): bool
+    public static function endIfOver(RoomSession $session, ?Collection $open = null): bool
     {
         $event = Event::query()->whereKey($session->event_id)->first();
         $reason = match (true) {
@@ -200,7 +207,7 @@ final class RoomSessions
             default => null,
         };
         if ($reason === null) {
-            $closing = RoomSlots::closing($session, $event);
+            $closing = RoomSlots::closing($session, $event, $open);
             $reason = $closing->isNow() ? $closing->reason : null;
         }
         if ($reason !== null) {

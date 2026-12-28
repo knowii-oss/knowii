@@ -87,9 +87,11 @@ final class RoomSlots
      * Whether the room of this event opens now. In its slot, always. Before its slot the rooms must be free until then, and after it
      * for some minutes. The caller holds the lock, and ended the sessions that are over
      *
+     * @param  Collection<int, RoomSession>  $open  The open sessions of now (openSessions)
+     *
      * @throws BusinessException
      */
-    public static function assertOpens(User $user, Event $event): void
+    public static function assertOpens(User $user, Event $event, Collection $open): void
     {
         $now = CarbonImmutable::now();
         $slot = self::of($event);
@@ -100,11 +102,11 @@ final class RoomSlots
         // A late session of another event closes for a slot only, so it has the rooms until then. One in the last minutes of its slot
         // has the time of its warning
         $holds = [];
-        foreach (self::otherSessions($event) as $session) {
+        foreach (self::withoutOf($open, $event) as $session) {
             $its = self::of($session->event);
             $holds[] = $its?->holds($now) === true
                 ? new RoomSlot($its->end, $now->addMinutes(RoomClosing::BOOKED_WARNING_MINUTES))
-                : new RoomSlot($now, self::closing($session, $session->event)->at);
+                : new RoomSlot($now, self::closing($session, $session->event, $open)->at);
         }
         if ($slot !== null) {
             $free = self::calendar($event, new RoomSlot($now, $slot->start), $holds)->freeUntil($slot->start, $now);
@@ -127,8 +129,10 @@ final class RoomSlots
      * When this open session closes by itself. It has the slot of its event, and goes on after it while the rooms are not needed for
      * the slots of others, until its longest time. When only some of the late sessions have to close, the one that is over for the
      * longest time closes first
+     *
+     * @param  Collection<int, RoomSession>|null  $open  The open sessions of now, when the caller asks for several of them
      */
-    public static function closing(RoomSession $session, Event $event): RoomClosing
+    public static function closing(RoomSession $session, Event $event, ?Collection $open = null): RoomClosing
     {
         $now = CarbonImmutable::now();
         $slot = RoomSlot::ofEvent($event);
@@ -140,7 +144,7 @@ final class RoomSlots
 
         $over = static fn (RoomSession $of, RoomSlot $its): array => [self::isOwn($of, $its) ? $its->end->getTimestamp() : $of->opened_at->getTimestamp(), $of->id];
         $holds = [];
-        foreach (self::otherSessions($event) as $other) {
+        foreach (self::withoutOf($open ?? self::openSessions(), $event) as $other) {
             $its = RoomSlot::ofEvent($other->event);
             $closesLater = $over($other, $its) > $over($session, $slot);
             // A room that opened early has its place until its slot, which counts then. So has one whose event moved, when it closes later
@@ -202,7 +206,7 @@ final class RoomSlots
     private static function holds(Event $event, CarbonImmutable $now): array
     {
         $holds = [];
-        foreach (self::otherSessions($event) as $session) {
+        foreach (self::withoutOf(self::openSessions(), $event) as $session) {
             $slot = self::of($session->event);
             $warned = $now->addMinutes(RoomClosing::BOOKED_WARNING_MINUTES);
             $holds[] = match (true) {
@@ -216,15 +220,24 @@ final class RoomSlots
     }
 
     /**
-     * The open sessions of the other events. The events are read in a second statement: one that is deleted in between has no session
+     * The open sessions of the instance, with their events. The events are read in a second statement: one that is deleted in between has no session
      * any more
      *
      * @return Collection<int, RoomSession>
      */
-    private static function otherSessions(Event $event): Collection
+    public static function openSessions(): Collection
     {
-        return RoomSession::query()->open()->where('event_id', '!=', $event->id)->with('event')->orderBy('id')->get()
+        return RoomSession::query()->open()->with('event')->orderBy('id')->get()
             ->filter(static fn (RoomSession $session): bool => $session->getRelation('event') !== null);
+    }
+
+    /**
+     * @param  Collection<int, RoomSession>  $open
+     * @return Collection<int, RoomSession>
+     */
+    private static function withoutOf(Collection $open, Event $event): Collection
+    {
+        return $open->where('event_id', '!=', $event->id);
     }
 
     /**

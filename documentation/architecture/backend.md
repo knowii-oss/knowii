@@ -199,7 +199,9 @@ An event with `has_room` takes place in a live room, in place of a meeting addre
 4. **`RoomNote`** is that memory, in the cache only. Who was in a room is stored in no table and written to no log: a refusal of a place is a `RoomRefusedException` or a `RoomChangedException`, and none of them is reported.
 5. **`RoomWebhook`** checks the signature and the hash of a message of the media server, and reads one value of it: the name of the room. Then the session is checked again.
 
-`LiveConnections` starts the check of every open session, so a new change of access that calls it has the rooms too. **The rooms are booked** (#1932). Every event with a room that is published has a slot, from 10 minutes before its start to 10 minutes after its end, and at most `ROOMS_MAX_SESSIONS` slots overlap on the instance:
+`LiveConnections` starts the check of every open session, so a new change of access that calls it has the rooms too.
+
+**The rooms are booked** (#1932). Every event with a room that is published has a slot, from 10 minutes before its start to 10 minutes after its end, and at most `ROOMS_MAX_SESSIONS` slots overlap on the instance:
 
 1. **`RoomSlots::book($event, $slotBefore)`** is the last step of the transaction of `CreateEvent`, `UpdateEvent` and `SetEventState`. The event is saved, then the lock of the bookings is taken (`AdvisoryLocks::ROOM_BOOKING`), then the question is asked, and a refusal takes the change back. After this lock, a transaction waits for rows of `room_sessions` only. An event without a room, a draft and a shorter event take no lock and make no query.
 2. A refusal names the next free times. It never says which event or community has the rooms.
