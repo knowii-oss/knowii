@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { Comment, Community, EventPermissions, Pagination, SpaceEvent } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
-import { emitSocketEvent } from '@/test-utils/fake-echo';
+import { dropAndReconnect, emitSocketEvent } from '@/test-utils/fake-echo';
 import { EVENT_TEST_NOW, eventFixture, eventsCommunity, eventsRoute, eventsSpace, replayFixture } from '@/test-utils/events';
 import { Toaster } from '@/Components/ui';
 import EventPage from './Show';
@@ -292,7 +292,7 @@ describe('the page of an event (#1514, design 6.2)', () => {
 
     it('"Take back" in the block of the replay asks for the page again, and a status of the page says what happened (#1936)', async () => {
       vi.setSystemTime(new Date('2026-11-19T09:00:00Z'));
-      const team = { state: 'ready', url: 'https://example.com/replay', video: null, members_told: true };
+      const team = { state: 'ready', url: 'https://example.com/replay', video: null, version: 'v1', members_told: true };
       const replay = replayFixture({ state: 'published', source: 'link', url: team.url, team });
       vi.spyOn(knowiiApiClient.communities.events.replay, 'save').mockResolvedValue({ ok: true, message: '', data: replay });
       renderPage(withBody({ is_past: true, replay }), { permissions: ALL });
@@ -1249,6 +1249,19 @@ describe('the page of an event (#1514, design 6.2)', () => {
       expect(shared.reload).toHaveBeenCalledTimes(1);
     });
 
+    it('loads the page again when the connection comes back, once for a connection that drops many times', () => {
+      const comments = vi.spyOn(knowiiApiClient.communities.comments, 'list').mockReturnValue(new Promise(() => undefined));
+      renderPage(withBody());
+      expect(shared.reload).not.toHaveBeenCalled();
+
+      act(() => dropAndReconnect(channel));
+      act(() => dropAndReconnect(channel));
+
+      expect(shared.reload).toHaveBeenCalledExactlyOnceWith(WHOLE_PAGE);
+      // The comments read theirs themselves
+      expect(comments).toHaveBeenCalledOnce();
+    });
+
     it('does nothing for another event', () => {
       renderPage(withBody());
 
@@ -1263,6 +1276,7 @@ describe('the page of an event (#1514, design 6.2)', () => {
 
       emit('space.event.updated', 'e1');
       emit('space.event.answers.changed', 'e1');
+      act(() => dropAndReconnect(channel));
 
       expect(shared.reload).not.toHaveBeenCalled();
     });

@@ -14,12 +14,14 @@ import type {
 } from '@knowii/common';
 import {
   COMMUNITY_URL,
+  HttpStatus,
   POST_URL,
   knowiiApiClient,
   SPACE_TYPE_LABELS,
   SPACE_URL,
   useAppData,
   useSocket,
+  useSocketHeardAgain,
   useTypedPage,
 } from '@knowii/common';
 import { FaLink, FaPen, FaRegFaceSmile, FaThumbtack } from 'react-icons/fa6';
@@ -28,6 +30,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
+import { SHELL_RELOAD_GAP_MS, useSpacedRun } from '@/Components/Spaces/use-spaced-run';
 import { PostComposer } from '@/Components/Posts/PostComposer';
 import { CommentSection } from '@/Components/Comments/CommentSection';
 import { countAllComments, postBecomesMarker, postDeletionLine } from '@/Components/Comments/delete-rules';
@@ -122,6 +125,21 @@ export default function PostPage(props: Props) {
     () => ({ type: 'space' as const, communityCuid: community.cuid, spaceCuid: space.cuid }),
     [community.cuid, space.cuid],
   );
+  const leaveDeletedPost = () => {
+    showToast({ severity: 'info', summary: 'This post was deleted' });
+    router.visit(spaceHref);
+  };
+  const readAgain = async () => {
+    if (editing) {
+      return null;
+    }
+    const result = await knowiiApiClient.communities.posts.get(community.cuid, space.cuid, post.cuid);
+    if (result.ok) {
+      // Edited, pinned, or now a marker
+      showPost(result.data);
+    }
+    return result;
+  };
   useSocket({
     channel,
     // A visitor gets a static page: no connection (#1387)
@@ -134,21 +152,22 @@ export default function PostPage(props: Props) {
       }
       // The own delete of the reader leaves the page already: its event does not come back to this page
       if (event === 'space.post.deleted') {
-        showToast({ severity: 'info', summary: 'This post was deleted' });
-        router.visit(spaceHref);
+        leaveDeletedPost();
         return;
       }
-      if (editing) {
-        return;
-      }
-      void knowiiApiClient.communities.posts.get(community.cuid, space.cuid, post.cuid).then((result) => {
-        if (result.ok) {
-          // Edited, pinned, or now a marker
-          showPost(result.data);
-        }
-      });
+      void readAgain();
     },
   });
+  // After a lost connection: the changes of that time did not come, a delete included
+  const readAfterDrop = useSpacedRun((done) => {
+    void readAgain().then((result) => {
+      done();
+      if (result?.ok === false && result.status === HttpStatus.NOT_FOUND) {
+        leaveDeletedPost();
+      }
+    });
+  }, SHELL_RELOAD_GAP_MS);
+  useSocketHeardAgain(channel, readAfterDrop, !!page.props.auth.user);
 
   const breadcrumbItems: BreadcrumbItem[] = [
     {

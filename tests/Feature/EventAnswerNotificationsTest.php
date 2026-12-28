@@ -412,6 +412,38 @@ test('the replay tells Replay only at level 1 and Yes at level 2, once', functio
     expect(Notification::query()->count())->toBe(0);
 });
 
+test('an event that moves to a later time after its replay was told is a new session: its new replay tells its members, once', function () {
+    $publish = fn (string $link) => app(SavesReplays::class)->save($this->c['host'], $this->event, ['url' => 'https://video.example.com/'.$link]);
+    $this->travelTo($this->event->ends_at->addHour());
+    $publish('first');
+    app(RemovesReplays::class)->remove($this->c['host'], $this->event);
+    $first = enaRow('replay', KnowiiNotificationKind::EventReplay)?->cuid;
+    expect($first)->not->toBeNull();
+
+    // An event that stays over is the same session: it keeps what was told
+    enaMove($this->event, -1);
+    expect($this->event->refresh()->replay_notified_at)->not->toBeNull()
+        ->and(enaRow('replay', KnowiiNotificationKind::EventReplay)?->cuid)->toBe($first);
+
+    enaMove($this->event, 24 * 7);
+    expect($this->event->refresh()->replay_notified_at)->toBeNull()
+        ->and(enaWho(KnowiiNotificationKind::EventReplay))->toBe([])
+        ->and(enaWho(KnowiiNotificationKind::EventReplayYes))->toBe([])
+        // The line of the move is there
+        ->and(enaWho(KnowiiNotificationKind::EventChanged))->toBe(['blocker', 'member', 'replay']);
+
+    $this->travelTo($this->event->ends_at->addHour());
+    $publish('second');
+    expect(enaWho(KnowiiNotificationKind::EventReplay))->toBe(['replay'])
+        ->and(enaWho(KnowiiNotificationKind::EventReplayYes))->toBe(['admin', 'blocker', 'member'])
+        ->and($this->event->refresh()->replay_notified_at)->not->toBeNull();
+
+    Notification::query()->delete();
+    app(RemovesReplays::class)->remove($this->c['host'], $this->event);
+    $publish('third');
+    expect(Notification::query()->count())->toBe(0);
+});
+
 test('a replay that goes away before its job runs tells nobody, and the next publication tells the members, once', function (string $act) {
     $this->travelTo($this->event->ends_at->addHour());
     Queue::fake();

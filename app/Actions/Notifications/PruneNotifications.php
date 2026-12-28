@@ -163,6 +163,11 @@ final class PruneNotifications implements PrunesNotifications
         return $this->delete(Notification::query()->where('event_id', $event->id)->whereIn('kind', [KnowiiNotificationKind::EventReminder24h->value, KnowiiNotificationKind::EventReminder1h->value]));
     }
 
+    final public function forEventReplay(Event $event): int
+    {
+        return $this->delete(Notification::query()->where('event_id', $event->id)->whereIn('kind', [KnowiiNotificationKind::EventReplay->value, KnowiiNotificationKind::EventReplayYes->value]));
+    }
+
     final public function forAnswer(User $member, Event $event, ?KnowiiEventAnswer $answer): int
     {
         $kept = $answer === null ? [] : array_values(array_filter(array_map(static fn (KnowiiEventNotice $notice): ?KnowiiNotificationKind => $notice->kindFor($answer), KnowiiEventNotice::cases())));

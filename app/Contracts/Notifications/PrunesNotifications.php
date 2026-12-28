@@ -93,6 +93,12 @@ interface PrunesNotifications
     public function forEventReminders(Event $event): int;
 
     /**
+     * An event whose replay was told moved to a later time (#1936): the lines of that replay go, for every member. It is a new
+     * session, and its own replay tells its members.
+     */
+    public function forEventReplay(Event $event): int;
+
+    /**
      * The member changed or cleared their answer to the event (#1482): their lines of the event that the new answer does
      * not give go (Replay only keeps the change and the replay, No and no answer keep nothing).
      */
