@@ -272,6 +272,22 @@ test('a page of a step has the list only when nothing is left to do, and a list 
         ->and(nextPage(route('programs.index', ['communitySlug' => $this->community->slug]))['programs'][0])->not->toHaveKey('next_programs');
 });
 
+test('the other programs of a person who writes them are the ones that they can start, also behind the door of a group', function () {
+    $group = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Gold']);
+    Program::factory()->published()->forGroups($group)->create(['community_id' => $this->community->id, 'title' => 'For Gold']);
+    $count = function (string $role): ?int {
+        app(FollowsPrograms::class)->start($this->c[$role], $this->program);
+        app(MarksProgramSteps::class)->mark($this->c[$role], $this->program, $this->step->cuid);
+
+        return nextPage(nextUrl(), $role)['program']['other_programs']['count'] ?? null;
+    };
+
+    expect($count('member'))->toBe(1)->and($count('admin'))->toBe(2);
+    // The start of another person takes nothing away
+    app(FollowsPrograms::class)->start($this->c['admin'], $this->letters);
+    expect($count('member'))->toBe(1)->and($count('admin'))->toBe(1);
+});
+
 test('at the end, a program without a next one to start says which others the person can start, in the page and in the answer of the last mark', function () {
     $others = ['count' => 1, 'program' => ['title' => 'Letters that people answer', 'slug' => $this->letters->slug]];
     $mark = '/steps/'.$this->step->cuid.'/mark';

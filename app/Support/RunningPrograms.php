@@ -86,13 +86,16 @@ final class RunningPrograms
         }
 
         $completed = $last->load('program')->program->setRelation('community', $community);
-        CommunityRoles::withKnownReader($member, $community, static fn () => NextPrograms::load($member, $completed, false));
-        $next = NextPrograms::toStart($completed);
+        [$next, $others] = CommunityRoles::withKnownReader($member, $community, static function () use ($member, $completed): array {
+            NextPrograms::load($member, $completed, false);
+            $next = NextPrograms::toStart($completed);
+
+            return [$next, $next === null ? NextPrograms::others($member, $completed) : null];
+        });
         if ($next !== null) {
             return ['completed' => $completed, 'next' => $next, 'others' => null];
         }
-        $others = NextPrograms::others($member, $completed);
 
-        return $others->isEmpty() ? null : ['completed' => $completed, 'next' => null, 'others' => $others];
+        return $others === null || $others->isEmpty() ? null : ['completed' => $completed, 'next' => null, 'others' => $others];
     }
 }

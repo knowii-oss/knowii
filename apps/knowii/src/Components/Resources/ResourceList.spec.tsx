@@ -261,6 +261,11 @@ describe('ResourceList', () => {
     expect(third).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: /Address|Link|URL/ })).toHaveValue('https://example.com/new');
 
+    // Its event comes late: the total has it already
+    apiHolds(resource('d', 'New one'));
+    await act(async () => emitSocketEvent(CHANNEL, 'community.resource.created', ids('d')));
+    expect(screen.getByText('4 resources')).toBeInTheDocument();
+
     // It goes on after what the page shows now
     answer([]);
     await act(async () => screen.getByRole('button', { name: 'Load more resources', hidden: true }).click());

@@ -101,6 +101,7 @@ export function PostList({ community, space, initialPosts, canContribute, canRea
     nextOffset,
     loading,
     pageSize: POSTS_PER_PAGE,
+    alsoLive: newPosts,
     list: (limit, offset) => knowiiApiClient.communities.posts.list(community.cuid, space.cuid, limit, offset),
     sectionRef,
     onLoaded: (loaded) => {

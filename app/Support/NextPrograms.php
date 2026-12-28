@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\JoinClause;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * What comes next (#1868, design 6.4): the programs after a program, for one reader. It is the only class that reads them for a
@@ -54,14 +55,17 @@ final class NextPrograms
 
     /**
      * The published programs of the community that this member can start and did not start, in the order of the managers: the way
-     * on after a program for which the team chose nothing. The program itself is not one of them: the person started it. One query
+     * on after a program for which the team chose nothing. The program itself is not one of them: the person started it. One query,
+     * when the caller knows the role of the reader. The people who write the programs can start each one (ProgramPolicy::start)
      *
      * @return Collection<int, Program>
      */
     public static function others(User $reader, Program $program): Collection
     {
+        $manages = Gate::forUser($reader)->allows('manage', [Program::class, $program->community]);
+
         return Program::query()->where('community_id', $program->community_id)->where('state', KnowiiProgramState::Published)
-            ->letsIn($reader)
+            ->unless($manages, static fn (Builder $open): Builder => $open->letsIn($reader))
             ->whereDoesntHave('enrolments', static fn (Builder $mine): Builder => $mine->where('user_id', $reader->id))
             ->orderBy('position')->orderBy('id')->get(['id', 'title', 'slug']);
     }

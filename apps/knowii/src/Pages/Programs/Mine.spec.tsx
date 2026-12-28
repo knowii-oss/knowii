@@ -182,6 +182,38 @@ describe('"Your programs" (#1868)', () => {
       state.mockRestore();
     });
 
+    it('keeps the rows of a "Load more" that came during the read', async () => {
+      const row = (cuid: string, title: string) => userProgramOf({ cuid, title });
+      render(viewOf(pageOf([row('p1', 'One')], 4)));
+      const more = (items: UserProgram[], offset: number) => ({ ok: true as const, message: '', data: pageOf(items, 4, offset) });
+      let answer: (result: ReturnType<typeof more>) => void = () => undefined;
+      vi.spyOn(mine, 'list').mockResolvedValueOnce(more([row('p2', 'Two')], 1));
+      await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+      await screen.findByRole('link', { name: 'Two' });
+      vi.mocked(mine.list)
+        .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+        .mockResolvedValueOnce(more([row('p3', 'Three')], 2));
+      wait(10_000);
+      comeBack();
+      await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+      await screen.findByRole('link', { name: 'Three' });
+      await act(async () => answer(more([row('p1', 'One'), row('p2', 'Two')], 0)));
+      expect(screen.getByRole('link', { name: 'Three' })).toBeInTheDocument();
+    });
+
+    it('waits for "Load more": its answer would put the rows of before back', async () => {
+      let answer: (result: Awaited<ReturnType<typeof mine.list>>) => void = () => undefined;
+      const list = vi.spyOn(mine, 'list').mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+      render(viewOf(pageOf([userProgramOf()], 3)));
+      await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+      wait(10_000);
+      comeBack();
+      expect(router.reload).not.toHaveBeenCalled();
+      await act(async () => answer({ ok: true, message: '', data: pageOf([userProgramOf({ cuid: 'p2', title: 'Read music' })], 3, 1) }));
+      expect(await screen.findByRole('link', { name: 'Read music' })).toBeInTheDocument();
+      expect(list).toHaveBeenCalledOnce();
+    });
+
     it('keeps the pages of "Load more" and the focus', async () => {
       const [first, second] = [userProgramOf(), userProgramOf({ cuid: 'p2', title: 'Read music' })];
       render(viewOf(pageOf([first], 3)));

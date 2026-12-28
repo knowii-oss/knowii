@@ -97,6 +97,10 @@ function useProgramPages(first: Paginated<UserProgram>) {
   // again and keeps its length
   useReloadAtFocus(
     useCallback(() => {
+      // Its answer comes after the rows of now, and would put them back
+      if (loading) {
+        return;
+      }
       if (pages.items === first.items) {
         router.reload({ only: RELOADS, ...QUIET });
         return;
@@ -108,7 +112,7 @@ function useProgramPages(first: Paginated<UserProgram>) {
           }
         },
       );
-    }, [pages, first]),
+    }, [pages, first, loading]),
   );
   const loadMore = async () => {
     if (pages.nextOffset === null || loading) {
