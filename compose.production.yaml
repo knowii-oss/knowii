@@ -51,10 +51,11 @@ services:
       retries: 5
       start_period: 90s
 
-  # The queue worker. Queues in this order (ADR 0042): live updates, notifications, the rest.
+  # The queue worker. Queues in this order (ADR 0042): live updates, notifications, the rest. It looks for a job each second:
+  # a live update, and the end of a place in a live room (ADR 0093), wait at most that long
   queue:
     <<: *knowii
-    command: ['php', 'artisan', 'queue:work', '--queue=broadcasts,notifications,default', '--sleep=3', '--tries=3']
+    command: ['php', 'artisan', 'queue:work', '--queue=broadcasts,notifications,default', '--sleep=1', '--tries=3']
     stop_grace_period: 60s
     depends_on:
       app:

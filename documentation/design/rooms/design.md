@@ -1,6 +1,6 @@
 # Live rooms, recordings and replays design for the Knowii Platform (2026-12-27)
 
-Status: Approved (2026-12-27). Built: R1a (#1930), the media server beside the application. No page uses it yet. Tracking issue: #1412, with #1334 (stored video), #1388 (events) and #1835 (cohorts). Decision records: [ADR 0092](../../adr/0092-a-live-room-is-the-place-of-an-event.md) (the room and its session), [ADR 0093](../../adr/0093-a-place-in-a-room-ends-with-the-access.md) (the end of an access), [ADR 0094](../../adr/0094-a-recording-stores-the-tracks-and-the-film-comes-after.md) (the recording), [ADR 0095](../../adr/0095-only-a-person-who-says-yes-is-in-a-recording.md) (the yes of a person) and [ADR 0096](../../adr/0096-a-replay-is-one-film-with-its-transcript-from-any-source.md) (the replay).
+Status: Approved (2026-12-27). Built: R1a (#1930), the media server beside the application, and R1b (#1931), a session by the API. No page uses it yet. Tracking issue: #1412, with #1334 (stored video), #1388 (events) and #1835 (cohorts). Decision records: [ADR 0092](../../adr/0092-a-live-room-is-the-place-of-an-event.md) (the room and its session), [ADR 0093](../../adr/0093-a-place-in-a-room-ends-with-the-access.md) (the end of an access), [ADR 0094](../../adr/0094-a-recording-stores-the-tracks-and-the-film-comes-after.md) (the recording), [ADR 0095](../../adr/0095-only-a-person-who-says-yes-is-in-a-recording.md) (the yes of a person) and [ADR 0096](../../adr/0096-a-replay-is-one-film-with-its-transcript-from-any-source.md) (the replay).
 
 A host opens a room on the page of an event. The people see, hear and write to each other there. Afterwards the same page shows the replay and its text. It serves a session of 2 to 30 people. Most sessions have fewer than 10.
 
@@ -168,7 +168,7 @@ The place of the room becomes the place of the replay (section 9): "The replay i
 
 ### 4.1 A person who loses the access leaves at once
 
-One function does it: `App\Support\RoomPlaces::check(session)`. It takes the people who are in the session (the media server says who) and the ones who got a place or were there in the last 12 minutes (a note in the cache, session and account, which then goes). It asks `EventPolicy::joinRoom` for each of them, and removes the ones for whom it is false. The recorder is known by its identity in the row of the recording, and only by it. It is never counted as a person, and the check leaves it.
+One function does it: `App\Support\Rooms\RoomPlaces::check(session)`. It takes the people who are in the session (the media server says who) and the ones who got a place or were there in the last 12 minutes (a note in the cache, session and account, which then goes). It asks `EventPolicy::joinRoom` for each of them, and removes the ones for whom it is false. The recorder is known by its identity in the row of the recording, and only by it. It is never counted as a person, and the check leaves it.
 
 | When                                          | How                                                                                                                                                                                                                                               |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -180,8 +180,9 @@ One function does it: `App\Support\RoomPlaces::check(session)`. It takes the peo
 1. The removal is called also when the person is not in the session. The call makes the earlier tokens of that person for this session worthless, so a place that was given and not used yet does not open.
 2. The check asks for the right again and never removes "because something changed".
 3. **A sign-out, a new password, "Log out other browsers" and a deleted account** end the sign-in of a device, not a right. For these, `LiveConnections` says so, and the job ends every place of the account. The person joins again with "Join" on the device where they are signed in.
-4. **When the media server does not answer**, the job tries again after 1, 5 and 15 seconds, then `rooms:settle` each minute until it answers.
+4. **When the media server does not answer**, the job tries again after 1, 5 and 15 seconds, then `rooms:settle` each minute until it answers. **When it refuses the call for good**, the session gets a new room under another name, for which nobody holds a place, and the others come back with a new place.
 5. `rooms:settle` ends each session of the media server that has no open row here, for example after a cascade.
+6. **A place that a program got with an API token** ends also when the token is deleted, expires or loses `rooms:join`.
 
 ## 5. A room belongs to an event only
 
@@ -397,8 +398,9 @@ New tables. Each has `id`, `cuid`, timestamps and `community_id` (cascade).
 | `room_name`             | Unique, random. The media server knows only this. A room that is made again gets a new one |
 | `opened_by_id`          | Null on delete                                                                             |
 | `opened_at`, `ended_at` | `ended_at` null: open                                                                      |
-| `end_reason`            | `host`, `no_host`, `empty`, `too_long`, `booked`, `event` or `team` (check)                |
+| `end_reason`            | `host`, `no_host`, `empty`, `too_long`, `booked`, `event`, `team` or `off` (check)         |
 | `without_host_since`    | Null, or since when nobody there can run it                                                |
+| `empty_since`           | Null, or since when nobody is there                                                        |
 
 `room_session_removals` holds the session and the person whom the team removed. The rows go when the session ends.
 
@@ -451,7 +453,7 @@ Under `/api/v1/communities/{community}/spaces/{space}/events/{event}`. Each act 
 | `GET /room`                                                            | `events:read`                 | Open or not, since when, the notice, the recording, the people who are there. 404 without `joinRoom` or `runRoom` | R1b           |
 | `POST /room/sessions`, `POST /room/end`                                | `rooms:run`                   | Open the room; end it for everyone                                                                                | R1b           |
 | `POST /room/place`                                                     | `rooms:join`                  | `{recorded, notice_version}`. Gives the address and the token of a place. 409 when the notice changed             | R1b           |
-| `PATCH`, `DELETE /room/place`                                          | `rooms:join`                  | `{hand, recorded, camera}`; leave                                                                                 | R1b, R4, K1b  |
+| `PATCH`, `DELETE /room/place`                                          | `rooms:join`                  | `{hand, recorded, camera}` (the camera with R2a); leave                                                           | R1b, R4, K1b  |
 | `PATCH`, `DELETE /room/people/{user}`                                  | `rooms:run`                   | Microphone or shared screen off, lower the hand; remove                                                           | R1b, R4       |
 | `GET`, `POST /room/messages`, and one message                          | `chat:read`, `chat:write`     | The chat of the session, as the chat of a space                                                                   | R4            |
 | `POST`, `DELETE /room/recording`                                       | `rooms:run`                   | Start; stop. A second start answers 200 with the recording that runs                                              | K1b           |
@@ -508,24 +510,24 @@ Blocks with `{{#feature rooms}}` and `{{#feature recordings}}` hold the words. T
 
 The sections above hold the main ones. These are the others.
 
-| The case                                                               | What happens                                                                                                                                                    | Section  |
-| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| A member is removed from the community while they speak                | They are out in about a second, and an earlier place does not open. Their tracks up to then stay in the recording                                               | 4.1      |
-| A dated access ends at 18:00, the session at 18:30                     | They are out at 18:01 at the latest. The door has said it before: "Your access ends at 18:00."                                                                  | 4.1      |
-| The event is cancelled or deleted while people talk                    | The page asks first. The session ends at once, and everybody reads why                                                                                          | 4.1      |
-| The application restarts                                               | The voices go on. "Record", "Mute" and "Join" say "We could not do this. Try again." for some seconds                                                           | 10       |
-| The host changes during the session                                    | The rights follow the event at once                                                                                                                             | 4        |
-| The event is moved to another day while a session is open              | The session goes on. The new date gets a new slot, or the move is refused                                                                                       | 10       |
-| Two hosts press "Open the room" together                               | One session: the second one joins it                                                                                                                            | 11       |
-| Two people press "Record" together                                     | One recording. The second one gets the same answer, not an error                                                                                                | 12.1     |
-| A person has a phone and a laptop                                      | One place. The second device asks the question of the recording again                                                                                           | 6        |
-| Somebody joins while the countdown runs                                | The door shows the notice first. Without an answer they are not recorded                                                                                        | 7.2      |
-| A person who said yes shares a window with the face of one who said no | The door and the share window warn: a shared screen shows what is on it. The host can cut the passage                                                           | 7.2, 7.6 |
-| A person who said no hears themselves in the replay                    | They press "I am in this replay and did not agree". The host cuts the passage, deletes the replay or answers. After 7 days without one of them, it goes offline | 7.6      |
-| The server is restored from an older backup                            | The newest list of removals is applied before the site opens                                                                                                    | 7.6      |
-| A person takes themselves out while the film is made                   | The film starts again without them                                                                                                                              | 7.6      |
-| The plan of the community ends                                         | Until day 14 nothing changes. Then no new room and no new recording. A session that runs goes on, and every replay stays readable                               | 9        |
-| The operator switches `rooms` off                                      | After the start, open sessions end. The replays and the texts stay                                                                                              | 10       |
+| The case                                                               | What happens                                                                                                                                                                                                      | Section  |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| A member is removed from the community while they speak                | They are out in about a second (0.3 and 0.6 seconds in the trial of R1b, with a queue worker that looks for a job each second), and an earlier place does not open. Their tracks up to then stay in the recording | 4.1      |
+| A dated access ends at 18:00, the session at 18:30                     | They are out at 18:01 at the latest. The door has said it before: "Your access ends at 18:00."                                                                                                                    | 4.1      |
+| The event is cancelled or deleted while people talk                    | The page asks first. The session ends at once, and everybody reads why                                                                                                                                            | 4.1      |
+| The application restarts                                               | The voices go on. "Record", "Mute" and "Join" say "We could not do this. Try again." for some seconds                                                                                                             | 10       |
+| The host changes during the session                                    | The rights follow the event at once                                                                                                                                                                               | 4        |
+| The event is moved to another day while a session is open              | The session goes on. The new date gets a new slot, or the move is refused                                                                                                                                         | 10       |
+| Two hosts press "Open the room" together                               | One session: the second one joins it                                                                                                                                                                              | 11       |
+| Two people press "Record" together                                     | One recording. The second one gets the same answer, not an error                                                                                                                                                  | 12.1     |
+| A person has a phone and a laptop                                      | One place. The second device asks the question of the recording again                                                                                                                                             | 6        |
+| Somebody joins while the countdown runs                                | The door shows the notice first. Without an answer they are not recorded                                                                                                                                          | 7.2      |
+| A person who said yes shares a window with the face of one who said no | The door and the share window warn: a shared screen shows what is on it. The host can cut the passage                                                                                                             | 7.2, 7.6 |
+| A person who said no hears themselves in the replay                    | They press "I am in this replay and did not agree". The host cuts the passage, deletes the replay or answers. After 7 days without one of them, it goes offline                                                   | 7.6      |
+| The server is restored from an older backup                            | The newest list of removals is applied before the site opens                                                                                                                                                      | 7.6      |
+| A person takes themselves out while the film is made                   | The film starts again without them                                                                                                                                                                                | 7.6      |
+| The plan of the community ends                                         | Until day 14 nothing changes. Then no new room and no new recording. A session that runs goes on, and every replay stays readable                                                                                 | 9        |
+| The operator switches `rooms` off                                      | After the start, open sessions end. The replays and the texts stay                                                                                                                                                | 10       |
 
 ## 15. The rules that hold, and their tests
 
