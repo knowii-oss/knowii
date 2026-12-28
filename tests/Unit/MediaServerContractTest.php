@@ -207,14 +207,19 @@ test('a person who is there and tries again with an earlier place stays out (#19
     $server->endRoom($room);
 })->with('media servers');
 
-test('an old place opens nothing', function (MediaServer $server) {
+test('an old place opens nothing, and one of before that still does', function (MediaServer $server) {
     $room = newRoomName();
     $server->makeRoom($room, 5);
-    $this->travel(-(MediaPlace::SECONDS + 90))->seconds();
-    $place = $server->signPlace(new MediaPlace($room, 'first', []));
-    $this->travelBack();
+    $placeOf = function (int $seconds) use ($server, $room): string {
+        $this->travel(-$seconds)->seconds();
+        $place = $server->signPlace(new MediaPlace($room, 'first', []));
+        $this->travelBack();
 
-    expect(enterRoom($server, $place))->toBe(401);
+        return $place;
+    };
+
+    expect(enterRoom($server, $placeOf(MediaPlace::OPENS_SECONDS + 30)))->toBe(401)
+        ->and(enterRoom($server, $placeOf(MediaPlace::OPENS_SECONDS - 10)))->toBe(101);
 
     $server->endRoom($room);
 })->with('media servers');

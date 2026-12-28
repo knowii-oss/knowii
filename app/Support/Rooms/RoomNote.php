@@ -17,8 +17,9 @@ use Illuminate\Support\Facades\Cache;
  *
  * An entry, by the cuid of the account:
  *
- * - `given`: the start of the request that got the last place, or the moment when the person was first seen there. Null: no place
- *   of now, because it was taken away or the account never had one;
+ * - `given`: the start of the request that got the last place, or the moment when the person was first seen there. The place counts
+ *   as a person for MediaPlace::OPENS_SECONDS after it. Null: no place of now, because it was taken away or the account never had
+ *   one;
  * - `seen`: the last moment that the person was there or got a place. The entry goes some minutes after it;
  * - `out`: when a sign-in of the account ended. A place of before is worthless;
  * - `tokens`: the ids of the API tokens that asked for a place since the last removal. Each place ends with its own token.
@@ -74,7 +75,7 @@ final class RoomNote
     {
         $isGiven = true;
         self::change($session, static function (array $entries) use ($cuid, $askedAt, $token, $assertFree, &$isGiven): array {
-            $since = self::now() - MediaPlace::SECONDS;
+            $since = self::now() - MediaPlace::OPENS_SECONDS;
             $holders = array_filter($entries, static fn (array $entry): bool => $entry['given'] !== null && $entry['given'] > $since && ($entry['out'] === null || $entry['given'] > $entry['out']));
             $assertFree(...array_map(strval(...), array_keys($holders)));
 

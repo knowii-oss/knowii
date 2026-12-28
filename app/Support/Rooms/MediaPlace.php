@@ -16,6 +16,11 @@ final readonly class MediaPlace
     public const int SECONDS = 120;
 
     /**
+     * After this time a place opens nothing: the media server accepts it for a minute more, for the clock of another server
+     */
+    public const int OPENS_SECONDS = self::SECONDS + 60;
+
+    /**
      * @param  list<KnowiiMediaSource>  $sources  What the person may send. Empty: they only see and hear
      *
      * @throws InvalidArgumentException
