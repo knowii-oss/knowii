@@ -810,6 +810,328 @@ test('no renewal for younger containers, at another hour, or when the setting is
     'the setting is off' => ['2026-12-01T04:00:00Z', '2026-12-20T04:10:00Z', 'false'],
 ]);
 
+// --- The media services (KNOWII_KIND=media, #1930) --------------------------------------------------------------------
+
+/**
+ * A media project beside the application, whose container runs what its files say ($running: the hash of the container)
+ *
+ * @param  array{root: string, fake: string, stack: string, state: string}  $folders
+ */
+function serverUpdateMedia(array $folders, string $running = 'h1', string $wanted = 'h1'): void
+{
+    mkdir($folders['root'].'/media');
+    foreach ([
+        'root/media/compose.media.yaml' => "name: example-media\n",
+        'fake/media-config' => "name: example-media\nservices: {}\n",
+        'fake/app-config' => "name: example\nservices: {}\n",
+        'fake/media-hashes' => "livekit {$wanted}\n",
+        'fake/containers' => "c-livekit\n",
+        'fake/hash-c-livekit' => $running."\n",
+        'fake/state-c-livekit' => "running healthy\n",
+        'fake/created-c-livekit' => "2026-12-19T04:00:00Z\n",
+        'fake/idle' => "0\n",
+    ] as $file => $content) {
+        [$folder, $name] = explode('/', $file, 2);
+        file_put_contents($folders[$folder].'/'.$name, $content);
+    }
+}
+
+/**
+ * @param  array{root: string, fake: string, stack: string, state: string}  $folders
+ * @param  array<string, string>  $settings
+ */
+function serverUpdateMediaRun(array $folders, array $settings = []): Process
+{
+    return serverUpdateRun($folders, [
+        'KNOWII_KIND' => 'media',
+        'KNOWII_DIR' => $folders['root'].'/media',
+        'KNOWII_COMPOSE_FILE' => '',
+        'KNOWII_COMPOSE_PROFILES' => 'rooms',
+        'KNOWII_APP_DIR' => $folders['stack'],
+        'KNOWII_RETRY_SECONDS' => '0',
+        'KNOWII_NOW' => (string) strtotime('2026-12-20T10:00:00Z'),
+        ...$settings,
+    ]);
+}
+
+test('media: files that a person started are checked once, kept, and never started again (#1930)', function () {
+    serverUpdateMedia($this->folders);
+
+    foreach ([1, 2] as $time) {
+        $run = serverUpdateMediaRun($this->folders);
+        expect($run->getExitCode())->toBe(0, $run->getErrorOutput());
+    }
+
+    expect(serverUpdateCallsWith($this->folders, ' up '))->toBe([])
+        ->and(serverUpdateCallsWith($this->folders, ' pull '))->toBe([])
+        ->and(serverUpdateCallsWith($this->folders, 'rooms:idle'))->toHaveCount(1)
+        ->and(serverUpdateCallsWith($this->folders, '--project-directory '.$this->folders['stack'].' ', 'exec -T app php artisan app:health --only=rooms'))->toHaveCount(1)
+        ->and(file_get_contents($this->folders['state'].'/passed.yaml'))->toContain('name: example-media')
+        ->and(serverUpdateMode($this->folders['state'].'/passed.yaml'))->toBe('600');
+});
+
+test('media: new files are fetched, then start when no room is open, and the application stays as it is (#1930)', function () {
+    serverUpdateMedia($this->folders, 'h1', 'h2');
+
+    $run = serverUpdateMediaRun($this->folders);
+
+    $calls = implode("\n", serverUpdateCalls($this->folders));
+    $up = serverUpdateCallsWith($this->folders, ' up ');
+    expect($run->getExitCode())->toBe(0, $run->getErrorOutput())
+        ->and($up)->toHaveCount(1)
+        ->and($up[0])->toContain('--project-directory '.$this->folders['root'].'/media ', '/media/compose.media.yaml --profile rooms up --detach --wait --wait-timeout 300')
+        ->and($up[0])->not->toContain('--remove-orphans')
+        ->and(strpos($calls, ' pull --quiet'))->toBeLessThan(strpos($calls, 'php artisan rooms:idle'))
+        ->and(strpos($calls, 'php artisan rooms:idle'))->toBeLessThan(strpos($calls, ' up '))
+        ->and(strpos($calls, ' up '))->toBeLessThan(strpos($calls, 'app:health --only=rooms'))
+        ->and(trim((string) file_get_contents($this->folders['state'].'/passed')))->toBe('livekit h2')
+        ->and(file_exists($this->folders['state'].'/deploying'))->toBeFalse();
+});
+
+test('media: nothing stops while a room is open, not for new files and not for the age of the logs (#1930)', function (string $wanted, array $settings, string $state = 'running healthy') {
+    serverUpdateMedia($this->folders, 'h1', $wanted);
+    file_put_contents($this->folders['fake'].'/state-c-livekit', $state."\n");
+    serverUpdateState($this->folders, ['passed' => "livekit h1\n"]);
+    file_put_contents($this->folders['fake'].'/idle', "3\n");
+    file_put_contents($this->folders['fake'].'/created-c-livekit', "2026-12-01T04:00:00Z\n");
+
+    $run = serverUpdateMediaRun($this->folders, $settings);
+
+    expect($run->getExitCode())->toBe(0, $run->getErrorOutput())
+        ->and($run->getOutput())->toContain('a live room is open, so a later run does it')
+        ->and(serverUpdateCallsWith($this->folders, ' up '))->toBe([]);
+})->with([
+    'new files' => ['h2', []],
+    'new files, and a busy server that fails its health check' => ['h2', [], 'running unhealthy'],
+    'old logs' => ['h1', ['KNOWII_RENEW_CONTAINERS' => 'true']],
+]);
+
+test('media: old logs renew the containers with the days of the application (#1930)', function () {
+    serverUpdateMedia($this->folders);
+    serverUpdateState($this->folders, ['passed' => "livekit h1\n"]);
+    file_put_contents($this->folders['stack'].'/.env', "LOG_DAILY_DAYS=3\n");
+    file_put_contents($this->folders['fake'].'/created-c-livekit', "2026-12-17T04:00:00Z\n");
+
+    $run = serverUpdateMediaRun($this->folders, ['KNOWII_RENEW_CONTAINERS' => 'true']);
+
+    expect($run->getExitCode())->toBe(0, $run->getErrorOutput())
+        ->and($run->getOutput())->toContain('no log line stays longer than 3 days')
+        ->and(serverUpdateCallsWith($this->folders, '--profile rooms up ', ' --force-recreate'))->toHaveCount(1);
+});
+
+test('media: without an answer about the rooms nothing changes, unless the media server does not work (#1930)', function () {
+    serverUpdateMedia($this->folders, 'h1', 'h2');
+    file_put_contents($this->folders['fake'].'/idle', "1\n");
+
+    $run = serverUpdateMediaRun($this->folders);
+    expect($run->getExitCode())->toBe(1)
+        ->and($run->getErrorOutput())->toContain('could not say if a live room is open, so nothing changed')
+        ->and(serverUpdateCallsWith($this->folders, ' up '))->toBe([]);
+
+    // Docker gives no answer about the container
+    unlink($this->folders['fake'].'/state-c-livekit');
+    expect(serverUpdateMediaRun($this->folders)->getExitCode())->toBe(1)
+        ->and(serverUpdateCallsWith($this->folders, ' up '))->toBe([]);
+
+    file_put_contents($this->folders['fake'].'/state-c-livekit', "running unhealthy\n");
+    file_put_contents($this->folders['fake'].'/idle-after-start', "0\n");
+    $run = serverUpdateMediaRun($this->folders);
+    expect($run->getExitCode())->toBe(0, $run->getErrorOutput())
+        ->and(serverUpdateCallsWith($this->folders, ' up '))->toHaveCount(1);
+});
+
+test('media: new files that fail give way to the ones that passed last, and are not tried again (#1930)', function (string $fault) {
+    serverUpdateMedia($this->folders, 'h1', 'h2');
+    serverUpdateState($this->folders, ['passed' => "livekit h1\n", 'passed.yaml' => "name: example-media\n"]);
+    file_put_contents($this->folders['fake'].'/passed-hashes', "livekit h1\n");
+    file_put_contents($this->folders['fake'].'/'.$fault, "files\n");
+
+    $run = serverUpdateMediaRun($this->folders);
+    $up = serverUpdateCallsWith($this->folders, ' up ');
+    expect($run->getExitCode())->toBe(3)
+        ->and($up)->toHaveCount(2)
+        ->and($up[1])->toContain($this->folders['state'].'/passed.yaml')
+        // Before the start, after it, and for the way back. A start gets six tries: the application can start again at the same moment
+        ->and(serverUpdateCallsWith($this->folders, 'rooms:idle'))->toHaveCount($fault === 'media-no-answer' ? 8 : 3)
+        ->and(serverUpdateCallsWith($this->folders, 'app:health --only=rooms'))->toHaveCount(1)
+        ->and(trim((string) file_get_contents($this->folders['state'].'/failed')))->toBe('livekit h2')
+        ->and(trim((string) file_get_contents($this->folders['state'].'/passed')))->toBe('livekit h1')
+        ->and(file_exists($this->folders['state'].'/deploying'))->toBeFalse();
+
+    expect(serverUpdateMediaRun($this->folders)->getExitCode())->toBe(2)
+        ->and(serverUpdateCallsWith($this->folders, ' up '))->toHaveCount(2);
+
+    // The age of the logs still counts, with the files that passed last
+    $run = serverUpdateMediaRun($this->folders, ['KNOWII_RENEW_CONTAINERS' => 'true', 'KNOWII_NOW' => (string) strtotime('2027-01-04T10:00:00Z')]);
+    $up = serverUpdateCallsWith($this->folders, ' up ');
+    expect($run->getExitCode())->toBe(2)
+        ->and($up)->toHaveCount(3)
+        ->and($up[2])->toContain($this->folders['state'].'/passed.yaml', '--force-recreate');
+
+    // A person starts the files that failed, and they work now
+    unlink($this->folders['fake'].'/'.$fault);
+    file_put_contents($this->folders['fake'].'/hash-c-livekit', "h2\n");
+    expect(serverUpdateMediaRun($this->folders)->getExitCode())->toBe(0)
+        ->and(serverUpdateCallsWith($this->folders, ' up '))->toHaveCount(3)
+        ->and(file_exists($this->folders['state'].'/failed'))->toBeFalse()
+        ->and(trim((string) file_get_contents($this->folders['state'].'/passed')))->toBe('livekit h2');
+})->with(['media-up-fails', 'media-no-answer']);
+
+test('media: a problem outside the new files is a warning, and it ends without a person (#1930)', function (array $faults, string $text, array $settings) {
+    serverUpdateMedia($this->folders, 'h1', $settings === [] ? 'h2' : 'h1');
+    serverUpdateState($this->folders, ['passed' => "livekit h1\n", 'passed.yaml' => "name: example-media\nservices: {}\n"]);
+    foreach ($faults as $name => $content) {
+        file_put_contents($this->folders['fake'].'/'.$name, $content."\n");
+    }
+
+    // As long as the problem lasts, each run says so, and what runs stays
+    foreach ([1, 2, 3] as $time) {
+        $run = serverUpdateMediaRun($this->folders, $time === 1 ? $settings : []);
+        expect($run->getExitCode())->toBe(1)
+            ->and($run->getErrorOutput())->toContain('warning: ')->toContain($text)->toContain('The next run checks again')
+            ->and(file_exists($this->folders['state'].'/failed'))->toBeFalse()
+            ->and(file_exists($this->folders['state'].'/blocked'))->toBeFalse()
+            ->and(file_exists($this->folders['state'].'/passed'))->toBeFalse()
+            ->and(trim((string) file_get_contents($this->folders['fake'].'/hash-c-livekit')))->toBe($settings === [] ? 'h2' : 'h1');
+    }
+    expect(serverUpdateCallsWith($this->folders, ' up ', '/passed.yaml'))->toBe([])
+        ->and(serverUpdateCallsWith($this->folders, ' --force-recreate'))->toHaveCount($settings === [] ? 0 : 1);
+
+    foreach (array_keys($faults) as $name) {
+        unlink($this->folders['fake'].'/'.$name);
+    }
+    $run = serverUpdateMediaRun($this->folders);
+    expect($run->getExitCode())->toBe(0, $run->getErrorOutput())
+        ->and($run->getOutput())->toContain('they passed every check')
+        ->and(trim((string) file_get_contents($this->folders['state'].'/passed')))->toBe($settings === [] ? 'livekit h2' : 'livekit h1')
+        ->and(file_exists($this->folders['state'].'/deploying'))->toBeFalse();
+    $calls = count(serverUpdateCallsWith($this->folders, ' exec '));
+    expect(serverUpdateMediaRun($this->folders)->getExitCode())->toBe(0)
+        ->and(serverUpdateCallsWith($this->folders, ' exec '))->toHaveCount($calls);
+})->with([
+    'a certificate that ended' => [['media-problem' => 'ROOMS_URL does not lead to the media server: the certificate of the name is not valid.'], 'a problem elsewhere, and people may not come in: ROOMS_URL does not lead to the media server: the certificate', []],
+    'a check without a word' => [['media-problem' => ''], 'app:health --only=rooms gave no answer', []],
+    'the application is away for more than a minute' => [['idle-after-start' => '1'], 'the application does not answer or cannot check the media server', []],
+    'the application is away, and with it the network' => [['idle-after-start' => '1', 'media-up-fails' => 'files'], 'did not become healthy, and the application does not answer', []],
+])->with([
+    'new files' => [[]],
+    'the renewal for the logs' => [['KNOWII_NOW' => (string) strtotime('2027-01-04T10:00:00Z')]],
+]);
+
+test('media: when the way back does not answer the application either, the application is the cause (#1930)', function () {
+    serverUpdateMedia($this->folders, 'h1', 'h2');
+    serverUpdateState($this->folders, ['passed' => "livekit h1\n", 'passed.yaml' => "name: example-media\n"]);
+    file_put_contents($this->folders['fake'].'/passed-hashes', "livekit h1\n");
+    file_put_contents($this->folders['fake'].'/media-no-answer', "files\npassed\n");
+
+    $run = serverUpdateMediaRun($this->folders);
+    expect($run->getExitCode())->toBe(1)
+        ->and($run->getErrorOutput())->toContain('look at the settings of the application')
+        ->and(serverUpdateCallsWith($this->folders, ' up '))->toHaveCount(2);
+
+    // Nothing starts again until the application can say that no room is open
+    expect(serverUpdateMediaRun($this->folders)->getExitCode())->toBe(1)
+        ->and(serverUpdateCallsWith($this->folders, ' up '))->toHaveCount(2);
+
+    unlink($this->folders['fake'].'/media-no-answer');
+    expect(serverUpdateMediaRun($this->folders)->getExitCode())->toBe(0)
+        ->and(trim((string) file_get_contents($this->folders['state'].'/passed')))->toBe('livekit h2');
+});
+
+test('media: files that worked before stay when their media server does not answer (#1930)', function (array $state) {
+    serverUpdateMedia($this->folders);
+    serverUpdateState($this->folders, $state);
+    file_put_contents($this->folders['fake'].'/idle', "4\n");
+
+    $run = serverUpdateMediaRun($this->folders);
+    expect($run->getExitCode())->toBe(1)
+        ->and($run->getErrorOutput())->toContain('so they stay')
+        ->and(glob($this->folders['state'].'/{failed,blocked}', GLOB_BRACE))->toBe([]);
+
+    file_put_contents($this->folders['fake'].'/idle', "0\n");
+    expect(serverUpdateMediaRun($this->folders)->getExitCode())->toBe(0);
+})->with([
+    'a person started them' => [[]],
+    'they passed, and a renewal stopped before its end' => [['deploying' => "livekit h1\n", 'passed.yaml' => "name: example-media\nservices: {}\n"]],
+]);
+
+test('media: when nothing starts, the next runs wait for a person (#1930)', function (array $state, string $faults) {
+    serverUpdateMedia($this->folders, 'h1', 'h2');
+    serverUpdateState($this->folders, $state);
+    file_put_contents($this->folders['fake'].'/media-up-fails', $faults);
+
+    expect(serverUpdateMediaRun($this->folders)->getExitCode())->toBe(4)
+        ->and(file_exists($this->folders['state'].'/blocked'))->toBeTrue();
+    $calls = count(serverUpdateCalls($this->folders));
+    expect(serverUpdateMediaRun($this->folders)->getExitCode())->toBe(4)
+        ->and(serverUpdateCalls($this->folders))->toHaveCount($calls);
+})->with([
+    'the files that passed last fail too' => [['passed.yaml' => "name: example-media\n"], "files\npassed\n"],
+    'no files passed before' => [[], "files\n"],
+]);
+
+test('media: a run that stopped before its end is done again, with its check (#1930)', function () {
+    serverUpdateMedia($this->folders, 'h2', 'h2');
+    serverUpdateState($this->folders, ['deploying' => "livekit h2\n"]);
+
+    $run = serverUpdateMediaRun($this->folders);
+
+    expect($run->getExitCode())->toBe(0, $run->getErrorOutput())
+        ->and(serverUpdateCallsWith($this->folders, ' up '))->toHaveCount(1)
+        ->and(file_exists($this->folders['state'].'/deploying'))->toBeFalse();
+});
+
+test('media: a wrong project or a wrong setting changes nothing (#1930)', function (Closure $change, array $settings, string $text) {
+    serverUpdateMedia($this->folders, 'h1', 'h2');
+    $change($this->folders);
+
+    $run = serverUpdateMediaRun($this->folders, array_map(fn (string $value): string => str_replace('MEDIA', $this->folders['root'].'/media', $value), $settings));
+
+    expect($run->getExitCode())->toBe(1)
+        ->and($run->getErrorOutput())->toContain($text)
+        ->and(serverUpdateCallsWith($this->folders, ' up '))->toBe([]);
+})->with([
+    'the name of the application' => [fn (array $folders) => file_put_contents($folders['fake'].'/media-config', "name: example\n"), [], 'the media services need a project of their own'],
+    'files that Compose refuses' => [fn (array $folders) => unlink($folders['fake'].'/media-config'), [], 'cannot be read'],
+    'never started' => [fn (array $folders) => unlink($folders['fake'].'/containers'), [], 'start it by hand first'],
+    'no profile' => [fn () => null, ['KNOWII_COMPOSE_PROFILES' => ''], 'KNOWII_COMPOSE_PROFILES must be'],
+    'no folder of the application' => [fn () => null, ['KNOWII_APP_DIR' => ''], 'KNOWII_APP_DIR must be'],
+    'one folder for both' => [fn () => null, ['KNOWII_APP_DIR' => 'MEDIA'], 'KNOWII_APP_DIR must be'],
+    'no file of the application' => [fn () => null, ['KNOWII_APP_COMPOSE_FILE' => 'other.yaml'], 'must be names of files in KNOWII_APP_DIR: other.yaml'],
+    'another kind' => [fn () => null, ['KNOWII_KIND' => 'video'], 'KNOWII_KIND must be application or media: video'],
+    'the registry is down' => [fn (array $folders) => touch($folders['fake'].'/registry-down'), [], 'the pull failed: the next run tries again'],
+]);
+
+test('media: the example of the settings is complete but for the two folders (#1930)', function () {
+    $example = (string) file_get_contents(dirname(__DIR__, 2).'/deploy/server/knowii-update-media.env.example');
+    preg_match_all('/^([A-Z_]+)=(.*)$/m', $example, $lines);
+    $settings = array_combine($lines[1], $lines[2]);
+    serverUpdateMedia($this->folders);
+
+    $run = serverUpdateMediaRun($this->folders, [...$settings, 'KNOWII_DIR' => $this->folders['root'].'/media', 'KNOWII_APP_DIR' => $this->folders['stack']]);
+
+    expect($run->getExitCode())->toBe(0, $run->getErrorOutput())
+        // One of the two needs the other for its check, so they do not start again in the same hour
+        ->and($settings['KNOWII_RENEW_HOUR'])->toBe('05')
+        ->and((string) file_get_contents(dirname(__DIR__, 2).'/deploy/server/knowii-update.env.example'))->toContain("\nKNOWII_RENEW_HOUR=04\n")
+        ->and((string) file_get_contents(dirname(__DIR__, 2).'/deploy/server/knowii-update.sh'))->toContain('default_hour=04')->toContain('default_hour=05')
+        ->and(array_keys($settings, '', true))->toBe(['KNOWII_DIR', 'KNOWII_APP_DIR', 'KNOWII_COMPOSE_OVERRIDE_FILE', 'KNOWII_APP_COMPOSE_OVERRIDE_FILE']);
+});
+
+test('an update of the application never names the media project beside it (#1930)', function () {
+    serverUpdateMedia($this->folders, 'h1', 'h2');
+    serverUpdateImages($this->folders, 'a', 'b');
+    serverUpdateCommit($this->folders, 'b');
+
+    $run = serverUpdateRun($this->folders);
+
+    expect($run->getExitCode())->toBe(0, $run->getErrorOutput())
+        ->and(serverUpdateCallsWith($this->folders, ' up '))->toHaveCount(1)
+        ->and(serverUpdateCallsWith($this->folders, '/media'))->toBe([])
+        ->and(serverUpdateCallsWith($this->folders, '--profile'))->toBe([])
+        ->and(serverUpdateCallsWith($this->folders, 'livekit'))->toBe([]);
+});
+
 // --- What the script needs from the repository -------------------------------------------------------------------------
 
 test('the published image carries the labels of the metadata action, with the commit that the script reads (#1172)', function () {
