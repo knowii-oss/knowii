@@ -548,23 +548,24 @@ Each slice with a screen adds its lines to `documentation/design/programs/releas
 | --------------------------------------------------------------------------------------------- | ------- |
 | The stages, the steps                                                                         | 2       |
 | The pages, the events, the community resources and their resources                            | 4       |
+| The replays of the events (#1936)                                                             | 1       |
 | Their spaces with their groups, space groups and the groups of these                          | 4       |
 | The roles of the reader                                                                       | 1       |
 | For the course steps: the lessons, the lessons done and the new ones, counted by the database | 1       |
 | The lessons done among the lesson steps, the marks, the enrolment                             | 3       |
-| **`ProgramPaths`**                                                                            | **15**  |
+| **`ProgramPaths`**                                                                            | **16**  |
 
 | Page (on top of its shell)         | Queries at most                                                                                                                                                                                                |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Every page of a community          | 1 for the role of a member who is not the owner, and 1 for the entry "Programs" of a person who does not write the programs. The right to read the reports uses the same read of the role                      |
 | The catalog                        | 5; 2 more at most when a step is on hold (4.2, point 2); 6 more at most for the line about a course, in an empty catalog and for the managers only: the spaces with the groups that open them, and the lessons |
-| The page of a program              | 18: the path, the program, its door, its links                                                                                                                                                                 |
-| A step with the program            | 19: the path, the program, the titles and the state of the lessons of the one open course (S5), the write of the pointer after the answer. `CourseProgress` is not read then (2 less)                          |
+| The page of a program              | 19: the path, the program, its door, its links                                                                                                                                                                 |
+| A step with the program            | 20: the path, the program, the titles and the state of the lessons of the one open course (S5), the write of the pointer after the answer. `CourseProgress` is not read then (2 less)                          |
 | A page without the parameter       | 1, also with several programs; 0 for a visitor                                                                                                                                                                 |
-| "Your programs", 10 programs       | 19                                                                                                                                                                                                             |
-| The editor; a search of the picker | 20; 10                                                                                                                                                                                                         |
-| The card of the home               | 16 with a program; 1 for a person who started none                                                                                                                                                             |
-| The dashboard, 3 programs          | 17; none for a person who started none: the main menu asks with the number of the communities, in one query                                                                                                    |
+| "Your programs", 10 programs       | 20                                                                                                                                                                                                             |
+| The editor; a search of the picker | 21; 11                                                                                                                                                                                                         |
+| The card of the home               | 17 with a program; 1 for a person who started none                                                                                                                                                             |
+| The dashboard, 3 programs          | 18; none for a person who started none: the main menu asks with the number of the communities, in one query                                                                                                    |
 
 The numbers do not grow with the steps, and not with the programs: "Your programs", the dashboard and the home take the same number for 1 program and for 10 (#1868). They were first planned as 2 for the home and the dashboard. A card says the next step of this person, so it reads the whole path with the reading rule, in one pass for all its programs. Each event gets its space and its community set before its policy is asked, as `SpaceController` does. The programs to go on with after the end take one query more on the page of a program and on the home, and the numbers above hold with it. The list that loads again at the return to the tab costs what the page costs. The editor of a new program reads no program, so its line about a course stays inside the number of the editor. A test counts the queries for 3 steps and for 60.
 
