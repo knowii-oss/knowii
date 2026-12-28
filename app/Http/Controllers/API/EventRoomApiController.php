@@ -100,7 +100,7 @@ class EventRoomApiController extends Controller
     {
         $user = $request->user() ?? throw new AuthenticationException;
 
-        return self::ask(static fn (): JsonResponse => self::created(new RoomPlaceResource(app(JoinsRooms::class)->join($user, $event)), 'Place in the room'));
+        return self::ask(static fn (): JsonResponse => self::created(RoomPlaceResource::make(app(JoinsRooms::class)->join($user, $event)), 'Place in the room'));
     }
 
     /**

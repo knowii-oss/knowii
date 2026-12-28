@@ -14,6 +14,8 @@ use Visus\Cuid2\Cuid2;
  */
 
 beforeEach(function () {
+    // The routes of the live rooms are there too (#1931)
+    roomsConfigured();
     freePreviewSetUp($this);
 });
 
