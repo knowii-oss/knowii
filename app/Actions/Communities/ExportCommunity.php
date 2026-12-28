@@ -29,12 +29,14 @@ use App\Models\ProgramStage;
 use App\Models\ProgramStep;
 use App\Models\Quiz;
 use App\Models\Reaction;
+use App\Models\Replay;
 use App\Models\Report;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\SpaceLockScreen;
 use App\Models\Upload;
 use App\Models\User;
+use App\Support\Films\MediaDisk;
 use App\Support\JsonExportFile;
 use Carbon\CarbonInterface;
 use Generator;
@@ -50,7 +52,7 @@ use ZipArchive;
  * Exports a community to one zip file (#1353, ADR 0030): the return of the data that the DPA promises (GDPR art.
  * 28(3)(g)). The operator runs `php artisan communities:export` on the request of the owner.
  *
- * - JSON files with `format_version` 1, and the stored files (uploads and course materials).
+ * - JSON files with `format_version` 1, and the stored files (uploads and course materials, and the films of the replays on request).
  * - Public identifiers are cuids. Never the internal ids, the password hashes, the tokens, the two-factor secrets,
  *   the rendered HTML (derived from the Markdown), nor the data of another community.
  * - Direct messages, the reactions to them and the reports on them only with the option: they are private between
@@ -85,14 +87,34 @@ final class ExportCommunity implements ExportsCommunities
 
     private string $workDirectory = '';
 
-    final public function export(Community $community, bool $withDirectMessages = false): string
+    private bool $withFilms = false;
+
+    /**
+     * The films to put in the zip file from their own place, never copied before: the entry name, with the path on the disk
+     *
+     * @var array<string, string>
+     */
+    private array $films = [];
+
+    /**
+     * The cuids of the events whose film is not on its disk any more
+     *
+     * @var list<string>
+     */
+    private array $missingFilms = [];
+
+    final public function export(Community $community, bool $withDirectMessages = false, bool $withFilms = false): string
     {
+        if ($withFilms) {
+            app(MediaDisk::class)->assertRoom((int) Replay::query()->where('community_id', $community->id)->sum('size_bytes'));
+        }
+        $this->withFilms = $withFilms;
         $disk = Storage::disk(self::DISK);
         $disk->makeDirectory(self::DIRECTORY);
         $path = $disk->path(self::DIRECTORY.'/community-'.$community->slug.'-'.now()->format('Ymd-His').'.zip');
 
         $this->workDirectory = sys_get_temp_dir().'/knowii-export-'.Str::random(16);
-        $this->files = [];
+        $this->files = $this->films = $this->missingFilms = [];
         File::ensureDirectoryExists($this->workDirectory);
 
         try {
@@ -128,10 +150,10 @@ final class ExportCommunity implements ExportsCommunities
             $this->zip($path, array_keys($json), $withDirectMessages);
         } finally {
             File::deleteDirectory($this->workDirectory);
-            $this->files = [];
+            $this->files = $this->films = $this->missingFilms = [];
         }
 
-        Log::info('Community exported', ['community' => $community->cuid, 'direct_messages' => $withDirectMessages]);
+        Log::info('Community exported', ['community' => $community->cuid, 'direct_messages' => $withDirectMessages, 'films' => $withFilms]);
 
         return $path;
     }
@@ -588,6 +610,12 @@ final class ExportCommunity implements ExportsCommunities
                 'replay_url' => $event->replay?->url,
                 'replay_state' => $event->replay?->state->value,
                 'replay_published_at' => $this->date($event->replay?->published_at),
+                // recording, file or link. The size, the length and the file are of a stored film (#1937); the file is null
+                // without the option that puts the films in
+                'replay_source' => $event->replay?->source?->value,
+                'replay_size_bytes' => $event->replay?->size_bytes,
+                'replay_duration_ms' => $event->replay?->duration_ms,
+                'replay_file' => $this->collectFilm($event),
                 'notes' => $event->notes,
                 'cover_upload' => $event->cover?->cuid,
                 'cover_alt' => $event->cover_alt,
@@ -871,6 +899,27 @@ final class ExportCommunity implements ExportsCommunities
     }
 
     /**
+     * The path of a stored film in the zip file, or null: no film, no option, or a film that is not there
+     */
+    private function collectFilm(Event $event): ?string
+    {
+        $film = $event->replay;
+        if (! $this->withFilms || $film?->path === null || $film->disk === null) {
+            return null;
+        }
+        $path = config("filesystems.disks.{$film->disk}.driver") === 'local' ? Storage::disk($film->disk)->path($film->path) : '';
+        if (! is_file($path) || ! is_readable($path)) {
+            $this->missingFilms[] = $event->cuid;
+
+            return null;
+        }
+        $entry = 'files/replays/'.$event->cuid.'.mp4';
+        $this->films[$entry] = $path;
+
+        return $entry;
+    }
+
+    /**
      * Copies a stored file to the work directory, to put it in the zip file. Returns its path in the zip file, null
      * when the file is not on its disk any more.
      */
@@ -915,6 +964,11 @@ final class ExportCommunity implements ExportsCommunities
         foreach ($jsonFiles as $name) {
             $zip->addFile($this->workDirectory.'/'.$name, $name);
         }
+        foreach ($this->films as $entry => $film) {
+            $zip->addFile($film, $entry);
+            // A film is compressed already: a second time takes long and saves nothing
+            $zip->setCompressionName($entry, ZipArchive::CM_STORE);
+        }
         foreach ($this->files as $entry => $copy) {
             $zip->addFile($copy, $entry);
         }
@@ -948,7 +1002,7 @@ final class ExportCommunity implements ExportsCommunities
             'comments.json' => 'the comments on posts, on resources and on events (Markdown)',
             'pages.json' => 'the pages and the lessons (Markdown)',
             'programs.json' => 'the programs, the drafts too, with the access groups whose people can start each one by their cuid, the link for the others, the programs that come next by their cuid with the words that say for whom each one is, their stages and their steps in order: what the managers wrote, and the page, the lesson, the course or the space, the event or the resource of each step by its cuid, or its web address; never what a member did in a program',
-            'events.json' => 'the events of the events spaces, with their host and the member who created them, their description (Markdown), times, zone, meeting address, live room and place, their replay (its link, its state and the date of its publication) and their notes (Markdown)',
+            'events.json' => 'the events of the events spaces, with their host and the member who created them, their description (Markdown), times, zone, meeting address, live room and place, their replay (its link, its state and the date of its publication; for a stored film its source, its size in bytes, its length in milliseconds and its file) and their notes (Markdown)',
             'chat-messages.json' => 'the messages of the chat spaces',
             'reactions.json' => 'the reactions to posts, comments and messages',
             'resources.json' => 'the resources with their address and the saved copy of the page (Markdown)',
@@ -964,6 +1018,12 @@ final class ExportCommunity implements ExportsCommunities
         }
         $lines[] = 'files/uploads/: the uploaded images, named after their cuid (see uploads.json)';
         $lines[] = 'files/materials/: the files of the course materials, named after their cuid (see course-materials.json)';
+        if ($this->withFilms) {
+            $lines[] = 'files/replays/: the stored films of the replays, named after the cuid of their event (see events.json)';
+            if ($this->missingFilms !== []) {
+                $lines[] = 'These events have a film that was not on the server any more: '.implode(', ', $this->missingFilms);
+            }
+        }
         $lines[] = '';
         $lines[] = 'Left out:';
         $lines[] = '';
@@ -974,6 +1034,9 @@ final class ExportCommunity implements ExportsCommunities
         $lines[] = '3. The data of other communities, the avatars and profile fields of the members (a reported profile has its copy in moderation.json), the mentions and the read markers.';
         $lines[] = '4. The reports about the content and the profile of the owner: an author never reads who reported them. The owner gets the reports about their content in the export of their own data.';
         $lines[] = '5. The lessons that the members marked as done and their quiz results: each member finds their own in the export of their own data.';
+        if (! $this->withFilms) {
+            $lines[] = '6. The stored films of the replays: events.json has the size of each one. The people who run an event can save its film from the page of the event, and the operator of the instance can make an export with the films.';
+        }
 
         return implode("\n", $lines)."\n";
     }

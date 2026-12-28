@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Contracts\Communities\ExportsCommunities;
+use App\Exceptions\BusinessException;
 use App\Models\Community;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -13,7 +14,7 @@ use Illuminate\Console\Command;
  * a copy of personal data: `retention:prune` deletes it after `retention.exports_days`. See
  * documentation/runbooks/community-export.md.
  */
-#[Signature('communities:export {slug : The slug of the community} {--with-direct-messages : Include the direct messages (private between their participants)}')]
+#[Signature('communities:export {slug : The slug of the community} {--with-direct-messages : Include the direct messages (private between their participants)} {--with-films : Include the stored films of the replays (large files)}')]
 #[Description('Export the data of a community to a zip file')]
 class ExportCommunityCommand extends Command
 {
@@ -26,7 +27,14 @@ class ExportCommunityCommand extends Command
             return self::FAILURE;
         }
 
-        $this->line($exporter->export($community, (bool) $this->option('with-direct-messages')));
+        try {
+            $this->line($exporter->export($community, (bool) $this->option('with-direct-messages'), (bool) $this->option('with-films')));
+        } catch (BusinessException $e) {
+            // The server has no space for the films
+            $this->error($e->getMessage());
+
+            return self::FAILURE;
+        }
 
         return self::SUCCESS;
     }
