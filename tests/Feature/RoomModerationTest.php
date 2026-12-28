@@ -1,12 +1,16 @@
 <?php
 
 use App\Actions\Rooms\ModerateRoom;
+use App\Constants;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiMediaSource;
+use App\Enums\KnowiiRoomEndReason;
 use App\Models\RoomSession;
 use App\Models\RoomSessionRemoval;
 use App\Models\User;
+use App\Support\Rooms\RoomSessions;
+use Illuminate\Support\Facades\Gate;
 
 /*
  * What the people who run or moderate a live room do to another person (#1931, ADR 0092): microphone and shared screen off, and the
@@ -153,4 +157,39 @@ test('an owner whom an admin of another role removed keeps the right to run the 
     roomCall('GET', '', 'admin')->assertOk()->assertJsonPath('data.can_join', false)->assertJsonPath('data.can_run', true);
     roomCall('POST', '/place', 'admin')->assertNotFound();
     roomCall('POST', '/end', 'admin')->assertNoContent();
+});
+
+test('the policy itself gives a moderator no act on a room that they may not be in', function () {
+    $may = fn (): bool => Gate::forUser(User::query()->findOrFail($this->c['moderator']->id))->allows('moderateRoom', $this->event->refresh());
+    expect($may())->toBeTrue();
+    $session = roomOpen();
+    RoomSessionRemoval::query()->create(['room_session_id' => $session->id, 'user_id' => $this->c['moderator']->id, 'community_id' => $session->community_id]);
+    expect($may())->toBeFalse();
+
+    RoomSessionRemoval::query()->delete();
+    $this->event->update(['location_visibility' => KnowiiEventLocationVisibility::Going]);
+    expect($may())->toBeFalse();
+});
+
+test('a session that ends at the same moment keeps no removed person', function () {
+    $session = roomOpen();
+    roomEnter('member');
+    Gate::before(function (User $user, string $ability) use ($session): null {
+        if ($ability === 'removeFromRoom') {
+            RoomSessions::end($session, KnowiiRoomEndReason::Host);
+        }
+
+        return null;
+    });
+    roomCall('DELETE', '/people/'.$this->c['member']->cuid, 'host')->assertNotFound();
+
+    expect(RoomSessionRemoval::query()->count())->toBe(0);
+});
+
+test('a person who runs a room acts on the others a limited number of times a minute', function () {
+    roomOpen();
+    foreach (['PATCH', 'DELETE'] as $method) {
+        $limit = roomCall($method, '/people/'.$this->c['other']->cuid, 'host', ['microphone' => false])->headers->get('X-RateLimit-Limit');
+        expect($limit)->toBe((string) Constants::ROOM_PEOPLE_PER_MINUTE);
+    }
 });

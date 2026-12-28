@@ -7,7 +7,9 @@ use App\Contracts\Rooms\MediaServer;
 use App\Enums\KnowiiFeature;
 use App\Exceptions\MediaServerException;
 use App\Exceptions\MediaServerRejectedException;
+use App\Exceptions\MediaServerUnavailableException;
 use App\Support\Features;
+use App\Support\Rooms\MediaServerPause;
 use App\Support\Rooms\RoomSessions;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -40,13 +42,21 @@ class EndRooms implements ShouldQueue
         if (! Features::isConfigured(KnowiiFeature::Rooms)) {
             return;
         }
+        if (MediaServerPause::isOn()) {
+            CheckRoomPlaces::tryAgain($this, $this->attempts());
+
+            return;
+        }
 
         foreach ($this->rooms as $room) {
             try {
                 app(MediaServer::class)->endRoom($room);
             } catch (MediaServerRejectedException) {
                 RoomSessions::leaveAlone($room);
-            } catch (MediaServerException) {
+            } catch (MediaServerException $exception) {
+                if ($exception instanceof MediaServerUnavailableException) {
+                    MediaServerPause::start();
+                }
                 CheckRoomPlaces::tryAgain($this, $this->attempts());
 
                 return;

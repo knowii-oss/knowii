@@ -54,7 +54,11 @@ class RoomsSettleCommand extends Command
             $rooms = app(MediaServer::class)->rooms();
             $names = array_column($rooms, 'name');
             while ($open !== []) {
-                RoomSessions::settle($open[0], $names);
+                try {
+                    RoomSessions::settle($open[0], $names);
+                } catch (MediaServerRejectedException) {
+                    // About this session only: the others still get their look, and its note stays (RoomPlaces::check)
+                }
                 array_shift($open);
             }
             $ended = self::endRoomsWithoutSession($rooms, $namesBefore);

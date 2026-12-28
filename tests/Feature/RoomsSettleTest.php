@@ -1,13 +1,16 @@
 <?php
 
 use App\Contracts\CommunityMembers\RemovesCommunityMembers;
+use App\Contracts\Rooms\MediaServer;
 use App\Enums\KnowiiRoomEndReason;
 use App\Exceptions\MediaServerRejectedException;
 use App\Jobs\CheckRoomPlaces;
 use App\Jobs\EndRooms;
 use App\Models\Event as EventModel;
 use App\Models\RoomSession;
+use App\Support\LiveConnections;
 use App\Support\Rooms\MediaPlace;
+use App\Support\Rooms\MediaServerPause;
 use App\Support\Rooms\RoomNote;
 use App\Support\Rooms\RoomPlaces;
 use App\Support\Rooms\RoomSessions;
@@ -137,6 +140,7 @@ test('the job tries again after 1, 5 and 15 seconds, stops at the first call wit
         }
     });
     foreach ([1 => 1, 2 => 5, 3 => 15, 4 => null] as $attempt => $pause) {
+        $this->travel(MediaServerPause::SECONDS + 1)->seconds();
         $this->media->fail(1);
         $this->media->calls = [];
         $job = (new CheckRoomPlaces($session->cuid))->withFakeQueueInteractions();
@@ -326,4 +330,58 @@ test('the media server refuses to make the room for good: the person reads that 
     roomCall('POST', '/sessions', 'host')->assertServiceUnavailable();
     expect(RoomSession::query()->exists())->toBeFalse()
         ->and(fn () => $this->media->makeRoom('a', 1))->toThrow(MediaServerRejectedException::class);
+});
+
+test('after a call without an answer, the jobs ask nobody for some seconds: their worker sends the live updates too', function () {
+    $session = roomOpen();
+    roomEnter('member');
+    $run = function (CheckRoomPlaces|EndRooms $job): CheckRoomPlaces|EndRooms {
+        $job->withFakeQueueInteractions()->handle();
+
+        return $job;
+    };
+    $this->media->fail(1);
+    $this->media->calls = [];
+    $run(new CheckRoomPlaces($session->cuid))->assertReleased(1);
+    $run(new CheckRoomPlaces($session->cuid))->assertReleased(1);
+    $run(new EndRooms([$session->room_name]))->assertReleased(1);
+    expect($this->media->calls)->toBe(['people']);
+
+    // A person who asks and the command of each minute do not wait for the pause
+    roomEnter('host');
+    roomSettle();
+    expect(roomPeople())->toBe(['host', 'member']);
+    $this->travel(MediaServerPause::SECONDS + 1)->seconds();
+    $run(new EndRooms([$session->room_name]))->assertNotReleased();
+    expect($this->media->rooms())->toBe([]);
+});
+
+test('a refusal of the media server for one session does not stop the look at the others', function () {
+    $refused = roomOpen();
+    $event = EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->withRoom()->create(['starts_at' => now(), 'ends_at' => now()->addHour()]);
+    $next = roomOpen($event);
+    $next->update(['empty_since' => null]);
+    $mock = Mockery::mock(MediaServer::class);
+    $mock->allows('rooms')->andReturn([]);
+    $mock->allows('makeRoom');
+    $mock->allows('people')->with($refused->room_name)->andThrow(new MediaServerRejectedException);
+    $mock->expects('people')->with($next->room_name)->andReturn([]);
+    app()->instance(MediaServer::class, $mock);
+    roomSettle();
+
+    expect($next->refresh()->empty_since)->not->toBeNull();
+});
+
+test('a second look asks for no third one', function () {
+    $session = roomOpen();
+    foreach ([false, true] as $isSecondLook) {
+        roomEnter('member');
+        $this->travel(5)->seconds();
+        Queue::fake([CheckRoomPlaces::class]);
+        LiveConnections::endSignInOf($this->c['member']);
+        Queue::fake([CheckRoomPlaces::class]);
+        (new CheckRoomPlaces($session->cuid, $isSecondLook))->handle();
+        Queue::assertPushed(CheckRoomPlaces::class, $isSecondLook ? 0 : 1);
+        $this->travel(65)->seconds();
+    }
 });

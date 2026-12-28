@@ -1,9 +1,12 @@
 <?php
 
+use App\ApiRoutes;
 use App\Contracts\Rooms\MediaServer;
 use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiRoomEndReason;
+use App\Exceptions\MediaServerException;
 use App\Http\Controllers\API\EventRoomApiController;
+use App\Jobs\CheckRoomPlaces;
 use App\Models\RoomSession;
 use App\Models\RoomSessionRemoval;
 use App\Models\User;
@@ -15,6 +18,8 @@ use App\Support\Rooms\RoomSessions;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Sleep;
 
 /*
  * A place in a live room (#1931, ADR 0092 and 0093): what it holds, who gets one, and what happens when the access changes while it
@@ -29,6 +34,28 @@ beforeEach(fn () => roomsSetUp($this));
 function roomClaims(string $place): array
 {
     return json_decode((string) base64_decode(strtr(explode('.', $place)[1], '-_', '+/')), true, flags: JSON_THROW_ON_ERROR);
+}
+
+/**
+ * Something happens after the right was asked for and before the place is noted
+ */
+function whenTheRoomIsRead(Closure $do): void
+{
+    $media = test()->media;
+    $mock = Mockery::mock(MediaServer::class);
+    foreach (['rooms', 'makeRoom', 'endRoom', 'removePerson', 'signPlace'] as $call) {
+        $mock->allows($call)->andReturnUsing($media->$call(...));
+    }
+    $isDone = false;
+    $mock->allows('people')->andReturnUsing(function (string $room) use ($media, $do, &$isDone): array {
+        if (! $isDone) {
+            $isDone = true;
+            $do();
+        }
+
+        return $media->people($room);
+    });
+    app()->instance(MediaServer::class, $mock);
 }
 
 /**
@@ -218,4 +245,151 @@ test('the note keeps an account for twelve minutes after it was there', function
     $this->travel(2)->minutes();
     expect(RoomNote::read($session))->toBe([])
         ->and(User::query()->whereKey($this->c['member']->id)->exists())->toBeTrue();
+});
+
+test('a place of before a sign-out ends, also when the person asks for a new one before the check runs', function () {
+    $session = roomOpen();
+    $used = roomEnter('member');
+    $unused = roomCall('POST', '/place', 'other')->assertCreated()->json('data.token');
+    $this->travel(5)->seconds();
+    Queue::fake([CheckRoomPlaces::class]);
+    LiveConnections::endSignInOf($this->c['member']);
+    LiveConnections::endSignInOf($this->c['other']);
+    $this->travel(1)->seconds();
+    foreach (['member', 'other'] as $reader) {
+        roomCall('POST', '/place', $reader)->assertConflict()->assertJsonPath('message', RoomPlaces::TRY_AGAIN_MESSAGE);
+    }
+
+    (new CheckRoomPlaces($session->cuid))->handle();
+    expect(roomPeople())->toBe([])
+        ->and($this->media->join($used))->toBe(401)
+        ->and($this->media->join($unused))->toBe(401);
+    // From here on, the person comes in where they are signed in
+    $this->travel(2)->seconds();
+    roomEnter('member');
+    (new CheckRoomPlaces($session->cuid))->handle();
+    expect(roomPeople())->toBe(['member']);
+});
+
+test('a place that a program got ends with its token, also when the person took another place after it', function () {
+    $session = roomOpen();
+    $member = User::query()->findOrFail($this->c['member']->id);
+    $token = $member->createToken('A program', ['rooms:join']);
+    app('auth')->forgetGuards();
+    $path = '/'.ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PLACE, [ApiRoutes::PARAM_COMMUNITY => $this->event->community->cuid, ApiRoutes::PARAM_SPACE => $this->space->cuid, ApiRoutes::PARAM_EVENT => $this->event->cuid]);
+    $ofTheProgram = $this->withToken($token->plainTextToken)->postJson($path)->assertCreated()->json('data.token');
+    $this->flushHeaders();
+    roomCall('POST', '/place', 'member')->assertCreated();
+    $this->travel(5)->seconds();
+
+    $token->accessToken->delete();
+    RoomPlaces::checkAll();
+    expect($this->media->join($ofTheProgram))->toBe(401);
+    // The browser takes a new one, and the token that is gone counts no more
+    $this->travel(2)->seconds();
+    roomEnter('member');
+    RoomPlaces::check($session);
+    expect(roomPeople())->toBe(['member']);
+});
+
+test('the end of a sign-in is noted also while the note is busy', function () {
+    $session = roomOpen();
+    roomEnter('member');
+    $this->travel(5)->seconds();
+    Sleep::fake(syncWithCarbon: true);
+    Queue::fake([CheckRoomPlaces::class]);
+    $lock = Cache::lock('rooms:note:'.$session->cuid.':lock', 60);
+    expect($lock->get())->toBeTrue();
+    LiveConnections::endSignInOf($this->c['member']);
+    $lock->release();
+
+    (new CheckRoomPlaces($session->cuid))->handle();
+    expect(roomPeople())->toBe([]);
+});
+
+test('a refused place is no line of the log', function () {
+    $lines = [];
+    Log::listen(static function ($line) use (&$lines): void {
+        $lines[] = $line->message;
+    });
+    roomCall('POST', '/place', 'member')->assertUnprocessable();
+    config()->set('rooms.max_people', 2);
+    $session = roomOpen();
+    roomEnter('member');
+    roomCall('POST', '/place', 'other')->assertUnprocessable();
+    whenAPlaceIsSigned(fn () => RoomSessions::renew($session));
+    roomCall('POST', '/place', 'host')->assertConflict();
+
+    expect($lines)->toBe(['Room session opened', 'The room of a session was made again']);
+});
+
+test('a token that goes while its place is signed gives none', function () {
+    roomOpen();
+    $member = User::query()->findOrFail($this->c['member']->id);
+    $token = $member->createToken('A program', ['rooms:join']);
+    whenAPlaceIsSigned(fn () => $token->accessToken->delete());
+    app('auth')->forgetGuards();
+    $path = '/'.ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PLACE, [ApiRoutes::PARAM_COMMUNITY => $this->event->community->cuid, ApiRoutes::PARAM_SPACE => $this->space->cuid, ApiRoutes::PARAM_EVENT => $this->event->cuid]);
+
+    $this->withToken($token->plainTextToken)->postJson($path)->assertNotFound();
+});
+
+test('a place ends when its token is older than the instance allows', function () {
+    $session = roomOpen();
+    $member = User::query()->findOrFail($this->c['member']->id);
+    $token = $member->createToken('A program', ['rooms:join']);
+    app('auth')->forgetGuards();
+    $path = '/'.ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PLACE, [ApiRoutes::PARAM_COMMUNITY => $this->event->community->cuid, ApiRoutes::PARAM_SPACE => $this->space->cuid, ApiRoutes::PARAM_EVENT => $this->event->cuid]);
+    $place = $this->withToken($token->plainTextToken)->postJson($path)->assertCreated()->json('data.token');
+    expect($this->media->join($place))->toBe(101);
+
+    config()->set('sanctum.expiration', 10);
+    $this->travel(9)->minutes();
+    RoomPlaces::check($session);
+    expect(roomPeople())->toBe(['member']);
+    $this->travel(2)->minutes();
+    RoomPlaces::check($session);
+    expect(roomPeople())->toBe([]);
+});
+
+test('no note stays of a session that ended while a place was asked for', function () {
+    $session = roomOpen();
+    whenTheRoomIsRead(fn () => RoomSessions::end($session, KnowiiRoomEndReason::Host));
+    roomCall('POST', '/place', 'member')->assertUnprocessable();
+
+    expect(RoomNote::read($session))->toBe([]);
+});
+
+test('a sign-in that ends just before the place is noted gives none', function () {
+    roomOpen();
+    whenTheRoomIsRead(fn () => LiveConnections::endSignInOf($this->c['member']));
+    roomCall('POST', '/place', 'member')->assertConflict();
+});
+
+test('a new place of a person stays in the note when an earlier one is taken away', function () {
+    $session = roomOpen();
+    $cuid = $this->c['member']->cuid;
+    roomCall('POST', '/place', 'member')->assertCreated();
+    $before = RoomNote::read($session)[$cuid]['given'];
+    $this->travel(5)->seconds();
+    roomCall('POST', '/place', 'member')->assertCreated();
+    $new = RoomNote::read($session)[$cuid]['given'];
+    RoomNote::taken($session, [$cuid => $before]);
+
+    expect($new)->toBeGreaterThan($before)
+        ->and(RoomNote::read($session)[$cuid]['given'])->toBe($new);
+});
+
+test('a check without an answer keeps the note of the places for the next one', function () {
+    $session = roomOpen();
+    $place = roomCall('POST', '/place', 'member')->assertCreated()->json('data.token');
+    $seen = RoomNote::read($session)[$this->c['member']->cuid]['seen'];
+    $this->travel(11)->minutes();
+    $this->media->fail(1);
+    expect(fn () => RoomPlaces::check($session))->toThrow(MediaServerException::class);
+    $this->travel(2)->minutes();
+
+    expect(RoomNote::read($session))->toHaveKey($this->c['member']->cuid)
+        ->and($seen)->toBeLessThan(RoomNote::read($session)[$this->c['member']->cuid]['seen'])
+        ->and($place)->toBeString();
 });

@@ -5,8 +5,10 @@ namespace App\Jobs;
 use App\Constants;
 use App\Enums\KnowiiFeature;
 use App\Exceptions\MediaServerException;
+use App\Exceptions\MediaServerUnavailableException;
 use App\Models\RoomSession;
 use App\Support\Features;
+use App\Support\Rooms\MediaServerPause;
 use App\Support\Rooms\RoomSessions;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
@@ -24,7 +26,8 @@ use Illuminate\Support\Facades\Log;
  * one. Send it after the commit, never inside a transaction: the lock is a row when the cache is the database.
  *
  * Without an answer of the media server it is tried again after TRY_AGAIN_SECONDS, then it ends without a failed job:
- * `rooms:settle` goes on each minute.
+ * `rooms:settle` goes on each minute. A try that comes in the pause after such a call asks nobody (MediaServerPause), so the worker
+ * of the live updates waits for one call at a time.
  */
 class CheckRoomPlaces implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
@@ -67,9 +70,18 @@ class CheckRoomPlaces implements ShouldBeUniqueUntilProcessing, ShouldQueue
             return;
         }
 
+        if (MediaServerPause::isOn()) {
+            self::tryAgain($this, $this->attempts(), $session->cuid);
+
+            return;
+        }
+
         try {
             RoomSessions::settle($session, looksAgain: ! $this->isSecondLook);
-        } catch (MediaServerException|LockTimeoutException) {
+        } catch (MediaServerException|LockTimeoutException $exception) {
+            if ($exception instanceof MediaServerUnavailableException) {
+                MediaServerPause::start();
+            }
             self::tryAgain($this, $this->attempts(), $session->cuid);
         }
     }

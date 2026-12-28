@@ -240,3 +240,26 @@ test('no answer about a room is stored by a browser', function () {
     }
     expect(EventModel::query()->sole()->roomSessions()->count())->toBe(1);
 });
+
+test('each act on a room needs its own ability of a token', function (string $method, string $path, string $ability) {
+    roomOpen();
+    $url = '/api/v1/communities/'.$this->c['community']->cuid.'/spaces/'.$this->space->cuid.'/events/'.$this->event->cuid.'/room'.$path.($path === '/people/' ? $this->c['member']->cuid : '');
+    $all = ['events:read', 'events:write', 'rooms:join', 'rooms:run'];
+    $try = function (array $abilities) use ($method, $url): int {
+        app('auth')->forgetGuards();
+        Sanctum::actingAs(User::query()->findOrFail($this->c['host']->id), $abilities);
+
+        return $this->json($method, $url, ['microphone' => false])->status();
+    };
+
+    expect($try(array_values(array_diff($all, [$ability]))))->toBe(403)
+        ->and($try([$ability]))->not->toBe(403);
+})->with([
+    'read' => ['GET', '', 'events:read'],
+    'open' => ['POST', '/sessions', 'rooms:run'],
+    'end' => ['POST', '/end', 'rooms:run'],
+    'join' => ['POST', '/place', 'rooms:join'],
+    'leave' => ['DELETE', '/place', 'rooms:join'],
+    'turn off' => ['PATCH', '/people/', 'rooms:run'],
+    'remove' => ['DELETE', '/people/', 'rooms:run'],
+]);

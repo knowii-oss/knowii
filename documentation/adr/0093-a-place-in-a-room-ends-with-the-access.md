@@ -16,9 +16,9 @@ A place in a room is given once, and the voices go on without asking our server 
 2. It runs at four moments: after each call of `LiveConnections` (one job for each open session on the queue `broadcasts`, after the commit), after a change of an answer, of the readers, of the host or of the state of the event, when the media server says that something happened in the session, and each minute.
 3. `AnswerEvent`, `UpdateEvent` and `SetEventState` send that job themselves. The delete of an event, a space or a community ends the session.
 4. The removal is called also for a person who is not in the session: it makes every earlier place of that person in that session worthless.
-5. The end of a sign-in (a sign-out, a new password, "Log out other browsers", a deleted account) ends every place of the account, with no question.
+5. The end of a sign-in (a sign-out, a new password, "Log out other browsers", a deleted account) ends every place of the account, with no question. A new place is given after the earlier ones are taken away: until then the answer is 409, "Try again".
 6. A removal that got no answer is tried again after 1, 5 and 15 seconds, then each minute until it is answered. When the media server refuses it for good, the session gets a room under another name, for which nobody holds a place.
-7. A place that a program got with an API token ends also when the token is deleted, expires or loses the ability `rooms:join`.
+7. A place that a program got with an API token ends also when the token is deleted, expires or loses the ability `rooms:join`. The note keeps the token of each place, so a later place of the same account changes nothing about an earlier one.
 
 ## Consequences
 

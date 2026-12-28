@@ -21,9 +21,9 @@ use Illuminate\Support\Facades\Cache;
  *   of now, because it was taken away or the account never had one;
  * - `seen`: the last moment that the person was there or got a place. The entry goes some minutes after it;
  * - `out`: when a sign-in of the account ended. A place of before is worthless;
- * - `token`: the id of the API token that asked for the place, or null for a browser.
+ * - `tokens`: the ids of the API tokens that asked for a place since the last removal. Each place ends with its own token.
  *
- * @phpstan-type Entry array{given: ?float, seen: float, out: ?float, token: ?int}
+ * @phpstan-type Entry array{given: ?float, seen: float, out: ?float, tokens: list<int>}
  */
 final class RoomNote
 {
@@ -53,7 +53,7 @@ final class RoomNote
                 'given' => is_float($entry['given'] ?? null) ? $entry['given'] : null,
                 'seen' => $entry['seen'],
                 'out' => is_float($entry['out'] ?? null) ? $entry['out'] : null,
-                'token' => is_int($entry['token'] ?? null) ? $entry['token'] : null,
+                'tokens' => array_values(array_filter(is_array($entry['tokens'] ?? null) ? $entry['tokens'] : [], is_int(...))),
             ];
         }
 
@@ -64,15 +64,26 @@ final class RoomNote
      * This account gets a place: before it is signed
      *
      * @param  float  $askedAt  The start of the request
+     * @return bool False: a place of before the end of a sign-in still waits to be taken away. A new one now would hide it
      *
      * @throws LockTimeoutException
      */
-    public static function give(RoomSession $session, string $cuid, float $askedAt, ?int $token): void
+    public static function give(RoomSession $session, string $cuid, float $askedAt, ?int $token): bool
     {
-        self::change($session, static fn (array $entries): array => [
-            ...$entries,
-            $cuid => ['given' => $askedAt, 'seen' => self::now(), 'out' => $entries[$cuid]['out'] ?? null, 'token' => $token],
-        ]);
+        $isGiven = true;
+        self::change($session, static function (array $entries) use ($cuid, $askedAt, $token, &$isGiven): array {
+            $before = $entries[$cuid] ?? ['given' => null, 'seen' => 0.0, 'out' => null, 'tokens' => []];
+            if ($before['given'] !== null && $before['out'] !== null && $before['given'] <= $before['out']) {
+                $isGiven = false;
+
+                return $entries;
+            }
+            $tokens = array_values(array_unique([...$before['tokens'], ...($token === null ? [] : [$token])]));
+
+            return [...$entries, $cuid => ['given' => $askedAt, 'seen' => self::now(), 'out' => $before['out'], 'tokens' => $tokens]];
+        });
+
+        return $isGiven;
     }
 
     /**
@@ -87,7 +98,7 @@ final class RoomNote
     {
         return self::change($session, static function (array $entries) use ($people): array {
             foreach ($people as $person) {
-                $entry = $entries[$person->identity] ?? ['given' => (float) $person->joinedAt->getTimestamp(), 'seen' => 0.0, 'out' => null, 'token' => null];
+                $entry = $entries[$person->identity] ?? ['given' => (float) $person->joinedAt->getTimestamp(), 'seen' => 0.0, 'out' => null, 'tokens' => []];
                 $entries[$person->identity] = [...$entry, 'seen' => self::now()];
             }
 
@@ -96,16 +107,15 @@ final class RoomNote
     }
 
     /**
-     * A sign-in of this account ended: its places of before are worthless
-     *
-     * @throws LockTimeoutException
+     * A sign-in of this account ended: its places of before are worthless. This is written also when the lock stays busy (a process
+     * that stopped can hold it): nothing else says later that the sign-in ended
      */
     public static function signedOut(RoomSession $session, string $cuid, float $at): void
     {
         self::change($session, static fn (array $entries): array => [
             ...$entries,
-            $cuid => ['given' => $entries[$cuid]['given'] ?? null, 'seen' => self::now(), 'out' => $at, 'token' => $entries[$cuid]['token'] ?? null],
-        ]);
+            $cuid => ['given' => $entries[$cuid]['given'] ?? null, 'seen' => self::now(), 'out' => $at, 'tokens' => $entries[$cuid]['tokens'] ?? []],
+        ], isWrittenAnyway: true);
     }
 
     /**
@@ -123,7 +133,7 @@ final class RoomNote
         self::change($session, static function (array $entries) use ($given): array {
             foreach ($given as $cuid => $before) {
                 if (isset($entries[$cuid]) && $entries[$cuid]['given'] === $before) {
-                    $entries[$cuid] = [...$entries[$cuid], 'given' => null];
+                    $entries[$cuid] = [...$entries[$cuid], 'given' => null, 'tokens' => []];
                 }
             }
 
@@ -152,23 +162,32 @@ final class RoomNote
      *
      * @throws LockTimeoutException
      */
-    private static function change(RoomSession $session, Closure $change): array
+    private static function change(RoomSession $session, Closure $change, bool $isWrittenAnyway = false): array
     {
-        $key = self::key($session);
+        try {
+            /** @var array<string, Entry> $changed */
+            $changed = Cache::lock(self::key($session).':lock', self::LOCK_SECONDS)->block(self::LOCK_WAIT_SECONDS, static fn (): array => self::write($session, $change));
 
-        /** @var array<string, Entry> $changed */
-        $changed = Cache::lock($key.':lock', self::LOCK_SECONDS)->block(self::LOCK_WAIT_SECONDS, static function () use ($session, $change, $key): array {
-            $entries = $change(self::read($session));
-            if ($entries === []) {
-                Cache::forget($key);
-            } else {
-                Cache::put($key, $entries, self::MINUTES * 60);
-            }
+            return $changed;
+        } catch (LockTimeoutException $exception) {
+            return $isWrittenAnyway ? self::write($session, $change) : throw $exception;
+        }
+    }
 
-            return $entries;
-        });
+    /**
+     * @param  Closure(array<string, Entry>): array<string, Entry>  $change
+     * @return array<string, Entry>
+     */
+    private static function write(RoomSession $session, Closure $change): array
+    {
+        $entries = $change(self::read($session));
+        if ($entries === []) {
+            self::forget($session);
+        } else {
+            Cache::put(self::key($session), $entries, self::MINUTES * 60);
+        }
 
-        return $changed;
+        return $entries;
     }
 
     private static function key(RoomSession $session): string
