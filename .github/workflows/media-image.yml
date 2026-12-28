@@ -1,7 +1,8 @@
 name: Media image
 
 # Publishes the image of the media programs (media/, #1938, ADR 0094) as ghcr.io/<owner>/<repo>-media:<version>, with the version of
-# media/VERSION, ONLY when the repository variable PUBLISH_IMAGE is "true", as the image of the application (image.yml).
+# media/VERSION, ONLY when the repository variable PUBLISH_IMAGE is "true", as the image of the application (image.yml). The first
+# publication has two steps by hand: documentation/runbooks/publish-the-media-image.md
 #
 # A version is published once and never again: compose.media.yaml names it, so a server runs what was tested with it. The job
 # "The recorder" of rooms.yml tests the image, and refuses a change of its content without a new version.
@@ -50,7 +51,10 @@ jobs:
             echo "$version is published already"
             exit 0
           fi
-          # Only a clear "it is not there" lets a version go out
-          [[ "$answer" == *"manifest unknown"* || "$answer" == *"no such manifest"* || "$answer" == *"not found"* ]] || { echo "The registry gave no clear answer: $answer"; exit 1; }
+          # Only a clear "it is not there" lets a version go out. Before the first publication the package itself is not there, and then
+          # the registry says "denied". Later the same word is a real refusal, so it counts for the first version only
+          absent='manifest unknown|no such manifest|not found'
+          [ "$version" != 0.1.0 ] || absent="$absent|denied"
+          [[ "$answer" =~ $absent ]] || { echo "The registry gave no clear answer: $answer"; exit 1; }
           docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" --label "org.opencontainers.image.version=$version" --tag "$IMAGE:$version" media
           docker push "$IMAGE:$version"
