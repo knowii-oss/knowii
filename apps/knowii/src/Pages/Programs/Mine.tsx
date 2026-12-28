@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { Community, Paginated, UserProgram } from '@knowii/common';
-import { knowiiApiClient, PROGRAMS_URL, useAppData } from '@knowii/common';
-import { Link } from '@inertiajs/react';
+import { DASHBOARD_URL, knowiiApiClient, PROGRAMS_URL, USER_PROGRAMS_PER_PAGE, useAppData } from '@knowii/common';
+import { Link, router } from '@inertiajs/react';
 import { FaArrowRight, FaRoute } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import { countOf, PROGRAM_WORDS } from '@/Components/Programs/program-words';
+import { loadShownAgain } from '@/Components/ShownAgain/load-shown-again';
+import { useReloadAtFocus } from '@/Components/ShownAgain/use-reload-at-focus';
 import { UserProgramCard } from '@/Components/Programs/UserProgramCard';
 import { Collapsible, EmptyState, LinkButton, LoadMoreButton, PageHeading, useFocusAfterRender } from '@/Components/ui';
 
@@ -21,6 +23,7 @@ interface Props {
   communities: CommunityWithPrograms[];
 }
 
+const QUIET = { onHttpException: () => false, onNetworkError: () => false };
 const RELOADS = ['programs', 'communities'];
 const isCompleted = (program: UserProgram) => program.is_here && program.completed_at !== null;
 
@@ -90,6 +93,23 @@ function useProgramPages(first: Paginated<UserProgram>) {
   const fresh = { first, items: first.items, nextOffset: first.pagination.nextOffset, status: '' };
   const [kept, setKept] = useState(fresh);
   const pages = kept.first === first ? kept : fresh;
+  // The managers can take a program back while the page is open: the list has no live updates. A list with more pages reads them all
+  // again and keeps its length
+  useReloadAtFocus(
+    useCallback(() => {
+      if (pages.items === first.items) {
+        router.reload({ only: RELOADS, ...QUIET });
+        return;
+      }
+      void loadShownAgain((limit, offset) => knowiiApiClient.users.programs.list(offset, limit), pages, USER_PROGRAMS_PER_PAGE).then(
+        (loaded) => {
+          if (loaded !== null) {
+            setKept((current) => (current === pages ? { first, items: loaded.items, nextOffset: loaded.nextOffset, status: '' } : current));
+          }
+        },
+      );
+    }, [pages, first]),
+  );
   const loadMore = async () => {
     if (pages.nextOffset === null || loading) {
       return;
@@ -133,9 +153,12 @@ function NoneStarted({ communities }: { communities: CommunityWithPrograms[] }) 
         title={PROGRAM_WORDS.noneStartedTitle}
         description={communities.length === 0 ? PROGRAM_WORDS.noneStartedNoWhere : PROGRAM_WORDS.noneStarted}
         action={
-          only && (
-            <LinkButton href={route(PROGRAMS_URL, { communitySlug: only.slug })} className="h-auto min-h-11 py-2 whitespace-normal">
-              {PROGRAM_WORDS.seeProgramsOf(only.name)}
+          communities.length < 2 && (
+            <LinkButton
+              href={only ? route(PROGRAMS_URL, { communitySlug: only.slug }) : route(DASHBOARD_URL)}
+              className="h-auto min-h-11 py-2 whitespace-normal"
+            >
+              {only ? PROGRAM_WORDS.seeProgramsOf(only.name) : PROGRAM_WORDS.seeCommunities}
             </LinkButton>
           )
         }

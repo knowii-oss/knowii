@@ -18,7 +18,7 @@ export type InertiaSharedProps<T = NonNullable<unknown>> = T & {
     canUpdateProfileInformation: boolean;
     flash: {
       banner?: string;
-      bannerStyle?: 'success' | 'danger';
+      bannerStyle?: 'success' | 'danger' | 'info';
       /**
        * The banner stays until the person closes it (#1396): a long message that they read at their own speed
        */

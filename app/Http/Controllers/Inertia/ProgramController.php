@@ -27,6 +27,7 @@ use App\Support\Visit;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -47,6 +48,9 @@ use Laravel\Jetstream\Jetstream;
  */
 class ProgramController extends Controller
 {
+    // WARNING: aligned with PROGRAM_WORDS.programGone (program-words.ts)
+    private const string PROGRAM_GONE = 'This program is not here now.';
+
     /**
      * The published programs, in the order of the managers, with their numbers and without their steps. The people who write
      * the programs get the drafts and the archived ones too.
@@ -165,18 +169,29 @@ class ProgramController extends Controller
     /**
      * "Continue" (#1864, design 4.3): the server computes the step at the click, so a page that is open since yesterday and a
      * bookmark lead to the right one, with the program beside it (#1866). A step to a web address leads to its row on the page of the program: this route never
-     * leaves the application. Without a start, or with nothing left to open, it leads to the page of the program.
+     * leaves the application. Without a start, or with nothing left to open, it leads to the page of the program. A page that is
+     * open since yesterday can name a program that is a draft again or that is deleted: the member goes to the catalog and reads
+     * the same words for each reason, also for a program that never was there.
      */
     public function continue(Request $request, string $communitySlug, string $programSlug): RedirectResponse
     {
         [$community, $reader] = self::open($request, $communitySlug);
-        $program = ProgramAccess::findBySlug($reader, $community, $programSlug);
+        $noStore = ['Cache-Control' => 'no-store, private'];
+        try {
+            $program = ProgramAccess::findBySlug($reader, $community, $programSlug);
+        } catch (ModelNotFoundException) {
+            // A personal community has no catalog
+            ProgramAccess::ensureListIsVisible($reader, $community);
+            $catalog = redirect()->route('programs.index', ['communitySlug' => $community->slug], Response::HTTP_SEE_OTHER, $noStore);
+
+            return Visit::isMade($request) ? $catalog->with('flash', ['banner' => self::PROGRAM_GONE, 'bannerStyle' => 'info']) : $catalog;
+        }
         $step = app(FollowsPrograms::class)->next($reader, $program, Visit::isMade($request));
 
         $address = $step === null ? null : self::addressOf($step, ['communitySlug' => $community->slug, 'program' => $program->slug]);
         $address ??= route('programs.show', ['communitySlug' => $community->slug, 'programSlug' => $program->slug]).($step === null ? '' : '#step-'.$step->cuid);
 
-        return redirect()->to($address, Response::HTTP_SEE_OTHER, ['Cache-Control' => 'no-store, private']);
+        return redirect()->to($address, Response::HTTP_SEE_OTHER, $noStore);
     }
 
     /**

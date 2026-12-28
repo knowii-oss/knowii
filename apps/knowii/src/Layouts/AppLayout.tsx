@@ -122,7 +122,7 @@ export default function AppLayout(props: Props) {
   useEffect(() => {
     if (flashMessage && shownFlash.current !== flashMessage) {
       shownFlash.current = flashMessage;
-      const severity = flashStyle === 'danger' ? 'error' : 'success';
+      const severity = flashStyle === 'danger' ? 'error' : (flashStyle ?? 'success');
       const message: ToastMessage = flashSticky
         ? { severity, summary: flashMessage, sticky: true }
         : { severity, summary: flashMessage, life: LONG_TOAST_LIFE };

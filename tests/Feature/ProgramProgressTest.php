@@ -7,6 +7,7 @@ use App\Contracts\Programs\FollowsPrograms;
 use App\Contracts\Programs\MarksProgramSteps;
 use App\Contracts\Programs\SavesProgramPaths;
 use App\Contracts\Programs\UpdatesPrograms;
+use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiProgramState;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
@@ -421,8 +422,42 @@ test('the address of "Continue" leads to the step, and it becomes the step that 
     progressMark($link);
     progressVisit('/continue')->assertRedirect($home);
 
-    $this->program->update(['state' => KnowiiProgramState::Draft]);
-    progressVisit('/continue')->assertNotFound();
+});
+
+test('"Continue" of a program that is not here leads a member to the catalog, with the same words for each reason', function (string $reason) {
+    progressStep('page');
+    progressStart();
+    match ($reason) {
+        'draft' => $this->program->update(['state' => KnowiiProgramState::Draft]),
+        'deleted' => $this->program->delete(),
+        'never there' => $this->program->slug = 'no-such-program',
+    };
+
+    progressVisit('/continue')->assertStatus(303)
+        ->assertRedirect(route('programs.index', ['communitySlug' => $this->community->slug]))
+        ->assertHeader('Cache-Control', 'no-store, private')
+        ->assertSessionHas('flash', ['banner' => 'This program is not here now.', 'bannerStyle' => 'info']);
+    // A read in advance keeps the words for the visit
+    session()->forget('flash');
+    progressVisit('/continue', ['Purpose' => 'prefetch'])->assertStatus(303)->assertSessionMissing('flash');
+})->with(['draft', 'deleted', 'never there']);
+
+test('"Continue" of a program that is not here tells a person outside no more than one that is here', function () {
+    $answer = static function (string $slug): array {
+        test()->program->slug = $slug;
+        $response = progressVisit('/continue', role: 'outsider');
+
+        return [$response->status(), $response->headers->get('Location'), session('flash')];
+    };
+    progressStep('page');
+    $here = $answer($this->program->slug);
+
+    expect($here[0])->not->toBe(303)->and($here[2])->toBeNull()
+        ->and($answer('no-such-program'))->toBe($here);
+
+    // A personal community has no catalog to go to
+    $this->community->update(['visibility' => KnowiiCommunityVisibility::Personal]);
+    progressVisit('/continue', role: 'owner')->assertNotFound();
 });
 
 test('a read in advance and a HEAD of "Continue" and of the program write nothing', function (string $method, array $headers) {

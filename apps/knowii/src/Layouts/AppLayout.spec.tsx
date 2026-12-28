@@ -15,7 +15,7 @@ const page = vi.hoisted(() => ({
   hasPrograms: undefined as boolean | undefined,
   flash: {} as {
     banner?: string;
-    bannerStyle?: 'success' | 'danger';
+    bannerStyle?: 'success' | 'danger' | 'info';
     bannerSticky?: boolean;
     bannerAction?: { label: string; href: string };
   },
@@ -443,6 +443,19 @@ describe('AppLayout with a message of the server (#1396)', () => {
 
     act(() => vi.advanceTimersByTime(8000));
     expect(screen.queryByText('Welcome to Atlas Garden')).toBeNull();
+  });
+
+  it.each([
+    ['info', 'text-primary'],
+    ['success', 'text-success'],
+    ['danger', 'text-danger-text'],
+  ] as const)('gives a message of the server its style: %s', (bannerStyle, color) => {
+    page.user = null;
+    page.flash = { banner: 'This program is not here now.', bannerStyle };
+    renderWithToaster();
+
+    const message = screen.getByText('This program is not here now.').closest('li, [role]');
+    expect(message?.querySelector('svg')).toHaveClass(color);
   });
 
   it('keeps a message in the window, above the message field, on a page that fills a small screen (#1582)', async () => {
