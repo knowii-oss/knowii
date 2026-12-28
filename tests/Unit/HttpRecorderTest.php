@@ -159,7 +159,7 @@ test('no secret, no place and no answer is in an exception or in the log', funct
 ]);
 
 test('a wrong name or a wrong limit never leaves the application', function () {
-    foreach (['', 'short', 'With-Signs-01', '../recording1', str_repeat('a', 41), "recording01\n"] as $wrong) {
+    foreach (['', 'short', 'ninechars', '9ecording0001', 'With-Signs-01', '../recording1', str_repeat('a', 41), "recording01\n"] as $wrong) {
         foreach ([
             static fn () => new RecorderStart($wrong, 'place', 0, 1),
             static fn () => recorder()->store($wrong),

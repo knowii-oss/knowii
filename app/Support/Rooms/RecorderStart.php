@@ -2,6 +2,7 @@
 
 namespace App\Support\Rooms;
 
+use App\Constants;
 use InvalidArgumentException;
 use SensitiveParameter;
 
@@ -14,6 +15,11 @@ final readonly class RecorderStart
      * The longest recording that the recorder accepts
      */
     public const int MAX_SECONDS = 86_400;
+
+    /**
+     * The shortest name that the recorder accepts (media/internal/api/api.go)
+     */
+    private const int NAME_MIN_LENGTH = 10;
 
     /**
      * @throws InvalidArgumentException
@@ -37,8 +43,8 @@ final readonly class RecorderStart
      */
     public static function checkRecording(string $recording): void
     {
-        if (preg_match('/^[a-z0-9]{10,40}$/D', $recording) !== 1) {
-            throw new InvalidArgumentException('The name of a recording has 10 to 40 characters: small letters and digits.');
+        if (strlen($recording) < self::NAME_MIN_LENGTH || preg_match(Constants::CUID_PATTERN, $recording) !== 1) {
+            throw new InvalidArgumentException('The name of a recording is a cuid of '.self::NAME_MIN_LENGTH.' characters or more.');
         }
     }
 }
