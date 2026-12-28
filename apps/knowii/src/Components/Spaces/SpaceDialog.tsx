@@ -22,6 +22,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
 import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
+import { canHoldLessonComments, LESSON_COMMENTS_WORDS, lessonKind } from '@/Components/LessonComments/lesson-comments-words';
 import { PUBLIC_CHAT_SPACE_FORM_NOTE, PUBLIC_SPACE_FORM_WARNING } from './PublicSpaceNotice';
 import {
   Button,
@@ -106,6 +107,8 @@ function initialValues(space: Space | undefined, defaultSpaceGroupCuid: string |
     space_group_cuid: space?.space_group_cuid ?? defaultSpaceGroupCuid ?? '',
     access_groups: (space?.access_groups ?? []).map((group) => group.cuid),
     url: space?.url ?? '',
+    // WARNING: aligned with CreateSpace.php
+    comments_enabled: space?.comments_enabled ?? space?.type === 'course',
     // Undefined: the manager chose nothing, so the field shows the built-in default of "Who can post" and follows it (#1509)
     default_notification_level: space?.default_notification_level ?? undefined,
   };
@@ -205,8 +208,10 @@ export function SpaceDialog({
     if (moveBlocked) {
       return;
     }
-    const { url, default_notification_level: defaultLevel, ...fields } = data;
+    const { url, default_notification_level: defaultLevel, comments_enabled, ...fields } = data;
     const link = data.type === 'link';
+    // The server refuses the switch of the comments for the other types
+    const commentsSwitch = canHoldLessonComments(data.type) ? { comments_enabled } : {};
     const result = space
       ? await knowiiApiClient.communities.spaces.update(communityCuid, space.cuid, {
           name: data.name,
@@ -217,9 +222,10 @@ export function SpaceDialog({
           space_group_cuid: data.space_group_cuid,
           ...(data.visibility === 'groups' ? { access_groups: data.access_groups } : {}),
           ...(link ? { url } : {}),
+          ...commentsSwitch,
           ...(defaultLevelChanged && defaultLevel ? { default_notification_level: defaultLevel } : {}),
         })
-      : await knowiiApiClient.communities.spaces.create(communityCuid, link ? { ...fields, url } : fields);
+      : await knowiiApiClient.communities.spaces.create(communityCuid, link ? { ...fields, url } : { ...fields, ...commentsSwitch });
 
     if (result.ok) {
       if (space) {
@@ -366,6 +372,8 @@ export function SpaceDialog({
                     if (value === 'events' && !space) {
                       form.setValue('posting_policy', 'moderators', { shouldDirty: true });
                     }
+                    // A new course starts with its comments on, a new pages space with its comments off (#1440)
+                    form.setValue('comments_enabled', value === 'course');
                     void form.trigger('url');
                   }}
                   disabled={!!space}
@@ -625,6 +633,29 @@ export function SpaceDialog({
                   />
                 )}
               />
+            </div>
+          )}
+
+          {canHoldLessonComments(spaceType) && (
+            <div className="sm:col-span-6">
+              <Controller
+                name="comments_enabled"
+                control={form.control}
+                render={({ field }) => (
+                  <label className="flex cursor-pointer items-start gap-3">
+                    <Checkbox
+                      name="space-comments"
+                      checked={field.value}
+                      onChange={(event) => field.onChange(event.target.checked)}
+                      aria-describedby="space-comments-help"
+                    />
+                    <span className="pt-0.5 text-sm font-bold">{LESSON_COMMENTS_WORDS.switch(lessonKind({ type: spaceType }))}</span>
+                  </label>
+                )}
+              />
+              <p id="space-comments-help" className="mt-1 ps-9 text-xs text-muted">
+                {LESSON_COMMENTS_WORDS.switchHelp(lessonKind({ type: spaceType }))}
+              </p>
             </div>
           )}
         </form>

@@ -4,6 +4,7 @@ import {
   COMMUNITY_STORAGE_URL,
   EVENT_URL,
   MODERATION_CASE_URL,
+  PAGE_URL,
   POST_URL,
   RESOURCE_URL,
   SPACE_URL,
@@ -72,6 +73,7 @@ export const messageInAddress = (): string | null => itemInAddress(messageAnchor
  * 8. a new report (#1480): the page of its case, which needs no space
  * 9. a full storage (#1909): the page "Storage" of the community, which needs no space
  * 10. the end of an access (#1452): "Your access" on the page about the community, which needs no space
+ * 11. a comment of a lesson or a page (#1440): its page with `#comment-{cuid}`
  *
  * The server builds the same addresses for its emails (ItemAddress.php): one table of cases tests both. The ones of point 7
  * are in ModerationMessages.php.
@@ -115,6 +117,9 @@ export function notificationHref(notification: Pick<Notification, 'community' | 
   }
   if (target.event_cuid) {
     return route(SPACE_URL, base);
+  }
+  if (target.page_slug && target.comment_cuid) {
+    return `${route(PAGE_URL, { ...base, pageSlug: target.page_slug })}#${commentHash(target.comment_cuid)}`;
   }
   if (target.post_slug) {
     const anchor = target.comment_cuid ? `#${commentHash(target.comment_cuid)}` : '';

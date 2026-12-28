@@ -34,6 +34,8 @@ export const pageSchema = z.object({
   has_quiz: z.boolean().optional(),
   // Every member of the community reads it (#1881, ADR 0086). For the people who manage the pages
   free_preview: z.boolean().optional(),
+  // Nobody adds a comment to this lesson or page (#1440). For the people who manage the pages
+  comments_closed: z.boolean().optional(),
   created_at: z.coerce.date(),
   updated_at: z.coerce.date(),
 });

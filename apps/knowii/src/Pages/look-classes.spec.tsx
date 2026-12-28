@@ -58,10 +58,11 @@ const lesson = (data: LessonQuizData | null) => (
     section={null}
     progress={null}
     quiz={data}
+    comments={null}
     pages={null}
     program={null}
     inProgram={null}
-    permissions={{ canManagePages: true, canManageFreePreview: false }}
+    permissions={{ canManagePages: true, canManageFreePreview: false, canComment: false, canModerateComments: false }}
   />
 );
 const login = <LoginPage canResetPassword status="" />;

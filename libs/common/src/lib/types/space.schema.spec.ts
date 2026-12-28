@@ -39,6 +39,7 @@ describe('spaceFormSchema', () => {
     space_group_cuid: 'abc',
     access_groups: [] as string[],
     url: '',
+    comments_enabled: false,
   };
 
   it('accepts a valid space', () => {

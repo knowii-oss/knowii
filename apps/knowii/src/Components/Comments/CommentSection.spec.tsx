@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import axe from 'axe-core';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Comment, CommentPage, Community } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
@@ -209,6 +209,28 @@ describe('CommentSection', () => {
     expect(screen.queryByRole('button', { name: /^Reply/ })).not.toBeInTheDocument();
   });
 
+  it('says why nobody can add a comment, in the place of the form, and keeps the comments and the own menu (#1440)', async () => {
+    renderSection({ canComment: false, closed: true, closedNote: <p>New comments are off.</p>, emptyText: 'Ask a question.' });
+    expect(screen.getByText('New comments are off.')).toBeInTheDocument();
+    expect(screen.getByText('Second')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Reply/ })).toBeNull();
+
+    // The author still changes and deletes the own comment
+    await userEvent.click(screen.getAllByRole('button', { name: /^More/ })[0] as HTMLElement);
+    expect(await screen.findByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
+  });
+
+  it('invites only the person who can write the first comment (#1440)', () => {
+    renderSection({ initialComments: [], emptyText: 'Ask a question.' });
+    expect(screen.getByText('Ask a question.')).toBeInTheDocument();
+    cleanup();
+    renderSection({ initialComments: [], emptyText: 'Ask a question.', canComment: false });
+    expect(screen.queryByText('Ask a question.')).toBeNull();
+    expect(screen.getByText('No comments yet.')).toBeInTheDocument();
+  });
+
   it('puts the focus back in the field after a comment is sent with the keyboard (#1618)', async () => {
     vi.spyOn(knowiiApiClient.communities.comments, 'create').mockResolvedValue({
       ok: true,
@@ -396,6 +418,22 @@ describe('CommentSection on an event (#1516)', () => {
     act(() => emitSocketEvent(channel, 'space.comment.created', { space_cuid: 'space', event_cuid: 'event', comment_cuid: 'c3' }));
     expect(await screen.findByText('Live one')).toBeInTheDocument();
     expect(list).toHaveBeenCalledWith(subject, 0, 100);
+  });
+
+  it('loads the comments of a lesson again on a live update of this lesson only (#1440)', async () => {
+    const lesson = { communityCuid: 'community', spaceCuid: 'space', pageCuid: 'page' };
+    const list = vi
+      .spyOn(knowiiApiClient.communities.comments, 'list')
+      .mockResolvedValue({ ok: true, message: '', data: onePage([...initial, comment('c3', bob, 'Live one')]) });
+    renderSection({ subject: lesson });
+
+    act(() => emitSocketEvent(channel, 'space.comment.created', { space_cuid: 'space', page_cuid: 'other', comment_cuid: 'x1' }));
+    act(() => emitSocketEvent(channel, 'space.comment.created', { space_cuid: 'space', post_cuid: 'page', comment_cuid: 'x2' }));
+    expect(list).not.toHaveBeenCalled();
+
+    act(() => emitSocketEvent(channel, 'space.comment.created', { space_cuid: 'space', page_cuid: 'page', comment_cuid: 'c3' }));
+    expect(await screen.findByText('Live one')).toBeInTheDocument();
+    expect(list).toHaveBeenCalledWith(lesson, 0, 100);
   });
 
   it('has no automated violation (axe)', async () => {

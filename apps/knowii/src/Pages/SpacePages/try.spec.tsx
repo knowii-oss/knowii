@@ -126,10 +126,11 @@ const pageOf = (program: Program | null, cuid = 'a') =>
       section={null}
       progress={null}
       quiz={null}
+      comments={null}
       pages={null}
       program={program}
       inProgram={null}
-      permissions={{ canManagePages: false, canManageFreePreview: false }}
+      permissions={{ canManagePages: false, canManageFreePreview: false, canComment: false, canModerateComments: false }}
     />,
   );
 

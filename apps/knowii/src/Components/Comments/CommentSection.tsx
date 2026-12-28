@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type {
@@ -39,7 +40,7 @@ export interface CommentSectionProps {
    * The community of the item, as the reader sees it: a person who is not a member gets the way to comment (#1578)
    */
   community: Community;
-  // The post, the resource (#1034) or the event (#1516) that the comments are about
+  // The post, the resource (#1034), the event (#1516), or the lesson or the page (#1440) that the comments are about
   subject: CommentSubject;
   initialComments: Comment[];
   /**
@@ -50,10 +51,18 @@ export interface CommentSectionProps {
   canComment: boolean;
   /**
    * Nobody adds a comment here, member or not: a person who is not a member then gets no way to comment either (#1578).
-   * Today only the comments of a post marker (#1344): apart from it, the comment policies ask only for a member who can
-   * read the space (an event draft has no comment section, and only members read it)
+   * The comments of a post marker (#1344), and the ones of a lesson that are off (#1440): apart from them, the comment
+   * policies ask only for a member who can read the space (an event draft has no comment section, and only members read it)
    */
   closed?: boolean | undefined;
+  /**
+   * In the place of the form while the comments are closed (#1440), and of the words for no comment
+   */
+  closedNote?: ReactNode;
+  /**
+   * The words while there is no comment, for a person who can write the first one
+   */
+  emptyText?: string | undefined;
   canModerate: boolean;
   /**
    * Called when the number of comments (top-level and replies) changes
@@ -144,16 +153,31 @@ function threadOf(comments: Comment[], cuid: string): string | null {
 }
 
 /**
- * The cuid of the post, the resource or the event of the comments
+ * The cuid of the post, the resource, the event or the page of the comments
  */
-const commentSubjectCuid = (subject: CommentSubject): string =>
-  'postCuid' in subject ? subject.postCuid : 'resourceCuid' in subject ? subject.resourceCuid : subject.eventCuid;
+const commentSubjectCuid = (subject: CommentSubject): string => {
+  if ('pageCuid' in subject) {
+    return subject.pageCuid;
+  }
+  if ('eventCuid' in subject) {
+    return subject.eventCuid;
+  }
+  return 'resourceCuid' in subject ? subject.resourceCuid : subject.postCuid;
+};
 
 /**
- * The cuid of the item of the same kind in a live update: the comments of an event listen to `event_cuid` (#1516)
+ * The cuid of the item of the same kind in a live update: the comments of an event listen to `event_cuid` (#1516), the ones of a
+ * lesson to `page_cuid` (#1440)
  */
-const payloadSubjectCuid = (subject: CommentSubject, data: SpaceContentPayload): string | null | undefined =>
-  'postCuid' in subject ? data.post_cuid : 'resourceCuid' in subject ? data.resource_cuid : data.event_cuid;
+const payloadSubjectCuid = (subject: CommentSubject, data: SpaceContentPayload): string | null | undefined => {
+  if ('pageCuid' in subject) {
+    return data.page_cuid;
+  }
+  if ('eventCuid' in subject) {
+    return data.event_cuid;
+  }
+  return 'resourceCuid' in subject ? data.resource_cuid : data.post_cuid;
+};
 
 const collapsedStorageKey = (subjectCuid: string) => `knowii:collapsed-comments:${subjectCuid}`;
 
@@ -183,7 +207,7 @@ function showComment(cuid: string) {
 }
 
 /**
- * Comments of a post, a resource or an event, oldest first, with one level of replies. Authors edit their comments; authors and moderators
+ * Comments of a post, a resource, an event, a lesson or a page, oldest first, with one level of replies. Authors edit their comments; authors and moderators
  * delete them. A comment with replies of other people stays as a marker; a moderator can delete the replies too (#1565).
  */
 export function CommentSection(props: CommentSectionProps) {
@@ -782,7 +806,9 @@ export function CommentSection(props: CommentSectionProps) {
         </p>
       )}
 
-      {comments.length === 0 && <p className="text-sm text-muted">No comments yet.</p>}
+      {comments.length === 0 && !(closed && props.closedNote) && (
+        <p className="text-sm text-muted">{(canComment && props.emptyText) || 'No comments yet.'}</p>
+      )}
 
       <ol className="flex flex-col gap-3 md:gap-4">
         {comments.map((comment) => {
@@ -902,15 +928,15 @@ export function CommentSection(props: CommentSectionProps) {
             {postedText}
           </p>
         </div>
+      ) : // A person who is not a member: the way to comment (#1578), never where nobody comments. After a join, the comment
+      // field gets the focus
+      closed ? (
+        props.closedNote
       ) : (
-        // A person who is not a member: the way to comment (#1578), never where nobody comments. After a join, the comment
-        // field gets the focus
-        !closed && (
-          <CommentWayIn
-            community={community}
-            focusAfterJoin={() => composer.current?.querySelector('textarea') ?? document.getElementById(COMMENTS_TITLE_ID)}
-          />
-        )
+        <CommentWayIn
+          community={community}
+          focusAfterJoin={() => composer.current?.querySelector('textarea') ?? document.getElementById(COMMENTS_TITLE_ID)}
+        />
       )}
 
       <DeleteContentDialog

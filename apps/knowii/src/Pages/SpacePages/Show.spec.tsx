@@ -71,6 +71,7 @@ const props = {
   progress: null,
   quiz: null,
   pages: null,
+  comments: null,
   program: null,
   inProgram: null,
 };
@@ -85,7 +86,10 @@ describe('SpacePage', () => {
   it('shows the text and links the previous and the next page (#1179)', () => {
     render(
       <AppDataProvider>
-        <SpacePage {...props} permissions={{ canManagePages: false, canManageFreePreview: false }} />
+        <SpacePage
+          {...props}
+          permissions={{ canManagePages: false, canManageFreePreview: false, canComment: false, canModerateComments: false }}
+        />
       </AppDataProvider>,
     );
 
@@ -101,7 +105,10 @@ describe('SpacePage', () => {
   it('follows the mark "Free preview" for the people who manage the pages, but not under an open editor', async () => {
     const pageOf = (canManagePages: boolean) => (
       <AppDataProvider>
-        <SpacePage {...props} permissions={{ canManagePages, canManageFreePreview: false }} />
+        <SpacePage
+          {...props}
+          permissions={{ canManagePages, canManageFreePreview: false, canComment: false, canModerateComments: false }}
+        />
       </AppDataProvider>
     );
     const { rerender } = render(pageOf(false));
@@ -120,7 +127,7 @@ describe('SpacePage', () => {
         <SpacePage
           {...props}
           space={{ ...props.space, type: 'course' } as Space}
-          permissions={{ canManagePages: true, canManageFreePreview: false }}
+          permissions={{ canManagePages: true, canManageFreePreview: false, canComment: false, canModerateComments: false }}
         />
       </AppDataProvider>,
     );
@@ -134,7 +141,10 @@ describe('SpacePage', () => {
   it('breaks a long word of the title', () => {
     render(
       <AppDataProvider>
-        <SpacePage {...props} permissions={{ canManagePages: false, canManageFreePreview: false }} />
+        <SpacePage
+          {...props}
+          permissions={{ canManagePages: false, canManageFreePreview: false, canComment: false, canModerateComments: false }}
+        />
       </AppDataProvider>,
     );
 
@@ -145,7 +155,10 @@ describe('SpacePage', () => {
   it('breaks a long name of an author', () => {
     render(
       <AppDataProvider>
-        <SpacePage {...props} permissions={{ canManagePages: false, canManageFreePreview: false }} />
+        <SpacePage
+          {...props}
+          permissions={{ canManagePages: false, canManageFreePreview: false, canComment: false, canModerateComments: false }}
+        />
       </AppDataProvider>,
     );
 
@@ -155,7 +168,12 @@ describe('SpacePage', () => {
   it('gives the managers Edit, and Delete in the menu', async () => {
     render(
       <AppDataProvider>
-        <SpacePage {...props} previous={null} next={null} permissions={{ canManagePages: true, canManageFreePreview: false }} />
+        <SpacePage
+          {...props}
+          previous={null}
+          next={null}
+          permissions={{ canManagePages: true, canManageFreePreview: false, canComment: false, canModerateComments: false }}
+        />
       </AppDataProvider>,
     );
 
@@ -170,13 +188,16 @@ describe('SpacePage', () => {
       .mockResolvedValue({ ok: false, status: 403, message: 'Not allowed', errors: {} });
     render(
       <AppDataProvider>
-        <SpacePage {...props} permissions={{ canManagePages: true, canManageFreePreview: false }} />
+        <SpacePage
+          {...props}
+          permissions={{ canManagePages: true, canManageFreePreview: false, canComment: false, canModerateComments: false }}
+        />
       </AppDataProvider>,
     );
 
     await askToDelete();
     const dialog = await screen.findByRole('dialog', { name: 'Delete "House rules"?' });
-    expect(dialog).toHaveAccessibleDescription('The page is deleted. This cannot be undone.');
+    expect(dialog).toHaveAccessibleDescription('The page and its comments are deleted. This cannot be undone.');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
     expect(remove).toHaveBeenCalledOnce();
@@ -198,7 +219,7 @@ describe('SpacePage', () => {
           {...props}
           space={space}
           page={{ ...props.page, free_preview: true }}
-          permissions={{ canManagePages: true, canManageFreePreview: true }}
+          permissions={{ canManagePages: true, canManageFreePreview: true, canComment: false, canModerateComments: false }}
         />
       </AppDataProvider>,
     );
@@ -208,7 +229,7 @@ describe('SpacePage', () => {
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Take the free preview away' }));
 
     expect(write).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'p2', false);
-    await waitFor(() => expect(router.reload).toHaveBeenCalledWith({ only: ['page', 'pages'] }));
+    await waitFor(() => expect(router.reload).toHaveBeenCalledWith({ only: ['page', 'pages', 'comments', 'permissions'] }));
     write.mockRestore();
   });
 
@@ -218,7 +239,7 @@ describe('SpacePage', () => {
         <SpacePage
           {...props}
           space={{ ...props.space, visibility: 'groups' } as Space}
-          permissions={{ canManagePages: true, canManageFreePreview: false }}
+          permissions={{ canManagePages: true, canManageFreePreview: false, canComment: false, canModerateComments: false }}
         />
       </AppDataProvider>,
     );
@@ -231,7 +252,10 @@ describe('SpacePage', () => {
     const remove = vi.spyOn(knowiiApiClient.communities.pages, 'delete').mockResolvedValue({ ok: true, message: '', data: undefined });
     render(
       <AppDataProvider>
-        <SpacePage {...props} permissions={{ canManagePages: true, canManageFreePreview: false }} />
+        <SpacePage
+          {...props}
+          permissions={{ canManagePages: true, canManageFreePreview: false, canComment: false, canModerateComments: false }}
+        />
       </AppDataProvider>,
     );
     await askToDelete();
@@ -251,13 +275,16 @@ describe('SpacePage', () => {
   it('says what goes with a lesson (#1577)', async () => {
     render(
       <AppDataProvider>
-        <SpacePage {...lesson} permissions={{ canManagePages: true, canManageFreePreview: false }} />
+        <SpacePage
+          {...lesson}
+          permissions={{ canManagePages: true, canManageFreePreview: false, canComment: false, canModerateComments: false }}
+        />
       </AppDataProvider>,
     );
 
     await askToDelete();
     expect(await screen.findByRole('dialog', { name: 'Delete "House rules"?' })).toHaveAccessibleDescription(
-      'The lesson, its materials, its quiz and the progress of the members in it are deleted. This cannot be undone.',
+      'The lesson, its materials, its quiz, its comments and the progress of the members in it are deleted. This cannot be undone.',
     );
   });
 
@@ -265,7 +292,7 @@ describe('SpacePage', () => {
     ...props,
     space: { ...props.space, type: 'course' } as Space,
     section: null,
-    permissions: { canManagePages: false, canManageFreePreview: false },
+    permissions: { canManagePages: false, canManageFreePreview: false, canComment: false, canModerateComments: false },
   };
   const course = (completed: string[], next: string | null) => ({
     total: 3,
@@ -387,7 +414,12 @@ describe('SpacePage', () => {
   it('gives the managers of a course "Add a quiz", or "Edit the quiz" when the lesson has one (#1335)', () => {
     const { unmount } = render(
       <AppDataProvider>
-        <SpacePage {...lesson} quiz={null} progress={null} permissions={{ canManagePages: true, canManageFreePreview: false }} />
+        <SpacePage
+          {...lesson}
+          quiz={null}
+          progress={null}
+          permissions={{ canManagePages: true, canManageFreePreview: false, canComment: false, canModerateComments: false }}
+        />
       </AppDataProvider>,
     );
     expect(screen.getByRole('button', { name: 'Add a quiz' })).toBeInTheDocument();
@@ -395,11 +427,79 @@ describe('SpacePage', () => {
 
     render(
       <AppDataProvider>
-        <SpacePage {...lesson} quiz={lessonQuiz} progress={null} permissions={{ canManagePages: true, canManageFreePreview: false }} />
+        <SpacePage
+          {...lesson}
+          quiz={lessonQuiz}
+          progress={null}
+          permissions={{ canManagePages: true, canManageFreePreview: false, canComment: false, canModerateComments: false }}
+        />
       </AppDataProvider>,
     );
     expect(screen.queryByRole('button', { name: 'Add a quiz' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Edit the quiz' })).toBeInTheDocument();
+  });
+
+  describe('the comments (#1440)', () => {
+    const answerOf = (passed: boolean) => ({
+      ok: true as const,
+      message: '',
+      data: {
+        ...lessonQuiz,
+        result: {
+          attempts: 1,
+          best_score: 0,
+          last_score: 0,
+          passed,
+          passed_at: null,
+          review: [{ question: 'q1', selected: ['q1a'], correct: false, correct_choices: [], explanation_html: null }],
+        },
+        progress: course([], 'p1'),
+      },
+    });
+    const waiting = { state: 'after_quiz' as const, off_by: null, count: 3, items: [], pagination: null };
+    const pageWith = (extra: Partial<React.ComponentProps<typeof SpacePage>>) => (
+      <AppDataProvider>
+        <SpacePage {...lesson} quiz={lessonQuiz} progress={{ done: false, course: course([], 'p1') }} {...extra} />
+      </AppDataProvider>
+    );
+
+    it('come after the lesson and its links, and are not there when the reader has nothing to see', () => {
+      const { rerender } = render(pageWith({ comments: null }));
+      expect(screen.queryByRole('heading', { name: '3 comments' })).toBeNull();
+
+      rerender(pageWith({ comments: waiting }));
+      const title = screen.getByRole('heading', { level: 2, name: '3 comments' });
+      expect(screen.getByRole('article')).not.toContainElement(title);
+      expect(screen.getByRole('article').compareDocumentPosition(title)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it('go to the quiz, and the first answer brings them with the right to write, also without a pass', async () => {
+      const scrollIntoView = vi.fn();
+      HTMLElement.prototype.scrollIntoView = scrollIntoView;
+      vi.mocked(router.reload).mockClear();
+      vi.spyOn(knowiiApiClient.communities.quizzes, 'attempt').mockResolvedValue(answerOf(false));
+      render(pageWith({ comments: waiting }));
+
+      await userEvent.click(screen.getByRole('button', { name: 'Go to the quiz' }));
+      expect(scrollIntoView).toHaveBeenCalledOnce();
+      expect(document.activeElement).toContainElement(screen.getByRole('radio', { name: 'Three' }));
+
+      await userEvent.click(screen.getByRole('radio', { name: 'Three' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Check my answers' }));
+      await waitFor(() => expect(router.reload).toHaveBeenCalledWith({ only: ['comments', 'permissions'] }));
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    });
+
+    it('do not load again after an answer when they are open already', async () => {
+      vi.mocked(router.reload).mockClear();
+      const attempt = vi.spyOn(knowiiApiClient.communities.quizzes, 'attempt').mockResolvedValue(answerOf(false));
+      render(pageWith({ comments: { ...waiting, state: 'open', count: 0 } }));
+      await userEvent.click(screen.getByRole('radio', { name: 'Three' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Check my answers' }));
+
+      await waitFor(() => expect(attempt).toHaveBeenCalledOnce());
+      expect(router.reload).not.toHaveBeenCalled();
+    });
   });
 
   describe('the outline of the course (#1592)', () => {
@@ -516,11 +616,12 @@ describe('SpacePage', () => {
       const resize = windowOf(1599);
       show();
       const article = screen.getByRole('article');
-      expect(article.parentElement).toHaveClass('flex-col');
+      // The lesson and its comments are one column beside the outline
+      expect(article.parentElement?.parentElement).toHaveClass('flex-col');
 
       resize(1600);
       expect(getOutline().querySelector('details')).toBeNull();
-      expect(article.parentElement).toHaveClass('flex-row');
+      expect(article.parentElement?.parentElement).toHaveClass('flex-row');
       expect(screen.getByRole('article')).toBe(article);
 
       resize(1599);
@@ -588,7 +689,10 @@ describe('SpacePage', () => {
     });
 
     it('loads the outline again after a save of the lesson and of its quiz', async () => {
-      show({ quiz: null, permissions: { canManagePages: true, canManageFreePreview: false } });
+      show({
+        quiz: null,
+        permissions: { canManagePages: true, canManageFreePreview: false, canComment: false, canModerateComments: false },
+      });
 
       await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
       await userEvent.click(screen.getByRole('button', { name: 'Save the lesson' }));
@@ -596,7 +700,7 @@ describe('SpacePage', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'Add a quiz' }));
       await userEvent.click(screen.getByRole('button', { name: 'Save the quiz' }));
-      expect(router.reload).toHaveBeenLastCalledWith({ only: ['page', 'pages', 'quiz'] });
+      expect(router.reload).toHaveBeenLastCalledWith({ only: ['page', 'pages', 'quiz', 'comments', 'permissions'] });
     });
 
     it('loads the outline again when a manager changes the course', () => {
@@ -614,12 +718,15 @@ describe('SpacePage', () => {
       act(() => handlers.get('.space.pages.reordered')?.({ community_cuid: 'c1', space_cuid: 's1' }));
 
       expect(router.reload).toHaveBeenCalledWith({
-        only: ['page', 'previous', 'next', 'position', 'section', 'pages', 'progress', 'quiz'],
+        only: ['page', 'previous', 'next', 'position', 'section', 'pages', 'progress', 'quiz', 'space', 'comments', 'permissions'],
       });
     });
 
     it('shows no "done" to a reader without a progress, and no editing controls to a manager', async () => {
-      show({ progress: null, permissions: { canManagePages: true, canManageFreePreview: false } });
+      show({
+        progress: null,
+        permissions: { canManagePages: true, canManageFreePreview: false, canComment: false, canModerateComments: false },
+      });
 
       const outline = screen.getByRole('navigation', { name: 'Course outline' });
       await userEvent.click(within(outline).getByText('Lessons (3)'));
@@ -630,7 +737,10 @@ describe('SpacePage', () => {
     it('is not on a page of a page space', () => {
       render(
         <AppDataProvider>
-          <SpacePage {...props} permissions={{ canManagePages: false, canManageFreePreview: false }} />
+          <SpacePage
+            {...props}
+            permissions={{ canManagePages: false, canManageFreePreview: false, canComment: false, canModerateComments: false }}
+          />
         </AppDataProvider>,
       );
       expect(screen.queryByRole('navigation', { name: 'Course outline' })).toBeNull();

@@ -154,6 +154,11 @@ describe('The page of a free lesson', () => {
     expect((await axe.run(container, { rules: { region: { enabled: false } } })).violations).toEqual([]);
   });
 
+  it('says nothing about comments: they are for the readers of the space (#1440)', () => {
+    const { container } = renderPage();
+    expect(container.textContent).not.toMatch(/comment/i);
+  });
+
   it('names a hidden space without a link to it', () => {
     renderPage({ space: hidden, materials: [] });
 
