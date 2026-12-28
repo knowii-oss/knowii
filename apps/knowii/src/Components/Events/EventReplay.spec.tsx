@@ -354,6 +354,19 @@ describe('the replay for the people who run the event (#1936)', () => {
       expect(showToast).not.toHaveBeenCalled();
     });
 
+    it.each([400, 403, 404, 409, 422])('with the status %i can be about an old page: the page reads the event again', async (status) => {
+      save().mockResolvedValue({ ok: false, status, message: 'Not now.', errors: {} });
+      const { reload, unmount } = mount(published(), published());
+
+      await userEvent.click(button('Take back'));
+
+      expect(await screen.findByText('Not now.')).toHaveAttribute('role', 'alert');
+      expect(reload).toHaveBeenCalledOnce();
+      // The words are in the block, so the person does not read them again on the next page
+      unmount();
+      expect(showToast).not.toHaveBeenCalled();
+    });
+
     it('without an answer of the server changes nothing on the page', async () => {
       save().mockResolvedValue({ ok: false, status: 0, message: 'Failed to save the replay.', errors: {} });
       const { reload } = mount(published());
@@ -537,6 +550,33 @@ describe('the replay for the people who run the event (#1936)', () => {
       button('Remove').focus();
       changeElsewhere(published());
       expect(button('Remove')).toHaveFocus();
+    });
+
+    it('one sentence at a time: a refusal takes the place of the note, and the next change takes the refusal away', async () => {
+      save().mockResolvedValue(conflict(unpublished()));
+      const { changeElsewhere } = mount(published(), unpublished());
+
+      changeElsewhere(published(`${LINK}/2`));
+      expect(note()).toEqual([NOTE]);
+      await userEvent.click(button('Take back'));
+      expect(await screen.findByText(WORDS)).toHaveAttribute('role', 'alert');
+      expect(note()).toEqual(['']);
+
+      changeElsewhere(none());
+      expect(screen.queryByText(WORDS)).toBeNull();
+      expect(note()).toEqual([NOTE]);
+    });
+
+    it('an own act takes the note away', async () => {
+      save().mockResolvedValue(saved(published()));
+      const { changeElsewhere } = mount(missing(), published());
+      changeElsewhere(unpublished());
+      expect(note()).toEqual([NOTE]);
+
+      await userEvent.click(button('Publish the replay'));
+
+      await expectState('Published', 'The replay is published.');
+      expect(note()).toEqual(['']);
     });
 
     it('says nothing after an act of this person, also when nobody could say what is there now', async () => {

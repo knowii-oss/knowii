@@ -403,16 +403,19 @@ test('an act on another replay than the one that the person saw changes nothing,
     'no replay' => ['no replay', 'It says now that there will be no replay.'],
 ]);
 
-test('another link, and a film in the place of a link, are another replay', function (Closure $change) {
-    $replay = Replay::factory()->of($this->event)->create(['url' => RPL_LINK]);
+test('another link, another film, and a film in the place of a link, are another replay', function (string $case, Closure $change) {
+    $replay = Replay::factory()->of($this->event);
+    $replay = $case === 'link' ? $replay->create(['url' => RPL_LINK]) : $replay->film()->create(['path' => 'films/first.mp4']);
     $version = rplCall('GET', 'host')->json('data.team.version');
     $change($replay);
 
     rplCall('DELETE', 'host', ['expected_version' => $version])->assertConflict();
     expect(Replay::query()->count())->toBe(1);
 })->with([
-    'another link' => [fn (Replay $replay) => $replay->update(['url' => RPL_YOUTUBE])],
-    'a film in its place' => [static function (Replay $replay): void {
+    'another link' => ['link', fn (Replay $replay) => $replay->update(['url' => RPL_YOUTUBE])],
+    'another film' => ['film', fn (Replay $replay) => $replay->update(['path' => 'films/second.mp4'])],
+    'the same film from another source' => ['film', fn (Replay $replay) => $replay->update(['source' => KnowiiReplaySource::File])],
+    'a film in its place' => ['link', static function (Replay $replay): void {
         $replay->delete();
         Replay::factory()->of($replay->event)->film()->create();
     }],
@@ -461,6 +464,23 @@ test('the version is compared under the lock of the event', function () {
     expect(fn () => app(RemovesReplays::class)->remove($this->c['host'], $stale, ['expected_version' => $version]))->toThrow(ConflictException::class, 'It is published now.');
     expect(Replay::query()->count())->toBe(1);
 });
+
+test('the refusal holds the replay and the event of now, not the ones that the request loaded', function (string $method, string $contract) {
+    // Another request publishes a link, and tells the members, after this one read the event
+    $refuse = function (User $user, EventModel $event): never {
+        $event->load('replay');
+        rplMake('published');
+        DB::table('events')->where('id', $event->id)->update(['replay_notified_at' => now()]);
+        throw new ConflictException('Another one is there.');
+    };
+    $this->mock($contract)->shouldReceive($method === 'DELETE' ? 'remove' : 'save')->once()->andReturnUsing($refuse);
+
+    rplCall($method, 'host', ['published' => false])->assertConflict()
+        ->assertJsonPath('data.state', 'published')
+        ->assertJsonPath('data.team.url', RPL_LINK)
+        ->assertJsonPath('data.team.members_told', true)
+        ->assertJsonPath('data.team.version', $this->event->fresh()->replayVersion());
+})->with([['PATCH', SavesReplays::class], ['DELETE', RemovesReplays::class]]);
 
 test('the first publication does not move the date of the event', function () {
     $changedAt = $this->event->fresh()->updated_at;

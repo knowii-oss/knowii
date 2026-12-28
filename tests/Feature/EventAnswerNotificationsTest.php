@@ -414,7 +414,11 @@ test('the replay tells Replay only at level 1 and Yes at level 2, once', functio
 
 test('an event that moves to a later time after its replay was told is a new session: its new replay tells its members, once', function () {
     $publish = fn (string $link) => app(SavesReplays::class)->save($this->c['host'], $this->event, ['url' => 'https://video.example.com/'.$link]);
+    $other = EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->create(['replay_expected' => true]);
+    enaAnswer('member', $other, 'yes');
+    enaAnswer('replay', $other, 'replay');
     $this->travelTo($this->event->ends_at->addHour());
+    app(SavesReplays::class)->save($this->c['host'], $other, ['url' => 'https://video.example.com/other']);
     $publish('first');
     app(RemovesReplays::class)->remove($this->c['host'], $this->event);
     $first = enaRow('replay', KnowiiNotificationKind::EventReplay)?->cuid;
@@ -430,7 +434,10 @@ test('an event that moves to a later time after its replay was told is a new ses
         ->and(enaWho(KnowiiNotificationKind::EventReplay))->toBe([])
         ->and(enaWho(KnowiiNotificationKind::EventReplayYes))->toBe([])
         // The line of the move is there
-        ->and(enaWho(KnowiiNotificationKind::EventChanged))->toBe(['blocker', 'member', 'replay']);
+        ->and(enaWho(KnowiiNotificationKind::EventChanged))->toBe(['blocker', 'member', 'replay'])
+        // The replay of another event keeps its lines
+        ->and(enaWho(KnowiiNotificationKind::EventReplay, $other))->toBe(['replay'])
+        ->and(enaWho(KnowiiNotificationKind::EventReplayYes, $other))->toBe(['member']);
 
     $this->travelTo($this->event->ends_at->addHour());
     $publish('second');

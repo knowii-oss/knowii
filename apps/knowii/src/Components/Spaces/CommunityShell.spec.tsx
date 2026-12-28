@@ -946,6 +946,19 @@ describe('a reload that the server refuses (#1817)', () => {
   });
 
   it.each([
+    [404, 'This post is not here any more.', 'You no longer have access to this page.'],
+    [403, 'You no longer have access to this page.', 'This post is not here any more.'],
+  ])('goes to the home of the community with one message when the open post answers %i', async (status, words, otherWords) => {
+    renderAt('/community/tests/space/general/post/my-plan');
+    comeBack();
+    act(() => void reloadAt(-1).onHttpException?.({ status, data: { component: 'Error', props: { status } } }));
+
+    expect(visit).toHaveBeenCalledExactlyOnceWith('http://localhost:3000/community/tests', expect.objectContaining({ replace: true }));
+    expect(await screen.findAllByText(words)).toHaveLength(1);
+    expect(screen.queryByText(otherWords)).toBeNull();
+  });
+
+  it.each([
     ['the queue of the person', 'user.u1', 'moderation_cases.changed', { community_cuid: 'c1' }],
     ['a direct message', 'user.u1', 'conversation.message.created', {}],
     ['the navigation', 'community.c1', 'community.space_tree.changed', {}],

@@ -42,7 +42,7 @@ final class ReplayChange
     {
         [$isRead, $isFirst] = DB::transaction(static function () use ($event, $expectedVersion, $write): array {
             $locked = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
-            if ($expectedVersion !== null && $expectedVersion !== $locked->replayVersion()) {
+            if ($expectedVersion !== null && ! hash_equals($locked->replayVersion(), $expectedVersion)) {
                 throw new ConflictException(self::CHANGED_MEANWHILE.' '.self::whatIsThere($locked->replay));
             }
             $before = self::whatMembersRead($locked);

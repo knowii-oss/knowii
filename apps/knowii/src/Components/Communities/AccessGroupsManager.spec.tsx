@@ -412,7 +412,7 @@ describe('AccessGroupsManager "Show more" of the members (#657)', () => {
     expect(within(dialog).getByText('Ada Lovelace')).toBeInTheDocument();
     // Nothing more to load: the button is gone, and the first new row has the focus
     expect(within(dialog).queryByRole('button', { name: /Show more/ })).not.toBeInTheDocument();
-    expect(within(dialog).getByText('Grace Hopper').closest('li')).toHaveFocus();
+    await waitFor(() => expect(within(dialog).getByText('Grace Hopper').closest('li')).toHaveFocus());
   });
 
   it('is no longer busy after an answer that is not ok', async () => {
