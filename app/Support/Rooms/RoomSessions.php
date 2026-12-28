@@ -97,7 +97,7 @@ final class RoomSessions
                 throw new BusinessException(self::OUTSIDE_THE_TIME_MESSAGE);
             }
 
-            return [$locked->roomSessions()->create([
+            $session = $locked->roomSessions()->create([
                 'community_id' => $locked->community_id,
                 'room_name' => self::newName(),
                 'opened_by_id' => $user->id,
@@ -105,7 +105,16 @@ final class RoomSessions
                 // Nobody is there yet
                 'empty_since' => now(),
                 'without_host_since' => now(),
-            ]), true];
+            ]);
+            // The last lock: another opening and a booking wait for it, or come before it (#1932). A refusal takes the row back
+            RoomSlots::lock();
+            foreach (RoomSession::query()->open()->whereKeyNot($session->id)->orderBy('id')->get() as $other) {
+                // A late session of another event had to close for this slot: nobody waits for the next minute
+                self::endIfOver($other);
+            }
+            RoomSlots::assertOpens($user, $locked);
+
+            return [$session, true];
         });
         if (! $isNew) {
             return [self::withRoom($session), false];
@@ -178,8 +187,8 @@ final class RoomSessions
     }
 
     /**
-     * End the session when it is over whatever the media server says: the feature is off, the event has no room any more, or it
-     * lasted as long as it can
+     * End the session when it is over whatever the media server says: the feature is off, the event has no room any more, the rooms
+     * are booked for another event, or it lasted as long as it can
      */
     public static function endIfOver(RoomSession $session): bool
     {
@@ -187,9 +196,12 @@ final class RoomSessions
         $reason = match (true) {
             ! Features::exists(KnowiiFeature::Rooms) => KnowiiRoomEndReason::Off,
             $event === null || ! $event->has_room || $event->state !== KnowiiEventState::Published => KnowiiRoomEndReason::Event,
-            $session->opened_at->lte(now()->subMinutes(RoomsSettings::maxMinutes())) => KnowiiRoomEndReason::TooLong,
             default => null,
         };
+        if ($reason === null) {
+            $closing = RoomSlots::closing($session, $event);
+            $reason = $closing->isNow() ? $closing->reason : null;
+        }
         if ($reason !== null) {
             self::end($session, $reason);
         }
