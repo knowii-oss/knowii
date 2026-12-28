@@ -213,7 +213,9 @@ test('a member never gets a program of the list that is a draft or archived, on 
         ->and(array_column($answers['the page of its last step']['program']['next_programs'], 'title'))->toBe(['Letters that people answer'])
         ->and(array_column($answers['the program in the API']['data']['next_programs'], 'title'))->toBe(['Letters that people answer']);
     foreach ($answers as $where => $answer) {
-        expect(json_encode($answer))->not->toContain(NEXT_SECRET, $where)->not->toContain($hidden->cuid, $where);
+        $json = (string) json_encode($answer);
+        expect(str_contains($json, NEXT_SECRET))->toBeFalse($where)
+            ->and(str_contains($json, $hidden->cuid))->toBeFalse($where);
     }
 
     // The people who write the programs get the whole list, and what each one is

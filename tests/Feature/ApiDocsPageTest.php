@@ -8,7 +8,7 @@ beforeEach(fn () => app()->detectEnvironment(fn () => 'local'));
 test('the API docs page loads self-hosted assets only, with the CSP nonce (#1217)', function () {
     $html = $this->actingAs(User::factory()->withUserProfile()->create())->get('/docs/api')->assertOk()->getContent();
 
-    expect($html)->not->toContain('unpkg.com', 'jsdelivr', '<body style')
+    expect($html)->not->toContain('unpkg.com')->not->toContain('jsdelivr')->not->toContain('<body style')
         ->toContain('/vendor/stoplight-elements/8.4.2/web-components.min.js', '/vendor/fontawesome-svg-core/6.1.1/styles.css', 'autoAddCss: false');
 
     // Every script and style element carries the nonce, except JSON data blocks

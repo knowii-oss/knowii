@@ -384,9 +384,9 @@ test('the JSON of every event route holds neither the address nor the place for 
     foreach ($reads as $reader => $urls) {
         foreach ($urls as $url) {
             $json = (string) evaRead($reader, $url)->assertOk()->getContent();
-            expect($json)->not->toContain('very-secret-room', "{$reader} {$url}")
-                ->not->toContain('old library', "{$reader} {$url}")
-                ->not->toContain('"can_view_location":true', "{$reader} {$url}");
+            foreach (['very-secret-room', 'old library', '"can_view_location":true'] as $private) {
+                expect(str_contains($json, $private))->toBeFalse("{$reader} {$url}: {$private}");
+            }
         }
     }
 
