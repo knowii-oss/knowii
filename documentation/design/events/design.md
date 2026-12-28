@@ -271,7 +271,7 @@ The same moment: Tuesday 18 November 2026, 16:00 UTC = 17:00 in Brussels, 11:00 
 1. Route `/community/{communitySlug}/space/{spaceSlug}/event/{eventSlug}` (`events.show`), in the `auth.optional` group of `routes/web.php`, like `resources.show`.
 2. Order: title (the only `h1`), state line, cover, date block, host, answer group, meeting block, description, notes and replay (after the event), comments. Once the replay is published, it is what people come for: notes and replay then stand directly after the date block (#1937).
 3. The date block is text: weekday, date, time range, zone in words, and the host's time when it differs. Never an image of a calendar page.
-4. "Join the meeting" is always there for those who may see it, because the member needs the link for the calendar. A cancelled event shows the banner; a past one says "This event is over".
+4. "Join the meeting" is there for those who may see it, from the start of the page until 2 hours after the planned end: a session can run late, and a live room can be opened as long. After that only the place stays, and without a place the block goes (#1937). The API keeps the address for them. A cancelled event shows the banner; a past one says "This event is over".
 
 ### 6.3 The host form
 
@@ -289,7 +289,7 @@ The same moment: Tuesday 18 November 2026, 16:00 UTC = 17:00 in Brussels, 11:00 
 
 ### 6.5 "Add to calendar": the `.ics` file
 
-1. A button on the event page, in the card menu and in the 24-hour reminder. One event per file.
+1. A button on the event page, in the card menu and in the 24-hour reminder. One event per file. The button goes at the end of the event, because the past is nothing to plan (#1937); the address of the file stays.
 2. Route `GET /communities/{community}/spaces/{space}/events/{event}/calendar-file`, `text/calendar; charset=utf-8`, `Content-Disposition: attachment`, access checked first, like `GET .../materials/{material}/download` (ADR 0037). To check: the file-route naming in ADR 0011.
 3. A small class `App\Support\IcsFile` writes RFC 5545 (no new dependency): one `VEVENT` with `UID` (event cuid plus the instance host), `DTSTAMP`, `DTSTART` and `DTEND` in UTC with `Z` (no `VTIMEZONE` for single events), `SUMMARY`, `DESCRIPTION` (300 characters of plain text, the page address, and the meeting address only if this reader may see it), `URL`, `LOCATION` (same rule), `SEQUENCE` (`events.sequence`), `STATUS` (`CONFIRMED` or `CANCELLED`), lines folded at 75 bytes and escaped.
 4. No `VALARM`: the member's calendar decides alerts. The file name is the title slug plus the date. The date and time are also in the page and the email body (notification design 9.10, point 8).

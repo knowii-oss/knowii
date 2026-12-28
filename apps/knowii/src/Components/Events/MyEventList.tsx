@@ -168,7 +168,14 @@ function MyEventRows({ initialEvents, scope, showCommunity, readerCuid, onStatus
                     context={EVENT_WORDS.myEventsContext(showCommunity ? community.name : null, space.name)}
                     readerCuid={readerCuid}
                     actions={
-                      <AddToCalendar communityCuid={community.cuid} spaceCuid={space.cuid} event={event} isMember={true} withTitle={true} />
+                      <AddToCalendar
+                        communityCuid={community.cuid}
+                        spaceCuid={space.cuid}
+                        event={event}
+                        isMember={true}
+                        now={now}
+                        withTitle={true}
+                      />
                     }
                   />
                 </ErrorBoundary>

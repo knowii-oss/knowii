@@ -13,6 +13,24 @@ export function isHappeningNow(event: Pick<SpaceEvent, 'state'> & { starts_at: D
 }
 
 /**
+ * Whether the end of an event is reached, on the server or on a page that is open since before it
+ */
+export function isOver(event: Pick<SpaceEvent, 'is_past'> & { ends_at: DateInput }, now: Date): boolean {
+  return event.is_past || toDate(event.ends_at).getTime() <= now.getTime();
+}
+
+// A session can run late: people join it until so many hours after its planned end. WARNING: aligned with
+// RoomSessions::CLOSES_HOURS_AFTER
+const JOIN_HOURS_AFTER = 2;
+
+/**
+ * Whether people can still join the meeting of an event (#1937)
+ */
+export function canStillJoin(event: { ends_at: DateInput }, now: Date): boolean {
+  return now.getTime() < toDate(event.ends_at).getTime() + JOIN_HOURS_AFTER * 3_600_000;
+}
+
+/**
  * Whether the start of an event is still to come: only then may a published event go back to draft
  */
 export function startsInTheFuture(event: { starts_at: DateInput }, now: Date): boolean {
