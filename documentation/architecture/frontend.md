@@ -270,6 +270,15 @@ The screens of events are in `Components/Events` and `Pages/Events`. Their words
 11. The editor of a program (`Components/Programs/use-free-previews.ts`): a mark acts at once and is not in the draft, so no save sends it and no undo of the bar takes it back. The hook keeps what the server said last for each page: the answer of a change, the program after a live event, or `GET /free-previews` for the steps that are not saved (at "Take them back", and at `community.space_tree.changed`). One change runs at a time. When another person changed something meanwhile, the page asks for the program again after the answer.
 12. `FreePreviewField` is the switch of an open step, or the reason why there is none. `FreeLine` and `FreeStepsDialog` change several at once. `WithoutAccess` shows `outsideOf(draft, stored, accessOf)` (`path-editor.ts`) with `ProgramHeader`, `ProgramSteps` and `ProgramStages`, the components of the real page. Take the access from `accessOf`, never from the visibility of a space.
 
+## The comments of a lesson (#1440, [ADR 0097](../adr/0097-comments-on-lessons-open-after-the-quiz-and-have-two-switches.md))
+
+1. `LessonComments` (`Components/LessonComments`) is the last part of `Pages/SpacePages/Show.tsx`, after the lesson, "Mark as done" and the links to the other lessons. It chooses between the place before the quiz and `CommentSection`. The prop `comments` is null when the reader has nothing to see, and then nothing shows. `Preview.tsx` has no comments and does not name them.
+2. Before the quiz it shows the number, one sentence and "Go to the quiz". After an attempt, `Show.tsx` reloads `comments` and `permissions` (one prop without the other would show a form that the server refuses, or no form).
+3. `permissions.canModerateComments` is the right on the comments of others, and `canManagePages` is the one on the lesson. They are two rights: do not use one for the other.
+4. `CommentSection` takes `closedNote`, the reason why nobody can add a comment, and `emptyText`. With comments that are off, the list stays, without a form and without "Reply".
+5. `LessonMenu` holds "Turn the comments off" and "Turn the comments on", with a line and "Undo", while the ones of the space are on. `SpaceDialog` has the box of the whole space, for a course and a pages space only. `comments_enabled` and `comments_closed` come only to the people who can use them.
+6. Every word is in `Components/LessonComments/lesson-comments-words.ts`: "lesson" in a course, "page" in a pages space.
+
 ## The queue of reports (#1394, [ADR 0081](../adr/0081-a-report-opens-a-moderation-case-per-item.md), [design](../design/reports/design.md) 6.4)
 
 1. `CommunityShell` shows the link "Reports" after "Members" to the people who decide on reports: the server gives them `community.open_moderation_cases` (the open cases that they may decide on, with the large fields of a community; with a token only when it has `moderation:read`), and nobody else gets the key. The count is a `CountBadge` with the label "open". On `moderation_cases.changed` of this community on the channel of the user, the shell reloads `community`. Not in a personal community.

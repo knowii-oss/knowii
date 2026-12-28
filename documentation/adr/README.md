@@ -118,3 +118,4 @@ Do not write an ADR for a bug fix, a refactor that keeps the structure, or a fea
 | [0094](0094-a-recording-stores-the-tracks-and-the-film-comes-after.md)                                       | A recording stores the tracks as they are, and the film is made after the session            | Accepted |
 | [0095](0095-only-a-person-who-says-yes-is-in-a-recording.md)                                                 | Only a person who says yes is in a recording                                                 | Accepted |
 | [0096](0096-a-replay-is-one-film-with-its-transcript-from-any-source.md)                                     | A replay is one film with its transcript, whatever its source                                | Accepted |
+| [0097](0097-comments-on-lessons-open-after-the-quiz-and-have-two-switches.md)                                | Comments on lessons open after the quiz, and have two switches                               | Accepted |
