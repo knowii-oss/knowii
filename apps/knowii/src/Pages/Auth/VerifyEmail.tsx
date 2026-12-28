@@ -6,7 +6,7 @@ import {
   EMAIL_VERIFICATION_STATUS_LINK_SENT,
   EMAIL_VERIFICATION_URL,
   LOGOUT_URL,
-  removeKeptTextsOfAccount,
+  removeWhatIsKeptOfAccount,
   USER_PROFILE_URL,
   useTypedPage,
 } from '@knowii/common';
@@ -62,7 +62,7 @@ export default function VerifyEmailPage(props: Props) {
                 // The texts that the account did not send leave the browser with it (#1622)
                 onClick={() => {
                   if (account) {
-                    removeKeptTextsOfAccount(account.cuid);
+                    removeWhatIsKeptOfAccount(account.cuid);
                   }
                 }}
               >

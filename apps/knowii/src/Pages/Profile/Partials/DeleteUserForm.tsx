@@ -3,7 +3,7 @@ import type { FormEventHandler, ReactNode } from 'react';
 import { useRef, useState } from 'react';
 import { router, useForm } from '@inertiajs/react';
 import type { AccountDeletionState } from '@knowii/common';
-import { DELETE_USER_URL, OIDC_CONFIRM_DELETION_URL, formatFullDateTime, removeKeptTextsOfAccount, useTypedPage } from '@knowii/common';
+import { DELETE_USER_URL, OIDC_CONFIRM_DELETION_URL, formatFullDateTime, removeWhatIsKeptOfAccount, useTypedPage } from '@knowii/common';
 import { FaLock } from 'react-icons/fa';
 import ActionSection from '@/Components/ActionSection';
 import {
@@ -86,7 +86,7 @@ export default function DeleteUserForm({ deletion }: Props) {
       onSuccess: () => {
         // The account is gone and signed out: the texts that it did not send leave the browser too (#1622)
         if (account) {
-          removeKeptTextsOfAccount(account.cuid);
+          removeWhatIsKeptOfAccount(account.cuid);
         }
         closeModal();
       },

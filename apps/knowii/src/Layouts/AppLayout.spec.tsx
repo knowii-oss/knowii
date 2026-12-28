@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { AppDataProvider, knowiiApiClient, readKeptText, writeKeptText } from '@knowii/common';
+import { AppDataProvider, keepFilmPlace, knowiiApiClient, readFilmPlace, readKeptText, writeKeptText } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import AppLayout from './AppLayout';
 import { TitleBarEndContext } from './title-bar-end';
@@ -314,6 +314,8 @@ describe('AppLayout for a member (#1476)', () => {
     writeKeptText({ account: 'u1', kind: 'post', place: 's1' }, text);
     writeKeptText({ account: 'u1', kind: 'page', place: 'p1' }, text);
     writeKeptText({ account: 'u2', kind: 'post', place: 's1' }, text);
+    keepFilmPlace('u1', 'f1', 500, 3600);
+    keepFilmPlace('u2', 'f1', 500, 3600);
     renderLayout();
 
     await userEvent.click(screen.getByRole('button', { name: 'Open the user menu' }));
@@ -330,6 +332,9 @@ describe('AppLayout for a member (#1476)', () => {
     expect(readKeptText({ account: 'u1', kind: 'post', place: 's1' })).toBeNull();
     expect(readKeptText({ account: 'u1', kind: 'page', place: 'p1' })).toBeNull();
     expect(readKeptText({ account: 'u2', kind: 'post', place: 's1' })).not.toBeNull();
+    // Its places in films go too (#1937)
+    expect(readFilmPlace('u1', 'f1')).toBeNull();
+    expect(readFilmPlace('u2', 'f1')).toBe(500);
     window.localStorage.clear();
   });
 
