@@ -482,7 +482,7 @@ Each slice changes the hosted texts and the templates together (data rules 8 to 
 | Sub-processors           | None is new. When the films go to a storage service, its entry gets the new purpose                                                                                                                     | V5            |
 | Terms                    | Who records is the community. A member records nobody with another tool without asking                                                                                                                  | K1b           |
 
-Blocks with `{{#feature rooms}}` and `{{#feature recordings}}` hold the words. A person with legal training reads four points before slice K1b, and this starts with the first slice: the basis for a recording and the words of the notice, a community that accepts minors, the label of a text that a machine wrote, and a written assessment of recordings on a regular basis.
+Blocks with `{{#feature rooms}}` and `{{#feature recordings}}` hold the words. The owner accepted four points as this design has them (2026-12-28): the basis for a recording and the words of the notice, a community that accepts minors, the label of a text that a machine wrote, and a written assessment of recordings on a regular basis. The assessment is written before slice K1b.
 
 ## 13. Accessibility and the keyboard
 
