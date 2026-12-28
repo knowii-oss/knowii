@@ -292,6 +292,7 @@ describe('the calls of events (#1514, ADR 0053)', () => {
         opens_at: '2026-11-18T15:00:00.000000Z',
         closes_at: '2026-11-18T18:20:00.000000Z',
         closes_because: 'booked',
+        ended_because: null,
         max_people: 12,
         can_join: true,
         can_run: true,
@@ -541,5 +542,64 @@ describe('the calls of the comments of an event (#1516)', () => {
     fetchMock = answer({ data: [] });
     await knowiiApiClient.communities.comments.pageOf({ communityCuid: 'c1', spaceCuid: 's1', postCuid: 'p1' }, 'x1');
     expect(callOf(fetchMock).url).toBe('/api/v1/communities/c1/spaces/s1/posts/p1/comments?limit=100&comment=x1');
+  });
+});
+
+describe('the live rooms (#1933)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('keeps the next free times of a refusal, for the three calls that book the rooms', async () => {
+    const metadata = { free_starts: ['2026-11-18T16:30:00Z'] };
+    const refusal = { ok: false, status: 422, message: 'The rooms are not free at this time.', errors: {}, metadata };
+    for (const call of [
+      () => knowiiApiClient.communities.events.create('c1', 's1', input),
+      () => knowiiApiClient.communities.events.update('c1', 's1', 'e1', { has_room: true }),
+      () => knowiiApiClient.communities.events.setState('c1', 's1', 'e1', 'published'),
+    ]) {
+      answer({ message: refusal.message, metadata }, 422);
+      expect(await call()).toEqual(refusal);
+      answer({ message: 'Event', data: event });
+      expect(await call()).toMatchObject({ ok: true, data: { cuid: 'e1' } });
+    }
+  });
+
+  it('turns the camera of the reader on and off', async () => {
+    for (const isOn of [true, false]) {
+      const fetchMock = answer(null, 204);
+      expect(await knowiiApiClient.communities.events.room.setCamera('c1', 's1', 'e1', isOn)).toMatchObject({ ok: true });
+      const [url, request] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe('/api/v1/communities/c1/spaces/s1/events/e1/room/place');
+      expect(request.method).toBe('PATCH');
+      expect(request.body).toBe(JSON.stringify({ camera: isOn }));
+    }
+  });
+
+  it('reads why the room closes, and why its last session ended', async () => {
+    const room = {
+      open: true,
+      opened_at: '2026-11-18T15:50:00Z',
+      opens_at: '2026-11-18T15:00:00Z',
+      closes_at: '2026-11-18T16:20:00Z',
+      closes_because: 'no_host',
+      ended_because: null,
+      max_people: 12,
+      can_join: true,
+      can_run: false,
+      can_moderate: false,
+      people: [],
+    };
+    answer({ message: 'Room', data: room });
+    expect(await knowiiApiClient.communities.events.room.get('c1', 's1', 'e1')).toMatchObject({
+      ok: true,
+      data: { closes_because: 'no_host' },
+    });
+    answer({
+      message: 'Room',
+      data: { ...room, open: false, opened_at: null, closes_at: null, closes_because: null, ended_because: 'team' },
+    });
+    expect(await knowiiApiClient.communities.events.room.get('c1', 's1', 'e1')).toMatchObject({
+      ok: true,
+      data: { ended_because: 'team' },
+    });
   });
 });

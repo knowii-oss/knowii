@@ -38,6 +38,7 @@ function roomSends(string $person): array
 test('the people who run the room and the moderators turn a microphone or a shared screen off, and nobody turns one on', function (string $reader) {
     $session = roomOpen();
     roomEnter('member');
+    roomCall('PATCH', '/place', 'member', ['camera' => true])->assertNoContent();
     foreach (KnowiiMediaSource::cases() as $source) {
         $this->media->publish($session->room_name, $this->c['member']->cuid, $source);
     }

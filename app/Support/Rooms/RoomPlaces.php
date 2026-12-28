@@ -40,9 +40,9 @@ final class RoomPlaces
     public const string TRY_AGAIN_MESSAGE = 'Your sign-in changed meanwhile. Try again.';
 
     /**
-     * What everybody can send. Each of them starts with nothing on
+     * What everybody can send. Each of them starts with nothing on. The camera is not here: RoomCameras gives it
      */
-    private const array SOURCES = [KnowiiMediaSource::Microphone, KnowiiMediaSource::Camera, KnowiiMediaSource::Screen, KnowiiMediaSource::ScreenSound];
+    public const array SOURCES = [KnowiiMediaSource::Microphone, KnowiiMediaSource::Screen, KnowiiMediaSource::ScreenSound];
 
     /**
      * Give a place in the open session of the event
@@ -151,7 +151,10 @@ final class RoomPlaces
             CheckRoomPlaces::dispatch($session->cuid, true)->delay(1);
         }
 
-        return array_values(array_filter($people, static fn (MediaPerson $person): bool => ! array_key_exists($person->identity, $taken)));
+        $stay = array_values(array_filter($people, static fn (MediaPerson $person): bool => ! array_key_exists($person->identity, $taken)));
+        RoomCameras::trim($session, $stay);
+
+        return $stay;
     }
 
     /**

@@ -25,8 +25,9 @@ final readonly class MediaPerson
      * @param  array<string>  $attributes  The value of each attribute by its name
      * @param  list<MediaTrack>  $tracks
      * @param  bool  $isHidden  A participant that the people do not see, for example a recorder. It is no person of the room
+     * @param  list<KnowiiMediaSource>  $sources  What the person may send now
      */
-    public function __construct(public string $identity, public CarbonImmutable $joinedAt, public array $attributes, public array $tracks, public bool $isHidden = false) {}
+    public function __construct(public string $identity, public CarbonImmutable $joinedAt, public array $attributes, public array $tracks, public bool $isHidden = false, public array $sources = []) {}
 
     /**
      * The accounts of the people who count: never a hidden participant
@@ -37,6 +38,11 @@ final readonly class MediaPerson
     public static function counted(array $people): array
     {
         return array_column(array_filter($people, static fn (self $person): bool => ! $person->isHidden), 'identity');
+    }
+
+    public function maySend(KnowiiMediaSource $source): bool
+    {
+        return in_array($source, $this->sources, true);
     }
 
     public function track(KnowiiMediaSource $source): ?MediaTrack

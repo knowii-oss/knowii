@@ -25,8 +25,10 @@ export const eventRoomSchema = z.object({
   opens_at: z.coerce.date(),
   // The room closes by itself then. Null until some minutes before, and again when the reason is gone
   closes_at: z.coerce.date().nullable(),
-  // The rooms are booked for another event, or the session lasted as long as it can
-  closes_because: z.enum(['booked', 'too_long']).nullable(),
+  // The rooms are booked for another event, the session lasted as long as it can, or nobody who is there can run the room
+  closes_because: z.enum(['booked', 'too_long', 'no_host']).nullable(),
+  // Why the last session ended. Null while the room is open, and when it never was
+  ended_because: z.enum(['host', 'team', 'no_host', 'empty', 'too_long', 'booked', 'event', 'off']).nullable(),
   max_people: z.number().int().positive(),
   // About the reader
   can_join: z.boolean(),

@@ -93,7 +93,7 @@ test('a place holds these claims and nothing else, the same for the owner and fo
                     'roomJoin' => true,
                     'room' => $session->room_name,
                     'canPublish' => true,
-                    'canPublishSources' => ['microphone', 'camera', 'screen_share', 'screen_share_audio'],
+                    'canPublishSources' => ['microphone', 'screen_share', 'screen_share_audio'],
                     'canSubscribe' => true,
                     'canPublishData' => false,
                     'canUpdateOwnMetadata' => false,

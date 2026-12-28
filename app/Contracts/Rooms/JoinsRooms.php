@@ -15,6 +15,13 @@ interface JoinsRooms
     public function join(User $user, Event $event): RoomPlace;
 
     /**
+     * Change what the member may send in the room (#1933).
+     *
+     * @param  array<mixed>  $input  `camera`: true or false
+     */
+    public function change(User $user, Event $event, array $input): void;
+
+    /**
      * Take the member out of the room, on their own word. They can join again.
      */
     public function leave(User $user, Event $event): void;

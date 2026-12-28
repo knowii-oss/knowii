@@ -254,6 +254,7 @@ import {
 } from '../types/program.schema';
 import type { ApiMetadataResult, ApiRemovalResult, ApiReplaceResult, ApiResult } from './api-result';
 import {
+  apiMetadataRequest,
   apiPageRequest,
   apiPageRequestWith,
   apiPath,
@@ -923,13 +924,18 @@ export const knowiiApiClient = {
       /**
        * Create an event: a draft, or published with `state`
        */
-      create: (communityCuid: string, spaceCuid: string, input: EventRequest): Promise<ApiResult<SpaceEvent>> =>
-        apiRequest('post', eventsPath(communityCuid, spaceCuid), eventSchema, 'Failed to save the event.', input),
+      create: (communityCuid: string, spaceCuid: string, input: EventRequest): Promise<ApiMetadataResult<SpaceEvent>> =>
+        apiMetadataRequest('post', eventsPath(communityCuid, spaceCuid), eventSchema, 'Failed to save the event.', input),
       /**
        * Change the fields of an event. The state has its own call
        */
-      update: (communityCuid: string, spaceCuid: string, eventCuid: string, input: EventUpdateRequest): Promise<ApiResult<SpaceEvent>> =>
-        apiRequest(
+      update: (
+        communityCuid: string,
+        spaceCuid: string,
+        eventCuid: string,
+        input: EventUpdateRequest,
+      ): Promise<ApiMetadataResult<SpaceEvent>> =>
+        apiMetadataRequest(
           'patch',
           eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_API_PATH),
           eventSchema,
@@ -946,8 +952,8 @@ export const knowiiApiClient = {
         eventCuid: string,
         state: EventState,
         notifyNow = false,
-      ): Promise<ApiResult<SpaceEvent>> =>
-        apiRequest(
+      ): Promise<ApiMetadataResult<SpaceEvent>> =>
+        apiMetadataRequest(
           'put',
           eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_STATE_API_PATH),
           eventSchema,
@@ -1103,6 +1109,17 @@ export const knowiiApiClient = {
             eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_PLACE_API_PATH),
             roomPlaceSchema,
             'Failed to join the room.',
+          ),
+        /**
+         * The right to send a camera, for the reader, who is in the room (204). 422 when the most cameras are on. A place has none
+         */
+        setCamera: (communityCuid: string, spaceCuid: string, eventCuid: string, isOn: boolean): Promise<ApiResult<undefined>> =>
+          apiRequest(
+            'patch',
+            eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_PLACE_API_PATH),
+            null,
+            'Failed to turn the camera on or off.',
+            { camera: isOn },
           ),
         /**
          * Takes the reader out on every device (204, also when they are not there)

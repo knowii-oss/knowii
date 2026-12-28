@@ -302,6 +302,7 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
                 Route::post(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_SESSIONS, [EventRoomApiController::class, 'open'])->middleware('ability:rooms:run');
                 Route::post(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_END, [EventRoomApiController::class, 'end'])->middleware('ability:rooms:run');
                 Route::post(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PLACE, [EventRoomApiController::class, 'join'])->middleware('ability:rooms:join')->middleware('throttle:room-places');
+                Route::patch(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PLACE, [EventRoomApiController::class, 'change'])->middleware('ability:rooms:join')->middleware('throttle:room-cameras');
                 Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PLACE, [EventRoomApiController::class, 'leave'])->middleware('ability:rooms:join');
                 Route::patch(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PERSON, [EventRoomApiController::class, 'turnOff'])->middleware('ability:rooms:run')->middleware('throttle:room-people');
                 Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PERSON, [EventRoomApiController::class, 'remove'])->middleware('ability:rooms:run')->middleware('throttle:room-people');

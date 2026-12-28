@@ -754,6 +754,9 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('room-places', static function (Request $request) {
             return Limit::perMinute(Constants::ROOM_PLACES_PER_MINUTE)->by(self::rateLimitKey($request));
         });
+        RateLimiter::for('room-cameras', static function (Request $request) {
+            return Limit::perMinute(Constants::ROOM_CAMERAS_PER_MINUTE)->by(self::rateLimitKey($request));
+        });
         RateLimiter::for('room-people', static function (Request $request) {
             return Limit::perMinute(Constants::ROOM_PEOPLE_PER_MINUTE)->by(self::rateLimitKey($request));
         });

@@ -79,6 +79,8 @@ test('each call asks for one thing, with the one right that it needs', function 
     'rooms' => [static fn (MediaServer $server) => $server->rooms(), '{"rooms":[]}', ['ListRooms', '{}', ['roomList' => true]]],
     'people' => [static fn (MediaServer $server) => $server->people('a'), '{"participants":[]}', ['ListParticipants', '{"room":"a"}', ['roomAdmin' => true, 'room' => 'a']]],
     'remove' => [static fn (MediaServer $server) => $server->removePerson('a', 'p'), '{}', ['RemoveParticipant', '{"room":"a","identity":"p","revoke_token_ts":SOON}', ['roomAdmin' => true, 'room' => 'a']]],
+    'what a person may send' => [static fn (MediaServer $server) => $server->allow(new MediaPlace('a', 'p', [KnowiiMediaSource::Microphone, KnowiiMediaSource::ScreenSound])), '{"identity":"p"}', ['UpdateParticipant', '{"room":"a","identity":"p","permission":{"can_subscribe":true,"can_publish":true,"can_publish_sources":["MICROPHONE","SCREEN_SHARE_AUDIO"],"can_publish_data":false,"can_update_metadata":false}}', ['roomAdmin' => true, 'room' => 'a']]],
+    'a person who only looks' => [static fn (MediaServer $server) => $server->allow(new MediaPlace('a', 'p', [])), '{"identity":"p"}', ['UpdateParticipant', '{"room":"a","identity":"p","permission":{"can_subscribe":true,"can_publish":false,"can_publish_sources":[],"can_publish_data":false,"can_update_metadata":false}}', ['roomAdmin' => true, 'room' => 'a']]],
     'attributes with numbers as names' => [static fn (MediaServer $server) => $server->setAttributes('a', 'p', ['0' => 'x', '1' => '']), '{"identity":"p"}', ['UpdateParticipant', '{"room":"a","identity":"p","attributes":{"0":"x","1":""}}', ['roomAdmin' => true, 'room' => 'a']]],
 ]);
 
@@ -108,6 +110,12 @@ test('a place says who, where, what and until when, and nothing else', function 
     'a person who only looks' => [[], false],
 ]);
 
+test('a person whose permission names no source may send everything', function () {
+    Http::fake(['*/ListParticipants' => Http::response('{"participants":[{"identity":"p","permission":{"can_publish":true,"can_publish_sources":[]}}]}')]);
+
+    expect(mediaServer()->people('a')[0]->sources)->toBe(KnowiiMediaSource::cases());
+});
+
 test('only the named fields of an answer leave the client', function () {
     Http::fake([
         '*/ListRooms' => Http::response('{"rooms":[{"sid":"RM_1","name":"a","creation_time":"1798459200","turn_password":"a-password"}]}'),
@@ -115,7 +123,7 @@ test('only the named fields of an answer leave the client', function () {
             {"sid":"PA_1","identity":"p","state":"ACTIVE","joined_at":"1798459200","attributes":{"hand":"up","lk.rtc.joinRequestTime":"1798459200000"},"name":"a name","tracks":[
                 {"sid":"TR_1","source":"CAMERA","muted":true},{"sid":"TR_2","source":"SCREEN_SHARE","muted":false},{"sid":"TR_3","source":"UNKNOWN"}]},
             {"sid":"PA_2","identity":"gone","state":"DISCONNECTED"},
-            {"sid":"PA_3","identity":"seen","permission":{"canPublish":true}},{"sid":"PA_4","identity":"unseen","permission":{"hidden":true}}]}'),
+            {"sid":"PA_3","identity":"seen","permission":{"can_publish":true,"can_publish_sources":["MICROPHONE","SCREEN_SHARE"]}},{"sid":"PA_4","identity":"unseen","permission":{"hidden":true}}]}'),
     ]);
 
     $rooms = mediaServer()->rooms();
@@ -128,6 +136,8 @@ test('only the named fields of an answer leave the client', function () {
         ->and(array_column($people, 'isHidden', 'identity'))->toBe(['p' => false, 'seen' => false, 'unseen' => true])
         ->and(MediaPerson::counted($people))->toBe(['p', 'seen'])
         ->and($people[0]->attributes)->toBe(['hand' => 'up'])
+        ->and(array_column($people, 'sources'))->toBe([[], [KnowiiMediaSource::Microphone, KnowiiMediaSource::Screen], []])
+        ->and($people[1]->maySend(KnowiiMediaSource::Camera))->toBeFalse()
         ->and($people[0]->tracks)->toHaveCount(2)
         ->and($people[0]->track(KnowiiMediaSource::Camera)?->isMuted)->toBeTrue()
         ->and($people[0]->track(KnowiiMediaSource::Screen)?->id)->toBe('TR_2');

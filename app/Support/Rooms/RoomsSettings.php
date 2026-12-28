@@ -73,8 +73,8 @@ final class RoomsSettings
      * The limits of a session (#1931) and of the booking (#1932): the default for an empty setting. A slot is at least the two
      * margins and ten minutes, so the longest session is not under half an hour
      *
-     * @param  array{ROOMS_MAX_PEOPLE: string|bool|null, ROOMS_MAX_MINUTES: string|bool|null, ROOMS_MAX_SESSIONS: string|bool|null, ROOMS_MAX_BOOKED: string|bool|null}  $settings
-     * @return array{max_people: int, max_minutes: int, max_sessions: int, max_booked: int}
+     * @param  array{ROOMS_MAX_PEOPLE: string|bool|null, ROOMS_MAX_CAMERAS: string|bool|null, ROOMS_MAX_MINUTES: string|bool|null, ROOMS_MAX_SESSIONS: string|bool|null, ROOMS_MAX_BOOKED: string|bool|null}  $settings
+     * @return array{max_people: int, max_cameras: int, max_minutes: int, max_sessions: int, max_booked: int}
      *
      * @throws InvalidArgumentException
      */
@@ -82,6 +82,8 @@ final class RoomsSettings
     {
         return [
             'max_people' => self::number('ROOMS_MAX_PEOPLE', $settings['ROOMS_MAX_PEOPLE'], 12, 2, self::MOST_PEOPLE),
+            // More cameras than people is no mistake: there is no limit then
+            'max_cameras' => self::number('ROOMS_MAX_CAMERAS', $settings['ROOMS_MAX_CAMERAS'], 12, 1, self::MOST_PEOPLE),
             'max_minutes' => self::number('ROOMS_MAX_MINUTES', $settings['ROOMS_MAX_MINUTES'], 240, 30, 1440),
             'max_sessions' => self::number('ROOMS_MAX_SESSIONS', $settings['ROOMS_MAX_SESSIONS'], 1, 1, 20),
             'max_booked' => self::number('ROOMS_MAX_BOOKED', $settings['ROOMS_MAX_BOOKED'], 30, 1, 1000),
@@ -122,11 +124,27 @@ final class RoomsSettings
     }
 
     /**
+     * How many cameras are on in one session at most (ROOMS_MAX_CAMERAS)
+     */
+    public static function maxCameras(): int
+    {
+        return config()->integer('rooms.max_cameras');
+    }
+
+    /**
      * How long a session lasts at most, and a slot (ROOMS_MAX_MINUTES)
      */
     public static function maxMinutes(): int
     {
         return config()->integer('rooms.max_minutes');
+    }
+
+    /**
+     * How long an event in a live room lasts at most: its slot has a margin before and after it
+     */
+    public static function longestEventMinutes(): int
+    {
+        return self::maxMinutes() - 2 * RoomSlot::MARGIN_MINUTES;
     }
 
     /**

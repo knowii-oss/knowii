@@ -349,7 +349,10 @@ test('the routes that book the live rooms document the next free times, and the 
         expect($metadata($operation))->toContain('free_starts');
     }
     expect($metadata($paths[$events.'/{event}/room/sessions']['post']))->toContain('free_from')
-        ->and($paths[$events.'/{event}/room']['get']['description'] ?? '')->toContain('closes_at', 'closes_because');
+        ->and($paths[$events.'/{event}/room']['get']['description'] ?? '')->toContain('closes_at', 'closes_because', 'no_host', 'ended_because')
+        // The camera (#1933)
+        ->and(json_encode($paths[$events.'/{event}/room/place']['patch']))->toContain('"camera"', '12 cameras are on')
+        ->and(array_keys($paths[$events.'/{event}/room/place']['patch']['responses']))->toContain(204, 404, 422, 503);
 });
 
 test('the routes of the replay of an event are documented, with their fields and the refusal of "there is no replay" (#1936)', function () {
@@ -549,7 +552,7 @@ test('each route of a feature says that it answers 404 when the instance has the
         }
     }
 
-    expect($says)->toEqualCanonicalizing($routes)->toHaveCount(31)
+    expect($says)->toEqualCanonicalizing($routes)->toHaveCount(32)
         ->and($paths['/v1/features']['get']['responses'])->toHaveKey(200);
 });
 

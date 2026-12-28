@@ -158,10 +158,27 @@ final class FakeMediaServer implements MediaServer
         if ($person?->track($source) === null) {
             return false;
         }
-        $this->rooms[$room]['people'][$identity] = new MediaPerson($identity, $person->joinedAt, $person->attributes, array_map(
+        $this->rooms[$room]['people'][$identity] = self::with($person, tracks: array_map(
             static fn (MediaTrack $track): MediaTrack => $track->source === $source ? new MediaTrack($track->id, $source, true) : $track,
             $person->tracks,
         ));
+
+        return true;
+    }
+
+    public function allow(MediaPlace $place): bool
+    {
+        $this->answer('allow');
+
+        $person = $this->rooms[$place->room]['people'][$place->identity] ?? null;
+        if ($person === null) {
+            return false;
+        }
+        $this->rooms[$place->room]['people'][$place->identity] = self::with(
+            $person,
+            tracks: array_values(array_filter($person->tracks, static fn (MediaTrack $track): bool => in_array($track->source, $place->sources, true))),
+            sources: $place->sources,
+        );
 
         return true;
     }
@@ -182,7 +199,7 @@ final class FakeMediaServer implements MediaServer
         if (array_sum(array_map(static fn (string|int $name, string $value): int => strlen((string) $name) + strlen($value), array_keys($all), $all)) > MediaPerson::ATTRIBUTES_MAX_BYTES) {
             throw new MediaServerRejectedException;
         }
-        $this->rooms[$room]['people'][$identity] = new MediaPerson($identity, $person->joinedAt, $all, $person->tracks);
+        $this->rooms[$room]['people'][$identity] = self::with($person, attributes: $all);
 
         return true;
     }
@@ -226,19 +243,53 @@ final class FakeMediaServer implements MediaServer
         if (count($this->rooms[$room]['people']) >= $this->rooms[$room]['max']) {
             return 500;
         }
-        $this->rooms[$room]['people'][$claims->sub] = new MediaPerson($claims->sub, CarbonImmutable::now()->startOfSecond(), [], []);
+        $this->rooms[$room]['people'][$claims->sub] = new MediaPerson(
+            $claims->sub,
+            CarbonImmutable::now()->startOfSecond(),
+            [],
+            [],
+            sources: array_map(KnowiiMediaSource::from(...), $claims->video->canPublishSources),
+        );
 
         return 101;
     }
 
     /**
      * A person who is in the room starts to send
+     *
+     * @return bool False: they may not send this
      */
-    public function publish(string $room, string $identity, KnowiiMediaSource $source): void
+    public function publish(string $room, string $identity, KnowiiMediaSource $source): bool
     {
         $person = $this->rooms[$room]['people'][$identity];
+        if (! $person->maySend($source)) {
+            return false;
+        }
         $track = new MediaTrack('TR_'.count($person->tracks), $source, false);
-        $this->rooms[$room]['people'][$identity] = new MediaPerson($identity, $person->joinedAt, $person->attributes, [...$person->tracks, $track]);
+        $this->rooms[$room]['people'][$identity] = self::with($person, tracks: [...$person->tracks, $track]);
+
+        return true;
+    }
+
+    /**
+     * A person stops to send
+     */
+    public function unpublish(string $room, string $identity, KnowiiMediaSource $source): void
+    {
+        $person = $this->rooms[$room]['people'][$identity];
+        $this->rooms[$room]['people'][$identity] = self::with($person, tracks: array_values(array_filter($person->tracks, static fn (MediaTrack $track): bool => $track->source !== $source)));
+    }
+
+    /**
+     * The same person, with something else
+     *
+     * @param  array<string>|null  $attributes
+     * @param  list<MediaTrack>|null  $tracks
+     * @param  list<KnowiiMediaSource>|null  $sources
+     */
+    private static function with(MediaPerson $person, ?array $attributes = null, ?array $tracks = null, ?array $sources = null): MediaPerson
+    {
+        return new MediaPerson($person->identity, $person->joinedAt, $attributes ?? $person->attributes, $tracks ?? $person->tracks, $person->isHidden, $sources ?? $person->sources);
     }
 
     /**
