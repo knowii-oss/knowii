@@ -102,6 +102,17 @@ test('up: each event with a link gets a published row, a cancelled one too, and 
     }
 });
 
+test('up: a link of an event without a day stays published', function () {
+    $migration = replayMigration();
+    $migration->down();
+    $event = Event::factory()->past()->create();
+    DB::table('events')->where('id', $event->id)->update(['replay_url' => 'https://example.com/no-day', 'replay_notified_at' => null, 'updated_at' => null]);
+
+    $migration->up();
+
+    expect($event->fresh()->publishedReplay()?->url)->toBe('https://example.com/no-day');
+});
+
 test('up: more events than one chunk', function () {
     $migration = replayMigration();
     $migration->down();

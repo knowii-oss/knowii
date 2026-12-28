@@ -79,6 +79,11 @@ final class EventAnswerFanOut
         // The event as it is now: the moment may have changed since it was queued
         $event = Event::query()->with(['space', 'community'])->whereKey($eventId)->lockForUpdate()->first();
         if ($event === null || ! $this->stillTrue($event, $notice, $change, $startsAt)) {
+            // A replay that was taken back or removed before anyone was told (#1936): the next publication tells the members
+            if ($event !== null && $notice === KnowiiEventNotice::Replay && $after === 0) {
+                Event::query()->whereKey($event->id)->toBase()->update(['replay_notified_at' => null]);
+            }
+
             return null;
         }
 
