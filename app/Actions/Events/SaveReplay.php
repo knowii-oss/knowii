@@ -1,0 +1,133 @@
+<?php
+
+namespace App\Actions\Events;
+
+use App\Constants;
+use App\Contracts\Events\SavesReplays;
+use App\Enums\KnowiiEventState;
+use App\Enums\KnowiiReplaySource;
+use App\Enums\KnowiiReplayState;
+use App\Exceptions\BusinessException;
+use App\Models\Event;
+use App\Models\Replay;
+use App\Models\User;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Save the replay of an event (#1936, ADR 0096): its link, whether the members have it, or "there is no replay". For the
+ * people who run the event (EventPolicy::manageReplay).
+ *
+ * A new link is published unless the request says no. A change of a link keeps it as it is, published or not. A link, a
+ * publication and "there is no replay" need a published event that is over. To take a replay back is possible at any time.
+ * The server never opens the link.
+ */
+class SaveReplay implements SavesReplays
+{
+    public const string TOO_EARLY_MESSAGE = 'Add the replay once the event is published and over.';
+
+    public const string LINK_MISSING_MESSAGE = 'Add the link of the replay first.';
+
+    public const string REMOVE_FIRST_MESSAGE = 'Remove the replay first.';
+
+    final public function save(User $user, Event $event, array $input): Event
+    {
+        EventPublication::assertVisible($user, $event);
+        Gate::forUser($user)->authorize('manageReplay', $event);
+        Log::info('Processing request to save the replay of an event', ['event' => $event->cuid]);
+
+        /** @var array{url?: string, published?: bool|int|string, state?: string} $validated */
+        $validated = Validator::make($input, [
+            'url' => ['sometimes', 'required', 'string', Constants::RULE_WEB_ADDRESS, 'max:'.Constants::MAX_LENGTH_EVENT_REPLAY_URL],
+            'published' => ['sometimes', 'required', 'boolean'],
+            // "There is no replay" goes alone
+            'state' => ['sometimes', 'required', Rule::in([KnowiiReplayState::None->value]), 'prohibits:url,published'],
+        ])->validate();
+        $url = $validated['url'] ?? null;
+        $published = isset($validated['published']) ? filter_var($validated['published'], FILTER_VALIDATE_BOOLEAN) : null;
+
+        return match (true) {
+            isset($validated['state']) => self::sayNone($user, $event),
+            $url !== null => self::link($user, $event, $url, $published),
+            $published === true => self::publish($user, $event),
+            $published === false => self::takeBack($user, $event),
+            default => $event,
+        };
+    }
+
+    private static function sayNone(User $user, Event $event): Event
+    {
+        return ReplayChange::of($user, $event, static function (Event $locked, ?Replay $replay): void {
+            self::assertOver($locked, 'state');
+            if ($replay !== null && $replay->state !== KnowiiReplayState::None) {
+                throw new BusinessException(self::REMOVE_FIRST_MESSAGE);
+            }
+            if ($replay === null) {
+                $locked->replay()->create(['community_id' => $locked->community_id, 'state' => KnowiiReplayState::None]);
+            }
+        });
+    }
+
+    private static function link(User $user, Event $event, string $url, ?bool $published): Event
+    {
+        return ReplayChange::of($user, $event, static function (Event $locked, ?Replay $replay) use ($user, $url, $published): void {
+            self::assertOver($locked, 'url');
+            if ($replay?->source !== null && $replay->source !== KnowiiReplaySource::Link) {
+                throw new BusinessException(self::REMOVE_FIRST_MESSAGE);
+            }
+            $isPublished = $published ?? ($replay?->source === null || $replay->published_at !== null);
+            $locked->replay()->updateOrCreate([], [
+                'community_id' => $locked->community_id,
+                'source' => KnowiiReplaySource::Link,
+                'url' => $url,
+                'state' => KnowiiReplayState::Ready,
+                ...self::publication($user, $replay, $isPublished),
+            ]);
+        });
+    }
+
+    private static function publish(User $user, Event $event): Event
+    {
+        return ReplayChange::of($user, $event, static function (Event $locked, ?Replay $replay) use ($user): void {
+            self::assertOver($locked, 'published');
+            if ($replay?->source === null) {
+                throw ValidationException::withMessages(['url' => self::LINK_MISSING_MESSAGE]);
+            }
+            $replay->update(self::publication($user, $replay, true));
+        });
+    }
+
+    private static function takeBack(User $user, Event $event): Event
+    {
+        return ReplayChange::of($user, $event, static function (Event $locked, ?Replay $replay) use ($user): void {
+            $replay?->update(self::publication($user, $replay, false));
+        });
+    }
+
+    /**
+     * When the replay was published and by whom. A replay that is published keeps both
+     *
+     * @return array{published_at: ?\DateTimeInterface, published_by_id: ?int}
+     */
+    private static function publication(User $user, ?Replay $replay, bool $isPublished): array
+    {
+        return match (true) {
+            ! $isPublished => ['published_at' => null, 'published_by_id' => null],
+            $replay?->published_at !== null => ['published_at' => $replay->published_at, 'published_by_id' => $replay->published_by_id],
+            default => ['published_at' => now(), 'published_by_id' => $user->id],
+        };
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private static function assertOver(Event $locked, string $field): void
+    {
+        if ($locked->state !== KnowiiEventState::Published || ! $locked->isPast()) {
+            throw ValidationException::withMessages([$field => self::TOO_EARLY_MESSAGE]);
+        }
+    }
+}

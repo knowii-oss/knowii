@@ -19,6 +19,7 @@ use App\Http\Controllers\API\EventAnswerApiController;
 use App\Http\Controllers\API\EventApiController;
 use App\Http\Controllers\API\EventCalendarFileApiController;
 use App\Http\Controllers\API\EventCommentApiController;
+use App\Http\Controllers\API\EventReplayApiController;
 use App\Http\Controllers\API\FeatureApiController;
 use App\Http\Controllers\API\FreePreviewApiController;
 use App\Http\Controllers\API\GettingStartedApiController;
@@ -276,6 +277,11 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
             Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT, [EventApiController::class, 'destroy'])->middleware('ability:events:write');
             Route::put(ApiRoutes::COMMUNITY_SPACE_EVENT_STATE, [EventApiController::class, 'state'])->middleware('ability:events:write');
             Route::post(ApiRoutes::COMMUNITY_SPACE_EVENT_DUPLICATE, [EventApiController::class, 'duplicate'])->middleware('ability:events:write')->middleware('throttle:events');
+            // The replay of an event (#1936, ADR 0096): the members read what is published, the host, the owner and the admins
+            // change it
+            Route::get(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY, [EventReplayApiController::class, 'show'])->middleware('ability:events:read');
+            Route::patch(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY, [EventReplayApiController::class, 'update'])->middleware('ability:events:write');
+            Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY, [EventReplayApiController::class, 'destroy'])->middleware('ability:events:write');
             // The answers of members to an event (#1515, ADR 0053): a member reads and sets their own answer; the host, the
             // owner and the admins read the list, with an ability that is never in the default set of a token
             Route::get(ApiRoutes::COMMUNITY_SPACE_EVENT_ANSWER, [EventAnswerApiController::class, 'show'])->middleware('ability:events:read');

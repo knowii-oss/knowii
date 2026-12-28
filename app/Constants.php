@@ -200,6 +200,9 @@ class Constants
     // After the event (#1516): the replay link and the notes. WARNING: aligned with constants.ts (libs/common)
     public const int MAX_LENGTH_EVENT_REPLAY_URL = 2048;
 
+    // So many days after the end, a planned replay that did not come is not available (#1936, ADR 0096)
+    public const int EVENT_REPLAY_WAIT_DAYS = 7;
+
     public const int MAX_LENGTH_EVENT_NOTES = 20000;
 
     // The limit of places of an event (#1515): it counts the Yes answers. The migration holds the same numbers in a check

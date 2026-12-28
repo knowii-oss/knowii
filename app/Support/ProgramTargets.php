@@ -230,7 +230,7 @@ final class ProgramTargets
      */
     private static function eventsOf(User $user, Community $community, Collection $spaces): Builder
     {
-        return Event::query()->whereIn('space_id', self::of($user, KnowiiProgramStepType::Event, $spaces, [KnowiiSpaceType::Events])->modelKeys())->visibleTo($user, $community);
+        return Event::query()->with('replay')->whereIn('space_id', self::of($user, KnowiiProgramStepType::Event, $spaces, [KnowiiSpaceType::Events])->modelKeys())->visibleTo($user, $community);
     }
 
     /**

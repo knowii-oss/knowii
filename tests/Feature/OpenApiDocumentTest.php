@@ -321,17 +321,28 @@ test('the routes of the answers to events are documented, with the limit of plac
     }
 });
 
-test('the change of an event documents the replay link and the notes, and its delete the refusal "cancel it first" (#1516)', function () {
+test('the change of an event documents the notes, and its delete the refusal "cancel it first" (#1516)', function () {
     $paths = openApiDocument()['paths'];
     $event = '/v1/communities/{community}/spaces/{space}/events/{event}';
     $update = $paths[$event]['patch']['requestBody']['content']['application/json']['schema']['properties'] ?? [];
     $create = $paths['/v1/communities/{community}/spaces/{space}/events']['post']['requestBody']['content']['application/json']['schema']['properties'] ?? [];
 
-    expect($update)->toHaveKeys(['replay_url', 'notes'])
-        ->and($update['replay_url']['description'] ?? '')->toContain('never a visitor')
-        ->and($create)->not->toHaveKey('replay_url')
+    expect($update)->toHaveKey('notes')
+        ->and($update)->not->toHaveKey('replay_url')
         ->and($create)->not->toHaveKey('notes')
         ->and(array_keys($paths[$event]['delete']['responses'] ?? []))->toContain(204, 422);
+});
+
+test('the routes of the replay of an event are documented, with their fields and the refusal of "there is no replay" (#1936)', function () {
+    $replay = openApiDocument()['paths']['/v1/communities/{community}/spaces/{space}/events/{event}/replay'] ?? [];
+    $fields = $replay['patch']['requestBody']['content']['application/json']['schema']['properties'] ?? [];
+
+    expect($replay)->toHaveKeys(['get', 'patch', 'delete'])
+        ->and(($replay['get']['summary'] ?? '').($replay['get']['description'] ?? ''))->toContain('what the members read')
+        ->and(array_keys($fields))->toBe(['url', 'published', 'state'])
+        ->and($fields['url']['description'] ?? '')->toContain('never a visitor')
+        ->and(array_keys($replay['patch']['responses'] ?? []))->toContain(200, 422)
+        ->and(array_keys($replay['delete']['responses'] ?? []))->toContain(204);
 });
 
 test('the routes of the comments of an event are documented, with their body and no reaction on the event itself (#1516)', function () {

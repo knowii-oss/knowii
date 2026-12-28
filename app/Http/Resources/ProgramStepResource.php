@@ -146,10 +146,19 @@ class ProgramStepResource extends AbstractKnowiiJsonResource
     }
 
     /**
+     * When the event is, and what the members read about its replay
+     *
      * @return array<string, mixed>
      */
     public static function event(Event $event): array
     {
-        return ['starts_at' => $event->starts_at, 'ends_at' => $event->ends_at, 'state' => $event->state->value, 'has_replay' => $event->replay_url !== null];
+        return [
+            'starts_at' => $event->starts_at,
+            'ends_at' => $event->ends_at,
+            'state' => $event->state->value,
+            'has_replay' => $event->hasPublishedReplay(),
+            // Without a replay: whether one can still come
+            'replay' => $event->replayState()->value,
+        ];
     }
 }

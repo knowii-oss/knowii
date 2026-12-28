@@ -4,6 +4,8 @@ use App\Actions\Notifications\Notify;
 use App\ApiRoutes;
 use App\Contracts\Events\AnswersEvents;
 use App\Contracts\Events\CreatesEvents;
+use App\Contracts\Events\RemovesReplays;
+use App\Contracts\Events\SavesReplays;
 use App\Contracts\Events\SetsEventStates;
 use App\Contracts\Events\UpdatesEvents;
 use App\Contracts\Notifications\ChoosesSpaceLevels;
@@ -393,7 +395,7 @@ test('events:remind runs every minute, on one server, without overlapping', func
 
 test('the replay tells Replay only at level 1 and Yes at level 2, once', function () {
     $this->travelTo($this->event->ends_at->addHour());
-    app(UpdatesEvents::class)->update($this->c['host'], $this->event, ['replay_url' => 'https://video.example.com/replay']);
+    app(SavesReplays::class)->save($this->c['host'], $this->event, ['url' => 'https://video.example.com/replay']);
 
     expect(enaWho(KnowiiNotificationKind::EventReplay))->toBe(['replay'])
         ->and(enaWho(KnowiiNotificationKind::EventReplayYes))->toBe(['admin', 'blocker', 'member'])
@@ -403,19 +405,19 @@ test('the replay tells Replay only at level 1 and Yes at level 2, once', functio
 
     // A new link, or a link removed and added again, tells nobody
     Notification::query()->delete();
-    app(UpdatesEvents::class)->update($this->c['host'], $this->event, ['replay_url' => 'https://video.example.com/other']);
-    app(UpdatesEvents::class)->update($this->c['host'], $this->event, ['replay_url' => null]);
-    app(UpdatesEvents::class)->update($this->c['host'], $this->event, ['replay_url' => 'https://video.example.com/again']);
+    app(SavesReplays::class)->save($this->c['host'], $this->event, ['url' => 'https://video.example.com/other']);
+    app(RemovesReplays::class)->remove($this->c['host'], $this->event);
+    app(SavesReplays::class)->save($this->c['host'], $this->event, ['url' => 'https://video.example.com/again']);
     expect(Notification::query()->count())->toBe(0);
 });
 
 test('the replay added by a member who said Yes does not tell that member, and inside Notify::silenced() tells nobody', function () {
     $this->travelTo($this->event->ends_at->addHour());
-    app(UpdatesEvents::class)->update($this->c['admin'], $this->event, ['replay_url' => 'https://video.example.com/replay']);
+    app(SavesReplays::class)->save($this->c['admin'], $this->event, ['url' => 'https://video.example.com/replay']);
     expect(enaWho(KnowiiNotificationKind::EventReplayYes))->toBe(['blocker', 'member']);
 
     $other = EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->past()->create(['replay_expected' => true]);
-    Notify::silenced(fn () => app(UpdatesEvents::class)->update($this->c['host'], $other, ['replay_url' => 'https://video.example.com/old']));
+    Notify::silenced(fn () => app(SavesReplays::class)->save($this->c['host'], $other, ['url' => 'https://video.example.com/old']));
     expect(Notification::query()->where('event_id', $other->id)->count())->toBe(0)
         ->and($other->refresh()->replay_notified_at)->not->toBeNull();
 });
@@ -495,7 +497,7 @@ test('the API gives the lines with their kind, reason, change and start, without
 
 test('the replay line of a Yes is under "Following", the one of Replay only under "Needs you"', function () {
     $this->travelTo($this->event->ends_at->addHour());
-    app(UpdatesEvents::class)->update($this->c['host'], $this->event, ['replay_url' => 'https://video.example.com/replay']);
+    app(SavesReplays::class)->save($this->c['host'], $this->event, ['url' => 'https://video.example.com/replay']);
 
     $following = $this->actingAs($this->c['member'])->getJson(ApiRoutes::path(ApiRoutes::NOTIFICATIONS).'?level=2')->assertOk()->json('data');
     expect(array_column($following, 'kind'))->toBe(['event_replay_yes'])
@@ -517,7 +519,7 @@ test('no mail goes for these lines in this part', function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-18T08:00:00Z'));
     enaRemind();
     $this->travelTo($this->event->refresh()->ends_at->addHour());
-    app(UpdatesEvents::class)->update($this->c['host'], $this->event, ['replay_url' => 'https://video.example.com/replay']);
+    app(SavesReplays::class)->save($this->c['host'], $this->event, ['url' => 'https://video.example.com/replay']);
 
     expect(Notification::query()->where('event_id', $this->event->id)->count())->toBeGreaterThan(0);
     Mail::assertNothingQueued();
@@ -525,6 +527,9 @@ test('no mail goes for these lines in this part', function () {
 });
 
 test('the migration goes down and up again: the check is validated, and the open guards of the events that exist close', function () {
+    // The later migration takes the column of the replay link away
+    $later = require database_path('migrations/2027_01_02_100000_create_replays_table.php');
+    $later->down();
     $migration = require database_path('migrations/2026_12_19_110000_add_event_reminders_and_notification_event_change.php');
     $check = fn (): ?object => DB::selectOne("select convalidated, pg_get_constraintdef(oid) as definition from pg_constraint where conname = 'notifications_event_change_check'");
 
@@ -536,7 +541,8 @@ test('the migration goes down and up again: the check is validated, and the open
     // The events of before: one in 10 hours, one in 30 minutes, one next week, one that ended with a replay link
     $soon = EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->create(['starts_at' => now()->addHours(10), 'ends_at' => now()->addHours(11)]);
     $verySoon = EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->create(['starts_at' => now()->addMinutes(30), 'ends_at' => now()->addMinutes(90)]);
-    $past = EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->past()->create(['replay_url' => 'https://video.example.com/old']);
+    $past = EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->past()->create();
+    DB::table('events')->where('id', $past->id)->update(['replay_url' => 'https://video.example.com/old']);
 
     $migration->up();
     expect(Schema::hasColumn('notifications', 'event_change'))->toBeTrue()

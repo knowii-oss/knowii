@@ -40,6 +40,7 @@ use App\Models\ProgramEnrolment;
 use App\Models\ProgramMark;
 use App\Models\QuizResult;
 use App\Models\Reaction;
+use App\Models\Replay;
 use App\Models\Report;
 use App\Models\Space;
 use App\Models\SpaceVisit;
@@ -918,20 +919,22 @@ final class ExportUser implements ExportsUsers
     }
 
     /**
-     * The events that the member hosts (#1513) or created (ADR 0053 point 5): the title, the space, the times (UTC) and
-     * the zone, the state, and which of the two the member is
+     * The events that the member hosts (#1513) or created (ADR 0053 point 5), or whose replay the member published (#1936):
+     * the title, the space, the times (UTC) and the zone, the state, and which of the three it is
      *
      * @return Generator<int, Row>
      */
     private function events(User $user): Generator
     {
-        $events = Event::query()->where(static fn (Builder $query) => $query->where('host_id', $user->id)->orWhere('created_by', $user->id));
-        foreach ($events->with('space')->lazyById(self::CHUNK) as $event) {
+        $events = Event::query()->where(static fn (Builder $query) => $query->where('host_id', $user->id)->orWhere('created_by', $user->id)
+            ->orWhereIn('id', Replay::query()->select('event_id')->where('published_by_id', $user->id)));
+        foreach ($events->with(['space', 'replay'])->lazyById(self::CHUNK) as $event) {
             yield [
                 'cuid' => $event->cuid,
                 ...$this->place($event->community_id, $event->space),
                 'hosted_by_you' => $event->host_id === $user->id,
                 'created_by_you' => $event->created_by === $user->id,
+                'replay_published_by_you' => $event->replay?->published_by_id === $user->id,
                 'title' => $event->title,
                 'starts_at' => $this->date($event->starts_at->toImmutable()->utc()),
                 'ends_at' => $this->date($event->ends_at->toImmutable()->utc()),
@@ -1415,7 +1418,7 @@ final class ExportUser implements ExportsUsers
             'posts.json' => 'your posts (Markdown)',
             'comments.json' => 'your comments (Markdown) on posts, resources and events, with the cuid and the title of what they answer',
             'pages.json' => 'the pages and lessons you wrote (Markdown)',
-            'events.json' => 'the events that you host or created, with their title, times, zone and state, and for each one whether you host it and whether you created it',
+            'events.json' => 'the events that you host or created, or whose replay you published, with their title, times, zone and state, and for each one which of the three it is',
             'chat-messages.json' => 'your messages in chat spaces',
             'direct-messages.json' => 'your direct messages, with the cuid of their conversation',
             'reactions.json' => 'your reactions to posts, comments and messages',

@@ -29,6 +29,7 @@ use App\Models\Conversation;
 use App\Models\Event as EventModel;
 use App\Models\ModerationCase;
 use App\Models\Post;
+use App\Models\Replay;
 use App\Models\Report;
 use App\Models\Resource;
 use App\Models\Space;
@@ -299,7 +300,8 @@ test('the copy holds what the reporters saw: the title and the source, the addre
 
 test('the copy of an event holds its title, its description, its date in its own zone, its notes and its replay link', function () {
     [, $event] = rptItem('event');
-    $event->update(['notes' => "The **slides**\nof the seminar", 'replay_url' => 'https://video.example/replay']);
+    $event->update(['notes' => "The **slides**\nof the seminar"]);
+    Replay::factory()->of($event)->create(['url' => 'https://video.example/replay']);
 
     $case = rptReport($this->reporter, KnowiiReportItemKind::Event, $event)->moderationCase;
 

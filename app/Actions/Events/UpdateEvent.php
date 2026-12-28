@@ -10,6 +10,7 @@ use App\Enums\KnowiiEventChange;
 use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiEventNotice;
 use App\Enums\KnowiiEventState;
+use App\Enums\KnowiiReplayState;
 use App\Events\Spaces\SpaceContentChanged;
 use App\Exceptions\BusinessException;
 use App\Jobs\PruneUnviewableNotifications;
@@ -35,13 +36,13 @@ use Illuminate\Validation\ValidationException;
  * `sequence` goes up when the start, the end, the meeting address or the place changes. The limit of places and "a replay will exist"
  * change here too (#1515): no answer is removed by a change.
  *
- * After the event (#1516): the replay link and the notes. A value that is not empty is accepted only when the event,
- * after the change, is published and its end is before now; an empty value (null or '') clears the field at any time.
- * They do not move `sequence`, and the server never opens the replay link.
+ * After the event (#1516): the notes. Notes that are not empty are accepted only when the event, after the change, is
+ * published and its end is before now; an empty value (null or '') clears them at any time. They do not move `sequence`.
+ * The replay has its own actions (#1936, SaveReplay and RemoveReplay).
  *
  * The members who answered Yes or Replay only are told (#1482, ADR 0080) when a published event that is not over moves
- * or gets another place or meeting address, and when the replay link is added the first time (once,
- * `replay_notified_at`). A new start opens the reminders again. Another title, description, limit or cover tells nobody.
+ * or gets another place or meeting address. A new start opens the reminders again. Another title, description, limit or
+ * cover tells nobody.
  */
 class UpdateEvent implements UpdatesEvents
 {
@@ -49,13 +50,11 @@ class UpdateEvent implements UpdatesEvents
 
     public const string HOST_RANK_MESSAGE = 'Only the host or a person with a higher role than the host gives this event to another host';
 
-    public const string REPLAY_TOO_EARLY_MESSAGE = 'Add the replay once the event is published and over.';
-
     public const string NOTES_TOO_EARLY_MESSAGE = 'Add the notes once the event is published and over.';
 
     public const string NOT_HAPPENED_MESSAGE = 'This event did not happen yet. Cancel it instead.';
 
-    public const string MOVE_WITH_REPLAY_MESSAGE = 'Remove the replay link and the notes before you move this event to a later time.';
+    public const string MOVE_WITH_REPLAY_MESSAGE = 'Remove the replay and the notes before you move this event to a later time.';
 
     final public function update(User $user, Event $event, array $input): Event
     {
@@ -65,12 +64,11 @@ class UpdateEvent implements UpdatesEvents
         Gate::forUser($user)->authorize('update', $event);
 
         PlainText::clean($input, ['title', 'place', 'cover_alt']);
-        /** @var array{title?: string, body?: string|null, starts_at?: string, ends_at?: string, time_zone?: string, meeting_url?: string|null, place?: string|null, location_visibility?: string, cover_upload_cuid?: string|null, cover_alt?: string|null, capacity?: int|string|null, replay_expected?: bool|int|string, host_cuid?: string, replay_url?: string|null, notes?: string|null} $validated */
+        /** @var array{title?: string, body?: string|null, starts_at?: string, ends_at?: string, time_zone?: string, meeting_url?: string|null, place?: string|null, location_visibility?: string, cover_upload_cuid?: string|null, cover_alt?: string|null, capacity?: int|string|null, replay_expected?: bool|int|string, host_cuid?: string, notes?: string|null} $validated */
         $validated = Validator::make($input, [
             ...CreateEvent::rules(false),
             'host_cuid' => ['sometimes', 'string'],
-            // After the event (#1516): not in the rules of a create, so a create and a duplicate ignore them
-            'replay_url' => ['sometimes', 'nullable', 'string', Constants::RULE_WEB_ADDRESS, 'max:'.Constants::MAX_LENGTH_EVENT_REPLAY_URL],
+            // After the event (#1516): not in the rules of a create, so a create and a duplicate ignore it
             'notes' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_EVENT_NOTES, new MaxMarkdownImages],
         ])->validate();
         if ($validated === []) {
@@ -121,11 +119,8 @@ class UpdateEvent implements UpdatesEvents
             }
             $changes['host_id'] = CreateEvent::host($event->space, $validated['host_cuid'])->id;
         }
-        // The replay link and the notes (#1516): an empty value clears; any other value needs a published event that ended.
-        // The check reads the locked row (below)
-        if (array_key_exists('replay_url', $validated)) {
-            $changes['replay_url'] = CreateEvent::blankToNull($validated['replay_url']);
-        }
+        // The notes (#1516): an empty value clears; any other value needs a published event that ended. The check reads the
+        // locked row (below)
         if (array_key_exists('notes', $validated)) {
             $notes = (string) $validated['notes'];
             $changes['notes'] = trim($notes) === '' ? '' : $notes;
@@ -133,27 +128,30 @@ class UpdateEvent implements UpdatesEvents
             $changes['notes_html'] = $changes['notes'] === '' ? '' : Markdown::render($changes['notes']);
         }
 
-        // What the change gives, for the rules that read the locked row: the new end (above), and the replay link and the
-        // notes when the request sends them (an array of one value, so that null and '' stay values)
-        $replay = array_key_exists('replay_url', $changes) ? [$changes['replay_url']] : null;
-        $notes = array_key_exists('notes', $changes) ? [$changes['notes']] : null;
+        // The new notes, for the rules that read the locked row. Null: the request does not send them
+        $notes = $changes['notes'] ?? null;
 
-        [$change, $startMoved, $replayAdded, $formerHostId] = DB::transaction(function () use ($user, $event, $changes, $newEndsAt, $replay, $notes): array {
+        [$change, $startMoved, $formerHostId] = DB::transaction(function () use ($user, $event, $changes, $newEndsAt, $notes): array {
             // A change of the limit waits for the answers that are being written, and they wait for it (#1515): the lock
-            // of the row of the event, as in AnswerEvent. The times, the replay link and the notes (#1516) are decided
+            // of the row of the event, as in AnswerEvent. The times, the notes (#1516) and the replay (#1936) are decided
             // from the locked row: a change of state that runs at the same moment comes before or after, never between.
             // A change of the time, the meeting address or the place takes the lock too (#1482): the reminder guards and
             // the lines of the members are decided from the row as it is now, and the model takes its values, so that a
             // guard that the reminders command claimed after the load is opened again by a move.
             // A change of the host takes the lock too (#1394): the right to give the event away is the right on its host
             // of now
-            if (array_intersect(['capacity', 'replay_url', 'notes', 'host_id', ...self::SEQUENCE_FIELDS], array_keys($changes)) !== []) {
+            if (array_intersect(['capacity', 'notes', 'host_id', ...self::SEQUENCE_FIELDS], array_keys($changes)) !== []) {
                 $locked = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
                 if (array_key_exists('host_id', $changes) && $changes['host_id'] !== $locked->host_id) {
                     self::assertMayGive($user, $locked);
                 }
-                self::assertAfterTheEvent($locked, $newEndsAt, $replay, $notes);
+                self::assertAfterTheEvent($locked, $newEndsAt, $notes);
                 $event->setRawAttributes($locked->getAttributes(), true);
+                // "There is no replay" was said of an event that was over
+                if ($newEndsAt?->isPast() === false) {
+                    $locked->replay()->where('state', KnowiiReplayState::None)->delete();
+                    $event->unsetRelation('replay');
+                }
             }
             $formerHostId = $event->host_id;
             $event->fill($changes);
@@ -171,11 +169,6 @@ class UpdateEvent implements UpdatesEvents
             if ($startMoved) {
                 EventReminders::arm($event, true);
             }
-            // The replay is told once, when the link is added the first time
-            $replayAdded = $event->isDirty('replay_url') && $event->getOriginal('replay_url') === null && $event->replay_url !== null && $event->replay_notified_at === null;
-            if ($replayAdded) {
-                $event->replay_notified_at = now();
-            }
             $syncUploads = $event->isDirty(['body', 'notes', 'cover_upload_id']);
             $event->save();
 
@@ -183,7 +176,7 @@ class UpdateEvent implements UpdatesEvents
                 $event->syncUploads();
             }
 
-            return [$change, $startMoved, $replayAdded, $formerHostId];
+            return [$change, $startMoved, $formerHostId];
         });
 
         Log::info('Event updated', ['event' => $event->cuid, 'fields' => array_keys($validated)]);
@@ -197,7 +190,7 @@ class UpdateEvent implements UpdatesEvents
         if ($formerHostId !== $event->host_id) {
             PruneUnviewableNotifications::dispatch($event->community);
         }
-        self::tellAnswers($user, $event, $change, $startMoved, $replayAdded);
+        self::tellAnswers($user, $event, $change, $startMoved);
 
         return $event;
     }
@@ -216,18 +209,15 @@ class UpdateEvent implements UpdatesEvents
 
     /**
      * The lines of the members who answered (#1482, ADR 0080): a change of a published event that is not over (kind 26,
-     * at once), and the first replay link (kind 29). A new start takes the reminders of the old start away
+     * at once). A new start takes the reminders of the old start away
      */
-    private static function tellAnswers(User $user, Event $event, ?KnowiiEventChange $change, bool $startMoved, bool $replayAdded): void
+    private static function tellAnswers(User $user, Event $event, ?KnowiiEventChange $change, bool $startMoved): void
     {
         if ($startMoved) {
             app(PrunesNotifications::class)->forEventReminders($event);
         }
         if ($change !== null && $event->state === KnowiiEventState::Published && ! $event->isPast()) {
             app(Notifies::class)->notifyAnswers($event, KnowiiEventNotice::Changed, $user->id, $change);
-        }
-        if ($replayAdded) {
-            app(Notifies::class)->notifyAnswers($event, KnowiiEventNotice::Replay, $user->id);
         }
     }
 
@@ -236,22 +226,19 @@ class UpdateEvent implements UpdatesEvents
      *
      * 1. A published event that did not start cannot get an end in the past: it did not happen (422). One that started
      *    may end earlier than planned.
-     * 2. An event that is over and keeps a replay link or notes cannot be moved so that it is not over any more (422), in
-     *    every state.
-     * 3. A replay link or notes that are not empty need a published event that is over (a field error).
+     * 2. An event that is over and has a replay, published or not, or keeps notes cannot be moved so that it is not over any
+     *    more (422), in every state.
+     * 3. Notes that are not empty need a published event that is over (a field error).
      *
-     * @param  array{0: ?string}|null  $replay  The replay link that the request sends, else null
-     * @param  array{0: string}|null  $notes  The notes that the request sends, else null
+     * @param  ?string  $notes  The notes that the request sends, else null
      *
      * @throws BusinessException
      * @throws ValidationException
      */
-    private static function assertAfterTheEvent(Event $locked, ?CarbonImmutable $newEndsAt, ?array $replay, ?array $notes): void
+    private static function assertAfterTheEvent(Event $locked, ?CarbonImmutable $newEndsAt, ?string $notes): void
     {
         $published = $locked->state === KnowiiEventState::Published;
         $over = ($newEndsAt ?? $locked->ends_at)->isPast();
-        $replayAfter = $replay === null ? $locked->replay_url : $replay[0];
-        $notesAfter = $notes === null ? $locked->notes : $notes[0];
 
         if ($newEndsAt !== null) {
             if ($published && $locked->starts_at->isFuture() && $over) {
@@ -259,20 +246,13 @@ class UpdateEvent implements UpdatesEvents
             }
             // In every state: a cancelled event moved to a later time and published again would hold a replay before it
             // happens
-            if ($locked->isPast() && ! $over && ($replayAfter !== null || $notesAfter !== '')) {
+            if ($locked->isPast() && ! $over && ($locked->replay?->source !== null || ($notes ?? $locked->notes) !== '')) {
                 throw new BusinessException(self::MOVE_WITH_REPLAY_MESSAGE);
             }
         }
 
-        $tooEarly = [];
-        if ($replay !== null && $replay[0] !== null && ! ($published && $over)) {
-            $tooEarly['replay_url'] = self::REPLAY_TOO_EARLY_MESSAGE;
-        }
-        if ($notes !== null && $notes[0] !== '' && ! ($published && $over)) {
-            $tooEarly['notes'] = self::NOTES_TOO_EARLY_MESSAGE;
-        }
-        if ($tooEarly !== []) {
-            throw ValidationException::withMessages($tooEarly);
+        if ($notes !== null && $notes !== '' && ! ($published && $over)) {
+            throw ValidationException::withMessages(['notes' => self::NOTES_TOO_EARLY_MESSAGE]);
         }
     }
 }

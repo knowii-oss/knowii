@@ -249,6 +249,9 @@ final class ApiRoutes
 
     public const COMMUNITY_SPACE_EVENT_ANSWERS = self::COMMUNITY_SPACE_EVENT.'/answers';
 
+    // The replay of an event (#1936, ADR 0096)
+    public const COMMUNITY_SPACE_EVENT_REPLAY = self::COMMUNITY_SPACE_EVENT.'/replay';
+
     // The calendar file of an event, for a member (#1515, ADR 0053): one iCalendar file, built at each request
     public const COMMUNITY_SPACE_EVENT_CALENDAR_FILE = self::COMMUNITY_SPACE_EVENT.'/calendar-file';
 

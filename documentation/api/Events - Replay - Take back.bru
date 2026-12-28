@@ -1,0 +1,26 @@
+meta {
+  name: Events - Replay - Take back
+  type: http
+  seq: 304
+}
+
+patch {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event that ended>/replay
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "published": false
+  }
+}
+
+docs {
+  Takes the replay back (#1936), at any time: the members do not have it any more, and its link stays for the people who run the event. published true publishes it again. Ability events:write.
+}

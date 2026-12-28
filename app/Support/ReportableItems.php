@@ -131,7 +131,7 @@ final class ReportableItems
                 KnowiiReportItemKind::ChatMessage => ChatMessage::query()->with(['conversation', ...$space])->findMany($ids),
                 KnowiiReportItemKind::DirectMessage => ChatMessage::query()->with('conversation.community')->findMany($ids),
                 KnowiiReportItemKind::Resource => CommunityResource::query()->with([...$space, 'resource', 'curator'])->findMany($ids),
-                KnowiiReportItemKind::Event => Event::query()->with(['community', ...$space])->findMany($ids),
+                KnowiiReportItemKind::Event => Event::query()->with(['community', 'replay', ...$space])->findMany($ids),
                 KnowiiReportItemKind::Profile => User::query()->with(['profile', 'communities'])->findMany($ids),
             };
             foreach ($ofKind as $report) {
@@ -320,11 +320,13 @@ final class ReportableItems
     {
         $at = static fn (Carbon $time): string => $time->copy()->setTimezone($event->time_zone)->format('j F Y H:i');
 
+        $replay = $event->publishedReplay();
+
         return implode("\n\n", array_filter([
             $event->body,
             'When: '.$at($event->starts_at).' to '.$at($event->ends_at).' ('.$event->time_zone.')',
             $event->notes !== '' ? 'Notes: '.$event->notes : '',
-            $event->replay_url !== null && $event->replay_url !== '' ? 'Replay: '.$event->replay_url : '',
+            $replay?->url !== null ? 'Replay: '.$replay->url : '',
         ], static fn (string $line): bool => $line !== ''));
     }
 

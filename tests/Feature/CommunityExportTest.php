@@ -328,8 +328,7 @@ test('the export holds the limit of places and the replay choice of an event, an
 test('the export holds the replay link and the notes of an event, the notes in Markdown (#1516)', function () {
     $f = communityExportFixture();
     $events = Space::factory()->inGroup(SpaceGroup::query()->where('community_id', $f['community']->id)->firstOrFail())->create(['type' => KnowiiSpaceType::Events]);
-    Event::factory()->inSpace($events)->hostedBy($f['member'])->past()->create([
-        'replay_url' => 'https://replays.example.com/the-review',
+    Event::factory()->inSpace($events)->hostedBy($f['member'])->past()->withReplay('https://replays.example.com/the-review')->create([
         'notes' => 'The **slides**',
         'notes_html' => '<p>The <strong>slides</strong></p>',
     ]);
@@ -338,9 +337,11 @@ test('the export holds the replay link and the notes of an event, the notes in M
     $row = json_decode($files['events.json'], true)['events'][0];
 
     expect($row['replay_url'])->toBe('https://replays.example.com/the-review')
+        ->and($row['replay_state'])->toBe('ready')
+        ->and($row['replay_published_at'])->not->toBeNull()
         ->and($row['notes'])->toBe('The **slides**')
         ->and($row)->not->toHaveKey('notes_html')
-        ->and($files['README.txt'])->toContain('replay link and notes (Markdown)');
+        ->and($files['README.txt'])->toContain('their replay (its link, its state and the date of its publication) and their notes (Markdown)');
 });
 
 test('the export holds the comments on events with the cuid of their event (#1516)', function () {

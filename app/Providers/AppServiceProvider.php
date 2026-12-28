@@ -66,6 +66,8 @@ use App\Actions\Events\CreateEvent;
 use App\Actions\Events\DeleteEvent;
 use App\Actions\Events\DuplicateEvent;
 use App\Actions\Events\RemindEvents;
+use App\Actions\Events\RemoveReplay;
+use App\Actions\Events\SaveReplay;
 use App\Actions\Events\SetEventState;
 use App\Actions\Events\UpdateEvent;
 use App\Actions\InvitationImports\ConfirmInvitationImport;
@@ -230,6 +232,8 @@ use App\Contracts\Events\CreatesEvents;
 use App\Contracts\Events\DeletesEvents;
 use App\Contracts\Events\DuplicatesEvents;
 use App\Contracts\Events\RemindsEvents;
+use App\Contracts\Events\RemovesReplays;
+use App\Contracts\Events\SavesReplays;
 use App\Contracts\Events\SetsEventStates;
 use App\Contracts\Events\UpdatesEvents;
 use App\Contracts\InvitationImports\ConfirmsInvitationImports;
@@ -582,6 +586,9 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(SetsEventStates::class, SetEventState::class);
         app()->singleton(DeletesEvents::class, DeleteEvent::class);
         app()->singleton(DuplicatesEvents::class, DuplicateEvent::class);
+        // The replay of an event (#1936, ADR 0096)
+        app()->singleton(SavesReplays::class, SaveReplay::class);
+        app()->singleton(RemovesReplays::class, RemoveReplay::class);
         // The answers of members to events (#1515, ADR 0053)
         app()->singleton(AnswersEvents::class, AnswerEvent::class);
         // The planner of the notification emails (#1393, ADR 0084)

@@ -3,6 +3,7 @@
 use App\ApiRoutes;
 use App\Contracts\Content\RendersContentAgain;
 use App\Contracts\Events\DuplicatesEvents;
+use App\Contracts\Events\RemovesReplays;
 use App\Contracts\Events\SetsEventStates;
 use App\Contracts\Events\UpdatesEvents;
 use App\Enums\KnowiiCommunityMemberRole;
@@ -14,6 +15,7 @@ use App\Events\Spaces\SpaceContentChanged;
 use App\Events\Spaces\SpaceTreeChanged;
 use App\Models\Event as EventModel;
 use App\Models\EventAnswer;
+use App\Models\Replay;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\Upload;
@@ -26,9 +28,9 @@ use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 
 /*
- * After the event, slice E3 (#1516, ADR 0053, "Comments and after the event"): the replay link and the notes of the host
- * (rules 22 to 26), the copy (rule 6), and who reads the replay on every route that carries an event (rules 27 to 30 and
- * 50). The server never opens the replay link: the addresses of the tests are never fetched.
+ * After the event, slice E3 (#1516, ADR 0053, "Comments and after the event"): the notes of the host (rules 22 to 26), the
+ * copy (rule 6), and who reads the replay on every route that carries an event (rules 27 to 30 and 50). The routes of the
+ * replay are in ReplayApiTest. The server never opens the replay link: the addresses of the tests are never fetched.
  */
 
 // The two video hosts of lessons, as CourseSpacesTest writes them, and an address of another place
@@ -83,20 +85,23 @@ function eafPatch(string $reader, EventModel $event, array $input): TestResponse
     return test()->patchJson(eafPath($event), $input);
 }
 
-// The replay link and the notes of the host (rules 22 to 26)
+// The notes of the host, and an event that has a replay (rules 22 to 26)
 // ---------------------------------------------------------------------------------------------------------------------
 
-test('the host adds a replay link and notes to a published event that ended', function (string $field, string $value) {
-    $response = eafPatch('host', $this->event, [$field => $value])->assertOk();
+test('the host adds notes to a published event that ended', function () {
+    $response = eafPatch('host', $this->event, ['notes' => 'The **slides** of the session'])->assertOk();
 
-    expect($this->event->fresh()->{$field})->toBe($value)
-        ->and($response->json('data.'.$field))->toBe($value);
-})->with([
-    'the replay link' => ['replay_url', EAF_OTHER],
-    'the notes' => ['notes', 'The **slides** of the session'],
-]);
+    expect($this->event->fresh()->notes)->toBe('The **slides** of the session')
+        ->and($response->json('data.notes'))->toBe('The **slides** of the session');
+});
 
-test('a replay link or notes are refused before the end, on a cancelled event and on a draft, with the words of the field', function (string $state, string $field, string $message) {
+test('the change of an event does not take a replay: it has its own routes', function () {
+    eafPatch('host', $this->event, ['replay_url' => EAF_OTHER, 'replay' => ['url' => EAF_OTHER]])->assertOk()->assertJsonPath('data.replay.state', 'planned');
+
+    expect($this->event->fresh()->replay)->toBeNull();
+});
+
+test('notes are refused before the end, on a cancelled event and on a draft, with the words of the field', function (string $state) {
     $event = match ($state) {
         'future' => EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->create(),
         'now' => EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->create(['starts_at' => now()->subMinutes(30), 'ends_at' => now()->addMinutes(30)]),
@@ -104,30 +109,22 @@ test('a replay link or notes are refused before the end, on a cancelled event an
         'draft' => EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->past()->draft()->create(),
     };
 
-    eafPatch('host', $event, [$field => $field === 'replay_url' ? EAF_OTHER : 'Some notes'])
+    eafPatch('host', $event, ['notes' => 'Some notes'])
         ->assertStatus(400)
-        ->assertJsonPath('errors.'.$field.'.0', $message);
+        ->assertJsonPath('errors.notes.0', 'Add the notes once the event is published and over.');
 
-    expect($event->fresh()->replay_url)->toBeNull()->and($event->fresh()->notes)->toBe('');
-})->with([
-    'future, the link' => ['future', 'replay_url', 'Add the replay once the event is published and over.'],
-    'future, the notes' => ['future', 'notes', 'Add the notes once the event is published and over.'],
-    'happening now' => ['now', 'replay_url', 'Add the replay once the event is published and over.'],
-    'cancelled, the link' => ['cancelled', 'replay_url', 'Add the replay once the event is published and over.'],
-    'cancelled, the notes' => ['cancelled', 'notes', 'Add the notes once the event is published and over.'],
-    'draft, the link' => ['draft', 'replay_url', 'Add the replay once the event is published and over.'],
-    'draft, the notes' => ['draft', 'notes', 'Add the notes once the event is published and over.'],
-]);
+    expect($event->fresh()->notes)->toBe('');
+})->with(['future', 'now', 'cancelled', 'draft']);
 
-test('the end after the change decides: an event that started and ends earlier takes a replay link at once', function () {
+test('the end after the change decides: an event that started and ends earlier takes notes at once', function () {
     $event = EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->create([
         'starts_at' => '2026-11-10T08:00:00Z',
         'ends_at' => '2026-11-10T10:00:00Z',
     ]);
 
-    eafPatch('host', $event, ['ends_at' => '2026-11-10T09:30:00+01:00', 'replay_url' => EAF_OTHER])->assertOk();
+    eafPatch('host', $event, ['ends_at' => '2026-11-10T09:30:00+01:00', 'notes' => 'Notes'])->assertOk();
 
-    expect($event->fresh()->replay_url)->toBe(EAF_OTHER)->and($event->fresh()->isPast())->toBeTrue();
+    expect($event->fresh()->notes)->toBe('Notes')->and($event->fresh()->isPast())->toBeTrue();
 });
 
 test('a published event that did not start cannot get an end in the past: cancel it instead', function (string $reader, int $status, ?string $message) {
@@ -148,13 +145,17 @@ test('a published event that did not start cannot get an end in the past: cancel
     'the host' => ['host', 400, null],
 ]);
 
-test('an event that is over with a replay link or notes is not moved to a later time, unless they are removed', function (string $reader, string $field) {
-    $this->event->forceFill($field === 'replay_url' ? ['replay_url' => EAF_OTHER] : ['notes' => 'Notes', 'notes_html' => '<p>Notes</p>'])->save();
+test('an event that is over with a replay, published or not, or with notes is not moved to a later time, unless they are removed', function (string $reader, string $what) {
+    match ($what) {
+        'notes' => $this->event->forceFill(['notes' => 'Notes', 'notes_html' => '<p>Notes</p>'])->save(),
+        'a replay' => Replay::factory()->of($this->event)->create(),
+        'a replay that is not published' => Replay::factory()->of($this->event)->unpublished()->create(),
+    };
     $later = ['starts_at' => '2026-11-20T17:00:00+01:00', 'ends_at' => '2026-11-20T18:00:00+01:00'];
 
     eafPatch($reader, $this->event, $later)
         ->assertStatus(422)
-        ->assertJsonPath('message', 'Remove the replay link and the notes before you move this event to a later time.');
+        ->assertJsonPath('message', 'Remove the replay and the notes before you move this event to a later time.');
     expect($this->event->fresh()->isPast())->toBeTrue();
 
     // An earlier time keeps it over (the owner and the admins only enter a start in the past), and the move with the
@@ -162,26 +163,40 @@ test('an event that is over with a replay link or notes is not moved to a later 
     if ($reader !== 'host') {
         eafPatch($reader, $this->event, ['starts_at' => '2026-11-02T17:00:00+01:00', 'ends_at' => '2026-11-02T18:00:00+01:00'])->assertOk();
     }
-    eafPatch($reader, $this->event, [...$later, 'replay_url' => null, 'notes' => ''])->assertOk();
+    app(RemovesReplays::class)->remove($this->c[$reader], $this->event->fresh());
+    eafPatch($reader, $this->event, [...$later, 'notes' => ''])->assertOk();
     expect($this->event->fresh()->isPast())->toBeFalse();
-})->with(['the host' => ['host'], 'the owner' => ['owner'], 'an admin' => ['admin']])->with(['replay_url', 'notes']);
+})->with(['the host' => ['host'], 'the owner' => ['owner'], 'an admin' => ['admin']])->with(['notes', 'a replay', 'a replay that is not published']);
 
-test('a cancelled event that is over with a replay link and notes is not moved to a later time either, unless they are removed', function () {
-    $this->event->forceFill(['replay_url' => EAF_OTHER, 'notes' => 'Notes', 'notes_html' => '<p>Notes</p>'])->save();
+test('"there is no replay" goes by itself when the event moves to a later time, and stays with an earlier one', function () {
+    Replay::factory()->of($this->event)->none()->create();
+
+    eafPatch('owner', $this->event, ['starts_at' => '2026-11-02T17:00:00+01:00', 'ends_at' => '2026-11-02T18:00:00+01:00'])->assertOk()->assertJsonPath('data.replay.state', 'unavailable');
+    eafPatch('owner', $this->event, ['starts_at' => '2026-11-20T17:00:00+01:00', 'ends_at' => '2026-11-20T18:00:00+01:00'])->assertOk()
+        ->assertJsonPath('data.replay.state', 'planned')
+        ->assertJsonPath('data.replay.team.state', null);
+
+    expect(Replay::query()->count())->toBe(0);
+});
+
+test('a cancelled event that is over with a replay and notes is not moved to a later time either, unless they are removed', function () {
+    $this->event->forceFill(['notes' => 'Notes', 'notes_html' => '<p>Notes</p>'])->save();
+    Replay::factory()->of($this->event)->create();
     app(SetsEventStates::class)->setState($this->c['host'], $this->event, ['state' => 'cancelled']);
     $later = ['starts_at' => '2026-11-20T17:00:00+01:00', 'ends_at' => '2026-11-20T18:00:00+01:00'];
 
     eafPatch('host', $this->event, $later)
         ->assertStatus(422)
-        ->assertJsonPath('message', 'Remove the replay link and the notes before you move this event to a later time.');
+        ->assertJsonPath('message', 'Remove the replay and the notes before you move this event to a later time.');
     expect($this->event->fresh()->isPast())->toBeTrue();
 
-    eafPatch('host', $this->event, [...$later, 'replay_url' => null, 'notes' => ''])->assertOk();
+    app(RemovesReplays::class)->remove($this->c['host'], $this->event->fresh());
+    eafPatch('host', $this->event, [...$later, 'notes' => ''])->assertOk();
     $fresh = $this->event->fresh();
-    expect($fresh->isPast())->toBeFalse()->and($fresh->replay_url)->toBeNull()->and($fresh->notes)->toBe('');
+    expect($fresh->isPast())->toBeFalse()->and($fresh->notes)->toBe('');
 });
 
-test('the replay link and the notes are decided from the locked row of the event, not from the model of the caller', function () {
+test('the notes are decided from the locked row of the event, not from the model of the caller', function () {
     $stale = EventModel::query()->findOrFail($this->event->id);
     // Another request cancelled the event after the caller read it
     EventModel::query()->whereKey($this->event->id)->update(['state' => 'cancelled']);
@@ -190,16 +205,19 @@ test('the replay link and the notes are decided from the locked row of the event
         $statements[] = strtolower($query->sql);
     });
 
-    expect(fn () => app(UpdatesEvents::class)->update($this->c['host'], $stale, ['replay_url' => EAF_OTHER]))
-        ->toThrow(ValidationException::class, 'Add the replay once the event is published and over.');
+    expect(fn () => app(UpdatesEvents::class)->update($this->c['host'], $stale, ['notes' => 'Notes']))
+        ->toThrow(ValidationException::class, 'Add the notes once the event is published and over.');
 
-    expect(EventModel::query()->findOrFail($this->event->id)->replay_url)->toBeNull()
+    expect(EventModel::query()->findOrFail($this->event->id)->notes)->toBe('')
         ->and(collect($statements)->contains(fn (string $sql) => preg_match('/from "events" where .* for update$/', $sql) === 1))->toBeTrue();
 });
 
 test('the migration of the replay link and the notes goes down and up again', function () {
+    $this->event->forceFill(['notes' => 'Notes'])->save();
+    // The later migration takes the column away
+    $later = require database_path('migrations/2027_01_02_100000_create_replays_table.php');
+    $later->down();
     $migration = require database_path('migrations/2026_11_23_210000_add_replay_and_notes_to_events.php');
-    $this->event->forceFill(['replay_url' => EAF_OTHER, 'notes' => 'Notes'])->save();
 
     $migration->down();
     expect(Schema::hasColumn('events', 'replay_url'))->toBeFalse()
@@ -212,24 +230,24 @@ test('the migration of the replay link and the notes goes down and up again', fu
     expect($row?->replay_url)->toBeNull()->and($row?->notes)->toBe('')->and($row?->notes_html)->toBe('');
 });
 
-test('an empty value clears the replay link or the notes, also on a cancelled event and on a draft', function (string $state, mixed $empty) {
+test('an empty value clears the notes, also on a cancelled event and on a draft', function (string $state, mixed $empty) {
     $factory = EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->past();
     $event = match ($state) {
-        'published' => $factory->create(['replay_url' => EAF_OTHER, 'notes' => 'Notes', 'notes_html' => '<p>Notes</p>']),
-        'cancelled' => $factory->cancelled()->create(['replay_url' => EAF_OTHER, 'notes' => 'Notes', 'notes_html' => '<p>Notes</p>']),
-        'draft' => $factory->draft()->create(['replay_url' => EAF_OTHER, 'notes' => 'Notes', 'notes_html' => '<p>Notes</p>']),
+        'published' => $factory->create(['notes' => 'Notes', 'notes_html' => '<p>Notes</p>']),
+        'cancelled' => $factory->cancelled()->create(['notes' => 'Notes', 'notes_html' => '<p>Notes</p>']),
+        'draft' => $factory->draft()->create(['notes' => 'Notes', 'notes_html' => '<p>Notes</p>']),
     };
 
-    eafPatch('host', $event, ['replay_url' => $empty, 'notes' => $empty])->assertOk();
+    eafPatch('host', $event, ['notes' => $empty])->assertOk();
 
     $fresh = $event->fresh();
-    expect($fresh->replay_url)->toBeNull()->and($fresh->notes)->toBe('')->and($fresh->notes_html)->toBe('');
+    expect($fresh->notes)->toBe('')->and($fresh->notes_html)->toBe('');
 })->with(['published', 'cancelled', 'draft'])->with(['null' => [null], 'an empty text' => ['']]);
 
-test('the owner, an admin and the host set the replay, a moderator with the right to delete content and a member are refused', function (string $reader, int $status) {
-    eafPatch($reader, $this->event, ['replay_url' => EAF_OTHER, 'notes' => 'Notes'])->assertStatus($status);
+test('the owner, an admin and the host set the notes, a moderator with the right to delete content and a member are refused', function (string $reader, int $status) {
+    eafPatch($reader, $this->event, ['notes' => 'Notes'])->assertStatus($status);
 
-    expect($this->event->fresh()->replay_url)->toBe($status === 200 ? EAF_OTHER : null);
+    expect($this->event->fresh()->notes)->toBe($status === 200 ? 'Notes' : '');
 })->with([
     'the owner' => ['owner', 200],
     'an admin' => ['admin', 200],
@@ -238,19 +256,14 @@ test('the owner, an admin and the host set the replay, a moderator with the righ
     'a member' => ['member', 403],
 ]);
 
-test('the replay link is an http or https address of at most 2048 characters, and the notes at most 20 000 characters', function (array $input, string $field) {
-    eafPatch('host', $this->event, $input)->assertStatus(400)->assertJsonValidationErrors([$field]);
-})->with([
-    'another scheme' => [['replay_url' => 'ftp://example.com/recording'], 'replay_url'],
-    'not an address' => [['replay_url' => 'the recording'], 'replay_url'],
-    'too long' => [['replay_url' => 'https://example.com/'.str_repeat('a', 2030)], 'replay_url'],
-    'notes too long' => [['notes' => str_repeat('a', 20001)], 'notes'],
-]);
+test('the notes have at most 20 000 characters', function () {
+    eafPatch('host', $this->event, ['notes' => str_repeat('a', 20001)])->assertStatus(400)->assertJsonValidationErrors(['notes']);
+});
 
-test('a change of the replay or the notes does not move the sequence, and sends space.event.updated', function () {
+test('a change of the notes does not move the sequence, and sends space.event.updated', function () {
     $this->event->forceFill(['sequence' => 3])->save();
 
-    eafPatch('host', $this->event, ['replay_url' => EAF_YOUTUBE, 'notes' => 'Notes'])->assertOk();
+    eafPatch('host', $this->event, ['notes' => 'Notes'])->assertOk();
 
     expect($this->event->fresh()->sequence)->toBe(3);
     Event::assertDispatched(SpaceContentChanged::class, fn (SpaceContentChanged $sent) => $sent->broadcastAs() === SpaceContentChanged::EVENT_UPDATED);
@@ -279,7 +292,7 @@ test('the notes are rendered with the HTML escaped, a mention is a link that tel
     expect(DB::table('upload_usages')->where('event_id', $fresh->id)->where('upload_id', $upload->id)->exists())->toBeFalse();
 });
 
-test('a create and a duplicate take no replay link and no notes, and the copy of an event never takes them (rule 6)', function () {
+test('a create and a duplicate take no replay and no notes, and the copy of an event never takes them (rule 6)', function () {
     $path = ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENTS, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_SPACE => $this->space->cuid]);
     eafAs('admin');
     $created = $this->postJson($path, [
@@ -290,15 +303,16 @@ test('a create and a duplicate take no replay link and no notes, and the copy of
         'replay_url' => EAF_OTHER,
         'notes' => 'Ignored',
     ])->assertCreated();
-    expect($created->json('data.replay_url'))->toBeNull()
+    expect($created->json('data.replay.state'))->toBe('absent')
         ->and($created->json('data.notes'))->toBe('')
         ->and($created->json('data.notes_html'))->toBe('');
 
-    $this->event->forceFill(['replay_url' => EAF_OTHER, 'notes' => 'Notes', 'notes_html' => '<p>Notes</p>'])->save();
+    $this->event->forceFill(['notes' => 'Notes', 'notes_html' => '<p>Notes</p>'])->save();
+    Replay::factory()->of($this->event)->create();
     $copy = app(DuplicatesEvents::class)->duplicate($this->c['admin'], $this->event);
 
-    expect($copy->replay_url)->toBeNull()->and($copy->notes)->toBe('')->and($copy->notes_html)->toBe('')
-        ->and($copy->fresh()->replay_url)->toBeNull()->and($copy->fresh()->notes)->toBe('');
+    expect($copy->notes)->toBe('')->and($copy->notes_html)->toBe('')
+        ->and($copy->fresh()->replay)->toBeNull()->and($copy->fresh()->notes)->toBe('');
 });
 
 test('content:render-again renders the notes of events again', function () {
@@ -307,12 +321,6 @@ test('content:render-again renders the notes of events again', function () {
     app(RendersContentAgain::class)->renderAgain();
 
     expect($this->event->fresh()->notes_html)->toContain('<strong>slides</strong>');
-});
-
-test('the update action takes the two fields with its contract', function () {
-    app(UpdatesEvents::class)->update($this->c['host'], $this->event, ['replay_url' => EAF_VIMEO]);
-
-    expect($this->event->fresh()->replay_url)->toBe(EAF_VIMEO);
 });
 
 // Who reads the replay (rules 27 to 30 and 50)
@@ -375,16 +383,15 @@ function eafRead(string $reader, string $route, EventModel $past, EventModel $fu
         : (array) ($response->viewData('page')['props'] ?? []);
 }
 
-test('the replay link reaches the members who can see the event and nobody else, on every route that carries an event', function (string $visibility, string $url, bool $player) {
-    $make = fn (array $state) => EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->create([
+test('a published replay reaches the members who can see the event and nobody else, on every route that carries an event', function (string $visibility, string $url, bool $player) {
+    $make = fn (array $state) => EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->withReplay($url)->create([
         'location_visibility' => $visibility === 'going' ? KnowiiEventLocationVisibility::Going : KnowiiEventLocationVisibility::Members,
         'replay_expected' => true,
-        'replay_url' => $url,
         'notes' => 'EAF-NOTES-OF-THE-HOST',
         'notes_html' => '<p>EAF-NOTES-OF-THE-HOST</p>',
         ...$state,
     ]);
-    // The replay is set after the end; a future event with the column filled checks the cut of the lists of upcoming events
+    // The replay is set after the end; a future event with a replay checks the cut of the lists of upcoming events
     $past = $make(['starts_at' => now()->subWeek(), 'ends_at' => now()->subWeek()->addHour()]);
     $future = $make([]);
     foreach ([$past, $future] as $event) {
@@ -405,12 +412,15 @@ test('the replay link reaches the members who can see the event and nobody else,
             $label = "{$reader}, {$route}";
             $events = eafEventsIn($data, $cuids);
             foreach ($events as $event) {
-                expect($event['can_view_replay'])->toBe($allowed, $label)
-                    ->and($event['replay_url'])->toBe($allowed ? $url : null, $label)
-                    ->and($event['replay'] !== null)->toBe($allowed && $player, $label);
-                if ($allowed && $player) {
-                    expect($event['replay']['url'])->toBe($url, $label);
+                if (! $allowed) {
+                    expect($event['replay'])->toBeNull($label);
+
+                    continue;
                 }
+                expect($event['replay']['state'])->toBe('published', $label)
+                    ->and($event['replay']['url'])->toBe($url, $label)
+                    ->and($event['replay']['video']['url'] ?? null)->toBe($player ? $url : null, $label)
+                    ->and($event['replay']['team'] !== null)->toBe(in_array($reader, ['host', 'admin', 'owner'], true), $label);
             }
             // Nothing else in the answer holds the address
             $text = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
@@ -437,14 +447,13 @@ test('the replay link reaches the members who can see the event and nobody else,
 ]);
 
 test('a visitor and a person who is not a member learn nothing of a replay, and read the notes (as HTML, without their source)', function (string $reader) {
-    $this->event->forceFill(['replay_url' => EAF_YOUTUBE, 'notes' => 'EAF-NOTES', 'notes_html' => '<p>EAF-NOTES</p>'])->save();
+    $this->event->forceFill(['notes' => 'EAF-NOTES', 'notes_html' => '<p>EAF-NOTES</p>'])->save();
+    Replay::factory()->of($this->event)->create(['url' => EAF_YOUTUBE]);
     eafAs($reader);
 
     $data = $this->getJson(eafPath($this->event))->assertOk()->json('data');
 
-    expect($data['can_view_replay'])->toBeFalse()
-        ->and($data['replay_url'])->toBeNull()
-        ->and($data['replay'])->toBeNull()
+    expect($data['replay'])->toBeNull()
         ->and($data['notes'])->toBeNull()
         ->and($data['notes_html'])->toBe('<p>EAF-NOTES</p>');
 })->with(['visitor', 'outsider']);
@@ -459,7 +468,8 @@ test('the lists carry no notes, as they carry no description', function () {
 });
 
 test('the calendar file holds no replay and no notes (rule 30)', function () {
-    $this->event->forceFill(['replay_url' => EAF_OTHER, 'notes' => 'EAF-NOTES-IN-NO-FILE', 'notes_html' => '<p>EAF-NOTES-IN-NO-FILE</p>'])->save();
+    $this->event->forceFill(['notes' => 'EAF-NOTES-IN-NO-FILE', 'notes_html' => '<p>EAF-NOTES-IN-NO-FILE</p>'])->save();
+    Replay::factory()->of($this->event)->create(['url' => EAF_OTHER]);
     $path = ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT_CALENDAR_FILE, [
         ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid,
         ApiRoutes::PARAM_SPACE => $this->space->cuid,

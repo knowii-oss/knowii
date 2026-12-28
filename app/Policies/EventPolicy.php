@@ -97,13 +97,22 @@ class EventPolicy
     }
 
     /**
-     * Read the replay link of the event (#1516): a member of the community for whom `view` passes, whatever
+     * Read the published replay of the event (#1516): a member of the community for whom `view` passes, whatever
      * `location_visibility` says, so that a member who answered Replay only, No or nothing gets the replay of a `going`
      * event too. Never a visitor, never a person who is not a member, also in a public space.
      */
     final public function viewReplay(?User $user, Event $event): bool
     {
         return $user !== null && $user->belongsToCommunity($event->community) && $this->view($user, $event);
+    }
+
+    /**
+     * Add, publish, take back and remove the replay, and read it before it is published (#1936, ADR 0096): the people who
+     * change the event and can see it
+     */
+    final public function manageReplay(User $user, Event $event): bool
+    {
+        return $this->view($user, $event) && $this->update($user, $event);
     }
 
     /**

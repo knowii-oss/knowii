@@ -14,6 +14,7 @@ use App\Models\ProgramMark;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
 use App\Models\Quiz;
+use App\Models\Replay;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
@@ -200,7 +201,7 @@ test('the lines about the events, the courses and the time', function () {
     checkStepTo(KnowiiProgramStepKind::Event, $event('Read it aloud', ['state' => KnowiiEventState::Draft]), ['minutes' => null]);
     checkStepTo(KnowiiProgramStepKind::Event, $event('Meet the team', ['state' => KnowiiEventState::Cancelled]), ['minutes' => null]);
     checkStepTo(KnowiiProgramStepKind::Event, $event('Last week', $past), ['required' => false, 'title' => 'The first session']);
-    checkStepTo(KnowiiProgramStepKind::Event, $event('With a replay', [...$past, 'replay_url' => 'https://example.com/replay']));
+    checkStepTo(KnowiiProgramStepKind::Event, tap($event('With a replay', $past), static fn (Event $over) => Replay::factory()->of($over)->create()));
     checkStepTo(KnowiiProgramStepKind::Space, ($this->space)('Empty course', more: ['visibility' => KnowiiSpaceVisibility::Members, 'type' => KnowiiSpaceType::Course]));
 
     expect(checkLines())->toBe([

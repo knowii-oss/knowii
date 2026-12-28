@@ -44,7 +44,7 @@ final class EventAnswerFanOut
 {
     /**
      * Whether the moment is still true when the job runs: the change is the current state of the event, the reminder is
-     * due for the same start, the replay link is there
+     * due for the same start, the replay is published
      */
     final public function stillTrue(Event $event, KnowiiEventNotice $notice, ?KnowiiEventChange $change, string $startsAt): bool
     {
@@ -56,7 +56,7 @@ final class EventAnswerFanOut
             // An event that is over is not news any more
             KnowiiEventNotice::Changed => $change !== null && ! $event->isPast() && $event->state === ($change === KnowiiEventChange::Cancelled ? KnowiiEventState::Cancelled : KnowiiEventState::Published),
             KnowiiEventNotice::Reminder24h, KnowiiEventNotice::Reminder1h => $event->starts_at->equalTo(CarbonImmutable::parse($startsAt)) && EventReminders::isDue($event, $notice),
-            KnowiiEventNotice::Replay => $event->state === KnowiiEventState::Published && $event->replay_url !== null,
+            KnowiiEventNotice::Replay => $event->state === KnowiiEventState::Published && $event->hasPublishedReplay(),
         };
     }
 

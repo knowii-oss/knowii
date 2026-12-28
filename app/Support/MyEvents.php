@@ -44,7 +44,7 @@ final class MyEvents
      * What the resource of an event of the list needs: the space and the community name the row, and the policy reads
      * the access groups of the space and of its space group (SpacePolicy::view of a "groups" space)
      */
-    public const array RELATIONS = ['host', 'cover', 'space.accessGroups', 'space.spaceGroup.accessGroups', 'community'];
+    public const array RELATIONS = ['host', 'cover', 'replay', 'space.accessGroups', 'space.spaceGroup.accessGroups', 'community'];
 
     /**
      * The events of the member, in the order of the scope
