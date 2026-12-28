@@ -21,6 +21,12 @@ export function moveFocusFrom(section: HTMLElement | null, isGoing: (cuid: strin
   (beside?.querySelector<HTMLElement>('a, button') ?? whenEmpty?.())?.focus();
 }
 
+/**
+ * The reads after one that failed. Many people connect again at the same moment, so the server can fail just then, and the connection
+ * that is up starts no other read
+ */
+const MORE_TRIES = 2;
+
 export interface ListAfterDropOptions<T> extends ShownList<T> {
   channel: Parameters<typeof useSocketHeardAgain>[0];
   /**
@@ -32,6 +38,10 @@ export interface ListAfterDropOptions<T> extends ShownList<T> {
    */
   loading: boolean;
   pageSize: number;
+  /**
+   * What else a live update changes, beside the items: a change during the read makes the answer an old one too
+   */
+  alsoLive?: unknown;
   list: ListRequest<T>;
   sectionRef: RefObject<HTMLElement | null>;
   /**
@@ -44,7 +54,7 @@ export interface ListAfterDropOptions<T> extends ShownList<T> {
 /**
  * After a lost connection, a list reads what it shows again: the live updates of that time did not come. Only the items change: a
  * dialog, a text that is being written, the scroll and the pages of "Load more" stay. A list that changed during the read is newer
- * than the answer, so it reads once more. An answer that failed changes nothing: the next connection reads again
+ * than the answer, so it reads once more. An answer that failed changes nothing: two more reads follow at most, then the next connection reads again
  */
 export function useListAfterDrop<T extends { cuid: string; created_at: Date }>(options: ListAfterDropOptions<T>): void {
   const latest = useRef(options);
@@ -59,20 +69,29 @@ export function useListAfterDrop<T extends { cuid: string; created_at: Date }>(o
     };
   }, []);
 
+  const triesLeft = useRef(MORE_TRIES);
   const readRef = useRef<() => void>(() => undefined);
   const read = useSpacedRun(
     useCallback((done: () => void) => {
-      const { items, nextOffset, list, pageSize, loading } = latest.current;
+      const { items, nextOffset, list, pageSize, loading, alsoLive } = latest.current;
       // The first items come with the page: their dates are still texts
       const createdAt = (item: T) => new Date(item.created_at).getTime();
       const newest = Math.max(...items.map(createdAt));
       void loadShownAgain(list, { items, nextOffset }, pageSize, (item) => createdAt(item) > newest).then((loaded) => {
         done();
-        if (isGone.current || loaded === null) {
+        if (isGone.current) {
           return;
         }
+        if (loaded === null) {
+          if (triesLeft.current > 0) {
+            triesLeft.current -= 1;
+            readRef.current();
+          }
+          return;
+        }
+        triesLeft.current = MORE_TRIES;
         const now = latest.current;
-        if (loading || now.loading || now.items !== items) {
+        if (loading || now.loading || now.items !== items || now.alsoLive !== alsoLive) {
           readRef.current();
           return;
         }
@@ -86,5 +105,12 @@ export function useListAfterDrop<T extends { cuid: string; created_at: Date }>(o
   useEffect(() => {
     readRef.current = read;
   }, [read]);
-  useSocketHeardAgain(options.channel, read, options.enabled);
+  useSocketHeardAgain(
+    options.channel,
+    () => {
+      triesLeft.current = MORE_TRIES;
+      read();
+    },
+    options.enabled,
+  );
 }

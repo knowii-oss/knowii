@@ -103,7 +103,7 @@ The lists of posts, events and resources read what they missed after a lost conn
 1. The signal is `useSocketHeardAgain`, as for a chat. Two reads have 10 seconds between them (`useSpacedRun`). A visitor has no connection, so no read.
 2. The list reads as many items as it shows, also the ones of "Load more", 100 in a request. A deleted item goes, a new one comes, and "Load more" goes on after the last item that the page had. New posts wait behind "1 new post", so the list does not move under the reader.
 3. Only the items change. A dialog, a text that is being written, the focus and the scroll stay. When the item with the focus is gone, the next one takes the focus (`moveFocusFrom`; each item has its cuid in `data-list-item`).
-4. A list that changed during the read (a live update, "Load more") is newer than the answer: the answer goes, and the list reads once more. When an answer fails, the list stays as it is.
+4. A list that changed during the read (a live update, "Load more") is newer than the answer: the answer goes, and the list reads once more. When an answer fails, the list stays as it is, and reads two more times at most.
 
 A page without live updates of its list can load it again when the person comes back to the tab: `useReloadAtFocus`, at most once in 10 seconds ("Your programs" and the dashboard).
 

@@ -326,6 +326,51 @@ describe('PostList live updates (#1180)', () => {
       vi.useRealTimers();
     });
 
+    it('keeps a new post that came during the read: the answer can be from before it', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      let answer: (result: ReturnType<typeof answers>) => void = () => undefined;
+      const list = vi
+        .spyOn(knowiiApiClient.communities.posts, 'list')
+        .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+      renderLive();
+      drop();
+      act(() => emitSocketEvent(channel, 'space.post.created', { space_cuid: 's1', post_cuid: 'p9' }));
+      const before = [post('p1', 'Pinned', true), post('p2', 'Second')];
+      list.mockResolvedValue(answers([post('p9', 'New'), ...before]));
+      await act(async () => answer(answers(before)));
+      expect(screen.getByText('1 new post')).toBeInTheDocument();
+
+      act(() => vi.advanceTimersByTime(10_000));
+      await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+      expect(screen.getByText('1 new post')).toBeInTheDocument();
+      vi.useRealTimers();
+    });
+
+    it('reads two more times at most when the answer fails, and again after the next lost connection', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const list = vi
+        .spyOn(knowiiApiClient.communities.posts, 'list')
+        .mockResolvedValue({ ok: false, status: 503, message: 'No', errors: {} });
+      const wait = () => act(async () => vi.advanceTimersByTimeAsync(10_000));
+      renderLive();
+      drop();
+      for (let time = 0; time < 5; time++) {
+        await wait();
+      }
+      expect(list).toHaveBeenCalledTimes(3);
+      expect(shown()).toEqual(['Pinned', 'Second']);
+
+      list
+        .mockResolvedValueOnce({ ok: false, status: 503, message: 'No', errors: {} })
+        .mockResolvedValue(answers([post('p2', 'Second, now')]));
+      drop();
+      await wait();
+      await waitFor(() => expect(shown()).toEqual(['Second, now']));
+      await wait();
+      expect(list).toHaveBeenCalledTimes(5);
+      vi.useRealTimers();
+    });
+
     it('shows the posts of an empty list at once', async () => {
       const list = vi.spyOn(knowiiApiClient.communities.posts, 'list').mockResolvedValue(answers([]));
       renderLive();

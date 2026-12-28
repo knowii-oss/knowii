@@ -330,6 +330,32 @@ async function backToDraft(user: ReturnType<typeof userEvent.setup>) {
 const windowIsGone = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
 describe('a first program', () => {
+  it('names a course to start from until it has a step, and never for a program that is stored', async () => {
+    const withCourse = (program: Program | null) => (
+      <AppDataProvider>
+        <ProgramEditor
+          account="u1"
+          community={PROGRAM_COMMUNITY}
+          program={program}
+          course={{ count: 1, name: 'Guitar basics', slug: 'guitar' }}
+        />
+      </AppDataProvider>
+    );
+    const { unmount } = render(withCourse(null));
+    expect(screen.getByRole('link', { name: 'Guitar basics' })).toBeInTheDocument();
+    await userEvent.click(button('Add steps'));
+    const picker = within(await screen.findByRole('dialog', { name: 'Add steps' }));
+    await userEvent.click((await picker.findAllByRole('checkbox'))[0]!);
+    await userEvent.click(picker.getByRole('button', { name: /^Add 1/ }));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(screen.queryByRole('link', { name: 'Guitar basics' })).toBeNull();
+    unmount();
+
+    window.sessionStorage.clear();
+    render(withCourse(programOf([])));
+    expect(screen.queryByRole('link', { name: 'Guitar basics' })).toBeNull();
+  });
+
   it('is made with the keyboard alone, and nothing is sent before the save', async () => {
     const { user } = open(null);
     expect(title()).toHaveFocus();

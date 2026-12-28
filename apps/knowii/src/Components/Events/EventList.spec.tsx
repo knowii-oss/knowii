@@ -725,6 +725,54 @@ describe('the list of an events space (#1514, design 6.1 and 11.3)', () => {
       await waitFor(() => expect(screen.getByRole('link', { name: 'Upcoming' })).toHaveFocus());
     });
 
+    it('reads once more when "Load more" or a live update came during the read, and keeps what they gave', async () => {
+      vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+      const answer: ((result: ReturnType<typeof pageOf>) => void)[] = [];
+      const again = list().mockImplementation(() => new Promise((resolve) => answer.push(resolve)));
+      const [first, second] = [eventFixture('e1', 'Weekly review'), eventFixture('e2', 'Workshop')];
+      renderList({ events: [first], nextOffset: 20 });
+
+      // The answer of the read comes while "Load more" waits: it does not take the button away
+      act(() => dropAndReconnect(channel));
+      await userEvent.click(screen.getByRole('button', { name: EVENT_WORDS.loadMore }));
+      await act(async () => answer[0]?.(pageOf([{ ...first, title: 'Too early' }])));
+      expect(titles()).toEqual(['Weekly review']);
+      await act(async () => answer[1]?.(pageOf([second])));
+      expect(titles()).toEqual(['Weekly review', 'Workshop']);
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      expect(again).toHaveBeenCalledTimes(3);
+
+      // A live update is newer than the answer
+      vi.spyOn(knowiiApiClient.communities.events, 'get').mockResolvedValue({
+        ok: true,
+        message: '',
+        data: { ...second, title: 'Workshop, live' },
+      });
+      await act(async () => emitSocketEvent(channel, 'space.event.updated', { space_cuid: 's1', event_cuid: 'e2' }));
+      await act(async () => answer[2]?.(pageOf([first, { ...second, title: 'Workshop, old' }])));
+      expect(titles()).toEqual(['Weekly review', 'Workshop, live']);
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      expect(again).toHaveBeenCalledTimes(4);
+    });
+
+    it('takes no focus in the list that opened after the read started', async () => {
+      let answer: (result: ReturnType<typeof pageOf>) => void = () => undefined;
+      list().mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+      const view = renderList();
+      act(() => dropAndReconnect(channel));
+      view.rerender(
+        tree({
+          scope: 'past',
+          events: [eventFixture('p1', 'Last week', { is_past: true }), eventFixture('p2', 'Last month', { is_past: true })],
+        }),
+      );
+      const link = screen.getByRole('link', { name: 'Last month' });
+      link.focus();
+      await act(async () => answer(pageOf([eventFixture('e1', 'Weekly review')])));
+      expect(link).toHaveFocus();
+      expect(titles()).toEqual(['Last week', 'Last month']);
+    });
+
     it('reads nothing at the first connection and for a visitor, and keeps the list when the answer fails', async () => {
       const again = list().mockResolvedValue({ ok: false, status: 500, message: 'No', errors: {} });
       const { unmount } = renderList();
