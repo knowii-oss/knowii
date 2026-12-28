@@ -5,6 +5,8 @@ namespace App\Support;
 use App\Constants;
 use App\Enums\KnowiiNotificationEmailGroup;
 use App\Enums\KnowiiNotificationKind;
+use App\Enums\KnowiiNotificationReason;
+use App\Enums\KnowiiSpaceType;
 use App\Models\ChatMessage;
 use App\Models\Community;
 use App\Models\Post;
@@ -35,6 +37,7 @@ final class NotificationMailWords
         return match ($item->kind) {
             KnowiiNotificationKind::PostComment => $who.' replied to your post',
             KnowiiNotificationKind::EventComment => $who.' commented on your event',
+            KnowiiNotificationKind::LessonComment => $who.' commented on '.($item->reason === KnowiiNotificationReason::WroteLesson ? 'your ' : 'a ').self::lesson($item),
             KnowiiNotificationKind::CommentReply => $who.' replied to your comment',
             default => $who.' mentioned you in '.MailText::subject($item->space->name),
         };
@@ -97,7 +100,7 @@ final class NotificationMailWords
             $item instanceof NotificationMailMessage,
             $item->item instanceof ChatMessage => 'message',
             $item->item instanceof Post => 'post',
-            $item->kind === KnowiiNotificationKind::EventComment, $item->kind === KnowiiNotificationKind::Mention && $item->item->parent_id === null => 'comment',
+            in_array($item->kind, [KnowiiNotificationKind::EventComment, KnowiiNotificationKind::LessonComment], true), $item->kind === KnowiiNotificationKind::Mention && $item->item->parent_id === null => 'comment',
             default => 'reply',
         };
 
@@ -128,6 +131,8 @@ final class NotificationMailWords
         return 'You got this because '.match ($item->kind) {
             KnowiiNotificationKind::PostComment => 'you wrote this post.',
             KnowiiNotificationKind::EventComment => 'you host this event.',
+            KnowiiNotificationKind::LessonComment => $item->reason === KnowiiNotificationReason::WroteLesson
+                ? 'you wrote this '.self::lesson($item).'.' : 'you manage the '.self::lesson($item).'s of '.MailText::subject($item->space->name).'.',
             KnowiiNotificationKind::CommentReply => 'you wrote this comment.',
             default => self::name($item).' mentioned you.',
         };
@@ -186,6 +191,7 @@ final class NotificationMailWords
         return match ($item->kind) {
             KnowiiNotificationKind::PostComment => 'Your post:',
             KnowiiNotificationKind::EventComment => 'Your event:',
+            KnowiiNotificationKind::LessonComment => ($item->reason === KnowiiNotificationReason::WroteLesson ? 'Your ' : 'The ').self::lesson($item).':',
             KnowiiNotificationKind::CommentReply => 'Your comment:',
             default => 'In answer to:',
         };
@@ -219,6 +225,14 @@ final class NotificationMailWords
             KnowiiNotificationEmailGroup::WeeklySummary => 'the weekly summary',
             KnowiiNotificationEmailGroup::Events => 'events',
         };
+    }
+
+    /**
+     * A page of a course is a lesson
+     */
+    private static function lesson(NotificationMailItem $item): string
+    {
+        return $item->space->type === KnowiiSpaceType::Course ? 'lesson' : 'page';
     }
 
     private static function name(NotificationMailItem|NotificationMailMessage $item): string

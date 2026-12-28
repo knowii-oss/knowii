@@ -5,9 +5,11 @@ namespace App\Support;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiReportItemKind;
+use App\Models\Comment;
 use App\Models\Community;
 use App\Models\Event;
 use App\Models\ModerationCase;
+use App\Models\Quiz;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 
@@ -22,7 +24,8 @@ use Illuminate\Support\Facades\DB;
  * The rule of each kind is the rule of its page: a profile is read by the members of the community (the owner, and each
  * membership); a direct message by the participants of its conversation who are still members (ConversationPolicy::view);
  * an item of a space by the members who read the space (App\Support\SpaceReaders, as SpacePolicy::view); a draft event by
- * its host, the owner and the admins (EventPolicy::view).
+ * its host, the owner and the admins (EventPolicy::view); a comment of a lesson with a quiz that gives a grade by the members
+ * who answered the quiz, and by the people who manage the lessons (LessonCommentAccess, #1440).
  */
 final class ItemReaders
 {
@@ -33,7 +36,7 @@ final class ItemReaders
     {
         $isDraft = $item->model instanceof Event && $item->model->isDraft();
 
-        return self::count($item->community, $item->kind, $item->spaceId, $item->conversationId, $item->authorId, $isDraft) ?? 0;
+        return self::count($item->community, $item->kind, $item->spaceId, $item->conversationId, $item->authorId, $isDraft, $item->model instanceof Comment ? $item->model->id : null) ?? 0;
     }
 
     /**
@@ -45,11 +48,12 @@ final class ItemReaders
         $isDraft = $case->event_id !== null
             && Event::query()->whereKey($case->event_id)->where('state', KnowiiEventState::Draft->value)->exists();
 
-        return self::count($case->community, $case->item_kind, $case->space_id, $case->conversation_id, $case->author_id, $isDraft);
+        return self::count($case->community, $case->item_kind, $case->space_id, $case->conversation_id, $case->author_id, $isDraft, $case->comment_id);
     }
 
-    private static function count(Community $community, KnowiiReportItemKind $kind, ?int $spaceId, ?int $conversationId, ?int $authorId, bool $isDraftEvent): ?int
+    private static function count(Community $community, KnowiiReportItemKind $kind, ?int $spaceId, ?int $conversationId, ?int $authorId, bool $isDraftEvent, ?int $commentId): ?int
     {
+        $quizId = $commentId === null ? null : self::quizBefore($commentId);
         // The owner reads every item of the community
         $owner = $community->owner_id !== $authorId ? 1 : 0;
 
@@ -61,8 +65,25 @@ final class ItemReaders
                 ->crossJoin('spaces as reader_space')
                 ->where('reader_space.id', $spaceId)
                 ->whereExists(SpaceReaders::exists('reader_space.id', 'reader.user_id'))
+                ->when($quizId !== null, static fn (QueryBuilder $query) => $query->where(static fn (QueryBuilder $open) => $open
+                    // The roles of SpacePolicy::managePages
+                    ->whereIn('reader.role', [KnowiiCommunityMemberRole::Admin->value, KnowiiCommunityMemberRole::Moderator->value])
+                    ->orWhereExists(static fn (QueryBuilder $result) => $result->selectRaw('1')->from('quiz_results')
+                        ->where('quiz_results.quiz_id', $quizId)
+                        ->whereColumn('quiz_results.user_id', 'reader.user_id'))))
                 ->count(),
         };
+    }
+
+    /**
+     * The quiz that opens this comment, or null: a quiz of the lesson that gives a grade
+     */
+    private static function quizBefore(int $commentId): ?int
+    {
+        return Quiz::query()
+            ->whereIn('page_id', Comment::query()->whereKey($commentId)->select('page_id'))
+            ->where('pass_mark', '>', 0)
+            ->first(['id'])?->id;
     }
 
     /**

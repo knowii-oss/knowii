@@ -24,6 +24,7 @@ import {
   spaceNotificationLevelDescription,
   spaceNotificationLevelsFor,
 } from './notification-follow.schema';
+import { isolate } from '../utils/isolate.fn';
 import { formatEventRange, formatEventSoon, formatEventStart } from '../utils/time-zone.fn';
 
 const person = (name: string) => ({ cuid: name.toLowerCase(), name, username: name.toLowerCase(), avatar_url: null });
@@ -139,6 +140,28 @@ describe('notificationSentence (#1484)', () => {
     ).toBe('You host this event, and someone commented on it.');
     expect(notificationSentenceHasTitle(parsed)).toBe(false);
     expect(FOLLOWING_KINDS).not.toContain('event_comment');
+  });
+
+  it('writes the line of a comment on a lesson or a page, with its reason, as a level 1 kind (#1440)', () => {
+    const line = (reason: string, type?: string) =>
+      notificationSchema.parse({
+        ...resource,
+        kind: 'lesson_comment',
+        reason,
+        space: { cuid: 's1', slug: 'writing', name: 'Writing', type },
+      });
+
+    expect(notificationSentence(line('wrote_lesson', 'course'))).toBe('Anna commented on your lesson');
+    expect(notificationSentence(line('wrote_lesson', 'pages'))).toBe('Anna commented on your page');
+    expect(notificationSentence(line('manages_lessons', 'course'))).toBe('Anna commented on a lesson');
+    expect(notificationReasonSentence(line('wrote_lesson', 'course'))).toBe('You wrote this lesson, and someone commented on it.');
+    expect(notificationReasonSentence(line('manages_lessons', 'course'))).toBe(
+      `You manage the lessons of ${isolate('Writing')}, and someone commented on one of them.`,
+    );
+    expect(notificationReasonSentence(line('manages_lessons', 'pages'))).toBe(
+      `You manage the pages of ${isolate('Writing')}, and someone commented on one of them.`,
+    );
+    expect(FOLLOWING_KINDS).not.toContain('lesson_comment');
   });
 
   it('never starts a sentence with the word of the "New" marker, for every kind and every state of a line (#1799)', () => {

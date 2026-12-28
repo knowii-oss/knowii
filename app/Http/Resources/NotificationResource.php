@@ -40,11 +40,11 @@ class NotificationResource extends AbstractKnowiiJsonResource
             'kind' => $notification->kind,
             'level' => $notification->kind->level(),
             // The code that the client turns into the sentence "Why did I get this?" (#1475)
-            'reason' => $notification->kind->reason(),
+            'reason' => $notification->reason(),
             // For a thread that the member follows: why they follow it (wrote, replied, manual)
             'follow_reason' => $notification->getAttributes()['follow_reason'] ?? null,
             'community' => ['cuid' => $community->cuid, 'slug' => $community->slug, 'name' => $community->name],
-            'space' => $space === null ? null : ['cuid' => $space->cuid, 'slug' => $space->slug, 'name' => $space->name],
+            'space' => $space === null ? null : ['cuid' => $space->cuid, 'slug' => $space->slug, 'name' => $space->name, 'type' => $space->type],
             // The last author, or null when the account was deleted ("Deleted member")
             'actor' => $notification->actor?->toResource(AuthorResource::class),
             // Up to 3 authors of the bundle (newest first, blocked and deleted authors left out), and the others
@@ -94,7 +94,8 @@ class NotificationResource extends AbstractKnowiiJsonResource
             return $event->title;
         }
 
-        return $notification->page->title ?? ($post === null || $post->isDeleted() ? null : $post->title);
+        // A new lesson, or a comment on a lesson or a page (#1440)
+        return ($notification->page ?? $notification->comment?->page)->title ?? ($post === null || $post->isDeleted() ? null : $post->title);
     }
 
     /**
@@ -129,8 +130,8 @@ class NotificationResource extends AbstractKnowiiJsonResource
             'resource_cuid' => $comment?->communityResource?->cuid,
             // The page of a resource is addressed by its slug
             'resource_slug' => $comment?->communityResource?->slug,
-            // A new lesson of a course (#1475): the lesson is addressed by its slug
-            'page_slug' => $notification->page?->slug,
+            // A new lesson of a course (#1475), or the lesson or the page of a comment (#1440): addressed by its slug
+            'page_slug' => ($notification->page ?? $comment?->page)?->slug,
             // A new event (#1513), or the event of a comment (#1516): the event page opens it, at the comment
             'event_cuid' => ($notification->event ?? $comment?->event)?->cuid,
             'event_slug' => ($notification->event ?? $comment?->event)?->slug,

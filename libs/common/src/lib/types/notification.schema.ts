@@ -5,6 +5,7 @@ import type { DateInput } from '../utils/time-zone.fn';
 import { formatEventRange, formatEventSoon, formatEventStart } from '../utils/time-zone.fn';
 import { followReasonSchema } from './notification-follow.schema';
 import { authorSchema } from './post.schema';
+import { spaceTypeSchema } from './space.schema';
 
 /**
  * The kinds of notifications (#1474, #1497, ADR 0042): level 0 ("Account"), level 1 ("Needs you") and level 2 ("Following").
@@ -23,6 +24,8 @@ export const notificationKindSchema = z.enum([
   'event_new',
   // A first-level comment on an event that the member hosts (#1516)
   'event_comment',
+  // A first-level comment on a lesson or a page (#1440)
+  'lesson_comment',
   // An event that the member answered Yes or Replay only changed (#1482, kind 26)
   'event_changed',
   // An event that the member answered Yes starts in 24 hours, in 1 hour (#1482, kinds 27 and 28)
@@ -57,6 +60,9 @@ export const notificationReasonSchema = z.enum([
   'started_course',
   // The member hosts the event (#1516)
   'hosts_event',
+  // The member wrote the lesson or the page, or manages the lessons in the place of its author (#1440)
+  'wrote_lesson',
+  'manages_lessons',
   // The answer of the member to the event (#1482): Yes or Replay only, Yes, Replay only
   'answered_event',
   'said_yes',
@@ -131,7 +137,8 @@ export const notificationSchema = z.object({
   // For a thread that the member follows: why (wrote, replied, manual)
   follow_reason: followReasonSchema.nullable().optional(),
   community: namedSchema,
-  space: namedSchema.nullable(),
+  // `type` says "lesson" or "page" in a line about a comment of one (#1440)
+  space: namedSchema.extend({ type: spaceTypeSchema.optional() }).nullable(),
   // The last author, null when the account was deleted ("Deleted member")
   actor: authorSchema.nullable(),
   // Up to 3 authors of the bundle, newest first
@@ -247,6 +254,11 @@ export const ACCESS_KINDS: readonly NotificationKind[] = ['access_ends_soon', 'a
 export const NOTIFICATION_NEW_MARKER = 'New';
 
 /**
+ * A page of a course is a lesson (#1440)
+ */
+const lessonWord = (notification: Pick<Notification, 'space'>): string => (notification.space?.type === 'course' ? 'lesson' : 'page');
+
+/**
  * One sentence from the kind, the authors and the live counts (#1484, #1497, design 2.5):
  *
  * 1. "Anna replied to your post", "Marc mentioned you in Open discussion", "Anna commented on your event" (#1516)
@@ -274,6 +286,9 @@ export function notificationSentence(notification: Notification, zone?: string |
     case 'event_comment':
       // [W] #1516
       return `${who} commented on your event`;
+    case 'lesson_comment':
+      // [W] #1440
+      return `${who} commented on ${notification.reason === 'wrote_lesson' ? 'your' : 'a'} ${lessonWord(notification)}`;
     case 'comment_reply':
       return `${who} replied to your comment`;
     case 'mention':
@@ -451,6 +466,11 @@ export function notificationReasonSentence(notification: Pick<Notification, 'rea
     case 'hosts_event':
       // [W] #1516
       return 'You host this event, and someone commented on it.';
+    // [W] #1440
+    case 'wrote_lesson':
+      return `You wrote this ${lessonWord(notification)}, and someone commented on it.`;
+    case 'manages_lessons':
+      return `You manage the ${lessonWord(notification)}s of ${space ?? 'this space'}, and someone commented on one of them.`;
     // [W] #1482
     case 'answered_event':
       return 'You said Yes or Replay only to this event.';

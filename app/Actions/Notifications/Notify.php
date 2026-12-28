@@ -34,6 +34,7 @@ use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use LogicException;
 
 /**
@@ -263,8 +264,11 @@ final class Notify implements Notifies
         // A member who blocked the author gets nothing (ADR 0028, design 6.9)
         $blockers = DB::table('user_blocks')->where('blocked_id', $actorId)->whereIn('blocker_id', array_keys($reasons))->pluck('blocker_id')->all();
 
-        foreach (User::query()->with(['communities', 'accessGroups'])->whereIn('id', array_keys($reasons))->get() as $recipient) {
-            if (in_array($recipient->id, $blockers, true) || ! NotificationAccess::canView($recipient, $community, $space)) {
+        $recipients = User::query()->with(['communities', 'accessGroups'])->whereIn('id', array_keys($reasons))->get();
+        // Nobody is told about a comment that a quiz keeps from them, a mention included (#1440)
+        $closed = NotificationAccess::closedByQuiz($recipients, $item);
+        foreach ($recipients as $recipient) {
+            if (in_array($recipient->id, $blockers, true) || isset($closed[$recipient->id]) || ! NotificationAccess::canView($recipient, $community, $space)) {
                 continue;
             }
 
@@ -274,7 +278,7 @@ final class Notify implements Notifies
 
     /**
      * The members to tell and their reason, by user id. One reason per member: mention first, then reply, then comment
-     * (on a post, or on an event for its host).
+     * (on a post, on an event for its host, or on a lesson for the person who answers for it).
      *
      * @return array<int, KnowiiNotificationKind>
      */
@@ -299,10 +303,23 @@ final class Notify implements Notifies
             } elseif ($item->event_id !== null) {
                 // The host as `host_id` says: deliver() then checks that the host can still read the space
                 $add($item->event?->host_id, KnowiiNotificationKind::EventComment);
+            } elseif ($item->page !== null) {
+                $add(self::answersFor($item->page), KnowiiNotificationKind::LessonComment);
             }
         }
 
         return $reasons;
+    }
+
+    /**
+     * Who gets the comments of a lesson (#1440, ADR 0097): its author, while this person manages the lessons of the space, else
+     * the owner of the community. So a comment always has somebody
+     */
+    private static function answersFor(Page $page): int
+    {
+        $author = $page->author;
+
+        return $author !== null && Gate::forUser($author)->allows('managePages', $page->space) ? $author->id : $page->community->owner_id;
     }
 
     private function write(User $recipient, KnowiiNotificationKind $kind, Post|Comment|ChatMessage $item, Community $community, ?Space $space, int $actorId): void
@@ -367,7 +384,7 @@ final class Notify implements Notifies
     }
 
     /**
-     * The thing that rows bundle on: the post or the event for a comment, the parent comment for a reply, the item for a
+     * The thing that rows bundle on: the post, the event or the lesson for a comment, the parent comment for a reply, the item for a
      * mention
      */
     private function dedupeKey(KnowiiNotificationKind $kind, Post|Comment|ChatMessage $item, string $column): string
@@ -376,6 +393,8 @@ final class Notify implements Notifies
             KnowiiNotificationKind::PostComment => 'post_comment:post:'.($item instanceof Comment ? $item->post_id : $item->id),
             // One open row per event, never one for every event (#1516)
             KnowiiNotificationKind::EventComment => 'event_comment:event:'.($item instanceof Comment ? $item->event_id : $item->id),
+            // One open row per lesson (#1440)
+            KnowiiNotificationKind::LessonComment => 'lesson_comment:page:'.($item instanceof Comment ? $item->page_id : $item->id),
             KnowiiNotificationKind::CommentReply => 'comment_reply:comment:'.($item instanceof Comment ? $item->parent_id : $item->id),
             KnowiiNotificationKind::Mention => 'mention:'.$column.':'.$item->id,
             // The level 2 kinds are written by fanOut(), not here

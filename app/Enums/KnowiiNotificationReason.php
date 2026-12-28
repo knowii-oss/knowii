@@ -22,6 +22,10 @@ enum KnowiiNotificationReason: string
     case StartedCourse = 'started_course';
     // You host the event (#1516)
     case HostsEvent = 'hosts_event';
+    // You wrote the lesson or the page (#1440)
+    case WroteLesson = 'wrote_lesson';
+    // You manage the lessons or the pages of the space, and their author does not any more (#1440)
+    case ManagesLessons = 'manages_lessons';
     // You answered Yes or Replay only to the event (#1482)
     case AnsweredEvent = 'answered_event';
     // You answered Yes to the event (#1482)

@@ -65,7 +65,7 @@ function nlnStart(): void
 /**
  * Each item comes one minute after the one before it
  */
-function nlnComment(User $author, Post|EventModel $on, string $body, ?Comment $parent = null): Comment
+function nlnComment(User $author, Post|EventModel|Page $on, string $body, ?Comment $parent = null): Comment
 {
     test()->travel(1)->minutes();
 
@@ -103,6 +103,14 @@ function nlnWriter(KnowiiNotificationKind $kind): Closure
         $event = EventModel::factory()->create(['community_id' => $t->c['community']->id, 'space_id' => ($t->space_of)(KnowiiSpaceType::Events)->id, 'host_id' => $t->ada->id]);
 
         return static fn (User $author, string $body): Comment => nlnComment($author, $event, $body);
+    }
+    if ($kind === KnowiiNotificationKind::LessonComment) {
+        // Ada wrote the lesson, and she manages the lessons
+        $t->c['community']->users()->updateExistingPivot($t->ada->id, ['role' => 'moderator']);
+        $t->ada = User::query()->findOrFail($t->ada->id);
+        $lesson = Page::factory()->inSpace(($t->space_of)(KnowiiSpaceType::Course))->create(['author_id' => $t->ada->id]);
+
+        return static fn (User $author, string $body): Comment => nlnComment($author, $lesson, $body);
     }
     if ($kind === KnowiiNotificationKind::CommentReply) {
         $post = nlnPost($t->ben, $t->space, 'The harbour');
@@ -188,6 +196,7 @@ function nlnMailed(User $user): array
 dataset('kinds that bundle', [
     KnowiiNotificationKind::PostComment,
     KnowiiNotificationKind::EventComment,
+    KnowiiNotificationKind::LessonComment,
     KnowiiNotificationKind::CommentReply,
     KnowiiNotificationKind::ThreadComment,
     KnowiiNotificationKind::ThreadReply,
@@ -229,7 +238,7 @@ test('a line stays with the items that are left, and goes with the last one', fu
 test('the kinds that bundle are all in the test above: every other kind holds one item', function () {
     $single = [KnowiiNotificationKind::Mention, KnowiiNotificationKind::EventNew, KnowiiNotificationKind::ReportNew, KnowiiNotificationKind::Storage, ...KnowiiNotificationKind::ofEventAnswers(), ...KnowiiNotificationKind::ofModeration(), ...KnowiiNotificationKind::ofAccess()];
 
-    expect(count(KnowiiNotificationKind::cases()))->toBe(count($single) + 8);
+    expect(count(KnowiiNotificationKind::cases()))->toBe(count($single) + 9);
 });
 
 test('the line stays whoever deletes the first item, and however', function (Closure $delete) {
@@ -580,7 +589,7 @@ test('a reply is not left in a line about first comments or first messages', fun
     if ($two instanceof ChatMessage) {
         nlnMessage($this->ben, $two->space, 'an answer to Cleo', $two);
     } else {
-        nlnComment($this->ben, $two->post ?? $two->event, 'an answer to Cleo', $two);
+        nlnComment($this->ben, $two->post ?? $two->event ?? $two->page, 'an answer to Cleo', $two);
     }
     $three = $write($this->dan, 'three');
 
@@ -589,7 +598,7 @@ test('a reply is not left in a line about first comments or first messages', fun
 
     // The message or the comment of Cleo is a marker with one answer: only "three" is left
     expect(nlnShown($this->ada, $kind))->toBe([$three->id, [$this->dan->id], 1]);
-})->with([KnowiiNotificationKind::PostComment, KnowiiNotificationKind::EventComment, KnowiiNotificationKind::SpaceChat]);
+})->with([KnowiiNotificationKind::PostComment, KnowiiNotificationKind::EventComment, KnowiiNotificationKind::LessonComment, KnowiiNotificationKind::SpaceChat]);
 
 test('an item that mentions the member stays in its own line only, and a mention of another member changes nothing', function (KnowiiNotificationKind $kind) {
     $write = nlnWriter($kind);

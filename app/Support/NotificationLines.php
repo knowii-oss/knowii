@@ -27,6 +27,7 @@ final class NotificationLines
         'comment_id' => ['table' => 'comments', 'live' => self::LIVE.' and '.self::NOT_A_MENTION, 'kinds' => [
             KnowiiNotificationKind::PostComment->value => 'other.post_id = subject.post_id and other.parent_id is null',
             KnowiiNotificationKind::EventComment->value => 'other.event_id = subject.event_id and other.parent_id is null',
+            KnowiiNotificationKind::LessonComment->value => 'other.page_id = subject.page_id and other.parent_id is null',
             KnowiiNotificationKind::CommentReply->value => 'other.parent_id = subject.parent_id',
             // Not the comments that tell the member at level 1: a reply to them, or a comment on their post
             KnowiiNotificationKind::ThreadComment->value => 'other.post_id = subject.post_id and line.user_id is distinct from case'

@@ -29,6 +29,9 @@ enum KnowiiNotificationKind: string
     case EventNew = 'event_new';
     // A first-level comment on an event that the member hosts (#1516, ADR 0053)
     case EventComment = 'event_comment';
+    // A first-level comment on a lesson or a page that the member wrote, or that the member answers for as the owner of the
+    // community (#1440, ADR 0097)
+    case LessonComment = 'lesson_comment';
     // An event that the member answered Yes or Replay only moved, changed its place or meeting address, was cancelled or
     // is back on (#1482, ADR 0080, kind 26)
     case EventChanged = 'event_changed';
@@ -60,7 +63,7 @@ enum KnowiiNotificationKind: string
     {
         return match ($this) {
             self::ModerationDecision, self::ReportResult, self::Storage => 0,
-            self::PostComment, self::CommentReply, self::Mention, self::EventComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h, self::EventReplay, self::ReportNew, self::AccessEndsSoon, self::AccessEnded => 1,
+            self::PostComment, self::CommentReply, self::Mention, self::EventComment, self::LessonComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h, self::EventReplay, self::ReportNew, self::AccessEndsSoon, self::AccessEnded => 1,
             self::ThreadComment, self::ThreadReply, self::SpacePost, self::SpaceChat, self::LessonNew, self::EventNew, self::EventReplayYes => 2,
         };
     }
@@ -76,7 +79,7 @@ enum KnowiiNotificationKind: string
     final public function emailGroup(): ?KnowiiNotificationEmailGroup
     {
         return match ($this) {
-            self::Mention, self::CommentReply, self::PostComment, self::EventComment => KnowiiNotificationEmailGroup::RepliesAndMentions,
+            self::Mention, self::CommentReply, self::PostComment, self::EventComment, self::LessonComment => KnowiiNotificationEmailGroup::RepliesAndMentions,
             default => null,
         };
     }
@@ -127,7 +130,7 @@ enum KnowiiNotificationKind: string
             // The one of the page "Storage", which the line opens
             self::Storage => 'communities:read',
             self::PostComment, self::CommentReply, self::Mention, self::ThreadComment, self::ThreadReply, self::SpacePost, self::SpaceChat,
-            self::LessonNew, self::EventNew, self::EventComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h,
+            self::LessonNew, self::EventNew, self::EventComment, self::LessonComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h,
             self::EventReplay, self::EventReplayYes, self::AccessEndsSoon, self::AccessEnded => null,
         };
     }
@@ -145,6 +148,8 @@ enum KnowiiNotificationKind: string
             self::SpacePost, self::SpaceChat, self::EventNew => KnowiiNotificationReason::SpaceEverything,
             self::LessonNew => KnowiiNotificationReason::StartedCourse,
             self::EventComment => KnowiiNotificationReason::HostsEvent,
+            // The owner in the place of the author has another one: Notification::reason()
+            self::LessonComment => KnowiiNotificationReason::WroteLesson,
             self::EventChanged => KnowiiNotificationReason::AnsweredEvent,
             self::EventReminder24h, self::EventReminder1h, self::EventReplayYes => KnowiiNotificationReason::SaidYes,
             self::EventReplay => KnowiiNotificationReason::AskedReplay,
