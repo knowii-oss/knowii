@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Events\ReplayChange;
 use App\ApiRoutes;
 use App\Contracts\Events\RemovesReplays;
 use App\Contracts\Events\SavesReplays;
@@ -549,4 +550,15 @@ test('the state of the row is never one of a film for a link', function () {
     rplCall('PATCH', 'host', ['url' => RPL_LINK])->assertOk();
 
     expect(Replay::query()->sole())->state->toBe(KnowiiReplayState::Ready)->disk->toBeNull()->path->toBeNull()->size_bytes->toBeNull();
+});
+
+test('another film in a replay that is published reaches the people who have the page open (#1937)', function () {
+    Storage::fake('replays');
+    $film = StorageFiles::film($this->event);
+    Event::fake([SpaceContentChanged::class]);
+
+    ReplayChange::of($this->c['owner'], $this->event, null, static fn () => $film->update(['path' => str_replace('.mp4', 'b.mp4', (string) $film->path)]));
+    Event::assertDispatchedTimes(SpaceContentChanged::class, 1);
+    ReplayChange::of($this->c['owner'], $this->event, null, static fn () => null);
+    Event::assertDispatchedTimes(SpaceContentChanged::class, 1);
 });

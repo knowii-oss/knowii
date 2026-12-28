@@ -89,7 +89,7 @@ final class FilmResponse
 
     /**
      * The film as the web server names it, and its real path. Null: another form of path, another place than this server, no
-     * file, or a file that is not in the folder of the films
+     * file, a file that the application cannot read, or a file that is not in the folder of the films
      *
      * @return array{string, string}|null
      */
@@ -107,7 +107,7 @@ final class FilmResponse
         $folder = realpath($disk->path(MediaDisk::FILMS));
         $path = realpath($disk->path((string) $film->path));
 
-        return $folder !== false && $path === implode(DIRECTORY_SEPARATOR, [$folder, $parts[1], $parts[2]]) && is_file($path)
+        return $folder !== false && $path === implode(DIRECTORY_SEPARATOR, [$folder, $parts[1], $parts[2]]) && is_file($path) && is_readable($path)
             ? [$parts[1].'/'.$parts[2], $path]
             : null;
     }
