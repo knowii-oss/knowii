@@ -809,7 +809,7 @@ Every service of `compose.production.yaml` writes its log with the `local` drive
 
 Optional. The voices and the pictures of a live room go through a media server ([LiveKit](https://github.com/livekit/livekit)) that runs beside the application ([ADR 0092](documentation/adr/0092-a-live-room-is-the-place-of-an-event.md)). Without this section, your instance has no more containers, ports or routes than before.
 
-**This version has the live rooms in its API only.** The pages come in a later version: until then a room is for a program that uses the API, and you can prepare your server.
+**This version has the live rooms in the form of an event and in its API.** The page to join a room comes in a later version. With the settings below, "Here, in a live room" is the first choice of the form, so set them only to prepare your server or for a program that uses the API.
 
 The steps are for an instance that runs with `compose.production.yaml`.
 
@@ -891,12 +891,13 @@ A network that lets only TCP on port 443 out cannot take part in both cases, bec
 
    Four more values are optional:
 
-   | Value                | What it does                                                                                                                 |
-   | -------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-   | `ROOMS_MAX_PEOPLE`   | How many people one room holds: 2 to 100 (`12`). One place is kept for a person who runs it                                  |
-   | `ROOMS_MAX_MINUTES`  | How long a session can last: 30 to 1440 minutes (`240`). An event with a live room lasts 20 minutes less at most (see below) |
-   | `ROOMS_MAX_SESSIONS` | How many events with a live room can take place at the same time, in all the communities of the instance: 1 to 20 (`1`)      |
-   | `ROOMS_MAX_BOOKED`   | How many events with a live room one community can have ahead: 1 to 1000 (`30`)                                              |
+   | Value                | What it does                                                                                                                                               |
+   | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `ROOMS_MAX_PEOPLE`   | How many people one room holds: 2 to 100 (`12`). One place is kept for a person who runs it                                                                |
+   | `ROOMS_MAX_CAMERAS`  | How many cameras are on in one session at the same time: 1 to 100 (`12`). The next person reads that the most are on, and still speaks and sees the others |
+   | `ROOMS_MAX_MINUTES`  | How long a session can last: 30 to 1440 minutes (`240`). An event with a live room lasts 20 minutes less at most (see below)                               |
+   | `ROOMS_MAX_SESSIONS` | How many events with a live room can take place at the same time, in all the communities of the instance: 1 to 20 (`1`)                                    |
+   | `ROOMS_MAX_BOOKED`   | How many events with a live room one community can have ahead: 1 to 1000 (`30`)                                                                            |
 
    **The rooms are booked.** A published event with a live room keeps the rooms from 10 minutes before its start to 10 minutes after its end. When they are taken at that time, the event is not published or moved, and the person reads the next free times. So nobody comes to a room that cannot open. With `ROOMS_MAX_SESSIONS=1`, there are 20 minutes between two events. A session that lasts longer than planned goes on until the rooms are booked for another event. The people in it read this 15 minutes before.
 
