@@ -1,0 +1,56 @@
+name: Media image
+
+# Publishes the image of the media programs (media/, #1938, ADR 0094) as ghcr.io/<owner>/<repo>-media:<version>, with the version of
+# media/VERSION, ONLY when the repository variable PUBLISH_IMAGE is "true", as the image of the application (image.yml).
+#
+# A version is published once and never again: compose.media.yaml names it, so a server runs what was tested with it. The job
+# "The recorder" of rooms.yml tests the image, and refuses a change of its content without a new version.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - media/**
+      - .github/workflows/media-image.yml
+  workflow_dispatch:
+
+concurrency:
+  group: media-image
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish
+    if: github.ref == 'refs/heads/main' && vars.PUBLISH_IMAGE == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # Needed to push to the container registry of this repository
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Log in to the GitHub container registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the version, when it is not there yet
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}-media
+        run: |
+          version="$(cat media/VERSION)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "media/VERSION is no version: $version"; exit 1; }
+          if answer="$(docker manifest inspect "$IMAGE:$version" 2>&1)"; then
+            echo "$version is published already"
+            exit 0
+          fi
+          # Only a clear "it is not there" lets a version go out
+          [[ "$answer" == *"manifest unknown"* || "$answer" == *"no such manifest"* || "$answer" == *"not found"* ]] || { echo "The registry gave no clear answer: $answer"; exit 1; }
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" --label "org.opencontainers.image.version=$version" --tag "$IMAGE:$version" media
+          docker push "$IMAGE:$version"

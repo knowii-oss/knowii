@@ -1,0 +1,6 @@
+# Only what the build needs
+tmp
+**/*_test.go
+**/testdata
+Dockerfile
+.dockerignore

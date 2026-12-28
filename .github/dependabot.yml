@@ -50,6 +50,21 @@ updates:
     schedule:
       interval: 'weekly'
 
+  # The media programs (#1938). A change of what their image holds needs a new version in media/VERSION and in compose.media.yaml:
+  # a person adds it to the pull request
+  - package-ecosystem: 'gomod'
+    directory: '/media'
+    schedule:
+      interval: 'weekly'
+    groups:
+      media:
+        patterns:
+          - '*'
+  - package-ecosystem: 'docker'
+    directory: '/media'
+    schedule:
+      interval: 'weekly'
+
   # The workflows pin every action to a full commit. Dependabot moves the commit and the version in the comment.
   - package-ecosystem: 'github-actions'
     directory: '/'

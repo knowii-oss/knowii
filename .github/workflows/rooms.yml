@@ -1,8 +1,9 @@
 name: Rooms
 
 # The media server of the live rooms, for real (#1930, ADR 0092): tools/test/rooms.sh starts compose.media.yaml and runs the
-# contract test of the media server against it. The job `rooms` of ci.yml calls this file for each pull request. The first
-# step ends it in seconds when the pull request changes nothing of the media server.
+# contract test of the media server against it. And the recorder (#1938, ADR 0094): tools/test/recorder.sh tests the programs of
+# media/ and their image. The job `rooms` of ci.yml calls this file for each pull request. The first step of each job ends it in
+# seconds when the pull request changes nothing of it.
 on:
   workflow_call:
   workflow_dispatch:
@@ -79,3 +80,38 @@ jobs:
       - name: Test against the media server
         if: steps.changes.outputs.found == 'true'
         run: bash tools/test/rooms.sh
+
+  recorder:
+    name: The recorder
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Look for a change of the recorder
+        id: changes
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ -z "$BASE_REF" ]; then
+            echo 'found=true' >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          base="$(git merge-base "origin/$BASE_REF" HEAD)"
+          if git diff --quiet "$base" HEAD -- media tools/test/recorder.sh .github/workflows/rooms.yml; then
+            echo 'Nothing of the recorder changed'
+            echo 'found=false' >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo 'found=true' >>"$GITHUB_OUTPUT"
+          # A published version never changes (media-image.yml). The files of the tests are not in the image
+          content=(media ':(exclude,glob)media/**/*_test.go' ':(exclude,glob)media/**/testdata/**' ':(exclude,glob)media/**/matroskatest/**')
+          if git cat-file -e "$base:media/VERSION" 2>/dev/null && ! git diff --quiet "$base" HEAD -- "${content[@]}" && git diff --quiet "$base" HEAD -- media/VERSION; then
+            echo '::error::The content of the media image changed. Write a new version in media/VERSION and in compose.media.yaml'
+            exit 1
+          fi
+      - name: Test the recorder and its image
+        if: steps.changes.outputs.found == 'true'
+        run: bash tools/test/recorder.sh
