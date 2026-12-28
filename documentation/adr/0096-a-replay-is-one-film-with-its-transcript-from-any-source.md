@@ -1,6 +1,6 @@
 # 0096. A replay is one film with its transcript, whatever its source
 
-- Status: Accepted (approved on 2026-12-27). Not built yet
+- Status: Accepted (approved on 2026-12-27). The table, the link and its publication are built (#1936); the films and the transcript are not built yet
 - Date: 2026-12-27
 - Issue: #1412
 - Design: [Live rooms, recordings and replays](../design/rooms/design.md), sections 7.6, 8, 9 and 11

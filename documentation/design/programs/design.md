@@ -393,16 +393,16 @@ The link shows only with the door "groups" and only to a person outside it who d
 
 **A step** is one row: a circle with its number, its title as a link, its type and time ("Lesson, 10 min"). A web address has its host in the place of the type ("example.com, 10 min"). An open row ends with a chevron, or with an arrow when it opens in a new tab: both are hidden from screen readers. An event that is a draft says "Draft, members do not see it" to a person who can see it. A closed step has a lock in the place of the number, and keeps its place in the count. An optional step has no number. From S4 the circle is the control "Mark as done" for a person who started: it shows a check when the pointer or the focus is on it, it is 44 px to touch with 8 px between it and the link, and its name is "Mark as done: Read the guide". "Undo" is the same control. After a web address opened in its new tab, its row says "Did it? Press its number." When a manager took the step out or closed it meanwhile, a press says so ("This step is not in the program any more."), the page loads the program again, and the focus goes to "Steps". A course adds "3 of 8 lessons done", an event its date in the time zone of the person, an optional step its "Only if ..." line. A link opens in a new tab and says so.
 
-| State of a step | How it shows                                                                |
-| --------------- | --------------------------------------------------------------------------- |
-| Next            | The word "Next", a left border, `aria-current="step"`                       |
-| Done            | A check, the title stays a link                                             |
-| Closed          | A lock, text and no link: 5.2                                               |
-| New             | The word "New", until it is done                                            |
-| Cancelled       | The word, no number, and no "Mark as done"                                  |
-| Over, no replay | "Over, no replay yet", no number, and "Were you there? Press the circle."   |
-| To come         | Its date, and no "Mark as done"                                             |
-| Gone            | Not shown. A manager sees above the title: "1 step lost what it points at." |
+| State of a step | How it shows                                                                                                                        |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Next            | The word "Next", a left border, `aria-current="step"`                                                                               |
+| Done            | A check, the title stays a link                                                                                                     |
+| Closed          | A lock, text and no link: 5.2                                                                                                       |
+| New             | The word "New", until it is done                                                                                                    |
+| Cancelled       | The word, no number, and no "Mark as done"                                                                                          |
+| Over, no replay | "Over, no replay yet" while a replay is planned, else "Over, no replay" (#1936). No number, and "Were you there? Press the circle." |
+| To come         | Its date, and no "Mark as done"                                                                                                     |
+| Gone            | Not shown. A manager sees above the title: "1 step lost what it points at."                                                         |
 
 A stage that is done is folded to its title and its result at the next load of the page, never after a press. The stage of the next step is open. When nothing is started, all are open. A stage without a step to show is not shown to a member. For closed steps that follow each other, the second line shows once (5.2, S7).
 
