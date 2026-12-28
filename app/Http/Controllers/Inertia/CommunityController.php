@@ -24,6 +24,7 @@ use App\Support\EventAnswers;
 use App\Support\GettingStarted;
 use App\Support\GettingStartedCard;
 use App\Support\MemberTagsOfMembers;
+use App\Support\NextPrograms;
 use App\Support\NoAccess;
 use App\Support\OidcEntitlements;
 use App\Support\PublicCommunity;
@@ -103,10 +104,11 @@ class CommunityController extends Controller
 
             // The program that the member goes on with, or null (#1864): their own progress. A closure, as the card before
             'runningProgram' => static fn (): ?UserProgramResource => ($program = $card()['running'] ?? null) === null ? null : UserProgramResource::make($program),
-            // When none runs: the program that the member completed, and the one that comes next (#1868), or null
+            // When none runs: the program that the member completed, and the one that comes next, or the others that they can start (#1868), or null
             'afterProgram' => static fn (): ?array => ($after = $card()['after'] ?? null) === null ? null : [
                 'completed' => $after['completed']->only(['cuid', 'title']),
-                'next' => NextProgramResource::make($after['next']),
+                'next' => $after['next'] === null ? null : NextProgramResource::make($after['next']),
+                'other_programs' => NextPrograms::othersInWords($after['others']),
             ],
 
             'permissions' => $this->getCommunityPermissions($community),

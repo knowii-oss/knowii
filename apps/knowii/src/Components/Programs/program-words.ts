@@ -207,6 +207,8 @@ export const PROGRAM_WORDS = {
 
   // At the end, before the words of the managers, in the place of "At the end:"
   outcomeReached: 'You now have:',
+  // The same place, while the person did not say for each stage that they have its result
+  whatDoYouHave: 'What do you have now?',
   completed: 'You completed this program.',
   // In the result of a quiz, after the words of the end
   toTheEnd: 'Go to the end of this page',
@@ -215,6 +217,9 @@ export const PROGRAM_WORDS = {
   // After the completion, for each cause: the person took back a mark, or a manager made an optional step required
   stillLeft: (count: number) => `${countOf(count, 'step')} ${count === 1 ? 'is' : 'are'} left.`,
   otherPrograms: 'See the other programs',
+  // The team chose nothing that this person can start
+  othersOpen: (count: number, only: string | undefined) =>
+    only === undefined ? `${count} more programs are open for you.` : sentence`One more program is open for you: ${only}.`,
 
   // Somebody changed the program while the person marked a step
   stepGone: 'This step is not in the program any more.',
@@ -352,6 +357,9 @@ export const PROGRAM_WORDS = {
 
   // From a course (#1865)
   fromCourse: 'Make a program from this course',
+  // In the empty catalog and in the new editor: the name of a course follows, as a link
+  haveCourse: (count: number) =>
+    count === 1 ? 'You have a course? Make a program from it:' : 'You have courses? Make a program from one of them, for example:',
   fromCourseHelp: 'A draft with a stage for each section and a step for each lesson. The course stays as it is.',
   notMade: 'The program is not made.',
   madeFromCourse: 'This draft has the lessons of the course',
@@ -432,7 +440,9 @@ export const PROGRAM_WORDS = {
   orderDone: 'Done',
   orderHelp: 'Members see the programs in this order. Each move is saved at once.',
   moveProgram: (by: 'up' | 'down', program: string) => `Move ${by}: ${isolate(program)}`,
+  removeNext: (program: string) => `Remove ${isolate(program)}`,
   isNow: (program: string, at: number, total: number) => `${isolate(program)} is now ${at} of ${total}`,
   notMoved: 'The order did not change. Try again.',
+  notMovedOffline: 'The order did not change: no connection. Try again.',
   goneSteps: (count: number) => (count === 1 ? '1 step lost what it points at.' : `${count} steps lost what they point at.`),
 } as const;

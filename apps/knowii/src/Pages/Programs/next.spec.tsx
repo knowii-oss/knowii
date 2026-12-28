@@ -5,6 +5,7 @@ import axe from 'axe-core';
 import type { LockedSpace, Program } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
 import { closedStepOf, followedOf, nextProgramOf, programOf, PROGRAM_COMMUNITY, programStepOf } from '@/test-utils/programs';
+import { sentenceText } from '@/test-utils/sentence-text';
 import ProgramPage from './Show';
 
 vi.mock('@inertiajs/react', () => ({
@@ -76,6 +77,31 @@ describe('what comes next (#1868)', () => {
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
     expect(await violations()).toEqual([]);
+  });
+
+  it.each([
+    [
+      { count: 1, program: { title: 'Letters', slug: 'letters' } },
+      'One more program is open for you: Letters.',
+      'Open the program',
+      '/programs.show/tests/letters',
+    ],
+    [{ count: 3, program: null }, '3 more programs are open for you.', 'See the other programs', '/programs.index/tests'],
+  ])('says at the end how many others are open when the team chose nothing: %j', async (other_programs, line, link, href) => {
+    const { unmount } = show(followedOf(programOf(done, { next_programs: [], other_programs }), COMPLETED));
+    const end = screen.getByText(sentenceText(line)).closest('[data-other-programs]') as HTMLElement;
+    expect(within(end).getByRole('link')).toHaveAccessibleName(link);
+    expect(screen.getByRole('link', { name: link })).toHaveAttribute('href', href);
+    expect(screen.queryByText('What comes next')).toBeNull();
+    expect(await violations()).toEqual([]);
+    unmount();
+
+    // What the team chose is not open for this person: it shows, and the line comes after it
+    const closed = nextProgramOf('c', { title: 'For the choir', can_start: false });
+    show(followedOf(programOf(done, { next_programs: [closed], other_programs }), COMPLETED));
+    expect(screen.getByRole('region', { name: 'What comes next' }).compareDocumentPosition(screen.getByText(sentenceText(line)))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 
   it('is closed at the bottom of the page before the end, and is not there without a program', async () => {

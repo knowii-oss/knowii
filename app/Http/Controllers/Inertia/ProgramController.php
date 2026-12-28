@@ -21,6 +21,7 @@ use App\Support\ProgramAccess;
 use App\Support\ProgramCompletion;
 use App\Support\ProgramPaths;
 use App\Support\ProgramProgress;
+use App\Support\ProgramTargets;
 use App\Support\ProgramWayIn;
 use App\Support\SpaceTree;
 use App\Support\Visit;
@@ -61,6 +62,7 @@ class ProgramController extends Controller
         ProgramAccess::ensureListIsVisible($reader, $community);
         // Two props ask for it, and a reload can ask for one of them: the role is read when the first one asks
         $known = null;
+        $isEmpty = false;
         $canManage = static function () use (&$known, $reader, $community): bool {
             return $known ??= self::manages($reader, $community);
         };
@@ -68,9 +70,10 @@ class ProgramController extends Controller
         // WARNING: aligned with the props of Pages/Programs/Index.tsx
         return Jetstream::inertia()->render($request, 'Programs/Index', [
             ...self::shell($request, $community),
-            'programs' => static function () use ($community, $reader, $canManage): ResourceCollection {
+            'programs' => static function () use ($community, $reader, $canManage, &$isEmpty): ResourceCollection {
                 $manages = $canManage();
                 $programs = $community->programs()->unless($manages, static fn (Builder $all): Builder => $all->where('state', KnowiiProgramState::Published))->orderBy('position')->orderBy('id')->get();
+                $isEmpty = $programs->isEmpty();
                 $programs->each(static fn (Program $program) => $program->setRelation('community', $community));
                 ProgramPaths::counts($reader, $programs, $manages);
                 ProgramProgress::dates($reader, $programs);
@@ -82,6 +85,10 @@ class ProgramController extends Controller
                 return $programs->toResourceCollection();
             },
             'canManage' => $canManage,
+            // For the empty catalog only, after `programs`: the way to a first program from a course
+            'course' => static function () use ($community, $reader, $canManage, &$isEmpty): ?array {
+                return $isEmpty && $canManage() ? ProgramTargets::courseForProgram($reader, $community) : null;
+            },
         ]);
     }
 
@@ -122,7 +129,7 @@ class ProgramController extends Controller
         ProgramAccess::ensureListIsVisible($reader, $community);
         Gate::forUser($reader)->authorize('manage', [Program::class, $community]);
 
-        return self::editor($request, $community, static fn (): ?ProgramResource => null);
+        return self::editor($request, $community, static fn (): ?ProgramResource => null, static fn (): ?array => ProgramTargets::courseForProgram($reader, $community));
     }
 
     /**
@@ -159,11 +166,12 @@ class ProgramController extends Controller
 
     /**
      * @param  Closure(): (ProgramResource|null)  $program
+     * @param  (Closure(): (array{count: int, name: string, slug: string}|null))|null  $course  For a new program: the way that starts at a course
      */
-    private static function editor(Request $request, Community $community, Closure $program): InertiaResponse
+    private static function editor(Request $request, Community $community, Closure $program, ?Closure $course = null): InertiaResponse
     {
         // WARNING: aligned with the props of Pages/Programs/Edit.tsx
-        return Jetstream::inertia()->render($request, 'Programs/Edit', [...self::shell($request, $community), 'program' => $program]);
+        return Jetstream::inertia()->render($request, 'Programs/Edit', [...self::shell($request, $community), 'program' => $program, 'course' => $course]);
     }
 
     /**

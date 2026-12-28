@@ -272,6 +272,24 @@ test('a page of a step has the list only when nothing is left to do, and a list 
         ->and(nextPage(route('programs.index', ['communitySlug' => $this->community->slug]))['programs'][0])->not->toHaveKey('next_programs');
 });
 
+test('at the end, a program without a next one to start says which others the person can start, in the page and in the answer of the last mark', function () {
+    $others = ['count' => 1, 'program' => ['title' => 'Letters that people answer', 'slug' => $this->letters->slug]];
+    $mark = '/steps/'.$this->step->cuid.'/mark';
+    $page = route('pages.show', ['communitySlug' => $this->community->slug, 'spaceSlug' => $this->space->slug, 'pageSlug' => $this->step->page->slug, 'program' => $this->program->slug]);
+    app(FollowsPrograms::class)->start($this->c['member'], $this->program);
+    // Before the end, the page has no place for it
+    expect(nextPage(nextUrl())['program'])->not->toHaveKey('other_programs');
+
+    nextCall('PUT', role: 'member', rest: $mark)->assertOk()->assertJsonPath('data.other_programs', $others);
+    expect(nextPage(nextUrl())['program']['other_programs'])->toBe($others)
+        ->and(nextPage($page)['program']['other_programs'])->toBe($others);
+    nextCall('GET', role: 'member')->assertJsonPath('data.other_programs', $others);
+
+    // The choice of the team is enough
+    nextLinks($this->program, $this->letters);
+    expect(nextPage(nextUrl())['program'])->not->toHaveKey('other_programs');
+});
+
 test('a change of the list of a draft tells the members nothing, and a change of a published program names the community only', function () {
     Event::fake([ProgramsChanged::class]);
     $draft = ($this->make)(NEXT_SECRET, 'draft');
@@ -297,6 +315,12 @@ test('the list costs at most 3 queries, whatever its programs, and the page keep
 
     // The query of the list is there without a program too
     expect($visit())->toBe($one)->and($one - $without)->toBeLessThanOrEqual(2)->and($one - $visit('none'))->toBeLessThanOrEqual(18);
+
+    // At the end, with programs that the person cannot start: one query more for the others
+    app(FollowsPrograms::class)->start($this->c[$role], $this->program);
+    app(MarksProgramSteps::class)->mark($this->c[$role], $this->program, $this->step->cuid);
+    ProgramLink::query()->where('next_program_id', $this->letters->id)->delete();
+    expect($visit() - $visit('none'))->toBeLessThanOrEqual(18);
 })->with(['owner', 'moderator', 'member']);
 
 test('only this class reads the list for a person: a draft and an archived program are for the people who write the programs', function () {

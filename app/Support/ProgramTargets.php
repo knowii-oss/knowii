@@ -86,6 +86,28 @@ final class ProgramTargets
     }
 
     /**
+     * The courses that this person can make a program from (CreatesProgramFromCourse): they read them, and the lessons fit in a
+     * program. Their number, and the first one by its name. Null without one
+     *
+     * WARNING: aligned with CourseForProgram (program.schema.ts)
+     *
+     * @return array{count: int, name: string, slug: string}|null
+     */
+    public static function courseForProgram(User $user, Community $community): ?array
+    {
+        $courses = self::withName(self::of($user, KnowiiProgramStepType::Course, self::spaces($user, $community), [KnowiiSpaceType::Course]), null);
+        if ($courses->isEmpty()) {
+            return null;
+        }
+        $fit = Page::query()->toBase()->whereIn('space_id', $courses->modelKeys())->where('kind', KnowiiPageKind::Page)
+            ->groupBy('space_id')->havingRaw('count(*) <= ?', [Constants::MAX_STEPS_PER_PROGRAM])->pluck('space_id')->all();
+        $courses = $courses->filter(static fn (Space $course): bool => in_array($course->id, $fit, true));
+        $first = $courses->first();
+
+        return $first === null ? null : ['count' => $courses->count(), 'name' => $first->name, 'slug' => $first->slug];
+    }
+
+    /**
      * What the person asks for by its cuid, for the save of a path. Each row is locked against a delete until the steps are
      * written, in the order of ProgramLocks: the spaces, the pages, the events, the resources, each by id. A target that the
      * person cannot read is not in the answer, and takes the queries of one that does not exist

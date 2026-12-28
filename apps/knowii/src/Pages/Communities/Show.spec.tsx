@@ -89,6 +89,7 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
     const after = {
       completed: { cuid: 'p1', title: 'Notes that work' },
       next: nextProgramOf('p2', { title: 'Letters', for_whom: 'You want to write' }),
+      other_programs: null,
     };
     const { unmount } = renderHome([], null, null, after);
 
@@ -101,6 +102,26 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
 
     renderHome([], null, userProgramOf(), after);
     expect(screen.queryByText(/You completed/)).toBeNull();
+  });
+
+  it.each([
+    [
+      { count: 1, program: { title: 'Letters', slug: 'letters' } },
+      'One more program is open for you: Letters.',
+      'Open the program',
+      '/programs.show',
+    ],
+    [{ count: 3, program: null }, '3 more programs are open for you.', 'See the other programs', '/programs.index'],
+  ])('says in one line, with one link, where to go on when the team chose nothing: %j', async (other_programs, line, link, href) => {
+    renderHome([], null, null, { completed: { cuid: 'p1', title: 'Notes that work' }, next: null, other_programs });
+
+    const card = screen.getByRole('region', { name: line });
+    expect(card).toHaveTextContent('You completed Notes that work.');
+    const links = within(card).getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAccessibleName(link);
+    expect(links[0]).toHaveAttribute('href', href);
+    expect((await axe.run(card, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
   });
 
   it('reads the cards of the member again when the home comes from the history of the tab', () => {
