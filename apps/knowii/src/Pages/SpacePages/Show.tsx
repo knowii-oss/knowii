@@ -37,6 +37,7 @@ import { ProgramOutline } from '@/Components/Programs/ProgramOutline';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { useProgramBeside } from '@/Components/Programs/use-program-beside';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
+import { answersOfReload, leaveGonePage } from '@/Components/Spaces/refused-reload';
 import { VideoPlayer } from '@/Components/Video/VideoPlayer';
 import { CourseOutline, OUTLINE_COLUMN_QUERY } from '@/Components/SpacePages/CourseOutline';
 import { CourseMaterials } from '@/Components/SpacePages/CourseMaterials';
@@ -167,10 +168,10 @@ export default function SpacePage(props: Props) {
     event: ['space.page.created', 'space.page.updated', 'space.page.deleted', 'space.pages.reordered'],
     callback: (event, payload) => {
       const data = payload as SpaceContentPayload;
-      // The own delete of the reader leaves the page already: its event does not come back to this page
+      // The own delete of the reader leaves the page already: its event does not come back to this page. A refused reload leaves it
+      // too: the first one that knows wins (`leaveGonePage`)
       if (event === 'space.page.deleted' && data.page_cuid === page.cuid) {
-        showToast({ severity: 'info', summary: 'This page was deleted' });
-        router.visit(spaceHref);
+        leaveGonePage({ href: spaceHref, words: 'This page was deleted', showToast });
         return;
       }
       if (!editing && !editingQuiz) {
@@ -188,6 +189,7 @@ export default function SpacePage(props: Props) {
             ...COMMENTS_PROPS,
             ...programProp,
           ],
+          ...answersOfReload(community.slug, showToast),
         });
       }
     },
