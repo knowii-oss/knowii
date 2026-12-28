@@ -14,6 +14,7 @@ const fromServer = {
   location_visibility: 'members',
   can_view_location: true,
   meeting_url: 'https://meet.example.com/abc',
+  has_room: false,
   place: null,
   my_answer: 'yes',
   can_answer: true,
@@ -49,6 +50,7 @@ describe('eventSchema (#1513)', () => {
       ...withoutSpace,
       can_view_location: false,
       meeting_url: null,
+      has_room: null,
       host: null,
       my_answer: null,
       can_answer: false,
@@ -64,6 +66,8 @@ describe('eventSchema (#1513)', () => {
     expect(event.capacity).toBeNull();
     expect(event.can_view_location).toBe(false);
     expect(event.meeting_url).toBeNull();
+    // Nothing about a live room either (#1931)
+    expect(event.has_room).toBeNull();
     expect(event.host).toBeNull();
     expect(event.space).toBeUndefined();
   });

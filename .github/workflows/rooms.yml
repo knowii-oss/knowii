@@ -41,9 +41,12 @@ jobs:
             app/Exceptions/MediaServerRefusedException.php
             app/Exceptions/MediaServerRejectedException.php
             app/Exceptions/MediaServerUnavailableException.php
+            app/Http/Controllers/Webhooks/RoomWebhookController.php
+            app/Http/Middleware/AnswerOnlyForOwnHostNames.php
             app/Support/Rooms
             tests/Fakes/FakeMediaServer.php
             tests/Unit/MediaServerContractTest.php
+            tests/Unit/RoomWebhookSignatureTest.php
             tools/test/rooms.sh
             .github/workflows/rooms.yml
           )
