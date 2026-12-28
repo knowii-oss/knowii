@@ -57,7 +57,7 @@ const wentAwayWith = (control: Element | null): boolean => focusWentAway() && co
  *
  * Several people can run an event. Each act names the version that this person saw, and the server refuses it when another replay is
  * there: the block then shows the replay of now, with the words of the server. A change that another person makes shows at once, and
- * the block says so. A link that is typed and not sent stays in both cases.
+ * the block says so. A link that is typed and not sent stays in both cases, and after an own "Undo".
  */
 export function EventReplay({ ids, title, replay: given, team: givenTeam, onChanged }: EventReplayProps) {
   const { showToast } = useAppData();
@@ -126,10 +126,12 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
     setAnswer({ to: given, now });
   };
   // The controls of the state before go away: the title of the card takes the focus, and a screen reader reads the new state
-  const done = (words: string, now: EventReplayData | null) => {
+  const done = (words: string, now: EventReplayData | null, keepsLink = false) => {
     showToast({ severity: 'success', summary: words });
     setChanging(false);
-    setLink('');
+    if (!keepsLink) {
+      setLink('');
+    }
     setError(null);
     setIsChangedElsewhere(false);
     if (now === null) {
@@ -182,7 +184,8 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
       focusAfterRender(() => (wentAwayWith(lastFocused.current) ? heading.current : null));
       return;
     }
-    done(words, result.data);
+    // "Undo" brings the field back, with the link that this person typed before another one said "There will be no replay"
+    done(words, result.data, action === 'undo');
     focusAfterRender(() => heading.current);
   };
   const save = (input: Change) => () =>

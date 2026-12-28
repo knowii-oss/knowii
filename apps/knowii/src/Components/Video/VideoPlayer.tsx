@@ -33,7 +33,6 @@ export function VideoPlayer({ video, title }: VideoPlayerProps) {
             title={`Video: ${title}`}
             className="size-full"
             allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-            allowFullScreen
             referrerPolicy="strict-origin-when-cross-origin"
           />
         ) : (

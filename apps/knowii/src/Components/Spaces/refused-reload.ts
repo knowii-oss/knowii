@@ -15,14 +15,24 @@ export const LOST_ACCESS_TEXT = 'You no longer have access to this page.';
 export const NOT_REFRESHED_TEXT = 'This page could not refresh. It stays as it is.';
 
 /**
+ * What the page of a post says when the live message of its delete comes: its space is still there
+ */
+export const POST_DELETED_TEXT = 'This post was deleted';
+
+/**
  * What the shell says when a post is gone: it was deleted, or its space is gone too. The answer of the server does not say which
  */
 export const POST_GONE_TEXT = 'This post is not here any more.';
 
 /**
+ * What the shell says when an event is gone, for the same reason
+ */
+export const EVENT_GONE_TEXT = 'This event is not here any more.';
+
+/**
  * Where the member goes when the open page is gone, and what they read. The page of a program that the managers deleted or took back to
- * draft leads to the catalog, with the words of the program (#1868): the person lost no access. A post leads to the home of the
- * community and not to its space, because the space can be gone with it
+ * draft leads to the catalog, with the words of the program (#1868): the person lost no access. A post and an event lead to the home of
+ * the community and not to their space, because the space can be gone with them
  */
 function placeAfter(response: RefusedAnswer, path: string, homeHref: string): { href: string; words: string } {
   const program = /^(\/community\/[^/]+)\/program\/[^/]+\/?$/.exec(path);
@@ -30,8 +40,9 @@ function placeAfter(response: RefusedAnswer, path: string, homeHref: string): { 
     if (program?.[1] !== undefined) {
       return { href: `${program[1]}/programs`, words: PROGRAM_WORDS.programGone };
     }
-    if (/^\/community\/[^/]+\/space\/[^/]+\/post\/[^/]+\/?$/.test(path)) {
-      return { href: homeHref, words: POST_GONE_TEXT };
+    const item = /^\/community\/[^/]+\/space\/[^/]+\/(post|event)\/[^/]+\/?$/.exec(path)?.[1];
+    if (item !== undefined) {
+      return { href: homeHref, words: item === 'post' ? POST_GONE_TEXT : EVENT_GONE_TEXT };
     }
   }
   return { href: homeHref, words: LOST_ACCESS_TEXT };
@@ -65,7 +76,8 @@ export function isServerFailure({ status }: RefusedAnswer): boolean {
   return status >= HttpStatus.INTERNAL_SERVER_ERROR;
 }
 
-// Every reload of a page of a community shares these two: the shell and the program beside a page can be refused one after the other
+// Every way out of a page of a community shares these two: the shell, the program beside a page and the live message of a delete can come
+// one after the other
 let isLeaving = false;
 let hasFailed = false;
 
@@ -78,9 +90,29 @@ export function reloadWorked(): void {
 }
 
 /**
+ * The one way out of a page that is gone: the first one that knows it says why and leaves, and the ones after it do nothing. A second
+ * visit would stop the first one, and the person would read two messages. The address of the page leaves the history
+ */
+export function leaveGonePage({ href, words, showToast }: { href: string; words: string; showToast: (toast: ToastMessage) => void }): void {
+  if (isLeaving) {
+    return;
+  }
+  isLeaving = true;
+  showToast({ severity: 'info', summary: words, life: LONG_TOAST_LIFE });
+  router.visit(href, {
+    replace: true,
+    // Also when the visit failed: the next refusal then tries again. A question of the page before the visit ("Keep editing")
+    // stops it before it starts, so it gives no second message
+    onFinish: () => {
+      isLeaving = false;
+    },
+  });
+}
+
+/**
  * The answer of the server to a reload that nobody asked for, when it is not the page: for `onHttpException`. A refusal says that
  * the access to the open page ended, for example because its space closed. The member then goes to the home of the community and
- * reads why (#1817; `placeAfter` for a program and a post), and the address of the refused page leaves the history. When the server fails, the page stays with what the
+ * reads why (#1817; `placeAfter` for a program, a post and an event), and the address of the refused page leaves the history. When the server fails, the page stays with what the
  * person typed. The lock page and the page without access show as they are.
  *
  * @param path The path of the page that asked. The member can be on another page when the answer comes
@@ -109,18 +141,8 @@ export function handleRefusedReload(
     return undefined;
   }
   // Two reloads can be refused one after the other, and the member may be on another page already: one message
-  if (!isLeaving && isStillHere) {
-    isLeaving = true;
-    const { href, words } = placeAfter(response, path, homeHref);
-    showToast({ severity: 'info', summary: words, life: LONG_TOAST_LIFE });
-    router.visit(href, {
-      replace: true,
-      // Also when the visit failed: the next refusal then tries again. A question of the page before the visit ("Keep editing")
-      // stops it before it starts, so it gives no second message
-      onFinish: () => {
-        isLeaving = false;
-      },
-    });
+  if (isStillHere) {
+    leaveGonePage({ ...placeAfter(response, path, homeHref), showToast });
   }
   return false;
 }

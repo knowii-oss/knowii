@@ -4,10 +4,12 @@ import userEvent from '@testing-library/user-event';
 import { router } from '@inertiajs/react';
 import type { Comment, Community, Pagination, Post, PostPermissions, Space } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { Toaster } from '@/Components/ui';
 import { ReportContext } from '@/Components/Reports/report-context';
+import { handleRefusedReload, reloadWorked } from '@/Components/Spaces/refused-reload';
 import PostPage from './Show';
 import { MODERATION_RULES, SPAM_RULE } from '@/test-utils/moderation-rules';
-import { dropAndReconnect } from '@/test-utils/fake-echo';
+import { dropAndReconnect, emitSocketEvent } from '@/test-utils/fake-echo';
 import { sentenceText } from '@/test-utils/sentence-text';
 import { chooseInMenu, menuEntries } from '@/test-utils/content-menu';
 
@@ -128,6 +130,7 @@ function renderPage(
         commentsPagination={pagination}
         permissions={permissions}
       />
+      <Toaster />
     </AppDataProvider>,
   );
 }
@@ -552,6 +555,8 @@ describe('the marker of a post that the team removed (#1394, reports design 7.1 
 describe('PostPage after a lost connection', () => {
   const drop = () => act(() => dropAndReconnect('community.c1.space.s1'));
   beforeEach(() => {
+    // The page of the test before never ended its visit
+    reloadWorked();
     vi.mocked(router.visit).mockClear();
     vi.spyOn(knowiiApiClient.communities.comments, 'list').mockReturnValue(new Promise(() => undefined));
   });
@@ -601,5 +606,51 @@ describe('PostPage after a lost connection', () => {
     await waitFor(() =>
       expect(router.visit).toHaveBeenCalledExactlyOnceWith('/communities.show', expect.objectContaining({ replace: true })),
     );
+  });
+
+  // The live message of the delete and the refused reload can come one after the other, in both orders, before the page is left
+  it.each([
+    ['the live message first', '/spaces.show', 'This post was deleted', 'This post is not here any more.'],
+    ['the refusal first', '/communities.show', 'This post is not here any more.', 'This post was deleted'],
+  ])('leaves a deleted post once, with one message: %s', async (_order, href, words, otherWords) => {
+    window.history.replaceState(null, '', '/community/tests/space/general/post/my-plan');
+    // As the router does: a new visit ends the one that runs
+    let endVisit: (() => void) | undefined;
+    vi.mocked(router.visit).mockImplementation((_href, options) => {
+      endVisit?.();
+      endVisit = () => options?.onFinish?.({} as never);
+    });
+    vi.spyOn(knowiiApiClient.communities.posts, 'get').mockResolvedValue({ ok: false, status: 404, message: 'No', errors: {} });
+    renderPage([]);
+    const isDeleted = () =>
+      act(() => emitSocketEvent('community.c1.space.s1', 'space.post.deleted', { space_cuid: 's1', post_cuid: 'p1' }));
+    const isRefused = async () => {
+      drop();
+      await act(async () => undefined);
+    };
+
+    if (words === 'This post was deleted') {
+      isDeleted();
+      await isRefused();
+    } else {
+      await isRefused();
+      isDeleted();
+    }
+    // The shell reads the page again too (CommunityShell, which this test does not have): its answer comes last
+    const shellSays = vi.fn();
+    act(
+      () =>
+        void handleRefusedReload(
+          { status: 404, data: null },
+          { homeHref: '/communities.show', path: window.location.pathname, showToast: shellSays },
+        ),
+    );
+
+    expect(router.visit).toHaveBeenCalledExactlyOnceWith(href, expect.objectContaining({ replace: true }));
+    expect(screen.getAllByText(words)).toHaveLength(1);
+    expect(screen.queryByText(otherWords)).toBeNull();
+    expect(shellSays).not.toHaveBeenCalled();
+    act(() => endVisit?.());
+    vi.mocked(router.visit).mockReset();
   });
 });

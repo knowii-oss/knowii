@@ -946,10 +946,12 @@ describe('a reload that the server refuses (#1817)', () => {
   });
 
   it.each([
-    [404, 'This post is not here any more.', 'You no longer have access to this page.'],
-    [403, 'You no longer have access to this page.', 'This post is not here any more.'],
-  ])('goes to the home of the community with one message when the open post answers %i', async (status, words, otherWords) => {
-    renderAt('/community/tests/space/general/post/my-plan');
+    ['post', 404, 'This post is not here any more.', 'You no longer have access to this page.'],
+    ['post', 403, 'You no longer have access to this page.', 'This post is not here any more.'],
+    ['event', 404, 'This event is not here any more.', 'You no longer have access to this page.'],
+    ['event', 403, 'You no longer have access to this page.', 'This event is not here any more.'],
+  ])('goes to the home of the community with one message when the open %s answers %i', async (item, status, words, otherWords) => {
+    renderAt(`/community/tests/space/general/${item}/my-plan`);
     comeBack();
     act(() => void reloadAt(-1).onHttpException?.({ status, data: { component: 'Error', props: { status } } }));
 

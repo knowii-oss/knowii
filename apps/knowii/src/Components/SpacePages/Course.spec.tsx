@@ -85,6 +85,9 @@ describe('Course spaces (#1188)', () => {
 
     const player = screen.getByTitle('Video: Install Obsidian');
     expect(player).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1');
+    // One attribute says it: a browser warns when the frame has "allowfullscreen" too
+    expect(player.getAttribute('allow')).toContain('fullscreen');
+    expect(player).not.toHaveAttribute('allowfullscreen');
     expect(player).toHaveAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
   });
 
