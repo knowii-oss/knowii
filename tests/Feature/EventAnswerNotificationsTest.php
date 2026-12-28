@@ -438,6 +438,28 @@ test('a replay that goes away before its job runs tells nobody, and the next pub
     Queue::assertPushed(NotifyEventAnswers::class, 2);
 })->with(['take back', 'remove']);
 
+test('an account that is deleted while the members are told gets no line, and the others get theirs', function () {
+    $this->travelTo($this->event->ends_at->addHour());
+    Queue::fake();
+    app(SavesReplays::class)->save($this->c['host'], $this->event, ['url' => 'https://video.example.com/replay', 'published' => true]);
+    $sql = [];
+    DB::listen(function (QueryExecuted $query) use (&$sql) {
+        $sql[] = strtolower($query->sql);
+        // The job knows its recipients and reads their lines: the account goes at this moment
+        if (preg_match('/^select .* from "notifications"/', end($sql)) === 1 && User::query()->whereKey($this->c['member']->id)->exists()) {
+            User::query()->whereKey($this->c['member']->id)->toBase()->delete();
+        }
+    });
+
+    Queue::pushed(NotifyEventAnswers::class)->sole()->handle(app(Notifies::class));
+
+    expect(enaWho(KnowiiNotificationKind::EventReplay))->toBe(['replay'])
+        ->and(enaWho(KnowiiNotificationKind::EventReplayYes))->toBe(['admin', 'blocker']);
+    // The accounts stay until the commit: the lock comes before the insert
+    $steps = array_values(preg_grep('/^select .* from "users" .* order by "id" asc for key share$|^insert into "notifications"/', $sql));
+    expect($steps)->toHaveCount(2)->and($steps[0])->toStartWith('select')->and($steps[1])->toStartWith('insert');
+});
+
 test('the replay added by a member who said Yes does not tell that member, and inside Notify::silenced() tells nobody', function () {
     $this->travelTo($this->event->ends_at->addHour());
     app(SavesReplays::class)->save($this->c['admin'], $this->event, ['url' => 'https://video.example.com/replay']);

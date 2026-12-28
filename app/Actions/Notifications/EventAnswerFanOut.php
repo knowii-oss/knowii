@@ -174,6 +174,11 @@ final class EventAnswerFanOut
 
         $fresh = array_diff_key($kinds, $existing->all());
         if ($fresh !== []) {
+            // Only the accounts that still exist, locked until the commit as the insert does: an account that is deleted at
+            // the same moment gets no row, and the other members get theirs
+            $fresh = array_intersect_key($fresh, User::query()->whereKey(array_keys($fresh))->orderBy('id')->lock('for key share')->pluck('id', 'id')->all());
+        }
+        if ($fresh !== []) {
             $rows = [];
             foreach ($fresh as $userId => $kind) {
                 $rows[] = [
