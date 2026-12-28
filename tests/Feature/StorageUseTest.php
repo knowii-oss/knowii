@@ -11,14 +11,18 @@ use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiCourseMaterialKind;
 use App\Enums\KnowiiSpaceType;
+use App\Jobs\TellAboutStorage;
 use App\Models\Community;
 use App\Models\CommunityResource;
+use App\Models\Replay;
+use App\Models\StorageAlert;
 use App\Models\Upload;
 use App\Models\User;
 use App\Support\CommunityResourceFiles;
 use App\Support\StorageUse;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Tests\StorageFiles;
@@ -30,6 +34,7 @@ use Tests\StorageFiles;
 beforeEach(function () {
     Storage::fake('public');
     Storage::fake('local');
+    Storage::fake('replays');
     $this->c = communityWithMembers();
     $this->community = $this->c['community'];
     $this->owner = $this->c['owner'];
@@ -92,10 +97,12 @@ test('the kinds together are the sum', function () {
     StorageFiles::image($this->owner, $this->community);
     StorageFiles::material($this->owner, $this->course, kilobytes: 7);
     StorageFiles::article($this->library);
+    StorageFiles::film(StorageFiles::event($this->community));
 
     $kinds = StorageUse::ofKinds($this->community);
 
     expect($kinds)->toBe([
+        'replays' => StorageFiles::bytesOnDisk(['replays']),
         'images' => StorageFiles::bytesOnDisk(['public']) - CommunityResource::query()->sum('captured_images_bytes'),
         'course_files' => 7 * 1024 + 9,
         'article_images' => (int) CommunityResource::query()->sum('captured_images_bytes'),
@@ -250,4 +257,38 @@ test('the indexes of the sum are whole', function () {
 
     expect($indexes)->toContain('uploads_storage_index', 'course_materials_storage_index', 'community_resources_storage_index', 'communities_personal_owner_index', 'notifications_storage_alert_unique')
         ->and(DB::table('pg_index')->where('indisvalid', false)->count())->toBe(0);
+});
+
+test('a film counts from the moment of its row, and goes from the sum with it', function () {
+    $event = StorageFiles::event($this->community);
+    StorageFiles::film($event);
+    expect(StorageUse::of($this->community))->toBe(30 * 1024)->toBe(StorageFiles::bytesOnDisk())
+        ->and(StorageUse::countOfKinds($this->community)['replays'])->toBe(1);
+
+    // A link takes nothing, and neither does "there is no replay"
+    Replay::factory()->of(StorageFiles::event($this->community))->create();
+    Replay::factory()->of(StorageFiles::event($this->community))->none()->create();
+    expect(StorageUse::countOfKinds($this->community)['replays'])->toBe(1)->and(StorageUse::of($this->community))->toBe(30 * 1024);
+});
+
+test('a film that exists is counted in a full community, and the managers are told once', function () {
+    Queue::fake();
+    config()->set('communities.storage_bytes', 20 * 1024);
+
+    StorageFiles::film(StorageFiles::event($this->community));
+
+    expect(StorageUse::of($this->community))->toBe(30 * 1024)
+        ->and(StorageAlert::query()->pluck('percent')->sort()->values()->all())->toBe([StorageAlert::NEARLY_FULL, StorageAlert::FULL]);
+    Queue::assertPushed(TellAboutStorage::class, 1);
+
+    StorageFiles::film(StorageFiles::event($this->community));
+    expect(StorageAlert::query()->count())->toBe(2);
+    Queue::assertPushed(TellAboutStorage::class, 1);
+});
+
+test('a record that writes nothing tells nobody', function () {
+    config()->set('communities.storage_bytes', 1);
+
+    expect(StorageUse::record($this->community, static fn (): null => null))->toBeNull()
+        ->and(StorageAlert::query()->count())->toBe(0);
 });

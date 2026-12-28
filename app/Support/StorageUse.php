@@ -16,11 +16,12 @@ use Illuminate\Support\Facades\DB;
  * What the files of a community take (#1909, ADR 0089): the one sum, over its rows. Nothing counts up or down, so the sum is
  * right after an upload, a delete, a cascade, an import and a restore.
  *
- * The images of the community with their smaller versions, the files of its courses and the images of its captured articles
- * count. Links, text, the picture of an account and the cover of a resource do not. The personal communities of one account
+ * The films of its replays, the images of the community with their smaller versions, the files of its courses and the images of
+ * its captured articles count. Links, text, the picture of an account and the cover of a resource do not. The personal communities of one account
  * share one storage: each of them gives the sum of all.
  *
- * A new file asks for its room here: `assertRoom` before the work on the file, then `reserve` around the write of its row.
+ * A new file asks for its room here: `assertRoom` before the work on the file, then `reserve` around the write of its row. A film
+ * that is there already asks nothing: `record` counts it.
  */
 final class StorageUse
 {
@@ -35,7 +36,7 @@ final class StorageUse
     /**
      * The same, for each kind of file
      *
-     * @return array{images: int, course_files: int, article_images: int}
+     * @return array{replays: int, images: int, course_files: int, article_images: int}
      */
     public static function ofKinds(Community $community): array
     {
@@ -51,22 +52,23 @@ final class StorageUse
     }
 
     /**
-     * How many images, course files and articles with images there are
+     * How many films, images, course files and articles with images there are
      *
-     * @return array{images: int, course_files: int, article_images: int}
+     * @return array{replays: int, images: int, course_files: int, article_images: int}
      */
     public static function countOfKinds(Community $community): array
     {
         [$in, $target] = self::scope($community);
-        /** @var object{images: int, course_files: int, article_images: int} $counts */
+        /** @var object{replays: int, images: int, course_files: int, article_images: int} $counts */
         $counts = DB::selectOne(
-            "SELECT (SELECT count(*) FROM uploads WHERE community_id {$in}) AS images, "
+            "SELECT (SELECT count(*) FROM replays WHERE size_bytes IS NOT NULL AND community_id {$in}) AS replays, "
+            ."(SELECT count(*) FROM uploads WHERE community_id {$in}) AS images, "
             ."(SELECT count(*) FROM course_materials WHERE size_bytes IS NOT NULL AND community_id {$in}) AS course_files, "
             ."(SELECT count(*) FROM community_resources WHERE captured_images_bytes > 0 AND community_id {$in}) AS article_images",
-            [$target, $target, $target],
+            [$target, $target, $target, $target],
         );
 
-        return ['images' => $counts->images, 'course_files' => $counts->course_files, 'article_images' => $counts->article_images];
+        return ['replays' => $counts->replays, 'images' => $counts->images, 'course_files' => $counts->course_files, 'article_images' => $counts->article_images];
     }
 
     /**
@@ -83,19 +85,20 @@ final class StorageUse
 
     /**
      * @param  literal-string  $in
-     * @return array{images: int, course_files: int, article_images: int}
+     * @return array{replays: int, images: int, course_files: int, article_images: int}
      */
     private static function sums(string $in, int $target): array
     {
-        /** @var object{images: int, course_files: int, article_images: int} $sums */
+        /** @var object{replays: int, images: int, course_files: int, article_images: int} $sums */
         $sums = DB::selectOne(
-            "SELECT (SELECT coalesce(sum(coalesce(stored_bytes, size_bytes)), 0)::bigint FROM uploads WHERE community_id {$in}) AS images, "
+            "SELECT (SELECT coalesce(sum(size_bytes), 0)::bigint FROM replays WHERE size_bytes IS NOT NULL AND community_id {$in}) AS replays, "
+            ."(SELECT coalesce(sum(coalesce(stored_bytes, size_bytes)), 0)::bigint FROM uploads WHERE community_id {$in}) AS images, "
             ."(SELECT coalesce(sum(size_bytes), 0)::bigint FROM course_materials WHERE size_bytes IS NOT NULL AND community_id {$in}) AS course_files, "
             ."(SELECT coalesce(sum(captured_images_bytes), 0)::bigint FROM community_resources WHERE captured_images_bytes > 0 AND community_id {$in}) AS article_images",
-            [$target, $target, $target],
+            [$target, $target, $target, $target],
         );
 
-        return ['images' => $sums->images, 'course_files' => $sums->course_files, 'article_images' => $sums->article_images];
+        return ['replays' => $sums->replays, 'images' => $sums->images, 'course_files' => $sums->course_files, 'article_images' => $sums->article_images];
     }
 
     /**
@@ -154,6 +157,33 @@ final class StorageUse
         });
 
         return $result instanceof StorageFullException ? throw $result : $result['row'];
+    }
+
+    /**
+     * Writes the row of a file that exists already, and that nobody can refuse any more: the film of a session that is over. It
+     * counts, the managers are told as after an upload, and a full community keeps it.
+     *
+     * `$write` runs under the lock of the storage. It takes the lock of the event after it, as every writer does (community, space,
+     * event), and writes nothing when the event is gone: the caller then deletes the file.
+     *
+     * @template TRow of Model|null
+     *
+     * @param  Closure(): TRow  $write
+     * @return TRow
+     */
+    public static function record(Community $community, Closure $write): ?Model
+    {
+        return DB::transaction(static function () use ($community, $write): ?Model {
+            self::lock($community);
+            $before = self::of($community);
+            $row = $write();
+            $limit = Features::limit($community, KnowiiLimit::Storage);
+            if ($limit !== null && $row !== null) {
+                StorageAlerts::check($community, $before, self::of($community), $limit);
+            }
+
+            return $row;
+        });
     }
 
     /**

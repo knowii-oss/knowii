@@ -4,9 +4,12 @@ namespace Database\Factories;
 
 use App\Enums\KnowiiReplaySource;
 use App\Enums\KnowiiReplayState;
+use App\Models\Community;
 use App\Models\Event;
 use App\Models\Replay;
+use App\Support\Films\MediaDisk;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Support\Str;
 
 /**
  * @extends Factory<Replay>
@@ -56,6 +59,13 @@ class ReplayFactory extends Factory
      */
     final public function film(KnowiiReplaySource $source = KnowiiReplaySource::Recording): static
     {
-        return $this->state(fn () => ['source' => $source, 'url' => null, 'disk' => 'replays', 'path' => 'films/'.$this->faker->lexify('????????').'.mp4', 'size_bytes' => 1_000_000, 'duration_ms' => 3_600_000]);
+        return $this->state(fn () => [
+            'source' => $source,
+            'url' => null,
+            'disk' => MediaDisk::DISK,
+            'path' => static fn (array $attributes): string => MediaDisk::FILMS.'/'.Community::query()->whereKey($attributes['community_id'])->value('cuid').'/'.Str::random(40).'.mp4',
+            'size_bytes' => 1_000_000,
+            'duration_ms' => 3_600_000,
+        ]);
     }
 }

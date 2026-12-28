@@ -5,12 +5,14 @@ import { bytesInWords, isolate } from '@knowii/common';
  * The words of the storage of a community (#1909)
  */
 export const KIND_NAMES: Record<StorageKind, string> = {
+  replays: 'Films of replays',
   images: 'Images in posts, comments, chats, pages and events',
   course_files: 'Files of courses',
   article_images: 'Images of saved articles',
 };
 
 const THINGS: Record<StorageKind, [string, string]> = {
+  replays: ['film', 'films'],
   images: ['image', 'images'],
   course_files: ['file', 'files'],
   article_images: ['article', 'articles'],
@@ -33,17 +35,20 @@ export const STORAGE_WORDS = {
   account: (bytes: number) => `All your personal communities count together. This one takes ${bytesInWords(bytes)}.`,
   notCounted: 'Text, profile pictures and exports do not count.',
   deleteThere: 'Open the place of a file to delete it.',
-  atOnce: 'The room of a course file or an article is back at once.',
+  atOnce: 'The room of a film, a course file or an article is back at once.',
   nextNight: (days: number) =>
     `The room of an image is back in the next night, once the image is ${days === 1 ? '1 day' : `${days} days`} old.`,
 };
 
 /**
- * What a file is. An image has no name: its place says which one it is
+ * What a file is. A film and an image have no name: their place says which one it is
  */
 export function fileName(file: StorageFile): string {
   if (file.name !== null) {
     return file.name;
+  }
+  if (file.kind === 'replays') {
+    return 'The film of a replay';
   }
   if (file.is_private) {
     return 'An image in a private conversation';

@@ -21,7 +21,7 @@ final class StorageMessages
      */
     public static function refusal(Community $community, ?User $user, KnowiiStorageKind $kind, int $bytes, int $used, int $limit): StorageFullException
     {
-        $isFile = $kind === KnowiiStorageKind::CourseFiles;
+        $isFile = $kind === KnowiiStorageKind::CourseFiles || $kind === KnowiiStorageKind::Replays;
         if ($user === null || ! CommunityRoles::isOwnerOrAdmin($user, $community)) {
             return new StorageFullException('This community has no room for this '.($isFile ? 'file.' : 'image.'));
         }

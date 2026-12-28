@@ -4,6 +4,7 @@ import { cn } from '@/Components/ui';
 import { countInWords, KIND_NAMES } from './storage-words';
 
 const KIND_CLASSES: Record<StorageKind, string> = {
+  replays: 'bg-tag-purple',
   images: 'bg-secondary-text',
   course_files: 'bg-tag-blue',
   article_images: 'bg-tag-teal',

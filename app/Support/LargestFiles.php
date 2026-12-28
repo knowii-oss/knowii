@@ -9,6 +9,7 @@ use App\Models\Community;
 use App\Models\CommunityResource;
 use App\Models\CourseMaterial;
 use App\Models\Post;
+use App\Models\Replay;
 use App\Models\Space;
 use App\Models\Upload;
 use App\Models\UploadUsage;
@@ -42,10 +43,32 @@ final readonly class LargestFiles
     {
         $list = new self($community, StorageUse::communitiesOf($community), $reader);
         // The role of the reader is read once, not for each file
-        $files = CommunityRoles::withKnownReader($reader, $community, static fn (): array => [...$list->images(), ...$list->courseFiles(), ...$list->articles()]);
+        $files = CommunityRoles::withKnownReader($reader, $community, static fn (): array => [...$list->films(), ...$list->images(), ...$list->courseFiles(), ...$list->articles()]);
         usort($files, static fn (array $a, array $b): int => $b['bytes'] <=> $a['bytes']);
 
         return array_slice($files, 0, Constants::MAX_LARGEST_FILES);
+    }
+
+    /**
+     * The films of the replays (#1937). A film has no name of its own: its place is its event
+     *
+     * @return list<LargestFile>
+     */
+    private function films(): array
+    {
+        return array_values(Replay::query()->whereIn('community_id', $this->communities)->whereNotNull('size_bytes')
+            ->with(['event.space.community'])
+            ->orderByDesc('size_bytes')->orderBy('id')->limit(Constants::MAX_LARGEST_FILES)->get()
+            ->map(function (Replay $film): array {
+                $event = $film->event;
+
+                return self::file(
+                    KnowiiStorageKind::Replays, null, (int) $film->size_bytes,
+                    Gate::forUser($this->reader)->check('view', $event)
+                        ? $this->place(KnowiiStoragePlace::Event, $event->title, $event->space, ItemAddress::ofPage($event, $event->space->community, $event->space))
+                        : null,
+                );
+            })->all());
     }
 
     /**

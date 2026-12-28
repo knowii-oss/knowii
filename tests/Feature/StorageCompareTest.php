@@ -20,11 +20,13 @@ use Tests\StorageFiles;
 beforeEach(function () {
     Storage::fake('public');
     Storage::fake('local');
+    Storage::fake('replays');
     $this->c = communityWithMembers();
     $course = StorageFiles::space($this->c['community'], KnowiiSpaceType::Course);
     $this->image = StorageFiles::image($this->c['owner'], $this->c['community']);
     $this->material = StorageFiles::material($this->c['owner'], $course);
     $this->article = StorageFiles::article(StorageFiles::space($this->c['community'], KnowiiSpaceType::Resources));
+    $this->film = StorageFiles::film(StorageFiles::event($this->c['community']));
     // The files have the time of the machine
     $this->travel(2)->days();
     Log::spy();
@@ -41,8 +43,8 @@ function storageCompare(): array
 function storageCompareState(): array
 {
     return [
-        DB::table('uploads')->orderBy('id')->get()->all(), DB::table('course_materials')->orderBy('id')->get()->all(), DB::table('community_resources')->orderBy('id')->get()->all(),
-        collect(['public', 'local'])->flatMap(fn (string $disk) => collect(Storage::disk($disk)->allFiles())->mapWithKeys(fn (string $path): array => [$disk.':'.$path => md5((string) Storage::disk($disk)->get($path))]))->all(),
+        DB::table('uploads')->orderBy('id')->get()->all(), DB::table('course_materials')->orderBy('id')->get()->all(), DB::table('community_resources')->orderBy('id')->get()->all(), DB::table('replays')->orderBy('id')->get()->all(),
+        collect(['public', 'local', 'replays'])->flatMap(fn (string $disk) => collect(Storage::disk($disk)->allFiles())->mapWithKeys(fn (string $path): array => [$disk.':'.$path => md5((string) Storage::disk($disk)->get($path))]))->all(),
     ];
 }
 
@@ -57,18 +59,20 @@ test('a row without its file is found, for each kind of file', function () {
     UploadFiles::delete('public', $this->image->path, $this->image->sizes);
     Storage::disk('local')->delete($this->material->path);
     CommunityResourceFiles::delete([$this->article->cuid]);
+    Storage::disk('replays')->delete((string) $this->film->path);
 
-    expect(storageCompare())->toBe([3, 0, 0]);
-    Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context): bool => $context['missing_files'] === 3
-        && $context['examples']['missing_files'] === [$this->image->path, $this->material->path, CommunityResourceFiles::imagesFolder($this->article->cuid)]);
+    expect(storageCompare())->toBe([4, 0, 0]);
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context): bool => $context['missing_files'] === 4
+        && $context['examples']['missing_files'] === [$this->image->path, $this->material->path, $this->film->path, CommunityResourceFiles::imagesFolder($this->article->cuid)]);
 });
 
 test('a file without its row is found, for each kind of file, and an image counts once with its versions', function () {
     DB::table('uploads')->delete();
     DB::table('course_materials')->delete();
     DB::table('community_resources')->delete();
+    DB::table('replays')->delete();
 
-    expect(storageCompare())->toBe([0, 3, 0]);
+    expect(storageCompare())->toBe([0, 4, 0]);
 });
 
 test('the files of a community that is gone are found', function () {
@@ -82,17 +86,19 @@ test('the rows of a disk that is not the one of new files are compared too', fun
     Storage::fake('archive');
     DB::table('uploads')->update(['disk' => 'archive']);
     DB::table('course_materials')->update(['disk' => 'archive']);
+    DB::table('replays')->update(['disk' => 'archive']);
 
-    // The two files are on the disks of new files, where no row names them any more
-    expect(storageCompare())->toBe([2, 2, 0]);
+    // The files are on the disks of new files, where no row names them any more
+    expect(storageCompare())->toBe([3, 3, 0]);
 });
 
 test('a row with another size than its files is found, for each kind of file', function () {
     Storage::disk('public')->delete(UploadFiles::sizePath($this->image->path, 640));
     DB::table('course_materials')->update(['size_bytes' => 1]);
     DB::table('community_resources')->where('id', $this->article->id)->update(['captured_images_bytes' => 1]);
+    DB::table('replays')->update(['size_bytes' => 1]);
 
-    expect(storageCompare())->toBe([0, 0, 3]);
+    expect(storageCompare())->toBe([0, 0, 4]);
 });
 
 test('an image that is not measured yet has no size to compare, but its file must be there', function () {

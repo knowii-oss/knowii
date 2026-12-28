@@ -538,13 +538,14 @@ An upload has smaller versions ([ADR 0040](../adr/0040-stored-sizes-of-uploaded-
 
 `App\Support\StorageUse` is the one place that counts what the files of a community take, and that gives a new file its room (#1909, [ADR 0089](../adr/0089-the-storage-of-a-community-is-the-sum-of-its-stored-files.md)):
 
-1. `StorageUse::of()` is a sum over `uploads.stored_bytes`, `course_materials.size_bytes` and `community_resources.captured_images_bytes`. No counter exists, so a delete, a cascade and a restore need no code. A new kind of file adds its size to this sum, to `KnowiiStorageKind`, to `LargestFiles` and to `CompareStorage`.
+1. `StorageUse::of()` is a sum over `replays.size_bytes`, `uploads.stored_bytes`, `course_materials.size_bytes` and `community_resources.captured_images_bytes`. No counter exists, so a delete, a cascade and a restore need no code. A new kind of file adds its size to this sum, to `KnowiiStorageKind`, to `LargestFiles` and to `CompareStorage`.
 2. `assertRoom()` answers before the work on a file, without a lock. `reserve()` decides: it locks the community (or the account, for a personal community) `for no key update`, reads the sum, and writes the row of the file in the same transaction. The caller wrote the file before, and deletes it when `reserve()` throws.
 3. The limit is `Features::limit($community, KnowiiLimit::Storage)`: `App\Support\StorageLimits` reads the settings. Null is no limit, and then there is no lock, no state and no message.
 4. A refusal is a `StorageFullException` (409, `metadata.reason` is `storage_full`). The numbers and the address of the page are for the owner and the admins only. The sentence is about the file only: the Markdown editor adds that the text can go without the image, and offers to go on without it.
 5. `App\Support\CommunityStorage` is what the page "Storage" and the API give. `LargestFiles` names the place of a file with the reading rules of the reader. An image is named by its place and has no name of its own, and an image of a private conversation has its size only.
 6. `App\Support\StorageAlerts::check()` runs at the end of `reserve()`, also after a refusal, under the same lock. A new row of `storage_alerts` starts the job `TellAboutStorage` after the commit. It writes the line `storage` and queues `App\Mail\StorageNotice` for each manager. The line of "full" takes the place of a "nearly full" that the person did not read. `StorageAlerts::isFor()` is the rule for a line that exists and for an email that waits.
-7. `storage:compare` (`App\Actions\Uploads\CompareStorage`, each night) logs a difference between the rows and the disks, and changes nothing. `uploads:measure` reads the sizes of the files of before.
+7. A film is there before its row, so nobody can refuse it: `StorageUse::record()` counts it under the lock of the storage and tells the managers. What the server itself can still take is `App\Support\Films\MediaDisk`: 15 GB stay free, for the writers of a film and for the check `media` of `app:health`.
+8. `storage:compare` (`App\Actions\Uploads\CompareStorage`, each night) logs a difference between the rows and the disks, and changes nothing. `uploads:measure` reads the sizes of the files of before.
 
 ### The beginning of a post in a list
 

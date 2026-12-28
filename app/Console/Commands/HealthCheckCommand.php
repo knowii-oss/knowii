@@ -4,7 +4,9 @@ namespace App\Console\Commands;
 
 use App\Constants;
 use App\Enums\KnowiiFeature;
+use App\Support\FeatureParts;
 use App\Support\Features;
+use App\Support\Films\MediaDisk;
 use App\Support\MailSettings;
 use App\Support\MailWorkerActivity;
 use App\Support\Rooms\MediaServerCheck;
@@ -31,26 +33,31 @@ use Throwable;
  * is a line `WARN` that leaves the exit code alone, because the update script goes back to the image of before on a failure. Asked
  * by its name (`--only=rooms`), it fails as the others, and an instance without the service says so.
  *
+ * `media` (#1937) says that the disk of the films is nearly full, at the number where no new film is made. An instance that stores no
+ * film and has no recordings has no line. It is a warning in the same way.
+ *
  * `--json` prints `{"healthy": bool, "checks": [{"name", "status": "ok" | "warn" | "fail", "problem"}]}`. `healthy` says the same as the
  * exit code, so a warning shows in `checks` only.
  */
-#[Signature('app:health {--only= : Run only these checks, separated by commas (database, migrations, cache, queue, mail-queue, reverb, rooms, scheduler)} {--json : Print one JSON object instead of a line for each check}')]
-#[Description('Check that the database, the migrations, the cache, the queue, the mail worker, Reverb, the media server and the scheduler work (exit code 1 on failure)')]
+#[Signature('app:health {--only= : Run only these checks, separated by commas (database, migrations, cache, queue, mail-queue, reverb, rooms, media, scheduler)} {--json : Print one JSON object instead of a line for each check}')]
+#[Description('Check that the database, the migrations, the cache, the queue, the mail worker, Reverb, the media server, the disk of the films and the scheduler work (exit code 1 on failure)')]
 class HealthCheckCommand extends Command
 {
     /** @var list<string> */
-    private const array CHECKS = ['database', 'migrations', 'cache', 'queue', 'mail-queue', 'reverb', 'rooms', 'scheduler'];
+    private const array CHECKS = ['database', 'migrations', 'cache', 'queue', 'mail-queue', 'reverb', 'rooms', 'media', 'scheduler'];
 
     /**
      * The services beside the application: in a full run their problem is a warning
      *
      * @var list<string>
      */
-    private const array BESIDE_THE_APPLICATION = ['rooms'];
+    private const array BESIDE_THE_APPLICATION = ['rooms', 'media'];
 
     private const string ROOMS_NOT_SET = 'The live rooms are not set on this instance (ROOMS_URL). Nothing was checked.';
 
     private const string ROOMS_OFF = 'The live rooms are switched off on this instance (FEATURES_OFF). Nothing was checked.';
+
+    private const string MEDIA_NOT_USED = 'This instance stores no film and has no recordings. Nothing was checked.';
 
     public function handle(): int
     {
@@ -81,6 +88,14 @@ class HealthCheckCommand extends Command
                 continue;
             }
 
+            if ($name === 'media' && ! $this->storesFilms()) {
+                if (! $isFullRun) {
+                    $notChecked[] = self::MEDIA_NOT_USED;
+                }
+
+                continue;
+            }
+
             try {
                 $problem = match ($name) {
                     'database' => $this->checkDatabase(),
@@ -90,6 +105,7 @@ class HealthCheckCommand extends Command
                     'mail-queue' => $this->checkMailQueue(),
                     'reverb' => $this->checkReverb(),
                     'rooms' => app(MediaServerCheck::class)->problem(),
+                    'media' => app(MediaDisk::class)->problem(),
                     default => $this->checkScheduler(),
                 };
             } catch (Throwable $exception) {
@@ -128,6 +144,14 @@ class HealthCheckCommand extends Command
         foreach ($results as ['name' => $name, 'status' => $status, 'problem' => $problem]) {
             $this->line(str_pad(strtoupper($status), 4).' '.$name.($problem === null ? '' : ': '.$problem));
         }
+    }
+
+    /**
+     * Without a database there is no answer, and the check of the database says why
+     */
+    private function storesFilms(): bool
+    {
+        return Features::exists(KnowiiFeature::Recordings) || rescue(static fn (): bool => FeatureParts::of(KnowiiFeature::Recordings)->holdsPersonalData(), false, false);
     }
 
     /**

@@ -9,6 +9,9 @@ namespace App\Enums;
  */
 enum KnowiiStorageKind: string
 {
+    /** The stored films of the replays (#1937) */
+    case Replays = 'replays';
+
     /** The images of posts, comments, chats, pages, events and lock screens, with their smaller versions */
     case Images = 'images';
 

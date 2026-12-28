@@ -25,8 +25,8 @@ class CommunityStorageApiController extends Controller
      * limit. The personal communities of one account share their limit: `scope` is then `account`, the numbers are of all of
      * them, and `community_bytes` is what this one takes.
      *
-     * `kinds` are the images (`images`), the files of courses (`course_files`) and the images of captured articles
-     * (`article_images`). `largest_files` are the 20 largest ones, with the place that shows each one. An image of a private
+     * `kinds` are the films of the replays (`replays`), the images (`images`), the files of courses (`course_files`) and the images
+     * of captured articles (`article_images`). `largest_files` are the 20 largest ones, with the place that shows each one. An image of a private
      * conversation has no name and no place (`is_private`). An image that nothing shows says when it goes by itself (`goes_on`).
      *
      * @throws AuthenticationException

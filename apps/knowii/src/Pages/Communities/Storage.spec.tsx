@@ -51,6 +51,7 @@ describe('the page "Storage" (#1909)', () => {
         .getAllByRole('listitem')
         .map((item) => item.textContent),
     ).toEqual([
+      'Films of replays0 films0 KB',
       'Images in posts, comments, chats, pages and events2,814 images2.0 GB',
       'Files of courses1 file1.0 GB',
       'Images of saved articles0 articles0 KB',
@@ -133,7 +134,7 @@ describe('the page "Storage" (#1909)', () => {
     expect(within(files()[0] as HTMLElement).getByRole('link')).toHaveAttribute('href', '/posts/after-one-year');
     expect(
       screen.getByText(
-        /The room of a course file or an article is back at once\. The room of an image is back in the next night, once the image is 7 days old\./,
+        /The room of a film, a course file or an article is back at once\. The room of an image is back in the next night, once the image is 7 days old\./,
       ),
     ).toBeInTheDocument();
   });
@@ -148,6 +149,24 @@ describe('the page "Storage" (#1909)', () => {
       expect.stringMatching(/^An image that nothing showsIt goes by itself in the night of [12] January6\.1 MB$/),
     ]);
     expect(within(screen.getByRole('region', { name: 'Largest files' })).queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('gives the film of a replay the event as its place', () => {
+    const place = {
+      kind: 'event' as const,
+      title: 'Winter review',
+      space: 'Meetings',
+      community: null,
+      url: '/events/winter-review',
+      others: 0,
+    };
+    renderPage({ largest_files: [fileOf({ kind: 'replays', place }), fileOf({ kind: 'replays', place: null, is_private: true })] });
+
+    expect(files().map(shown)).toEqual([
+      'The film of a replayWinter reviewMeetings6.1 MB',
+      'The film of a replayOnly the people who can open its event see it6.1 MB',
+    ]);
+    expect(within(files()[0] as HTMLElement).getByRole('link')).toHaveAttribute('href', '/events/winter-review');
   });
 
   it('gives each name and each title its own direction', () => {

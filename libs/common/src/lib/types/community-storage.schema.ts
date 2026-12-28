@@ -6,7 +6,7 @@ import { STORAGE_FULL_REASON } from '../constants';
  */
 
 // WARNING: aligned with KnowiiStorageKind.php
-export const STORAGE_KINDS = ['images', 'course_files', 'article_images'] as const;
+export const STORAGE_KINDS = ['replays', 'images', 'course_files', 'article_images'] as const;
 export type StorageKind = (typeof STORAGE_KINDS)[number];
 
 // WARNING: aligned with KnowiiStorageState.php

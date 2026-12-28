@@ -1,11 +1,16 @@
 import { Link } from '@inertiajs/react';
 import type { StorageFile, StorageKind } from '@knowii/common';
 import { bytesInWords } from '@knowii/common';
-import { FaFileLines, FaImage, FaNewspaper } from 'react-icons/fa6';
+import { FaFileLines, FaFilm, FaImage, FaNewspaper } from 'react-icons/fa6';
 import { useAccountTimeZone } from '@/Components/ui';
 import { fileName, nightInWords, placeDetails, placeName } from './storage-words';
 
-const ICONS: Record<StorageKind, typeof FaImage> = { images: FaImage, course_files: FaFileLines, article_images: FaNewspaper };
+const ICONS: Record<StorageKind, typeof FaImage> = {
+  replays: FaFilm,
+  images: FaImage,
+  course_files: FaFileLines,
+  article_images: FaNewspaper,
+};
 
 /**
  * The largest files (#1909), each one with the place where a person deletes it. An image of a private conversation has its size
@@ -36,7 +41,11 @@ export function LargestFiles({ files }: { files: StorageFile[] }) {
                   <p className="wrap-anywhere text-muted">{placeDetails(file.place)}</p>
                 </>
               )}
-              {file.is_private && <p className="text-muted">Only the people of the conversation see it</p>}
+              {file.is_private && (
+                <p className="text-muted">
+                  {file.kind === 'replays' ? 'Only the people who can open its event see it' : 'Only the people of the conversation see it'}
+                </p>
+              )}
               {file.goes_on !== null && <p className="text-muted">It goes by itself in the night of {nightInWords(file.goes_on, zone)}</p>}
             </div>
             <p className="shrink-0 text-sm font-bold tabular-nums">{bytesInWords(file.bytes)}</p>
