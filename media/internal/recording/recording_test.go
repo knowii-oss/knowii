@@ -586,6 +586,9 @@ func TestNobodyIsStoredWhileTheMediaServerIsAway(t *testing.T) {
 		if state := s.r.State(); state.People != 0 || !state.Away || state.State != Running {
 			t.Errorf("%+v", state)
 		}
+		if len(s.r.clocks) != 2 {
+			t.Error("the people lost their clocks")
+		}
 		before := s.files()
 		s.wait(10 * time.Second)
 		if after := s.files(); after["p1"] != before["p1"] || after["p2"] != before["p2"] || after["p1"] == 0 || after["p2"] == 0 {
@@ -606,6 +609,17 @@ func TestNobodyIsStoredWhileTheMediaServerIsAway(t *testing.T) {
 }
 
 func TestAnOutageThatBeganBeforeStore(t *testing.T) {
+	play(t, func(s *stage) {
+		s.room.events.Lost()
+		s.wait(2 * time.Second)
+		s.store()
+		s.wait(3 * time.Second)
+		s.room.events.Back()
+		s.r.Stop(Asked)
+		if gap := s.lines("gap"); len(gap) != 1 || gap[0]["from"] != 0.0 || gap[0]["to"] != 3000.0 {
+			t.Errorf("%v", gap)
+		}
+	})
 	play(t, func(s *stage) {
 		s.room.events.Lost()
 		s.wait(2 * time.Second)
