@@ -47,6 +47,7 @@ import {
   DropdownMenuItem,
   dropdownMenuItemClasses,
   ErrorBoundary,
+  getInitials,
   isCurrentUrl,
   LinkButton,
   NavItem,
@@ -193,7 +194,8 @@ export default function AppLayout(props: Props) {
 
               {/* USER menu */}
               <DropdownMenu
-                label="Open the user menu"
+                // The button shows the initials without a picture, and when the picture cannot load: its name holds them
+                label={`Open the user menu (${getInitials(user?.name)})`}
                 trigger={<Avatar name={user?.name} imageUrl={user?.avatar_url} size="md" />}
                 triggerClassName="justify-center rounded-full max-md:size-11"
                 header={
