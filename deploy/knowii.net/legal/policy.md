@@ -70,7 +70,7 @@ When the team of a community removes content or a member because of a rule, the 
 
 Some of them are in the United States. These transfers use the EU-US Data Privacy Framework or the standard contractual clauses of the European Commission. Write to contact@developassion.be for a copy of these safeguards.
 
-Videos in posts, comments, course lessons and events, and in the replays of events, come from YouTube or Vimeo. Your browser contacts YouTube or Vimeo only when you press Play: from then on, their own privacy policy applies.
+Videos in posts, comments, course lessons and events come from YouTube or Vimeo, and so can the replay of an event. Your browser contacts YouTube or Vimeo only when you press Play: from then on, their own privacy policy applies.{{#feature recordings}} A replay can also come from our own storage. Our server then sends the film, only to the people who can open the event, and your browser contacts no other video site.{{/feature}}
 
 When a member adds a link to a resources space, our server fetches the page to capture it. The site sees the address of our server, not yours.
 
@@ -108,6 +108,7 @@ Knowii uses only the cookies and the browser storage that the service needs, so 
 | `remember_web_*`                                                                     | Cookie          | Keeps you signed in between visits when you tick "Remember me"                                                                                    | 400 days, or until you sign out                                                       |
 | The theme, the comment threads that you collapsed, the skin tone of the emoji picker | Browser storage | It never leaves your browser                                                                                                                      | It stays until you clear it                                                           |
 | The text of a post, a page or a lesson that you wrote and did not send               | Browser storage | Gives your text back after a closed tab, a reload or a crash. It stays only in your browser and is never sent to the server before you publish it | Until you publish or discard it, until you sign out, or 7 days after your last change |
+| The place where you stopped in a replay | Browser storage | Lets you go on from there. It never leaves your browser | Until you reach the end, until you sign out, or 90 days after you watched |
 
 The sign-up and newsletter forms use Cloudflare Turnstile to block bots. Cloudflare processes your IP address and data about your browser for this check.
 

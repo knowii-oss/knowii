@@ -1,11 +1,14 @@
 <?php
 
 use App\Contracts\Programs\FollowsPrograms;
+use App\Models\Community;
 use App\Models\Program;
 use App\Support\LegalPages;
 use App\Support\Rooms\RoomNote;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Tests\StorageFiles;
 
 /**
  * The legal texts of the hosted instance (#1653, ADR 0055): the files of deploy/, which its deploy copies to
@@ -386,7 +389,7 @@ test('the privacy policy names the events and what they hold in the content of a
 test('the privacy policy names the replay link and the notes of events, and the videos of their replays (#1516, approved 2026-11-23)', function () {
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
         ->where('html', fn (string $html) => str_contains($html, 'events (their title, description, date, place, meeting address, replay link and notes, who created them and who published their replay)')
-            && str_contains($html, 'Videos in posts, comments, course lessons and events, and in the replays of events, come from YouTube or Vimeo. Your browser contacts YouTube or Vimeo only when you press Play: from then on, their own privacy policy applies.'))
+            && str_contains($html, 'Videos in posts, comments, course lessons and events come from YouTube or Vimeo, and so can the replay of an event. Your browser contacts YouTube or Vimeo only when you press Play: from then on, their own privacy policy applies.'))
     );
 });
 
@@ -688,6 +691,23 @@ test('the privacy policy and the data processing agreement tell about the progra
         expect(LegalPages::fillPlaceholders((string) file_get_contents(resource_path('legal-templates/'.$file))))->toContain(...$sentences);
     }
 });
+
+test('the texts tell about the films that the server stores once there is one, and about the place in a replay always (#1937)', function (string $folder) {
+    Storage::fake('replays');
+    $read = fn (string $file): string => LegalPages::fillPlaceholders((string) file_get_contents(base_path($folder.'/'.$file.'.md')));
+    $film = 'from then on, their own privacy policy applies. A replay can also come from our own storage. Our server then sends the film, only to the people who can open the event, and your browser contacts no other video site.';
+    $processes = 'the content that members post, the replays of events and their films, the images they upload';
+    $place = '| The place where you stopped in a replay';
+
+    expect($read('policy'))->toContain($place)->not->toContain('our own storage')->not->toContain('{{')
+        ->and($read('dpa'))->toContain('the content that members post, the images they upload');
+
+    StorageFiles::film(StorageFiles::event(Community::factory()->create()));
+
+    expect($read('policy'))->toContain($film, $place)
+        ->and($read('policy'))->toMatch('/\| The place where you stopped in a replay +\| Browser storage +\| Lets you go on from there\. It never leaves your browser +\| Until you reach the end, until you sign out, or 90 days after you watched +\|/')
+        ->and($read('dpa'))->toContain($processes);
+})->with(['resources/legal-templates', 'deploy/knowii.net/legal']);
 
 test('an instance without programs has no word about them in its texts, until it stores the start of a person (#1908)', function (string $folder) {
     config()->set('features.off', ['programs']);
