@@ -33,6 +33,11 @@ final class FakeRecorder implements Recorder
     public int $freeBytes = 100_000_000_000;
 
     /**
+     * The recorder has no connection to the media server: it stores nobody, and it does not see what happens in a room
+     */
+    public bool $isMediaServerAway = false;
+
+    /**
      * @var array<string, array{room: string, identity: string, minFree: int, maxSeconds: int, phase: KnowiiRecorderPhase, end: KnowiiRecorderEnd|null, storesFrom: CarbonImmutable|null, storedMs: int, people: int, leftOut: bool}>
      */
     private array $recordings = [];
@@ -140,12 +145,12 @@ final class FakeRecorder implements Recorder
         if ($one['phase'] !== KnowiiRecorderPhase::Stopped) {
             $people = $this->mediaServer->peopleIn($one['room']);
             $others = array_filter($people ?? [], static fn (MediaPerson $person): bool => $person->identity !== $one['identity']);
-            $stored = array_filter($others, static fn (MediaPerson $person): bool => ($person->attributes['recorded'] ?? '') === 'yes' && $person->tracks !== []);
+            $stored = $this->isMediaServerAway ? [] : array_filter($others, static fn (MediaPerson $person): bool => ($person->attributes['recorded'] ?? '') === 'yes' && $person->tracks !== []);
             $isStoring = $one['phase'] === KnowiiRecorderPhase::Recording;
             $this->recordings[$recording]['people'] = $isStoring ? count($stored) : 0;
-            $this->recordings[$recording]['leftOut'] = $one['leftOut'] || $isStoring && array_any($others, static fn (MediaPerson $person): bool => ($person->attributes['recorded'] ?? '') !== 'yes' && $person->track(KnowiiMediaSource::Microphone)?->isMuted === false);
+            $this->recordings[$recording]['leftOut'] = $one['leftOut'] || $isStoring && ! $this->isMediaServerAway && array_any($others, static fn (MediaPerson $person): bool => ($person->attributes['recorded'] ?? '') !== 'yes' && $person->track(KnowiiMediaSource::Microphone)?->isMuted === false);
             $end = match (true) {
-                $people === null || count($others) === count($people) => KnowiiRecorderEnd::RoomEnded,
+                ! $this->isMediaServerAway && ($people === null || count($others) === count($people)) => KnowiiRecorderEnd::RoomEnded,
                 $this->freeBytes < $one['minFree'] => KnowiiRecorderEnd::DiskFull,
                 ($one['storesFrom']?->diffInSeconds(CarbonImmutable::now()) ?? 0) >= $one['maxSeconds'] => KnowiiRecorderEnd::TooLong,
                 default => null,
@@ -157,7 +162,7 @@ final class FakeRecorder implements Recorder
         $one = $this->recordings[$recording];
         $storedMs = $one['phase'] === KnowiiRecorderPhase::Recording ? (int) $one['storesFrom']?->diffInMilliseconds(CarbonImmutable::now()) : $one['storedMs'];
 
-        return new RecorderState($one['phase'], $one['end'], $storedMs, intdiv($storedMs * self::BYTES_PER_SECOND, 1000), $this->freeBytes, $one['people'], $one['leftOut']);
+        return new RecorderState($one['phase'], $one['end'], $storedMs, intdiv($storedMs * self::BYTES_PER_SECOND, 1000), $this->freeBytes, $one['people'], $one['leftOut'], $this->isMediaServerAway && $one['phase'] !== KnowiiRecorderPhase::Stopped);
     }
 
     private function end(string $recording, KnowiiRecorderEnd $end): void
