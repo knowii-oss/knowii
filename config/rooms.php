@@ -7,9 +7,16 @@ use App\Support\Rooms\RoomsSettings;
  * live rooms. A part of them, or a wrong value, stops here, so the start of the instance stops with a text that names the setting.
  */
 
-return RoomsSettings::read([
-    'ROOMS_URL' => env('ROOMS_URL'),
-    'ROOMS_API_URL' => env('ROOMS_API_URL'),
-    'ROOMS_API_KEY' => env('ROOMS_API_KEY'),
-    'ROOMS_API_SECRET' => env('ROOMS_API_SECRET'),
-]);
+return [
+    ...RoomsSettings::read([
+        'ROOMS_URL' => env('ROOMS_URL'),
+        'ROOMS_API_URL' => env('ROOMS_API_URL'),
+        'ROOMS_API_KEY' => env('ROOMS_API_KEY'),
+        'ROOMS_API_SECRET' => env('ROOMS_API_SECRET'),
+    ]),
+    // The size of a room, and the longest session (#1931)
+    ...RoomsSettings::limits([
+        'ROOMS_MAX_PEOPLE' => env('ROOMS_MAX_PEOPLE'),
+        'ROOMS_MAX_MINUTES' => env('ROOMS_MAX_MINUTES'),
+    ]),
+];

@@ -1,0 +1,20 @@
+meta {
+  name: Events - Room - Leave
+  type: http
+  seq: 311
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event with a live room>/room/place
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+docs {
+  Leaves the live room on every device (#1931). 204, also when you are not there. You can take a new place. 404 for a person who may neither join the room nor run it, as for an event that does not exist, and on an instance without live rooms. Ability rooms:join.
+}

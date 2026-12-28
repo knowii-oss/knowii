@@ -8,7 +8,7 @@ use SensitiveParameter;
 /**
  * The four settings of the media server (#1930, ADR 0092), read by config/rooms.php. Without any of them the instance has no
  * live rooms. With one of them it needs all four. Anything else stops the start with a text that names the setting, and never its
- * value: one of them is a secret.
+ * value: one of them is a secret. And the limits of a session (#1931), which have a default.
  */
 final class RoomsSettings
 {
@@ -58,11 +58,68 @@ final class RoomsSettings
     }
 
     /**
+     * The limits of a session (#1931): the default for an empty setting
+     *
+     * @param  array{ROOMS_MAX_PEOPLE: string|bool|null, ROOMS_MAX_MINUTES: string|bool|null}  $settings
+     * @return array{max_people: int, max_minutes: int}
+     *
+     * @throws InvalidArgumentException
+     */
+    public static function limits(array $settings): array
+    {
+        return [
+            'max_people' => self::number('ROOMS_MAX_PEOPLE', $settings['ROOMS_MAX_PEOPLE'], 12, 2, 100),
+            'max_minutes' => self::number('ROOMS_MAX_MINUTES', $settings['ROOMS_MAX_MINUTES'], 240, 15, 1440),
+        ];
+    }
+
+    /**
+     * @throws InvalidArgumentException
+     */
+    private static function number(string $name, string|bool|null $value, int $default, int $least, int $most): int
+    {
+        $text = is_bool($value) ? 'a word' : trim((string) $value);
+        if ($text === '') {
+            return $default;
+        }
+        $number = preg_match('/^\d{1,5}$/D', $text) === 1 ? (int) $text : 0;
+        if ($number < $least || $number > $most) {
+            throw new InvalidArgumentException("{$name} must be a whole number from {$least} to {$most}, or empty: {$default}.".self::HELP);
+        }
+
+        return $number;
+    }
+
+    /**
      * Whether the operator set the media server. Only the class that answers which features exist asks it (ADR 0087)
      */
     public static function areSet(): bool
     {
         return config('rooms.url') !== null;
+    }
+
+    /**
+     * How many people a room holds (ROOMS_MAX_PEOPLE)
+     */
+    public static function maxPeople(): int
+    {
+        return config()->integer('rooms.max_people');
+    }
+
+    /**
+     * How long a session lasts at most (ROOMS_MAX_MINUTES)
+     */
+    public static function maxMinutes(): int
+    {
+        return config()->integer('rooms.max_minutes');
+    }
+
+    /**
+     * The address that a browser opens
+     */
+    public static function publicUrl(): string
+    {
+        return config()->string('rooms.url');
     }
 
     /**

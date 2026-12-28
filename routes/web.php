@@ -34,6 +34,7 @@ use App\Http\Controllers\SecondFactorCodeController;
 use App\Http\Controllers\SecurityTxtController;
 use App\Http\Controllers\Webhooks\MailWebhookController;
 use App\Http\Controllers\Webhooks\OidcEntitlementsWebhookController;
+use App\Http\Controllers\Webhooks\RoomWebhookController;
 use App\Http\Middleware\CheckChannelAuthorizationValues;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\InviteLink;
@@ -317,6 +318,21 @@ Route::post('/webhooks/resend', [MailWebhookController::class, 'store'])
     ])
     ->middleware('throttle:mail-webhook')
     ->name('mail.webhook');
+
+// The webhook of the media server (#1931, ADR 0092): "look at this room again". Public: no session, no cookie, no CSRF token and no
+// token ability, because the proof is the signature of the call. Limited per IP address. The media server calls it inside the Docker
+// network, by the name of the service (AnswerOnlyForOwnHostNames)
+Route::post('/webhooks/rooms', [RoomWebhookController::class, 'store'])
+    ->withoutMiddleware([
+        EncryptCookies::class,
+        AddQueuedCookiesToResponse::class,
+        StartSession::class,
+        ShareErrorsFromSession::class,
+        PreventRequestForgery::class,
+        HandleInertiaRequests::class,
+    ])
+    ->middleware(['feature:rooms', 'throttle:rooms-webhook'])
+    ->name('rooms.webhook');
 
 // The stop link of a notification email (#1478, ADR 0054, RFC 8058): no sign-in and no token ability, because the signature
 // of the address is the proof (a secret address, ADR 0064). The limit per IP address comes before the check of the

@@ -62,7 +62,7 @@ class EndOtherSessions implements EndsOtherSessions
 
         // The live connections of the account end with its sessions: the pages connect again with the sessions that are left
         // (ADR 0075)
-        LiveConnections::endFor($user);
+        LiveConnections::endSignInOf($user);
 
         $this->keepPresentSession($user, array_key_exists('password', $with));
     }

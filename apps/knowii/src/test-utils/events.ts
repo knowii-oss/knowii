@@ -61,6 +61,7 @@ export function eventFixture(cuid: string, title: string, changes: Partial<Recor
     can_view_location: true,
     meeting_url: 'https://meet.example.com/abc',
     place: null,
+    has_room: false,
     // The answers (#1515): a member who did not answer an event without a limit and without a replay
     my_answer: null,
     can_answer: true,

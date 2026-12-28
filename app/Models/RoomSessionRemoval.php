@@ -1,0 +1,63 @@
+<?php
+
+namespace App\Models;
+
+use App\Traits\GeneratesCuid;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * A person whom the team removed from a session of a live room (#1931, ADR 0092): they do not come back to this session
+ * (EventPolicy::joinRoom). The rows go when the session ends.
+ *
+ * @property-read int $id
+ * @property-read string $cuid
+ * @property int $community_id
+ * @property int $room_session_id
+ * @property int $user_id
+ * @property ?Carbon $created_at
+ * @property ?Carbon $updated_at
+ *
+ * @method static Builder<static>|RoomSessionRemoval newModelQuery()
+ * @method static Builder<static>|RoomSessionRemoval newQuery()
+ * @method static Builder<static>|RoomSessionRemoval query()
+ *
+ * @mixin \Eloquent
+ */
+class RoomSessionRemoval extends Model
+{
+    use GeneratesCuid;
+
+    /**
+     * Whether the team removed this person from the open session of the event
+     */
+    public static function holds(User $user, Event $event): bool
+    {
+        return self::query()
+            ->where('user_id', $user->id)
+            ->whereIn('room_session_id', RoomSession::query()->open()->where('event_id', $event->id)->select('id'))
+            ->exists();
+    }
+
+    /**
+     * @var list<string>
+     */
+    protected $fillable = [
+        // WARNING: When new fields are added, this list should be updated!
+        'cuid',
+        'community_id',
+        'room_session_id',
+        'user_id',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    protected $hidden = [
+        'id',
+        'community_id',
+        'room_session_id',
+        'user_id',
+    ];
+}

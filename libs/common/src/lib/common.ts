@@ -38,6 +38,7 @@ export * from './types/page.schema';
 export * from './types/free-preview.schema';
 export * from './types/event.schema';
 export * from './types/event-answer.schema';
+export * from './types/event-room.schema';
 export * from './types/removal.schema';
 export * from './types/report.schema';
 export * from './types/course-material.schema';

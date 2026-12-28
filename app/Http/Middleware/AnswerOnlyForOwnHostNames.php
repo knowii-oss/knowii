@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\KnowiiFeature;
+use App\Support\Features;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -24,6 +26,8 @@ use Throwable;
  * served on the same port), and there is none when APP_URL has no port or the default port of its scheme. The scheme
  * stays the one of the request.
  *
+ * One address has one more name: the webhook of the media server, by the name of the service in the Docker network (#1931).
+ *
  * The local environment accepts every host name and builds its addresses on the host of the request: a developer opens
  * the application by an address of the local network.
  */
@@ -33,6 +37,13 @@ class AnswerOnlyForOwnHostNames
      * The names of the machine itself, always accepted
      */
     public const array LOOPBACK_NAMES = ['localhost', '127.0.0.1', '[::1]'];
+
+    /**
+     * The name of the application in the Docker network (compose.production.yaml), and the one address that it is for
+     */
+    public const string SERVICE_NAME = 'app';
+
+    public const string ROOMS_WEBHOOK_PATH = '/webhooks/rooms';
 
     /**
      * The log line for a refused host name
@@ -51,7 +62,7 @@ class AnswerOnlyForOwnHostNames
     {
         if (! app()->isLocal()) {
             // Each name is quoted: a "." or a "*" in it has no special meaning
-            Request::setTrustedHosts(array_map(static fn (string $name): string => '^'.preg_quote($name).'$', self::names()));
+            Request::setTrustedHosts(array_map(static fn (string $name): string => '^'.preg_quote($name).'$', [...self::names(), ...self::namesOfTheAddress($request)]));
 
             // This read checks the name. For a name that is not in the list it throws, and the framework answers 400
             try {
@@ -83,6 +94,17 @@ class AnswerOnlyForOwnHostNames
         $ownName = self::ownName();
 
         return array_values(array_unique([...($ownName !== null ? [$ownName] : []), ...self::moreNames(), ...self::LOOPBACK_NAMES]));
+    }
+
+    /**
+     * The media server calls its webhook inside the Docker network, by the name of the service of the application (#1931, ADR 0092).
+     * This name holds for that one address, on an instance with live rooms: every other address refuses it
+     *
+     * @return list<string>
+     */
+    private static function namesOfTheAddress(Request $request): array
+    {
+        return $request->getPathInfo() === self::ROOMS_WEBHOOK_PATH && Features::exists(KnowiiFeature::Rooms) ? [self::SERVICE_NAME] : [];
     }
 
     /**

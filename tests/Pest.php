@@ -2,6 +2,7 @@
 
 use App\Actions\Resources\CaptureResourcePage;
 use App\ApiRoutes;
+use App\Contracts\Rooms\MediaServer;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiCourseMaterialKind;
@@ -27,6 +28,7 @@ use App\Models\Notification as NotificationLine;
 use App\Models\Page;
 use App\Models\Post;
 use App\Models\Quiz;
+use App\Models\RoomSession;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
@@ -59,6 +61,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Testing\Fakes\MailFake;
 use Illuminate\Testing\TestResponse;
+use Tests\Fakes\FakeMediaServer;
 use Tests\TestCase;
 use Visus\Cuid2\Cuid2;
 
@@ -1175,4 +1178,94 @@ function previewPath(Page $page, string $rest = ''): string
 function previewMarkPath(Page $page): string
 {
     return ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_PAGE_FREE_PREVIEW, [ApiRoutes::PARAM_COMMUNITY => $page->community->cuid, ApiRoutes::PARAM_SPACE => $page->space->cuid, ApiRoutes::PARAM_PAGE => $page->cuid]);
+}
+
+/**
+ * An instance with live rooms, and a media server in memory (#1931)
+ */
+function roomsConfigured(): FakeMediaServer
+{
+    config()->set('rooms', ['url' => 'wss://rooms.example.com', 'api_url' => 'http://livekit:7880', 'api_key' => 'knowii', 'api_secret' => str_repeat('a1B2', 16), 'max_people' => 12, 'max_minutes' => 240]);
+    $server = new FakeMediaServer;
+    app()->instance(MediaServer::class, $server);
+
+    return $server;
+}
+
+/**
+ * A community with an event in a live room, that starts in half an hour (#1931): `$this->c` with the roles of communityWithMembers(),
+ * `host` (whose role is member) and `other` (a member), `$this->space`, `$this->event` and `$this->media`, the media server in memory
+ */
+function roomsSetUp(TestCase $test): void
+{
+    $test->travelTo(CarbonImmutable::parse('2026-11-10T09:00:00Z'));
+    $test->media = roomsConfigured();
+    $test->c = communityWithMembers();
+    foreach (['host', 'other'] as $member) {
+        $test->c[$member] = User::factory()->withUserProfile()->create();
+        $test->c['community']->users()->attach($test->c[$member], ['role' => KnowiiCommunityMemberRole::Member]);
+    }
+    $test->group = SpaceGroup::factory()->create(['community_id' => $test->c['community']->id]);
+    $test->space = Space::factory()->inGroup($test->group)->create(['type' => KnowiiSpaceType::Events, 'visibility' => KnowiiSpaceVisibility::Members]);
+    $test->event = EventModel::factory()->inSpace($test->space)->hostedBy($test->c['host'])->withRoom()->create(['starts_at' => now()->addMinutes(30), 'ends_at' => now()->addMinutes(90)]);
+}
+
+/**
+ * A call of the live room of the event: `''`, `/sessions`, `/end`, `/place` or `/people/{cuid}`
+ *
+ * @param  array<string, bool|int|string>  $input
+ */
+function roomCall(string $method, string $path, User|string|null $reader, array $input = [], ?EventModel $event = null): TestResponse
+{
+    app('auth')->forgetGuards();
+    if ($reader !== null) {
+        test()->actingAs(User::query()->findOrFail($reader instanceof User ? $reader->id : test()->c[$reader]->id), 'web');
+    }
+    $event ??= test()->event;
+
+    return test()->json($method, '/'.ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM, [
+        ApiRoutes::PARAM_COMMUNITY => $event->community->cuid, ApiRoutes::PARAM_SPACE => $event->space->cuid, ApiRoutes::PARAM_EVENT => $event->cuid,
+    ]).$path, $input);
+}
+
+/**
+ * The host opens the room
+ */
+function roomOpen(?EventModel $event = null): RoomSession
+{
+    $event ??= test()->event;
+    roomCall('POST', '/sessions', $event->host, event: $event)->assertCreated();
+
+    return RoomSession::query()->open()->where('event_id', $event->id)->sole();
+}
+
+/**
+ * This person takes a place and goes in the room. The answer is the place, for a second try with it
+ */
+function roomEnter(User|string $reader, ?EventModel $event = null): string
+{
+    $place = roomCall('POST', '/place', $reader, event: $event)->assertCreated()->json('data.token');
+    expect(test()->media->join($place))->toBe(101);
+
+    return $place;
+}
+
+/**
+ * Who is in the open room of the event, by the names of `$this->c`
+ *
+ * @return list<string>
+ */
+function roomPeople(?EventModel $event = null): array
+{
+    $session = RoomSession::query()->open()->where('event_id', ($event ?? test()->event)->id)->first();
+    if ($session === null) {
+        return [];
+    }
+    $names = [];
+    foreach (test()->media->people($session->room_name) as $person) {
+        $names[] = (string) array_find_key(test()->c, static fn (User|Community $account): bool => $account->cuid === $person->identity);
+    }
+    sort($names);
+
+    return $names;
 }

@@ -1,0 +1,339 @@
+<?php
+
+use App\Contracts\AccessGroups\ChangesAccessEnds;
+use App\Contracts\AccessGroups\DeletesAccessGroups;
+use App\Contracts\AccessGroups\EndsAccessReasons;
+use App\Contracts\AccessGroups\RemovesAccessGroupMembers;
+use App\Contracts\AccessGroups\SetsAccessGroupSpaceGroups;
+use App\Contracts\Auth\EndsOtherSessions;
+use App\Contracts\Auth\TakesOverUnverifiedAccounts;
+use App\Contracts\Communities\DeletesCommunities;
+use App\Contracts\Communities\TransfersCommunityOwnership;
+use App\Contracts\Communities\UpdatesCommunities;
+use App\Contracts\Communities\UpdatesModeratorPermissions;
+use App\Contracts\CommunityMembers\LeavesCommunities;
+use App\Contracts\CommunityMembers\RemovesCommunityMembers;
+use App\Contracts\CommunityMembers\UpdatesCommunityMemberRoles;
+use App\Contracts\Conversations\LeavesConversations;
+use App\Contracts\Entitlements\SyncsEntitlementRules;
+use App\Contracts\Events\AnswersEvents;
+use App\Contracts\Events\DeletesEvents;
+use App\Contracts\Events\SetsEventStates;
+use App\Contracts\Events\UpdatesEvents;
+use App\Contracts\SpaceGroups\SetsSpaceGroupAccessGroups;
+use App\Contracts\Spaces\DeletesSpaces;
+use App\Contracts\Spaces\UpdatesSpaces;
+use App\Contracts\Users\BlocksMembers;
+use App\Contracts\Users\DeletesAccounts;
+use App\Contracts\Users\UpdatesOnlineStatus;
+use App\Enums\KnowiiAddressProof;
+use App\Enums\KnowiiEventAnswer;
+use App\Enums\KnowiiEventLocationVisibility;
+use App\Enums\KnowiiRoomEndReason;
+use App\Enums\KnowiiSpaceVisibility;
+use App\Models\AccessGroup;
+use App\Models\AccessGroupGrant;
+use App\Models\AccessGroupRule;
+use App\Models\Community;
+use App\Models\Conversation;
+use App\Models\Event as EventModel;
+use App\Models\EventAnswer;
+use App\Models\RoomSession;
+use App\Models\User;
+use App\Models\UserEntitlement;
+use App\Support\AccessReason;
+use App\Support\JoinGrants;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+
+/*
+ * Every way to lose an access, with a person in the live room (#1931, ADR 0093): the real action runs, and the person is out, or
+ * stays. The place of before opens nothing any more, and a person without the right gets no other one.
+ *
+ * WARNING: the first test reads the code. A new caller of LiveConnections needs a case here, with its file.
+ */
+
+beforeEach(function () {
+    roomsSetUp($this);
+    $this->community = $this->c['community'];
+    $this->paid = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Paid']);
+});
+
+/**
+ * The space is for the group "Paid", and these people are in it
+ *
+ * @param  list<string>  $people
+ */
+function endsForPaid(array $people = ['member'], ?AccessReason $reason = null, bool $bySpaceGroup = false): void
+{
+    $t = test();
+    $t->space->update(['visibility' => KnowiiSpaceVisibility::Groups]);
+    ($bySpaceGroup ? $t->group : $t->space)->accessGroups()->attach($t->paid);
+    inGroup($t->paid, $t->c['host']);
+    foreach ($people as $person) {
+        inGroup($t->paid, $t->c[$person], $reason);
+    }
+}
+
+/**
+ * The event is for the ones who said Yes, and these people did
+ *
+ * @param  list<string>  $people
+ */
+function endsForYes(array $people = ['member']): void
+{
+    test()->event->update(['location_visibility' => KnowiiEventLocationVisibility::Going]);
+    foreach ($people as $person) {
+        EventAnswer::factory()->create(['event_id' => test()->event->id, 'community_id' => test()->event->community_id, 'user_id' => test()->c[$person]->id, 'answer' => KnowiiEventAnswer::Yes]);
+    }
+}
+
+function endsGrant(string $person): AccessGroupGrant
+{
+    return AccessGroupGrant::query()->where('user_id', test()->c[$person]->id)->where('access_group_id', test()->paid->id)->whereNull('ended_at')->sole();
+}
+
+/**
+ * The cases with a caller of LiveConnections: the file, what is there before, the change, and whether the person goes out
+ *
+ * @return array<string, array{0: string, 1: Closure, 2: Closure, 3: bool, 4?: string}>
+ */
+function endsThroughLiveConnections(): array
+{
+    $nothing = static fn () => null;
+    $owner = static fn (): User => test()->c['owner'];
+    $member = static fn (): User => User::query()->findOrFail(test()->c['member']->id);
+    $rule = static fn () => endsForPaid(reason: AccessReason::rule());
+
+    return [
+        'a member is removed' => ['Actions/CommunityMembers/RemoveCommunityMember.php', $nothing, fn () => app(RemovesCommunityMembers::class)->remove($owner(), test()->community, test()->c['member']->cuid), true],
+        'a member leaves' => ['Actions/CommunityMembers/LeaveCommunity.php', $nothing, fn () => app(LeavesCommunities::class)->leave($member(), test()->community), true],
+        'an admin becomes a member, in an event for the ones who said Yes' => ['Actions/CommunityMembers/UpdateCommunityMemberRole.php', fn () => endsForYes([]), fn () => app(UpdatesCommunityMemberRoles::class)->update($owner(), test()->community, test()->c['admin']->cuid, ['role' => 'member']), true, 'admin'],
+        'an admin becomes a member, in an event for every member' => ['Actions/CommunityMembers/UpdateCommunityMemberRole.php', $nothing, fn () => app(UpdatesCommunityMemberRoles::class)->update($owner(), test()->community, test()->c['admin']->cuid, ['role' => 'member']), false, 'admin'],
+        'the moderators lose a right' => ['Actions/Communities/UpdateModeratorPermissions.php', fn () => test()->community->update(['moderator_permissions' => ['manage_members' => true]]), fn () => app(UpdatesModeratorPermissions::class)->update($owner(), test()->community, ['manage_members' => false]), false, 'moderator'],
+        'a member is taken out of a group' => ['Support/AccessNews.php', fn () => endsForPaid(), fn () => app(RemovesAccessGroupMembers::class)->remove($owner(), test()->paid, test()->c['member']->cuid), true],
+        'a member is taken out of a group, and a rule keeps them in it' => ['Support/AccessNews.php', function () {
+            endsForPaid();
+            inGroup(test()->paid, test()->c['member'], AccessReason::rule());
+        }, fn () => app(RemovesAccessGroupMembers::class)->remove($owner(), test()->paid, test()->c['member']->cuid), false],
+        'a reason of a group ends' => ['Support/AccessNews.php', fn () => endsForPaid(), fn () => app(EndsAccessReasons::class)->end($owner(), endsGrant('member')), true],
+        'an access gets an end, and the end comes' => ['Support/AccessDates.php', fn () => endsForPaid(), function () use ($owner) {
+            app(ChangesAccessEnds::class)->change($owner(), endsGrant('member'), ['ends_at' => now()->addDays(3)->toIso8601ZuluString()]);
+            DB::table('access_group_grants')->where('user_id', test()->c['member']->id)->update(['ends_at' => now()->addMinute()]);
+            expect(roomPeople())->toContain('member');
+            test()->travel(2)->minutes();
+            test()->artisan('access:settle')->assertSuccessful();
+        }, true],
+        'a row without a reason is repaired at night' => ['Support/AccessDates.php', fn () => endsForPaid(), function () {
+            DB::table('access_group_grants')->where('user_id', test()->c['member']->id)->update(['ended_at' => now()]);
+            test()->artisan('access:compare')->assertSuccessful();
+        }, true],
+        'a second length after the end of the first one' => ['Support/JoinGrants.php', fn () => endsForPaid(reason: AccessReason::invitation(null)->forDays(30)), function () use ($member) {
+            DB::table('access_group_grants')->where('user_id', test()->c['member']->id)->update(['ends_at' => now()->subSecond()]);
+            JoinGrants::apply(test()->community, $member(), [test()->paid], [], isNew: false, given: AccessReason::invitation(null)->forDays(30), givenIds: [test()->paid->id]);
+        }, true],
+        'the link to the account of the provider goes' => ['Actions/Entitlements/SyncEntitlementRules.php', $rule, fn () => app(SyncsEntitlementRules::class)->clearMember($member()), true],
+        'no rule can apply any more' => ['Actions/Entitlements/SyncEntitlementRules.php', $rule, fn () => app(SyncsEntitlementRules::class)->clearUnlisted(), true],
+        'a rule of one member does not hold any more' => ['Actions/Entitlements/SyncEntitlementRules.php', fn () => endsWithEntitlement(), function () use ($member) {
+            UserEntitlement::query()->delete();
+            app(SyncsEntitlementRules::class)->syncMember($member());
+        }, true],
+        'a rule of the community does not hold any more' => ['Actions/Entitlements/SyncEntitlementRules.php', fn () => endsWithEntitlement(), function () {
+            UserEntitlement::query()->delete();
+            app(SyncsEntitlementRules::class)->syncCommunity(test()->community);
+        }, true],
+        'a group is deleted' => ['Actions/AccessGroups/DeleteAccessGroup.php', fn () => endsForPaid(), fn () => app(DeletesAccessGroups::class)->delete($owner(), test()->paid), true],
+        'a group opens the space group no more' => ['Actions/AccessGroups/SetAccessGroupSpaceGroups.php', fn () => endsForPaid(bySpaceGroup: true), fn () => app(SetsAccessGroupSpaceGroups::class)->set($owner(), test()->paid, ['space_groups' => []]), true],
+        'a space group is opened by no group any more' => ['Actions/SpaceGroups/SetSpaceGroupAccessGroups.php', fn () => endsForPaid(bySpaceGroup: true), fn () => app(SetsSpaceGroupAccessGroups::class)->set($owner(), test()->group, ['access_groups' => []]), true],
+        'a space is for a group now' => ['Actions/Spaces/UpdateSpace.php', $nothing, fn () => app(UpdatesSpaces::class)->update($owner(), test()->space, ['visibility' => 'groups', 'access_groups' => [test()->paid->cuid]]), true],
+        'a community changes its visibility' => ['Actions/Communities/UpdateCommunity.php', $nothing, fn () => app(UpdatesCommunities::class)->update($owner(), test()->community, ['visibility' => 'public']), false],
+        'a member blocks another one' => ['Actions/Users/BlockMember.php', $nothing, fn () => app(BlocksMembers::class)->block(test()->c['host'], $member()), false],
+        'a member hides their online status' => ['Actions/Users/UpdateOnlineStatus.php', $nothing, fn () => app(UpdatesOnlineStatus::class)->update($member(), ['show_online_status' => false]), false],
+        'a member leaves a group conversation' => ['Actions/Conversations/LeaveConversation.php', $nothing, function () use ($member) {
+            $conversation = Conversation::create(['community_id' => test()->community->id, 'created_by' => test()->c['host']->id]);
+            $conversation->participants()->attach([test()->c['host']->id, test()->c['member']->id, test()->c['admin']->id]);
+            app(LeavesConversations::class)->leave($member(), $conversation);
+        }, false],
+    ];
+}
+
+/**
+ * The cases where a sign-in ends: the file and the change. The right stays, and the person takes a new place where they are signed in
+ *
+ * @return array<string, array{string, Closure}>
+ */
+function endsWithTheSignIn(): array
+{
+    return [
+        'a sign-out' => ['Listeners/EndLiveConnectionsAtSignOut.php', function (): void {
+            newBrowser();
+            test()->post('/login', ['email' => test()->c['member']->email, 'password' => 'password'])->assertRedirect();
+            app('auth')->forgetGuards();
+            test()->post('/logout')->assertRedirect();
+        }],
+        'the other browsers are signed out' => ['Actions/Auth/EndOtherSessions.php', fn () => app(EndsOtherSessions::class)->endFor(User::query()->findOrFail(test()->c['member']->id))],
+        'a takeover of an account that was never verified' => ['Actions/Auth/TakeOverUnverifiedAccount.php', function (): void {
+            DB::table('users')->where('id', test()->c['member']->id)->update(['email_verified_at' => null]);
+            $member = User::query()->findOrFail(test()->c['member']->id);
+            app(TakesOverUnverifiedAccounts::class)->takeOver($member, KnowiiAddressProof::SignInLink, $member->email);
+        }],
+    ];
+}
+
+/**
+ * The member is in the group by a rule of the provider
+ */
+function endsWithEntitlement(): void
+{
+    entConfigure([test()->community->slug]);
+    endsForPaid([]);
+    entIdentity(test()->c['member']);
+    AccessGroupRule::query()->create(['access_group_id' => test()->paid->id, 'entitlement_key' => 'example.paid']);
+    UserEntitlement::query()->create(['user_id' => test()->c['member']->id, 'issuer' => ENT_ISSUER, 'key' => 'example.paid']);
+    app(SyncsEntitlementRules::class)->syncMember(User::query()->findOrFail(test()->c['member']->id));
+}
+
+test('each caller of LiveConnections has a case here', function () {
+    $callers = [];
+    foreach (applicationPhpFiles(app_path()) as $file) {
+        $name = ltrim(substr($file, strlen(app_path())), '/');
+        if ($name !== 'Support/LiveConnections.php' && preg_match('/LiveConnections::end\w*\(/', (string) file_get_contents($file)) === 1) {
+            $callers[] = $name;
+        }
+    }
+    $cases = array_unique([...array_column(endsThroughLiveConnections(), 0), ...array_column(endsWithTheSignIn(), 0), 'Actions/DeleteUser.php']);
+
+    expect(array_values($cases))->toEqualCanonicalizing($callers);
+});
+
+test('an access that goes takes the person out of the room, and another change leaves them there', function (string $file, Closure $before, Closure $change, bool $goesOut, string $person = 'member') {
+    $before();
+    roomOpen();
+    roomEnter('host');
+    $place = roomEnter($person);
+    $both = $person === 'admin' ? ['admin', 'host'] : ['host', $person];
+    expect(roomPeople())->toBe($both);
+    $this->travel(5)->seconds();
+
+    $change();
+
+    if ($goesOut) {
+        // The host goes too when nobody is in the group any more
+        $left = Gate::forUser(User::query()->findOrFail($this->c['host']->id))->allows('joinRoom', EventModel::query()->sole()) ? ['host'] : [];
+        expect(roomPeople())->toBe($left, $this->dataName())->and($this->media->join($place))->toBe(401);
+        expect(roomCall('POST', '/place', $person)->status())->toBeIn([403, 404]);
+    } else {
+        expect(roomPeople())->toBe($both)->and($this->media->join($place))->toBeIn([101, 401]);
+        roomCall('POST', '/place', $person)->assertCreated();
+    }
+})->with(fn (): array => endsThroughLiveConnections());
+
+test('a sign-in that ends takes the person out of the room, and a new one lets them in again', function (string $file, Closure $change) {
+    roomOpen();
+    roomEnter('host');
+    $place = roomEnter('member');
+    $this->travel(5)->seconds();
+
+    $change();
+    expect(roomPeople())->toBe(['host'])->and($this->media->join($place))->toBe(401);
+
+    $this->travel(5)->seconds();
+    roomEnter('member');
+    // The next checks see the new sign-in, and leave them there
+    $this->artisan('rooms:settle')->assertSuccessful();
+    expect(roomPeople())->toBe(['host', 'member']);
+})->with(fn (): array => endsWithTheSignIn());
+
+test('a place that was given and not used yet ends with the access and with the sign-in too', function (Closure $change) {
+    roomOpen();
+    $place = roomCall('POST', '/place', 'member')->assertCreated()->json('data.token');
+    $this->travel(5)->seconds();
+    $change->call($this);
+
+    expect($this->media->join($place))->toBe(401);
+})->with([
+    'the access' => [fn () => app(RemovesCommunityMembers::class)->remove($this->c['owner'], $this->community, $this->c['member']->cuid)],
+    'the sign-in' => [fn () => app(EndsOtherSessions::class)->endFor(User::query()->findOrFail($this->c['member']->id))],
+]);
+
+test('a deleted account is out of the rooms of the others, and its own communities end theirs', function () {
+    roomOpen();
+    roomEnter('host');
+    roomEnter('member');
+    app(DeletesAccounts::class)->delete(User::query()->findOrFail($this->c['member']->id), ['password' => 'password']);
+    expect(roomPeople())->toBe(['host']);
+
+    // The owner of the community deletes the account and the community
+    $name = RoomSession::query()->sole()->room_name;
+    DB::table('community_members')->where('community_id', $this->community->id)->delete();
+    app(DeletesAccounts::class)->delete(User::query()->findOrFail($this->c['owner']->id), ['password' => 'password']);
+    expect(Community::query()->whereKey($this->community->id)->exists())->toBeFalse()
+        ->and(array_column($this->media->rooms(), 'name'))->not->toContain($name);
+});
+
+test('what changes who may join the event is asked again at once', function (Closure $before, Closure $change, array $left, string $person = 'member') {
+    $before->call($this);
+    roomOpen();
+    roomEnter('owner');
+    $place = roomEnter($person);
+    $this->travel(5)->seconds();
+
+    $change->call($this);
+    expect(roomPeople())->toBe($left);
+    if (! in_array($person, $left, true)) {
+        expect($this->media->join($place))->toBeIn([401, 404]);
+        roomCall('POST', '/place', $person)->assertNotFound();
+    }
+})->with([
+    'the Yes becomes a No' => [fn () => endsForYes(), fn () => app(AnswersEvents::class)->answer(User::query()->findOrFail($this->c['member']->id), $this->event, ['answer' => 'no']), ['owner']],
+    'the answer is cleared' => [fn () => endsForYes(), fn () => app(AnswersEvents::class)->clear(User::query()->findOrFail($this->c['member']->id), $this->event), ['owner']],
+    'a No in an event for every member' => [fn () => null, fn () => app(AnswersEvents::class)->answer(User::query()->findOrFail($this->c['member']->id), $this->event, ['answer' => 'no']), ['member', 'owner']],
+    'the event is for the ones who said Yes now' => [fn () => null, fn () => app(UpdatesEvents::class)->update($this->c['owner'], $this->event, ['location_visibility' => 'going']), ['owner']],
+    'the event is for the ones who said Yes now, and the person did' => [fn () => EventAnswer::factory()->create(['event_id' => $this->event->id, 'community_id' => $this->event->community_id, 'user_id' => $this->c['member']->id, 'answer' => 'yes']), fn () => app(UpdatesEvents::class)->update($this->c['owner'], $this->event, ['location_visibility' => 'going']), ['member', 'owner']],
+    'another host' => [fn () => endsForYes([]), fn () => app(UpdatesEvents::class)->update($this->c['owner'], $this->event, ['host_cuid' => $this->c['admin']->cuid]), ['owner'], 'host'],
+    'another owner of the community' => [fn () => endsForYes([]), fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($this->c['owner']->id), $this->community, ['member' => $this->c['admin']->cuid, 'password' => 'password']), ['admin', 'owner'], 'admin'],
+]);
+
+test('an event without a room any more ends the session, for everybody at once', function (Closure $change, ?KnowiiRoomEndReason $reason) {
+    $session = roomOpen();
+    $place = roomEnter('member');
+    $this->travel(5)->seconds();
+    $change->call($this);
+
+    expect(RoomSession::query()->whereKey($session->id)->first()?->end_reason)->toBe($reason)
+        ->and($this->media->rooms())->toBe([])
+        ->and($this->media->join($place))->toBe(404);
+    if (EventModel::query()->exists()) {
+        roomCall('POST', '/place', 'member')->assertNotFound();
+    }
+})->with([
+    'cancelled' => [fn () => app(SetsEventStates::class)->setState($this->c['host'], $this->event, ['state' => 'cancelled']), KnowiiRoomEndReason::Event],
+    'a draft again' => [fn () => app(SetsEventStates::class)->setState($this->c['host'], $this->event, ['state' => 'draft']), KnowiiRoomEndReason::Event],
+    'another address' => [fn () => app(UpdatesEvents::class)->update($this->c['host'], $this->event, ['meeting_url' => 'https://meet.example.com/a']), KnowiiRoomEndReason::Event],
+    'no room' => [fn () => app(UpdatesEvents::class)->update($this->c['host'], $this->event, ['has_room' => false]), KnowiiRoomEndReason::Event],
+    'deleted by its host' => [fn () => app(DeletesEvents::class)->delete($this->c['host'], $this->event), null],
+    'deleted by the team with a rule' => [fn () => app(DeletesEvents::class)->delete($this->c['owner'], $this->event, ['ground' => 'policy_harassment', 'note' => 'It insults a member.']), null],
+    'the space is deleted' => [fn () => app(DeletesSpaces::class)->delete($this->c['owner'], $this->space), null],
+    'the community is deleted' => [fn () => app(DeletesCommunities::class)->delete($this->c['owner'], $this->community), null],
+]);
+
+test('a change that is undone ends nothing', function () {
+    roomOpen();
+    roomEnter('member');
+    $calls = count($this->media->calls);
+    try {
+        DB::transaction(function (): void {
+            app(RemovesCommunityMembers::class)->remove($this->c['owner'], $this->community, $this->c['member']->cuid);
+            app(SetsEventStates::class)->setState($this->c['host'], $this->event, ['state' => 'cancelled']);
+            // Nothing leaves before the commit
+            expect(count($this->media->calls))->toBe(2 + 3);
+            throw new RuntimeException('undone');
+        });
+    } catch (RuntimeException) {
+        // As a request that fails after the change
+    }
+
+    expect(count($this->media->calls))->toBe($calls)
+        ->and(roomPeople())->toBe(['member'])
+        ->and(RoomSession::query()->open()->count())->toBe(1);
+});

@@ -119,7 +119,7 @@ class TakeOverUnverifiedAccount implements TakesOverUnverifiedAccounts
         DB::afterCommit(static function () use ($proof, $cuid): void {
             Log::notice($proof->takeoverLogLine(), ['user' => $cuid]);
         });
-        LiveConnections::endFor($cuid);
+        LiveConnections::endSignInOf($cuid);
 
         return KnowiiTakeOverResult::TookOver;
     }

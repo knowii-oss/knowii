@@ -48,6 +48,21 @@ test('a part of the settings stops the start, with a text that names the empty o
     'only one is set' => [['ROOMS_API_URL' => '', 'ROOMS_API_KEY' => '', 'ROOMS_API_SECRET' => ''], 'and ROOMS_API_URL and ROOMS_API_KEY and ROOMS_API_SECRET are empty.'],
 ]);
 
+test('the limits of a session have a default, and a wrong one stops the start (#1931)', function () {
+    $limits = static fn (string|bool|null $people, string|bool|null $minutes): array => RoomsSettings::limits(['ROOMS_MAX_PEOPLE' => $people, 'ROOMS_MAX_MINUTES' => $minutes]);
+
+    expect($limits(null, ''))->toBe(['max_people' => 12, 'max_minutes' => 240])
+        ->and($limits(' 30 ', '90'))->toBe(['max_people' => 30, 'max_minutes' => 90])
+        ->and(config('rooms.max_people'))->toBeInt()
+        ->and(config('rooms.max_minutes'))->toBeInt();
+    foreach (['0', '1', '101', '12.5', '-3', '1e1', 'twelve', true] as $wrong) {
+        expect(static fn () => $limits($wrong, null))->toThrow(InvalidArgumentException::class, 'ROOMS_MAX_PEOPLE must be a whole number from 2 to 100, or empty: 12.');
+    }
+    foreach (['14', '1441', '999999999999999999999'] as $wrong) {
+        expect(static fn () => $limits(null, $wrong))->toThrow(InvalidArgumentException::class, 'ROOMS_MAX_MINUTES must be a whole number from 15 to 1440, or empty: 240.');
+    }
+});
+
 test('a wrong value stops the start, with a text that names the setting and never the value', function (string $name, string|bool $value) {
     // The whole error, with the arguments of each call
     ini_set('zend.exception_ignore_args', '0');
@@ -89,7 +104,7 @@ test('the configuration file reads the four settings', function () {
         foreach (roomsSettings() as $name => $value) {
             $_SERVER[$name] = $_ENV[$name] = $value;
         }
-        expect(require config_path('rooms.php'))->toBe(RoomsSettings::read(roomsSettings()));
+        expect(require config_path('rooms.php'))->toBe([...RoomsSettings::read(roomsSettings()), 'max_people' => 12, 'max_minutes' => 240]);
 
         $_SERVER['ROOMS_API_KEY'] = $_ENV['ROOMS_API_KEY'] = '';
         expect(static fn () => require config_path('rooms.php'))->toThrow(InvalidArgumentException::class, 'ROOMS_API_KEY is empty');

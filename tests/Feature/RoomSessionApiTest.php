@@ -1,0 +1,242 @@
+<?php
+
+use App\Contracts\Events\SetsEventStates;
+use App\Enums\KnowiiEventLocationVisibility;
+use App\Enums\KnowiiEventState;
+use App\Enums\KnowiiMediaSource;
+use App\Enums\KnowiiRoomEndReason;
+use App\Http\Controllers\API\EventRoomApiController;
+use App\Models\Event as EventModel;
+use App\Models\RoomSession;
+use App\Models\RoomSessionRemoval;
+use App\Models\User;
+use App\Support\Rooms\RoomSessions;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Laravel\Sanctum\Sanctum;
+
+/*
+ * The session of a live room (#1931, ADR 0092): who opens it, who ends it, what the others read, and what a person who may not be
+ * there never learns.
+ */
+
+beforeEach(fn () => roomsSetUp($this));
+
+test('the host, the owner and the admins open the room, and a second one finds the open session', function (string $reader) {
+    $room = roomCall('POST', '/sessions', $reader)->assertCreated()->json('data');
+    $session = RoomSession::query()->sole();
+
+    expect($room)->toMatchArray(['open' => true, 'opened_at' => '2026-11-10T09:00:00.000000Z', 'max_people' => 12, 'can_run' => true, 'can_moderate' => true, 'people' => []])
+        ->and($session->opened_by_id)->toBe($this->c[$reader]->id)
+        ->and($session->community_id)->toBe($this->event->community_id)
+        ->and($session->room_name)->toMatch('/^[a-z0-9]{32}$/')
+        ->and(array_column($this->media->rooms(), 'name'))->toBe([$session->room_name]);
+
+    foreach (['host', 'owner', 'admin'] as $second) {
+        roomCall('POST', '/sessions', $second)->assertOk()->assertJsonPath('data.opened_at', '2026-11-10T09:00:00.000000Z');
+    }
+    expect(RoomSession::query()->count())->toBe(1)->and($this->media->rooms())->toHaveCount(1);
+})->with(['host', 'owner', 'admin']);
+
+test('a person who can join the room does not run it, and everybody else gets the answer of an event that does not exist', function () {
+    foreach (['member', 'moderator', 'other'] as $reader) {
+        roomCall('POST', '/sessions', $reader)->assertForbidden();
+        roomCall('POST', '/end', $reader)->assertForbidden();
+    }
+    roomCall('POST', '/sessions', 'outsider')->assertNotFound();
+    roomCall('POST', '/sessions', null)->assertUnauthorized();
+
+    expect(RoomSession::query()->exists())->toBeFalse()->and($this->media->calls)->toBe([]);
+});
+
+test('nobody without the right to join or to run learns that there is a room, open or not', function (Closure $without) {
+    $routes = [['GET', ''], ['POST', '/sessions'], ['POST', '/end'], ['POST', '/place'], ['DELETE', '/place'], ['PATCH', '/people/'.$this->c['other']->cuid], ['DELETE', '/people/'.$this->c['other']->cuid]];
+    $answers = [];
+    foreach ([false, true] as $isOpen) {
+        if ($isOpen) {
+            $session = RoomSession::factory()->of($this->event)->create();
+            $this->media->makeRoom($session->room_name, 12);
+        }
+        $reader = $without->call($this);
+        $missing = clone $this->event;
+        $missing->cuid = 'an-event-that-does-not-exist';
+        foreach ($routes as [$method, $path]) {
+            $answer = roomCall($method, $path, $reader, ['microphone' => false]);
+            $expected = roomCall($method, $path, $reader, ['microphone' => false], $missing);
+            expect($answer->status())->toBe(404, "{$method} {$path}")->and($answer->json())->toBe($expected->json());
+            $answers[$method.$path][] = $answer->getContent();
+        }
+    }
+    foreach ($answers as $route => $both) {
+        expect($both[0])->toBe($both[1], $route);
+    }
+    expect(array_diff($this->media->calls, ['makeRoom']))->toBe([]);
+})->with([
+    'a member without the Yes that the event asks for' => [function () {
+        $this->event->update(['location_visibility' => KnowiiEventLocationVisibility::Going]);
+
+        return 'member';
+    }],
+    'a cancelled event' => [function () {
+        $this->event->update(['state' => KnowiiEventState::Cancelled]);
+
+        return 'member';
+    }],
+    'the owner of a cancelled event' => [function () {
+        $this->event->update(['state' => KnowiiEventState::Cancelled]);
+
+        return 'owner';
+    }],
+    'a draft of another host' => [function () {
+        $this->event->update(['state' => KnowiiEventState::Draft]);
+
+        return 'member';
+    }],
+    'an event without a room' => [function () {
+        $this->event->update(['has_room' => false]);
+
+        return 'member';
+    }],
+]);
+
+test('a person whom the team removed gets the same answer as for an event that does not exist, until the session ends', function () {
+    $session = roomOpen();
+    RoomSessionRemoval::query()->create(['room_session_id' => $session->id, 'user_id' => $this->c['member']->id, 'community_id' => $this->event->community_id]);
+    foreach ([['GET', ''], ['POST', '/place'], ['DELETE', '/place']] as [$method, $path]) {
+        roomCall($method, $path, 'member')->assertNotFound();
+        roomCall($method, $path, 'other')->assertSuccessful();
+    }
+
+    roomCall('POST', '/end', 'host')->assertNoContent();
+    expect(RoomSessionRemoval::query()->exists())->toBeFalse();
+    roomCall('GET', '', 'member')->assertOk()->assertJsonPath('data.open', false);
+    roomOpen();
+    roomCall('POST', '/place', 'member')->assertCreated();
+});
+
+test('the room opens from an hour before the start until two hours after the end', function (string $now, int $status) {
+    $this->travelTo(CarbonImmutable::parse($now));
+    $answer = roomCall('POST', '/sessions', 'host');
+
+    expect($answer->status())->toBe($status);
+    if ($status === 422) {
+        $answer->assertJsonPath('message', RoomSessions::OUTSIDE_THE_TIME_MESSAGE);
+        expect(RoomSession::query()->exists())->toBeFalse()->and($this->media->calls)->toBe([]);
+    }
+    roomCall('GET', '', 'member')->assertOk()->assertJsonPath('data.opens_at', '2026-11-10T08:30:00.000000Z')->assertJsonPath('data.can_run', false);
+    // It starts at 09:30 and ends at 10:30
+})->with([['2026-11-10T08:29:59Z', 422], ['2026-11-10T08:30:00Z', 201], ['2026-11-10T12:30:00Z', 201], ['2026-11-10T12:30:01Z', 422]]);
+
+test('the end is for everyone, says who ended it, and comes once', function (string $reader, KnowiiRoomEndReason $reason) {
+    $session = roomOpen();
+    roomEnter('member');
+
+    roomCall('POST', '/end', $reader)->assertNoContent();
+    expect($session->refresh()->end_reason)->toBe($reason)
+        ->and($session->ended_at?->toIso8601String())->toBe('2026-11-10T09:00:00+00:00')
+        ->and($this->media->rooms())->toBe([]);
+
+    $this->travel(1)->minutes();
+    roomCall('POST', '/end', 'owner')->assertNoContent();
+    expect($session->refresh()->end_reason)->toBe($reason)->and($session->ended_at?->toIso8601String())->toBe('2026-11-10T09:00:00+00:00');
+    // And the room opens again: another session
+    expect(roomOpen()->room_name)->not->toBe($session->room_name);
+})->with([['host', KnowiiRoomEndReason::Host], ['owner', KnowiiRoomEndReason::Team], ['admin', KnowiiRoomEndReason::Team]]);
+
+test('the members who can join read who is there and what is on', function () {
+    roomCall('GET', '', 'member')->assertOk()->assertJsonPath('data', [
+        'open' => false, 'opened_at' => null, 'opens_at' => '2026-11-10T08:30:00.000000Z', 'max_people' => 12,
+        'can_join' => true, 'can_run' => false, 'can_moderate' => false, 'people' => [],
+    ]);
+    expect($this->media->calls)->toBe([]);
+
+    $session = roomOpen();
+    roomEnter('host');
+    roomEnter('member');
+    $this->media->publish($session->room_name, $this->c['member']->cuid, KnowiiMediaSource::Microphone);
+    $this->media->publish($session->room_name, $this->c['member']->cuid, KnowiiMediaSource::Screen);
+
+    $room = roomCall('GET', '', 'moderator')->assertOk()->assertJsonPath('data.can_moderate', true)->json('data');
+    expect($room['people'])->toHaveCount(2)
+        ->and($room['people'][0])->toMatchArray(['runs_room' => true, 'microphone' => false, 'camera' => false, 'screen' => false])
+        ->and($room['people'][0]['author']['cuid'])->toBe($this->c['host']->cuid)
+        ->and($room['people'][1])->toMatchArray(['runs_room' => false, 'microphone' => true, 'camera' => false, 'screen' => true])
+        ->and($room['people'][1]['author'])->toMatchArray(['name' => $this->c['member']->name, 'username' => $this->c['member']->username])
+        // The name of the room at the media server is for nobody
+        ->and(json_encode($room))->not->toContain($session->room_name);
+});
+
+test('without an answer of the media server, the room reads without its people, and nothing opens', function () {
+    $this->media->fail();
+    roomCall('POST', '/sessions', 'host')->assertServiceUnavailable()->assertJsonPath('message', EventRoomApiController::NO_ANSWER_MESSAGE);
+    expect(RoomSession::query()->exists())->toBeFalse();
+
+    roomOpen();
+    $this->media->fail();
+    roomCall('GET', '', 'member')->assertOk()->assertJsonPath('data.open', true)->assertJsonPath('data.people', null);
+    // Nobody waits for the media server to end a session: the row ends now, the room as soon as it answers
+    $this->media->fail(100);
+    roomCall('POST', '/end', 'host')->assertNoContent();
+    expect(RoomSession::query()->open()->exists())->toBeFalse();
+    $this->media->fail(0);
+    $this->travel(2)->minutes();
+    $this->artisan('rooms:settle')->assertSuccessful();
+    expect($this->media->rooms())->toBe([]);
+});
+
+test('a token opens the room with its own ability only, and the reads need the one of the events', function () {
+    $this->actingAs($this->c['host']);
+    $try = function (array $abilities, string $method, string $path): int {
+        app('auth')->forgetGuards();
+        Sanctum::actingAs(User::query()->findOrFail($this->c['host']->id), $abilities);
+        $url = '/api/v1/communities/'.$this->c['community']->cuid.'/spaces/'.$this->space->cuid.'/events/'.$this->event->cuid.'/room';
+
+        return $this->json($method, $url.$path)->status();
+    };
+
+    expect($try(['rooms:join', 'events:read', 'events:write'], 'POST', '/sessions'))->toBe(403)
+        ->and($try(['rooms:run'], 'POST', '/sessions'))->toBe(201)
+        ->and($try(['rooms:run', 'rooms:join'], 'GET', ''))->toBe(403)
+        ->and($try(['events:read'], 'GET', ''))->toBe(200)
+        // To run a room gives no place in it, and a place runs nothing
+        ->and($try(['rooms:run', 'events:read'], 'POST', '/place'))->toBe(403)
+        ->and($try(['rooms:join'], 'POST', '/place'))->toBe(201)
+        ->and($try(['rooms:join'], 'POST', '/end'))->toBe(403);
+});
+
+test('the application tells nobody live about a room: the channel of a space also reaches members who may not join', function () {
+    $told = [];
+    Event::listen('App\\Events\\*', static function (string $name) use (&$told): void {
+        $told[] = $name;
+    });
+    $session = roomOpen();
+    roomEnter('member');
+    $this->media->publish($session->room_name, $this->c['member']->cuid, KnowiiMediaSource::Microphone);
+    roomCall('PATCH', '/people/'.$this->c['member']->cuid, 'host', ['microphone' => false])->assertOk();
+    roomCall('DELETE', '/people/'.$this->c['member']->cuid, 'host')->assertNoContent();
+    roomCall('POST', '/end', 'host')->assertNoContent();
+
+    expect($told)->toBe([])->and(DB::table('notifications')->count())->toBe(0);
+    // The same ear hears a change of the event
+    app(SetsEventStates::class)->setState($this->c['host'], $this->event, ['state' => 'cancelled']);
+    expect($told)->not->toBe([]);
+});
+
+test('the note of a session goes with its end', function () {
+    $session = roomOpen();
+    roomEnter('member');
+    expect(Cache::get('rooms:note:'.$session->cuid))->toHaveKey($this->c['member']->cuid);
+
+    roomCall('POST', '/end', 'host')->assertNoContent();
+    expect(Cache::get('rooms:note:'.$session->cuid))->toBeNull();
+});
+
+test('no answer about a room is stored by a browser', function () {
+    roomOpen();
+    foreach ([['GET', ''], ['POST', '/place']] as [$method, $path]) {
+        expect(roomCall($method, $path, 'member')->assertSuccessful()->headers->get('Cache-Control'))->toContain('no-store');
+    }
+    expect(EventModel::query()->sole()->roomSessions()->count())->toBe(1);
+});

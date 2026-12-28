@@ -144,6 +144,9 @@ export const eventRequestSchema = z.object({
   // Null or empty removes the value
   meeting_url: meetingUrlSchema.nullable(),
   place: placeSchema.nullable(),
+  // The event takes place in a live room of the platform (#1931): never with a meeting address (400), and one of the two alone takes
+  // the place of the other
+  has_room: z.boolean().optional(),
   cover_upload_cuid: z.string().nullable(),
   // Only what the host typed. Empty: a decorative image
   cover_alt: coverAltSchema.nullable(),

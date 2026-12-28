@@ -141,6 +141,9 @@ use App\Actions\Resources\CreateCommunityResource;
 use App\Actions\Resources\DeleteCommunityResource;
 use App\Actions\Resources\UpdateCommunityResource;
 use App\Actions\Retention\PruneExpiredData;
+use App\Actions\Rooms\JoinRoom;
+use App\Actions\Rooms\ModerateRoom;
+use App\Actions\Rooms\RunRoom;
 use App\Actions\SpaceGroups\CreateSpaceGroup;
 use App\Actions\SpaceGroups\DeleteSpaceGroup;
 use App\Actions\SpaceGroups\ReorderSpaceGroups;
@@ -310,7 +313,10 @@ use App\Contracts\Resources\DeletesCommunityResources;
 use App\Contracts\Resources\UpdatesCommunityResources;
 use App\Contracts\Retention\PrunesExpiredData;
 use App\Contracts\Retention\PrunesMailingListContacts;
+use App\Contracts\Rooms\JoinsRooms;
 use App\Contracts\Rooms\MediaServer;
+use App\Contracts\Rooms\ModeratesRooms;
+use App\Contracts\Rooms\RunsRooms;
 use App\Contracts\SpaceGroups\CreatesSpaceGroups;
 use App\Contracts\SpaceGroups\DeletesSpaceGroups;
 use App\Contracts\SpaceGroups\ReordersSpaceGroups;
@@ -588,6 +594,9 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(DuplicatesEvents::class, DuplicateEvent::class);
         // The replay of an event (#1936, ADR 0096)
         app()->singleton(SavesReplays::class, SaveReplay::class);
+        app()->singleton(RunsRooms::class, RunRoom::class);
+        app()->singleton(JoinsRooms::class, JoinRoom::class);
+        app()->singleton(ModeratesRooms::class, ModerateRoom::class);
         app()->singleton(RemovesReplays::class, RemoveReplay::class);
         // The answers of members to events (#1515, ADR 0053)
         app()->singleton(AnswersEvents::class, AnswerEvent::class);
@@ -729,6 +738,17 @@ class AppServiceProvider extends ServiceProvider
         // The change calls of the sign-in provider (#1386, ADR 0047): per IP address
         RateLimiter::for('oidc-entitlements', static function (Request $request) {
             return Limit::perMinute(Constants::OIDC_ENTITLEMENT_EVENTS_PER_MINUTE)->by('oidc-entitlements:'.$request->ip());
+        });
+
+        // The live rooms (#1931): per member, and the calls of the media server per IP address
+        RateLimiter::for('room-places', static function (Request $request) {
+            return Limit::perMinute(Constants::ROOM_PLACES_PER_MINUTE)->by(self::rateLimitKey($request));
+        });
+        RateLimiter::for('room-people', static function (Request $request) {
+            return Limit::perMinute(Constants::ROOM_PEOPLE_PER_MINUTE)->by(self::rateLimitKey($request));
+        });
+        RateLimiter::for('rooms-webhook', static function (Request $request) {
+            return Limit::perMinute(Constants::ROOMS_WEBHOOK_EVENTS_PER_MINUTE)->by('rooms-webhook:'.$request->ip());
         });
 
         // The calls of the mail provider to its webhook (#1478, ADR 0054): per IP address

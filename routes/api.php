@@ -20,6 +20,7 @@ use App\Http\Controllers\API\EventApiController;
 use App\Http\Controllers\API\EventCalendarFileApiController;
 use App\Http\Controllers\API\EventCommentApiController;
 use App\Http\Controllers\API\EventReplayApiController;
+use App\Http\Controllers\API\EventRoomApiController;
 use App\Http\Controllers\API\FeatureApiController;
 use App\Http\Controllers\API\FreePreviewApiController;
 use App\Http\Controllers\API\GettingStartedApiController;
@@ -282,6 +283,16 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
             Route::get(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY, [EventReplayApiController::class, 'show'])->middleware('ability:events:read');
             Route::patch(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY, [EventReplayApiController::class, 'update'])->middleware('ability:events:write');
             Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY, [EventReplayApiController::class, 'destroy'])->middleware('ability:events:write');
+            // The live room of an event (#1931, ADR 0092 and 0093). `rooms:join` never runs a room, and `rooms:run` gives no place
+            Route::middleware('feature:rooms')->group(static function (): void {
+                Route::get(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM, [EventRoomApiController::class, 'show'])->middleware('ability:events:read');
+                Route::post(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_SESSIONS, [EventRoomApiController::class, 'open'])->middleware('ability:rooms:run');
+                Route::post(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_END, [EventRoomApiController::class, 'end'])->middleware('ability:rooms:run');
+                Route::post(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PLACE, [EventRoomApiController::class, 'join'])->middleware('ability:rooms:join')->middleware('throttle:room-places');
+                Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PLACE, [EventRoomApiController::class, 'leave'])->middleware('ability:rooms:join');
+                Route::patch(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PERSON, [EventRoomApiController::class, 'turnOff'])->middleware('ability:rooms:run')->middleware('throttle:room-people');
+                Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PERSON, [EventRoomApiController::class, 'remove'])->middleware('ability:rooms:run')->middleware('throttle:room-people');
+            });
             // The answers of members to an event (#1515, ADR 0053): a member reads and sets their own answer; the host, the
             // owner and the admins read the list, with an ability that is never in the default set of a token
             Route::get(ApiRoutes::COMMUNITY_SPACE_EVENT_ANSWER, [EventAnswerApiController::class, 'show'])->middleware('ability:events:read');

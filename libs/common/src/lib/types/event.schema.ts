@@ -81,6 +81,9 @@ export const eventSchema = z.object({
   can_view_location: z.boolean(),
   meeting_url: z.string().nullable(),
   place: z.string().nullable(),
+  // The event takes place in a live room of the platform (#1931), in place of a meeting address. Null for a visitor and a person who
+  // is not a member
+  has_room: z.boolean().nullable(),
   // The answer of the reader. Null: no answer, a visitor, a person who is not a member
   my_answer: eventAnswerValueSchema.nullable(),
   // A member who can see the event, while it is published and not over

@@ -1,11 +1,14 @@
 <?php
 
 use App\ApiRoutes;
+use App\Console\Commands\RoomsIdleCommand;
+use App\Console\Commands\RoomsSettleCommand;
 use App\Contracts\AccessGroups\DeletesAccessGroups;
 use App\Contracts\CommunityMembers\JoinsCommunities;
 use App\Contracts\Pages\TracksLessonProgress;
 use App\Contracts\Programs\FollowsPrograms;
 use App\Contracts\Programs\MarksProgramSteps;
+use App\Contracts\Rooms\MediaServer;
 use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiMailKind;
@@ -13,10 +16,12 @@ use App\Enums\KnowiiModeratorPermission;
 use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiProgramDoor;
 use App\Enums\KnowiiProgramStepKind;
+use App\Enums\KnowiiRoomEndReason;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Http\Middleware\EndOutdatedSessions;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Jobs\EndRooms;
 use App\Models\AccessGroup;
 use App\Models\CommunityResource;
 use App\Models\Event as EventModel;
@@ -27,6 +32,7 @@ use App\Models\ProgramLink;
 use App\Models\ProgramMark;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
+use App\Models\RoomSession;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
@@ -65,6 +71,11 @@ beforeEach(function () {
     ]);
     $this->stage = ProgramStage::factory()->ofProgram($this->program)->create();
     $this->step = ProgramStep::factory()->inStage($this->stage)->toPage($this->lesson)->create();
+    // A live room is open (#1931)
+    roomsConfigured();
+    $events = Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Events, 'visibility' => KnowiiSpaceVisibility::Members]);
+    $this->roomEvent = EventModel::factory()->inSpace($events)->withRoom()->create(['host_id' => $this->c['owner']->id]);
+    $this->roomSession = RoomSession::factory()->of($this->roomEvent)->create();
 });
 
 /**
@@ -91,6 +102,7 @@ function switchAddress(string $uri): string
         '{communitySlug}' => test()->community->slug, '{programSlug}' => test()->program->slug,
         '{community}' => test()->community->cuid, '{program}' => test()->program->cuid, '{stage}' => test()->stage->cuid,
         '{step}' => test()->step->cuid, '{course}' => test()->course->cuid,
+        '{space}' => test()->roomEvent->space->cuid, '{event}' => test()->roomEvent->cuid, '{userCuid}' => test()->c['member']->cuid,
     ];
     $address = '/'.strtr($uri, $values);
     // A new parameter needs its value here: an address with a hole would give a 404 by itself
@@ -174,6 +186,8 @@ test('a feature that is off has no page, no route, no job, no command and no liv
             $unknown = match (true) {
                 str_starts_with($address, '/api/') => '/api/v1/no-such-thing',
                 str_starts_with($address, '/community/') => '/community/'.$this->community->slug.'/no-such-thing',
+                // No page and no session: the answer is the one of another webhook that this instance does not use (#1931)
+                $address === '/webhooks/rooms' => '/webhooks/resend',
                 // "Your programs" is of no community (#1868)
                 default => '/no-such-thing',
             };
@@ -184,7 +198,8 @@ test('a feature that is off has no page, no route, no job, no command and no liv
             expect($answer->status())->toBe(404, "{$method} {$address} as {$role}")
                 ->and($answer->headers->all('cache-control'))->toBe($storage, "{$method} {$address} as {$role}")
                 ->and(switchPage($answer))->toBe(switchPage($expected), "{$method} {$address} as {$role}")
-                ->and(switchHeaders($answer))->toBe(switchHeaders($expected), "{$method} {$address} as {$role}");
+                // The other webhook counts its calls before it looks at its setting
+                ->and(switchHeaders($answer))->toBe(str_starts_with($address, '/webhooks/') ? array_diff_key(switchHeaders($expected), ['x-ratelimit-limit' => 1, 'x-ratelimit-remaining' => 1]) : switchHeaders($expected), "{$method} {$address} as {$role}");
         }
         // Also a token without the ability: nothing says that the address could be there
         if (str_starts_with($address, '/api/')) {
@@ -209,6 +224,19 @@ test('a feature that is off has no page, no route, no job, no command and no liv
         expect((new ReflectionClass($event))->newInstanceWithoutConstructor()->broadcastWhen())->toBeFalse($event);
     }
 })->with('switches');
+
+test('the parts that run also while a feature is off end what is open (#1931)', function () {
+    $parts = FeatureParts::of(KnowiiFeature::Rooms);
+    expect($parts->alsoWhileOff)->toEqualCanonicalizing([EndRooms::class, RoomsIdleCommand::class, RoomsSettleCommand::class]);
+    config()->set('features.off', ['rooms']);
+    app(MediaServer::class)->makeRoom($this->roomSession->room_name, 12);
+
+    $this->artisan(RoomsIdleCommand::class)->assertExitCode(RoomsIdleCommand::ROOM_OPEN);
+    $this->artisan(RoomsSettleCommand::class)->assertSuccessful();
+    // The session ended here, and the job ended its room there
+    expect($this->roomSession->refresh()->end_reason)->toBe(KnowiiRoomEndReason::Off);
+    $this->artisan(RoomsIdleCommand::class)->assertSuccessful();
+});
 
 test('a session that ended gets the answer of an ended session at the address of a feature that is off, as at an unknown one', function () {
     switchOff();
@@ -264,7 +292,7 @@ test('each route, job, command, mail and event of a feature is in its parts', fu
             }
         }
     }
-    expect([...$parts->jobs, ...$parts->commands, ...$parts->events])->toEqualCanonicalizing($found);
+    expect([...$parts->jobs, ...$parts->commands, ...$parts->alsoWhileOff, ...$parts->events])->toEqualCanonicalizing($found);
 
     // The kinds, the rights and the abilities
     $values = static fn (array $cases): array => array_values(array_filter(array_column($cases, 'value'), $holds));
@@ -613,7 +641,7 @@ test('the free previews and the own marks work the same with the switch off', fu
 
 test('everybody reads the features of the instance, and a page has the same list', function () {
     $address = '/'.ApiRoutes::BASE_PATH.'/'.ApiRoutes::FEATURES;
-    foreach ([[[], ['programs']], [['programs'], []]] as [$off, $names]) {
+    foreach ([[[], ['programs', 'rooms']], [['programs'], ['rooms']], [['programs', 'rooms'], []]] as [$off, $names]) {
         config()->set('features.off', $off);
         foreach (['visitor', 'outsider', 'member', 'owner'] as $role) {
             expect(switchVisit($role, 'GET', $address)->assertOk()->json('data'))->toBe(['features' => $names]);

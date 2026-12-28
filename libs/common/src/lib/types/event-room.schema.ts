@@ -1,0 +1,45 @@
+import { z } from 'zod';
+import { authorSchema } from './post.schema';
+
+/**
+ * A person who is in the live room of an event now, and what they send
+ */
+export const roomPersonSchema = z.object({
+  author: authorSchema,
+  // The host, the owner or an admin: they can run the room
+  runs_room: z.boolean(),
+  microphone: z.boolean(),
+  camera: z.boolean(),
+  screen: z.boolean(),
+});
+export type RoomPerson = z.infer<typeof roomPersonSchema>;
+
+/**
+ * The live room of an event (#1931, ADR 0092), for the members who can join it and the people who run it. Everybody else gets the
+ * answer of an event that does not exist (404). WARNING: aligned with EventRoomResource.php
+ */
+export const eventRoomSchema = z.object({
+  open: z.boolean(),
+  opened_at: z.coerce.date().nullable(),
+  // From this moment on, the people who run the room can open it
+  opens_at: z.coerce.date(),
+  max_people: z.number().int().positive(),
+  // About the reader
+  can_join: z.boolean(),
+  can_run: z.boolean(),
+  can_moderate: z.boolean(),
+  // Null: the rooms do not answer at the moment
+  people: z.array(roomPersonSchema).nullable(),
+});
+export type EventRoom = z.infer<typeof eventRoomSchema>;
+
+/**
+ * A place in the room, for the person who asked for it: the address of the media server, and a token that opens the room until
+ * `expires_at`. Never store it or write it to a log. WARNING: aligned with RoomPlaceResource.php
+ */
+export const roomPlaceSchema = z.object({
+  url: z.string(),
+  token: z.string(),
+  expires_at: z.coerce.date(),
+});
+export type RoomPlace = z.infer<typeof roomPlaceSchema>;

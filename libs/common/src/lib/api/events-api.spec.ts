@@ -22,6 +22,7 @@ const event = {
   can_view_location: true,
   meeting_url: 'https://meet.example.com/abc',
   place: null,
+  has_room: false,
   my_answer: null,
   can_answer: true,
   replay_expected: false,
@@ -282,6 +283,69 @@ describe('the calls of events (#1514, ADR 0053)', () => {
       expect(callOf(fetchMock).options.method).toBe('DELETE');
       expect(callOf(fetchMock).options.body).toBeUndefined();
       expect(result.ok).toBe(true);
+    });
+
+    it('reads, opens and ends the live room of an event, and acts on the people in it (#1931)', async () => {
+      const room = {
+        open: true,
+        opened_at: '2026-11-18T16:10:00.000000Z',
+        opens_at: '2026-11-18T15:00:00.000000Z',
+        max_people: 12,
+        can_join: true,
+        can_run: true,
+        can_moderate: true,
+        people: [{ author: event.host, runs_room: true, microphone: true, camera: false, screen: false }],
+      };
+      const base = '/api/v1/communities/c1/spaces/s1/events/e1/room';
+      const client = knowiiApiClient.communities.events.room;
+
+      let fetchMock = answer({ message: 'Room', data: room });
+      const read = await client.get('c1', 's1', 'e1');
+      expect(read.ok && read.data.opened_at).toBeInstanceOf(Date);
+      expect(callOf(fetchMock)).toMatchObject({ url: base, options: { method: 'GET' } });
+
+      fetchMock = answer({ message: 'Room', data: { ...room, people: null } }, 201);
+      expect(await client.open('c1', 's1', 'e1')).toMatchObject({ ok: true, data: { people: null } });
+      expect(callOf(fetchMock)).toMatchObject({ url: `${base}/sessions`, options: { method: 'POST' } });
+
+      fetchMock = answer({ message: 'Room', data: room });
+      expect((await client.turnOff('c1', 's1', 'e1', 'u1', 'screen')).ok).toBe(true);
+      expect(callOf(fetchMock)).toMatchObject({
+        url: `${base}/people/u1`,
+        options: { method: 'PATCH', body: JSON.stringify({ screen: false }) },
+      });
+
+      fetchMock = noContent();
+      expect((await client.remove('c1', 's1', 'e1', 'u1')).ok).toBe(true);
+      expect(callOf(fetchMock)).toMatchObject({ url: `${base}/people/u1`, options: { method: 'DELETE' } });
+
+      fetchMock = noContent();
+      expect((await client.end('c1', 's1', 'e1')).ok).toBe(true);
+      expect(callOf(fetchMock)).toMatchObject({ url: `${base}/end`, options: { method: 'POST' } });
+    });
+
+    it('gets a place in the live room, keeps the words of a refusal, and leaves (#1931)', async () => {
+      const client = knowiiApiClient.communities.events.room;
+      let fetchMock = answer(
+        {
+          message: 'Place in the room',
+          data: { url: 'wss://rooms.example.com', token: 'a.b.c', expires_at: '2026-11-18T16:12:00.000000Z' },
+        },
+        201,
+      );
+      const place = await client.join('c1', 's1', 'e1');
+      expect(place.ok && place.data).toMatchObject({ url: 'wss://rooms.example.com', token: 'a.b.c' });
+      expect(callOf(fetchMock)).toMatchObject({
+        url: '/api/v1/communities/c1/spaces/s1/events/e1/room/place',
+        options: { method: 'POST' },
+      });
+
+      answer({ message: '12 of 12 people are in the room.' }, 422);
+      expect(await client.join('c1', 's1', 'e1')).toMatchObject({ ok: false, status: 422, message: '12 of 12 people are in the room.' });
+
+      fetchMock = noContent();
+      expect((await client.leave('c1', 's1', 'e1')).ok).toBe(true);
+      expect(callOf(fetchMock)).toMatchObject({ options: { method: 'DELETE' } });
     });
 
     it('reads, saves and removes the replay of an event (#1936)', async () => {

@@ -40,17 +40,25 @@ test('a switch never decides who reads: only these files ask for one', function 
     );
 
     expect(array_values($asks))->toBe([
+        // Whether an event can get a live room (#1931)
+        'app/Actions/Events/CreateEvent.php',
         // The tools of an operator: whether the media server is set (#1930)
         'app/Console/Commands/HealthCheckCommand.php',
         'app/Console/Commands/RoomsIdleCommand.php',
+        'app/Console/Commands/RoomsSettleCommand.php',
         'app/Enums/KnowiiFeature.php',
         'app/Events/Programs/ProgramsChanged.php',
         'app/Http/Controllers/API/AccessGroupApiController.php',
         'app/Http/Controllers/API/FeatureApiController.php',
         'app/Http/Controllers/ApiTokenController.php',
+        // The name of the application for its media server (#1931)
+        'app/Http/Middleware/AnswerOnlyForOwnHostNames.php',
         'app/Http/Middleware/EnsureFeatureExists.php',
         'app/Http/Middleware/HandleInertiaRequests.php',
         'app/Http/Resources/CommunityResource.php',
+        // The jobs of the live rooms call nobody without a media server (#1931). While the feature is off, `rooms:settle` ends every room
+        'app/Jobs/CheckRoomPlaces.php',
+        'app/Jobs/EndRooms.php',
         'app/Support/AccountPlaces.php',
         'app/Support/FeatureParts.php',
         'app/Support/Features.php',
@@ -58,6 +66,8 @@ test('a switch never decides who reads: only these files ask for one', function 
         'app/Support/Landing.php',
         'app/Support/LegalPages.php',
         'app/Support/ProgramContext.php',
+        'app/Support/Rooms/RoomPlaces.php',
+        'app/Support/Rooms/RoomSessions.php',
         'app/Support/RunningPrograms.php',
         'config/features.php',
     ]);

@@ -215,6 +215,10 @@ class JetstreamServiceProvider extends ServiceProvider
             // Events of events spaces (#1513, ADR 0053): reading is in the default set, writing is not
             'events:read',
             'events:write',
+            // The live rooms (#1931, ADR 0092): never in the default set. The first one brings the member in a room, by name, for
+            // everybody there to see; the second one acts on the people who are there. Neither holds the other
+            'rooms:join',
+            'rooms:run',
             // The answers of members to the events that the member hosts or manages (#1515, ADR 0053): never in the default
             // set, they are personal data of other members. A member reads and sets their own answer with events:read and
             // events:write

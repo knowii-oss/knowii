@@ -37,6 +37,8 @@ class EventFactory extends Factory
             'ends_at' => $start->copy()->addHour(),
             'time_zone' => 'Europe/Brussels',
             'meeting_url' => 'https://meet.example.com/'.$this->faker->lexify('???-????-???'),
+            // An event with a live room has no meeting address: withRoom()
+            'has_room' => false,
             'place' => null,
             'location_visibility' => KnowiiEventLocationVisibility::Members,
             // No limit of places and no replay (#1515)
@@ -81,6 +83,14 @@ class EventFactory extends Factory
     final public function cancelled(): static
     {
         return $this->state(fn () => ['state' => KnowiiEventState::Cancelled]);
+    }
+
+    /**
+     * The event takes place in a live room, in place of a meeting address
+     */
+    final public function withRoom(): static
+    {
+        return $this->state(fn () => ['has_room' => true, 'meeting_url' => null]);
     }
 
     /**

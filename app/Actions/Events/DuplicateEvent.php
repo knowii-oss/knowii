@@ -60,6 +60,8 @@ class DuplicateEvent implements DuplicatesEvents
                 'ends_at' => $endsAt,
                 'time_zone' => $event->time_zone,
                 'meeting_url' => $event->meeting_url,
+                // The live room (#1931), never a session of it
+                'has_room' => $event->has_room,
                 'place' => $event->place,
                 'location_visibility' => $event->location_visibility,
                 'cover_upload_id' => $event->cover_upload_id,

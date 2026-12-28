@@ -5,12 +5,14 @@ namespace App\Actions\Events;
 use App\Contracts\Events\AnswersEvents;
 use App\Contracts\Notifications\PrunesNotifications;
 use App\Enums\KnowiiEventAnswer;
+use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiEventState;
 use App\Events\Spaces\SpaceContentChanged;
 use App\Exceptions\BusinessException;
 use App\Models\Event;
 use App\Models\EventAnswer;
 use App\Models\User;
+use App\Support\Rooms\RoomPlaces;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -96,6 +98,7 @@ class AnswerEvent implements AnswersEvents
 
         $event->forgetAnswers();
         Log::info('Event answered', ['event' => $event->cuid]);
+        self::checkRoom($event);
         self::placesChanged($event, $placesChanged);
         // The lines of the event that the new answer does not give go (#1482): a reminder is for a Yes only
         app(PrunesNotifications::class)->forAnswer($user, $event, $answer->answer);
@@ -124,6 +127,7 @@ class AnswerEvent implements AnswersEvents
 
         $event->forgetAnswers();
         Log::info('Event answer cleared', ['event' => $event->cuid]);
+        self::checkRoom($event);
         self::placesChanged($event, $placesChanged);
         // Without an answer, no line of the event is for the member any more (#1482)
         app(PrunesNotifications::class)->forAnswer($user, $event, null);
@@ -186,6 +190,16 @@ class AnswerEvent implements AnswersEvents
         self::assertAllowed($member, $locked);
 
         return $locked;
+    }
+
+    /**
+     * The live room of an event for the ones who said Yes (#1931): a member who takes the Yes back goes out of it
+     */
+    private static function checkRoom(Event $event): void
+    {
+        if ($event->location_visibility === KnowiiEventLocationVisibility::Going) {
+            RoomPlaces::checkOf($event);
+        }
     }
 
     /**

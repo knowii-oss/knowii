@@ -11,6 +11,7 @@ use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiEventNotice;
 use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiReplayState;
+use App\Enums\KnowiiRoomEndReason;
 use App\Events\Spaces\SpaceContentChanged;
 use App\Exceptions\BusinessException;
 use App\Jobs\PruneUnviewableNotifications;
@@ -21,6 +22,8 @@ use App\Support\CommunityRoles;
 use App\Support\EventReminders;
 use App\Support\Markdown;
 use App\Support\PlainText;
+use App\Support\Rooms\RoomPlaces;
+use App\Support\Rooms\RoomSessions;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -34,7 +37,7 @@ use Illuminate\Validation\ValidationException;
  * host away only with a rank above that host (EventPolicy::giveToAnotherHost, #1394). Every field of a create but the
  * state, each optional; the times are checked with the stored values of the fields that are absent. The slug stays.
  * `sequence` goes up when the start, the end, the meeting address or the place changes. The limit of places and "a replay will exist"
- * change here too (#1515): no answer is removed by a change.
+ * change here too (#1515): no answer is removed by a change. A live room (#1931) is another address: it moves `sequence` too.
  *
  * After the event (#1516): the notes. Notes that are not empty are accepted only when the event, after the change, is
  * published and its end is before now; an empty value (null or '') clears them at any time. They do not move `sequence`.
@@ -47,7 +50,7 @@ use Illuminate\Validation\ValidationException;
  */
 class UpdateEvent implements UpdatesEvents
 {
-    private const array SEQUENCE_FIELDS = ['starts_at', 'ends_at', 'meeting_url', 'place'];
+    private const array SEQUENCE_FIELDS = ['starts_at', 'ends_at', 'meeting_url', 'has_room', 'place'];
 
     public const string HOST_RANK_MESSAGE = 'Only the host or a person with a higher role than the host gives this event to another host';
 
@@ -65,7 +68,7 @@ class UpdateEvent implements UpdatesEvents
         Gate::forUser($user)->authorize('update', $event);
 
         PlainText::clean($input, ['title', 'place', 'cover_alt']);
-        /** @var array{title?: string, body?: string|null, starts_at?: string, ends_at?: string, time_zone?: string, meeting_url?: string|null, place?: string|null, location_visibility?: string, cover_upload_cuid?: string|null, cover_alt?: string|null, capacity?: int|string|null, replay_expected?: bool|int|string, host_cuid?: string, notes?: string|null} $validated */
+        /** @var array{title?: string, body?: string|null, starts_at?: string, ends_at?: string, time_zone?: string, meeting_url?: string|null, has_room?: bool|int|string, place?: string|null, location_visibility?: string, cover_upload_cuid?: string|null, cover_alt?: string|null, capacity?: int|string|null, replay_expected?: bool|int|string, host_cuid?: string, notes?: string|null} $validated */
         $validated = Validator::make($input, [
             ...CreateEvent::rules(false),
             'host_cuid' => ['sometimes', 'string'],
@@ -97,6 +100,14 @@ class UpdateEvent implements UpdatesEvents
         foreach (['meeting_url', 'place', 'cover_alt'] as $field) {
             if (array_key_exists($field, $validated)) {
                 $changes[$field] = CreateEvent::blankToNull($validated[$field]);
+            }
+        }
+        // A live room or a meeting address (#1931): the one that comes takes the place of the other
+        $hasRoom = CreateEvent::hasRoom($validated);
+        if ($hasRoom !== null) {
+            $changes['has_room'] = $hasRoom;
+            if ($hasRoom) {
+                $changes['meeting_url'] = null;
             }
         }
         if (isset($validated['location_visibility'])) {
@@ -165,7 +176,7 @@ class UpdateEvent implements UpdatesEvents
             // What the members who answered are told (#1482): a new time first, else a new place or meeting address
             $change = match (true) {
                 $event->isDirty(['starts_at', 'ends_at']) => KnowiiEventChange::Moved,
-                $event->isDirty(['meeting_url', 'place']) => KnowiiEventChange::Details,
+                $event->isDirty(['meeting_url', 'has_room', 'place']) => KnowiiEventChange::Details,
                 default => null,
             };
             // A new start opens both reminders again, and skips the ones whose new time passed
@@ -174,7 +185,15 @@ class UpdateEvent implements UpdatesEvents
                 EventReminders::arm($event, true);
             }
             $syncUploads = $event->isDirty(['body', 'notes', 'cover_upload_id']);
+            // A live room (#1931): who may join is another list now, or there is no room any more
+            $losesRoom = $event->isDirty('has_room') && ! $event->has_room;
+            $changesWhoJoins = $event->isDirty(['location_visibility', 'host_id']);
             $event->save();
+            if ($losesRoom) {
+                RoomSessions::endOf($event, KnowiiRoomEndReason::Event);
+            } elseif ($changesWhoJoins) {
+                RoomPlaces::checkOf($event);
+            }
 
             if ($syncUploads) {
                 $event->syncUploads();
