@@ -189,7 +189,8 @@ func (w *Writer) Last() int64 { return w.last }
 // Saved is the time up to which the file plays now.
 func (w *Writer) Saved() int64 { return w.saved }
 
-// Close writes the last cluster, the index and the length. The file is closed also when that fails.
+// Close writes the last cluster, the index and the length. The file is closed also when that fails. It does not wait for the disk: a
+// packet can be behind it.
 func (w *Writer) Close() error {
 	err := w.finish()
 	if closed := w.file.Close(); err == nil {
@@ -210,8 +211,6 @@ func (w *Writer) finish() error {
 	if _, err := w.file.WriteAt(append(seek, element(idVoid, make([]byte, seekRoom-9-len(seek)))...), w.segment); err != nil {
 		return err
 	}
-	if _, err := w.file.WriteAt(decimal(float64(w.last)), w.duration); err != nil {
-		return err
-	}
-	return w.file.Sync()
+	_, err := w.file.WriteAt(decimal(float64(w.last)), w.duration)
+	return err
 }
