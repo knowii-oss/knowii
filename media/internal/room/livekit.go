@@ -1,0 +1,230 @@
+// Package room enters a live room of the media server. This is the only file that knows the library of LiveKit: a test holds that.
+// It gives our own types to the rest, so another media server needs another file here and nothing else.
+package room
+
+import (
+	"context"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/livekit/protocol/livekit"
+	"github.com/livekit/protocol/logger"
+	lksdk "github.com/livekit/server-sdk-go/v2"
+	"github.com/pion/rtcp"
+	"github.com/pion/webrtc/v4"
+
+	"github.com/knowii-oss/knowii/media/internal/recording"
+	"github.com/knowii-oss/knowii/media/internal/track"
+)
+
+const (
+	enterFor = 8 * time.Second
+
+	// answerName is the attribute in which our server writes the answer of a person. The application has the same name.
+	answerName = "recorded"
+)
+
+var kinds = map[livekit.TrackSource]track.Kind{
+	livekit.TrackSource_MICROPHONE:         track.Microphone,
+	livekit.TrackSource_CAMERA:             track.Camera,
+	livekit.TrackSource_SCREEN_SHARE:       track.Screen,
+	livekit.TrackSource_SCREEN_SHARE_AUDIO: track.ScreenSound,
+}
+
+// Silence takes the voice of the library, which writes the names of people to the log.
+func Silence() { lksdk.SetLogger(logger.GetDiscardLogger()) }
+
+type live struct {
+	room   *lksdk.Room
+	events recording.Events
+	look   chan struct{} // somebody changed
+	gone   chan struct{}
+	leave  sync.Once
+
+	mu    sync.Mutex
+	wants map[*lksdk.RemoteTrackPublication]bool
+}
+
+// Connect gives the way into the rooms of one media server.
+func Connect(url string) recording.Connect {
+	return func(ctx context.Context, token string, events recording.Events) (recording.Room, error) {
+		l := &live{events: events, look: make(chan struct{}, 1), gone: make(chan struct{}), wants: map[*lksdk.RemoteTrackPublication]bool{}}
+		l.room = lksdk.NewRoom(l.callback())
+		// A caller that goes away does not stop it: the application asks again and finds the recorder in the room.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), enterFor)
+		defer cancel()
+		err := l.room.JoinWithContextAndToken(ctx, url, token,
+			lksdk.WithAutoSubscribe(false),
+			lksdk.WithDisableTURN(),
+			lksdk.WithDisableRegionDiscovery(),
+			lksdk.WithLogger(logger.GetDiscardLogger()),
+		)
+		if err != nil {
+			l.close()
+			return nil, cause(err)
+		}
+		go l.watch()
+		return l, nil
+	}
+}
+
+// cause gives one of our two errors. The text of the library stays here: it can hold a name.
+func cause(err error) error {
+	if text := err.Error(); strings.HasPrefix(text, "unauthorized") || text == "not found" {
+		return recording.ErrRefused
+	}
+	return recording.ErrUnreachable
+}
+
+func (l *live) callback() *lksdk.RoomCallback {
+	c := lksdk.NewRoomCallback()
+	c.OnTrackPublished = func(*lksdk.RemoteTrackPublication, *lksdk.RemoteParticipant) { l.changed() }
+	c.OnTrackUnpublished = func(*lksdk.RemoteTrackPublication, *lksdk.RemoteParticipant) { l.changed() }
+	c.OnAttributesChanged = func(map[string]string, lksdk.Participant) { l.changed() }
+	c.OnTrackMuted = func(lksdk.TrackPublication, lksdk.Participant) { l.changed() }
+	c.OnTrackUnmuted = func(lksdk.TrackPublication, lksdk.Participant) { l.changed() }
+	c.OnParticipantConnected = func(*lksdk.RemoteParticipant) { l.changed() }
+	c.OnParticipantDisconnected = func(*lksdk.RemoteParticipant) { l.changed() }
+	c.OnTrackSubscribed = l.subscribed
+	c.OnActiveSpeakersChanged = func(people []lksdk.Participant) {
+		sessions := make([]string, 0, len(people))
+		for _, p := range people {
+			sessions = append(sessions, p.SID())
+		}
+		l.events.Speaking(sessions)
+	}
+	c.OnReconnecting = l.events.Lost
+	c.OnSignalReconnecting = l.events.Lost
+	c.OnReconnected = func() {
+		l.events.Back()
+		l.changed()
+	}
+	c.OnDisconnected = func() {
+		why := recording.Connection
+		switch l.room.DisconnectReason() {
+		case livekit.DisconnectReason_ROOM_CLOSED, livekit.DisconnectReason_ROOM_DELETED, livekit.DisconnectReason_PARTICIPANT_REMOVED:
+			why = recording.RoomEnded
+		}
+		l.close()
+		l.events.Ended(why)
+	}
+	return c
+}
+
+// changed only leaves a word: the library calls it while it holds locks of its own.
+func (l *live) changed() {
+	select {
+	case l.look <- struct{}{}:
+	default:
+	}
+}
+
+func (l *live) watch() {
+	for {
+		select {
+		case <-l.gone:
+			return
+		case <-l.look:
+			l.events.Changed()
+		}
+	}
+}
+
+func (l *live) close() { l.leave.Do(func() { close(l.gone) }) }
+
+// Leave goes out of the room.
+func (l *live) Leave() {
+	l.close()
+	l.room.Disconnect()
+}
+
+// People gives everybody in the room. The media server does not show the recorder, and the library does not count it.
+func (l *live) People() []recording.Person {
+	var people []recording.Person
+	here := map[*lksdk.RemoteTrackPublication]bool{}
+	for _, p := range l.room.GetRemoteParticipants() {
+		person := recording.Person{Session: p.SID(), ID: p.Identity(), Answer: p.Attributes()[answerName]}
+		for _, t := range p.TrackPublications() {
+			pub, ok := t.(*lksdk.RemoteTrackPublication)
+			if !ok {
+				continue
+			}
+			here[pub] = true
+			if kind, known := kinds[pub.Source()]; known {
+				person.Offers = append(person.Offers, recording.Offer{ID: pub.SID(), Kind: kind, Muted: pub.IsMuted()})
+			}
+		}
+		people = append(people, person)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for pub := range l.wants {
+		if !here[pub] {
+			delete(l.wants, pub)
+		}
+	}
+	return people
+}
+
+// Want asks for a track, or gives it back. After a new connection the library has new objects, so everything is asked again.
+func (l *live) Want(session, offer string, yes bool) {
+	p := l.room.GetParticipantBySID(session)
+	if p == nil {
+		return
+	}
+	for _, t := range p.TrackPublications() {
+		pub, ok := t.(*lksdk.RemoteTrackPublication)
+		if !ok || pub.SID() != offer {
+			continue
+		}
+		l.mu.Lock()
+		same := l.wants[pub] == yes
+		l.wants[pub] = yes
+		l.mu.Unlock()
+		if same {
+			return
+		}
+		if yes && pub.Kind() == lksdk.TrackKindVideo { // before the first picture: no file in the small size
+			_ = pub.SetVideoQuality(livekit.VideoQuality_HIGH)
+		}
+		if pub.SetSubscribed(yes) != nil { // the connection is away: the next look asks again
+			l.mu.Lock()
+			l.wants[pub] = !yes
+			l.mu.Unlock()
+		}
+		return
+	}
+}
+
+func (l *live) subscribed(remote *webrtc.TrackRemote, pub *lksdk.RemoteTrackPublication, p *lksdk.RemoteParticipant) {
+	media := recording.Media{
+		Session: p.SID(), Offer: pub.SID(), MIME: remote.Codec().MimeType, Rate: remote.Codec().ClockRate,
+		AskPicture: func() { p.WritePLI(remote.SSRC()) },
+	}
+	go func() {
+		sink := l.events.Begin(media)
+		defer sink.End()
+		pub.OnRTCP(func(packet rtcp.Packet) {
+			if r, ok := packet.(*rtcp.SenderReport); ok && r.SSRC == uint32(remote.SSRC()) {
+				sink.Report(r.RTPTime, nanoseconds(r.NTPTime))
+			}
+		})
+		if pub.Kind() == lksdk.TrackKindVideo {
+			_ = pub.SetVideoQuality(livekit.VideoQuality_HIGH)
+		}
+		for {
+			packet, _, err := remote.ReadRTP()
+			if err != nil {
+				return
+			}
+			sink.Push(track.Packet{Sequence: packet.SequenceNumber, Timestamp: packet.Timestamp, Marker: packet.Marker, Payload: packet.Payload})
+		}
+	}()
+}
+
+// nanoseconds brings the time of a report (seconds since 1900, and parts of one in 32 bits) to nanoseconds since 1970.
+func nanoseconds(ntp uint64) int64 {
+	const from1900 = 2208988800
+	return (int64(ntp>>32)-from1900)*int64(time.Second) + int64((ntp&0xFFFFFFFF)*uint64(time.Second)>>32)
+}
