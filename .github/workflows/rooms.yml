@@ -1,0 +1,77 @@
+name: Rooms
+
+# The media server of the live rooms, for real (#1930, ADR 0092): tools/test/rooms.sh starts compose.media.yaml and runs the
+# contract test of the media server against it. The job `rooms` of ci.yml calls this file for each pull request. The first
+# step ends it in seconds when the pull request changes nothing of the media server.
+on:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    # Mondays: a change outside the repository (the images, the runner) shows without a pull request
+    - cron: '20 5 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  rooms:
+    name: The media server
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The next step compares with the base branch
+          fetch-depth: 0
+          persist-credentials: false
+      # A step, not a condition of the job: a job that is skipped is not green for the job `main` of ci.yml
+      - name: Look for a change of the media server
+        id: changes
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          paths=(
+            compose.media.yaml
+            composer.lock
+            config/rooms.php
+            app/Contracts/Rooms
+            app/Enums/KnowiiMediaServerRefusal.php
+            app/Enums/KnowiiMediaSource.php
+            app/Exceptions/MediaServerException.php
+            app/Exceptions/MediaServerRefusedException.php
+            app/Exceptions/MediaServerUnavailableException.php
+            app/Support/Rooms
+            tests/Fakes/FakeMediaServer.php
+            tests/Unit/MediaServerContractTest.php
+            tools/test/rooms.sh
+            .github/workflows/rooms.yml
+          )
+          if [ -n "$BASE_REF" ] && git diff --quiet "$(git merge-base "origin/$BASE_REF" HEAD)" HEAD -- "${paths[@]}"; then
+            echo 'Nothing of the media server changed'
+            echo 'found=false' >>"$GITHUB_OUTPUT"
+          else
+            echo 'found=true' >>"$GITHUB_OUTPUT"
+          fi
+      - name: Cache composer dependencies
+        if: steps.changes.outputs.found == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: vendor
+          key: composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: |
+            composer-
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        if: steps.changes.outputs.found == 'true'
+        with:
+          php-version: '8.5'
+          extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, pgsql, pdo_pgsql, bcmath, soap, intl, gd, exif, iconv
+          coverage: none
+      - name: Install back-end dependencies
+        if: steps.changes.outputs.found == 'true'
+        run: |
+          php -r "file_exists('.env') || copy('.env.example', '.env');"
+          composer install -q --no-ansi --no-interaction --no-scripts --no-progress --prefer-dist
+          php artisan key:generate
+      - name: Test against the media server
+        if: steps.changes.outputs.found == 'true'
+        run: bash tools/test/rooms.sh
