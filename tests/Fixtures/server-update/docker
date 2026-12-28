@@ -78,6 +78,11 @@ inspect)
     for container in "$@"; do
         case "$format" in
         *Config.Image*) answer container-image ;;
+        *config-hash*) answer "hash-$container" ;;
+        *State.Status*)
+            [ -f "$f/state-$container" ] || exit 1
+            answer "state-$container"
+            ;;
         *.Image*) answer container-image-id ;;
         *Created*) answer "created-$container" ;;
         esac
@@ -86,7 +91,50 @@ inspect)
     ;;
 compose)
     args=" $* "
+    # The media project (KNOWII_KIND=media): its files, or the ones that passed last
+    source=files
+    [[ "$args" == */passed.yaml* ]] && source=passed
     case "$args" in
+    *' config --hash '*)
+        if [[ "$*" == *'/passed.yaml '* && -f "$f/passed-hashes" ]]; then answer passed-hashes; else answer media-hashes; fi
+        exit 0
+        ;;
+    *' --profile '*' config '*)
+        [ -f "$f/media-config" ] || exit 1
+        answer media-config
+        exit 0
+        ;;
+    *' config '*)
+        answer app-config
+        exit 0
+        ;;
+    *' --profile '*' pull '*)
+        [ -f "$f/registry-down" ] && exit 1
+        exit 0
+        ;;
+    *' --profile '*' up '*)
+        keep_deploying_record up
+        printf '%s\n' "$source" >"$f/media-current"
+        if [[ "$source" == passed && -f "$f/passed-hashes" ]]; then hashes=passed-hashes; else hashes=media-hashes; fi
+        sed -n 's/^livekit //p' "$f/$hashes" >"$f/hash-c-livekit"
+        listed media-up-fails "$source" && exit 1
+        exit 0
+        ;;
+    *' exec '*'app:health --only=rooms'*)
+        [ -f "$f/media-problem" ] || exit 0
+        printf 'FAIL rooms: %s\n' "$(answer media-problem)"
+        exit 1
+        ;;
+    *' exec '*'rooms:idle'*)
+        listed media-no-answer "$(answer media-current)" && exit 4
+        # The application can go away between the question before the start and the check after it
+        [ -f "$f/media-current" ] && [ -f "$f/idle-after-start" ] && exit "$(answer idle-after-start)"
+        exit "$(answer idle)"
+        ;;
+    *' ps '*' livekit '*)
+        answer containers
+        exit 0
+        ;;
     *' ps '*' app '*)
         answer running-app
         exit 0

@@ -16,16 +16,26 @@
 # the privacy policy shows), at KNOWII_RENEW_HOUR, or at any hour once it is older than LOG_DAILY_DAYS days minus 12
 # hours. The volumes stay.
 #
+# The media services (#1930, ADR 0092): with KNOWII_KIND=media, the script looks after the project of compose.media.yaml, with
+# settings and a state folder of its own. No tag is followed: the Compose file names the version, and only a person changes
+# it. Each run compares the file and its .env with the containers. When they differ, or when the logs are too old, the
+# script asks the application if a live room is open, and waits for a later run while one is. Then it starts the new files.
+# When they do not start, or when their media server does not answer the application, it starts the files that passed last,
+# and does not try the same ones again. A problem elsewhere (`php artisan app:health --only=rooms`: a certificate, the DNS,
+# the proxy, or an application that is away) is a warning with the exit code 1: the new files stay, and the next run checks
+# again. A run for the application never names the media project.
+#
 # The settings come from the environment (the EnvironmentFile of the unit): see knowii-update.env.example. The script
 # never writes the .env file or the override file of the project (it reads LOG_DAILY_DAYS from .env), and it never runs
 # a file that it downloads.
 #
 # Exit codes:
-#   0  nothing to do, a new image runs, or the containers were renewed
+#   0  nothing to do, a new image runs, or the containers were renewed (media: or a live room is open)
 #   1  an error: a setting, the registry, a download, the renewal (the next run tries again)
 #   2  the followed tag points at an image that failed before or that the script refused; the image of before runs
 #   3  the new image failed, or a run stopped before its end, and the image of before runs again
 #   4  the image of before could not be started again, or the image that runs is one that failed: act by hand
+# With KNOWII_KIND=media, read "the files" for "the image" in 2, 3 and 4. A problem that is not in the files is a 1.
 set -euo pipefail
 umask 077
 
@@ -44,8 +54,14 @@ fail() {
 # --- Settings ---------------------------------------------------------------------------------------------------------
 
 load_settings() {
+    KNOWII_KIND="${KNOWII_KIND:-application}"
     KNOWII_DIR="${KNOWII_DIR:-}"
-    KNOWII_COMPOSE_FILE="${KNOWII_COMPOSE_FILE:-compose.production.yaml}"
+    local default_file=compose.production.yaml default_hour=04
+    if [ "$KNOWII_KIND" = media ]; then
+        default_file=compose.media.yaml
+        default_hour=05
+    fi
+    KNOWII_COMPOSE_FILE="${KNOWII_COMPOSE_FILE:-$default_file}"
     KNOWII_COMPOSE_OVERRIDE_FILE="${KNOWII_COMPOSE_OVERRIDE_FILE:-}"
     KNOWII_IMAGE_REPOSITORY="${KNOWII_IMAGE_REPOSITORY:-ghcr.io/knowii-oss/knowii}"
     KNOWII_FOLLOW_TAG="${KNOWII_FOLLOW_TAG:-main}"
@@ -53,7 +69,13 @@ load_settings() {
     KNOWII_LEGAL_DIR="${KNOWII_LEGAL_DIR:-}"
     KNOWII_WAIT_TIMEOUT="${KNOWII_WAIT_TIMEOUT:-300}"
     KNOWII_RENEW_CONTAINERS="${KNOWII_RENEW_CONTAINERS:-true}"
-    KNOWII_RENEW_HOUR="${KNOWII_RENEW_HOUR:-04}"
+    # The media services come an hour later: the check of one project needs the other
+    KNOWII_RENEW_HOUR="${KNOWII_RENEW_HOUR:-$default_hour}"
+    # Only with KNOWII_KIND=media: the profiles that run, and the project of the application
+    KNOWII_COMPOSE_PROFILES="${KNOWII_COMPOSE_PROFILES:-}"
+    KNOWII_APP_DIR="${KNOWII_APP_DIR:-}"
+    KNOWII_APP_COMPOSE_FILE="${KNOWII_APP_COMPOSE_FILE:-compose.production.yaml}"
+    KNOWII_APP_COMPOSE_OVERRIDE_FILE="${KNOWII_APP_COMPOSE_OVERRIDE_FILE:-}"
     # systemd sets STATE_DIRECTORY from StateDirectory= in the unit; KNOWII_STATE_DIR is for the tests
     KNOWII_STATE_DIR="${STATE_DIRECTORY:-${KNOWII_STATE_DIR:-}}"
 
@@ -63,6 +85,10 @@ load_settings() {
     local source_repository='^[A-Za-z0-9_][A-Za-z0-9_.-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*$'
     local tag='^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$'
 
+    if [[ "$KNOWII_KIND" != application && "$KNOWII_KIND" != media ]]; then
+        fail "KNOWII_KIND must be application or media: $KNOWII_KIND"
+        return 1
+    fi
     if [ -z "$KNOWII_DIR" ]; then
         fail "KNOWII_DIR is not set: the folder of the Compose project"
         return 1
@@ -113,23 +139,49 @@ load_settings() {
         return 1
     fi
 
-    # The days of the logs: LOG_DAILY_DAYS of the .env of the project, the number that the privacy policy shows
+    local env_file="$KNOWII_DIR/.env"
+    if [ "$KNOWII_KIND" = media ]; then
+        load_media_settings "$file_name" || return 1
+        env_file="$KNOWII_APP_DIR/.env"
+    fi
+
+    # The days of the logs: LOG_DAILY_DAYS of the .env of the application, the number that the privacy policy shows
     LOG_DAYS="$DEFAULT_LOG_DAYS"
-    if [ -f "$KNOWII_DIR/.env" ]; then
+    if [ -f "$env_file" ]; then
         local line value='' pattern='^[[:space:]]*LOG_DAILY_DAYS[[:space:]]*=[[:space:]]*([^#[:space:]]*)'
         while IFS= read -r line || [ -n "$line" ]; do
             if [[ "$line" =~ $pattern ]]; then
                 value="${BASH_REMATCH[1]//[\"\']/}"
             fi
-        done <"$KNOWII_DIR/.env"
+        done <"$env_file"
         if [ -n "$value" ]; then
             if [[ ! "$value" =~ ^[1-9][0-9]{0,2}$ ]] || [ "$value" -lt 2 ]; then
-                fail "LOG_DAILY_DAYS of $KNOWII_DIR/.env must be a number of days, 2 or more: $value"
+                fail "LOG_DAILY_DAYS of $env_file must be a number of days, 2 or more: $value"
                 return 1
             fi
             LOG_DAYS="$value"
         fi
     fi
+}
+
+load_media_settings() {
+    local file_name="$1" profiles='^[a-z0-9][a-z0-9_-]*(,[a-z0-9][a-z0-9_-]*)*$'
+    if [[ ! "$KNOWII_COMPOSE_PROFILES" =~ $profiles ]]; then
+        fail "KNOWII_COMPOSE_PROFILES must be the profiles that run, separated by commas, for example rooms: $KNOWII_COMPOSE_PROFILES"
+        return 1
+    fi
+    KNOWII_APP_DIR="${KNOWII_APP_DIR%/}"
+    if [[ "$KNOWII_APP_DIR" != /?* || "/$KNOWII_APP_DIR/" == */../* || "/$KNOWII_APP_DIR/" == */./* || ! -d "$KNOWII_APP_DIR" || "$KNOWII_APP_DIR" -ef "$KNOWII_DIR" ]]; then
+        fail "KNOWII_APP_DIR must be the absolute path of the folder of the application, another one than KNOWII_DIR: $KNOWII_APP_DIR"
+        return 1
+    fi
+    local file
+    for file in "$KNOWII_APP_COMPOSE_FILE" ${KNOWII_APP_COMPOSE_OVERRIDE_FILE:+"$KNOWII_APP_COMPOSE_OVERRIDE_FILE"}; do
+        if [[ ! "$file" =~ $file_name || ! -f "$KNOWII_APP_DIR/$file" ]]; then
+            fail "KNOWII_APP_COMPOSE_FILE and KNOWII_APP_COMPOSE_OVERRIDE_FILE must be names of files in KNOWII_APP_DIR: $file"
+            return 1
+        fi
+    done
 }
 
 # The state folder: made by systemd (StateDirectory=, mode 0700) or by this script. A folder that exists must belong to
@@ -481,33 +533,40 @@ deploy() {
 
 # --- The age of the container logs ------------------------------------------------------------------------------------
 
-# Recreates every container of the project, with the same image and the same volumes, when the oldest one is older
-# than LOG_DAYS - 1 days at KNOWII_RENEW_HOUR, or older than LOG_DAYS days minus 12 hours at any hour. The application
-# services wait for the app service, which builds its caches and checks the migrations before it is healthy.
-renew_containers_if_due() {
-    local image="$1"
-    [ "$KNOWII_RENEW_CONTAINERS" = true ] || return 0
+# Whether the oldest container of the project is older than LOG_DAYS - 1 days at KNOWII_RENEW_HOUR, or older than LOG_DAYS
+# days minus 12 hours at any hour. Exit code 0: renew now, 1: not now, 2: the age could not be read
+renewal_is_due() {
+    [ "$KNOWII_RENEW_CONTAINERS" = true ] || return 1
     local now
     # KNOWII_NOW (seconds since 1970) is for the tests
     now="${KNOWII_NOW:-$(date +%s)}"
 
     local listed containers=() created oldest='' started
-    listed="$(compose ps --all --quiet)" || return 1
+    listed="$(compose ps --all --quiet)" || return 2
     mapfile -t containers < <(printf '%s\n' "$listed" | grep -v '^$' || true)
-    [ "${#containers[@]}" -gt 0 ] || return 0
+    [ "${#containers[@]}" -gt 0 ] || return 1
     while IFS= read -r created; do
         [ -n "$created" ] || continue
-        started="$(date -d "$created" +%s)" || return 1
+        started="$(date -d "$created" +%s)" || return 2
         if [ -z "$oldest" ] || [ "$started" -lt "$oldest" ]; then
             oldest="$started"
         fi
     done < <(docker inspect --format '{{.Created}}' "${containers[@]}")
-    [ -n "$oldest" ] || return 1
+    [ -n "$oldest" ] || return 2
 
     local at_hour=$((now - (LOG_DAYS - 1) * 86400)) overdue=$((now - LOG_DAYS * 86400 + 43200))
     if [ "$oldest" -gt "$overdue" ] && { [ "$(date -d "@$now" +%H)" != "$KNOWII_RENEW_HOUR" ] || [ "$oldest" -gt "$at_hour" ]; }; then
-        return 0
+        return 1
     fi
+}
+
+# Recreates every container of the project, with the same image and the same volumes, when their logs are old enough. The
+# application services wait for the app service, which builds its caches and checks the migrations before it is healthy.
+renew_containers_if_due() {
+    local image="$1" due=0
+    renewal_is_due || due=$?
+    [ "$due" -ne 2 ] || return 1
+    [ "$due" -eq 0 ] || return 0
 
     log "renewing the containers: the oldest one is older than $((LOG_DAYS - 1)) days, and no log line stays longer than $LOG_DAYS days. The application stops for up to a minute or two."
     if compose_with "$image" up --detach --force-recreate --wait --wait-timeout "$KNOWII_WAIT_TIMEOUT" && compose_with "$image" exec -T app php artisan app:health; then
@@ -515,6 +574,281 @@ renew_containers_if_due() {
         return 0
     fi
     fail "the renewal of the containers failed: act by hand ($RUNBOOK)"
+    return 1
+}
+
+# --- The media services (KNOWII_KIND=media) ---------------------------------------------------------------------------
+
+# docker compose for the media project: with its files, or with the ones that passed last (kept in the state folder with
+# every value filled in)
+media_source=files
+media_compose() {
+    local flags=() profile
+    while IFS= read -r profile; do
+        flags+=(--profile "$profile")
+    done < <(tr ',' '\n' <<<"$KNOWII_COMPOSE_PROFILES")
+    if [ "$media_source" = passed ]; then
+        docker compose --project-directory "$KNOWII_DIR" -f "$KNOWII_STATE_DIR/passed.yaml" "${flags[@]}" "$@"
+    else
+        compose "${flags[@]}" "$@"
+    fi
+}
+
+app_compose() {
+    local files=(-f "$KNOWII_APP_DIR/$KNOWII_APP_COMPOSE_FILE")
+    if [ -n "$KNOWII_APP_COMPOSE_OVERRIDE_FILE" ]; then
+        files+=(-f "$KNOWII_APP_DIR/$KNOWII_APP_COMPOSE_OVERRIDE_FILE")
+    fi
+    docker compose --project-directory "$KNOWII_APP_DIR" "${files[@]}" "$@"
+}
+
+project_name() {
+    sed -n 's/^name: *//p' <<<"$1"
+}
+
+# What the containers run: "<service> <hash>" for each service of $1, as Compose writes it on a container
+running_media() {
+    local service container
+    while read -r service _; do
+        container="$(compose ps --all --quiet "$service" 2>/dev/null)" || container=''
+        container="${container%%$'\n'*}"
+        if [ -n "$container" ]; then
+            printf '%s %s\n' "$service" "$(docker inspect --format '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$container")"
+        fi
+    done <<<"$1"
+}
+
+# Whether a service of the media project works now. Exit code 0: one works, 1: none does, 2: Docker gave no answer
+media_works() {
+    local listed container state
+    listed="$(compose ps --all --quiet)" || return 2
+    while IFS= read -r container; do
+        [ -n "$container" ] || continue
+        state="$(docker inspect --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' "$container")" || return 2
+        if [[ "$state" == running* && "$state" != *unhealthy ]]; then
+            return 0
+        fi
+    done <<<"$listed"
+    return 1
+}
+
+# Asks the application about the media server. Exit code 0: no room is open, 3: a room is open, 4: the media server does not
+# answer the application, or refuses its key, 1: the application itself cannot say (it is away, or a setting is wrong)
+ask_rooms() {
+    local answer=0
+    app_compose exec -T app php artisan rooms:idle || answer=$?
+    case "$answer" in
+    0 | 3 | 4) return "$answer" ;;
+    *) return 1 ;;
+    esac
+}
+
+# Checks the media services that run. Exit code:
+#   0  all is well
+#   4  the media server does not answer the application, or refuses its key: the files can be the cause
+#   2  it answers, and `app:health --only=rooms` finds a problem elsewhere (the certificate, the DNS, the proxy, a clock)
+#   3  the application cannot say: nobody knows yet
+# $problem holds the cause. An update of the application can run at the same moment, so the first answer gets a minute
+problem=''
+check_media() {
+    local try answer output
+    for try in 1 2 3 4 5 6; do
+        answer=0
+        ask_rooms || answer=$?
+        if [ "$answer" -eq 0 ] || [ "$answer" -eq 3 ]; then
+            break
+        fi
+        # KNOWII_RETRY_SECONDS is for the tests
+        [ "$try" -eq 6 ] || sleep "${KNOWII_RETRY_SECONDS:-10}"
+    done
+    if [ "$answer" -eq 4 ]; then
+        problem='the media server does not answer the application, or refuses its key: see the message above'
+        return 4
+    fi
+    if [ "$answer" -eq 1 ]; then
+        problem='the application does not answer or cannot check the media server: see the message above'
+        return 3
+    fi
+    if output="$(app_compose exec -T app php artisan app:health --only=rooms)"; then
+        return 0
+    fi
+    problem="${output#*FAIL rooms: }"
+    problem="${problem:-php artisan app:health --only=rooms gave no answer}"
+    return 2
+}
+
+# Starts the media services, then checks them: the exit codes of check_media, or 1 for services that do not start. Without
+# the application, that is a 3 too: even its network can be missing
+start_media() {
+    if media_compose up --detach --wait --wait-timeout "$KNOWII_WAIT_TIMEOUT" "$@"; then
+        check_media
+        return
+    fi
+    problem='a service did not start, or did not become healthy'
+    local answer=0
+    ask_rooms || answer=$?
+    if [ "$answer" -eq 1 ]; then
+        problem="$problem, and the application does not answer"
+        return 3
+    fi
+    return 1
+}
+
+# The way back of a later start: files whose media server answered the application, with every value filled in
+keep_way_back() {
+    printf '%s\n' "$1" >"$KNOWII_STATE_DIR/passed.yaml.new" && mv -f -T -- "$KNOWII_STATE_DIR/passed.yaml.new" "$KNOWII_STATE_DIR/passed.yaml"
+}
+
+# The new files do not work: starts the ones that passed last. Exit code 3 when they run, 4 when nothing starts, 1 when
+# neither the new ones nor these answer the application, but these start: then the application is the cause
+roll_back_media() {
+    local wanted="$1" result=1
+    # Before the start, so that a run that stops here goes on with the way back
+    write_state failed "$wanted"
+    if [ -s "$KNOWII_STATE_DIR/passed.yaml" ]; then
+        fail "the new files failed: $problem. Going back to the ones that passed last"
+        media_source=passed
+        result=0
+        start_media || result=$?
+    fi
+    case "$result" in
+    1)
+        write_state blocked "the media services failed: $problem" || true
+        rm -f -- "$KNOWII_STATE_DIR/deploying"
+        fail "the media services failed: $problem. The next runs do nothing. Act by hand ($RUNBOOK), then delete $KNOWII_STATE_DIR/blocked"
+        return 4
+        ;;
+    4)
+        rm -f -- "$KNOWII_STATE_DIR/deploying" "$KNOWII_STATE_DIR/failed"
+        fail "warning: the files that passed last run again, and $problem. So look at the settings of the application. The next run tries again"
+        return 1
+        ;;
+    0) write_state passed "$(media_compose config --hash '*' | sort)" ;;
+    *) fail "warning: $problem. This is not a fault of the files: the next run checks again" ;;
+    esac
+    [ "$result" -eq 3 ] || rm -f -- "$KNOWII_STATE_DIR/deploying"
+    fail "the files that passed last run again. The new ones are not tried again until they change, or until you delete $KNOWII_STATE_DIR/failed"
+    return 3
+}
+
+# The files in the state folder:
+#   passed.yaml  the files whose media server answered last: the way back
+#   passed       the hashes of the files that passed every check: they are not checked again
+#   deploying    a start of this script without an answer of the media server yet: the next run goes on with it
+#   failed       the hashes of the files that failed: they are not tried again
+update_media() {
+    local config wanted running app_config
+    if ! config="$(media_compose config)" || ! wanted="$(media_compose config --hash '*' | sort)" || [ -z "$wanted" ]; then
+        fail "the files of $KNOWII_DIR cannot be read: see the message above. What runs stays as it is"
+        return 1
+    fi
+    app_config="$(app_compose config)" || return 1
+    if [ "$(project_name "$config")" = "$(project_name "$app_config")" ]; then
+        fail "the media services need a project of their own, and $KNOWII_DIR gives them the name of the application. Is COMPOSE_PROJECT_NAME set in its .env?"
+        return 1
+    fi
+
+    local reason='' status=0 due=0 pending=false result=0 force=()
+    [ ! -e "$KNOWII_STATE_DIR/deploying" ] || pending=true
+    running="$(running_media "$wanted" | sort)"
+    if [ "$pending" = false ] && [ "$running" = "$wanted" ]; then
+        # A person started the files that failed before, so they are checked again
+        rm -f -- "$KNOWII_STATE_DIR/failed"
+    fi
+    if [ -s "$KNOWII_STATE_DIR/failed" ] && [ "$(<"$KNOWII_STATE_DIR/failed")" = "$wanted" ]; then
+        fail "skipped the files of $KNOWII_DIR: they failed before. Change them, or delete $KNOWII_STATE_DIR/failed to try again"
+        status=2
+        # Without a way back, there is nothing else to look after
+        [ -s "$KNOWII_STATE_DIR/passed.yaml" ] || return 2
+        media_source=passed
+        config="$(<"$KNOWII_STATE_DIR/passed.yaml")"
+        wanted="$(media_compose config --hash '*' | sort)" || return 1
+        running="$(running_media "$wanted" | sort)"
+    fi
+    if [ -z "$running" ] && [ "$pending" = false ]; then
+        fail "no media service runs in $KNOWII_DIR: start it by hand first ($RUNBOOK)"
+        return 1
+    fi
+
+    if [ "$running" != "$wanted" ]; then
+        if [ "$status" -eq 0 ]; then
+            reason="the files of $KNOWII_DIR changed"
+        elif [ "$pending" = true ]; then
+            reason='the way back did not come to its end'
+        fi
+    fi
+    renewal_is_due || due=$?
+    if [ "$due" -eq 2 ]; then
+        fail 'the age of the containers could not be read'
+        return 1
+    fi
+    if [ "$due" -eq 0 ]; then
+        force=(--force-recreate)
+        reason="${reason:-the logs are old: no log line stays longer than $LOG_DAYS days}"
+    fi
+
+    if [ -n "$reason" ]; then
+        if ! media_compose pull --quiet; then
+            fail 'the pull failed: the next run tries again'
+            return 1
+        fi
+        # Nobody loses a session for an update. Without an answer, only media services that do not work at all are started: a
+        # busy one can fail its health check while people talk, so the question comes first
+        local idle=0 works=0
+        ask_rooms || idle=$?
+        if [ "$idle" -eq 3 ]; then
+            log "$reason: a live room is open, so a later run does it"
+            return "$status"
+        fi
+        if [ "$idle" -ne 0 ]; then
+            media_works || works=$?
+            if [ "$works" -ne 1 ]; then
+                fail "the application could not say if a live room is open, so nothing changed. After a change of the key or the secret, start the media services by hand ($RUNBOOK)"
+                return 1
+            fi
+        fi
+        log "$reason: starting the media services"
+        rm -f -- "$KNOWII_STATE_DIR/passed"
+        write_state deploying "$wanted"
+        start_media "${force[@]}" || result=$?
+    elif [ "$pending" = true ]; then
+        # The containers have these files already, so this start changes nothing that runs
+        start_media || result=$?
+    elif [ -s "$KNOWII_STATE_DIR/passed" ] && [ "$(<"$KNOWII_STATE_DIR/passed")" = "$wanted" ]; then
+        return "$status"
+    else
+        # Files that a person started, or a problem elsewhere at the last check
+        check_media || result=$?
+    fi
+
+    case "$result" in
+    0)
+        keep_way_back "$config" && write_state passed "$wanted"
+        rm -f -- "$KNOWII_STATE_DIR/deploying"
+        [ "$status" -ne 0 ] || rm -f -- "$KNOWII_STATE_DIR/failed"
+        log 'the media services run, and they passed every check'
+        return "$status"
+        ;;
+    2)
+        keep_way_back "$config"
+        rm -f -- "$KNOWII_STATE_DIR/deploying" "$KNOWII_STATE_DIR/passed"
+        fail "warning: the media services run and answer the application, but there is a problem elsewhere, and people may not come in: $problem"
+        fail 'the services stay as they are. The next run checks again'
+        return 1
+        ;;
+    3)
+        fail "warning: $problem. The next run checks again"
+        return 1
+        ;;
+    esac
+
+    # Only files that this script started and that never worked go away
+    if [ -e "$KNOWII_STATE_DIR/deploying" ] && [ "$status" -eq 0 ] && { [ ! -s "$KNOWII_STATE_DIR/passed.yaml" ] || [ "$config" != "$(<"$KNOWII_STATE_DIR/passed.yaml")" ]; }; then
+        result=0
+        roll_back_media "$wanted" || result=$?
+        return "$result"
+    fi
+    fail "the media services do not work: $problem. These files worked before, or a person started them, so they stay. The next run tries again ($RUNBOOK)"
     return 1
 }
 
@@ -537,6 +871,10 @@ main() {
     if [ -e "$KNOWII_STATE_DIR/blocked" ]; then
         fail "a roll back failed before: the script does nothing until a person acts. Act by hand ($RUNBOOK), then delete $KNOWII_STATE_DIR/blocked"
         return 4
+    fi
+    if [ "$KNOWII_KIND" = media ]; then
+        update_media
+        return
     fi
     if [ -e "$KNOWII_STATE_DIR/deploying" ]; then
         finish_stopped_run
