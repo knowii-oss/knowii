@@ -23,6 +23,7 @@ use Illuminate\Validation\ValidationException;
  *
  * A new link is published unless the request says no. A change of a link keeps it as it is, published or not. A link, a
  * publication and "there is no replay" need a published event that is over. To take a replay back is possible at any time.
+ * A film (#1937) is published once it is ready, so the person who publishes it can watch it first.
  * With `expected_version`, only the replay that the person saw is changed (ReplayChange).
  * The server never opens the link.
  */
@@ -31,6 +32,8 @@ class SaveReplay implements SavesReplays
     public const string TOO_EARLY_MESSAGE = 'Add the replay once the event is published and over.';
 
     public const string LINK_MISSING_MESSAGE = 'Add the link of the replay first.';
+
+    public const string NOT_READY_MESSAGE = 'Publish the replay once its film is ready.';
 
     public const string REMOVE_FIRST_MESSAGE = 'Remove the replay first.';
 
@@ -98,6 +101,9 @@ class SaveReplay implements SavesReplays
             self::assertOver($locked, 'published');
             if ($replay?->source === null) {
                 throw ValidationException::withMessages(['url' => self::LINK_MISSING_MESSAGE]);
+            }
+            if ($replay->state !== KnowiiReplayState::Ready) {
+                throw ValidationException::withMessages(['published' => self::NOT_READY_MESSAGE]);
             }
             $replay->update(self::publication($user, $replay, true));
         });

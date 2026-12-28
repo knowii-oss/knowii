@@ -56,7 +56,7 @@ describe('EventAfter, the section after the event (#1516, design 2.4 and 6.2 poi
   });
 
   it('gives the people who run a cancelled event the link of its replay, and says that members do not see it', async () => {
-    const team = { state: 'ready', url: 'https://example.com/replay', video: null, version: 'v1', members_told: true };
+    const team = { state: 'ready', url: 'https://example.com/replay', video: null, film: null, version: 'v1', members_told: true };
     const cancelled = past({ state: 'cancelled', replay: replayFixture({ team }), notes: 'The slides', notes_html: '<p>The slides</p>' });
     const { container, unmount } = renderAfter(cancelled, { canUpdate: true });
 
@@ -136,7 +136,7 @@ describe('EventAfter, the section after the event (#1516, design 2.4 and 6.2 poi
   });
 
   it('shows the block of the team when the server sends it, and never without it (#1936)', () => {
-    const team = { state: 'ready', url: 'https://example.com/replay', video: null, version: 'v1', members_told: true };
+    const team = { state: 'ready', url: 'https://example.com/replay', video: null, film: null, version: 'v1', members_told: true };
     const { unmount } = renderAfter(past({ replay: replayFixture({ state: 'planned', team }) }), { canUpdate: true });
     expect(screen.getByRole('heading', { level: 3, name: 'Replay: Not published' })).toBeInTheDocument();
     unmount();

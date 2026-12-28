@@ -10,6 +10,7 @@ use App\Exceptions\ConflictException;
 use App\Models\Event;
 use App\Models\Replay;
 use App\Models\User;
+use App\Support\Films\FilmResponse;
 use Closure;
 use Illuminate\Support\Facades\DB;
 
@@ -84,12 +85,12 @@ final class ReplayChange
     }
 
     /**
-     * @return array{string, ?string, ?string}
+     * @return array{string, ?string, ?string, ?string}
      */
     private static function whatMembersRead(Event $event): array
     {
         $replay = $event->publishedReplay();
 
-        return [$event->replayState()->value, $replay?->url, $replay?->published_at?->toJSON()];
+        return [$event->replayState()->value, $replay?->url, FilmResponse::version($replay), $replay?->published_at?->toJSON()];
     }
 }

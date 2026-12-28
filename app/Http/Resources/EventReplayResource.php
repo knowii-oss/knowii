@@ -2,9 +2,12 @@
 
 namespace App\Http\Resources;
 
+use App\ApiRoutes;
 use App\Enums\KnowiiEventReplayState;
+use App\Enums\KnowiiReplayState;
 use App\Models\Event;
 use App\Models\Replay;
+use App\Support\Films\FilmResponse;
 use App\Support\VideoEmbed;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -14,7 +17,8 @@ use Illuminate\Support\Facades\Gate;
  * the members read, the same for every reader: a replay that is not published is not in them. `team` is for the people who
  * run the event (EventPolicy::manageReplay), null for the others.
  *
- * `video` is the click-to-load player of a lesson, for a link of its two video hosts (VideoEmbed::parse), else null.
+ * `video` is the click-to-load player of a lesson, for a link of its two video hosts (VideoEmbed::parse), else null. `film` is a
+ * film of this server that can be watched, else null.
  *
  * WARNING: aligned with eventReplaySchema (event.schema.ts)
  *
@@ -38,13 +42,23 @@ class EventReplayResource extends AbstractKnowiiJsonResource
             // recording, file or link. Null: no published replay
             'source' => $published?->source?->value,
             ...self::media($published),
+            // A stored film (#1937), part by part from this address. The length in milliseconds
+            'film' => $published === null || ! self::isFilm($published) ? null : ['url' => self::filmUrl($event, $published), 'duration_ms' => $published->duration_ms],
             'published_at' => $published?->published_at,
             // From this moment on, a planned replay is not available. Null in every other state
             'planned_until' => $state === KnowiiEventReplayState::Planned ? $event->replayPlannedUntil() : null,
             'team' => Gate::forUser($request->user())->check('manageReplay', $event) ? [
-                // The row, published or not: ready, or none ("there is no replay"). Null: nothing yet
+                // The row, published or not: uploading, waiting, making, ready or failed for a film, ready for a link, none
+                // ("there is no replay"). Null: nothing yet
                 'state' => $event->replay?->state->value,
                 ...self::media($event->replay),
+                'film' => $event->replay === null || ! self::isFilm($event->replay) ? null : [
+                    'url' => self::filmUrl($event, $event->replay),
+                    // The same film as a file to save, named as the event
+                    'download_url' => self::filmUrl($event, $event->replay, isDownload: true),
+                    'duration_ms' => $event->replay->duration_ms,
+                    'size_bytes' => (int) $event->replay->size_bytes,
+                ],
                 // What this is now. A change names it (`expected_version`)
                 'version' => $event->replayVersion(),
                 // The members who answered are told once
@@ -59,5 +73,24 @@ class EventReplayResource extends AbstractKnowiiJsonResource
     private static function media(?Replay $replay): array
     {
         return ['url' => $replay?->url, 'video' => VideoEmbed::parse($replay?->url)];
+    }
+
+    private static function isFilm(Replay $replay): bool
+    {
+        return $replay->state === KnowiiReplayState::Ready && $replay->path !== null;
+    }
+
+    /**
+     * The address names the film, so the parts of two films never mix (FilmResponse::version)
+     */
+    private static function filmUrl(Event $event, Replay $film, bool $isDownload = false): string
+    {
+        $path = ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY_FILM, [
+            ApiRoutes::PARAM_COMMUNITY => $event->community->cuid,
+            ApiRoutes::PARAM_SPACE => $event->space->cuid,
+            ApiRoutes::PARAM_EVENT => $event->cuid,
+        ]);
+
+        return '/'.$path.'?'.http_build_query(['film' => FilmResponse::version($film), ...($isDownload ? ['download' => 1] : [])]);
     }
 }

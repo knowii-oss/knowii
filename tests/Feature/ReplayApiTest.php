@@ -19,12 +19,15 @@ use App\Models\Replay;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\Films\FilmResponse;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\Sanctum;
+use Tests\StorageFiles;
 
 /*
  * The routes of the replay of an event (#1936, ADR 0096): who reads and changes it, what each change does, and what a member
@@ -90,7 +93,7 @@ test('the host, the owner and the admins add, publish, take back and remove the 
         ->assertJsonPath('data.source', 'link')
         ->assertJsonPath('data.url', RPL_LINK)
         ->assertJsonPath('data.published_at', '2026-11-10T09:00:00.000000Z')
-        ->assertJsonPath('data.team', ['state' => 'ready', 'url' => RPL_LINK, 'video' => null, 'version' => $this->event->fresh()->replayVersion(), 'members_told' => true]);
+        ->assertJsonPath('data.team', ['state' => 'ready', 'url' => RPL_LINK, 'video' => null, 'film' => null, 'version' => $this->event->fresh()->replayVersion(), 'members_told' => true]);
     expect(Replay::query()->sole()->published_by_id)->toBe($this->c[$reader]->id);
 
     rplCall('PATCH', $reader, ['published' => false])->assertOk()
@@ -265,7 +268,7 @@ test('a cancelled event gives no replay to its readers, the people who run it ke
     $before = rplCall('GET', 'member')->assertOk()->assertJsonPath('data.state', $state)->json('data');
     app(SetsEventStates::class)->setState($this->c['host'], $this->event, ['state' => 'cancelled']);
 
-    rplCall('GET', 'member')->assertOk()->assertJsonPath('data', ['state' => 'absent', 'source' => null, 'url' => null, 'video' => null, 'published_at' => null, 'planned_until' => null, 'team' => null]);
+    rplCall('GET', 'member')->assertOk()->assertJsonPath('data', ['state' => 'absent', 'source' => null, 'url' => null, 'video' => null, 'film' => null, 'published_at' => null, 'planned_until' => null, 'team' => null]);
     rplCall('GET', 'host')->assertOk()->assertJsonPath('data.state', 'absent')->assertJsonPath('data.url', null)
         ->assertJsonPath('data.team.url', $case === 'published' || $case === 'not published' ? RPL_LINK : null);
 
@@ -312,15 +315,34 @@ test('a link does not take the place of a film', function () {
     expect(Replay::query()->sole()->source)->toBe(KnowiiReplaySource::Recording);
 });
 
-test('a film that is not ready can be published, and stays in its state: the members do not have it yet', function () {
-    Replay::factory()->of($this->event)->film()->unpublished()->create(['state' => KnowiiReplayState::Making]);
+test('a film that is not ready is not published', function (KnowiiReplayState $state) {
+    Replay::factory()->of($this->event)->film()->unpublished()->create(['state' => $state]);
 
-    rplCall('PATCH', 'host', ['published' => true])->assertOk();
+    rplCall('PATCH', 'host', ['published' => true])->assertStatus(400)->assertJsonPath('errors.published.0', 'Publish the replay once its film is ready.');
 
-    expect(Replay::query()->sole())->state->toBe(KnowiiReplayState::Making)->published_at->not->toBeNull()
-        ->and($this->event->refresh()->hasPublishedReplay())->toBeFalse()
-        ->and($this->event->replay_notified_at)->toBeNull();
+    expect(Replay::query()->sole())->state->toBe($state)->published_at->toBeNull();
+    rplCall('GET', 'host')->assertOk()->assertJsonPath('data.team.state', $state->value)->assertJsonPath('data.team.film', null);
     expect(rplCall('GET', 'member')->assertOk()->json('data.state'))->not->toBe('published');
+})->with([KnowiiReplayState::Uploading, KnowiiReplayState::Waiting, KnowiiReplayState::Making, KnowiiReplayState::Failed]);
+
+test('a film is read, published, taken back and deleted, and only the people who run the event read its size (#1937)', function () {
+    Storage::fake('replays');
+    $film = StorageFiles::film($this->event, more: ['published_at' => null, 'published_by_id' => null]);
+    $url = '/'.ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY_FILM, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_SPACE => $this->space->cuid, ApiRoutes::PARAM_EVENT => $this->event->cuid]).'?film='.FilmResponse::version($film);
+    rplCall('GET', 'host')->assertOk()->assertJsonPath('data.film', null)->assertJsonPath('data.team.url', null)
+        ->assertJsonPath('data.team.film', ['url' => $url, 'download_url' => $url.'&download=1', 'duration_ms' => 3_600_000, 'size_bytes' => 30 * 1024]);
+    rplCall('GET', 'member')->assertOk()->assertJsonPath('data.film', null)->assertJsonPath('data.team', null);
+
+    Event::fake([SpaceContentChanged::class]);
+    rplCall('PATCH', 'host', ['published' => true])->assertOk()->assertJsonPath('data.source', 'recording')->assertJsonPath('data.film', ['url' => $url, 'duration_ms' => 3_600_000]);
+    rplCall('GET', 'member')->assertOk()->assertJsonPath('data.state', 'published')->assertJsonPath('data.film', ['url' => $url, 'duration_ms' => 3_600_000])->assertJsonPath('data.team', null);
+    $this->get($url)->assertOk();
+    Event::assertDispatchedTimes(SpaceContentChanged::class, 1);
+
+    rplCall('PATCH', 'host', ['published' => false])->assertOk()->assertJsonPath('data.film', null)->assertJsonPath('data.team.film.url', $url);
+    Storage::disk('replays')->assertExists((string) $film->path);
+    rplCall('DELETE', 'host')->assertNoContent();
+    Storage::disk('replays')->assertMissing((string) $film->path);
 });
 
 test('a publication needs a link, and to take back what is not there changes nothing', function (string $case) {

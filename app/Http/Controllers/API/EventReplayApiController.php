@@ -43,8 +43,9 @@ class EventReplayApiController extends Controller
     /**
      * Get the replay of an event, for the members of the community who can see the event (403 for a person who is not a
      * member). `state` is what the members read: `published`, `planned` (a replay will exist), `unavailable` (the team
-     * said that there is none, or the planned one did not come in 7 days) or `absent`. `url`, `video`, `source` and
-     * `published_at` hold a published replay only. `video` is there for a link of one of the two video hosts of lessons.
+     * said that there is none, or the planned one did not come in 7 days) or `absent`. `url`, `video`, `film`,
+     * `source` and `published_at` hold a published replay only. `video` is there for a link of one of the two video hosts of
+     * lessons, `film` for a film of this server: ask its `url` for the bytes, part by part.
      * A cancelled event gives no replay (`absent`). `team` is for the host, the owner and the admins, null for the others: the
      * replay as it is, published or not, with its `version` for the next change.
      *
@@ -97,7 +98,7 @@ class EventReplayApiController extends Controller
     /**
      * Add or change the link of the replay, publish it, take it back, or say that there is no replay: the host, the owner
      * and the admins, once the event is published and over. A new link is published, unless `published` is false. A change
-     * of the link keeps it as it is, published or not. `published` false takes the replay back at any time: its link stays
+     * of the link keeps it as it is, published or not. A stored film is published once it is ready (400 before). `published` false takes the replay back at any time: its link stays
      * for the people who run the event. The members who answered Yes or Replay only are told at the first publication,
      * once. Send the `team.version` that you read as `expected_version`: of two people who act at the same moment, the second
      * one gets a 409 with the replay of now, and decides again.
@@ -123,7 +124,8 @@ class EventReplayApiController extends Controller
     }
 
     /**
-     * Remove the replay of an event, or take "there is no replay" back: the host, the owner and the admins, at any time. It
+     * Remove the replay of an event, or take "there is no replay" back: the host, the owner and the admins, at any time. A
+     * stored film is deleted for good: to hide it, send `published` false to the change of the replay. It
      * answers 204 also when there is nothing to remove. With `expected_version`, only the replay that you read goes.
      *
      * @throws AuthenticationException
