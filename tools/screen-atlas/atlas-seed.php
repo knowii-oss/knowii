@@ -1032,13 +1032,14 @@ require_once __DIR__.'/atlas-shared.php';
     // button come from their signed addresses, so the pictures write no choice
     $relative = static fn (string $url): string => Str::after($url, rtrim(config()->string('app.url'), '/'));
     NotificationEmailChoice::query()->where('user_id', $member->id)->delete();
+    [$replies, $summary] = [MailStopLink::for($member, [KnowiiNotificationEmailGroup::RepliesAndMentions]), MailStopLink::for($member, [KnowiiNotificationEmailGroup::WeeklySummary])];
     $mailStop = [
-        'confirm' => $relative(MailStopLink::for($member, KnowiiNotificationEmailGroup::RepliesAndMentions)),
-        'confirm-summary' => $relative(MailStopLink::for($member, KnowiiNotificationEmailGroup::WeeklySummary)),
-        'done' => $relative(MailStopLink::done($member->cuid, KnowiiNotificationEmailGroup::RepliesAndMentions)),
-        'done-summary' => $relative(MailStopLink::done($member->cuid, KnowiiNotificationEmailGroup::WeeklySummary)),
-        'undone' => $relative(MailStopLink::undone($member->cuid, KnowiiNotificationEmailGroup::RepliesAndMentions)),
-        'invalid' => $relative(MailStopLink::for($member, KnowiiNotificationEmailGroup::RepliesAndMentions)).'0',
+        'confirm' => $relative($replies->address()),
+        'confirm-summary' => $relative($summary->address()),
+        'done' => $relative($replies->result(MailStopLink::RESULT_STOPPED, now())),
+        'done-summary' => $relative($summary->result(MailStopLink::RESULT_STOPPED, now())),
+        'undone' => $relative($replies->result(MailStopLink::RESULT_UNDONE, now())),
+        'invalid' => $relative($replies->address()).'0',
     ];
 
     // ---------------------------------------------------------------------------------------------------------------
