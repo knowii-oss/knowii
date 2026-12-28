@@ -588,7 +588,7 @@ class Constants
     // Posts created per minute and per user
     public const int POSTS_PER_MINUTE = 5;
 
-    // New events and copies of events per member (#1513)
+    // New events, copies of events and changes of their state per member (#1513, #1932)
     public const int EVENTS_PER_MINUTE = 5;
 
     // Answers to events, and clears of an answer, per member (#1515)

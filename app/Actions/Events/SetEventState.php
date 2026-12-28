@@ -15,6 +15,7 @@ use App\Models\Event;
 use App\Models\User;
 use App\Support\EventReminders;
 use App\Support\Rooms\RoomSessions;
+use App\Support\Rooms\RoomSlots;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -102,6 +103,8 @@ class SetEventState implements SetsEventStates
             if ($target !== KnowiiEventState::Published && $event->has_room) {
                 RoomSessions::endOf($event, KnowiiRoomEndReason::Event);
             }
+            // The slot of a publication and of a restore (#1932). The last step of the transaction: a refusal takes the change back
+            RoomSlots::book($event, null);
 
             return $from;
         });

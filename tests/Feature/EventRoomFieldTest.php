@@ -36,7 +36,7 @@ const ROOM_FIELD_NEW = ['title' => 'Office hour', 'starts_at' => '2026-11-12T17:
 test('a new event has a live room when the request says so, and no other one has', function () {
     roomFieldCall('POST', '', 'owner', [...ROOM_FIELD_NEW, 'has_room' => true, 'place' => 'Online'])->assertCreated()
         ->assertJsonPath('data.has_room', true)->assertJsonPath('data.meeting_url', null)->assertJsonPath('data.place', 'Online');
-    roomFieldCall('POST', '', 'owner', [...ROOM_FIELD_NEW, 'has_room' => true, 'meeting_url' => ''])->assertCreated()->assertJsonPath('data.has_room', true);
+    roomFieldCall('POST', '', 'owner', [...ROOM_FIELD_NEW, 'has_room' => true, 'meeting_url' => '', 'state' => 'draft'])->assertCreated()->assertJsonPath('data.has_room', true);
     roomFieldCall('POST', '', 'owner', ROOM_FIELD_NEW)->assertCreated()->assertJsonPath('data.has_room', false);
     roomFieldCall('POST', '', 'owner', [...ROOM_FIELD_NEW, 'has_room' => false, 'meeting_url' => 'https://meet.example.com/a'])->assertCreated()
         ->assertJsonPath('data.has_room', false)->assertJsonPath('data.meeting_url', 'https://meet.example.com/a');

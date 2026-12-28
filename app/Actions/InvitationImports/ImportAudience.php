@@ -14,6 +14,7 @@ use App\Exceptions\BusinessException;
 use App\Models\Community;
 use App\Models\InvitationImport;
 use App\Models\User;
+use App\Support\AdvisoryLocks;
 use App\Support\AudienceImports\AudienceFile;
 use App\Support\AudienceImports\AudienceImportRefused;
 use App\Support\AudienceImports\AudienceImportReport;
@@ -34,7 +35,7 @@ class ImportAudience implements ImportsAudiences
      * The namespace of the session advisory lock of a run (the first key of `pg_try_advisory_lock`; the second is the id
      * of the community)
      */
-    public const int LOCK_RUN = 1396_01;
+    public const int LOCK_RUN = AdvisoryLocks::AUDIENCE_IMPORT;
 
     public const string ANOTHER_RUN = 'Another import runs for this community now.';
 

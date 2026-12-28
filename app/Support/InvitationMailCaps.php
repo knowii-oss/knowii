@@ -28,14 +28,14 @@ final class InvitationMailCaps
     /**
      * The namespaces of the advisory locks of the caps (the first key of `pg_advisory_xact_lock`; the second is the id)
      */
-    public const int LOCK_COMMUNITY = 1390_01;
+    public const int LOCK_COMMUNITY = AdvisoryLocks::INVITATIONS_OF_COMMUNITY;
 
-    public const int LOCK_ACCOUNT = 1390_02;
+    public const int LOCK_ACCOUNT = AdvisoryLocks::INVITATIONS_OF_ACCOUNT;
 
     /**
      * The lock of the cap of the instance (#1713): one key, 0, taken by assertRoom() after the two above
      */
-    public const int LOCK_INSTANCE = 1713_01;
+    public const int LOCK_INSTANCE = AdvisoryLocks::INVITATIONS_OF_INSTANCE;
 
     /**
      * Lock the caps of the community, then of the account (always in this order), until the end of the transaction of
