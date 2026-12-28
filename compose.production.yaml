@@ -37,6 +37,11 @@ services:
     <<: *knowii
     ports:
       - '127.0.0.1:${KNOWII_APP_PORT:-3400}:8000'
+    volumes: &with-media-work
+      - storage:/app/storage/app
+      # The files of a recording, until its film is made (ADR 0094). Outside storage/app, so that no backup of the uploads holds them
+      - media-work:/app/storage/media-work
+    networks: [default, media]
     environment:
       MIGRATE_ON_START: 'true'
       # php artisan app:health in this container also checks Reverb in its own container
@@ -56,6 +61,8 @@ services:
   queue:
     <<: *knowii
     command: ['php', 'artisan', 'queue:work', '--queue=broadcasts,notifications,default', '--sleep=1', '--tries=3']
+    volumes: *with-media-work
+    networks: [default, media]
     stop_grace_period: 60s
     depends_on:
       app:
@@ -124,6 +131,8 @@ services:
   scheduler:
     <<: *knowii
     command: ['php', 'artisan', 'schedule:work']
+    volumes: *with-media-work
+    networks: [default, media]
     depends_on:
       app:
         condition: service_healthy
@@ -155,6 +164,12 @@ services:
       retries: 10
       start_period: 20s
 
+networks:
+  # Between the application and the recorder of compose.media.yaml (#1938): no way in or out. It is empty on an instance without it
+  media:
+    internal: true
+
 volumes:
   postgres-data:
   storage:
+  media-work:

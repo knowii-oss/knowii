@@ -19,7 +19,15 @@ function mediaCompose(): string
  */
 function mediaServices(): array
 {
-    $services = explode("\nservices:\n", mediaCompose())[1] ?? '';
+    return composeServices(mediaCompose());
+}
+
+/**
+ * @return array<string, string>
+ */
+function composeServices(string $compose): array
+{
+    $services = explode("\nservices:\n", $compose)[1] ?? '';
     $services = (string) preg_replace('/^\s*#.*\n/m', '', explode("\nnetworks:\n", $services)[0]);
     $parts = preg_split('/^  ([a-z][a-z-]*):\n/m', $services, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [];
     $found = [];
@@ -34,15 +42,16 @@ test('the media services are a project of their own, on the network of the appli
     $compose = mediaCompose();
 
     expect($compose)->toMatch('/^name: \'\$\{KNOWII_PROJECT:\?[^}]+\}-media\'$/m')
-        ->and($compose)->toEndWith("    name: \${KNOWII_NETWORK:-\${KNOWII_PROJECT}_default}\n    external: true\n")
+        ->and($compose)->toContain("    name: \${KNOWII_NETWORK:-\${KNOWII_PROJECT}_default}\n    external: true\n")
         ->and((string) file_get_contents(dirname(__DIR__, 2).'/compose.production.yaml'))->not->toContain('livekit');
 });
 
 test('each media service has a profile, a weight, few rights and a fixed version (#1930)', function () {
-    expect(array_keys(mediaServices()))->toBe(['livekit']);
-    foreach (mediaServices() as $service) {
+    expect(array_keys(mediaServices()))->toBe(['livekit', 'recorder']);
+    foreach (mediaServices() as $name => $service) {
         preg_match('/^    mem_limit: (.+)$/m', $service, $memory);
-        expect($service)->toMatch('/^    image: \S+:v?\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$/m')
+        // Our own image is published after its commit, so the file cannot know its digest. A version is never published twice
+        expect($service)->toMatch($name === 'recorder' ? '/^    image: \S+:\d+\.\d+\.\d+$/m' : '/^    image: \S+:v?\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$/m')
             ->and($service)->toMatch('/^    profiles: \[[a-z, ]+\]$/m')
             ->and($service)->toMatch('/^    cpus: \d/m')
             ->and($service)->toMatch('/^    cpu_shares: \d+$/m')
@@ -56,8 +65,38 @@ test('each media service has a profile, a weight, few rights and a fixed version
                 "    cap_drop: [ALL]\n",
                 "    security_opt: ['no-new-privileges:true']\n",
             )
-            ->and($service)->toContain("    networks: [application]\n")
-            ->and($service)->not->toContain('env_file')->not->toContain('privileged: true')->not->toContain('network_mode')->not->toContain('cap_add')->not->toContain('volumes:');
+            ->and($service)->toContain('    networks: ['.($name === 'recorder' ? 'media' : 'application, media')."]\n")
+            ->and($service)->not->toContain('env_file')->not->toContain('privileged: true')->not->toContain('network_mode')->not->toContain('cap_add');
+    }
+    expect(mediaServices()['livekit'])->not->toContain('volumes:');
+});
+
+test('the recorder has no port, one volume, one network without a way out, and only its own settings (#1938)', function () {
+    $recorder = mediaServices()['recorder'];
+    preg_match('/^    environment:\n((?:      .+\n)+)/m', $recorder, $settings);
+    preg_match('/^    volumes:\n((?:      .+\n)+)/m', $recorder, $volumes);
+
+    expect($recorder)->toContain('    image: ghcr.io/knowii-oss/knowii-media:'.trim((string) file_get_contents(dirname(__DIR__, 2).'/media/VERSION'))."\n", "    profiles: [recordings]\n", "    user: '1000:1000'\n")
+        ->and($recorder)->not->toContain('ports:')->not->toContain('expose:')->not->toContain('extra_hosts')->not->toContain('dns:')
+        // Never the secret of the media server: the application signs the place of the recorder
+        ->and($settings[1] ?? '')->toBe("      MEDIA_SECRET: \${MEDIA_SECRET:-}\n      MEDIA_SERVER_URL: ws://livekit:7880\n      GOMEMLIMIT: 200MiB\n")
+        ->and($volumes[1] ?? '')->toBe("      - media-work:/media-work\n")
+        ->and(mediaServices()['livekit'])->toContain("          advertise_internal_ip: true\n")
+        ->and(mediaCompose())->toEndWith("  media:\n    name: \${KNOWII_PROJECT}_media\n    external: true\n\nvolumes:\n  # The files of the recordings. The application makes it, reads it and empties it\n  media-work:\n    name: \${KNOWII_PROJECT}_media-work\n    external: true\n");
+});
+
+test('the application makes the network and the volume of the recorder, and only the services that ask it have them (#1938)', function () {
+    $compose = (string) file_get_contents(dirname(__DIR__, 2).'/compose.production.yaml');
+
+    expect($compose)->toMatch('/^networks:\n(?:  #.*\n)*  media:\n    internal: true\n\nvolumes:\n  postgres-data:\n  storage:\n  media-work:\n/m')
+        ->and($compose)->toContain("    volumes: &with-media-work\n      - storage:/app/storage/app\n")
+        // Outside storage/app, the volume that the guide for backups names
+        ->and($compose)->toContain("\n      - media-work:/app/storage/media-work\n")
+        ->and((string) file_get_contents(dirname(__DIR__, 2).'/Dockerfile'))->toContain('mkdir -p storage/app/public storage/media-work ');
+    foreach (composeServices($compose) as $name => $service) {
+        $asks = in_array($name, ['app', 'queue', 'scheduler'], true);
+        expect(str_contains($service, "    networks: [default, media]\n"))->toBe($asks, $name)
+            ->and(str_contains($service, 'with-media-work'))->toBe($asks, $name);
     }
 });
 

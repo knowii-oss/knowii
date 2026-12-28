@@ -47,6 +47,8 @@ services:
           udp_port: ${ROOMS_UDP_PORT:-7882}
           use_external_ip: false
           node_ip: ${ROOMS_NODE_IP:?Set ROOMS_NODE_IP to the public IPv4 address of this server}
+          # The recorder has no way to the public address: it uses the one of the network that they share
+          advertise_internal_ip: true
         # The relay for strict networks. It also tells a browser its own address, so that no browser asks another company
         turn:
           enabled: true
@@ -77,9 +79,42 @@ services:
       - '${ROOMS_NODE_IP}:${ROOMS_TCP_PORT:-7881}:${ROOMS_TCP_PORT:-7881}'
       - '${ROOMS_NODE_IP}:${ROOMS_UDP_PORT:-7882}:${ROOMS_UDP_PORT:-7882}/udp'
       - '${ROOMS_NODE_IP}:${ROOMS_RELAY_PORT:-443}:${ROOMS_RELAY_PORT:-443}/udp'
-    networks: [application]
+    networks: [application, media]
     healthcheck:
       test: ['CMD', 'wget', '--quiet', '--output-document=/dev/null', 'http://127.0.0.1:7880/']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # The recorder (media/, #1938, ADR 0094): stores the people of a live room who said yes, when the application asks for it. It has no
+  # port and no way out of its network, and its log names nobody. The version is the one of media/VERSION
+  recorder:
+    image: ghcr.io/knowii-oss/knowii-media:0.1.0
+    profiles: [recordings]
+    restart: unless-stopped
+    logging: *logging
+    # The user of the application: both write and delete in the volume
+    user: '1000:1000'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    cpus: 0.5
+    cpu_shares: 1024
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 128
+    # Time to close the files of a recording
+    stop_grace_period: 15s
+    environment:
+      MEDIA_SECRET: ${MEDIA_SECRET:-}
+      MEDIA_SERVER_URL: ws://livekit:7880
+      GOMEMLIMIT: 200MiB
+    volumes:
+      - media-work:/media-work
+    networks: [media]
+    healthcheck:
+      test: ['CMD', '/recorder', 'health']
       interval: 15s
       timeout: 5s
       retries: 5
@@ -89,4 +124,14 @@ networks:
   # The network of the application: it reaches the media server as http://livekit:7880
   application:
     name: ${KNOWII_NETWORK:-${KNOWII_PROJECT}_default}
+    external: true
+  # The network without a way out that the application shares with the media services
+  media:
+    name: ${KNOWII_PROJECT}_media
+    external: true
+
+volumes:
+  # The files of the recordings. The application makes it, reads it and empties it
+  media-work:
+    name: ${KNOWII_PROJECT}_media-work
     external: true

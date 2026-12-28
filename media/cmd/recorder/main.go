@@ -7,11 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -75,13 +77,17 @@ func run() error {
 	if _, err := disk.Mark(s.folder); err != nil {
 		return fmt.Errorf("nothing can be written in %s", s.folder)
 	}
+	recordings := filepath.Join(s.folder, "recordings")
+	if err := os.Mkdir(recordings, 0o750); err != nil && !errors.Is(err, fs.ErrExist) {
+		return fmt.Errorf("nothing can be written in %s", s.folder)
+	}
 	log.SetOutput(io.Discard) // the libraries write here
 	room.Silence()
 	out := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 
 	free := func() (int64, error) { return disk.Free(s.folder) }
 	set := &recording.Set{
-		Folder: s.folder, Connect: room.Connect(s.server), Free: free,
+		Folder: recordings, Connect: room.Connect(s.server), Free: free,
 		Log: func(id, act, cause string) { out.Info(act, "recording", id, "cause", cause) },
 	}
 	calls := &api.API{Secret: s.secret, Version: media.Version(), Set: set, Free: free, Mark: func() (string, error) { return disk.Mark(s.folder) }}

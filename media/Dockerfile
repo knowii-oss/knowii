@@ -12,7 +12,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download && go mod verify
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o /out/recorder ./cmd/recorder
+RUN CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o /out/recorder ./cmd/recorder && mkdir /out/media-work
 # The licences of the packages that are in the program
 RUN go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Dir}}{{end}}{{end}}' ./cmd/recorder | sort -u | while read -r path folder; do \
         mkdir -p "/out/licenses/$path" \
@@ -28,6 +28,8 @@ LABEL org.opencontainers.image.title="Knowii media" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
 
 COPY --from=build /out/licenses /licenses
+# A new volume gets the owner of this folder
+COPY --from=build --chown=1000:1000 /out/media-work /media-work
 COPY --from=build /out/recorder /recorder
 
 # The user of the image of the application: both write and delete in the volume that they share

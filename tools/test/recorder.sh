@@ -44,7 +44,7 @@ docker run --rm --name "$name" --cpus "${RECORDER_TEST_CPUS:-$(nproc)}" "${cache
 echo '== The image'
 docker build --quiet --tag "$name:local" media >/dev/null
 [ "$(docker image inspect --format '{{.Config.User}}' "$name:local")" = 1000:1000 ] || fail 'the image has another user'
-files="$(docker create --name "$name" "$name:local" >/dev/null && docker export "$name" | tar --list | grep --invert-match --extended-regexp '^(licenses/|dev/|etc/|proc/|sys/|\.dockerenv$)')"
+files="$(docker create --name "$name" "$name:local" >/dev/null && docker export "$name" | tar --list | grep --invert-match --extended-regexp '^(licenses/|media-work/$|dev/|etc/|proc/|sys/|\.dockerenv$)')"
 [ "$files" = recorder ] || fail "the image holds more than the program: $files"
 docker rm "$name" >/dev/null
 
