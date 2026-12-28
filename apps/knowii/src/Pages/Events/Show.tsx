@@ -260,7 +260,9 @@ export default function EventPage({
                   <h1
                     dir="auto"
                     id="event-title"
-                    className="text-2xl leading-7 font-extrabold tracking-tight wrap-anywhere sm:text-3xl sm:leading-9"
+                    // It takes the focus when the section of the replay went away with the focus in it (EventAfter)
+                    tabIndex={-1}
+                    className="scroll-mt-24 rounded-sm focus-visible:outline-2 focus-visible:outline-primary text-2xl leading-7 font-extrabold tracking-tight wrap-anywhere sm:text-3xl sm:leading-9"
                   >
                     {event.title}
                   </h1>

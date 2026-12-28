@@ -411,6 +411,51 @@ describe('the page of an event (#1514, design 6.2)', () => {
         }
       });
 
+      describe('when it goes away while a member watches', () => {
+        const planned = replayFixture({ state: 'planned' });
+        const other = replayFixture({ state: 'published', source: 'recording', film: { ...FILM, url: '/film?film=f2' } });
+        const title = (name: string) => screen.getByRole('heading', { name });
+        const says = (words: string) => screen.queryAllByRole('status').some((status) => status.textContent?.includes(words));
+
+        it.each([
+          ['is taken back', past(planned), 'After the event', 'The replay is not here any more.'],
+          ['is deleted, and the section with it', past(replayFixture()), 'Weekly review', 'The replay is not here any more.'],
+          [
+            'goes with a cancelled event',
+            past(replayFixture(), { state: 'cancelled' }),
+            'Weekly review',
+            'The replay is not here any more.',
+          ],
+          ['is another one', past(other), 'After the event', 'This is another replay now.'],
+        ])('the title takes the focus and a status says it: it %s', async (_what, next, heading, words) => {
+          const view = renderPage(past(published));
+          screen.getByRole('button', { name: 'Forward 10 seconds' }).focus();
+          view.rerender(page(past(published), NONE));
+          expect(says(words)).toBe(false);
+
+          view.rerender(page(next, NONE));
+
+          expect(title(heading)).toHaveFocus();
+          await waitFor(() => expect(says(words)).toBe(true));
+        });
+
+        it('nothing moves and nothing is said for a person whose focus is not in the player', async () => {
+          const view = renderPage(past(published));
+          // The person was in the player, and went to a link of the page
+          screen.getByRole('button', { name: 'Forward 10 seconds' }).focus();
+          const link = screen.getAllByRole('link')[0] as HTMLElement;
+          link.focus();
+          view.rerender(page(past(planned), NONE));
+          expect(link).toHaveFocus();
+          view.rerender(page(past(published), NONE));
+          await userEvent.click(words());
+          view.rerender(page(past(planned), NONE));
+
+          expect(document.body).toHaveFocus();
+          expect(says('The replay is not here any more.')).toBe(false);
+        });
+      });
+
       it('names the replay in the question before the delete, for a person who reads it', async () => {
         const question = async () => {
           await openMenu();

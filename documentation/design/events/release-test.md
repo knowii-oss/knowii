@@ -88,6 +88,7 @@ The film of a replay (#1937). Do step 33 as a member and as the host of an event
 | ---- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 33   | Tab through the player: "Play", the bar, each button. On the bar: Right arrow, Page up. Then "Pause", reload the page | "After the event" stands directly after the date. A screen reader reads the name of each button, and on the bar the time in words, once for a move. After the reload, "Go on at" has the time, and starts there |
 | 34   | "Publish the replay", Enter. Then "Take back", Enter. Then "Delete the replay", Enter, Escape                         | The film stays on the page and the focus is on the title of the replay after each act, also when the section moves. The question says what goes. Escape closes it, and the focus is back on the button          |
+| 35   | As a member, with the focus on "Play". In the second browser, the host does "Take back"                               | The film goes, the focus is on "After the event", and a status says "The replay is not here any more." With the focus on a link of the page, nothing moves and nothing is said                                  |
 
 More checks of the form, with the keyboard:
 
