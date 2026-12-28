@@ -129,7 +129,7 @@ test('eleven members who said Yes and one person who runs the room get in, in ea
     // A Yes that is taken back is a place for the next one
     sizeCall('DELETE', '/answer', $members[0])->assertNoContent();
     roomCall('GET', '', $members[1])->assertJsonCount(3, 'data.people');
-    $this->travel(MediaPlace::SECONDS)->seconds();
+    $this->travel(MediaPlace::OPENS_SECONDS)->seconds();
     roomEnter($runner === 'owner' ? 'admin' : 'owner');
 })->with([[0, 'host'], [2, 'owner'], [3, 'admin'], [1, 'host']]);
 
@@ -200,7 +200,7 @@ test('a place that was given counts as a person until it opens nothing', functio
     // The same person again
     roomCall('POST', '/place', 'other')->assertCreated();
 
-    $this->travel(119)->seconds();
+    $this->travel(MediaPlace::OPENS_SECONDS - 1)->seconds();
     roomCall('POST', '/place', 'moderator')->assertUnprocessable();
     $this->travel(1)->seconds();
     roomEnter('moderator');

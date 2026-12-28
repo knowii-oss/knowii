@@ -209,7 +209,7 @@ The live room (#1931, [ADR 0092](../adr/0092-a-live-room-is-the-place-of-an-even
 | `GET .../room` | Open or not, `opens_at`, `max_people`, what you can do, and `people`: who is there now (null while the media server does not answer). Ability `events:read` |
 | `POST .../room/sessions` | Open the room: the host, the owner and the admins, from 60 minutes before the start until 2 hours after the end (422 otherwise). 201, or 200 with the open session. Ability `rooms:run` |
 | `POST .../room/end` | End it for everyone, 204. Ability `rooms:run` |
-| `POST .../room/place` | A place for yourself: `url`, `token` and `expires_at` (two minutes). 422 while the room is not open or is full. 409 when your sign-in or the room changed at the same moment: ask again. 10 a minute. Ability `rooms:join` |
+| `POST .../room/place` | A place for yourself: `url`, `token` and `expires_at` (two minutes). It counts as a person for three minutes at most: the media server takes a place for one minute after its end. 422 while the room is not open or is full. 409 when your sign-in or the room changed at the same moment: ask again. 10 a minute. Ability `rooms:join` |
 | `DELETE .../room/place` | Leave on every device, 204. Ability `rooms:join` |
 | `PATCH .../room/people/{user}` | `microphone` or `screen` false: turn it off. The same people, and the moderators of the space who can join. Ability `rooms:run` |
 | `DELETE .../room/people/{user}` | Remove a person with a lower role until the session ends, 204. Only the owner and the admins remove the host. Ability `rooms:run` |

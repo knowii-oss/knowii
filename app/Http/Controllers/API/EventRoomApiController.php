@@ -94,9 +94,11 @@ class EventRoomApiController extends Controller
 
     /**
      * Get a place in the open live room, for yourself: the address of the media server, and a token that opens the room for two
-     * minutes. Others see you there by your name. It counts as a person for these two minutes, and leaving gives it back at once. The place ends with your access, your sign-in or your API token. 422 while the
-     * room is not open or is full, and for a person who runs the room of an event for the members who said Yes, did not say Yes, and
-     * would take the place of one of them. 409 when your sign-in or the room changed at the same moment: ask again.
+     * minutes. Others see you there by your name. It counts as a person until it opens nothing any more, three minutes at most, and
+     * leaving gives it back at once. The place ends with your access, your sign-in or your API token. 422 while the room is not open or
+     * is full, and for a person who runs the room of an event for the members who said Yes, did not say Yes, and would take the place
+     * of one of them. 409 when your sign-in or the room changed at the
+     * same moment: ask again.
      *
      * @throws AuthenticationException
      */
