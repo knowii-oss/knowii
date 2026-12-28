@@ -365,6 +365,25 @@ test('the queries of the catalog do not grow with the programs', function (strin
     expect($totals[1])->toBe($totals[0])->and($totals[0])->toBeLessThanOrEqual(5);
 })->with(['owner', 'member']);
 
+test('the course of the empty catalog costs 6 queries more at most, whatever the courses, and nothing beside a program (design 6.8)', function (string $role) {
+    programPagesModeratorsManage();
+    $cost = function (string ...$props) use ($role): int {
+        return programPageQueries(fn () => programVisit($role, programCatalogUrl(), $props)->assertOk());
+    };
+    $course = fn (): int => $cost('programs', 'canManage', 'course') - $cost('programs', 'canManage');
+    $make = fn () => Page::factory()->inSpace(Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $this->community->id]))->create(['type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Members]))->create();
+    $cost('none');
+    $make();
+    expect($course())->toBe(0);
+    Program::query()->delete();
+    $one = $course();
+    foreach (range(1, 5) as $ignored) {
+        $make();
+    }
+
+    expect($course())->toBe($one)->and($one)->toBeGreaterThan(0)->toBeLessThanOrEqual(6);
+})->with(['owner', 'moderator']);
+
 test('the entry of the navigation is for a token that reads the programs, and in no list of communities', function () {
     $address = '/api/v1/communities/'.$this->community->cuid;
     $keys = function (array $abilities, string $url): array {
