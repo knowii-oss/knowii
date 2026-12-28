@@ -11,9 +11,10 @@ import type {
   SpaceContentPayload,
   UnseenLine,
 } from '@knowii/common';
-import { COMMENTS_PER_PAGE, HttpStatus, knowiiApiClient, useAppData, useSocket } from '@knowii/common';
+import { COMMENTS_PER_PAGE, HttpStatus, knowiiApiClient, useAppData, useSocket, useSocketHeardAgain } from '@knowii/common';
 import { FaChevronDown, FaChevronRight } from 'react-icons/fa6';
 import { Button, Checkbox, cn, LoadMoreButton, RelativeTime, sentence, useFocusAfterRender } from '@/Components/ui';
+import { SHELL_RELOAD_GAP_MS, useSpacedRun } from '@/Components/Spaces/use-spaced-run';
 import type { CommentFormHandle } from './CommentForm';
 import { CommentForm } from './CommentForm';
 import { CommentItem } from './CommentItem';
@@ -476,6 +477,9 @@ export function CommentSection(props: CommentSectionProps) {
     });
     return reloading.current;
   };
+  // After a lost connection: the comments of that time did not come
+  const reloadAfterDrop = useSpacedRun((done) => void reload().finally(done), SHELL_RELOAD_GAP_MS);
+  useSocketHeardAgain(channel, reloadAfterDrop, !isVisitor);
   const reloadRef = useRef(reload);
   useEffect(() => {
     reloadRef.current = reload;

@@ -11,7 +11,16 @@ import type {
   NavigationSpaceGroup,
   Program,
 } from '@knowii/common';
-import { COMMUNITY_URL, EVENT_EDIT_URL, EVENT_URL, SPACE_TYPE_LABELS, SPACE_URL, useSocket, useTypedPage } from '@knowii/common';
+import {
+  COMMUNITY_URL,
+  EVENT_EDIT_URL,
+  EVENT_URL,
+  SPACE_TYPE_LABELS,
+  SPACE_URL,
+  useSocket,
+  useSocketHeardAgain,
+  useTypedPage,
+} from '@knowii/common';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
@@ -33,6 +42,7 @@ import { StepEnd } from '@/Components/Programs/StepEnd';
 import { useProgramBeside } from '@/Components/Programs/use-program-beside';
 import { WithProgram } from '@/Components/Programs/WithProgram';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
+import { SHELL_RELOAD_GAP_MS, useSpacedRun } from '@/Components/Spaces/use-spaced-run';
 import type { BreadcrumbItem } from '@/Components/ui';
 import { CoverImage, ErrorBoundary, MarkdownContent } from '@/Components/ui';
 
@@ -77,6 +87,7 @@ interface Props {
  * page loads again, and the server decides what the reader then sees. The changes that the reader makes here load the
  * page themselves. When the places of the event changed (`space.event.answers.changed`), and after each answer of the
  * reader, the page gets the event alone again: the places, the answer and the meeting address are the ones of the server.
+ * After a lost connection the page loads again too: the changes of that time did not come.
  *
  * One load at a time: every load of this page brings the event, and two loads can land in the other order. A new load
  * cancels the one that runs, a save of the answer cancels it too, and no load starts while a save runs: the load after
@@ -180,6 +191,18 @@ export default function EventPage({
       reloadPage();
     },
   });
+
+  const reloadAfterDrop = useSpacedRun(
+    useCallback(
+      (done: () => void) => {
+        reloadPage();
+        done();
+      },
+      [reloadPage],
+    ),
+    SHELL_RELOAD_GAP_MS,
+  );
+  useSocketHeardAgain(spaceChannel, reloadAfterDrop, !!user);
 
   const spaceUrl = route(SPACE_URL, { communitySlug: community.slug, spaceSlug: space.slug });
   const breadcrumbItems: BreadcrumbItem[] = [

@@ -38,7 +38,8 @@ use Illuminate\Validation\ValidationException;
  *
  * After the event (#1516): the notes. Notes that are not empty are accepted only when the event, after the change, is
  * published and its end is before now; an empty value (null or '') clears them at any time. They do not move `sequence`.
- * The replay has its own actions (#1936, SaveReplay and RemoveReplay).
+ * The replay has its own actions (#1936, SaveReplay and RemoveReplay). An event that was over and moves to a later time after its
+ * replay was told is a new session (ADR 0080, point 11): its new replay tells its members, once.
  *
  * The members who answered Yes or Replay only are told (#1482, ADR 0080) when a published event that is not over moves
  * or gets another place or meeting address. A new start opens the reminders again. Another title, description, limit or
@@ -131,7 +132,8 @@ class UpdateEvent implements UpdatesEvents
         // The new notes, for the rules that read the locked row. Null: the request does not send them
         $notes = $changes['notes'] ?? null;
 
-        [$change, $startMoved, $formerHostId] = DB::transaction(function () use ($user, $event, $changes, $newEndsAt, $notes): array {
+        [$change, $startMoved, $formerHostId, $isNewSession] = DB::transaction(function () use ($user, $event, $changes, $newEndsAt, $notes): array {
+            $isNewSession = false;
             // A change of the limit waits for the answers that are being written, and they wait for it (#1515): the lock
             // of the row of the event, as in AnswerEvent. The times, the notes (#1516) and the replay (#1936) are decided
             // from the locked row: a change of state that runs at the same moment comes before or after, never between.
@@ -151,6 +153,8 @@ class UpdateEvent implements UpdatesEvents
                 if ($newEndsAt?->isPast() === false) {
                     $locked->replay()->where('state', KnowiiReplayState::None)->delete();
                     $event->unsetRelation('replay');
+                    $isNewSession = $event->replay_notified_at !== null;
+                    $event->replay_notified_at = null;
                 }
             }
             $formerHostId = $event->host_id;
@@ -176,7 +180,7 @@ class UpdateEvent implements UpdatesEvents
                 $event->syncUploads();
             }
 
-            return [$change, $startMoved, $formerHostId];
+            return [$change, $startMoved, $formerHostId, $isNewSession];
         });
 
         Log::info('Event updated', ['event' => $event->cuid, 'fields' => array_keys($validated)]);
@@ -189,6 +193,9 @@ class UpdateEvent implements UpdatesEvents
         // A person decides on the reports about an event only with a rank above its host of today (#1480)
         if ($formerHostId !== $event->host_id) {
             PruneUnviewableNotifications::dispatch($event->community);
+        }
+        if ($isNewSession) {
+            app(PrunesNotifications::class)->forEventReplay($event);
         }
         self::tellAnswers($user, $event, $change, $startMoved);
 

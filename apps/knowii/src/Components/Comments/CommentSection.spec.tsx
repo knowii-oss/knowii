@@ -7,7 +7,7 @@ import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { startHistoryMoves } from '../../history-moves';
 import { CommentSection } from './CommentSection';
 import { Toaster } from '@/Components/ui';
-import { emitSocketEvent } from '@/test-utils/fake-echo';
+import { dropAndReconnect, emitSocketEvent } from '@/test-utils/fake-echo';
 import { WithModerationRules } from '@/test-utils/moderation-rules';
 import { chooseInMenu, menuButton, menuEntries } from '@/test-utils/content-menu';
 import { sentenceText } from '@/test-utils/sentence-text';
@@ -789,6 +789,21 @@ describe('CommentSection live updates (#1180)', () => {
     expect(await screen.findByText('Live one')).toBeInTheDocument();
     expect(list).toHaveBeenCalledWith({ communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' }, 0, 100);
     expect(onCountChange).toHaveBeenLastCalledWith(4);
+    expect(screen.getByRole('textbox', { name: 'Reply to Ada' })).toHaveValue('Half-written');
+  });
+
+  it('loads the comments again when the connection comes back, and keeps the reply being typed', async () => {
+    const list = vi
+      .spyOn(knowiiApiClient.communities.comments, 'list')
+      .mockResolvedValue({ ok: true, message: '', data: onePage([...initial, comment('c3', bob, 'Written meanwhile')]) });
+    renderSection();
+    await userEvent.click(screen.getByRole('button', { name: 'Reply to Ada' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Reply to Ada' }), 'Half-written');
+
+    act(() => dropAndReconnect(channel));
+
+    expect(await screen.findByText('Written meanwhile')).toBeInTheDocument();
+    expect(list).toHaveBeenCalledOnce();
     expect(screen.getByRole('textbox', { name: 'Reply to Ada' })).toHaveValue('Half-written');
   });
 

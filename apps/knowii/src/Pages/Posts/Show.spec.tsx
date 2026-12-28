@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { router } from '@inertiajs/react';
 import type { Comment, Community, Pagination, Post, PostPermissions, Space } from '@knowii/common';
@@ -7,6 +7,7 @@ import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { ReportContext } from '@/Components/Reports/report-context';
 import PostPage from './Show';
 import { MODERATION_RULES, SPAM_RULE } from '@/test-utils/moderation-rules';
+import { dropAndReconnect } from '@/test-utils/fake-echo';
 import { sentenceText } from '@/test-utils/sentence-text';
 import { chooseInMenu, menuEntries } from '@/test-utils/content-menu';
 
@@ -116,7 +117,7 @@ function renderPage(
   pagination: Pagination = ONE_PAGE(comments),
   community: Community = { cuid: 'c1', slug: 'tests', name: 'Tests', visibility: 'private' } as Community,
 ) {
-  render(
+  return render(
     <AppDataProvider>
       <PostPage
         community={community}
@@ -545,5 +546,42 @@ describe('the marker of a post that the team removed (#1394, reports design 7.1 
     renderPage([comment('c1', bob)], author, marker);
 
     expect(screen.queryByText(/Removed by the team/)).not.toBeInTheDocument();
+  });
+});
+
+describe('PostPage after a lost connection', () => {
+  const drop = () => act(() => dropAndReconnect('community.c1.space.s1'));
+  beforeEach(() => {
+    vi.mocked(router.visit).mockClear();
+    vi.spyOn(knowiiApiClient.communities.comments, 'list').mockReturnValue(new Promise(() => undefined));
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('shows the post as it is now', async () => {
+    const get = vi
+      .spyOn(knowiiApiClient.communities.posts, 'get')
+      .mockResolvedValue({ ok: true, message: '', data: { ...post, title: 'My new plan' } });
+    renderPage([]);
+    expect(get).not.toHaveBeenCalled();
+
+    drop();
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'My new plan' })).toBeInTheDocument();
+    expect(get).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'p1');
+  });
+
+  it('leaves a post that was deleted meanwhile, and stays on it when nobody could say', async () => {
+    const get = vi.spyOn(knowiiApiClient.communities.posts, 'get').mockResolvedValue({ ok: false, status: 0, message: 'No', errors: {} });
+    const { unmount } = renderPage([]);
+    drop();
+    await waitFor(() => expect(get).toHaveBeenCalledOnce());
+    await act(async () => undefined);
+    expect(router.visit).not.toHaveBeenCalled();
+    unmount();
+
+    get.mockResolvedValue({ ok: false, status: 404, message: 'Not found', errors: {} });
+    renderPage([]);
+    drop();
+    await waitFor(() => expect(router.visit).toHaveBeenCalledExactlyOnceWith('/spaces.show'));
   });
 });
