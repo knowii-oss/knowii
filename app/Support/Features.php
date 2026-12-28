@@ -6,6 +6,7 @@ use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiLimit;
 use App\Models\Community;
+use App\Support\Rooms\RoomsSettings;
 use InvalidArgumentException;
 
 /**
@@ -19,11 +20,24 @@ use InvalidArgumentException;
 final class Features
 {
     /**
-     * Whether the feature is a part of this instance: this version has it, and the operator did not switch it off
+     * Whether the feature is a part of this instance: this version has it, the operator did not switch it off, and the service that
+     * it needs is set
      */
     public static function exists(KnowiiFeature $feature): bool
     {
-        return $feature->isBuilt() && ! self::isSwitchedOff($feature);
+        return $feature->isBuilt() && ! self::isSwitchedOff($feature) && self::isConfigured($feature);
+    }
+
+    /**
+     * Whether the operator set the service that the feature needs (ADR 0092, point 7). A feature without a service has all it needs.
+     * The tools of an operator ask this: the health check and the update of the media server
+     */
+    public static function isConfigured(KnowiiFeature $feature): bool
+    {
+        return match ($feature) {
+            KnowiiFeature::Rooms => RoomsSettings::areSet(),
+            default => true,
+        };
     }
 
     /**
