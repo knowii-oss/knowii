@@ -13,6 +13,7 @@ use App\Events\CommunityResources\CommunityResourceCreated;
 use App\Events\CommunityResources\CommunityResourceDeleted;
 use App\Events\CommunityResources\CommunityResourceUpdated;
 use App\Events\Conversations\ConversationChanged;
+use App\Events\Events\ReplayChanged;
 use App\Events\InvitationImports\InvitationImportChanged;
 use App\Events\ModerationCases\ModerationCasesChanged;
 use App\Events\Notifications\NotificationsChanged;
@@ -122,6 +123,7 @@ function liveUpdatesOfEachClass(): array
         ModerationCasesChanged::class => [ModerationCasesChanged::forCases($community, [ModerationCase::factory()->onPost($post)->create()])],
         NotificationsChanged::class => [new NotificationsChanged($c['member']->cuid, $community->cuid, 'cuidofanotification'), new NotificationsChanged($c['member']->cuid, $community->cuid)],
         ProgramsChanged::class => [ProgramsChanged::for($community)],
+        ReplayChanged::class => [ReplayChanged::for($event)],
         SpaceContentChanged::class => [
             SpaceContentChanged::forPost(SpaceContentChanged::POST_DELETED, $post),
             SpaceContentChanged::forPage(SpaceContentChanged::PAGE_DELETED, $page),
@@ -162,7 +164,7 @@ test('every live update carries identifiers only: each key is a cuid, a kind or 
             $seen++;
         }
     }
-    expect($seen)->toBe(33);
+    expect($seen)->toBe(34);
 });
 
 test('the payload is the same for every reader: it never depends on the account of the request', function () {
