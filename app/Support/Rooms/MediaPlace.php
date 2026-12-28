@@ -1,0 +1,28 @@
+<?php
+
+namespace App\Support\Rooms;
+
+use App\Enums\KnowiiMediaSource;
+use InvalidArgumentException;
+
+/**
+ * The right of one person to be in one room (ADR 0092, point 3): what our server signs. It gives no right to act on others
+ */
+final readonly class MediaPlace
+{
+    /**
+     * How long a place opens the room. The connection that it opened goes on after it
+     */
+    public const int SECONDS = 120;
+
+    /**
+     * @param  list<KnowiiMediaSource>  $sources  What the person may send. Empty: they only see and hear
+     *
+     * @throws InvalidArgumentException
+     */
+    public function __construct(public string $room, public string $identity, public array $sources)
+    {
+        MediaRoom::checkName($room);
+        MediaPerson::checkIdentity($identity);
+    }
+}

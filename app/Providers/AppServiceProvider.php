@@ -306,6 +306,7 @@ use App\Contracts\Resources\DeletesCommunityResources;
 use App\Contracts\Resources\UpdatesCommunityResources;
 use App\Contracts\Retention\PrunesExpiredData;
 use App\Contracts\Retention\PrunesMailingListContacts;
+use App\Contracts\Rooms\MediaServer;
 use App\Contracts\SpaceGroups\CreatesSpaceGroups;
 use App\Contracts\SpaceGroups\DeletesSpaceGroups;
 use App\Contracts\SpaceGroups\ReordersSpaceGroups;
@@ -349,6 +350,7 @@ use App\Support\RequestCredential;
 use App\Support\ResendClient;
 use App\Support\ReverbLiveConnections;
 use App\Support\ReverbPresenceChannels;
+use App\Support\Rooms\LiveKitMediaServer;
 use App\Support\SpaceAccess;
 use Barryvdh\LaravelIdeHelper\IdeHelperServiceProvider;
 use Closure;
@@ -443,6 +445,14 @@ class AppServiceProvider extends ServiceProvider
         app()->extend(UncompromisedVerifier::class, static fn (object $verifier, Application $app): LeakedPasswordCheck => new LeakedPasswordCheck(
             $app->make(HttpFactory::class),
             config()->integer('auth.password_leaked_timeout'),
+        ));
+
+        // The media server of the live rooms (#1930, ADR 0092). Only an instance with its settings asks for it
+        app()->singleton(MediaServer::class, static fn (Application $app): LiveKitMediaServer => new LiveKitMediaServer(
+            $app->make(HttpFactory::class),
+            config()->string('rooms.api_url'),
+            config()->string('rooms.api_key'),
+            config()->string('rooms.api_secret'),
         ));
 
         // Register singletons implementing contracts (cfr \App\Contracts)

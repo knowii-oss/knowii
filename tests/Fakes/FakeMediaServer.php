@@ -1,0 +1,194 @@
+<?php
+
+namespace Tests\Fakes;
+
+use App\Contracts\Rooms\MediaServer;
+use App\Enums\KnowiiMediaSource;
+use App\Exceptions\MediaServerUnavailableException;
+use App\Support\Rooms\LiveKitMediaServer;
+use App\Support\Rooms\MediaPerson;
+use App\Support\Rooms\MediaPlace;
+use App\Support\Rooms\MediaRoom;
+use App\Support\Rooms\MediaTrack;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\Factory;
+use stdClass;
+
+/**
+ * The media server in memory (#1930, ADR 0092), for the tests. It follows the clock of the test, and it refuses what the real one
+ * refuses: MediaServerContractTest runs the same cases against both, so change a rule here only with a case there.
+ */
+final class FakeMediaServer implements MediaServer
+{
+    private const string SECRET = 'the-secret-of-the-media-server-in-the-tests';
+
+    /**
+     * The clock of another server can differ: the real one accepts this much
+     */
+    private const int LEEWAY_SECONDS = 60;
+
+    /**
+     * @var array<string, array{room: MediaRoom, max: int, people: array<string, MediaPerson>}>
+     */
+    private array $rooms = [];
+
+    /**
+     * For each room and person, the first second whose places are good. It stays when the room ends
+     *
+     * @var array<string, array<string, int>>
+     */
+    private array $goodFrom = [];
+
+    private int $failures = 0;
+
+    /**
+     * The next calls get no answer
+     */
+    public function fail(int $times = 1): void
+    {
+        $this->failures = $times;
+    }
+
+    public function makeRoom(string $room, int $maxPeople): void
+    {
+        MediaRoom::checkName($room);
+        MediaRoom::checkSize($maxPeople);
+        $this->answer();
+
+        $this->rooms[$room] ??= ['room' => new MediaRoom($room, CarbonImmutable::now()->startOfSecond()), 'max' => $maxPeople, 'people' => []];
+    }
+
+    public function endRoom(string $room): void
+    {
+        MediaRoom::checkName($room);
+        $this->answer();
+
+        unset($this->rooms[$room]);
+    }
+
+    public function rooms(): array
+    {
+        $this->answer();
+
+        return array_column(array_values($this->rooms), 'room');
+    }
+
+    public function people(string $room): array
+    {
+        MediaRoom::checkName($room);
+        $this->answer();
+
+        return array_values($this->rooms[$room]['people'] ?? []);
+    }
+
+    public function removePerson(string $room, string $identity): void
+    {
+        MediaRoom::checkName($room);
+        MediaPerson::checkIdentity($identity);
+        $this->answer();
+
+        $this->goodFrom[$room][$identity] = now()->getTimestamp() + 1;
+        unset($this->rooms[$room]['people'][$identity]);
+    }
+
+    public function mute(string $room, string $identity, KnowiiMediaSource $source): bool
+    {
+        MediaRoom::checkName($room);
+        MediaPerson::checkIdentity($identity);
+        $this->answer();
+
+        $person = $this->rooms[$room]['people'][$identity] ?? null;
+        if ($person?->track($source) === null) {
+            return false;
+        }
+        $this->rooms[$room]['people'][$identity] = new MediaPerson($identity, $person->joinedAt, $person->attributes, array_map(
+            static fn (MediaTrack $track): MediaTrack => $track->source === $source ? new MediaTrack($track->id, $source, true) : $track,
+            $person->tracks,
+        ));
+
+        return true;
+    }
+
+    public function setAttributes(string $room, string $identity, array $attributes): bool
+    {
+        MediaRoom::checkName($room);
+        MediaPerson::checkIdentity($identity);
+        MediaPerson::checkAttributes($attributes);
+        $this->answer();
+
+        $person = $this->rooms[$room]['people'][$identity] ?? null;
+        if ($person === null) {
+            return false;
+        }
+        $all = array_filter([...$person->attributes, ...$attributes], static fn (string $value): bool => $value !== '');
+        // The limit is for all attributes of the person together, and the real one refuses the call
+        if (array_sum(array_map(static fn (string|int $name, string $value): int => strlen((string) $name) + strlen($value), array_keys($all), $all)) > MediaPerson::ATTRIBUTES_MAX_BYTES) {
+            throw new MediaServerUnavailableException('it answered with the status 400');
+        }
+        $this->rooms[$room]['people'][$identity] = new MediaPerson($identity, $person->joinedAt, $all, $person->tracks);
+
+        return true;
+    }
+
+    public function signPlace(MediaPlace $place): string
+    {
+        // The same signature as the real client
+        return new LiveKitMediaServer(new Factory, 'http://fake', 'fake', self::SECRET)->signPlace($place);
+    }
+
+    public function clock(): CarbonImmutable
+    {
+        $this->answer();
+
+        return CarbonImmutable::now()->startOfSecond();
+    }
+
+    /**
+     * A person opens the room with a place, as a browser does
+     *
+     * @return int The status of the answer: 101 in the room, 401 the place is no good, 404 no such room, 500 the room is full
+     */
+    public function join(string $place): int
+    {
+        [$header, $body, $signature] = [...explode('.', $place), '', ''];
+        $claims = json_decode((string) base64_decode(strtr($body, '-_', '+/')));
+        $expected = rtrim(strtr(base64_encode(hash_hmac('sha256', "{$header}.{$body}", self::SECRET, true)), '+/', '-_'), '=');
+        $now = now()->getTimestamp();
+        if (! hash_equals($expected, $signature) || ! $claims instanceof stdClass || $claims->exp + self::LEEWAY_SECONDS < $now || $claims->nbf - self::LEEWAY_SECONDS > $now) {
+            return 401;
+        }
+        $room = $claims->video->room;
+        if ($claims->nbf < ($this->goodFrom[$room][$claims->sub] ?? 0)) {
+            return 401;
+        }
+        if (! isset($this->rooms[$room])) {
+            return 404;
+        }
+        // The second connection of a person takes the place of the first
+        unset($this->rooms[$room]['people'][$claims->sub]);
+        if (count($this->rooms[$room]['people']) >= $this->rooms[$room]['max']) {
+            return 500;
+        }
+        $this->rooms[$room]['people'][$claims->sub] = new MediaPerson($claims->sub, CarbonImmutable::now()->startOfSecond(), [], []);
+
+        return 101;
+    }
+
+    /**
+     * A person who is in the room starts to send
+     */
+    public function publish(string $room, string $identity, KnowiiMediaSource $source): void
+    {
+        $person = $this->rooms[$room]['people'][$identity];
+        $track = new MediaTrack('TR_'.count($person->tracks), $source, false);
+        $this->rooms[$room]['people'][$identity] = new MediaPerson($identity, $person->joinedAt, $person->attributes, [...$person->tracks, $track]);
+    }
+
+    private function answer(): void
+    {
+        if ($this->failures > 0) {
+            $this->failures--;
+            throw new MediaServerUnavailableException('no connection to ROOMS_API_URL');
+        }
+    }
+}

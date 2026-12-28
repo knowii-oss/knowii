@@ -1,0 +1,326 @@
+<?php
+
+use App\Contracts\Rooms\MediaServer;
+use App\Enums\KnowiiMediaServerRefusal;
+use App\Enums\KnowiiMediaSource;
+use App\Exceptions\MediaServerRefusedException;
+use App\Exceptions\MediaServerUnavailableException;
+use App\Support\Rooms\LiveKitMediaServer;
+use App\Support\Rooms\MediaPerson;
+use App\Support\Rooms\MediaPlace;
+use App\Support\Rooms\MediaRoom;
+use App\Support\Rooms\MediaServerCheck;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\Factory;
+use Tests\Fakes\FakeMediaServer;
+use Tests\TestCase;
+
+/*
+ * The contract of the media server (#1930, ADR 0092): the same cases against the one in memory and against a real one. The real one
+ * runs with tools/test/rooms.sh, which sets the three values ROOMS_TEST_*. Without them its cases are skipped.
+ */
+
+uses(TestCase::class);
+
+/**
+ * The guest that tools/test/rooms.sh keeps sending a picture into this room, as soon as the room exists
+ */
+const GUEST_ROOM = 'contract-guest';
+const GUEST = 'rooms-test-guest';
+
+function liveMediaServer(?string $key = null, ?string $secret = null): LiveKitMediaServer
+{
+    [$apiUrl, $apiKey, $apiSecret] = array_map(static fn (string $name): string => (string) getenv($name), ['ROOMS_TEST_API_URL', 'ROOMS_TEST_API_KEY', 'ROOMS_TEST_API_SECRET']);
+    if ($apiUrl === '') {
+        test()->markTestSkipped('No media server: run bash tools/test/rooms.sh');
+    }
+
+    return new LiveKitMediaServer(new Factory, $apiUrl, $key ?? $apiKey, $secret ?? $apiSecret);
+}
+
+function newRoomName(): string
+{
+    return 'contract-'.bin2hex(random_bytes(8));
+}
+
+/**
+ * Open a room with a place, as a browser does, and stay there. The first answer of the media server: see FakeMediaServer::join()
+ */
+function enterRoom(MediaServer $server, string $place): int
+{
+    if ($server instanceof FakeMediaServer) {
+        return $server->join($place);
+    }
+
+    static $connections = [];
+    $url = parse_url((string) getenv('ROOMS_TEST_API_URL'));
+    $connection = stream_socket_client("tcp://{$url['host']}:{$url['port']}", $number, $text, 5);
+    stream_set_timeout($connection, 10);
+    fwrite($connection, "GET /rtc?access_token={$place}&protocol=15 HTTP/1.1\r\nHost: {$url['host']}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ".base64_encode(random_bytes(16))."\r\n\r\n");
+    $status = (int) substr((string) fgets($connection), 9, 3);
+    $connections[] = $connection;
+
+    return $status;
+}
+
+/**
+ * @param  callable(): bool  $isTrue
+ */
+function waitUntil(callable $isTrue, int $seconds = 10): bool
+{
+    $end = microtime(true) + $seconds;
+    while (! $isTrue()) {
+        if (microtime(true) > $end) {
+            return false;
+        }
+        usleep(200_000);
+    }
+
+    return true;
+}
+
+/**
+ * @return list<string>
+ */
+function identitiesIn(MediaServer $server, string $room): array
+{
+    $identities = array_map(static fn (MediaPerson $person): string => $person->identity, $server->people($room));
+    sort($identities);
+
+    return $identities;
+}
+
+function enterAs(MediaServer $server, string $room, string $identity): int
+{
+    return enterRoom($server, $server->signPlace(new MediaPlace($room, $identity, [KnowiiMediaSource::Microphone])));
+}
+
+dataset('media servers', [
+    'in memory' => [fn (): MediaServer => new FakeMediaServer],
+    'real' => [fn (): MediaServer => liveMediaServer()],
+]);
+
+test('a room is made once, and it keeps its size', function (MediaServer $server) {
+    $room = newRoomName();
+    $server->makeRoom($room, 1);
+    $server->makeRoom($room, 9);
+
+    $found = array_values(array_filter($server->rooms(), static fn (MediaRoom $one): bool => $one->name === $room));
+    expect($found)->toHaveCount(1)
+        ->and(abs($found[0]->madeAt->getTimestamp() - now()->getTimestamp()))->toBeLessThan(10)
+        ->and($server->people($room))->toBe([])
+        ->and(enterAs($server, $room, 'first'))->toBe(101)
+        ->and(enterAs($server, $room, 'second'))->toBe(500);
+
+    $server->endRoom($room);
+})->with('media servers');
+
+test('a room ends for everybody, and again without an error', function (MediaServer $server) {
+    $room = newRoomName();
+    $server->makeRoom($room, 5);
+    expect(enterAs($server, $room, 'first'))->toBe(101);
+
+    $server->endRoom($room);
+    $server->endRoom($room);
+
+    expect(waitUntil(static fn (): bool => ! in_array($room, array_column($server->rooms(), 'name'), true)))->toBeTrue()
+        ->and($server->people($room))->toBe([])
+        ->and(enterAs($server, $room, 'first'))->toBe(404);
+})->with('media servers');
+
+test('nobody makes a room with a place', function (MediaServer $server) {
+    $room = newRoomName();
+
+    expect(enterAs($server, $room, 'first'))->toBe(404)
+        ->and(array_column($server->rooms(), 'name'))->not->toContain($room)
+        ->and($server->people($room))->toBe([]);
+})->with('media servers');
+
+test('the people of a room are the ones who came in, each one once', function (MediaServer $server) {
+    $room = newRoomName();
+    $server->makeRoom($room, 5);
+    foreach (['first', 'second', 'first'] as $identity) {
+        expect(enterAs($server, $room, $identity))->toBe(101);
+    }
+
+    expect(waitUntil(static fn (): bool => identitiesIn($server, $room) === ['first', 'second']))->toBeTrue();
+    $person = $server->people($room)[0];
+    expect($person->attributes)->toBe([])
+        ->and($person->tracks)->toBe([])
+        ->and(abs($person->joinedAt->getTimestamp() - now()->getTimestamp()))->toBeLessThan(10);
+
+    $server->endRoom($room);
+})->with('media servers');
+
+test('a removed person comes back only with a new place', function (MediaServer $server) {
+    $room = newRoomName();
+    $server->makeRoom($room, 5);
+    $place = $server->signPlace(new MediaPlace($room, 'first', []));
+    expect(enterRoom($server, $place))->toBe(101)
+        ->and(enterAs($server, $room, 'second'))->toBe(101);
+
+    $server->removePerson($room, 'first');
+
+    expect(waitUntil(static fn (): bool => identitiesIn($server, $room) === ['second']))->toBeTrue()
+        ->and(enterRoom($server, $place))->toBe(401);
+    // A second removal is fine, and so is a room that was made again: the earlier place stays worthless
+    $server->removePerson($room, 'first');
+    $server->endRoom($room);
+    $server->makeRoom($room, 5);
+    expect(enterRoom($server, $place))->toBe(401);
+
+    $server instanceof FakeMediaServer ? $this->travel(3)->seconds() : sleep(3);
+    expect(enterAs($server, $room, 'first'))->toBe(101);
+
+    $server->endRoom($room);
+})->with('media servers');
+
+test('the removal holds for a person who is not in the room yet, and for a room that is not there', function (MediaServer $server) {
+    $room = newRoomName();
+    $place = $server->signPlace(new MediaPlace($room, 'first', []));
+    $server->removePerson($room, 'first');
+    $server->makeRoom($room, 5);
+
+    expect(enterRoom($server, $place))->toBe(401)
+        ->and(enterAs($server, $room, 'second'))->toBe(101);
+
+    $server->endRoom($room);
+})->with('media servers');
+
+test('an old place opens nothing', function (MediaServer $server) {
+    $room = newRoomName();
+    $server->makeRoom($room, 5);
+    $this->travel(-(MediaPlace::SECONDS + 90))->seconds();
+    $place = $server->signPlace(new MediaPlace($room, 'first', []));
+    $this->travelBack();
+
+    expect(enterRoom($server, $place))->toBe(401);
+
+    $server->endRoom($room);
+})->with('media servers');
+
+test('the attributes of a person are added, changed and taken away', function (MediaServer $server) {
+    $room = newRoomName();
+    $server->makeRoom($room, 5);
+    expect($server->setAttributes($room, 'first', ['hand' => 'up']))->toBeFalse()
+        ->and($server->setAttributes(newRoomName(), 'first', ['hand' => 'up']))->toBeFalse()
+        ->and(enterAs($server, $room, 'first'))->toBe(101);
+    $attributes = static fn (): array => $server->people($room)[0]->attributes;
+
+    expect($server->setAttributes($room, 'first', ['hand' => 'up', 'agreed' => 'yes']))->toBeTrue()
+        ->and(waitUntil(static fn (): bool => $attributes() == ['hand' => 'up', 'agreed' => 'yes']))->toBeTrue()
+        ->and($server->setAttributes($room, 'first', ['hand' => '']))->toBeTrue()
+        ->and(waitUntil(static fn (): bool => $attributes() === ['agreed' => 'yes']))->toBeTrue();
+
+    $server->endRoom($room);
+})->with('media servers');
+
+test('a track goes off, and stays off', function (MediaServer $server) {
+    $server->makeRoom(GUEST_ROOM, 5);
+    if ($server instanceof FakeMediaServer) {
+        enterAs($server, GUEST_ROOM, GUEST);
+        $server->publish(GUEST_ROOM, GUEST, KnowiiMediaSource::Camera);
+    }
+    $camera = static function () use ($server) {
+        $guest = array_find($server->people(GUEST_ROOM), static fn (MediaPerson $person): bool => $person->identity === GUEST);
+
+        return $guest?->track(KnowiiMediaSource::Camera);
+    };
+
+    expect(waitUntil(static fn (): bool => $camera()?->isMuted === false, 40))->toBeTrue()
+        ->and($server->mute(GUEST_ROOM, 'nobody', KnowiiMediaSource::Camera))->toBeFalse()
+        ->and($server->mute(newRoomName(), GUEST, KnowiiMediaSource::Camera))->toBeFalse()
+        ->and($server->mute(GUEST_ROOM, GUEST, KnowiiMediaSource::Screen))->toBeFalse()
+        ->and($server->mute(GUEST_ROOM, GUEST, KnowiiMediaSource::Camera))->toBeTrue()
+        ->and(waitUntil(static fn (): bool => $camera()?->isMuted === true))->toBeTrue()
+        ->and($server->mute(GUEST_ROOM, GUEST, KnowiiMediaSource::Camera))->toBeTrue()
+        ->and($camera()?->isMuted)->toBeTrue();
+
+    $server->removePerson(GUEST_ROOM, GUEST);
+    $server->endRoom(GUEST_ROOM);
+})->with('media servers');
+
+test('the media server tells its time', function (MediaServer $server) {
+    expect($server->clock())->toBeInstanceOf(CarbonImmutable::class)
+        ->and(abs($server->clock()->getTimestamp() - now()->getTimestamp()))->toBeLessThan(5);
+})->with('media servers');
+
+test('a wrong room, a wrong person or wrong attributes never leave the application', function (MediaServer $server) {
+    foreach (['', str_repeat('x', 257), (string) hex2bin('ff')] as $wrong) {
+        foreach ([
+            static fn () => $server->makeRoom($wrong, 5),
+            static fn () => $server->endRoom($wrong),
+            static fn () => $server->people($wrong),
+            static fn () => $server->removePerson($wrong, 'first'),
+            static fn () => $server->removePerson('room', $wrong),
+            static fn () => $server->mute($wrong, 'first', KnowiiMediaSource::Camera),
+            static fn () => $server->mute('room', $wrong, KnowiiMediaSource::Camera),
+            static fn () => $server->setAttributes($wrong, 'first', ['hand' => 'up']),
+            static fn () => $server->setAttributes('room', $wrong, ['hand' => 'up']),
+            static fn () => new MediaPlace($wrong, 'first', []),
+            static fn () => new MediaPlace('room', $wrong, []),
+        ] as $call) {
+            expect($call)->toThrow(InvalidArgumentException::class);
+        }
+    }
+    foreach ([0, -1] as $maxPeople) {
+        expect(static fn () => $server->makeRoom('room', $maxPeople))->toThrow(InvalidArgumentException::class);
+    }
+    foreach ([[], ['hand' => str_repeat('x', MediaPerson::ATTRIBUTES_MAX_BYTES)], ['lk.hand' => 'up'], ['hand' => hex2bin('ff')]] as $attributes) {
+        expect(static fn () => $server->setAttributes('room', 'first', $attributes))->toThrow(InvalidArgumentException::class);
+    }
+})->with('media servers');
+
+test('the longest name and the largest attributes are fine', function (MediaServer $server) {
+    $room = str_pad(newRoomName(), MediaRoom::NAME_MAX_LENGTH, 'x');
+    $identity = str_repeat('y', MediaPerson::IDENTITY_MAX_LENGTH);
+    $server->makeRoom($room, 5);
+
+    expect(enterAs($server, $room, $identity))->toBe(101)
+        ->and($server->setAttributes($room, $identity, ['hand' => str_repeat('x', MediaPerson::ATTRIBUTES_MAX_BYTES - 4)]))->toBeTrue();
+
+    $server->endRoom($room);
+})->with('media servers');
+
+test('the attributes of a person have one limit together', function (MediaServer $server) {
+    $room = newRoomName();
+    $server->makeRoom($room, 5);
+    expect(enterAs($server, $room, 'first'))->toBe(101)
+        ->and($server->setAttributes($room, 'first', ['one' => str_repeat('x', 40_000)]))->toBeTrue()
+        ->and(static fn () => $server->setAttributes($room, 'first', ['two' => str_repeat('x', 40_000)]))->toThrow(MediaServerUnavailableException::class);
+
+    $server->endRoom($room);
+})->with('media servers');
+
+test('the health check of an instance passes with the real server (#1930)', function () {
+    $server = liveMediaServer();
+    // The test asks the media server itself where the browsers ask the proxy
+    config()->set('rooms.url', str_replace('http://', 'ws://', (string) getenv('ROOMS_TEST_API_URL')));
+
+    expect(new MediaServerCheck($server, new Factory)->problem())->toBeNull()
+        ->and(new MediaServerCheck(liveMediaServer(secret: str_repeat('another', 6)), new Factory)->problem())->toContain('ROOMS_API_SECRET');
+});
+
+test('the real server says why it refuses the application', function () {
+    $refusal = static function (LiveKitMediaServer $server): ?KnowiiMediaServerRefusal {
+        try {
+            $server->rooms();
+        } catch (MediaServerRefusedException $exception) {
+            return $exception->reason;
+        }
+
+        return null;
+    };
+
+    expect($refusal(liveMediaServer(key: 'another')))->toBe(KnowiiMediaServerRefusal::Key)
+        ->and($refusal(liveMediaServer(secret: str_repeat('another', 6))))->toBe(KnowiiMediaServerRefusal::Secret);
+    foreach ([-200, 200] as $seconds) {
+        $this->travel($seconds)->seconds();
+        expect($refusal(liveMediaServer()))->toBe(KnowiiMediaServerRefusal::Clock);
+        $this->travelBack();
+    }
+});
+
+test('an address where nothing answers is an error, not an empty list', function () {
+    expect(static fn () => new LiveKitMediaServer(new Factory, 'http://127.0.0.1:9', 'key', str_repeat('s', 40))->rooms())->toThrow(MediaServerUnavailableException::class);
+});
