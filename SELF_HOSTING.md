@@ -524,6 +524,9 @@ server {
         fastcgi_pass unix:/run/php/php8.5-fpm.sock;
         fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
         include fastcgi_params;
+        # The headers of a page are longer than the 4 KB that nginx keeps room for by itself
+        fastcgi_buffer_size 16k;
+        fastcgi_buffers 8 16k;
     }
 
     # The stored films of replays: only an answer of the application opens this address, never a browser

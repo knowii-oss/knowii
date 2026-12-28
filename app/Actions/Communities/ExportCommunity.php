@@ -969,7 +969,7 @@ final class ExportCommunity implements ExportsCommunities
             if (! @$zip->addFile($film, $entry, flags: ZipArchive::FL_OPEN_FILE_NOW)) {
                 clearstatcache(true, $film);
                 if (is_file($film) && is_readable($film)) {
-                    throw new RuntimeException('Cannot read a film for the export file');
+                    throw new RuntimeException('Cannot read the film of the event '.basename($entry, '.mp4').' for the export file');
                 }
                 $this->missingFilms[] = basename($entry, '.mp4');
 
@@ -978,7 +978,10 @@ final class ExportCommunity implements ExportsCommunities
             // A film is compressed already: a second time takes long and saves nothing
             $zip->setCompressionName($entry, ZipArchive::CM_STORE);
         }
-        // After the films: it names the ones that are gone
+        if ($this->missingFilms !== []) {
+            Log::warning('The export leaves out films that are gone or that cannot be read', ['events' => $this->missingFilms]);
+        }
+        // After the films: it names the ones that are not in the file
         $zip->addFromString('README.txt', $this->readme($jsonFiles, $withDirectMessages));
         foreach ($jsonFiles as $name) {
             $zip->addFile($this->workDirectory.'/'.$name, $name);
@@ -1035,7 +1038,7 @@ final class ExportCommunity implements ExportsCommunities
         if ($this->withFilms) {
             $lines[] = 'files/replays/: the stored films of the replays, named after the cuid of their event (see events.json)';
             if ($this->missingFilms !== []) {
-                $lines[] = 'These events have a film that was not on the server any more: '.implode(', ', $this->missingFilms);
+                $lines[] = 'These events have a film that was deleted, or that the server could not read: '.implode(', ', $this->missingFilms);
             }
         }
         $lines[] = '';

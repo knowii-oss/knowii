@@ -232,10 +232,10 @@ export const EVENT_WORDS = {
   afterEvent: 'After the event',
   // [W] A replay link that is not of the two video hosts of lessons
   watchReplay: 'Watch the replay',
-  // [W] For a member, when the host said that a replay will exist and no link is there yet
   // The film or the link that a person had the focus in is gone, and the title of the section has the focus now
   replayGone: 'The replay is not here any more.',
   replayIsAnother: 'This is another replay now.',
+  // [W] For a member, when the host said that a replay will exist and no link is there yet
   replayPlanned: 'The host plans a replay. It shows here when the host adds it.',
   // [W]
   notes: 'Notes',
