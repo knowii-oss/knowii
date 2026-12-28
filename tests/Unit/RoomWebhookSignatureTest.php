@@ -19,8 +19,6 @@ test('the messages of a real media server have a signature of the application, f
     config()->set('rooms.api_key', (string) getenv('ROOMS_TEST_API_KEY'));
     config()->set('rooms.api_secret', (string) getenv('ROOMS_TEST_API_SECRET'));
 
-    // The script keeps the end of a long list: the first one can be a part of a message
-    $kept = (string) strstr($kept, 'POST /webhooks/rooms ');
     $seen = [];
     while (preg_match('~^POST (\S+) HTTP/1\.1\r\n(.*?)\r\n\r\n~s', $kept, $head) === 1) {
         preg_match('/^Content-Length: (\d+)$/mi', str_replace("\r", '', $head[2]), $length);
@@ -38,7 +36,8 @@ test('the messages of a real media server have a signature of the application, f
         $seen[] = $message['event'];
     }
 
-    expect($seen)->toContain('participant_joined')
+    expect($kept)->toBe('')
+        ->and($seen)->toContain('participant_joined')
         ->and($seen)->toContain('room_finished')
         ->and(array_diff($seen, ['participant_joined', 'participant_left', 'participant_connection_aborted', 'room_finished']))->toBe([]);
 });
