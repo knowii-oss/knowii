@@ -154,8 +154,6 @@ test('the field errors of the times are 400, a refused business rule is 422, a m
     // Only moderators post in this space
     $this->actingAs($this->c['member'])->postJson($path, $input)->assertForbidden();
 
-    // The changes of a state count with the new events (#1932)
-    $this->travel(61)->seconds();
     $started = EventModel::factory()->inSpace($space)->hostedBy($this->c['moderator'])->create(['starts_at' => now()->subMinutes(5), 'ends_at' => now()->addHour()]);
     $this->actingAs($this->c['moderator'])->putJson(evaPath(ApiRoutes::COMMUNITY_SPACE_EVENT_STATE, $space, $started), ['state' => 'draft'])->assertStatus(422);
     $this->actingAs($this->c['moderator'])->putJson(evaPath(ApiRoutes::COMMUNITY_SPACE_EVENT_STATE, $space, $this->drafts['public']), ['state' => 'cancelled'])->assertStatus(422);
@@ -439,7 +437,21 @@ test('creating and duplicating events is limited per member', function () {
 
     $this->postJson(evaPath(ApiRoutes::COMMUNITY_SPACE_EVENTS, $space), $input)->assertStatus(429);
     $this->postJson(evaPath(ApiRoutes::COMMUNITY_SPACE_EVENT_DUPLICATE, $space, $this->published['public']))->assertStatus(429);
-    $this->putJson(evaPath(ApiRoutes::COMMUNITY_SPACE_EVENT_STATE, $space, $this->published['public']), ['state' => 'cancelled'])->assertStatus(429);
+    // The state has a limit of its own
+    $this->putJson(evaPath(ApiRoutes::COMMUNITY_SPACE_EVENT_STATE, $space, $this->published['public']), ['state' => 'cancelled'])->assertOk();
+});
+
+test('the changes of the state of an event are limited per member, and the refusal says how long to wait (#1932)', function () {
+    $state = fn () => $this->putJson(evaPath(ApiRoutes::COMMUNITY_SPACE_EVENT_STATE, $this->spaces['public'], $this->published['public']), ['state' => 'published']);
+    $this->actingAs($this->c['moderator']);
+    expect(Constants::EVENT_STATES_PER_MINUTE)->toBe(20);
+    foreach (range(1, Constants::EVENT_STATES_PER_MINUTE) as $i) {
+        $state()->assertOk();
+    }
+
+    $state()->assertStatus(429)->assertJsonPath('message', 'Too many tries. Please wait a minute, then try again.')->assertHeader('Retry-After');
+    $this->travel(61)->seconds();
+    $state()->assertOk();
 });
 
 // Cancel it first (#1516, rules 40 to 43)

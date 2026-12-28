@@ -588,8 +588,12 @@ class Constants
     // Posts created per minute and per user
     public const int POSTS_PER_MINUTE = 5;
 
-    // New events, copies of events and changes of their state per member (#1513, #1932)
+    // New events and copies of events per member (#1513)
     public const int EVENTS_PER_MINUTE = 5;
+
+    // Changes of the state of an event per member (#1932): a host publishes some copies in a row, and tries again when the live rooms
+    // are not free
+    public const int EVENT_STATES_PER_MINUTE = 20;
 
     // Answers to events, and clears of an answer, per member (#1515)
     public const int EVENT_ANSWERS_PER_MINUTE = 30;
