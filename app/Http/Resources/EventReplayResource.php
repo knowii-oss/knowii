@@ -52,7 +52,7 @@ class EventReplayResource extends AbstractKnowiiJsonResource
     }
 
     /**
-     * @return array{url: ?string, video: array<string, mixed>|null}
+     * @return array{url: ?string, video: array{provider: 'youtube'|'vimeo', id: string, url: string, embed_url: string}|null}
      */
     private static function media(?Replay $replay): array
     {

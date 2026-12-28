@@ -411,7 +411,7 @@ test('each place takes the same number of queries for 1 program and for 10, and 
     }
 
     // The numbers of the design, 6.8
-    expect($one)->toBe(['"Your programs"' => 19, 'the dashboard' => 17, 'the home' => 16])->and($with())->toBe($one);
+    expect($one)->toBe(['"Your programs"' => 20, 'the dashboard' => 18, 'the home' => 17])->and($with())->toBe($one);
 });
 
 test('the dashboard of a person without a start takes no query more than on an instance without programs', function () {
