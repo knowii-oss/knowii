@@ -570,7 +570,18 @@ describe('PostPage after a lost connection', () => {
     expect(get).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'p1');
   });
 
-  it('leaves a post that was deleted meanwhile, and stays on it when nobody could say', async () => {
+  it('does not change the post under a person who edits it', async () => {
+    const get = vi.spyOn(knowiiApiClient.communities.posts, 'get').mockReturnValue(new Promise(() => undefined));
+    renderPage([]);
+    await userEvent.click(screen.getByRole('button', { name: 'More actions for this post' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+
+    drop();
+
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('leaves the way out of a post that is gone to the shell', async () => {
     const get = vi.spyOn(knowiiApiClient.communities.posts, 'get').mockResolvedValue({ ok: false, status: 0, message: 'No', errors: {} });
     const { unmount } = renderPage([]);
     drop();
@@ -582,6 +593,9 @@ describe('PostPage after a lost connection', () => {
     get.mockResolvedValue({ ok: false, status: 404, message: 'Not found', errors: {} });
     renderPage([]);
     drop();
-    await waitFor(() => expect(router.visit).toHaveBeenCalledExactlyOnceWith('/spaces.show'));
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    await act(async () => undefined);
+    expect(router.visit).not.toHaveBeenCalled();
+    expect(screen.queryByText('This post was deleted')).not.toBeInTheDocument();
   });
 });

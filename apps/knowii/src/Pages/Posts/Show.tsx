@@ -14,7 +14,6 @@ import type {
 } from '@knowii/common';
 import {
   COMMUNITY_URL,
-  HttpStatus,
   POST_URL,
   knowiiApiClient,
   SPACE_TYPE_LABELS,
@@ -131,14 +130,13 @@ export default function PostPage(props: Props) {
   };
   const readAgain = async () => {
     if (editing) {
-      return null;
+      return;
     }
     const result = await knowiiApiClient.communities.posts.get(community.cuid, space.cuid, post.cuid);
     if (result.ok) {
       // Edited, pinned, or now a marker
       showPost(result.data);
     }
-    return result;
   };
   useSocket({
     channel,
@@ -158,14 +156,10 @@ export default function PostPage(props: Props) {
       void readAgain();
     },
   });
-  // After a lost connection: the changes of that time did not come, a delete included
+  // After a lost connection: the changes of that time did not come. The shell reads the page again too, and leaves a post that is gone
+  // (`placeAfter`): one place decides, so the person reads one message
   const readAfterDrop = useSpacedRun((done) => {
-    void readAgain().then((result) => {
-      done();
-      if (result?.ok === false && result.status === HttpStatus.NOT_FOUND) {
-        leaveDeletedPost();
-      }
-    });
+    void readAgain().then(done);
   }, SHELL_RELOAD_GAP_MS);
   useSocketHeardAgain(channel, readAfterDrop, !!page.props.auth.user);
 

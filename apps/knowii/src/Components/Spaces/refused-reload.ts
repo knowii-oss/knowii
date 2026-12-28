@@ -15,14 +15,26 @@ export const LOST_ACCESS_TEXT = 'You no longer have access to this page.';
 export const NOT_REFRESHED_TEXT = 'This page could not refresh. It stays as it is.';
 
 /**
+ * What the shell says when a post is gone: it was deleted, or its space is gone too. The answer of the server does not say which
+ */
+export const POST_GONE_TEXT = 'This post is not here any more.';
+
+/**
  * Where the member goes when the open page is gone, and what they read. The page of a program that the managers deleted or took back to
- * draft leads to the catalog, with the words of the program (#1868): the person lost no access
+ * draft leads to the catalog, with the words of the program (#1868): the person lost no access. A post leads to the home of the
+ * community and not to its space, because the space can be gone with it
  */
 function placeAfter(response: RefusedAnswer, path: string, homeHref: string): { href: string; words: string } {
   const program = /^(\/community\/[^/]+)\/program\/[^/]+\/?$/.exec(path);
-  return program?.[1] !== undefined && response.status === HttpStatus.NOT_FOUND
-    ? { href: `${program[1]}/programs`, words: PROGRAM_WORDS.programGone }
-    : { href: homeHref, words: LOST_ACCESS_TEXT };
+  if (response.status === HttpStatus.NOT_FOUND) {
+    if (program?.[1] !== undefined) {
+      return { href: `${program[1]}/programs`, words: PROGRAM_WORDS.programGone };
+    }
+    if (/^\/community\/[^/]+\/space\/[^/]+\/post\/[^/]+\/?$/.test(path)) {
+      return { href: homeHref, words: POST_GONE_TEXT };
+    }
+  }
+  return { href: homeHref, words: LOST_ACCESS_TEXT };
 }
 
 /**
@@ -68,7 +80,7 @@ export function reloadWorked(): void {
 /**
  * The answer of the server to a reload that nobody asked for, when it is not the page: for `onHttpException`. A refusal says that
  * the access to the open page ended, for example because its space closed. The member then goes to the home of the community and
- * reads why (#1817; `placeAfter` for a program), and the address of the refused page leaves the history. When the server fails, the page stays with what the
+ * reads why (#1817; `placeAfter` for a program and a post), and the address of the refused page leaves the history. When the server fails, the page stays with what the
  * person typed. The lock page and the page without access show as they are.
  *
  * @param path The path of the page that asked. The member can be on another page when the answer comes
