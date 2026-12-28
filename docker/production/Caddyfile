@@ -32,5 +32,19 @@
 		level WARN
 	}
 
+	# The stored films of replays (#1937, ADR 0096, App\Support\Films\FilmResponse): PHP checks who asks, and answers with
+	# X-Accel-Redirect and no body. The web server then sends the film, or the part that the player asked for. Only an answer
+	# of PHP comes here: the address /_films/ itself is a page that does not exist
+	intercept {
+		@film header X-Accel-Redirect /_films/*
+		handle_response @film {
+			root * /app/storage/app/replays/films
+			rewrite * {http.intercept.header.X-Accel-Redirect}
+			uri strip_prefix /_films
+			header -X-Accel-Redirect
+			file_server
+		}
+	}
+
 	php_server
 }
