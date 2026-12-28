@@ -17,6 +17,7 @@ use App\Models\Space;
 use App\Support\EventAnswers;
 use App\Support\Pagination;
 use App\Support\PublicCommunity;
+use App\Support\TooManyTries;
 use App\Support\UpcomingEvents;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
@@ -197,7 +198,7 @@ class EventApiController extends Controller
      * admins, the host and the moderators of the space; the other changes for the owner, the admins and the host.
      *
      * A published event with a live room has its slot: from 10 minutes before the start to 10 minutes after the end. A draft and a
-     * cancelled event have none. A change of the state counts in the limit of the new events of a minute (429).
+     * cancelled event have none. 20 changes of a state a minute (429, with the time to wait).
      *
      * @throws AuthenticationException
      */
@@ -210,6 +211,16 @@ class EventApiController extends Controller
         $event = app(SetsEventStates::class)->setState($request->user() ?? throw new AuthenticationException, $event, $request->only(['state', 'notify_now']));
 
         return self::success('Event state', null, self::loaded($event)->toResource()->withLargeFields());
+    }
+
+    /**
+     * The answer of the limit of the changes of a state (the rate limiter `event-states`)
+     *
+     * @param  array<string, int|string>  $headers
+     */
+    final public static function tooManyStates(Request $request, array $headers): JsonResponse
+    {
+        return self::httpIssue(Response::HTTP_TOO_MANY_REQUESTS, array_map(strval(...), $headers), TooManyTries::words((int) ($headers['Retry-After'] ?? 60)));
     }
 
     /**

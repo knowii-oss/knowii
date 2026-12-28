@@ -343,6 +343,7 @@ use App\Contracts\Users\UpdatesNotificationSettings;
 use App\Contracts\Users\UpdatesOnlineStatus;
 use App\Contracts\Users\UpdatesTimeZones;
 use App\Contracts\Users\VerifiesUsernameAvailability;
+use App\Http\Controllers\API\EventApiController;
 use App\Http\Controllers\API\ReportApiController;
 use App\Http\Controllers\Inertia\MemberController;
 use App\Http\Middleware\EnsureRequestIsJson;
@@ -698,6 +699,12 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('events', static function (Request $request) {
             return Limit::perMinute(Constants::EVENTS_PER_MINUTE)->by(self::rateLimitKey($request));
+        });
+
+        // The state of an event (#1932): the form shows these words, with the time to wait
+        RateLimiter::for('event-states', static function (Request $request) {
+            return Limit::perMinute(Constants::EVENT_STATES_PER_MINUTE)->by(self::rateLimitKey($request))
+                ->response(EventApiController::tooManyStates(...));
         });
 
         // Answers to events (#1515): a member changes their mind a few times, not hundreds of times
