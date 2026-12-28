@@ -1,0 +1,93 @@
+<?php
+
+namespace App\Contracts\Rooms;
+
+use App\Enums\KnowiiMediaSource;
+use App\Exceptions\MediaServerException;
+use App\Support\Rooms\MediaPerson;
+use App\Support\Rooms\MediaPlace;
+use App\Support\Rooms\MediaRoom;
+use Carbon\CarbonImmutable;
+use InvalidArgumentException;
+
+/**
+ * What the application asks of the media server (#1930, ADR 0092). The platform decides, the media server carries: it knows a
+ * room by a random name and a person by a cuid, and nothing else.
+ *
+ * Every call but signPlace() goes to the media server and throws MediaServerException when it gets no answer or a refusal. No call
+ * is tried again here. A room, a person or attributes in a wrong form are an InvalidArgumentException, before any call.
+ *
+ * Two implementations: App\Support\Rooms\LiveKitMediaServer, and Tests\Fakes\FakeMediaServer in memory. The same test runs
+ * against both (tests/Unit/MediaServerContractTest.php).
+ */
+interface MediaServer
+{
+    /**
+     * Make a room. A room with this name that exists already stays as it is, with its people and its size
+     *
+     * @throws MediaServerException|InvalidArgumentException
+     */
+    public function makeRoom(string $room, int $maxPeople): void;
+
+    /**
+     * End a room for everybody. A room that is gone already is fine
+     *
+     * @throws MediaServerException|InvalidArgumentException
+     */
+    public function endRoom(string $room): void;
+
+    /**
+     * @return list<MediaRoom>
+     *
+     * @throws MediaServerException
+     */
+    public function rooms(): array;
+
+    /**
+     * The people who are in the room now. A room that does not exist has none: rooms() tells the difference
+     *
+     * @return list<MediaPerson>
+     *
+     * @throws MediaServerException|InvalidArgumentException
+     */
+    public function people(string $room): array;
+
+    /**
+     * Take a person out of a room, and make the places that they got until now worthless there. This holds also for a person who
+     * is not in the room. A place that is signed two seconds later opens again
+     *
+     * @throws MediaServerException|InvalidArgumentException
+     */
+    public function removePerson(string $room, string $identity): void;
+
+    /**
+     * Turn a track of a person off. Nobody turns the track of another person on: there is no call for it
+     *
+     * @return bool Whether the track is off now. False: the person is not there, or sends nothing of this kind
+     *
+     * @throws MediaServerException|InvalidArgumentException
+     */
+    public function mute(string $room, string $identity, KnowiiMediaSource $source): bool;
+
+    /**
+     * Write attributes of a person, for everybody in the room. An empty value takes the attribute away, and the others stay
+     *
+     * @param  non-empty-array<string, string>  $attributes
+     * @return bool False when the person is not there
+     *
+     * @throws MediaServerException|InvalidArgumentException
+     */
+    public function setAttributes(string $room, string $identity, array $attributes): bool;
+
+    /**
+     * The signed place of one person in one room. The media server is not asked
+     */
+    public function signPlace(MediaPlace $place): string;
+
+    /**
+     * What time it is on the media server
+     *
+     * @throws MediaServerException
+     */
+    public function clock(): CarbonImmutable;
+}

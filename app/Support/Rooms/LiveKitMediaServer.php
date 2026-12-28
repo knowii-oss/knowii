@@ -1,0 +1,282 @@
+<?php
+
+namespace App\Support\Rooms;
+
+use App\Contracts\Rooms\MediaServer;
+use App\Enums\KnowiiMediaServerRefusal;
+use App\Enums\KnowiiMediaSource;
+use App\Exceptions\MediaServerRefusedException;
+use App\Exceptions\MediaServerUnavailableException;
+use Carbon\CarbonImmutable;
+use DateTimeImmutable;
+use DateTimeInterface;
+use DateTimeZone;
+use Firebase\JWT\JWT;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\HttpClientException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
+use SensitiveParameter;
+use stdClass;
+
+/**
+ * The client of LiveKit (#1930, ADR 0092): its room service, over HTTP and JSON. Each call has a token of its own, with the one
+ * right that it needs, for one room.
+ *
+ * Only the fields that this class names leave it, and nothing of a request or of an answer goes to a log or into an exception.
+ */
+final readonly class LiveKitMediaServer implements MediaServer
+{
+    public const int CONNECT_TIMEOUT_SECONDS = 2;
+
+    public const int TIMEOUT_SECONDS = 5;
+
+    /**
+     * How long the token of a call of our server holds
+     */
+    private const int CALL_SECONDS = 30;
+
+    public function __construct(
+        private Factory $http,
+        private string $apiUrl,
+        private string $apiKey,
+        #[SensitiveParameter] private string $apiSecret,
+    ) {}
+
+    public function makeRoom(string $room, int $maxPeople): void
+    {
+        MediaRoom::checkName($room);
+        MediaRoom::checkSize($maxPeople);
+
+        $this->ask('CreateRoom', ['name' => $room, 'max_participants' => $maxPeople], ['roomCreate' => true]);
+    }
+
+    public function endRoom(string $room): void
+    {
+        MediaRoom::checkName($room);
+
+        $this->ask('DeleteRoom', ['room' => $room], ['roomCreate' => true]);
+    }
+
+    public function rooms(): array
+    {
+        $rooms = [];
+        foreach ($this->answeredRows($this->ask('ListRooms', [], ['roomList' => true]) ?? new stdClass, 'rooms') as $row) {
+            $rooms[] = new MediaRoom(self::text($row, 'name'), self::time($row, 'creation_time'));
+        }
+
+        return $rooms;
+    }
+
+    public function people(string $room): array
+    {
+        MediaRoom::checkName($room);
+
+        $people = [];
+        foreach ($this->answeredRows($this->askAbout($room, 'ListParticipants', []), 'participants') as $row) {
+            // Somebody whose connection ended is not there any more
+            if (self::text($row, 'state') === 'DISCONNECTED') {
+                continue;
+            }
+            $attributes = [];
+            foreach (($row->attributes ?? null) instanceof stdClass ? get_object_vars($row->attributes) : [] as $name => $value) {
+                // The media server adds attributes of its own to the ones of the application
+                if (is_string($value) && ! str_starts_with((string) $name, 'lk.')) {
+                    $attributes[$name] = $value;
+                }
+            }
+            $tracks = [];
+            foreach ($this->rows($row, 'tracks') as $track) {
+                $source = KnowiiMediaSource::tryFrom(strtolower(self::text($track, 'source')));
+                if ($source !== null) {
+                    $tracks[] = new MediaTrack(self::text($track, 'sid'), $source, ($track->muted ?? false) === true);
+                }
+            }
+            $people[] = new MediaPerson(
+                self::text($row, 'identity'),
+                self::time($row, 'joined_at'),
+                $attributes,
+                $tracks,
+            );
+        }
+
+        return $people;
+    }
+
+    public function removePerson(string $room, string $identity): void
+    {
+        MediaRoom::checkName($room);
+        MediaPerson::checkIdentity($identity);
+
+        // The media server compares in whole seconds: from the next one on, so that a place of this second is refused too
+        $this->askAbout($room, 'RemoveParticipant', ['identity' => $identity, 'revoke_token_ts' => now()->getTimestamp() + 1]);
+    }
+
+    public function mute(string $room, string $identity, KnowiiMediaSource $source): bool
+    {
+        MediaPerson::checkIdentity($identity);
+
+        // The media server waits 3 seconds for a person who is not there, so the list comes first
+        $person = array_find($this->people($room), static fn (MediaPerson $person): bool => $person->identity === $identity);
+        $track = $person?->track($source);
+        if ($track === null) {
+            return false;
+        }
+
+        $answer = $this->askAbout($room, 'MutePublishedTrack', ['identity' => $identity, 'track_sid' => $track->id, 'muted' => true]);
+
+        return ($answer->track ?? null) instanceof stdClass;
+    }
+
+    public function setAttributes(string $room, string $identity, array $attributes): bool
+    {
+        MediaRoom::checkName($room);
+        MediaPerson::checkIdentity($identity);
+        MediaPerson::checkAttributes($attributes);
+
+        return $this->askAbout($room, 'UpdateParticipant', ['identity' => $identity, 'attributes' => $attributes]) !== null;
+    }
+
+    public function signPlace(MediaPlace $place): string
+    {
+        return $this->sign([
+            'roomJoin' => true,
+            'room' => $place->room,
+            // An empty list of sources means every source for the media server
+            'canPublish' => $place->sources !== [],
+            'canPublishSources' => array_map(static fn (KnowiiMediaSource $source): string => $source->value, $place->sources),
+            'canSubscribe' => true,
+            'canPublishData' => false,
+            'canUpdateOwnMetadata' => false,
+        ], MediaPlace::SECONDS, $place->identity);
+    }
+
+    public function clock(): CarbonImmutable
+    {
+        $answer = $this->send(static fn (PendingRequest $request): Response => $request->get('/'));
+        $date = DateTimeImmutable::createFromFormat(DateTimeInterface::RFC7231, $answer->header('Date'), new DateTimeZone('UTC'));
+        if (! $answer->ok() || $date === false) {
+            throw new MediaServerUnavailableException('the address answered with the status '.$answer->status().' and no time of the media server');
+        }
+
+        return CarbonImmutable::instance($date);
+    }
+
+    /**
+     * @param  array<string, string|int|bool|array<string, string>>  $body
+     */
+    private function askAbout(string $room, string $method, array $body): ?stdClass
+    {
+        return $this->ask($method, ['room' => $room, ...$body], ['roomAdmin' => true, 'room' => $room]);
+    }
+
+    /**
+     * @param  array<string, string|int|bool|array<string, string>>  $body
+     * @param  array<string, string|bool>  $right
+     * @return stdClass|null The answer, or null when the room or the person does not exist
+     */
+    private function ask(string $method, array $body, array $right): ?stdClass
+    {
+        $token = $this->sign($right, self::CALL_SECONDS);
+        $answer = $this->send(static fn (PendingRequest $request): Response => $request
+            ->withToken($token)
+            // Objects only: an empty list, or attributes with numbers as names, would be a list in JSON
+            ->withBody(json_encode($body, JSON_FORCE_OBJECT | JSON_THROW_ON_ERROR), 'application/json')
+            ->post('/twirp/livekit.RoomService/'.$method));
+
+        if ($answer->unauthorized()) {
+            throw new MediaServerRefusedException(self::refusal($answer->body()));
+        }
+        $content = $answer->object();
+        if ($answer->notFound() && $content instanceof stdClass && ($content->code ?? null) === 'not_found') {
+            return null;
+        }
+        if (! $answer->ok() || ! $content instanceof stdClass) {
+            throw new MediaServerUnavailableException('it answered with the status '.$answer->status());
+        }
+
+        return $content;
+    }
+
+    /**
+     * @param  callable(PendingRequest): Response  $call
+     */
+    private function send(callable $call): Response
+    {
+        try {
+            return $call($this->http->baseUrl($this->apiUrl)
+                ->connectTimeout(self::CONNECT_TIMEOUT_SECONDS)
+                ->timeout(self::TIMEOUT_SECONDS)
+                ->withoutRedirecting()
+                ->acceptJson());
+        } catch (HttpClientException) {
+            // No connection, or an answer that breaks off. Without the first exception: it holds the request or the text of the answer
+            throw new MediaServerUnavailableException('no connection to ROOMS_API_URL');
+        }
+    }
+
+    /**
+     * @param  array<string, string|bool|list<string>>  $rights
+     */
+    private function sign(array $rights, int $seconds, ?string $identity = null): string
+    {
+        $now = now()->getTimestamp();
+
+        return JWT::encode([
+            'iss' => $this->apiKey,
+            ...($identity === null ? [] : ['sub' => $identity]),
+            'nbf' => $now,
+            'exp' => $now + $seconds,
+            'video' => $rights,
+        ], $this->apiSecret, 'HS256');
+    }
+
+    private static function refusal(string $text): KnowiiMediaServerRefusal
+    {
+        return match (true) {
+            str_contains($text, 'invalid API key') => KnowiiMediaServerRefusal::Key,
+            str_contains($text, 'signature is invalid') => KnowiiMediaServerRefusal::Secret,
+            str_contains($text, 'token is expired'), str_contains($text, 'token is not valid yet') => KnowiiMediaServerRefusal::Clock,
+            default => KnowiiMediaServerRefusal::Other,
+        };
+    }
+
+    /**
+     * The rows of an answer. The media server always sends its list, also an empty one: without it, somebody else answered
+     *
+     * @param  stdClass|null  $answer  Null: what was asked about does not exist, so it has no rows
+     * @return list<stdClass>
+     */
+    private function answeredRows(?stdClass $answer, string $name): array
+    {
+        if ($answer !== null && ! is_array($answer->{$name} ?? null)) {
+            throw new MediaServerUnavailableException('its answer has no list of the '.$name);
+        }
+
+        return $this->rows($answer, $name);
+    }
+
+    /**
+     * @return list<stdClass>
+     */
+    private function rows(?stdClass $answer, string $name): array
+    {
+        $rows = $answer->{$name} ?? null;
+
+        return is_array($rows) ? array_values(array_filter($rows, static fn ($row): bool => $row instanceof stdClass)) : [];
+    }
+
+    private static function text(stdClass $row, string $name): string
+    {
+        $value = $row->{$name} ?? null;
+
+        return is_string($value) ? $value : '';
+    }
+
+    private static function time(stdClass $row, string $name): CarbonImmutable
+    {
+        $value = $row->{$name} ?? null;
+
+        return CarbonImmutable::createFromTimestampUTC(is_numeric($value) ? (int) $value : 0);
+    }
+}
