@@ -147,7 +147,7 @@ test('the end is for everyone, says who ended it, and comes once', function (str
 
 test('the members who can join read who is there and what is on', function () {
     roomCall('GET', '', 'member')->assertOk()->assertJsonPath('data', [
-        'open' => false, 'opened_at' => null, 'opens_at' => '2026-11-10T08:30:00.000000Z', 'closes_at' => null, 'closes_because' => null, 'max_people' => 12,
+        'open' => false, 'opened_at' => null, 'opens_at' => '2026-11-10T08:30:00.000000Z', 'closes_at' => null, 'closes_because' => null, 'ended_because' => null, 'max_people' => 12,
         'can_join' => true, 'can_run' => false, 'can_moderate' => false, 'people' => [],
     ]);
     expect($this->media->calls)->toBe([]);
@@ -166,6 +166,62 @@ test('the members who can join read who is there and what is on', function () {
         ->and($room['people'][1]['author'])->toMatchArray(['name' => $this->c['member']->name, 'username' => $this->c['member']->username])
         // The name of the room at the media server is for nobody
         ->and(json_encode($room))->not->toContain($session->room_name);
+});
+
+test('while people are there and none of them can run the room, they read when it closes (#1933)', function () {
+    $closes = static function (): array {
+        $room = roomCall('GET', '', 'member')->assertOk()->json('data');
+
+        return [$room['closes_at'], $room['closes_because']];
+    };
+    $session = roomOpen();
+    // Nobody is there: an empty room ends sooner, and nobody waits in it
+    expect($closes())->toBe([null, null]);
+    roomEnter('member');
+    expect($closes())->toBe(['2026-11-10T09:10:00.000000Z', 'no_host']);
+
+    // The host is there: also before the row follows
+    roomEnter('host');
+    expect($session->refresh()->without_host_since)->not->toBeNull()->and($closes())->toBe([null, null]);
+    $this->travel(2)->minutes();
+    $this->artisan('rooms:settle')->assertSuccessful();
+
+    $this->media->leave($session->room_name, $this->c['host']->cuid);
+    $this->travel(1)->minutes();
+    $this->artisan('rooms:settle')->assertSuccessful();
+    expect($closes())->toBe(['2026-11-10T09:13:00.000000Z', 'no_host']);
+
+    // The rooms are booked before that: this is what they read
+    $this->travel(5)->minutes();
+    config()->set('rooms.max_minutes', 30);
+    DB::table('events')->update(['starts_at' => '2026-11-11 09:00:00', 'ends_at' => '2026-11-11 10:00:00']);
+    DB::table('room_sessions')->update(['opened_at' => '2026-11-10 08:40:00']);
+    expect($closes())->toBe(['2026-11-10T09:10:00.000000Z', 'too_long']);
+
+    // Without an answer of the media server, nobody knows who is there
+    $this->media->fail();
+    expect($closes()[1])->toBe('too_long');
+});
+
+test('the room says why its last session ended (#1933)', function () {
+    $why = static fn (): ?string => roomCall('GET', '', 'member')->assertOk()->json('data.ended_because');
+    expect($why())->toBeNull();
+    foreach ([['host', 'host'], ['owner', 'team']] as [$person, $reason]) {
+        roomOpen();
+        expect($why())->toBeNull();
+        $this->travel(1)->minutes();
+        roomCall('POST', '/end', $person)->assertNoContent();
+        expect($why())->toBe($reason);
+    }
+});
+
+test('people behind one address each read the room at their own pace (#1933)', function () {
+    roomOpen();
+    $left = static fn (string $person): string => (string) roomCall('GET', '', $person)->assertOk()->headers->get('X-RateLimit-Remaining');
+    $first = $left('member');
+    // A page that waits for the room asks each 10 seconds: many times under the limit
+    expect($left('other'))->toBe($first)->and($left('host'))->toBe($first)
+        ->and((int) $first)->toBeGreaterThan(5 * 60 / 10);
 });
 
 test('without an answer of the media server, the room reads without its people, and nothing opens', function () {

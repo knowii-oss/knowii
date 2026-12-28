@@ -241,6 +241,31 @@ test('the attributes of a person are added, changed and taken away', function (M
     $server->endRoom($room);
 })->with('media servers');
 
+test('a person may send what their place says, until our server says something else (#1933)', function (MediaServer $server) {
+    $room = newRoomName();
+    $server->makeRoom($room, 5);
+    $all = KnowiiMediaSource::cases();
+    $sources = static fn (): array => $server->people($room)[0]->sources;
+    expect($server->allow(new MediaPlace($room, 'first', $all)))->toBeFalse()
+        ->and($server->allow(new MediaPlace(newRoomName(), 'first', $all)))->toBeFalse()
+        ->and(enterAs($server, $room, 'first'))->toBe(101)
+        ->and(waitUntil(static fn (): bool => identitiesIn($server, $room) === ['first']))->toBeTrue()
+        ->and($sources())->toBe([KnowiiMediaSource::Microphone])
+        ->and($server->setAttributes($room, 'first', ['hand' => 'up']))->toBeTrue();
+
+    // At once: the next question about the people counts it
+    foreach ([$all, [KnowiiMediaSource::Microphone, KnowiiMediaSource::Camera], []] as $new) {
+        expect($server->allow(new MediaPlace($room, 'first', $new)))->toBeTrue()
+            ->and($sources())->toBe($new);
+    }
+    // A new place starts again, and the change took nothing else away
+    expect($server->people($room)[0]->attributes)->toBe(['hand' => 'up'])
+        ->and(enterAs($server, $room, 'first'))->toBe(101)
+        ->and(waitUntil(static fn (): bool => $sources() === [KnowiiMediaSource::Microphone]))->toBeTrue();
+
+    $server->endRoom($room);
+})->with('media servers');
+
 test('a participant that nobody sees is in the list, and is no person who counts', function (MediaServer $server) {
     $room = newRoomName();
     $server->makeRoom($room, 5);
@@ -264,7 +289,7 @@ test('a participant that nobody sees is in the list, and is no person who counts
 test('a track goes off, and stays off', function (MediaServer $server) {
     $server->makeRoom(GUEST_ROOM, 5);
     if ($server instanceof FakeMediaServer) {
-        enterAs($server, GUEST_ROOM, GUEST);
+        enterRoom($server, $server->signPlace(new MediaPlace(GUEST_ROOM, GUEST, KnowiiMediaSource::cases())));
         $server->publish(GUEST_ROOM, GUEST, KnowiiMediaSource::Camera);
     }
     $camera = static function () use ($server) {
@@ -280,7 +305,10 @@ test('a track goes off, and stays off', function (MediaServer $server) {
         ->and($server->mute(GUEST_ROOM, GUEST, KnowiiMediaSource::Camera))->toBeTrue()
         ->and(waitUntil(static fn (): bool => $camera()?->isMuted === true))->toBeTrue()
         ->and($server->mute(GUEST_ROOM, GUEST, KnowiiMediaSource::Camera))->toBeTrue()
-        ->and($camera()?->isMuted)->toBeTrue();
+        ->and($camera()?->isMuted)->toBeTrue()
+        // What a person may not send any more ends (#1933)
+        ->and($server->allow(new MediaPlace(GUEST_ROOM, GUEST, [KnowiiMediaSource::Microphone])))->toBeTrue()
+        ->and(waitUntil(static fn (): bool => $camera() === null))->toBeTrue();
 
     $server->removePerson(GUEST_ROOM, GUEST);
     $server->endRoom(GUEST_ROOM);

@@ -1,0 +1,26 @@
+meta {
+  name: Events - Room - Turn my camera on
+  type: http
+  seq: 314
+}
+
+patch {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event with a live room>/room/place
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "camera": true
+  }
+}
+
+docs {
+  The right to send a camera in the live room (#1933), for yourself, once you are in it: a place has none. 204, then send the camera within half a minute. "camera": false gives it back, 204 also when you are not there. A camera that you stop sending, a person who leaves and a connection that ends are free for somebody else too. 422 when as many cameras are on as the instance allows (ROOMS_MAX_CAMERAS). 404 when you are not in the room, and for a person who may not join it. 503 when the media server does not answer. Ability rooms:join.
+}

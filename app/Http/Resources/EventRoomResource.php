@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Enums\KnowiiMediaSource;
+use App\Enums\KnowiiRoomEndReason;
 use App\Http\Resources\Concerns\HasAuthor;
 use App\Models\Event;
 use App\Models\RoomSession;
@@ -12,6 +13,7 @@ use App\Support\Rooms\RoomPlaces;
 use App\Support\Rooms\RoomSessions;
 use App\Support\Rooms\RoomSize;
 use App\Support\Rooms\RoomSlots;
+use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
@@ -55,6 +57,8 @@ class EventRoomResource extends AbstractKnowiiJsonResource
         $gate = Gate::forUser($request->user());
         $closing = $this->session === null ? null : RoomSlots::closing($this->session, $event);
         $closing = $closing?->isAnnounced() === true ? $closing : null;
+        $noHostAt = $this->noHostAt($event);
+        $isNoHost = $noHostAt !== null && ($closing === null || $noHostAt->lt($closing->at));
 
         return [
             'open' => $this->session !== null,
@@ -62,9 +66,11 @@ class EventRoomResource extends AbstractKnowiiJsonResource
             // From this moment on, the people who run the room can open it
             'opens_at' => RoomSessions::opensAt($event),
             // The room closes by itself (#1932): booked, 15 minutes before the rooms are needed for another event, or too_long, 10
-            // minutes before the end of the longest session. Null before that
-            'closes_at' => $closing?->at,
-            'closes_because' => $closing?->reason,
+            // minutes before the end of the longest session. Or no_host (#1933), while nobody there can run it. Null before that
+            'closes_at' => $isNoHost ? $noHostAt : $closing?->at,
+            'closes_because' => $isNoHost ? KnowiiRoomEndReason::NoHost : $closing?->reason,
+            // Why the last session ended. Null while the room is open, and when it never was
+            'ended_because' => $this->session === null ? RoomSessions::lastEndOf($event) : null,
             'max_people' => RoomSize::peopleOf($event, MediaPerson::counted($this->people ?? [])),
             'can_join' => $gate->check('joinRoom', $event),
             'can_run' => $gate->check('runRoom', $event),
@@ -72,6 +78,20 @@ class EventRoomResource extends AbstractKnowiiJsonResource
             // Who is there now. Null: the media server does not answer
             'people' => $this->people === null ? null : $this->entries($request, $event, $this->people),
         ];
+    }
+
+    /**
+     * When the session ends because nobody who is there can run it. An empty room ends sooner, and nobody reads it
+     */
+    private function noHostAt(Event $event): ?CarbonInterface
+    {
+        $since = $this->session?->without_host_since;
+        $there = MediaPerson::counted($this->people ?? []);
+
+        // The row follows the media server some moments later: a host who is back counts at once
+        return $since === null || $there === [] || RoomPlaces::holdSomebodyWhoRuns($there, $event)
+            ? null
+            : $since->copy()->addMinutes(RoomSessions::WITHOUT_HOST_MINUTES);
     }
 
     /**

@@ -148,6 +148,16 @@ export interface EventPermissions {
 }
 
 /**
+ * The live rooms, for the form of an event (#1933). Null: the community may not use them. WARNING: aligned with EventController::form
+ */
+export interface EventFormRooms {
+  // How many people one room holds, the host with them
+  max_people: number;
+  // How long an event in a room lasts at most
+  longest_minutes: number;
+}
+
+/**
  * What the reader may do in the form of an event (#1514). WARNING: aligned with EventController::form
  */
 export interface EventFormPermissions {

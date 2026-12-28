@@ -49,17 +49,22 @@ test('a part of the settings stops the start, with a text that names the empty o
 ]);
 
 test('the limits of a session have a default, and a wrong one stops the start (#1931)', function () {
-    $limits = static fn (string|bool|null $people, string|bool|null $minutes, string|bool|null $sessions = null, string|bool|null $booked = null): array => RoomsSettings::limits(['ROOMS_MAX_PEOPLE' => $people, 'ROOMS_MAX_MINUTES' => $minutes, 'ROOMS_MAX_SESSIONS' => $sessions, 'ROOMS_MAX_BOOKED' => $booked]);
+    $limits = static fn (string|bool|null $people, string|bool|null $minutes, string|bool|null $sessions = null, string|bool|null $booked = null, string|bool|null $cameras = null): array => RoomsSettings::limits(['ROOMS_MAX_PEOPLE' => $people, 'ROOMS_MAX_CAMERAS' => $cameras, 'ROOMS_MAX_MINUTES' => $minutes, 'ROOMS_MAX_SESSIONS' => $sessions, 'ROOMS_MAX_BOOKED' => $booked]);
 
-    expect($limits(null, ''))->toBe(['max_people' => 12, 'max_minutes' => 240, 'max_sessions' => 1, 'max_booked' => 30])
-        ->and($limits(' 30 ', '90', '2', '1000'))->toBe(['max_people' => 30, 'max_minutes' => 90, 'max_sessions' => 2, 'max_booked' => 1000])
-        ->and($limits('100', '30', '20', '1'))->toBe(['max_people' => 100, 'max_minutes' => 30, 'max_sessions' => 20, 'max_booked' => 1]);
-    foreach (['people', 'minutes', 'sessions', 'booked'] as $name) {
+    expect($limits(null, ''))->toBe(['max_people' => 12, 'max_cameras' => 12, 'max_minutes' => 240, 'max_sessions' => 1, 'max_booked' => 30])
+        ->and($limits(' 30 ', '90', '2', '1000', '16'))->toBe(['max_people' => 30, 'max_cameras' => 16, 'max_minutes' => 90, 'max_sessions' => 2, 'max_booked' => 1000])
+        ->and($limits('100', '30', '20', '1', '1'))->toBe(['max_people' => 100, 'max_cameras' => 1, 'max_minutes' => 30, 'max_sessions' => 20, 'max_booked' => 1]);
+    foreach (['people', 'cameras', 'minutes', 'sessions', 'booked'] as $name) {
         expect(config('rooms.max_'.$name))->toBeInt();
     }
     foreach (['0', '1', '101', '12.5', '-3', '1e1', 'twelve', true] as $wrong) {
         expect(static fn () => $limits($wrong, null))->toThrow(InvalidArgumentException::class, 'ROOMS_MAX_PEOPLE must be a whole number from 2 to 100, or empty: 12.');
     }
+    foreach (['0', '101', 'all', true] as $wrong) {
+        expect(static fn () => $limits(null, null, cameras: $wrong))->toThrow(InvalidArgumentException::class, 'ROOMS_MAX_CAMERAS must be a whole number from 1 to 100, or empty: 12.');
+    }
+    // A smaller room needs no other number of cameras
+    expect($limits('4', null)['max_cameras'])->toBe(12);
     foreach (['29', '1441', '999999999999999999999'] as $wrong) {
         expect(static fn () => $limits(null, $wrong))->toThrow(InvalidArgumentException::class, 'ROOMS_MAX_MINUTES must be a whole number from 30 to 1440, or empty: 240.');
     }
@@ -112,7 +117,7 @@ test('the configuration file reads the four settings', function () {
         foreach (roomsSettings() as $name => $value) {
             $_SERVER[$name] = $_ENV[$name] = $value;
         }
-        expect(require config_path('rooms.php'))->toBe([...RoomsSettings::read(roomsSettings()), 'max_people' => 12, 'max_minutes' => 240, 'max_sessions' => 1, 'max_booked' => 30]);
+        expect(require config_path('rooms.php'))->toBe([...RoomsSettings::read(roomsSettings()), 'max_people' => 12, 'max_cameras' => 12, 'max_minutes' => 240, 'max_sessions' => 1, 'max_booked' => 30]);
 
         $_SERVER['ROOMS_API_KEY'] = $_ENV['ROOMS_API_KEY'] = '';
         expect(static fn () => require config_path('rooms.php'))->toThrow(InvalidArgumentException::class, 'ROOMS_API_KEY is empty');

@@ -104,6 +104,7 @@ final readonly class LiveKitMediaServer implements MediaServer
                 $attributes,
                 $tracks,
                 $permission instanceof stdClass && ($permission->hidden ?? false) === true,
+                self::sourcesOf($permission instanceof stdClass ? $permission : new stdClass),
             );
         }
 
@@ -135,13 +136,26 @@ final readonly class LiveKitMediaServer implements MediaServer
         return ($answer->track ?? null) instanceof stdClass;
     }
 
+    public function allow(MediaPlace $place): bool
+    {
+        // The media server replaces the whole permission: a field that is not here is a "no"
+        return $this->askAbout($place->room, 'UpdateParticipant', ['identity' => $place->identity, 'permission' => (object) [
+            'can_subscribe' => true,
+            // An empty list of sources means every source for the media server
+            'can_publish' => $place->sources !== [],
+            'can_publish_sources' => array_map(static fn (KnowiiMediaSource $source): string => strtoupper($source->value), $place->sources),
+            'can_publish_data' => false,
+            'can_update_metadata' => false,
+        ]]) !== null;
+    }
+
     public function setAttributes(string $room, string $identity, array $attributes): bool
     {
         MediaRoom::checkName($room);
         MediaPerson::checkIdentity($identity);
         MediaPerson::checkAttributes($attributes);
 
-        return $this->askAbout($room, 'UpdateParticipant', ['identity' => $identity, 'attributes' => $attributes]) !== null;
+        return $this->askAbout($room, 'UpdateParticipant', ['identity' => $identity, 'attributes' => (object) $attributes]) !== null;
     }
 
     public function signPlace(MediaPlace $place): string
@@ -170,7 +184,7 @@ final readonly class LiveKitMediaServer implements MediaServer
     }
 
     /**
-     * @param  array<string, string|int|bool|array<string, string>>  $body
+     * @param  array<string, string|int|bool|stdClass>  $body
      */
     private function askAbout(string $room, string $method, array $body): ?stdClass
     {
@@ -178,7 +192,7 @@ final readonly class LiveKitMediaServer implements MediaServer
     }
 
     /**
-     * @param  array<string, string|int|bool|array<string, string>>  $body
+     * @param  array<string, string|int|bool|stdClass>  $body
      * @param  array<string, string|bool>  $right
      * @return stdClass|null The answer, or null when the room or the person does not exist
      */
@@ -187,8 +201,8 @@ final readonly class LiveKitMediaServer implements MediaServer
         $token = $this->sign($right, self::CALL_SECONDS);
         $answer = $this->send(static fn (PendingRequest $request): Response => $request
             ->withToken($token)
-            // Objects only: an empty list, or attributes with numbers as names, would be a list in JSON
-            ->withBody(json_encode($body, JSON_FORCE_OBJECT | JSON_THROW_ON_ERROR), 'application/json')
+            // An object, also when it is empty or has numbers as names
+            ->withBody(json_encode((object) $body, JSON_THROW_ON_ERROR), 'application/json')
             ->post('/twirp/livekit.RoomService/'.$method));
 
         if ($answer->unauthorized()) {
@@ -275,6 +289,24 @@ final readonly class LiveKitMediaServer implements MediaServer
         $rows = $answer->{$name} ?? null;
 
         return is_array($rows) ? array_values(array_filter($rows, static fn ($row): bool => $row instanceof stdClass)) : [];
+    }
+
+    /**
+     * What the person may send now
+     *
+     * @return list<KnowiiMediaSource>
+     */
+    private static function sourcesOf(stdClass $permission): array
+    {
+        if (($permission->can_publish ?? false) !== true) {
+            return [];
+        }
+        $names = is_array($permission->can_publish_sources ?? null) ? array_filter($permission->can_publish_sources, is_string(...)) : [];
+
+        // Without a list, the person may send everything
+        return $names === []
+            ? KnowiiMediaSource::cases()
+            : array_values(array_filter(KnowiiMediaSource::cases(), static fn (KnowiiMediaSource $source): bool => in_array(strtoupper($source->value), $names, true)));
     }
 
     private static function text(stdClass $row, string $name): string

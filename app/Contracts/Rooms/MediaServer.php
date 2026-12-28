@@ -70,6 +70,15 @@ interface MediaServer
     public function mute(string $room, string $identity, KnowiiMediaSource $source): bool;
 
     /**
+     * What a person who is in the room may send from now on, as in their place. A track that they may not send any more ends
+     *
+     * @return bool False when the person is not there
+     *
+     * @throws MediaServerException|InvalidArgumentException
+     */
+    public function allow(MediaPlace $place): bool;
+
+    /**
      * Write attributes of a person, for everybody in the room. An empty value takes the attribute away, and the others stay
      *
      * @param  non-empty-array<string, string>  $attributes

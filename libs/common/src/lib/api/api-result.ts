@@ -126,7 +126,28 @@ export async function apiRequest<T>(
   body?: unknown,
   signal?: AbortSignal,
 ): Promise<ApiResult<T>> {
-  const answer = await callApi(method, url, failureMessage, body, signal);
+  return resultOf(await callApi(method, url, failureMessage, body, signal), schema, failureMessage);
+}
+
+/**
+ * `apiRequest()` for a change whose refusal says more than its words: the result of a refusal holds the `metadata` as it came
+ * (the next free times of the live rooms, #1933)
+ */
+export async function apiMetadataRequest<T>(
+  method: ApiMethod,
+  url: string,
+  schema: z.ZodType<T>,
+  failureMessage: string,
+  body?: unknown,
+): Promise<ApiMetadataResult<T>> {
+  const answer = await callApi(method, url, failureMessage, body);
+  return answer.ok ? resultOf(answer, schema, failureMessage) : { ...refusalOf(answer), metadata: answer.envelope?.['metadata'] };
+}
+
+/**
+ * The parsed `data` of an answer, or its refusal
+ */
+function resultOf<T>(answer: ApiAnswer, schema: z.ZodType<T> | null, failureMessage: string): ApiResult<T> {
   if (!answer.ok) {
     return refusalOf(answer);
   }

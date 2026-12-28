@@ -26,7 +26,7 @@ $app->make(Kernel::class)->bootstrap();
 config()->set('database.connections.pgsql.database', $database);
 config()->set('queue.default', 'null');
 config()->set('broadcasting.default', 'null');
-config()->set('rooms', ['url' => 'wss://rooms.example.com', 'api_url' => 'http://livekit:7880', 'api_key' => 'knowii', 'api_secret' => str_repeat('a1B2', 16), 'max_people' => 12, 'max_minutes' => 240, 'max_sessions' => 1, 'max_booked' => 30]);
+config()->set('rooms', ['url' => 'wss://rooms.example.com', 'api_url' => 'http://livekit:7880', 'api_key' => 'knowii', 'api_secret' => str_repeat('a1B2', 16), 'max_people' => 12, 'max_cameras' => 12, 'max_minutes' => 240, 'max_sessions' => 1, 'max_booked' => 30]);
 app()->instance(MediaServer::class, new FakeMediaServer);
 
 [$user, $event] = [User::query()->findOrFail($user), Event::query()->findOrFail($event)];

@@ -68,7 +68,7 @@ final class RoomSlots
             return;
         }
         if ($slot->minutes() > RoomsSettings::maxMinutes()) {
-            throw new BusinessException('An event in a live room lasts '.self::length(RoomsSettings::maxMinutes() - 2 * RoomSlot::MARGIN_MINUTES).' at most. Choose an earlier end, or make two events.');
+            throw new BusinessException('An event in a live room lasts '.self::length(RoomsSettings::longestEventMinutes()).' at most. Choose an earlier end, or make two events.');
         }
 
         self::lock();

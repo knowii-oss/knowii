@@ -46,8 +46,10 @@ class EventRoomApiController extends Controller
      * answer. `can_join`, `can_run` and `can_moderate` are about you.
      *
      * `closes_at` and `closes_because` say when the open room closes by itself: `booked`, from 15 minutes before the rooms of the
-     * instance are needed for another event, or `too_long`, from 10 minutes before the end of the longest session. Both are null
-     * before that, and again when the reason is gone.
+     * instance are needed for another event, `too_long`, from 10 minutes before the end of the longest session, or `no_host`, while
+     * people are there and none of them can run the room. Both are null before that, and again when the reason is gone.
+     *
+     * `ended_because` says why the last session ended. It is null while the room is open, and when it never was.
      *
      * @throws AuthenticationException
      */
@@ -95,7 +97,7 @@ class EventRoomApiController extends Controller
     /**
      * Get a place in the open live room, for yourself: the address of the media server, and a token that opens the room for two
      * minutes. Others see you there by your name. It counts as a person until it opens nothing any more, three minutes at most, and
-     * leaving gives it back at once. The place ends with your access, your sign-in or your API token. 422 while the room is not open or
+     * leaving gives it back at once. It gives no camera: ask for one when you are in the room. The place ends with your access, your sign-in or your API token. 422 while the room is not open or
      * is full, and for a person who runs the room of an event for the members who said Yes, did not say Yes, and would take the place
      * of one of them. A member who said Yes always finds a place, up to 100 people. 409 when your sign-in or the room changed at the
      * same moment: ask again.
@@ -110,6 +112,29 @@ class EventRoomApiController extends Controller
         $user = $request->user() ?? throw new AuthenticationException;
 
         return self::ask(static fn (): JsonResponse => self::created(RoomPlaceResource::make(app(JoinsRooms::class)->join($user, $event)), 'Place in the room'));
+    }
+
+    /**
+     * Turn your camera on or off in the live room. With `true`, you get the right to send a camera, for this connection: send it
+     * within half a minute. With `false`, somebody else can have it, also when you were not there. A camera that you stop sending
+     * is free too. 422 when as many cameras are on as the instance allows, and 404 when you are not in the room.
+     *
+     * @throws AuthenticationException
+     */
+    #[BodyParameter('camera', description: 'true: you may send a camera. false: not any more', required: true, type: 'bool', example: true)]
+    #[OpenApiResponse(204, 'You may send a camera, or not any more')]
+    #[OpenApiResponse(422, 'The most cameras are on: "12 cameras are on, and that is the most. You can still speak and see the others."', type: 'array{message: string}')]
+    #[OpenApiResponse(503, 'The media server does not answer. Try again', type: 'array{message: string}')]
+    final public function change(Request $request, Community $community, Space $space, Event $event): JsonResponse|Response
+    {
+        $user = $request->user() ?? throw new AuthenticationException;
+        $input = $request->only(['camera']);
+
+        return self::ask(static function () use ($user, $event, $input): Response {
+            app(JoinsRooms::class)->change($user, $event, $input);
+
+            return self::deleted();
+        });
     }
 
     /**

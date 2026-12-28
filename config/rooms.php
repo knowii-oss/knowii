@@ -14,9 +14,10 @@ return [
         'ROOMS_API_KEY' => env('ROOMS_API_KEY'),
         'ROOMS_API_SECRET' => env('ROOMS_API_SECRET'),
     ]),
-    // The size of a room, the longest session (#1931), and the booking of the rooms (#1932)
+    // The size of a room, its cameras (#1933), the longest session (#1931), and the booking of the rooms (#1932)
     ...RoomsSettings::limits([
         'ROOMS_MAX_PEOPLE' => env('ROOMS_MAX_PEOPLE'),
+        'ROOMS_MAX_CAMERAS' => env('ROOMS_MAX_CAMERAS'),
         'ROOMS_MAX_MINUTES' => env('ROOMS_MAX_MINUTES'),
         'ROOMS_MAX_SESSIONS' => env('ROOMS_MAX_SESSIONS'),
         'ROOMS_MAX_BOOKED' => env('ROOMS_MAX_BOOKED'),
