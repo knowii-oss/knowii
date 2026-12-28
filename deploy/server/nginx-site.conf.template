@@ -45,6 +45,20 @@ server {
         proxy_pass http://127.0.0.1:<APP_PORT>;
     }
 
+    # The live room of an event (ADR 0092): no access log, because these addresses name an event and a person. Who is in a room is
+    # stored nowhere. The other lines are the ones of the application
+    location ~ ^/api/v1/communities/[^/]+/spaces/[^/]+/events/[^/]+/room(/|$) {
+        access_log off;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_set_header X-Forwarded-Port $server_port;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Prefix "";
+        proxy_pass http://127.0.0.1:<APP_PORT>;
+    }
+
     # The live connections (WebSockets, Laravel Reverb) and the Reverb API. The Connection header is fixed, like in step 7
     # of SELF_HOSTING.md, so that two sites of this template on one server need no shared map
     location ~ ^/apps?/ {

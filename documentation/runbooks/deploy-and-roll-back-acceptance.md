@@ -47,7 +47,7 @@ Do these steps once, by hand. The timer starts only an instance that already run
 
    The ports are `KNOWII_APP_PORT` and `KNOWII_REVERB_PORT` of `.env` (3400 and 3401 by default). The file of the real address is yours: `set_real_ip_from` for the address ranges of the proxy or CDN in front, and `real_ip_header`. The template has no default server: the default server of step 7 of `SELF_HOSTING.md` refuses the other host names.
 
-   The access log of nginx holds the addresses of the visitors. Keep it no longer than `LOG_DAILY_DAYS`: on Ubuntu, `/etc/logrotate.d/nginx` rotates it daily and keeps 14 old files; set `rotate 13` there, or add `access_log off;` to the site.
+   The access log of nginx holds the addresses of the visitors. Keep it no longer than `LOG_DAILY_DAYS`: on Ubuntu, `/etc/logrotate.d/nginx` rotates it daily and keeps 14 old files; set `rotate 13` there, or add `access_log off;` to the site. The template writes no line for the addresses of a live room.
 
 4. Copy the legal texts of the same commit into the volume. For an acceptance environment of the hosted instance, the folder is `deploy/<instance>/legal`. Another operator uses their own texts (`SELF_HOSTING.md`, "Legal pages"):
 

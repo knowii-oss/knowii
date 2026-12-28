@@ -15,8 +15,8 @@ export const roomPersonSchema = z.object({
 export type RoomPerson = z.infer<typeof roomPersonSchema>;
 
 /**
- * The live room of an event (#1931, ADR 0092), for the members who can join it and the people who run it. Everybody else gets the
- * answer of an event that does not exist (404). WARNING: aligned with EventRoomResource.php
+ * The live room of an event (#1931, ADR 0092), for the members who can join it and the people who run it. Everybody else, and
+ * a person who was removed from the open session, gets the answer of an event that does not exist (404). WARNING: aligned with EventRoomResource.php
  */
 export const eventRoomSchema = z.object({
   open: z.boolean(),

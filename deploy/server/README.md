@@ -9,7 +9,7 @@ This folder holds files for any server that runs Knowii with `compose.production
 | `knowii-update@.timer`            | The systemd timer that starts the service every 5 minutes                                                                                                                                  |
 | `knowii-update.env.example`       | The settings of the script, with their defaults                                                                                                                                            |
 | `knowii-update-media.env.example` | The settings of the script for the media services: it starts them again only while no live room is open ([ADR 0092](../../documentation/adr/0092-a-live-room-is-the-place-of-an-event.md)) |
-| `nginx-site.conf.template`        | The nginx site of one instance: the host name, the certificate, the two ports, the live connections and the limits of the body                                                             |
+| `nginx-site.conf.template`        | The nginx site of one instance: the host name, the certificate, the two ports, the live connections, the limits of the body, and no access log for the live rooms                          |
 | `nginx-rooms-site.conf.template`  | The nginx site of the media server: only the connection of a browser to a live room goes through                                                                                           |
 
 How to install, read the log, stop and roll back: [the runbook "Deploy and roll back acceptance"](../../documentation/runbooks/deploy-and-roll-back-acceptance.md). The same steps work for any instance.

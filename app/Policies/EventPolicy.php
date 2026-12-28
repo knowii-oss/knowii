@@ -100,7 +100,7 @@ class EventPolicy
 
     /**
      * Be in the live room of the event (#1931, ADR 0092): the readers of the meeting address, while the event is published. A person
-     * whom the team removed from the open session does not come back to it. The one rule of a place in a room: it is asked again
+     * who was removed from the open session does not come back to it. The one rule of a place in a room: it is asked again
      * for the people who are there each time that an access changes (App\Support\Rooms\RoomPlaces).
      */
     final public function joinRoom(?User $user, Event $event): bool
@@ -113,14 +113,16 @@ class EventPolicy
     }
 
     /**
-     * Open the live room, end it for everyone, and act on the people in it (#1931): the people who change the event and can see it
+     * Open the live room, end it for everyone, and act on the people in it (#1931): the people who change the event and can see it.
+     * A person who was removed from the open session runs nothing until it ends, also the host and an admin
      */
     final public function runRoom(User $user, Event $event): bool
     {
         return $event->has_room
             && $event->state === KnowiiEventState::Published
             && $this->view($user, $event)
-            && $this->update($user, $event);
+            && $this->update($user, $event)
+            && ! RoomSessionRemoval::holds($user, $event);
     }
 
     /**
@@ -135,12 +137,13 @@ class EventPolicy
 
     /**
      * Remove this person from the session of the room: never oneself, and only a person with a lower role. A host acts on every
-     * person whose role is member, also when the role of the host is member too
+     * person whose role is member, also when the role of the host is member too. Only the owner and the admins remove the host
      */
     final public function removeFromRoom(User $user, Event $event, User $person): bool
     {
         return $user->id !== $person->id
             && $this->moderateRoom($user, $event)
+            && ($event->host_id !== $person->id || CommunityRoles::isOwnerOrAdmin($user, $event->community))
             && (CommunityRoles::ranksAbove($user, $person->id, $event->community)
                 || (self::isHost($user, $event) && CommunityRoles::rankOfUser($person, $event->community) <= CommunityRoles::rankOf(KnowiiCommunityMemberRole::Member)));
     }

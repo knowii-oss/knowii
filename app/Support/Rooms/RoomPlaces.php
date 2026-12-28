@@ -142,8 +142,8 @@ final class RoomPlaces
             RoomNote::taken($session, $taken);
         }
 
-        // Somebody who came in at the same moment as the removal is seen by one more look
-        if ($looksAgain && array_intersect_key($taken, $there) !== []) {
+        // Somebody who came in at the same moment as the removal is seen by one more look, also a person who was not there before
+        if ($looksAgain && $taken !== []) {
             CheckRoomPlaces::dispatch($session->cuid, true)->delay(1);
         }
 

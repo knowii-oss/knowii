@@ -1,9 +1,11 @@
 <?php
 
+use App\ApiRoutes;
+
 /*
  * The nginx site template of deploy/server/ (#1172) keeps the rules of SELF_HOSTING.md: the limits of the body, with the
  * same upload routes, the live connections to Reverb, the forwarded values set by the proxy, the address of the visitor
- * from a file of the operator, and no default server.
+ * from a file of the operator, no default server, and no access log for the live rooms (#1931).
  */
 
 function nginxSiteTemplate(): string
@@ -40,6 +42,29 @@ test('the template limits the body like SELF_HOSTING.md, with the same upload ro
         ->and(nginxUploadLocation($template))->toBe(nginxUploadLocation($guide))
         ->and($template)->toMatch('/^    client_max_body_size 1m;$/m')
         ->and($template)->toMatch('/^        client_max_body_size 55m;$/m');
+});
+
+test('the template writes no access log for the addresses of a live room, and sends them to the app like the others (#1931)', function () {
+    $template = nginxSiteTemplate();
+    preg_match('/^    location ~ (\S+\/room\S*) \{\n(.*?)\n    \}/ms', $template, $room);
+    preg_match('/^    location \/ \{\n(.*?)\n    \}/ms', $template, $app);
+    [, $pattern, $lines] = $room;
+
+    expect($lines)->toBe("        access_log off;\n".$app[1])
+        ->and(substr_count($template, 'access_log off;'))->toBe(1 + substr_count($template, '"access_log off;"'))
+        ->and((string) file_get_contents(dirname(__DIR__, 2).'/SELF_HOSTING.md'))->toContain("`{$pattern}`");
+
+    $isRoom = static fn (string $address): bool => preg_match('~'.$pattern.'~', $address) === 1;
+    $values = [ApiRoutes::PARAM_COMMUNITY => 'c1', ApiRoutes::PARAM_SPACE => 's1', ApiRoutes::PARAM_EVENT => 'e1', ApiRoutes::PARAM_USER_CUID => 'u1'];
+    $rooms = array_filter((new ReflectionClass(ApiRoutes::class))->getConstants(), static fn (mixed $route, string $name): bool => is_string($route) && str_starts_with($name, 'COMMUNITY_SPACE_EVENT_ROOM'), ARRAY_FILTER_USE_BOTH);
+    expect($rooms)->toHaveCount(5);
+    foreach ($rooms as $route) {
+        expect($isRoom('/'.ApiRoutes::path($route, $values)))->toBeTrue();
+    }
+    $event = '/'.ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM, $values);
+    expect($isRoom(dirname($event)))->toBeFalse()
+        ->and($isRoom(dirname($event).'/replay'))->toBeFalse()
+        ->and($isRoom($event.'s'))->toBeFalse();
 });
 
 test('the live connections go to Reverb, the rest to the app, with the forwarded values of the proxy (#1172)', function () {

@@ -141,7 +141,7 @@ The place of the room becomes the place of the replay (section 9): "The replay i
 
 ## 4. Who can do what
 
-`EventPolicy::runRoom` is `EventPolicy::view` and `EventPolicy::update`, for a published event: the host, and the owner and the admins who can see it. `EventPolicy::joinRoom` is `EventPolicy::viewLocation` for a published event, plus "the team did not remove this person from the session". So a room of a "Yes" event is for the ones who said Yes, and the others read "The room is for the members who answer Yes." This table is an allow list: what is not in it is refused.
+`EventPolicy::runRoom` is `EventPolicy::view` and `EventPolicy::update`, for a published event: the host, and the owner and the admins who can see it. `EventPolicy::joinRoom` is `EventPolicy::viewLocation` for a published event. Both also ask "was this person removed from the open session?", and then the answer is no. So a room of a "Yes" event is for the ones who said Yes, and the others read "The room is for the members who answer Yes." This table is an allow list: what is not in it is refused.
 
 | Act                                                       | Owner, admin | Host         | Moderator with "delete content" | Member       | Visitor, outsider           |
 | --------------------------------------------------------- | ------------ | ------------ | ------------------------------- | ------------ | --------------------------- |
@@ -152,7 +152,7 @@ The place of the room becomes the place of the replay (section 9): "The replay i
 | Turn the microphone of another person off                 | yes          | yes          | `joinRoom`                      | no           | no                          |
 | Turn the microphone of another person on                  | nobody       | nobody       | nobody                          | nobody       | nobody                      |
 | End the shared screen of another person                   | yes          | yes          | `joinRoom`                      | no           | no                          |
-| Remove a person from the session                          | rank below   | members      | rank below                      | no           | no                          |
+| Remove a person from the session                          | rank below   | members      | rank below, never the host      | no           | no                          |
 | Open the room, end it for everyone                        | yes          | yes          | no                              | no           | no                          |
 | Record, stop recording                                    | yes          | yes          | no                              | no           | no                          |
 | Say yes or no to being recorded                           | themselves   | themselves   | themselves                      | themselves   | no                          |
@@ -162,8 +162,8 @@ The place of the room becomes the place of the replay (section 9): "The replay i
 | Take themselves out of a replay                           | themselves   | themselves   | themselves                      | themselves   | themselves, with an account |
 
 1. **No right to act is in the browser.** The token of a place can send and receive only. To mute or to remove, the page calls our API.
-2. A removal by hand asks first and lasts until the end of the session: "Ana cannot come back to this session." The person reads "The team removed you from this session."
-3. "Rank below" is `CommunityRoles::ranksAbove`. A host who is a member removes only people whose role is member.
+2. A removal by hand asks first and lasts until the end of the session: "Ana cannot come back to this session." The person reads "The team removed you from this session." Until that end, they neither join the session, nor run it, nor act on somebody in it, whoever they are: also the host, or an admin whom the owner removed. Every route of the room answers them 404.
+3. "Rank below" is `CommunityRoles::ranksAbove`. A host who is a member removes only people whose role is member. **Only the owner and the admins remove the host.**
 4. A block between two members does not close a room, as it does not hide an event. Their messages in the chat follow the rule of the chat of a space.
 
 ### 4.1 A person who loses the access leaves at once
@@ -178,11 +178,12 @@ One function does it: `App\Support\Rooms\RoomPlaces::check(session)`. It takes t
 | Each minute                                   | `rooms:settle` checks every open session                                                                                                                                                                                                          |
 
 1. The removal is called also when the person is not in the session. The call makes the earlier tokens of that person for this session worthless, so a place that was given and not used yet does not open.
-2. The check asks for the right again and never removes "because something changed".
+2. The check asks for the right again and never removes "because something changed". When it took somebody out, it looks once more a second later.
 3. **A sign-out, a new password, "Log out other browsers" and a deleted account** end the sign-in of a device, not a right. For these, `LiveConnections` says so, and the job ends every place of the account. The person joins again with "Join" on the device where they are signed in.
 4. **When the media server does not answer**, the job tries again after 1, 5 and 15 seconds, then `rooms:settle` each minute until it answers. **When it refuses the call for good**, the session gets a new room under another name, for which nobody holds a place, and the others come back with a new place.
 5. `rooms:settle` ends each session of the media server that has no open row here, for example after a cascade.
 6. **A place that a program got with an API token** ends also when the token is deleted, expires or loses `rooms:join`.
+7. **A person who was removed by hand** does not count as somebody who runs the session. When nobody else who runs it is there, it ends after 10 minutes, as every session without a person who runs it.
 
 ## 5. A room belongs to an event only
 
