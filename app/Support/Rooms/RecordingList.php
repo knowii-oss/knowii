@@ -226,9 +226,15 @@ final readonly class RecordingList
 
     private static function time(stdClass $line): ?CarbonImmutable
     {
-        $time = CarbonImmutable::createFromFormat('Y-m-d\TH:i:s.vp', self::text($line, 'started_at') ?? '');
+        $text = self::text($line, 'started_at') ?? '';
+        // Carbon throws for another form
+        if (preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/D', $text) !== 1) {
+            return null;
+        }
+        $time = CarbonImmutable::createFromFormat('Y-m-d\TH:i:s.vp', $text);
 
-        return $time instanceof CarbonImmutable ? $time->utc() : null;
+        // And it makes a later day of one that is not there
+        return $time instanceof CarbonImmutable && $time->utc()->format('Y-m-d\TH:i:s.v\Z') === $text ? $time->utc() : null;
     }
 
     private static function text(stdClass $line, string $name): ?string
