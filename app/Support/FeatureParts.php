@@ -14,6 +14,7 @@ use App\Jobs\CheckRoomPlaces;
 use App\Jobs\EndRooms;
 use App\Models\ProgramEnrolment;
 use App\Models\ProgramMark;
+use App\Models\Replay;
 use App\Models\RoomSession;
 use Closure;
 
@@ -102,7 +103,11 @@ final readonly class FeatureParts
             // Not built yet: the words find the first part that comes without its line here
             KnowiiFeature::Cohorts => new self(words: ['cohort']),
             KnowiiFeature::Payments => new self(words: ['payment', 'purchase', 'affiliat']),
-            KnowiiFeature::Recordings => new self(words: ['recording']),
+            KnowiiFeature::Recordings => new self(
+                words: ['recording'],
+                // A stored film (#1937) shows the people of a session
+                holdsPersonalData: static fn (): bool => Replay::query()->whereNotNull('path')->exists(),
+            ),
             KnowiiFeature::Plans, KnowiiFeature::CommunityList, KnowiiFeature::CustomDomain, KnowiiFeature::Branding => new self,
         };
     }

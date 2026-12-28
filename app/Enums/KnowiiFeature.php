@@ -29,7 +29,6 @@ enum KnowiiFeature: string
     {
         return match ($this) {
             self::Cohorts => self::Programs,
-            self::Recordings => self::Rooms,
             default => null,
         };
     }

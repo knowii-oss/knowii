@@ -102,17 +102,17 @@ An example. Ana buys "Writing club" for EUR 12 each month. The provider says tha
 FEATURES_OFF=programs,payments
 ```
 
-| Name             | What it holds                                                      | A plan can hold it | Built by |
-| ---------------- | ------------------------------------------------------------------ | ------------------ | -------- |
-| `programs`       | Programs, their catalog, "Your programs"                           | yes                | #1908    |
-| `cohorts`        | Cohorts of a program. Needs `programs`                             | yes                | #1835    |
-| `payments`       | Offers, purchases, connections, sales, affiliates                  | yes                | #869     |
-| `plans`          | The plans of the instance. Without a file of plans, there are none | no                 | #1910    |
-| `community_list` | The list of the communities that everybody can join                | no                 | #1910    |
-| `rooms`          | Live rooms                                                         | yes                | #1412    |
-| `recordings`     | Recordings of the rooms. Needs `rooms`                             | yes                | #1412    |
-| `custom_domain`  | An own domain for a community                                      | yes                | later    |
-| `branding`       | An own logo and own colors for a community                         | yes                | later    |
+| Name             | What it holds                                                       | A plan can hold it | Built by |
+| ---------------- | ------------------------------------------------------------------- | ------------------ | -------- |
+| `programs`       | Programs, their catalog, "Your programs"                            | yes                | #1908    |
+| `cohorts`        | Cohorts of a program. Needs `programs`                              | yes                | #1835    |
+| `payments`       | Offers, purchases, connections, sales, affiliates                   | yes                | #869     |
+| `plans`          | The plans of the instance. Without a file of plans, there are none  | no                 | #1910    |
+| `community_list` | The list of the communities that everybody can join                 | no                 | #1910    |
+| `rooms`          | Live rooms                                                          | yes                | #1412    |
+| `recordings`     | Recordings of the rooms, and stored films of events. Needs no rooms | yes                | #1412    |
+| `custom_domain`  | An own domain for a community                                       | yes                | later    |
+| `branding`       | An own logo and own colors for a community                          | yes                | later    |
 
 1. `App\Support\Features::exists(KnowiiFeature)` is the one answer. A feature that needs another one is off with it.
 2. An unknown name stops the start of the instance with a text that names it. A typing mistake never leaves a feature on in silence.

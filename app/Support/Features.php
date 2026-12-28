@@ -29,6 +29,15 @@ final class Features
     }
 
     /**
+     * Whether this community has the feature: today, what the instance has. The plans (#1910) answer for each community. An action
+     * that makes something new asks it (a stored film, a recording). What exists stays readable, so nothing that reads asks it
+     */
+    public static function allows(Community $community, KnowiiFeature $feature): bool
+    {
+        return self::exists($feature);
+    }
+
+    /**
      * Whether the operator set the service that the feature needs (ADR 0092, point 7). A feature without a service has all it needs.
      * The tools of an operator ask this: the health check and the update of the media server
      */
