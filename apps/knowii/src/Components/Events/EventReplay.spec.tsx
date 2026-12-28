@@ -135,13 +135,13 @@ describe('the replay for the people who run the event (#1936)', () => {
 
     it('says before a publication who sees it and who is told, once', () => {
       const { unmount } = mount(missing());
-      const words = 'Members see it at once. The members who answered Yes or Replay only are told, one time.';
+      const words = 'When you publish it, members see it at once. The members who answered Yes or Replay only are told, one time.';
       expect(screen.getByText(words)).toBeInTheDocument();
       expect(field()).toHaveAccessibleDescription(`Before you add a recording, make sure the people in it agreed. ${words}`);
       unmount();
       mount(unpublished());
       expect(button('Publish the replay')).toHaveAccessibleDescription(
-        'Members see it at once. They were told before, and nobody is told again.',
+        'When you publish it, members see it at once. They were told before, and nobody is told again.',
       );
       expect(screen.getByText(/Only the people who run this event see it\./)).toBeInTheDocument();
     });
