@@ -140,6 +140,10 @@ final class RoomSlots
         $holds = [];
         foreach (self::otherSessions($event) as $other) {
             $its = RoomSlot::ofEvent($other->event);
+            // A room that opened early has its place until its slot, which counts then
+            if (self::isOwn($other, $its) && $its->start->gt($now)) {
+                $holds[] = new RoomSlot($now, $its->start);
+            }
             if ($over($other, $its) > $over($session, $slot)) {
                 $holds[] = new RoomSlot($its->end->max($now), $limit->max($now)->addDay());
             }
