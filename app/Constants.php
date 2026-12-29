@@ -246,6 +246,9 @@ class Constants
     // The cases of the first page of the queue of the team, and of each "Load more" of the page (slice R4)
     public const int MODERATION_CASES_PAGE_SIZE = 20;
 
+    // The threads of the first page of the list of the lesson comments, and of each "Load more" (#1440)
+    public const int LESSON_COMMENTS_PAGE_SIZE = 20;
+
     // Chat messages (#1185). WARNING: aligned with constants.ts
     public const int MAX_LENGTH_CHAT_MESSAGE = 10000;
 

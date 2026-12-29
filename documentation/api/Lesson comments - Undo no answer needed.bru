@@ -1,0 +1,19 @@
+meta {
+  name: Lesson comments - Undo no answer needed
+  type: http
+  seq: 325
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/lesson-comments/<comment cuid>/settled
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Takes "No answer needed" back: the thread waits again when its last comment is by the person who started it. Idempotent. The comment is the first one of its thread, 404 else. Ability pages:write.
+}

@@ -397,6 +397,11 @@ final class ApiRoutes
     // The decision of the team on one case (#1394, slice R2b)
     public const COMMUNITY_MODERATION_CASE_DECISION = self::COMMUNITY_MODERATION_CASE.'/decision';
 
+    // The comments of the lessons and of the pages, for the people who manage them, and "No answer needed" on one thread (#1440)
+    public const COMMUNITY_LESSON_COMMENTS = self::COMMUNITY.'/lesson-comments';
+
+    public const COMMUNITY_LESSON_COMMENT_SETTLED = self::COMMUNITY_LESSON_COMMENTS.'/{'.self::PARAM_COMMENT.'}/settled';
+
     public const COMMUNITY_INVITATIONS = self::COMMUNITY.'/invitations';
 
     public const COMMUNITY_INVITATION = self::COMMUNITY_INVITATIONS.'/{'.self::PARAM_INVITATION.'}';

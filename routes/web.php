@@ -12,6 +12,7 @@ use App\Http\Controllers\Inertia\EmailChangeController;
 use App\Http\Controllers\Inertia\EventController;
 use App\Http\Controllers\Inertia\InvitationImportController;
 use App\Http\Controllers\Inertia\InviteLinkController;
+use App\Http\Controllers\Inertia\LessonCommentsController;
 use App\Http\Controllers\Inertia\MagicLinkController;
 use App\Http\Controllers\Inertia\MemberController;
 use App\Http\Controllers\Inertia\ModerationCasePageController;
@@ -119,6 +120,8 @@ Route::middleware([
     // Direct messages (#1186)
     Route::get('/community/{communitySlug}/messages', [ConversationController::class, 'index'])->name('messages.index');
     Route::get('/community/{communitySlug}/messages/{conversationCuid}', [ConversationController::class, 'show'])->name('messages.show');
+    // The comments of the lessons and of the pages that wait for an answer (#1440, ADR 0097), for the people who manage them
+    Route::get('/community/{communitySlug}/lesson-comments', [LessonCommentsController::class, 'index'])->name('lesson-comments.index');
     // The queue of the team and the page of one case (#1394, reports design 6.4): for the people who may decide. The
     // decision is the API
     Route::get('/community/{communitySlug}/reports', [ModerationCasePageController::class, 'index'])->name('moderation-cases.index');

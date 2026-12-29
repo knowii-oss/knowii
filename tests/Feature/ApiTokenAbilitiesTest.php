@@ -7,6 +7,7 @@ use App\Enums\KnowiiSpaceVisibility;
 use App\Models\AccessGroup;
 use App\Models\Event as EventModel;
 use App\Models\ModerationCase;
+use App\Models\Page;
 use App\Models\Post;
 use App\Models\Program;
 use App\Models\ProgramStage;
@@ -89,6 +90,27 @@ test('a read-only token reads the lock screen of a space and does not replace it
 
     Sanctum::actingAs($this->c['owner'], ['communities:write']);
     $this->putJson($path, ['show_locked' => false, 'title' => 'A draft'])->assertOk();
+});
+
+test('a token reads the lesson comments with pages:read, changes them with pages:write, and gets their number with pages:read only (#1440, ADR 0097)', function () {
+    $community = $this->c['community'];
+    $course = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $community->id]))->create(['type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Members]);
+    $question = lessonComment($this->c['member'], Page::factory()->inSpace($course)->create(['author_id' => $this->c['admin']->id]));
+    $list = ApiRoutes::path(ApiRoutes::COMMUNITY_LESSON_COMMENTS, [ApiRoutes::PARAM_COMMUNITY => $community->cuid]);
+    $settled = ApiRoutes::path(ApiRoutes::COMMUNITY_LESSON_COMMENT_SETTLED, [ApiRoutes::PARAM_COMMUNITY => $community->cuid, ApiRoutes::PARAM_COMMENT => $question->cuid]);
+    $one = ApiRoutes::path(ApiRoutes::COMMUNITY, [ApiRoutes::PARAM_COMMUNITY => $community->cuid]);
+
+    Sanctum::actingAs($this->c['owner'], ['communities:read', 'pages:read']);
+    $this->getJson($list)->assertOk()->assertJsonCount(1, 'data');
+    $this->getJson($one)->assertOk()->assertJsonPath('data.lesson_comments_waiting', 1);
+    $this->putJson($settled)->assertForbidden();
+    $this->deleteJson($settled)->assertForbidden();
+
+    Sanctum::actingAs($this->c['owner'], ['communities:read', 'posts:read', 'pages:write']);
+    $this->getJson($list)->assertForbidden();
+    $this->getJson($one)->assertOk()->assertJsonMissingPath('data.lesson_comments_waiting');
+    $this->putJson($settled)->assertOk();
+    $this->deleteJson($settled)->assertOk();
 });
 
 test('the "Getting started" card needs user:read to read it and user:write to change it (#1398, ADR 0083)', function () {
