@@ -90,7 +90,7 @@ function planGateCode(): array
 function planGateWritersOf(string $model, string $relations, string $table): array
 {
     $write = '(create|createMany|createManyQuietly|createQuietly|createOrFirst|make|forceCreate|forceCreateQuietly|fillAndInsert|firstOrCreate|firstOrNew|updateOrCreate|updateOrInsert|save|saveMany|saveManyQuietly|saveQuietly|insert|insertGetId|insertOrIgnore|insertUsing|upsert|attach|sync|syncWithoutDetaching|toggle|updateExistingPivot)';
-    $expression = "/\\b{$model}::{$write}\\(|(\\b{$model}(?=::)|->({$relations})\\(\\)|['\"]{$table}['\"]\\))[^;{}]*?->{$write}\\(|insert into {$table}\\b/i";
+    $expression = "/\\b{$model}::{$write}\\(|(\\b{$model}(?=::)|->({$relations})\\(\\)|['\"]{$table}['\"]\\))[^;{}]*?->{$write}\\(|insert into [\"`]?{$table}\\b/i";
 
     return array_filter(array_map(static function (string $code) use ($expression, $model): int {
         // A model that is made in memory and never saved writes nothing
@@ -113,7 +113,10 @@ test('no file writes a row in a way that this test does not see: a copy, or a mo
     $that = static fn (string $expression): array => array_keys(array_filter(planGateCode(), static fn (string $code): bool => preg_match($expression, $code) === 1));
     $models = implode('|', array_column(PLAN_GATE_FILES, 0));
 
-    expect($that('/->replicate(Quietly)?\(/'))->toBe([])
+    expect($that('/->(replicate(Quietly)?|newInstance)\(/'))->toBe([])
+        // The state of a program, or the program of a step, in a statement of its own
+        ->and($that('/update ["`]?program(s|_steps)\b/i'))->toBe([])
+        ->and($that('/->update\(\s*\[[^\]]*[\'"]program_id[\'"]/'))->toBe([])
         // The delete of an account
         ->and($that('/->exists = false/'))->toBe(['app/Models/User.php'])
         // An email about an invitation, which has the name of the model
