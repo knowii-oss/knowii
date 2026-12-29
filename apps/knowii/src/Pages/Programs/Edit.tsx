@@ -6,6 +6,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
+import { NoNewProgram } from '@/Components/Programs/NoNewProgram';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { ProgramEditor } from '@/Components/Programs/ProgramEditor';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
@@ -77,12 +78,7 @@ export default function EditProgramPage({ community, spaceGroups, program, cours
             />
           </>
         ) : (
-          notice && (
-            <div className="flex flex-col gap-4">
-              <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl md:text-3xl lg:text-3xl">{PROGRAM_WORDS.newProgram}</h1>
-              <PlanRefusal notice={notice} className="readable-width" />
-            </div>
-          )
+          notice && <NoNewProgram notice={notice} />
         )}
       </CommunityShell>
     </AppLayout>
