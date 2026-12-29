@@ -5,6 +5,7 @@ use App\Exceptions\BusinessException;
 use App\Exceptions\ConflictException;
 use App\Exceptions\LockedSpaceException;
 use App\Exceptions\NoAccessException;
+use App\Exceptions\PlanRefusalException;
 use App\Exceptions\TechnicalException;
 use App\Http\Controllers\Inertia\InviteLinkController;
 use App\Http\Controllers\Mail\MailStopController;
@@ -403,6 +404,19 @@ return Application::configure(basePath: dirname(__DIR__))
             {
                 use ApiResponses;
             })::conflictIssue($e->getMessage(), $e->getErrors(), $e->getMetadata());
+        });
+
+        // The plan of the community does not give it (403, #1910): before BusinessException, which it extends
+        $exceptions->render(function (PlanRefusalException $e, Request $request) {
+            if (! $request->expectsJson()) {
+                // Default Laravel processing if not expecting a JSON response
+                return null;
+            }
+
+            return (new class
+            {
+                use ApiResponses;
+            })::authorizationIssue($e->getMessage(), $e->getMetadata(), $e->getErrors());
         });
 
         // Convert BusinessException instances

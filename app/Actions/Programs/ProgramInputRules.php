@@ -10,6 +10,7 @@ use App\Models\Community;
 use App\Models\Program;
 use App\Rules\WholeNumber;
 use App\Support\PlainText;
+use App\Support\PlanGate;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
@@ -109,6 +110,31 @@ final class ProgramInputRules
     public static function lock(Program $program, int|string|null $expectedVersion = null, bool $holdsPrograms = false): Program
     {
         Community::query()->whereKey($program->community_id)->lock($holdsPrograms ? 'for update' : 'for key share')->firstOrFail(['id']);
+
+        return self::lockRow($program, $expectedVersion);
+    }
+
+    /**
+     * The same for a change that the plan of the community can refuse (#1910): with the gate that the action asks
+     *
+     * @param  int|string|null  $expectedVersion  As in lock()
+     * @param  bool  $holdsPrograms  As in lock()
+     * @return array{Program, PlanGate}
+     *
+     * @throws ConflictException
+     */
+    public static function lockWithGate(Program $program, int|string|null $expectedVersion = null, bool $holdsPrograms = false): array
+    {
+        $gate = PlanGate::lockForPlan($program->community, $holdsPrograms);
+
+        return [self::lockRow($program, $expectedVersion), $gate];
+    }
+
+    /**
+     * @throws ConflictException
+     */
+    private static function lockRow(Program $program, int|string|null $expectedVersion): Program
+    {
         $stored = Program::query()->whereKey($program->id)->lockForUpdate()->firstOrFail();
         if ($expectedVersion !== null && $stored->version !== (int) $expectedVersion) {
             throw new ConflictException(self::CHANGED_MEANWHILE);

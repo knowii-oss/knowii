@@ -18,6 +18,7 @@ use App\Models\ProgramStage;
 use App\Models\ProgramStep;
 use App\Models\Space;
 use App\Models\User;
+use App\Support\PlanGate;
 use App\Support\ProgramTargets;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -38,7 +39,10 @@ use Illuminate\Support\Facades\Log;
  * 6. A step that goes to another stage keeps its row, also when its old stage goes. A path with one stage has no stage title:
  *    the last stage that is left loses its own.
  *
- * The locks, in this order: the community (`FOR KEY SHARE`), the program, the targets (ProgramTargets::named), then the rows of
+ * 7. A program that has more steps than before needs a plan with programs (#1910). A repair, a step in the place of another one
+ *    and fewer steps never do.
+ *
+ * The locks, in this order: the community (`FOR KEY SHARE`, or the one of PlanGate), the program, the targets (ProgramTargets::named), then the rows of
  * the steps. A delete of a target takes the target before its steps too.
  *
  * @phpstan-import-type StageEntry from ProgramPathInputRules
@@ -86,8 +90,8 @@ class SaveProgramPath implements SavesProgramPaths
         $path = ProgramPathInputRules::validate($input);
 
         $saved = DB::transaction(static function () use ($user, $program, $path): Program {
-            $stored = ProgramInputRules::lock($program, $path['expected_version']);
-            $changed = self::write($user, $stored, $path['stages']);
+            [$stored, $gate] = ProgramInputRules::lockWithGate($program, $path['expected_version']);
+            $changed = self::write($user, $stored, $path['stages'], $gate);
             ProgramPublication::ensureStaysPublished($stored);
             // The same path again is no change: another person keeps the version that they read
             if ($changed) {
@@ -111,17 +115,21 @@ class SaveProgramPath implements SavesProgramPaths
      * of the same save too. The caller checked the right, and raises the version
      *
      * @param  list<StageEntry>  $entries  From ProgramPathInputRules::validate
+     * @param  PlanGate  $gate  The lock of the community, taken before the one of the program
      * @return bool Whether something changed
      *
      * @throws BusinessException
      */
-    public static function write(User $user, Program $stored, array $entries): bool
+    public static function write(User $user, Program $stored, array $entries, PlanGate $gate): bool
     {
         $stages = ProgramStage::query()->where('program_id', $stored->id)->get()->keyBy('cuid');
         $steps = ProgramStep::query()->where('program_id', $stored->id)->get()->keyBy('cuid');
 
         self::ensureStagesExist($entries, $stages);
         $plan = self::plan($user, $stored, $entries, $steps);
+        if (count($plan) > $steps->count()) {
+            $gate->steps($user);
+        }
 
         // The rows that go make room first: two steps can then exchange their targets
         $kept = array_filter(array_map(static fn (array $planned): ?int => $planned['stored']?->id, $plan));

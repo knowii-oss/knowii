@@ -79,6 +79,11 @@ class ProgramApiController extends Controller
 
     private const string FORBIDDEN = 'A member without the right to write the programs, or a token without the ability `programs:write`';
 
+    // One text for every route that a plan can refuse (PlanRefusalException)
+    private const string NOT_IN_THE_PLAN = 'the plan of the community has no programs. `metadata.reason` then says it: `plan_required` for the owner and the admins, with the `plan` that has them (its key, or null) and `plan_url`, and `not_available` for everybody else';
+
+    private const string MESSAGE_WITH_REASON = 'array{message: string, metadata: array{reason: "plan_required"|"not_available", feature?: "programs", plan?: string|null, plan_url?: string}|null}';
+
     private const string WRONG_FIELD = 'A field has another shape: `errors` holds the messages by field';
 
     private const string STAGES_TYPE = 'list<array{cuid?: string, title?: string|null, text?: string|null, result?: string|null, steps: list<array{cuid?: string, target?: array{type: "page"|"course"|"event"|"resource"|"space"|"link", cuid?: string, url?: string}, title?: string|null, minutes?: int|null, required?: bool, only_if?: string|null}>}>';
@@ -143,7 +148,7 @@ class ProgramApiController extends Controller
     #[BodyParameter('next_programs', description: self::NEXT_PROGRAMS, required: false, type: self::NEXT_PROGRAMS_TYPE, example: [['program' => 'tz4a98xxat96iws9zmbrgj3a', 'for_whom' => 'If you want an answer to what you write']])]
     #[BodyParameter('stages', description: self::STAGES_WITH_WORDS, required: false, type: self::STAGES_TYPE)]
     #[OpenApiResponse(400, self::WRONG_FIELD, type: self::MESSAGE_WITH_ERRORS)]
-    #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
+    #[OpenApiResponse(403, self::FORBIDDEN.'. Or '.self::NOT_IN_THE_PLAN, type: self::MESSAGE_WITH_REASON)]
     #[OpenApiResponse(422, 'The community has 50 programs, it is a personal community, "Start here" has 3 programs already (`errors.start_here_for`), an access group is not one of the community (`errors.access_groups`), a link misses its words or its address (`errors.way_in_name`, `errors.way_in_url`), a program of `next_programs` is not one of the community or is archived (`errors.next_programs.0.program`), or a rule refuses the path: `errors` then holds the messages by place', type: 'array{message: string, errors?: array<string, list<string>>}')]
     final public function store(Request $request, Community $community): JsonResponse
     {
@@ -182,7 +187,7 @@ class ProgramApiController extends Controller
      * @throws AuthenticationException
      */
     #[OpenApiResponse(201, 'The new draft, with its path', type: 'array{status: string, message: string, data: '.ProgramResource::class.'}')]
-    #[OpenApiResponse(403, self::FORBIDDEN.', or without `pages:read`', type: self::MESSAGE)]
+    #[OpenApiResponse(403, self::FORBIDDEN.', or without `pages:read`. Or '.self::NOT_IN_THE_PLAN, type: self::MESSAGE_WITH_REASON)]
     #[OpenApiResponse(422, 'The course has more than 100 lessons, or none, or the community has 50 programs', type: self::MESSAGE)]
     final public function storeFromCourse(Request $request, Community $community, string $course): JsonResponse
     {
@@ -266,7 +271,7 @@ class ProgramApiController extends Controller
     #[BodyParameter('expected_version', description: self::EXPECTED_VERSION, required: false, type: 'int', example: 3)]
     #[OpenApiResponse(409, 'The stored version is not the `expected_version`: nothing was saved, and `data` holds the program of now', type: 'array{message: string, data: '.ProgramResource::class.'}')]
     #[OpenApiResponse(400, self::WRONG_FIELD, type: self::MESSAGE_WITH_ERRORS)]
-    #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
+    #[OpenApiResponse(403, self::FORBIDDEN.'. Or the program has more steps than before, and '.self::NOT_IN_THE_PLAN, type: self::MESSAGE_WITH_REASON)]
     #[OpenApiResponse(422, 'A published program would lose its outcome (`errors.outcome`) or the last group that can start it (`errors.access_groups`), an access group is not one of the community (`errors.access_groups`), a link misses its words or its address (`errors.way_in_name`, `errors.way_in_url`), "Start here" has 3 programs already or the program is archived (`errors.start_here_for`), a program of `next_programs` is not one of the community, is this one, is in the list twice, or is archived and new in it (`errors.next_programs.0.program`), or a rule refuses the path: `errors` holds the messages by place, for example `stages.0.steps.3.target`', type: self::MESSAGE_WITH_ERRORS)]
     final public function update(Request $request, Community $community, Program $program): JsonResponse
     {
@@ -299,7 +304,7 @@ class ProgramApiController extends Controller
     #[BodyParameter('expected_version', description: self::EXPECTED_VERSION, required: false, type: 'int', example: 3)]
     #[OpenApiResponse(409, 'The stored version is not the `expected_version`: nothing was saved, and `data` holds the program of now', type: 'array{message: string, data: '.ProgramResource::class.'}')]
     #[OpenApiResponse(400, 'The body has another shape: `errors` holds the messages by place, for example `stages.0.steps.3.minutes`', type: self::MESSAGE_WITH_ERRORS)]
-    #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
+    #[OpenApiResponse(403, self::FORBIDDEN.'. Or the program has more steps than before, and '.self::NOT_IN_THE_PLAN, type: self::MESSAGE_WITH_REASON)]
     #[OpenApiResponse(422, 'A rule refuses the path, and nothing is saved: `errors` holds the messages by place, for example `stages.0.steps.3.target`, or `stages` for a limit and for what a published program needs', type: self::MESSAGE_WITH_ERRORS)]
     final public function updatePath(Request $request, Community $community, Program $program): JsonResponse
     {
@@ -319,7 +324,7 @@ class ProgramApiController extends Controller
     #[BodyParameter('expected_version', description: self::EXPECTED_VERSION_TO_PUBLISH, required: false, type: 'int', example: 3)]
     #[OpenApiResponse(409, 'The stored version is not the `expected_version`: nothing was published, and `data` holds the program of now', type: 'array{message: string, data: '.ProgramResource::class.'}')]
     #[OpenApiResponse(400, self::WRONG_FIELD, type: self::MESSAGE_WITH_ERRORS)]
-    #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
+    #[OpenApiResponse(403, self::FORBIDDEN.'. Or '.self::NOT_IN_THE_PLAN, type: self::MESSAGE_WITH_REASON)]
     #[OpenApiResponse(422, 'The program cannot be published yet: `errors` has a line for each thing that is missing, under `outcome`, `stages`, or the place in a stage, for example `stages.1.result`', type: self::MESSAGE_WITH_ERRORS)]
     final public function publish(Request $request, Community $community, Program $program): JsonResponse
     {

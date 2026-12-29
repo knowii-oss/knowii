@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Inertia;
 
 use App\Contracts\Programs\FollowsPrograms;
 use App\Enums\KnowiiNoAccessKind;
+use App\Enums\KnowiiPlanGate;
 use App\Enums\KnowiiProgramState;
 use App\Http\Resources\ProgramResource;
 use App\Models\Community;
@@ -17,6 +18,7 @@ use App\Models\User;
 use App\Support\CommunityRoles;
 use App\Support\NextPrograms;
 use App\Support\NoAccess;
+use App\Support\PlanGate;
 use App\Support\ProgramAccess;
 use App\Support\ProgramCompletion;
 use App\Support\ProgramPaths;
@@ -89,6 +91,7 @@ class ProgramController extends Controller
             'course' => static function () use ($community, $reader, $canManage, &$isEmpty): ?array {
                 return $isEmpty && $canManage() ? ProgramTargets::courseForProgram($reader, $community) : null;
             },
+            ...PlanGate::closed($community, $reader, KnowiiPlanGate::Programs),
         ]);
     }
 
@@ -129,7 +132,7 @@ class ProgramController extends Controller
         ProgramAccess::ensureListIsVisible($reader, $community);
         Gate::forUser($reader)->authorize('manage', [Program::class, $community]);
 
-        return self::editor($request, $community, static fn (): ?ProgramResource => null, static fn (): ?array => ProgramTargets::courseForProgram($reader, $community));
+        return self::editor($request, $community, PlanGate::closed($community, $reader, KnowiiPlanGate::Programs), static fn (): ?ProgramResource => null, static fn (): ?array => ProgramTargets::courseForProgram($reader, $community));
     }
 
     /**
@@ -142,7 +145,7 @@ class ProgramController extends Controller
         [, $program] = self::find($reader, $community, $programSlug);
         Gate::forUser($reader)->authorize('manage', [Program::class, $community]);
 
-        return self::editor($request, $community, static function () use ($reader, $program): ProgramResource {
+        return self::editor($request, $community, PlanGate::closed($community, $reader, KnowiiPlanGate::Steps), static function () use ($reader, $program): ProgramResource {
             ProgramPaths::load($reader, new Collection([$program]), true);
             NextPrograms::load($reader, $program, true);
 
@@ -165,13 +168,14 @@ class ProgramController extends Controller
     }
 
     /**
+     * @param  array{closed_gates?: Closure}  $closed  What the plan of the community does not give (#1910)
      * @param  Closure(): (ProgramResource|null)  $program
      * @param  (Closure(): (array{count: int, name: string, slug: string}|null))|null  $course  For a new program: the way that starts at a course
      */
-    private static function editor(Request $request, Community $community, Closure $program, ?Closure $course = null): InertiaResponse
+    private static function editor(Request $request, Community $community, array $closed, Closure $program, ?Closure $course = null): InertiaResponse
     {
         // WARNING: aligned with the props of Pages/Programs/Edit.tsx
-        return Jetstream::inertia()->render($request, 'Programs/Edit', [...self::shell($request, $community), 'program' => $program, 'course' => $course]);
+        return Jetstream::inertia()->render($request, 'Programs/Edit', [...self::shell($request, $community), ...$closed, 'program' => $program, 'course' => $course]);
     }
 
     /**

@@ -85,6 +85,9 @@ test('a switch never decides who reads: only these files ask for one', function 
         'app/Support/GettingStarted.php',
         'app/Support/Landing.php',
         'app/Support/LegalPages.php',
+        // The gate of the plans, which an action asks before something new, and its words (#1910)
+        'app/Support/PlanGate.php',
+        'app/Support/PlanRefusals.php',
         // The file of the plans, and what each plan holds (#1910). Features asks them
         'app/Support/Plans/Plan.php',
         'app/Support/Plans/Plans.php',

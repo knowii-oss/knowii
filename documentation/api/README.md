@@ -16,7 +16,7 @@ Requests that target an existing item (a community, a space) contain a cuid from
 
 ## Tokens and abilities
 
-A personal API token (created on the "API tokens" page of the user menu) has abilities ([ADR 0022](../adr/0022-api-token-abilities.md)). Each route of `routes/api.php` names the abilities that it accepts (`ability:` middleware); a token without one of them gets a 403. The web session and the token of `Auth - Login (include token)` have every ability. A personal token expires after the lifetime chosen when it was created (30 days, 90 days by default, 1 year, or never); an expired token gets a 401. The login token lasts 12 hours. A token works on the API only: the pages of the application accept the session only, and answer a request with a token with a 403. The routes of the sign-in forms never read a token: they answer it as a visitor. A change or a reset of the password removes every API token of the account, the token of `Auth - Login (include token)` too: a client then gets a 401 and signs in again ([ADR 0078](../adr/0078-a-sensitive-action-asks-for-a-proof-and-a-new-password-has-12-characters.md)).
+A personal API token (created on the "API tokens" page of the user menu) has abilities ([ADR 0022](../adr/0022-api-token-abilities.md)). Each route of `routes/api.php` names the abilities that it accepts (`ability:` middleware); a token without one of them gets a 403. A 403 with `metadata.reason` is another one: the plan of the community does not give it (see "The plan of a community"). The web session and the token of `Auth - Login (include token)` have every ability. A personal token expires after the lifetime chosen when it was created (30 days, 90 days by default, 1 year, or never); an expired token gets a 401. The login token lasts 12 hours. A token works on the API only: the pages of the application accept the session only, and answer a request with a token with a 403. The routes of the sign-in forms never read a token: they answer it as a visitor. A change or a reset of the password removes every API token of the account, the token of `Auth - Login (include token)` too: a client then gets a 401 and signs in again ([ADR 0078](../adr/0078-a-sensitive-action-asks-for-a-proof-and-a-new-password-has-12-characters.md)).
 
 | Ability             | What it allows                                                        |
 | ------------------- | --------------------------------------------------------------------- |
@@ -339,6 +339,15 @@ An operator can give an instance plans ([ADR 0090](../adr/0090-plans-are-configu
 
 No route buys or changes a plan for a manager. An administrator of the instance gives one (see "The plans that an administrator gives").
 
+What the plan of a community does not give is a 403 with `metadata.reason`, after the check of the right. It is never about your token or your role, so read `metadata.reason` before you say so. `message` is for the person, and what is there already stays and works.
+
+| `metadata.reason` | Who gets it | What else is in `metadata` |
+| ----------------- | ----------- | -------------------------- |
+| `plan_required` | The owner and the admins. With a token: only with the ability `communities:read` | `feature` (its name, as in `GET /v1/features`), `plan` (the key of the smallest plan that has it; null when no plan of the instance has it) and `plan_url` (the page "Plan"; not there without a `plan`) |
+| `not_available` | Everybody else who can do it | Nothing: the answer names no plan |
+
+The routes that ask the plan for `programs`: a new program (also from a course), a publication, and a save after which the program has more steps than before. A second publication, a correction, fewer steps and a step in the place of another one never ask, and neither does a person who starts or follows a program.
+
 ## Getting started
 
 A person who joins a community gets the card "Getting started", with two or three first steps ([ADR 0083](../adr/0083-new-members-get-marked-access-groups-and-a-landing-space.md), #1398). A member reads and changes their own card only; no manager reads it. The state is `open`, `hidden` or `done`.
@@ -409,7 +418,7 @@ The body of `PUT .../path` is `{"stages": [{"steps": [...]}]}`, in the order of 
 3. A stage or a step that is not in the body goes.
 4. A target is something that you can read, and that your token can read. What you cannot read, what is in another community and what does not exist get the same 422. A section heading and a link space are not a step, a target is a step of a program once, and a lesson is not a step beside its whole course.
 
-`PATCH` and `PUT .../path` take `expected_version`, the `version` that you read. When the stored one is another one, nothing is saved, and the 409 holds the program of now in `data`. Without it, the request replaces what is stored. A request that changes nothing gives 200 and keeps the `version`. The refusals come in this order: 404 for a program that you do not see, with the body of one that does not exist; 403 without the right; 400 for the shape of the body and 422 for a limit; 409; 422 for a rule, on its place (`stages.0.steps.3.target`).
+`PATCH` and `PUT .../path` take `expected_version`, the `version` that you read. When the stored one is another one, nothing is saved, and the 409 holds the program of now in `data`. Without it, the request replaces what is stored. A request that changes nothing gives 200 and keeps the `version`. The refusals come in this order: 404 for a program that you do not see, with the body of one that does not exist; 403 without the right; 400 for the shape of the body and 422 for a limit; 409; 422 for a rule, on its place (`stages.0.steps.3.target`), and 403 with `metadata.reason` when the plan of the community has no programs and the path has more steps than before.
 
 ## Notifications, follows and levels
 

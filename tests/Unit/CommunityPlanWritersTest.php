@@ -80,6 +80,8 @@ test('only these files ask for a plan: a rule about who reads never does', funct
         'app/Support/GivenPlans.php',
         'app/Support/InstancePlans.php',
         'app/Support/PlanMailWords.php',
+        // Which plan has it, in the refusal for the owner and the admins
+        'app/Support/PlanRefusals.php',
         'app/Support/Plans/Plan.php',
         'app/Support/Plans/Plans.php',
         'app/Support/Plans/PlansCheck.php',

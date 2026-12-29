@@ -1,0 +1,21 @@
+<?php
+
+namespace App\Enums;
+
+/**
+ * What a page can say about the plan of a community before a person presses something (#1910): the keys of the prop `closed_gates`.
+ *
+ * WARNING: aligned with PLAN_GATES (libs/common/src/lib/types/plan-refusal.schema.ts)
+ */
+enum KnowiiPlanGate: string
+{
+    /**
+     * A new program
+     */
+    case Programs = 'programs';
+
+    /**
+     * A new step of a program, and its publication
+     */
+    case Steps = 'steps';
+}
