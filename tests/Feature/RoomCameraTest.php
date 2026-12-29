@@ -326,8 +326,14 @@ test('a session whose cameras are busy keeps no other session from its check', f
 
 test('a hidden participant has no camera of the room, and is nobody whose right is taken', function () {
     $session = cameraRoom('host', 'member');
-    $this->media->enterHidden($session->room_name, 'recorder');
-    expect(cameraStarts('host'))->toBeTrue()->and(cameraStarts('member'))->toBeTrue();
+    expect($this->media->join($this->media->signRecorder($session->room_name, 'recorder')))->toBe(101)
+        ->and(cameraStarts('host'))->toBeTrue()
+        ->and(cameraStarts('member'))->toBeTrue()
+        ->and(cameraRights())->toBe(['host', 'member']);
+
+    RoomCameras::trim($session, $this->media->people($session->room_name));
+    expect(cameraRights())->toBe(['host', 'member'])
+        ->and(array_column($this->media->people($session->room_name), 'identity'))->toContain('recorder');
 });
 
 /**
