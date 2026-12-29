@@ -178,16 +178,26 @@ test('no ability of a token is about a plan, also for an administrator of the in
     expect($tokens['availablePermissions'])->toBe(array_values(array_filter(Jetstream::$permissions, static fn (string $ability): bool => ! str_starts_with($ability, 'instance:'))));
 })->with('no plans');
 
-test('the export of a community and the one of a person have no plan', function (Closure $noPlans) {
+test('the export of a community has only a plan that is stored, and the one of a person has none', function (Closure $noPlans) {
     $noPlans();
+    // The data of a feature that is off stays in the export (ADR 0087)
+    $stored = $this->community->fresh()->plan_key !== null;
     Storage::fake('local');
     foreach ([['communities:export', ['slug' => $this->community->slug]], ['users:export', ['email' => $this->c['owner']->email]]] as [$command, $arguments]) {
         expect(Artisan::call($command, $arguments))->toBe(0);
         $path = trim(Artisan::output());
         $zip = new ZipArchive;
         expect($zip->open($path))->toBeTrue();
+        $withPlan = [];
         for ($index = 0; $index < $zip->numFiles; $index++) {
-            expect((string) $zip->getFromIndex($index))->not->toMatch('/(?<![a-z])plans?(?![a-z])|_plan|plan_/i', $command.' '.$zip->getNameIndex($index));
+            if (preg_match('/(?<![a-z])plans?(?![a-z])|_plan|plan_/i', (string) $zip->getFromIndex($index)) === 1) {
+                $withPlan[] = $zip->getNameIndex($index);
+            }
+        }
+        if ($command === 'communities:export' && $stored) {
+            expect(json_decode((string) $zip->getFromName('community.json'), true)['community']['plan']['key'])->toBe('acorn');
+        } else {
+            expect($withPlan)->toBe([], $command);
         }
         $zip->close();
     }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\KnowiiCommunityVisibility;
 use App\Models\Community;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Connection;
@@ -78,6 +79,13 @@ test('it warns for an exemption that ends soon or is over, and for a community t
         '- exempt[2]: its last day is over, so it gives nothing',
         '- exempt[3]: this instance has no community abcdefghij0123456789',
     ]);
+});
+
+test('it warns for an exemption of a personal community, which has no plan', function () {
+    $personal = Community::factory()->create(['visibility' => KnowiiCommunityVisibility::Personal]);
+    $file = plansFileWith(static fn (array $plans): array => [...$plans, 'exempt' => [['community' => $personal->cuid, 'reason' => 'A test']]]);
+
+    expect(plansCheck($file)[1])->toContain("- exempt[0]: {$personal->cuid} is a personal community, which has no plan of its own, so it gives nothing");
 });
 
 test('a database that does not answer does not stop the check', function () {

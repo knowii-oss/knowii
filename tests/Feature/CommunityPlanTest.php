@@ -369,6 +369,28 @@ test('the health check names a plan that is missing and a run that did not come,
     $this->artisan('app:health', ['--only' => 'plans'])->expectsOutput('This instance has no plans. Nothing was checked.')->assertSuccessful();
 });
 
+test('a run reads only the communities that it can change', function () {
+    $owner = User::factory()->create();
+    [$plain, $kept, $exempt, $byHand] = [plainCommunity(['owner_id' => $owner->id]), plainCommunity(['owner_id' => $owner->id]), plainCommunity(['owner_id' => $owner->id]), plainCommunity(['owner_id' => $owner->id])];
+    DB::table('communities')->where('id', $kept->id)->update(['plan_key' => 'acorn', 'kept_plan_key' => 'oak', 'plan_lost_on' => '2027-03-01']);
+    $this->artisan('plans:settle')->expectsOutput('Communities: 4. Their plan changed: 3.')->assertSuccessful();
+    config()->set('plans.exempt', [['community' => $exempt->cuid, 'reason' => 'A test', 'until' => null]]);
+    planByHand($byHand, 'birch');
+
+    DB::enableQueryLog();
+    $this->artisan('plans:settle')->expectsOutput('Communities: 4. Their plan changed: 2.')->assertSuccessful();
+    $locked = array_column(array_filter(DB::getQueryLog(), static fn (array $query): bool => str_ends_with($query['query'], 'for no key update')), 'bindings');
+    DB::disableQueryLog();
+    expect(array_merge(...$locked))->toBe([$exempt->id, $byHand->id])
+        ->and(planStored($plain))->toBe(['acorn', null, null])->and(planStored($kept))->toBe(['acorn', 'oak', '2027-03-01'])
+        ->and(planStored($exempt))->toBe(['all', null, null])->and(planStored($byHand))->toBe(['birch', null, null]);
+
+    // The first plan has everything of the kept one now, so nothing is kept any more
+    config()->set(['plans.plans.0.features' => config('plans.plans.2.features'), 'plans.plans.0.private' => true, 'plans.plans.1' => [...config('plans.plans.2'), 'key' => 'birch']]);
+    $this->artisan('plans:settle')->assertSuccessful();
+    expect(planStored($kept))->toBe(['acorn', null, null]);
+});
+
 test('the check of a new file counts who loses something, and refuses a file without a plan that is in use', function () {
     $community = plainCommunity();
     planByHand($community, 'oak');
@@ -418,6 +440,21 @@ test('the check of a new file names each loss, for the communities that have the
 
         return $file;
     }, ['- The plan "acorn" is not in the file, and its communities get "seed". This loses: programs. It counts for 1 community: nothing new with this from the next start']],
+    'another first plan before it, with less' => [['acorn', KnowiiCommunityVisibility::Public], null, function (array $file): array {
+        array_unshift($file['plans'], [...$file['plans'][0], 'key' => 'moss', 'features' => []]);
+
+        return $file;
+    }, ['- The first plan is "moss" in place of "acorn", with less: programs. 1 community keeps "acorn" as the plan of before']],
+    'another first plan before it, for a personal community' => [[null, KnowiiCommunityVisibility::Personal], null, function (array $file): array {
+        array_unshift($file['plans'], [...$file['plans'][0], 'key' => 'moss', 'features' => []]);
+
+        return $file;
+    }, ['- The first plan is "moss" in place of "acorn", with less: programs. It counts for 1 community of one person: nothing new with this from the next start']],
+    'another first plan before it, with lower numbers' => [['acorn', KnowiiCommunityVisibility::Public], null, function (array $file): array {
+        array_unshift($file['plans'], [...$file['plans'][0], 'key' => 'moss', 'limits' => [...$file['plans'][0]['limits'], 'members' => 5]]);
+
+        return $file;
+    }, ['- The first plan is "moss" in place of "acorn", with less: members from 40 to 5. It counts for 1 community: who has more keeps it, and gets nothing new']],
     'lower numbers' => [['oak', KnowiiCommunityVisibility::Public], null, fn (array $file): array => array_replace_recursive($file, ['plans' => [2 => ['limits' => ['members' => 90, 'storage_gb' => 2]]]]),
         ['- The plan "oak" has lower limits: members from no limit to 90, storage from 3 GB to 2 GB. It counts for 1 community: who has more keeps it, and gets nothing new']],
     'a plan that no community has' => [['acorn', KnowiiCommunityVisibility::Public], null, fn (array $file): array => array_replace_recursive($file, ['plans' => [2 => ['private' => false]]]), []],

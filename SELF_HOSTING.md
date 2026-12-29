@@ -405,7 +405,7 @@ An instance can offer plans to its communities: which features the managers can 
 
 #### Write the file
 
-Start from `deploy/plans.example.json` of the repository. It is an example: no instance has its names or numbers by default. The place of your file is `storage/app/instance/plans.json`, or the one that `PLANS_FILE` names. JSON keeps only the last one of two equal keys, so write each key once.
+Start from `deploy/plans.example.json` of the repository. It is an example: no instance has its names or numbers by default. The place of your file is `storage/app/instance/plans.json`, or the one that `PLANS_FILE` names. Name it in `PLANS_FILE` as soon as you have plans: then a file that is gone stops the start, and does not switch the plans off without a word. JSON keeps only the last one of two equal keys, so write each key once.
 
 | In the file | What you write                                                                                                                                                                                                                                                                                                                                          |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

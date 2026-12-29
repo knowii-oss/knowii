@@ -13,6 +13,7 @@ use App\Models\Program;
 use App\Support\Plans\Plan;
 use App\Support\Plans\Plans;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -76,7 +77,8 @@ final class CommunityPlan
     }
 
     /**
-     * Each shared community
+     * Each shared community. It reads only the ones that a run can change: most communities are on the first plan without a reason
+     * for another one, and the start of the instance does not wait for them
      *
      * @return array{communities: int, changed: int}
      */
@@ -86,8 +88,14 @@ final class CommunityPlan
         if (! Features::exists(KnowiiFeature::Plans)) {
             return $result;
         }
-        foreach (Community::query()->where('visibility', '!=', KnowiiCommunityVisibility::Personal)->select(['id', 'visibility'])->lazyById(self::CHUNK) as $community) {
-            $result['communities']++;
+        $shared = Community::query()->where('visibility', '!=', KnowiiCommunityVisibility::Personal);
+        $result['communities'] = $shared->count();
+        $first = Plans::first();
+        // A kept plan goes when the first plan has all of it
+        $back = array_map(static fn (Plan $plan): string => $plan->key, array_filter([...Plans::all(), Plan::everything()], static fn (Plan $plan): bool => $first->hasAllOf($plan)));
+        $shared->where(static fn (Builder $one) => $one->whereNull('plan_key')->orWhere('plan_key', '!=', $first->key)->orWhereIn('kept_plan_key', $back)
+            ->orWhereIn('cuid', array_column(Plans::exemptions(), 'community'))->orWhereIn('id', CommunityPlanGrant::query()->whereNull('ended_at')->select('community_id')));
+        foreach ($shared->select(['id', 'visibility'])->lazyById(self::CHUNK) as $community) {
             $result['changed'] += (int) self::settle($community);
         }
 
@@ -95,11 +103,12 @@ final class CommunityPlan
     }
 
     /**
-     * Whether the export of a community tells about plans: the instance has them, or this community got one by hand
+     * Whether the export of a community tells about plans: the instance has them, or something is stored about a plan of this
+     * community. A feature that is off still has its data in the exports (ADR 0087)
      */
     public static function isInTheExportOf(Community $community): bool
     {
-        return Features::exists(KnowiiFeature::Plans) || CommunityPlanGrant::query()->where('community_id', $community->id)->exists();
+        return Features::exists(KnowiiFeature::Plans) || $community->plan_key !== null || CommunityPlanGrant::query()->where('community_id', $community->id)->exists();
     }
 
     /**
