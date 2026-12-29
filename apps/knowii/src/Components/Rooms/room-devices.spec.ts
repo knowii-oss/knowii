@@ -112,6 +112,58 @@ describe('the devices of a person in a live room (#1933)', () => {
     expect(browser.live('microphone')).toHaveLength(1);
   });
 
+  const idOf = (at: number) => {
+    const { audio, video } = browser.asked.at(at) ?? {};
+    return ((audio ?? video) as MediaTrackConstraints).deviceId;
+  };
+
+  it.each([
+    ['camera', 'videoinput'],
+    ['microphone', 'audioinput'],
+  ] as const)('gives the %s that the person chooses, and no other (#1976)', async (kind, media) => {
+    browser.devices.push({ kind: media, deviceId: 'second', label: 'The second one' });
+    localStorage.setItem(ROOM_DEVICES_KEY, JSON.stringify({ [kind]: { id: `${kind}-1`, off: true } }));
+    devices = new RoomDevices();
+    // One of another day can be gone: then another one is good
+    await devices.turnOn(kind);
+    expect(idOf(-1)).toEqual({ ideal: `${kind}-1` });
+
+    devices.choose(kind, 'second');
+    await vi.waitFor(() => expect(devices.getState()[kind]).toMatchObject({ on: true, chosen: 'second', name: 'The second one' }));
+    expect(idOf(-1)).toEqual({ exact: 'second' });
+
+    // Also when it was off at the choice, and after "off" and "on"
+    devices.turnOff(kind);
+    devices.choose(kind, `${kind}-1`);
+    await devices.turnOn(kind);
+    expect(idOf(-1)).toEqual({ exact: `${kind}-1` });
+  });
+
+  it('says that the chosen camera is gone, and "Try again" gives another one (#1976)', async () => {
+    browser.devices.push({ kind: 'videoinput', deviceId: 'second', label: 'The second one' });
+    await devices.turnOn('camera');
+    devices.choose('camera', 'second');
+    await vi.waitFor(() => expect(camera()).toMatchObject({ on: true, chosen: 'second' }));
+    devices.turnOff('camera');
+    browser.devices.pop();
+    expect(await devices.turnOn('camera')).toBe(false);
+    expect(camera()).toMatchObject({ on: false, problem: 'gone', name: 'The second one' });
+    expect(await devices.turnOn('camera')).toBe(true);
+    expect(camera()).toMatchObject({ on: true, chosen: 'camera-1', problem: null });
+  });
+
+  it('gives another camera with the first "Try again" after the chosen one went away while it was on (#1976)', async () => {
+    browser.devices.push({ kind: 'videoinput', deviceId: 'second', label: 'The second one' });
+    await devices.turnOn('camera');
+    devices.choose('camera', 'second');
+    await vi.waitFor(() => expect(camera()).toMatchObject({ on: true, chosen: 'second' }));
+    browser.devices.pop();
+    browser.live('camera')[0]?.emit('ended');
+    expect(camera()).toMatchObject({ on: false, problem: 'gone', name: 'The second one' });
+    expect(await devices.turnOn('camera')).toBe(true);
+    expect(camera()).toMatchObject({ on: true, chosen: 'camera-1', problem: null });
+  });
+
   it('closes everything of a microphone whose change failed', async () => {
     await devices.turnOn('microphone');
     browser.refuses = { microphone: deviceError('NotReadableError') };

@@ -14,8 +14,8 @@ export const ROOM_WORDS = {
 
   // The page of the event, before
   here: 'This event is here, in a live room.',
-  opensFrom: (time: string) => `The room can open from ${time} on.`,
-  youOpenFrom: (time: string) => `You can open the room from ${time} on.`,
+  opensAt: (time: string) => `The room can open ${time}.`,
+  youOpenFrom: (time: string) => `You can open the room ${time}.`,
   notOpen: 'The room is not open yet. This page tells you when it opens.',
   hostNotHere: (host: string) => `${isolate(host)} is not here yet. This page tells you when the room opens.`,
   firstIn: (count: number) => `The first ${count} people get in.`,
@@ -35,6 +35,8 @@ export const ROOM_WORDS = {
 
   // The page of the event, after
   over: 'This session is over.',
+  overBefore: 'This session is over. This page tells you when the room opens again.',
+  youOpenAgain: 'This session is over. You can open the room again.',
   overBecause: {
     no_host: 'Nobody who can run it was there any more.',
     too_long: 'It lasted as long as a session can.',
@@ -114,6 +116,7 @@ export const ROOM_WORDS = {
   peopleTitle: 'Who is here',
   canRun: 'can run the session',
   alone: 'Nobody else is here yet.',
+  aloneAgain: 'Nobody else is here now.',
   aloneHost: 'The members who open the event read "The room is open".',
   muted: 'You are muted. Hold the space bar to speak, or turn the microphone on.',
   mutedTouch: 'You are muted. Turn the microphone on to speak.',
@@ -164,6 +167,39 @@ export function roomTime(at: DateInput, zone: string | null): string {
 }
 
 /**
+ * When a room can open, in the middle of a sentence: "today at 14:38", "tomorrow from 09:00", "on Tue 18 Nov at 16:00". The zone is named
+ * only when the device of the person reads another time
+ */
+export function openingTime(at: DateInput, zone: string | null, now: Date, word: 'at' | 'from'): string {
+  const known = isKnownTimeZone(zone) ? { timeZone: zone } : {};
+  const dayOf = (date: Date) => new Intl.DateTimeFormat('en-CA', known).format(date);
+  const day = dayOf(toDate(at));
+  // The day after the one of now, whatever the change of the clocks
+  const tomorrow = new Date(`${dayOf(now)}T12:00:00Z`);
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  const words = day === dayOf(now) ? 'today' : day === tomorrow.toISOString().slice(0, 10) ? 'tomorrow' : `on ${shortDay(at, zone)}`;
+  const browserZone = browserTimeZone();
+  const isElsewhere = isKnownTimeZone(zone) && browserZone !== null && !readsTheSameInZones(at, zone, browserZone);
+  const name = isElsewhere
+    ? new Intl.DateTimeFormat('en-GB', { ...known, timeZoneName: 'long' })
+        .formatToParts(toDate(at))
+        .find((part) => part.type === 'timeZoneName')
+    : undefined;
+  return `${words} ${word} ${roomTime(at, zone)}${name ? ` (${name.value})` : ''}`;
+}
+
+function shortDay(at: DateInput, zone: string | null): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    ...(isKnownTimeZone(zone) ? { timeZone: zone } : {}),
+  })
+    .format(toDate(at))
+    .replace(',', '');
+}
+
+/**
  * The start at the door: "Tue 18 Nov, 17:00". The zone is named only when the device of the person reads another time
  */
 export function doorTime(start: DateInput, zone: string | null, now: Date): string {
@@ -171,15 +207,7 @@ export function doorTime(start: DateInput, zone: string | null, now: Date): stri
   if (isKnownTimeZone(zone) && browserZone !== null && !readsTheSameInZones(start, zone, browserZone)) {
     return formatEventStart(start, zone, now);
   }
-  const day = new Intl.DateTimeFormat('en-GB', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    ...(isKnownTimeZone(zone) ? { timeZone: zone } : {}),
-  })
-    .format(toDate(start))
-    .replace(',', '');
-  return `${day}, ${roomTime(start, zone)}`;
+  return `${shortDay(start, zone)}, ${roomTime(start, zone)}`;
 }
 
 /**

@@ -16,6 +16,7 @@ export function LiveRoom(props: EventRoomProps) {
   // It stays when the event loses its room, until it said what happened
   const [wasHere, setWasHere] = useState(isHere);
   const [EventRoom, setEventRoom] = useState(() => loaded);
+  const [hasFailed, setHasFailed] = useState(false);
   if (isHere && !wasHere) {
     setWasHere(true);
   }
@@ -26,12 +27,13 @@ export function LiveRoom(props: EventRoomProps) {
   const renew = () => {
     loaded = load();
     setEventRoom(() => loaded);
+    setHasFailed(true);
   };
   return (
     <ErrorBoundary variant="block" label="the live room" onError={renew}>
       {/* The place of the block, so that the page does not jump */}
       <Suspense fallback={<div aria-hidden="true" className="min-h-36 rounded-xl border border-border bg-surface" />}>
-        <EventRoom {...props} />
+        <EventRoom {...props} takesFocus={hasFailed} />
       </Suspense>
     </ErrorBoundary>
   );

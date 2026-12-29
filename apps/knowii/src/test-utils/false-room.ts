@@ -112,11 +112,23 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
 
   readonly unlockSound = (): Promise<void> => Promise.resolve(this.set({ soundWaits: false }));
 
-  readonly connect = async (place: ConnectionPlace): Promise<void> => {
+  /**
+   * A slow network: the connection comes in when this is done
+   */
+  waits: Promise<void> = Promise.resolve();
+  #connecting: Promise<void> = Promise.resolve();
+
+  readonly connect = (place: ConnectionPlace): Promise<void> => {
+    const connecting = this.#connect(place);
+    this.#connecting = connecting.catch(() => undefined);
+    return connecting;
+  };
+
+  readonly #connect = async (place: ConnectionPlace): Promise<void> => {
     const isClosed = () => this.getState().status === 'closed';
     if (!isClosed()) {
       this.set({ status: 'connecting' });
-      await Promise.resolve();
+      await this.waits;
     }
     if (isClosed()) {
       throw new CannotConnect('network');
@@ -161,7 +173,13 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
     };
   };
 
-  readonly close = (): Promise<void> => Promise.resolve(this.end('left'));
+  // As the real one: what is on its way comes in, and goes out
+  readonly close = async (): Promise<void> => {
+    if (this.getState().status === 'connecting') {
+      await this.#connecting;
+    }
+    this.end('left');
+  };
 
   get cuid(): string | null {
     return this.#here?.cuid ?? null;

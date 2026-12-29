@@ -1,4 +1,4 @@
-import type { ApiResult, DateInput, EventRoom } from '@knowii/common';
+import type { ApiResult, DateInput, EventRoom, RoomPlace } from '@knowii/common';
 import { knowiiApiClient, toDate } from '@knowii/common';
 import type { ClosedBecause, MakesConnection, RoomConnection } from './connection';
 import { CannotConnect } from './connection';
@@ -53,6 +53,10 @@ export interface RoomSessionState {
    */
   isKnown: boolean;
   noAnswer: boolean;
+  /**
+   * Our server answered since the door opened. Before it, the door says nothing about who is there
+   */
+  isFresh: boolean;
   refusal: JoinRefusal | null;
   /**
    * Why this person is back on the page
@@ -119,6 +123,21 @@ export function nextLookIn({ step, room }: Pick<RoomSessionState, 'step' | 'room
 }
 
 /**
+ * A session of this event ended before the planned start, for example a try of the host. The room can open again
+ */
+export function hasEndedBeforeStart(
+  room: Pick<EventRoom, 'open' | 'ended_at' | 'opens_at'>,
+  times: Pick<EventTimes, 'starts_at'>,
+): boolean {
+  return (
+    !room.open &&
+    room.ended_at !== null &&
+    toDate(room.ended_at).getTime() >= toDate(room.opens_at).getTime() &&
+    !hasSessionEnded(room, times)
+  );
+}
+
+/**
  * The session of the event is over. `ended_at` can be from long before: a try of the host, or an event that moved. The room opens an
  * hour before the start, so an end after the start is an end after `opens_at` too
  */
@@ -152,11 +171,17 @@ export class RoomSession extends Watched<RoomSessionState> {
   // The newest answer wins, whatever the order in which they come
   #asked = 0;
   #answered = 0;
+  // The first question since the door opened
+  #freshFrom = 0;
   #join = 0;
   // On its way in
   #coming: RoomConnection | null = null;
-  // The media server can know this person already
-  #isExpected = false;
+  // The connection is on its way: the media server can know this person already
+  #isConnecting = false;
+  // Our server keeps this place for this person, who is not in the room with it
+  #place: Pick<RoomPlace, 'expires_at'> | null = null;
+  // A connection that closes, and a place that goes back. The next "Join" comes after it
+  #goingOut: Promise<void> = Promise.resolve();
   // The room is full. The page looks for a place while it is visible
   #isWaiting = false;
   #isLeaving = false;
@@ -181,6 +206,7 @@ export class RoomSession extends Watched<RoomSessionState> {
       named: new Map(),
       isKnown: false,
       noAnswer: false,
+      isFresh: false,
       refusal: null,
       back: null,
       opening: false,
@@ -207,7 +233,11 @@ export class RoomSession extends Watched<RoomSessionState> {
       }
     };
     // The tab closes, or a phone puts the page away: nothing of this person stays open
-    const hide = () => void this.leave();
+    const hide = () => {
+      void this.leave();
+      // Now, also while the connection is on its way: nothing of this page runs a moment later
+      void this.#giveBack();
+    };
     document.addEventListener('visibilitychange', seen);
     window.addEventListener('pagehide', hide);
     void this.look();
@@ -227,6 +257,9 @@ export class RoomSession extends Watched<RoomSessionState> {
     const answer = await knowiiApiClient.communities.events.room.get(...this.#ids);
     if (turn > this.#answered) {
       this.#answered = turn;
+      if (turn >= this.#freshFrom) {
+        this.set({ isFresh: true });
+      }
       this.#hears(answer);
     }
     this.#lookLater();
@@ -250,6 +283,7 @@ export class RoomSession extends Watched<RoomSessionState> {
         }
       }
     } else if (answer.status === 404) {
+      this.#place = null;
       this.set({ room: null, isKnown: true, noAnswer: false });
       this.#end('out');
       if (this.getState().step === 'door') {
@@ -313,8 +347,9 @@ export class RoomSession extends Watched<RoomSessionState> {
     if (this.getState().step !== 'page' || this.#isGone || this.getState().room?.open === false) {
       return;
     }
-    this.set({ step: 'door', refusal: null, back: null });
-    this.#lookLater();
+    this.set({ step: 'door', refusal: null, back: null, isFresh: false });
+    this.#freshFrom = this.#asked + 1;
+    void this.look();
     void this.devices.turnOnAsBefore((kind) => this.getState().step === 'door' && !(kind === 'microphone' && this.isCrowded()));
   };
 
@@ -325,16 +360,48 @@ export class RoomSession extends Watched<RoomSessionState> {
     this.#stopWaiting();
     this.#join += 1;
     this.devices.stop();
-    void this.#coming?.close();
+    const coming = this.#coming;
     this.#coming = null;
-    if (this.#isExpected) {
-      this.#isExpected = false;
-      // The media server hears of a connection that stops half way only some seconds later: our server takes the person out now
-      void knowiiApiClient.communities.events.room.leave(...this.#ids);
+    if (coming !== null && this.#isConnecting) {
+      // It comes in, and goes out at once
+      this.#isConnecting = false;
+      this.#goingOut = coming
+        .close()
+        .catch(() => undefined)
+        .then(() => this.#giveBack());
+    } else {
+      void coming?.close();
+      void this.#giveBack();
     }
     this.set({ step: 'page', refusal: null });
     this.#lookLater();
   };
+
+  /**
+   * A place that this person did not use is free for others at once. Our server takes nobody out of the room for it, so another device of
+   * the same person stays there, and so does a newer place for it
+   */
+  #giveBack(): Promise<void> {
+    const place = this.#place;
+    if (place === null) {
+      return Promise.resolve();
+    }
+    this.#place = null;
+    const isBack = knowiiApiClient.communities.events.room.giveBack(...this.#ids, place).then(() => undefined);
+    this.#goingOut = isBack;
+    return isBack;
+  }
+
+  /**
+   * Our server gave a place. It goes back when the person went away before the answer came
+   */
+  #getsPlace({ expires_at }: RoomPlace): void {
+    this.#place = { expires_at };
+    const { step } = this.getState();
+    if (step === 'page') {
+      void this.#giveBack();
+    }
+  }
 
   readonly join = async (): Promise<void> => {
     if (this.getState().step !== 'door') {
@@ -364,6 +431,7 @@ export class RoomSession extends Watched<RoomSessionState> {
     }
     this.#coming = null;
     this.#isLeaving = false;
+    this.#place = null;
     this.set({ step: 'in', connection });
     this.#stops = [connection.subscribe(this.#follow), this.devices.subscribe(this.#send)];
     this.#send();
@@ -378,20 +446,25 @@ export class RoomSession extends Watched<RoomSessionState> {
         throw new WentBack();
       }
     };
+    // What goes out would close this connection, or take its place away
+    await this.#goingOut;
     for (let tries = 1; ; tries += 1) {
       assertStays();
       const place = await knowiiApiClient.communities.events.room.join(...this.#ids);
+      if (place.ok) {
+        this.#getsPlace(place.data);
+      }
       assertStays();
       if (place.ok) {
         try {
-          this.#isExpected = true;
+          this.#isConnecting = true;
           await connection.connect(place.data);
           assertStays();
-          this.#isExpected = false;
+          this.#isConnecting = false;
           return;
         } catch (error) {
           assertStays();
-          this.#isExpected = false;
+          this.#isConnecting = false;
           if (!(error instanceof CannotConnect) || error.why !== 'place' || tries === TRIES) {
             throw error;
           }
@@ -406,6 +479,7 @@ export class RoomSession extends Watched<RoomSessionState> {
   async #refuse(error: unknown, turn: number): Promise<void> {
     const status = error instanceof JoinRefused ? error.status : null;
     if (status === 404) {
+      this.#place = null;
       this.toPage();
       this.set({ back: 'out' });
       void this.look();
@@ -453,13 +527,19 @@ export class RoomSession extends Watched<RoomSessionState> {
     this.#stopWaiting();
     const turn = this.#join;
     const place = await knowiiApiClient.communities.events.room.join(...this.#ids);
+    if (place.ok) {
+      this.#getsPlace(place.data);
+    }
     if (turn !== this.#join) {
       return;
     }
     if (place.ok) {
       this.set({ refusal: { text: ROOM_WORDS.hasPlace, againAt: null, hasPlace: true } });
       // Nobody holds a place for a person who is not there
-      this.#againTimer = setTimeout(() => this.set({ refusal: { text: ROOM_WORDS.placeWent, againAt: null } }), PLACE_MS);
+      this.#againTimer = setTimeout(() => {
+        this.set({ refusal: { text: ROOM_WORDS.placeWent, againAt: null } });
+        void this.#giveBack();
+      }, PLACE_MS);
     } else if (place.status === 404) {
       await this.#refuse(new JoinRefused(place.status, place.message), turn);
     } else {
@@ -516,7 +596,7 @@ export class RoomSession extends Watched<RoomSessionState> {
       }
       await connection.send(kind, track);
       this.#arrived[kind] = track !== null;
-      if (kind === 'camera' && track === null && this.#hasCameraRight && this.getState().connection === connection) {
+      if (kind === 'camera' && track === null && this.#hasCameraRight && isWanted()) {
         this.#hasCameraRight = false;
         // The picture stops first, then its right is free for somebody else
         await knowiiApiClient.communities.events.room.setCamera(...this.#ids, false);
@@ -605,7 +685,9 @@ export class RoomSession extends Watched<RoomSessionState> {
       room:
         back === 'over' && room?.open
           ? { ...room, open: false, people: [], closes_at: null, closes_because: null, ended_at: new Date() }
-          : room,
+          : back === 'out'
+            ? null
+            : room,
     });
     void this.look().then(() => {
       // A connection that only broke gives no reason. Our server knows it: the room is closed, or it is not for this person any more

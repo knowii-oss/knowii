@@ -27,9 +27,10 @@ export interface DoorProps {
  * sent yet, and "Join" works without any device
  */
 export function Door({ session, me, hostName }: DoorProps) {
-  const { room, refusal, step, noAnswer } = useSyncExternalStore(session.subscribe, session.getState);
+  const { room, refusal, step, noAnswer, isFresh } = useSyncExternalStore(session.subscribe, session.getState);
   const devices = useDevices(session.devices);
-  const people = othersOf(room, me.cuid);
+  // The page asked up to a minute ago: only a new answer says who is there
+  const people = isFresh ? othersOf(room, me.cuid) : [];
   const isCrowded = session.isCrowded();
   useEffect(() => {
     // Once, when it becomes true: the person can turn it on again
@@ -62,7 +63,7 @@ export function Door({ session, me, hostName }: DoorProps) {
 
       <div className="flex min-w-0 flex-col gap-4">
         <section aria-label={ROOM_WORDS.peopleTitle} className="flex flex-col gap-2">
-          {(people.length > 0 || !noAnswer) && (
+          {(people.length > 0 || (isFresh && !noAnswer)) && (
             <h3 className="text-lg font-extrabold wrap-anywhere">
               {people.length === 0 ? ROOM_WORDS.nobodyThere : <PeopleThere people={people} form="words" />}
             </h3>

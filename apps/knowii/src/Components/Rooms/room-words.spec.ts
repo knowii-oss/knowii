@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type * as common from '@knowii/common';
-import { ROOM_WORDS, doorTime, problemWords, roomBrowser, roomTime } from './room-words';
+import { ROOM_WORDS, doorTime, openingTime, problemWords, roomBrowser, roomTime } from './room-words';
 
 vi.mock('@knowii/common', async (original) => ({ ...(await original<typeof common>()), browserTimeZone: vi.fn(() => 'Europe/Brussels') }));
 
@@ -25,6 +25,16 @@ describe('the words of a live room (#1933)', () => {
     expect(doorTime(START, 'Europe/Brussels', NOW)).toBe('Wed 18 Nov, 17:00');
     expect(doorTime(START, 'Europe/Paris', NOW)).toBe('Wed 18 Nov, 17:00');
     expect(doorTime(START, 'America/New_York', NOW)).toBe('Wed 18 Nov, 11:00 Eastern Standard Time');
+  });
+
+  it.each([
+    ['2026-11-18T16:00:00Z', 'Europe/Brussels', 'at', 'today at 17:00'],
+    ['2026-11-18T23:30:00Z', 'Europe/Brussels', 'from', 'tomorrow from 00:30'],
+    ['2026-11-24T16:00:00Z', 'Europe/Brussels', 'at', 'on Tue 24 Nov at 17:00'],
+    ['2026-11-18T16:00:00Z', 'America/New_York', 'at', 'today at 11:00 (Eastern Standard Time)'],
+    ['2026-11-18T16:00:00Z', null, 'at', `today at ${roomTime('2026-11-18T16:00:00Z', null)}`],
+  ] as const)('says when the room can open: %s in %s', (at, zone, word, words) => {
+    expect(openingTime(at, zone, NOW, word)).toBe(words);
   });
 
   it.each([

@@ -40,11 +40,22 @@ export class FalseRoomApi {
   /**
    * The next answers of these calls, before the real ones
    */
-  next: Partial<Record<'get' | 'open' | 'end' | 'join' | 'setCamera' | 'leave', ApiResult<never>[]>> = {};
+  next: Partial<Record<'get' | 'open' | 'end' | 'join' | 'setCamera' | 'leave' | 'giveBack', ApiResult<never>[]>> = {};
   isAnswering = true;
+  /**
+   * The accounts that hold a place and are not in the room with it
+   */
+  readonly placed = new Set<string>();
+  // The end of the last place
+  #expiresAt = new Date(0);
+  /**
+   * The next connections are on their way until this is done
+   */
+  connectsAfter: Promise<void> = Promise.resolve();
 
   readonly makes: MakesConnection = async () => {
     const connection = new FalseConnection(this.media);
+    connection.waits = this.connectsAfter;
     this.made.push(connection);
     return connection;
   };
@@ -115,11 +126,14 @@ export class FalseRoomApi {
       }),
     );
     vi.spyOn(room, 'join').mockImplementation(() =>
-      first('join', () =>
-        this.name === ''
-          ? refused(422, 'The room is not open yet.')
-          : worked({ ...this.media.sign(this.name, 'u1'), expires_at: new Date(Date.now() + 120_000) }),
-      ),
+      first('join', () => {
+        if (this.name === '') {
+          return refused(422, 'The room is not open yet.');
+        }
+        this.placed.add('u1');
+        this.#expiresAt = new Date(Date.now() + 120_000);
+        return worked({ ...this.media.sign(this.name, 'u1'), expires_at: this.#expiresAt });
+      }),
     );
     vi.spyOn(room, 'setCamera').mockImplementation((_community, _space, _event, isOn) =>
       first('setCamera', () => {
@@ -130,6 +144,16 @@ export class FalseRoomApi {
     vi.spyOn(room, 'leave').mockImplementation(() =>
       first('leave', () => {
         this.media.remove(this.name, 'u1');
+        return worked(undefined);
+      }),
+    );
+    vi.spyOn(room, 'giveBack').mockImplementation((_community, _space, _event, { expires_at }) =>
+      first('giveBack', () => {
+        // Somebody who is there stays, on any device, and so does a newer place
+        if (this.name !== '' && expires_at >= this.#expiresAt && !this.media.people(this.name).includes('u1')) {
+          this.placed.delete('u1');
+          this.media.remove(this.name, 'u1');
+        }
         return worked(undefined);
       }),
     );

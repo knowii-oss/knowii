@@ -71,6 +71,26 @@ async function goIn(world: ContractWorld, room: string, cuid: string): Promise<R
   return connection;
 }
 
+/**
+ * Counts the sockets of this page that the page closes before the media server said a word. The connection of the tests has none
+ */
+function watchSockets(): { early: () => number; stop: () => void } {
+  const { WebSocket: Real } = globalThis;
+  const heard = new WeakSet<WebSocket>();
+  let count = 0;
+  globalThis.WebSocket = class extends Real {
+    constructor(...given: ConstructorParameters<typeof WebSocket>) {
+      super(...given);
+      this.addEventListener('message', () => heard.add(this), { once: true });
+    }
+    override close(...given: Parameters<WebSocket['close']>): void {
+      count += heard.has(this) ? 0 : 1;
+      super.close(...given);
+    }
+  };
+  return { early: () => count, stop: () => void (globalThis.WebSocket = Real) };
+}
+
 async function opensNothing(world: ContractWorld, place: ConnectionPlace): Promise<void> {
   const connection = world.connection();
   const error = await refusal(connection.connect(place));
@@ -228,10 +248,11 @@ export const ROOM_CONTRACT: ContractCase[] = [
     },
   },
   {
-    name: 'a connection that closes on its way in is in no room, when our server takes the person out',
+    name: 'a connection that closes on its way in is in no room',
     run: async (world) => {
       const room = await world.openRoom();
-      const out: string[] = [];
+      const all: string[] = [];
+      const sockets = watchSockets();
       const isThere = async (who: string[]) => (await world.people(room)).some((cuid) => who.includes(cuid));
       for (const [index, ms] of [null, 0, 10, 40, 100, 200].entries()) {
         const cuid = `ada${index}`;
@@ -241,29 +262,35 @@ export const ROOM_CONTRACT: ContractCase[] = [
           await wait(ms);
         }
         await ada.close();
-        // As our server does: what is still on its way is refused then
-        const isOut = await world.remove(room, cuid).then(
-          () => true,
-          () => false,
-        );
         await going;
+        all.push(cuid);
         holds(ada.getState().status === 'closed' && ada.getState().people.length === 0, `it is closed (${ms} ms)`);
-        if (!isOut) {
-          // A connection that closes in the first milliseconds can stay in the list of the real media server, which then gives no answer
-          // about it. Nobody is behind it, and the next place of this person takes it over
-          continue;
-        }
-        out.push(cuid);
         await wait(300);
         holds(!(await isThere([cuid])), `nobody is there (${ms} ms)`);
       }
-      holds(out.length >= 3, `our server takes people out (${out.length} of 6)`);
       await wait(2000);
-      holds(!(await isThere(out)), 'nobody came later');
+      holds(!(await isThere(all)), 'nobody came later');
+      sockets.stop();
+      holds(sockets.early() === 0, `each connection arrived before it closed (${sockets.early()} did not)`);
       const early = world.connection();
       await early.close();
       await refusal(early.connect(await world.sign(room, 'ada')));
       holds(!(await isThere(['ada'])), 'a closed connection does not open');
+    },
+  },
+  {
+    name: 'a connection that gets no answer closes within some seconds',
+    run: async (world) => {
+      const { token } = await world.sign(await world.openRoom(), 'ada');
+      const ada = world.connection();
+      // An address where nobody answers
+      const going = ada.connect({ url: 'ws://10.255.255.1:7880', token }).catch(() => undefined);
+      await wait(100);
+      const start = Date.now();
+      await ada.close();
+      holds(Date.now() - start < 6500, `it does not wait for the end of the try (${Date.now() - start} ms)`);
+      holds(ada.getState().status === 'closed', 'it is closed');
+      await going;
     },
   },
   {

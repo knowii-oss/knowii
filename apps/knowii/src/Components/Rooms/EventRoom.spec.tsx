@@ -53,14 +53,14 @@ describe('the live room on the page of an event (#1933)', () => {
   it('says before the start when it can open', async () => {
     vi.setSystemTime(START - 180 * MINUTE);
     const { rerender } = await show(block());
-    expect(region()).toHaveTextContent('This event is here, in a live room. The room can open from');
+    expect(region()).toHaveTextContent('This event is here, in a live room. The room can open today at ');
     expect(within(region()).queryByRole('button')).toBeNull();
     world.api.room = { can_run: true };
     vi.setSystemTime(START - 179 * MINUTE);
     document.dispatchEvent(new Event('visibilitychange'));
     await passes();
     rerender(block());
-    expect(region()).toHaveTextContent('You can open the room from');
+    expect(region()).toHaveTextContent('You can open the room today from ');
   });
 
   it('tells a member to wait, names the host after the start, and offers "Join" by itself when the room opens', async () => {
@@ -151,11 +151,75 @@ describe('the live room on the page of an event (#1933)', () => {
     expect(screen.getByRole('button', { name: 'Open the room again' })).toBeVisible();
   });
 
-  it('does not read a try of the host before the start as an end', async () => {
+  it('says one thing after a session that ended before the planned start (#1976)', async () => {
     vi.setSystemTime(START - 20 * MINUTE);
     world.api.room = { ended_at: new Date(START - 30 * MINUTE), ended_because: 'host' };
+    const { unmount } = await show(block());
+    expect(region().textContent).toBe('Live roomThis session is over. This page tells you when the room opens again. ');
+    unmount();
+
+    world.api.room = { ...world.api.room, can_run: true };
     await show(block());
-    expect(region()).not.toHaveTextContent('This session is over.');
+    expect(region()).toHaveTextContent('This session is over. You can open the room again.');
+    expect(screen.getByRole('button', { name: 'Open the room' })).toBeVisible();
+  });
+
+  it('says it one time to a person who was there when the host ended it before the start (#1976)', async () => {
+    vi.setSystemTime(START - 20 * MINUTE);
+    world.api.openRoom();
+    await show(block());
+    await press('Join');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Join' }));
+    await passes(100);
+    world.api.closeRoom('host');
+    await passes(100);
+    expect(region().textContent?.match(/This session is over/g)).toHaveLength(1);
+    expect(region()).not.toHaveTextContent('not open yet');
+  });
+
+  it('does not read a session of another day as the one of this event', async () => {
+    vi.setSystemTime(START - 20 * MINUTE);
+    world.api.room = { ended_at: new Date(START - 24 * 60 * MINUTE), ended_because: 'host' };
+    await show(block());
+    expect(region()).toHaveTextContent('The room is not open yet. This page tells you when it opens.');
+  });
+
+  it('takes the focus after "Try again" of the block, and never from the person (#1976)', async () => {
+    world.api.openRoom();
+    const after = <EventRoom event={roomEvent()} ids={ROOM_IDS} now={new Date()} makes={world.api.makes} takesFocus />;
+    const { unmount } = await show(after);
+    expect(screen.getByRole('heading', { name: 'The room is open' })).toHaveFocus();
+    unmount();
+
+    const other = (
+      <button type="button" key="other">
+        Something else
+      </button>
+    );
+    const { rerender } = await show(<div>{other}</div>);
+    screen.getByRole('button', { name: 'Something else' }).focus();
+    rerender(
+      <div>
+        {other}
+        {after}
+      </div>,
+    );
+    await passes();
+    expect(screen.getByRole('heading', { name: 'The room is open' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Something else' })).toHaveFocus();
+  });
+
+  it('says nothing about the room after a removal, until our server answers (#1976)', async () => {
+    world.api.openRoom();
+    await show(block());
+    await press('Join');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Join' }));
+    await passes(100);
+    vi.mocked(calls.get).mockImplementation(() => new Promise(() => undefined));
+    world.api.media.remove(world.api.name, 'u1');
+    await passes(100);
+    expect(region().textContent).toBe('Live roomYou are not in this session any more.');
+    expect(within(region()).queryByRole('button')).toBeNull();
   });
 
   it('says that it is over when the event is cancelled while the person is there', async () => {

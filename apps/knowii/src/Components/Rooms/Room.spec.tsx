@@ -114,11 +114,28 @@ describe('a live room (#1933)', () => {
     world.api.connection.breaks(true);
     await passes();
     expect(screen.getByText('Connecting again')).toBeVisible();
+    screen.getByRole('button', { name: 'Hear the others' }).focus();
     await press('Hear the others');
+    // The button goes with its banner
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Review of the week' })).toHaveFocus());
     expect(screen.queryByText('Your browser holds the sound back.')).toBeNull();
     world.api.connection.breaks(false);
     await passes();
     expect(screen.queryByText('Connecting again')).toBeNull();
+  });
+
+  it('never says "yet" after somebody was there (#1976)', async () => {
+    await goIn();
+    await other('u2').close();
+    await passes();
+    expect(screen.getByText('Nobody else is here now.')).toBeVisible();
+    expect(screen.queryByText(/here yet/)).toBeNull();
+  });
+
+  it('shows the word of the button that leads out on a phone too (#1976)', async () => {
+    await goIn();
+    expect(within(controls().getByRole('button', { name: 'Leave' })).getByText('Leave')).not.toHaveClass('max-sm:hidden');
+    expect(within(controls().getByRole('button', { name: 'More' })).getByText('More')).toHaveClass('max-sm:hidden');
   });
 
   it('says when a call takes the microphone, and when a device goes away', async () => {

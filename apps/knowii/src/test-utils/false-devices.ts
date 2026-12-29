@@ -80,8 +80,12 @@ export class FalseMediaDevices {
           throw error;
         }
         const wanted = (constraints.audio ?? constraints.video) as { deviceId?: { ideal?: string; exact?: string } };
+        const { exact, ideal } = wanted.deviceId ?? {};
+        if (exact !== undefined && !this.devices.some((one) => one.deviceId === exact)) {
+          throw deviceError('OverconstrainedError');
+        }
         const device =
-          this.devices.find((one) => one.deviceId === (wanted.deviceId?.exact ?? wanted.deviceId?.ideal)) ??
+          this.devices.find((one) => one.deviceId === (exact ?? ideal)) ??
           this.devices.find((one) => one.kind === (kind === 'microphone' ? 'audioinput' : 'videoinput'));
         const track = falseTrack(kind, device?.deviceId, device?.label, device?.groupId);
         this.tracks.push(track);

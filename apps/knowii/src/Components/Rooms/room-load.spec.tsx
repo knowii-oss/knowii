@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { ROOM_IDS } from '@/test-utils/false-room-api';
 import type { RoomWorld } from '@/test-utils/room-page';
 import { endRoomWorld, passes, roomEvent, show, startRoomWorld } from '@/test-utils/room-page';
@@ -61,6 +61,8 @@ describe('the files of a live room (#1933)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await passes(100);
     expect(await screen.findByRole('button', { name: 'Join' })).toBeVisible();
+    // The button that had the focus is gone
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'The room is open' })).toHaveFocus());
     expect(error).toHaveBeenCalled();
   });
 
