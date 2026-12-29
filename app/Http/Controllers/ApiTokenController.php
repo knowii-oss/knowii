@@ -6,6 +6,7 @@ use App\Constants;
 use App\Models\User;
 use App\Support\ActionProof;
 use App\Support\FeatureParts;
+use App\Support\InstanceAdministrators;
 use App\Support\PlainText;
 use App\Support\Rooms\RoomPlaces;
 use Illuminate\Http\RedirectResponse;
@@ -27,8 +28,8 @@ use Laravel\Sanctum\PersonalAccessToken;
  * The creation and the change of a token ask for the proof of the sensitive actions of the account (the middleware
  * `action.proof` of their routes, ADR 0078) and have a limit per account; the deletion asks for nothing.
  *
- * The abilities of a feature that this instance does not have are not offered (#1908, ADR 0087). A token that has one keeps it:
- * the page shows it, and its owner can take it away.
+ * The abilities of a feature that this instance does not have are not offered (#1908, ADR 0087), and the ones of the administrators of
+ * the instance are offered to them only (#1910). A token that has one keeps it: the page shows it, and its owner can take it away.
  */
 class ApiTokenController extends JetstreamApiTokenController
 {
@@ -48,9 +49,11 @@ class ApiTokenController extends JetstreamApiTokenController
         /** @var list<string> $defaults */
         $defaults = Jetstream::$defaultPermissions;
 
+        $tokens = $user->tokens()->get();
+
         // WARNING: aligned with the props of the page (Pages/API/Index.tsx, ApiToken)
         return Jetstream::inertia()->render($request, 'API/Index', [
-            'tokens' => $user->tokens()->get()->map(static fn (PersonalAccessToken $token): array => [
+            'tokens' => $tokens->map(static fn (PersonalAccessToken $token): array => [
                 'id' => $token->id,
                 'name' => $token->name,
                 'abilities' => $token->abilities,
@@ -58,10 +61,15 @@ class ApiTokenController extends JetstreamApiTokenController
                 'expires_at' => $token->expires_at,
                 'created_at' => $token->created_at,
             ])->all(),
-            'availablePermissions' => self::offered($permissions),
-            'defaultPermissions' => self::offered($defaults),
-            // A token that has one of these shows it as "Off on this instance"
-            'offPermissions' => FeatureParts::abilitiesOff(),
+            'availablePermissions' => self::offered($user, $permissions),
+            'defaultPermissions' => self::offered($user, $defaults),
+            // A token that has one of these shows it as "Off on this instance". Nobody reads of an ability of the administrators
+            // whose tokens have none
+            'offPermissions' => array_values(array_filter(
+                self::refused($user),
+                static fn (string $ability): bool => ! in_array($ability, InstanceAdministrators::ABILITIES, true)
+                    || $tokens->contains(static fn (PersonalAccessToken $token): bool => in_array($ability, $token->abilities ?? [], true)),
+            )),
             // The proof that the creation and the change of a token ask for (ADR 0078): a kind, a label and dates, no model
             'actionProof' => ActionProof::pageProp($request, $user),
         ]);
@@ -90,7 +98,7 @@ class ApiTokenController extends JetstreamApiTokenController
         $user = $request->user();
         /** @var list<string> $wanted */
         $wanted = Jetstream::validPermissions($validated['permissions'] ?? []);
-        $token = $user->createToken($validated['name'], self::offered($wanted), $expiresAt);
+        $token = $user->createToken($validated['name'], self::offered($user, $wanted), $expiresAt);
 
         return back()->with('flash', [
             'token' => explode('|', $token->plainTextToken, 2)[1],
@@ -115,8 +123,8 @@ class ApiTokenController extends JetstreamApiTokenController
         $held = $token->abilities ?? [];
         /** @var list<string> $wanted */
         $wanted = Jetstream::validPermissions($validated['permissions'] ?? []);
-        // An ability that is off stays when the token has it and the owner did not take it away. Nobody adds one
-        $refused = array_diff(FeatureParts::abilitiesOff(), $held);
+        // An ability that is not offered stays when the token has it and the owner did not take it away. Nobody adds one
+        $refused = array_diff(self::refused($user), $held);
         $token->forceFill([
             'abilities' => array_values(array_diff($wanted, $refused)),
         ])->save();
@@ -127,14 +135,22 @@ class ApiTokenController extends JetstreamApiTokenController
     }
 
     /**
-     * Without the abilities of a feature that this instance does not have
+     * The abilities that this account cannot put on a token: of a feature that this instance does not have, and of the administrators
      *
+     * @return list<string>
+     */
+    private static function refused(User $user): array
+    {
+        return array_values(array_unique([...FeatureParts::abilitiesOff(), ...InstanceAdministrators::abilitiesRefusedTo($user)]));
+    }
+
+    /**
      * @param  array<array-key, string>  $abilities
      * @return list<string>
      */
-    private static function offered(array $abilities): array
+    private static function offered(User $user, array $abilities): array
     {
-        return array_values(array_diff($abilities, FeatureParts::abilitiesOff()));
+        return array_values(array_diff($abilities, self::refused($user)));
     }
 
     /**

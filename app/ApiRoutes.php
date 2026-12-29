@@ -84,6 +84,9 @@ final class ApiRoutes
 
     public const PARAM_ACCESS_GRANT = 'accessGrant';
 
+    // Named after Community::planGrants() for the scoped binding (#1910)
+    public const PARAM_PLAN_GRANT = 'planGrant';
+
     // Named after Community::memberTags() for the scoped binding (#1389)
     public const PARAM_MEMBER_TAG = 'memberTag';
 
@@ -562,6 +565,15 @@ final class ApiRoutes
     public const COMMUNITY_ONLINE_MEMBERS = self::COMMUNITY.'/online-members';
 
     public const COMMUNITY_SPACE_ONLINE_MEMBERS = self::COMMUNITY_SPACE.'/online-members';
+
+    // The routes of the administrators of the instance (#1910, ADR 0090): under this prefix, everybody else gets the answer of an
+    // address that does not exist (HideInstanceRoutes)
+    public const INSTANCE = 'instance';
+
+    // The plans that were given to a community by hand
+    public const INSTANCE_COMMUNITY_PLAN_GRANTS = self::INSTANCE.'/'.self::COMMUNITY.'/plan-grants';
+
+    public const INSTANCE_COMMUNITY_PLAN_GRANT = self::INSTANCE_COMMUNITY_PLAN_GRANTS.'/{'.self::PARAM_PLAN_GRANT.'}';
 
     // The routes that only mark something as read or seen by the current member (ADR 0073): the pages send them by
     // themselves as the member reads, so they count in the reads of the API, never in its writes

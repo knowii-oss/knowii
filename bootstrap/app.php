@@ -18,12 +18,14 @@ use App\Http\Middleware\EndOutdatedSessions;
 use App\Http\Middleware\EnsureFeatureExists;
 use App\Http\Middleware\EnsureRequestIsJson;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\HideInstanceRoutes;
 use App\Http\Middleware\KeepAnswersOutOfTheBrowserCache;
 use App\Http\Middleware\LandOnlyOnOwnHostNames;
 use App\Http\Middleware\LimitRequestBodySize;
 use App\Http\Middleware\RecordLastVisit;
 use App\Http\Middleware\RefuseUnconfiguredInstance;
 use App\Http\Middleware\RequireActionProof;
+use App\Http\Middleware\RequireInstanceAdministrator;
 use App\Http\Middleware\RequireSecondFactorCode;
 use App\Http\Middleware\RequireTokenAbility;
 use App\Support\ErrorPages;
@@ -97,6 +99,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // for another one: right after the middleware that trusts the proxies, so that it reads the host name that the
         // proxy gives, and before every middleware that reads a session, a cookie or the database
         $middleware->insertAfter(TrustProxies::class, AnswerOnlyForOwnHostNames::class);
+
+        // The addresses of the administrators of the instance (#1910, ADR 0090) answer everybody else as an address that matches no
+        // route: right before the routes, so that nothing of the route is in the answer
+        $middleware->append(HideInstanceRoutes::class);
 
         $middleware->web(prepend: [
             // The browser stores no page and no JSON answer of a person who is signed in: before the session and the check of
@@ -186,6 +192,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // parameter of the route. The abilities also come before the limits of the route: a token without the ability
         // uses up no try of the account
         $middleware->prependToPriorityList(ThrottleRequests::class, RequireTokenAbility::class);
+        // Who the person is comes before what the token can do (#1910)
+        $middleware->prependToPriorityList(RequireTokenAbility::class, RequireInstanceAdministrator::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureEmailIsVerified::class);
 
         // Token abilities on the API routes (ADR 0022, #689): `ability:a,b` passes with any of them
@@ -193,6 +201,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'ability' => RequireTokenAbility::class,
             // The routes of a feature that an instance can switch off (#1908, ADR 0087): `feature:programs`
             'feature' => EnsureFeatureExists::class,
+            // The routes of the administrators of the instance (#1910, ADR 0090)
+            'instance.administrator' => RequireInstanceAdministrator::class,
             // The routes that visitors may read (#1387, ADR 0044)
             'auth.optional' => AuthenticateIfPresent::class,
             // A file that a browser opens with a plain link (#1515)

@@ -44,12 +44,16 @@ test('only these files name the plan of a community', function () {
         'app/Console/Commands/ShowPlansCommand.php',
         'app/Contracts/Plans/EndsCommunityPlans.php',
         'app/Contracts/Plans/GivesCommunityPlans.php',
+        // The routes of the administrators of the instance: who gave which plan
+        'app/Http/Controllers/API/InstancePlanGrantApiController.php',
+        'app/Http/Resources/CommunityPlanGrantResource.php',
         'app/Mail/PlanNotice.php',
         'app/Models/Community.php',
         'app/Models/CommunityPlanGrant.php',
         'app/Support/CommunityPlan.php',
         // Whether the instance stores personal data of the plans, for the legal texts
         'app/Support/FeatureParts.php',
+        'app/Support/GivenPlans.php',
         'app/Support/InstancePlans.php',
         'app/Support/PlanMailWords.php',
         // How many communities have a plan that gets smaller (`plans:check`)
@@ -70,6 +74,7 @@ test('only these files ask for a plan: a rule about who reads never does', funct
         'app/Console/Commands/ShowPlansCommand.php',
         'app/Support/CommunityPlan.php',
         'app/Support/Features.php',
+        'app/Support/GivenPlans.php',
         'app/Support/InstancePlans.php',
         'app/Support/PlanMailWords.php',
         'app/Support/Plans/Plan.php',
@@ -100,9 +105,11 @@ test('only one class writes the plan, and only the acts of an administrator writ
         // What was kept, and since when, is of the one class
         ->and(planFilesThatHold('/(kept_plan_key|plan_lost_on)[\'"]?\s*(=>(?! .date.)|=(?![=>]))/'))->toBe(['app/Support/CommunityPlan.php'])
         // Also a write through a row that was read before
-        ->and(array_values(array_intersect(planFilesThatHold('/\b(CommunityPlanGrant|community_plan_grants)\b/'), planFilesThatHold('/->(create|insert|insertGetId|update|updateOrCreate|firstOrCreate|delete|save|saveQuietly|upsert|forceDelete|forceFill)\(/'))))->toBe([
+        ->and(array_values(array_intersect(planFilesThatHold('/\b(CommunityPlanGrant|community_plan_grants|planGrants)\b/'), planFilesThatHold('/->(create|insert|insertGetId|update|updateOrCreate|firstOrCreate|delete|save|saveQuietly|upsert|forceDelete|forceFill)\(/'))))->toBe([
             'app/Actions/Plans/EndCommunityPlan.php',
             'app/Actions/Plans/GiveCommunityPlan.php',
+            // It has the relation, and writes other rows
+            'app/Models/Community.php',
             'app/Support/CommunityPlan.php',
         ])
         ->and(planFilesThatHold('/\bCommunityPlan::(settle|start|settleAll)\(/'))->toBe([

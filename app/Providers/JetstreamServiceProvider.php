@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Models\UserEntitlement;
 use App\Support\AccountDeletion;
 use App\Support\ActionProof;
+use App\Support\InstanceAdministrators;
 use App\Support\OidcEntitlements;
 use App\Support\OpenIdConnect;
 use Illuminate\Http\Request;
@@ -248,6 +249,10 @@ class JetstreamServiceProvider extends ServiceProvider
             // the content of other members. moderation:write is for the decision on a case
             'moderation:read',
             'moderation:write',
+            // The administrators of the instance (#1910, ADR 0090): read, give and end the plans of a community. Never in the default
+            // set, and offered to an administrator of an instance with plans only (ApiTokenController). The routes check the person
+            // first, whatever the token can do
+            ...InstanceAdministrators::ABILITIES,
         ];
 
         Jetstream::permissions($allPermissions);

@@ -61,10 +61,24 @@ A personal API token (created on the "API tokens" page of the user menu) has abi
 | `identities:read`   | Read the provider accounts that you connected to sign in: the issuer, a label and the dates, never the identifier at the provider (not in the default set) |
 | `identities:write`  | Disconnect a provider account (not in the default set)                |
 | `entitlements:read` | Read the entitlement keys that the sign-in provider reported for you and the date of the last check (not in the default set) |
+| `instance:read`     | Read the plan of any community and the plans that were given to it by hand. For an administrator of an instance with plans: nobody else is offered it, and it gives nobody else a right (not in the default set) |
+| `instance:write`    | Give a plan to a community by hand, or end one. For an administrator of an instance with plans, as `instance:read` (not in the default set) |
 
 ## The features of the instance
 
 An operator can switch features off ([ADR 0087](../adr/0087-one-class-answers-which-features-an-instance-has.md), #1908). `GET /features` (`Features - List`) gives the names of the ones that exist, for example `{ "features": ["programs"] }`. It needs no token. `plans` is never in the list, because only the managers of a community read about plans (#1910). Each route of a feature that is not in the list answers 404, before the check of the token and of its abilities. A token keeps the abilities of a feature that is off. They work again when the feature is back.
+
+## The plans that an administrator gives
+
+An operator can give an instance plans ([ADR 0090](../adr/0090-plans-are-configuration-and-open-tools-for-the-managers.md), #1910). An administrator of the instance, which is a verified account of `COMMUNITY_RESERVED_NAMES_OWNERS`, gives a community a plan by hand, or an exemption: the plan `all`. The routes do the same as the commands `plans:show`, `plans:give` and `plans:end`.
+
+| Route | What it does |
+| ----- | ------------ |
+| `GET /v1/instance/communities/{community}/plan-grants` | `plan`, `kept_plan` (the larger plan of before, which still counts, with `since`), `exemption` (the line of the file) and `grants`: each plan that was given by hand, the newest one first, with its reasons, its days and the names of the administrators. Ability `instance:read` |
+| `POST /v1/instance/communities/{community}/plan-grants` | Give a plan. Body: `plan`, `reason` (one line, the owner gets it by email), `until` (the last day in UTC, optional). 201 with what the `GET` gives. Ability `instance:write` |
+| `DELETE /v1/instance/communities/{community}/plan-grants/{plan_grant}` | End a plan. Body: `reason`. What the community could do until now is kept for it. 409 for a plan that ended already. Ability `instance:write` |
+
+The person comes first, before the ability and before the community. Everybody who is not an administrator gets the 404 of an address that does not exist, with the same body and the same headers: without an account, with the session, and with a token that has every ability. An instance without plans answers the same to everybody. A body that the server refuses is a 400 as everywhere, and `errors` names the fields.
 
 ## Member tags
 

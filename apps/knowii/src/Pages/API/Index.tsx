@@ -60,6 +60,12 @@ interface PermissionChoicesProps {
   onChange: (value: string[]) => void;
 }
 
+/**
+ * Why a permission of a token is not offered: its feature is off, or it is for the administrators of the instance (#1910)
+ */
+const offText = (permission: Permission): string =>
+  permission.startsWith('instance:') ? 'Your account cannot use this now' : 'Off on this instance';
+
 function PermissionChoices({ off = [], ...props }: PermissionChoicesProps) {
   return (
     <fieldset className="grid gap-2 sm:grid-cols-2">
@@ -80,7 +86,7 @@ function PermissionChoices({ off = [], ...props }: PermissionChoicesProps) {
               <span className="block text-xs text-muted">{API_TOKEN_PERMISSION_DESCRIPTIONS[permission]}</span>
             )}
             <code className="block text-xs text-muted">{permission}</code>
-            {off.includes(permission) && <span className="block text-xs font-bold text-muted">Off on this instance</span>}
+            {off.includes(permission) && <span className="block text-xs font-bold text-muted">{offText(permission)}</span>}
           </span>
         </label>
       ))}

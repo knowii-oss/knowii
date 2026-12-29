@@ -25,6 +25,7 @@ use App\Http\Controllers\API\FeatureApiController;
 use App\Http\Controllers\API\FreePreviewApiController;
 use App\Http\Controllers\API\GettingStartedApiController;
 use App\Http\Controllers\API\IndexingApiController;
+use App\Http\Controllers\API\InstancePlanGrantApiController;
 use App\Http\Controllers\API\InvitationImportApiController;
 use App\Http\Controllers\API\InviteLinkApiController;
 use App\Http\Controllers\API\InviteLinkJoinApiController;
@@ -524,6 +525,15 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
         // The person who opens an invite link: what it opens, and the join. Every link that does not work gives one 404
         Route::get(ApiRoutes::INVITE_LINK, [InviteLinkJoinApiController::class, 'show'])->middleware('ability:communities:read')->middleware('throttle:invite-links');
         Route::post(ApiRoutes::INVITE_LINK_MEMBERSHIP, [InviteLinkJoinApiController::class, 'join'])->middleware('ability:communities:write')->middleware('throttle:joins');
+
+        // The plans of a community, for an administrator of the instance (#1910, ADR 0090): the person is checked first, for a session
+        // and for each token. Everybody else gets the answer of an address that does not exist (HideInstanceRoutes). scopeBindings: a
+        // plan of another community gives a 404
+        Route::middleware(['feature:plans', 'instance.administrator'])->scopeBindings()->group(function () {
+            Route::get(ApiRoutes::INSTANCE_COMMUNITY_PLAN_GRANTS, [InstancePlanGrantApiController::class, 'index'])->middleware('ability:instance:read');
+            Route::post(ApiRoutes::INSTANCE_COMMUNITY_PLAN_GRANTS, [InstancePlanGrantApiController::class, 'store'])->middleware('ability:instance:write');
+            Route::delete(ApiRoutes::INSTANCE_COMMUNITY_PLAN_GRANT, [InstancePlanGrantApiController::class, 'destroy'])->middleware('ability:instance:write');
+        });
 
         Route::post(ApiRoutes::MARKDOWN_PREVIEW, [MarkdownApiController::class, 'preview'])->middleware('ability:posts:read')->middleware('throttle:markdown-preview');
     });
