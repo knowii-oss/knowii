@@ -60,7 +60,7 @@ test('two first spaces at once make one group: the community is locked before it
     DB::listen(function (QueryExecuted $query) use (&$steps, $outside) {
         $sql = strtolower($query->sql);
         $where = DB::transactionLevel() > $outside ? '' : ' outside';
-        if (preg_match('/from "communities" where .* for update$/', $sql) === 1) {
+        if (preg_match('/from "communities" where .* for no key update$/', $sql) === 1) {
             $steps[] = 'lock the community'.$where;
         } elseif (preg_match('/^select \* from "space_groups"/', $sql) === 1) {
             $steps[] = 'read the groups'.$where;

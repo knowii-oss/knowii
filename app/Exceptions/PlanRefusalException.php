@@ -24,10 +24,17 @@ class PlanRefusalException extends BusinessException implements ShouldntReport
     public const string NOT_AVAILABLE = 'not_available';
 
     /**
-     * @param  array{feature: string, plan: string|null, plan_url?: string}|null  $plan  For the people who read the plan only
+     * A number is reached: every reader gets this reason, and only a person who can read the plan gets the numbers.
+     * WARNING: aligned with LIMIT_REACHED_REASON (constants.ts)
      */
-    public function __construct(string $message, ?array $plan = null)
+    public const string LIMIT_REACHED = 'limit_reached';
+
+    /**
+     * @param  self::PLAN_REQUIRED|self::NOT_AVAILABLE|self::LIMIT_REACHED  $reason
+     * @param  array{feature?: string, limit?: string, used?: int, most?: int, plan?: string|null, plan_url?: string}  $plan  For the people who read the plan only
+     */
+    public function __construct(string $message, string $reason, array $plan = [])
     {
-        parent::__construct($message, metadata: $plan === null ? ['reason' => self::NOT_AVAILABLE] : ['reason' => self::PLAN_REQUIRED, ...$plan]);
+        parent::__construct($message, metadata: ['reason' => $reason, ...$plan]);
     }
 }

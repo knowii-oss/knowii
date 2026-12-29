@@ -82,6 +82,8 @@ beforeEach(function () {
     $this->withoutRoom = Event::factory()->inSpace($this->space)->create(['starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour()]);
     $this->draftWithRoom = Event::factory()->inSpace($this->space)->hostedBy($this->c['host'])->withRoom()->create(['state' => KnowiiEventState::Draft, 'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour()]);
     plansConfigured();
+    // One space more than the small plan gives
+    config()->set('plans.plans.0.limits.spaces', 1);
 });
 
 /**
@@ -119,7 +121,7 @@ function gatedActs(): array
         'a transfer' => ['never: the owner and an admin change places', fn () => app(TransfersCommunityOwnership::class)->transfer($owner(), $community(), ['member' => $c['admin']->cuid, 'password' => 'password'])],
         'a copy of an event' => ['never: the copy is a draft, and its publication asks', fn () => app(DuplicatesEvents::class)->duplicate($owner(), $event())],
 
-        'a space' => ['later', fn () => app(CreatesSpaces::class)->create($owner(), $community(), ['name' => 'One more', 'type' => 'discussion', 'visibility' => 'members', 'posting_policy' => 'members', 'space_group_cuid' => test()->group->cuid])],
+        'a space' => ['asks', fn () => app(CreatesSpaces::class)->create($owner(), $community(), ['name' => 'One more', 'type' => 'discussion', 'visibility' => 'members', 'posting_policy' => 'members', 'space_group_cuid' => test()->group->cuid])],
         'a private community' => ['later', fn () => app(CreatesCommunities::class)->create($owner(), ['name' => 'Night Readers', 'visibility' => 'private'])],
         'a community that becomes private' => ['later', fn () => app(UpdatesCommunities::class)->update($owner(), $community(), ['visibility' => 'private'])],
         'a community that becomes by invitation' => ['later', fn () => app(UpdatesCommunityJoinPolicy::class)->update($owner(), $community(), ['join_policy' => 'invitation'])],
@@ -209,8 +211,8 @@ test('without plans, no act waits for the end of a plan', function (array $setti
     foreach (gatedActs() as $name => [, $act]) {
         $strengths = [];
         gateAndWrites($act, $strengths);
-        // A transfer changes the owner in the row of the community, so it always held it
-        expect(in_array('no key update', $strengths, true))->toBe($name === 'a transfer', $name);
+        // A transfer changes the owner in the row of the community, so it always held it. A new space counts the spaces of the community
+        expect(in_array('no key update', $strengths, true))->toBe(in_array($name, ['a transfer', 'a space'], true), $name);
     }
 })->with(['no file' => [['plans' => null]], 'a file, and the plans switched off' => [['features.off' => ['plans']]]]);
 

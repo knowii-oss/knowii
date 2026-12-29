@@ -6,6 +6,7 @@ use App\Contracts\Communities\UpdatesGettingStarted;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiNoAccessKind;
+use App\Enums\KnowiiPlanGate;
 use App\Enums\KnowiiSpaceType;
 use App\Http\Resources\GettingStartedResource;
 use App\Http\Resources\MemberWithRoleResource;
@@ -30,6 +31,7 @@ use App\Support\MemberTagsOfMembers;
 use App\Support\NextPrograms;
 use App\Support\NoAccess;
 use App\Support\OidcEntitlements;
+use App\Support\PlanGate;
 use App\Support\PublicCommunity;
 use App\Support\RunningPrograms;
 use App\Support\SpaceTree;
@@ -228,6 +230,7 @@ class CommunityController extends Controller
             ],
             // The member management screen offers only the roles below this one (#1242)
             'currentRole' => $this->currentRole($request, $community),
+            ...PlanGate::closed($community, $request->user(), KnowiiPlanGate::Spaces),
         ]);
     }
 

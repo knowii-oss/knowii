@@ -18,6 +18,14 @@ use Illuminate\Support\Facades\DB;
 final class CommunityUse
 {
     /**
+     * The spaces alone: a new one counts them under the lock of the community
+     */
+    public static function spaces(Community $community): int
+    {
+        return $community->spaces()->count();
+    }
+
+    /**
      * By the value of KnowiiLimit
      *
      * @return array<string, int>

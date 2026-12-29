@@ -2,7 +2,10 @@
 
 namespace App\Support;
 
+use App\Constants;
+use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiFeature;
+use App\Enums\KnowiiLimit;
 use App\Enums\KnowiiPlanGate;
 use App\Exceptions\PlanRefusalException;
 use App\Models\Community;
@@ -41,7 +44,16 @@ final readonly class PlanGate
             default => 'for key share',
         };
 
-        return new self(Community::query()->whereKey($community->id)->lock($strength)->firstOrFail());
+        return self::lock($community, $strength);
+    }
+
+    /**
+     * The same for an action that counts what is there: with and without plans, two of them come one after the other, so the second one
+     * counts the row of the first one. A post, a comment and a new member do not wait
+     */
+    public static function lockToCount(Community $community): self
+    {
+        return self::lock($community, 'for no key update');
     }
 
     /**
@@ -51,7 +63,7 @@ final readonly class PlanGate
      */
     public function programs(User $person): void
     {
-        if (self::isClosed($this->community, KnowiiPlanGate::Programs)) {
+        if (self::isOnlyInALargerPlan($this->community, KnowiiFeature::Programs)) {
             throw PlanRefusals::programs($this->community, $person);
         }
     }
@@ -63,7 +75,7 @@ final readonly class PlanGate
      */
     public function publication(User $person): void
     {
-        if (self::isClosed($this->community, KnowiiPlanGate::Programs)) {
+        if (self::isOnlyInALargerPlan($this->community, KnowiiFeature::Programs)) {
             throw PlanRefusals::publication($this->community, $person);
         }
     }
@@ -75,8 +87,21 @@ final readonly class PlanGate
      */
     public function steps(User $person): void
     {
-        if (self::isClosed($this->community, KnowiiPlanGate::Steps)) {
+        if (self::isOnlyInALargerPlan($this->community, KnowiiFeature::Programs)) {
             throw PlanRefusals::steps($this->community, $person);
+        }
+    }
+
+    /**
+     * One more space. Take the gate with lockToCount(), or two new spaces can share the last place
+     *
+     * @throws PlanRefusalException
+     */
+    public function space(User $person): void
+    {
+        $full = self::fullSpaces($this->community);
+        if ($full !== null) {
+            throw PlanRefusals::spaces($this->community, $person, $full['used'], $full['most']);
         }
     }
 
@@ -101,8 +126,9 @@ final readonly class PlanGate
         return ['closed_gates' => static function () use ($community, $reader, $gates): ?array {
             $closed = [];
             foreach ($gates as $gate) {
-                if (self::isClosed($community, $gate)) {
-                    $closed[$gate->value] = PlanRefusals::notice($community, $reader, $gate);
+                $notice = self::notice($community, $reader, $gate);
+                if ($notice !== null) {
+                    $closed[$gate->value] = $notice;
                 }
             }
 
@@ -110,11 +136,42 @@ final readonly class PlanGate
         }];
     }
 
-    private static function isClosed(Community $community, KnowiiPlanGate $gate): bool
+    /**
+     * @param  'for update'|'for no key update'|'for key share'  $strength
+     */
+    private static function lock(Community $community, string $strength): self
     {
-        return match ($gate) {
-            KnowiiPlanGate::Programs, KnowiiPlanGate::Steps => self::isOnlyInALargerPlan($community, KnowiiFeature::Programs),
-        };
+        return new self(Community::query()->whereKey($community->id)->lock($strength)->firstOrFail());
+    }
+
+    /**
+     * @return array{message: string, plan_url?: string}|null
+     */
+    private static function notice(Community $community, User $reader, KnowiiPlanGate $gate): ?array
+    {
+        if ($gate !== KnowiiPlanGate::Spaces) {
+            return self::isOnlyInALargerPlan($community, KnowiiFeature::Programs) ? PlanRefusals::notice($community, $reader, $gate) : null;
+        }
+        $full = self::fullSpaces($community);
+
+        return $full === null ? null : PlanRefusals::noticeOf(PlanRefusals::spaces($community, $reader, $full['used'], $full['most']));
+    }
+
+    /**
+     * The numbers when the plan gives no more spaces, or null. At the most of the platform, whatever the plan is, no larger one helps:
+     * CreateSpace has words of its own for it
+     *
+     * @return array{used: int, most: int}|null
+     */
+    private static function fullSpaces(Community $community): ?array
+    {
+        $most = Features::limit($community, KnowiiLimit::Spaces);
+        if ($most === null) {
+            return null;
+        }
+        $used = CommunityUse::spaces($community);
+
+        return $used >= $most && $used < Constants::MAX_SPACES_PER_COMMUNITY ? ['used' => $used, 'most' => $most] : null;
     }
 
     /**
@@ -132,6 +189,8 @@ final readonly class PlanGate
     {
         return match ($gate) {
             KnowiiPlanGate::Programs, KnowiiPlanGate::Steps => Gate::forUser($reader)->allows('manage', [Program::class, $community]),
+            // No plan limits a personal community
+            KnowiiPlanGate::Spaces => $community->visibility !== KnowiiCommunityVisibility::Personal && Gate::forUser($reader)->allows('manageSpaces', $community),
         };
     }
 }

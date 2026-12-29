@@ -112,6 +112,9 @@ test('a limit is asked where the room is given and where the managers read it, a
         // How much a community uses of each one (#1910)
         'app/Support/CommunityUse.php',
         'app/Support/Features.php',
+        // The gate of a new space, and its words (#1910)
+        'app/Support/PlanGate.php',
+        'app/Support/PlanRefusals.php',
         // Which numbers of a new file are lower, for the operator (#1910)
         'app/Support/Plans/PlansCheck.php',
         // The file of the plans (#1910): which numbers it can name
