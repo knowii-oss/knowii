@@ -383,6 +383,8 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
                   rows={POST_EDITOR_ROWS}
                   invalid={!!errors.body}
                   images={images}
+                  // A lock screen has no player (#1421)
+                  videos={false}
                   aria-describedby={describedBy(errors.body && 'lock-screen-body-error', 'lock-screen-body-count')}
                 />
               )}

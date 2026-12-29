@@ -233,7 +233,7 @@ export const KeyboardPath: Story = {
 /**
  * `compact`, for the message field of a chat: where the editor has little room (its container is under 36rem wide, or the
  * window is under 50rem high), it is one row. The button "Formatting and preview" (`aria-expanded`) shows the tabs, the
- * toolbar and the Markdown hint, and the field grows with its text. The place gives the container: an element with the class
+ * toolbar and the help, and the field grows with its text. The place gives the container: an element with the class
  * `@container` around the editor. With more room, the editor is the usual one.
  */
 export const Compact: Story = {
@@ -280,6 +280,8 @@ export const ToolbarKeyboardPath: Story = {
     await step('Tab reaches the first button, and the next Tab goes to the text', async () => {
       await expect(toolbar.getAllByRole('button').filter((button) => button.tabIndex === 0)).toEqual([bold]);
       canvas.getByRole('tab', { name: 'Write' }).focus();
+      await userEvent.tab();
+      await expect(canvas.getByRole('button', { name: 'Formatting help' })).toHaveFocus();
       await userEvent.tab();
       await expect(bold).toHaveFocus();
       await userEvent.tab();
