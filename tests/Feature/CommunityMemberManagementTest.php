@@ -329,6 +329,22 @@ test('another account cannot use the link of an invitation (#1242)', function ()
         ->and($invitation->fresh())->not->toBeNull();
 });
 
+test('the page of an invitation shows the start of the address only (#1595)', function (string $email, string $start) {
+    $invitation = $this->c['community']->communityInvitations()->create(['email' => $email, 'role' => KnowiiCommunityMemberRole::Member]);
+
+    $response = $this->actingAs($this->c['outsider'])->get(acceptUrl($invitation))
+        ->assertSessionHas('flash.banner', 'This invitation is for another email address: it starts with "'.$start.'". Sign in with the account of that address.');
+    $page = $this->get($response->headers->get('Location') ?? '')->assertOk();
+
+    // The rest of the name and the domain are on no part of the page that the person sees
+    expect($page->getContent())->not->toContain($email)->not->toContain(mb_strtolower($email))->not->toContain('grove-of-notes');
+})->with([
+    'a name' => ['Grace.Hopper@grove-of-notes.example', 'Gr'],
+    'a short name' => ['ada@grove-of-notes.example', 'a'],
+    'one letter' => ['a@grove-of-notes.example', 'a'],
+    'letters of two bytes' => ['Émilie@grove-of-notes.example', 'Ém'],
+]);
+
 test('an expired invitation does not work (#1242)', function () {
     $community = $this->c['community'];
     $grace = User::factory()->withUserProfile()->create(['email' => 'grace@example.com']);
