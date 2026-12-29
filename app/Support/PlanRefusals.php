@@ -86,11 +86,12 @@ final class PlanRefusals
     /**
      * The same room, for a person who can only join it. It says nothing about the community
      *
+     * @param  bool  $isOver  The event is over: another place helps nobody any more
      * @return array{message: string}
      */
-    public static function closedRoom(): array
+    public static function closedRoom(bool $isOver): array
     {
-        return ['message' => 'The room cannot open at the moment. The host can choose another place for this event.'];
+        return ['message' => 'The room cannot open at the moment.'.($isOver ? '' : ' The host can choose another place for this event.')];
     }
 
     /**

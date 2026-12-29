@@ -144,8 +144,8 @@ test('an act that gives an event a live room, and waits for the end of a plan, r
     'a room that opens' => [KnowiiEventState::Published, 0.5, fn (User $owner, Event $event) => app(RunsRooms::class)->open($owner, $event), 'The room of this event cannot open: live rooms are in the plan'],
 ]);
 
-test('"no room" and "a room" on one event at the same moment: the second one asks with the event of now', function () {
-    planRoomRace(KnowiiEventState::Published, 24, function (Community $community, User $owner, Event $event): void {
+test('"no room" and "a room" on one event at the same moment: the second one asks with the event of now', function (KnowiiEventState $state) {
+    planRoomRace($state, 24, function (Community $community, User $owner, Event $event): void {
         DB::table('communities')->update(['plan_key' => 'acorn']);
         $save = fn (bool $hasRoom): string => planRaceAnswer(fn () => app(UpdatesEvents::class)->update($owner->fresh(), Event::query()->findOrFail($event->id), ['has_room' => $hasRoom]));
 
@@ -154,4 +154,4 @@ test('"no room" and "a room" on one event at the same moment: the second one ask
         $answer = changesAtTheSameMoment(fn () => $save(false), fn (): string => $save(true), '/from "events" .* for update$/');
         expect($answer)->toStartWith('Live rooms are in the plan')->and($event->fresh()->has_room)->toBeFalse();
     });
-});
+})->with(['published' => [KnowiiEventState::Published], 'a draft' => [KnowiiEventState::Draft]]);

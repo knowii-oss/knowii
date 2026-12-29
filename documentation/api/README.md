@@ -344,7 +344,7 @@ What the plan of a community does not give is a 403 with `metadata.reason`, afte
 
 | `metadata.reason` | Who gets it | What else is in `metadata` |
 | ----------------- | ----------- | -------------------------- |
-| `plan_required` | The owner and the admins. With a token: only with the ability `communities:read` | `feature` (its name, as in `GET /v1/features`), `plan` (the key of the smallest plan that has it; null when no plan of the instance has it) and `plan_url` (the page "Plan"; not there without a `plan`) |
+| `plan_required` | The owner and the admins of a shared community. With a token: only with the ability `communities:read` | `feature` (its name, as in `GET /v1/features`), `plan` (the key of the smallest plan that has it; null when no plan of the instance has it) and `plan_url` (the page "Plan"; not there without a `plan`) |
 | `not_available` | Everybody else who can do it | Nothing: the answer names no plan |
 | `limit_reached` | Everybody who can do it, when a number of the plan is reached | For the people of `plan_required` only: `limit` (its name, as in `GET /v1/communities/{community}/plan`), `used`, `most`, `plan` (the key of the smallest plan that has a place for one more; null when none has) and `plan_url` (not there without a `plan`). For everybody else, nothing |
 
@@ -353,11 +353,11 @@ The routes that ask the plan for `programs`: a new program (also from a course),
 The routes that ask the plan for `rooms`:
 
 - `POST .../events` with `has_room` true, also for a draft;
-- `PATCH .../events/{event}`, when the event gets a live room, or when an event in a live room that is over gets a new day;
+- `PATCH .../events/{event}`, when the event gets a live room, or when an event in a live room that is over gets a time that is still to come;
 - `PUT .../events/{event}/state`, for the publication of an event in a live room that is not over, also of a cancelled one;
-- `POST .../room/sessions`, when the room is not open.
+- `POST .../room/sessions`, when the room is not open, until 2 hours after the end of the event.
 
-The first three also have the words in `errors.has_room`. An event that has a live room keeps it, with its answers and its reminders: a correction, a copy, a cancel, another time for an event that is not over, and to take the room away never ask. An open room goes on, and nobody needs the plan to join it. `GET .../room` has `cannot_open` when the room cannot open for this reason: `message`, and `plan_url` for the people of `plan_required`.
+The first three also have the words in `errors.has_room`. An event that has a live room keeps it, with its answers and its reminders: a correction, a copy, a cancel, another time for an event that is not over, a later end while the room is open, and to take the room away never ask. An open room goes on, and nobody needs the plan to join it. `GET .../room` has `cannot_open` when the room cannot open for this reason: `message`, and `plan_url` for the people of `plan_required`.
 
 The route that asks the plan for the number of `spaces`: `POST /v1/communities/{community}/spaces`. A community can have more spaces than its plan gives, from before: all of them stay, with everything in them. To change, move, order or delete a space never asks, and neither does a space group. At 200 spaces, the answer is the 422 of every community, whatever its plan is.
 

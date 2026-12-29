@@ -107,7 +107,7 @@ final readonly class PlanGate
 
     /**
      * An event that gets a live room, or a place in the calendar of the rooms that it did not have: a new event, a publication, or an
-     * event that is over and moves to a new day. A copy is a draft and keeps the choice: its publication asks
+     * event that is over and gets a time that is still to come. A copy is a draft and keeps the choice: its publication asks
      *
      * @throws PlanRefusalException
      */
@@ -146,7 +146,7 @@ final readonly class PlanGate
             return null;
         }
 
-        return $canOpen ? PlanRefusals::noticeOf(PlanRefusals::opening($community, $reader, $isOver)) : PlanRefusals::closedRoom();
+        return $canOpen ? PlanRefusals::noticeOf(PlanRefusals::opening($community, $reader, $isOver)) : PlanRefusals::closedRoom($isOver);
     }
 
     /**
