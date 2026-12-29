@@ -8,6 +8,7 @@ use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Event;
+use App\Models\Page;
 use App\Models\Program;
 use App\Models\Space;
 use App\Models\SpaceGroup;
@@ -88,6 +89,39 @@ test('a member, a moderator and a visitor never read a word about a plan', funct
     }
     expect($read)->toBeGreaterThanOrEqual($role === null ? 2 : 8);
 })->with(['member', 'moderator', 'a visitor' => null]);
+
+test('a moderator who meets a closed gate reads no word about a plan, before a press and after it', function (?string $file) {
+    // Nothing of before is kept, and a moderator writes the programs
+    DB::table('communities')->update(['plan_key' => 'acorn', 'kept_plan_key' => null, 'plan_lost_on' => null]);
+    $this->community->update(['moderator_permissions' => [...$this->community->moderatorPermissions(), 'manage_spaces' => true]]);
+    if ($file === 'no plan has it') {
+        config()->set('plans.plans', array_map(static fn (array $plan): array => [...$plan, 'features' => []], config()->array('plans.plans')));
+    }
+    $course = Space::factory()->inGroup($this->space->spaceGroup)->create(['type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Members]);
+    Page::factory()->inSpace($course)->create();
+    $draft = Program::factory()->create(['community_id' => $this->community->id]);
+    $slug = ['communitySlug' => $this->community->slug];
+
+    $pages = [route('programs.index', $slug), route('programs.create', $slug), route('programs.edit', [...$slug, 'programSlug' => $draft->slug]), route('spaces.show', [...$slug, 'spaceSlug' => $course->slug])];
+    foreach ($pages as $address) {
+        expect(planWordsAnswer('moderator', $address))->toStartWith('200')->toContain('closed_gates')->toContain('at the moment')->not->toMatch(PLAN_WORDS, $address)
+            // The scan sees what it looks for
+            ->and(planWordsAnswer('admin', $address))->toMatch(PLAN_WORDS, $address);
+    }
+
+    $programs = '/'.ApiRoutes::BASE_PATH."/communities/{$this->community->cuid}/programs";
+    foreach ([
+        ['POST', $programs, ['title' => 'A new one']],
+        ['POST', "{$programs}/from-course/{$course->cuid}", []],
+        ['POST', "{$programs}/{$draft->cuid}/publish", []],
+        ['PUT', "{$programs}/{$draft->cuid}/path", ['stages' => [['steps' => [['target' => ['type' => 'link', 'url' => 'https://example.com/1'], 'title' => 'One']]]]]],
+    ] as [$method, $address, $body]) {
+        app('auth')->forgetGuards();
+        $answer = $this->actingAs(User::query()->findOrFail($this->c['moderator']->id), 'web')->json($method, $address, $body)->assertForbidden();
+        // Also what a program reads: the reason has no name of a plan
+        expect($answer->json('metadata'))->toBe(['reason' => 'not_available'])->and((string) $answer->getContent())->not->toMatch(PLAN_WORDS, $address);
+    }
+})->with(['a plan has it' => [null], 'no plan has it']);
 
 test('the owner and the admins do read them, on the page and in the settings: the scan sees what it looks for', function (string $role) {
     $slug = ['communitySlug' => $this->community->slug];

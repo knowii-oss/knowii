@@ -1,0 +1,201 @@
+<?php
+
+use App\Contracts\Communities\CreatesCommunities;
+use App\Contracts\Communities\TransfersCommunityOwnership;
+use App\Contracts\Communities\UpdatesCommunities;
+use App\Contracts\Communities\UpdatesCommunityJoinPolicy;
+use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
+use App\Contracts\CommunityMembers\InvitesCommunityMembers;
+use App\Contracts\CommunityMembers\JoinsCommunities;
+use App\Contracts\CommunityMembers\UpdatesCommunityMemberRoles;
+use App\Contracts\Events\CreatesEvents;
+use App\Contracts\Events\DuplicatesEvents;
+use App\Contracts\Events\SetsEventStates;
+use App\Contracts\Events\UpdatesEvents;
+use App\Contracts\InviteLinks\JoinsCommunitiesThroughInviteLinks;
+use App\Contracts\Programs\ArchivesPrograms;
+use App\Contracts\Programs\CreatesPrograms;
+use App\Contracts\Programs\CreatesProgramsFromCourses;
+use App\Contracts\Programs\PublishesPrograms;
+use App\Contracts\Programs\SavesProgramPaths;
+use App\Contracts\Programs\UnpublishesPrograms;
+use App\Contracts\Programs\UpdatesPrograms;
+use App\Contracts\Rooms\RunsRooms;
+use App\Contracts\Spaces\CreatesSpaces;
+use App\Enums\KnowiiCommunityJoinPolicy;
+use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiSpaceType;
+use App\Enums\KnowiiSpaceVisibility;
+use App\Exceptions\PlanRefusalException;
+use App\Models\Community;
+use App\Models\Event;
+use App\Models\InviteLink;
+use App\Models\Page;
+use App\Models\Program;
+use App\Models\ProgramStage;
+use App\Models\ProgramStep;
+use App\Models\Space;
+use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+
+/*
+ * Every way that makes something which a plan gives or counts (#1910, ADR 0090): it takes the gate of the plan before its first row, and
+ * on a small plan the gate refuses it. PlanGateFilesTest finds a new file; this test finds a new way inside a file. Acorn has no
+ * feature, and Forest has them all.
+ */
+
+// The writes that a gate comes before
+const GATED_WRITE = '/^(insert into "(programs|program_steps|community_members|community_invitations|spaces|events|room_sessions|communities)"|update "programs" set .*"state"|update "community_members" set .*"role"|update "communities" set .*"(visibility|join_policy)"|update "events" set .*"(has_room|state|starts_at)")/';
+
+// PlanGate::lockForPlan() with plans: the whole row, with a lock that waits for the end of a plan
+const GATE_OF_THE_PLAN = '/^select \* from "communities" where .* for (update|no key update)$/';
+
+const GATED_ACTS = [
+    'a new program', 'a new program with a path', 'a program from a course', 'a publication', 'a publication of a program that was a draft again', 'a publication of an archived program', 'one more step', 'one more step, with the words',
+    'a program goes back to draft', 'a program goes to the archive', 'a transfer', 'a copy of an event',
+    'a space', 'a private community', 'a community that becomes private', 'a community that becomes by invitation', 'a person who joins', 'a person who accepts an invitation', 'a person who joins through a link',
+    'a member who becomes a moderator', 'an invitation with a role', 'an event in a live room', 'an event that gets a new time', 'a cancelled event that comes back', 'a live room that opens',
+];
+
+beforeEach(function () {
+    Mail::fake();
+    roomsSetUp($this);
+    $this->community = $this->c['community'];
+    $this->community->update(['visibility' => KnowiiCommunityVisibility::Public, 'join_policy' => KnowiiCommunityJoinPolicy::Open]);
+    $this->course = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Members]);
+    $this->lesson = Page::factory()->inSpace($this->course)->create();
+    $this->program = Program::factory()->create(['community_id' => $this->community->id, 'outcome' => 'Ten notes']);
+    $this->stage = ProgramStage::factory()->ofProgram($this->program)->create();
+    $this->step = ProgramStep::factory()->inStage($this->stage)->create();
+    $this->invitation = $this->community->communityInvitations()->create(['email' => $this->c['outsider']->email, 'role' => KnowiiCommunityMemberRole::Member]);
+    $this->link = InviteLink::factory()->create(['community_id' => $this->community->id]);
+    plansConfigured();
+});
+
+/**
+ * Each act: `asks` the plan, `later` (its gate comes with another slice of #1910, which then says `asks` here), or why it never asks
+ *
+ * @return array<string, array{string, Closure(): mixed}>
+ */
+function gatedActs(): array
+{
+    $c = test()->c;
+    $owner = fn (): User => User::query()->findOrFail($c['owner']->id);
+    $community = fn (): Community => Community::query()->findOrFail($c['community']->id);
+    $program = fn (): Program => Program::query()->findOrFail(test()->program->id);
+    $event = fn (): Event => Event::query()->findOrFail(test()->event->id);
+    $oneMore = [['cuid' => test()->stage->cuid, 'steps' => [['cuid' => test()->step->cuid], ['target' => ['type' => 'page', 'cuid' => test()->lesson->cuid]]]]];
+    $published = function () use ($program): Program {
+        $program()->update(['state' => 'published', 'published_at' => now()]);
+
+        return $program();
+    };
+    $meeting = ['title' => 'Office hour', 'starts_at' => now()->addDays(3)->toIso8601String(), 'ends_at' => now()->addDays(3)->addHour()->toIso8601String(), 'time_zone' => 'UTC', 'state' => 'published'];
+
+    return [
+        'a new program' => ['asks', fn () => app(CreatesPrograms::class)->create($owner(), $community(), ['title' => 'A new one'])],
+        'a new program with a path' => ['asks', fn () => app(CreatesPrograms::class)->create($owner(), $community(), ['title' => 'A new one', 'stages' => [['steps' => [$oneMore[0]['steps'][1]]]]])],
+        'a program from a course' => ['asks', fn () => app(CreatesProgramsFromCourses::class)->create($owner(), $community(), test()->course->cuid)],
+        'a publication' => ['asks', fn () => app(PublishesPrograms::class)->publish($owner(), $program())],
+        'a publication of a program that was a draft again' => ['asks', fn () => app(PublishesPrograms::class)->publish($owner(), app(UnpublishesPrograms::class)->unpublish($owner(), $published()))],
+        'a publication of an archived program' => ['asks', fn () => app(PublishesPrograms::class)->publish($owner(), app(ArchivesPrograms::class)->archive($owner(), $published()))],
+        'one more step' => ['asks', fn () => app(SavesProgramPaths::class)->save($owner(), $program(), ['stages' => $oneMore])],
+        'one more step, with the words' => ['asks', fn () => app(UpdatesPrograms::class)->update($owner(), $program(), ['title' => 'Another title', 'stages' => $oneMore])],
+
+        'a program goes back to draft' => ['never: the way out', fn () => app(UnpublishesPrograms::class)->unpublish($owner(), $published())],
+        'a program goes to the archive' => ['never: the way out', fn () => app(ArchivesPrograms::class)->archive($owner(), $published())],
+        'a transfer' => ['never: the owner and an admin change places', fn () => app(TransfersCommunityOwnership::class)->transfer($owner(), $community(), ['member' => $c['admin']->cuid, 'password' => 'password'])],
+        'a copy of an event' => ['never: the copy is a draft, and its publication asks', fn () => app(DuplicatesEvents::class)->duplicate($owner(), $event())],
+
+        'a space' => ['later', fn () => app(CreatesSpaces::class)->create($owner(), $community(), ['name' => 'One more', 'type' => 'discussion', 'visibility' => 'members', 'posting_policy' => 'members', 'space_group_cuid' => test()->group->cuid])],
+        'a private community' => ['later', fn () => app(CreatesCommunities::class)->create($owner(), ['name' => 'Night Readers', 'visibility' => 'private'])],
+        'a community that becomes private' => ['later', fn () => app(UpdatesCommunities::class)->update($owner(), $community(), ['visibility' => 'private'])],
+        'a community that becomes by invitation' => ['later', fn () => app(UpdatesCommunityJoinPolicy::class)->update($owner(), $community(), ['join_policy' => 'invitation'])],
+        'a person who joins' => ['later', fn () => app(JoinsCommunities::class)->join($c['outsider']->fresh(), $community())],
+        'a person who accepts an invitation' => ['later', fn () => app(AcceptsCommunityInvitations::class)->accept($c['outsider']->fresh(), test()->invitation->fresh())],
+        'a person who joins through a link' => ['later', fn () => app(JoinsCommunitiesThroughInviteLinks::class)->join($c['outsider']->fresh(), test()->link->token)],
+        'a member who becomes a moderator' => ['later', fn () => app(UpdatesCommunityMemberRoles::class)->update($owner(), $community(), $c['member']->cuid, ['role' => 'moderator'])],
+        'an invitation with a role' => ['later', fn () => app(InvitesCommunityMembers::class)->invite($owner(), $community(), ['email' => 'new@example.com', 'role' => 'moderator'])],
+        'an event in a live room' => ['later', fn () => app(CreatesEvents::class)->create($owner(), test()->space, [...$meeting, 'has_room' => true])],
+        'an event that gets a new time' => ['later', fn () => app(UpdatesEvents::class)->update($owner(), $event(), ['starts_at' => now()->addDays(3)->toIso8601String(), 'ends_at' => now()->addDays(3)->addHour()->toIso8601String(), 'time_zone' => 'UTC'])],
+        'a cancelled event that comes back' => ['later', function () use ($owner, $event) {
+            app(SetsEventStates::class)->setState($owner(), $event(), ['state' => 'cancelled']);
+
+            return app(SetsEventStates::class)->setState($owner(), $event(), ['state' => 'published']);
+        }],
+        'a live room that opens' => ['later', fn () => app(RunsRooms::class)->open($c['host']->fresh(), $event())],
+    ];
+}
+
+/**
+ * The gate and the writes of an act, in their order
+ *
+ * @param  list<string>  $strengths  Gets the lock of each gate
+ * @return list<string>
+ */
+function gateAndWrites(Closure $act, array &$strengths = []): array
+{
+    $steps = [];
+    $isOn = true;
+    DB::listen(function (QueryExecuted $query) use (&$steps, &$isOn, &$strengths): void {
+        $sql = strtolower($query->sql);
+        if ($isOn && preg_match(GATE_OF_THE_PLAN, $sql, $match) === 1) {
+            $steps[] = 'gate';
+            $strengths[] = $match[1];
+        } elseif ($isOn && preg_match(GATED_WRITE, $sql, $match) === 1) {
+            $steps[] = $match[1];
+        }
+    });
+    DB::beginTransaction();
+    try {
+        $act();
+    } finally {
+        $isOn = false;
+        DB::rollBack();
+    }
+
+    return $steps;
+}
+
+test('each act that a plan gives takes the gate before its first row, and a small plan refuses it', function (string $name) {
+    [$what, $act] = gatedActs()[$name];
+
+    DB::table('communities')->update(['plan_key' => 'forest']);
+    $steps = gateAndWrites($act);
+    // The act does what its name says, or this test sees nothing
+    expect(array_filter($steps, static fn (string $step): bool => $step !== 'gate'))->not->toBe([]);
+    if ($what === 'asks') {
+        $first = array_search('gate', $steps, true);
+        // What an act does before its own gate is another act: the way back to draft in the test
+        $before = $first === false ? $steps : array_slice($steps, 0, $first);
+        expect($first)->not->toBeFalse()->and(array_filter($before, static fn (string $write): bool => ! str_starts_with($write, 'update "programs"')))->toBe([])
+            ->and(array_slice($steps, (int) $first + 1))->not->toBe([]);
+    }
+
+    DB::table('communities')->update(['plan_key' => 'acorn']);
+    $isRefused = false;
+    try {
+        gateAndWrites($act);
+    } catch (PlanRefusalException) {
+        $isRefused = true;
+    } catch (Throwable) {
+        // Another rule stops it: the choice of a live room asks since P1
+    }
+    expect($isRefused)->toBe($what === 'asks', "{$name}: {$what}");
+})->with(GATED_ACTS);
+
+test('without plans, no act waits for the end of a plan', function () {
+    config()->set('plans', null);
+    foreach (gatedActs() as $name => [, $act]) {
+        $strengths = [];
+        gateAndWrites($act, $strengths);
+        expect($strengths)->not->toContain('no key update', $name);
+    }
+});
+
+test('each act of the walk has a name in the list', function () {
+    expect(array_keys(gatedActs()))->toBe(GATED_ACTS);
+});
