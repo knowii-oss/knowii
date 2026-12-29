@@ -38,9 +38,12 @@ $calls = [
             Carbon::setTestNow();
         }
     },
-    'allowCamera' => static fn (string $room, string $person, bool $isAllowed): bool => $server->allow(
-        new MediaPlace($room, $person, [KnowiiMediaSource::Microphone, ...($isAllowed ? [KnowiiMediaSource::Camera] : [])]),
-    ),
+    // The whole of what this person may send beside the microphone, as RoomSources gives it
+    'allow' => static fn (string $room, string $person, array $what): bool => $server->allow(new MediaPlace($room, $person, [
+        KnowiiMediaSource::Microphone,
+        ...(in_array('camera', $what, true) ? [KnowiiMediaSource::Camera] : []),
+        ...(in_array('screen', $what, true) ? [KnowiiMediaSource::Screen, KnowiiMediaSource::ScreenSound] : []),
+    ])),
     'mute' => static fn (string $room, string $person): bool => $server->mute($room, $person, KnowiiMediaSource::Microphone),
     'people' => static fn (string $room): array => array_column($server->people($room), 'identity'),
     'remove' => static fn (string $room, string $person) => $server->removePerson($room, $person),

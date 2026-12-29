@@ -276,7 +276,7 @@ export async function apiLastRequest(
 export async function apiMetadataRequest<T>(
   method: ApiMethod,
   url: string,
-  schema: z.ZodType<T>,
+  schema: z.ZodType<T> | null,
   failureMessage: string,
   body?: unknown,
 ): Promise<ApiMetadataResult<T>> {

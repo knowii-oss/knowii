@@ -48,7 +48,7 @@ const ask = (name, ...given) =>
     ours.stdin.write(`${JSON.stringify([name, given])}\n`);
   });
 
-const CALLS = ['openRoom', 'allowCamera', 'mute', 'people', 'remove', 'endRoom'];
+const CALLS = ['openRoom', 'allow', 'mute', 'people', 'remove', 'endRoom'];
 const calls = {
   ...Object.fromEntries(CALLS.map((name) => [name, (...given) => ask(name, ...given)])),
   sign: async (...given) => ({ url, token: await ask('sign', ...given) }),

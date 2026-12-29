@@ -774,7 +774,7 @@ describe('the camera in the room', () => {
 
   it('follows our server when it takes the right back, and the team when it turns the microphone off', async () => {
     await goIn(['microphone', 'camera']);
-    api.media.allowCamera(api.name, 'u1', false);
+    api.media.allow(api.name, 'u1', []);
     await settle(1000);
     expect(session.devices.getState().camera.on).toBe(false);
     expect(state().notice).toBe('Your camera was turned off. You can turn it on again.');

@@ -1,5 +1,6 @@
-import type { LocalTrackPublication, Participant, RemoteTrack } from 'livekit-client';
+import type { LocalTrackPublication, Participant, RemoteTrack, TrackPublishOptions } from 'livekit-client';
 import {
+  AudioPresets,
   ConnectionError,
   ConnectionErrorReason,
   ConnectionQuality,
@@ -9,6 +10,7 @@ import {
   ConnectionState as MediaState,
   Room as MediaRoom,
   RoomEvent,
+  ScreenSharePresets,
   Track,
   VideoPresets,
   setLogLevel,
@@ -23,10 +25,18 @@ const SOURCES: Record<RoomSource, Track.Source> = {
   microphone: Track.Source.Microphone,
   camera: Track.Source.Camera,
   screen: Track.Source.ScreenShare,
+  'screen-sound': Track.Source.ScreenShareAudio,
 };
 
 // The numbers of the protocol of the media server (TrackSource)
-const SOURCE_NUMBERS: Record<RoomSource, number> = { camera: 1, microphone: 2, screen: 3 };
+const SOURCE_NUMBERS: Record<RoomSource, number> = { camera: 1, microphone: 2, screen: 3, 'screen-sound': 4 };
+
+// A shared screen goes out in one full size, so that small text stays sharp: on a weak line, fewer pictures come before smaller ones
+// (rooms design 6.5). Its sound can be music
+const OPTIONS: Partial<Record<RoomSource, TrackPublishOptions>> = {
+  screen: { simulcast: false, screenShareEncoding: ScreenSharePresets.h1080fps15.encoding, degradationPreference: 'maintain-resolution' },
+  'screen-sound': { audioPreset: AudioPresets.musicStereo, dtx: false },
+};
 
 const CLOSED_BECAUSE: Partial<Record<DisconnectReason, ClosedBecause>> = {
   [DisconnectReason.DUPLICATE_IDENTITY]: 'elsewhere',
@@ -199,7 +209,7 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
     const publication: LocalTrackPublication | undefined = me.getTrackPublication(SOURCES[source]);
     const sent = publication?.track;
     if (track === null) {
-      // A microphone stays there and sends nothing: the next word goes out at once. A camera goes away, and its place is free
+      // A microphone stays there and sends nothing: the next word goes out at once. The others go away, and their place is free
       if (source === 'microphone') {
         await publication?.mute();
       } else if (sent) {
@@ -214,7 +224,7 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
       }
     } else if (await this.#mayWithin(source, RIGHT_WITHIN_MS)) {
       if (this.#last[source] === track) {
-        await me.publishTrack(track, { source: SOURCES[source] });
+        await me.publishTrack(track, { ...OPTIONS[source], source: SOURCES[source] });
       }
     } else {
       throw new NotAllowed(source);

@@ -55,6 +55,16 @@ export class FalseMediaDevices {
     { kind: 'videoinput', deviceId: 'camera-1', label: 'The camera' },
   ];
   readonly #listeners = new Set<() => void>();
+  /**
+   * What the person chose in the question "Which screen?" of the browser, each time. Null: a browser that cannot share
+   */
+  shared: FalseTrack[][] | null = [];
+  refusesScreen: DOMException | null = null;
+  hasScreenSound = false;
+
+  get screens(): FalseTrack[] {
+    return (this.shared ?? []).flat();
+  }
 
   holdBack(): () => void {
     this.#waits = new Promise((done) => (this.#release = done));
@@ -91,6 +101,21 @@ export class FalseMediaDevices {
         this.tracks.push(track);
         return { getTracks: () => [track] };
       },
+      ...(this.shared !== null && {
+        getDisplayMedia: async () => {
+          await this.#waits;
+          if (this.refusesScreen) {
+            throw this.refusesScreen;
+          }
+          const tracks = [falseTrack('camera', 'screen'), ...(this.hasScreenSound ? [falseTrack('microphone', 'screen-sound')] : [])];
+          this.shared?.push(tracks);
+          return {
+            getTracks: () => tracks,
+            getVideoTracks: () => tracks.filter((one) => one.kind === 'video'),
+            getAudioTracks: () => tracks.filter((one) => one.kind === 'audio'),
+          };
+        },
+      }),
       enumerateDevices: async () => this.devices,
       addEventListener: (_event: string, listener: () => void) => this.#listeners.add(listener),
       removeEventListener: (_event: string, listener: () => void) => this.#listeners.delete(listener),

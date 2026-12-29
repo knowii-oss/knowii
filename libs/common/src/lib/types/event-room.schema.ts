@@ -11,6 +11,8 @@ export const roomPersonSchema = z.object({
   microphone: z.boolean(),
   camera: z.boolean(),
   screen: z.boolean(),
+  // Whether the reader can remove this person from the session. Only for a reader who can moderate
+  can_remove: z.boolean().optional(),
 });
 export type RoomPerson = z.infer<typeof roomPersonSchema>;
 

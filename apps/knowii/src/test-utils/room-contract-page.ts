@@ -54,12 +54,12 @@ const world: ContractWorld = {
   connection: () => new LiveKitConnection(),
   openRoom: () => ask<string>('openRoom'),
   sign: (...place) => ask<ConnectionPlace>('sign', ...place),
-  allowCamera: (...right) => ask('allowCamera', ...right),
+  allow: (...right) => ask('allow', ...right),
   mute: (...who) => ask('mute', ...who),
   people: (room) => ask('people', room),
   remove: (...who) => ask('remove', ...who),
   endRoom: (room) => ask('endRoom', room),
-  track: (kind) => (kind === 'microphone' ? microphoneTrack() : cameraTrack()),
+  track: (kind) => (kind === 'microphone' || kind === 'screen-sound' ? microphoneTrack() : cameraTrack()),
   element: () => {
     const video = document.createElement('video');
     video.muted = true;
