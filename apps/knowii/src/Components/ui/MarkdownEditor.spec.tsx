@@ -704,7 +704,7 @@ describe('MarkdownEditor with compact (#1582)', () => {
     const table = screen.getByRole('region', { name: 'Formatting help' });
     expect(table).toHaveClass(FOLDED);
     // It scrolls in itself, for a key too: the text stays under it
-    expect(table).toHaveClass('compact-editor:max-h-[25dvh]', 'compact-editor:overflow-y-auto');
+    expect(table).toHaveClass('compact-editor:max-h-[18dvh]', 'compact-editor:overflow-y-auto');
     expect(table).toHaveAttribute('tabindex', '0');
 
     await userEvent.click(toggle());
@@ -725,6 +725,19 @@ describe('MarkdownEditor with compact (#1582)', () => {
 
     await userEvent.click(screen.getByRole('tab', { name: 'Write' }));
     expect(tools()).toHaveClass(FOLDED);
+  });
+
+  it('keeps the text in view under the help that opens', () => {
+    render(<Harness renderPreview={vi.fn()} compact />);
+    const field = screen.getByRole('textbox', { name: 'Body' });
+    act(() => field.focus());
+    const shown = vi.spyOn(Element.prototype, 'scrollIntoView');
+    vi.useFakeTimers();
+    fireEvent.click(help(), { detail: 1 });
+    act(() => vi.advanceTimersByTime(500));
+    expect(shown.mock.contexts).toHaveLength(6);
+    expect(shown.mock.contexts.at(-1)).toBe(field);
+    vi.useRealTimers();
   });
 
   it('gives the field a height that follows its text, up to a limit', () => {
