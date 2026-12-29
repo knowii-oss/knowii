@@ -6,6 +6,7 @@ use App\Exceptions\ConflictException;
 use App\Exceptions\LockedSpaceException;
 use App\Exceptions\NoAccessException;
 use App\Exceptions\PlanRefusalException;
+use App\Exceptions\RoomRemovedException;
 use App\Exceptions\TechnicalException;
 use App\Http\Controllers\Inertia\InviteLinkController;
 use App\Http\Controllers\Mail\MailStopController;
@@ -306,7 +307,7 @@ return Application::configure(basePath: dirname(__DIR__))
             return (new class
             {
                 use ApiResponses;
-            })::notFoundIssue();
+            })::notFoundIssue($e->getPrevious() instanceof RoomRemovedException ? RoomRemovedException::WORDS : null);
         });
 
         // An outdated session (ADR 0059) that opens an invite link: the intended address is the page of the link, never the

@@ -10,6 +10,7 @@ use App\Models\RoomSession;
 use App\Models\User;
 use App\Support\Rooms\MediaPerson;
 use App\Support\Rooms\RoomPlaces;
+use App\Support\Rooms\RoomRights;
 use App\Support\Rooms\RoomSessions;
 use App\Support\Rooms\RoomSize;
 use App\Support\Rooms\RoomSlots;
@@ -55,9 +56,10 @@ class EventRoomResource extends AbstractKnowiiJsonResource
         /** @var Event $event */
         $event = $this->resource;
         $gate = Gate::forUser($request->user());
+        $canModerate = $gate->check('moderateRoom', $event);
         $closing = $this->session === null ? null : RoomSlots::closing($this->session, $event);
         $closing = $closing?->isAnnounced() === true ? $closing : null;
-        $entries = $this->people === null ? null : $this->entries($request, $event, $this->people);
+        $entries = $this->people === null ? null : $this->entries($request, $event, $this->people, $canModerate);
         $noHostAt = $this->noHostAt($entries ?? []);
         $lastEnded = $this->session === null ? RoomSessions::lastEndedOf($event) : null;
         $isNoHost = $noHostAt !== null && ($closing === null || $noHostAt->lt($closing->at));
@@ -78,7 +80,7 @@ class EventRoomResource extends AbstractKnowiiJsonResource
             'max_people' => RoomSize::peopleOf($event, MediaPerson::counted($this->people ?? [])),
             'can_join' => $gate->check('joinRoom', $event),
             'can_run' => $gate->check('runRoom', $event),
-            'can_moderate' => $gate->check('moderateRoom', $event),
+            'can_moderate' => $canModerate,
             // Who is there now. Null: the media server does not answer
             'people' => $entries,
         ];
@@ -87,7 +89,7 @@ class EventRoomResource extends AbstractKnowiiJsonResource
     /**
      * When the session ends because nobody who is there can run it. An empty room ends sooner, and nobody reads it
      *
-     * @param  list<array{author: ?AuthorResource, runs_room: bool, microphone: bool, camera: bool, screen: bool}>  $there
+     * @param  list<array{author: ?AuthorResource, runs_room: bool, microphone: bool, camera: bool, screen: bool, can_remove?: bool}>  $there
      */
     private function noHostAt(array $there): ?CarbonInterface
     {
@@ -101,11 +103,14 @@ class EventRoomResource extends AbstractKnowiiJsonResource
 
     /**
      * @param  list<MediaPerson>  $people
-     * @return list<array{author: ?AuthorResource, runs_room: bool, microphone: bool, camera: bool, screen: bool}>
+     * @return list<array{author: ?AuthorResource, runs_room: bool, microphone: bool, camera: bool, screen: bool, can_remove?: bool}>
      */
-    private function entries(Request $request, Event $event, array $people): array
+    private function entries(Request $request, Event $event, array $people, bool $canModerate): array
     {
         $accounts = RoomPlaces::accounts(array_column($people, 'identity'));
+        $reader = $request->user();
+        // Only a person who can moderate reads whom they can remove (#1934)
+        $removable = $canModerate && $reader instanceof User ? RoomRights::removable($reader, $event, array_map(static fn (User $there): int => $there->id, array_values($accounts->all()))) : null;
         $entries = [];
         foreach ($people as $person) {
             $user = $accounts->get($person->identity);
@@ -119,6 +124,7 @@ class EventRoomResource extends AbstractKnowiiJsonResource
                 'microphone' => $isOn(KnowiiMediaSource::Microphone),
                 'camera' => $isOn(KnowiiMediaSource::Camera),
                 'screen' => $isOn(KnowiiMediaSource::Screen),
+                ...($removable === null ? [] : ['can_remove' => in_array($user->id, $removable, true)]),
             ];
         }
 
