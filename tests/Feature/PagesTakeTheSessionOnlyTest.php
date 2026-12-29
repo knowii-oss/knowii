@@ -113,6 +113,8 @@ dataset('token abilities', [
 // ---------------------------------------------------------------------------------------------------------------------
 
 test('a request with only a token is refused on every route outside the API that has a sign-in check', function (array $abilities) {
+    // The page "Plan" is there on an instance with plans only (#1910)
+    plansConfigured();
     [$user, $plain] = sessionOnlyMemberWithToken($abilities);
     $routes = sessionOnlyRoutes();
     // The pages, the routes of Jetstream and of Fortify, the invite routes, the email change routes
