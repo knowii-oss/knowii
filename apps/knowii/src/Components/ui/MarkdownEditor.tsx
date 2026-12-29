@@ -347,7 +347,8 @@ export function MarkdownEditor({
   }, [value, hasRow]);
 
   // The tools and the help open and close above the text: the text does not jump out of the window, and the field, which gets lower
-  // for the tools, still shows the line with the caret. A help that opens is what the person asked for: its button comes last
+  // for the tools, still shows the line with the caret. A help that opens is what the person asked for: its button comes last. In a
+  // chat the text does, because the window shows both but for a very low one
   useEffect(() => {
     const field = textareaRef.current;
     if (field && document.activeElement === field) {
@@ -359,10 +360,11 @@ export function MarkdownEditor({
   useEffect(() => {
     const field = textareaRef.current;
     if (field && document.activeElement === field) {
-      return helpOpen ? showSoon(field, document.getElementById(helpId), helpButtonRef.current) : showSoon(field);
+      const opened = [field, document.getElementById(helpId), helpButtonRef.current];
+      return showSoon(...(helpOpen ? (compact ? opened.reverse() : opened) : [field]));
     }
     return undefined;
-  }, [helpOpen, helpId]);
+  }, [helpOpen, helpId, compact]);
 
   // The box of a video comes in view with its buttons, above the keyboard of a phone, as the one of an image does
   const hasVideo = pendingVideo !== null;
@@ -972,7 +974,7 @@ export function MarkdownEditor({
         className={cn(
           'border-b border-border bg-surface px-3 py-2',
           (compact || hasRow) && 'focus-visible:-outline-offset-2',
-          compact && 'compact-editor:max-h-[25dvh] compact-editor:overflow-y-auto',
+          compact && 'compact-editor:max-h-[18dvh] compact-editor:overflow-y-auto',
           hasRow && 'little-room:max-h-[25dvh] little-room:overflow-y-auto',
           foldedClass,
         )}
