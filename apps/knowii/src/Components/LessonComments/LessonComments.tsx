@@ -28,6 +28,10 @@ interface LessonCommentsProps {
   permissions: { canManagePages: boolean; canComment: boolean; canModerateComments: boolean };
   onGoToQuiz: () => void;
   /**
+   * The quiz comes first again, a manager gave it new questions, and the reader has words that are not sent: they stay
+   */
+  isQuizFirstAgain?: boolean;
+  /**
    * The switch of the lesson changed
    */
   onChanged: () => void;
@@ -54,6 +58,7 @@ export function LessonComments({
   comments,
   permissions,
   onGoToQuiz,
+  isQuizFirstAgain = false,
   onChanged,
   onDraft,
   onCommented,
@@ -75,21 +80,25 @@ export function LessonComments({
     }
   }, [offBy]);
 
+  const goToQuiz = (
+    <Button variant="secondary" className="touch-target" onClick={onGoToQuiz}>
+      {LESSON_COMMENTS_WORDS.goToQuiz}
+    </Button>
+  );
+  const quizFirst = (
+    <p className="flex items-start gap-2 text-muted">
+      <FaListCheck aria-hidden="true" className="mt-1 shrink-0" />
+      {LESSON_COMMENTS_WORDS.afterQuiz}
+    </p>
+  );
   if (comments.state === 'after_quiz') {
     return (
       <section aria-labelledby={TITLE_ID} className="flex flex-col gap-3 border-t border-border pt-6">
         <h2 id={TITLE_ID} className="text-lg font-extrabold">
           {count === 0 ? 'Comments' : count === 1 ? '1 comment' : `${count} comments`}
         </h2>
-        <p className="flex items-start gap-2 text-muted">
-          <FaListCheck aria-hidden="true" className="mt-1 shrink-0" />
-          {LESSON_COMMENTS_WORDS.afterQuiz}
-        </p>
-        <div>
-          <Button variant="secondary" className="touch-target" onClick={onGoToQuiz}>
-            {LESSON_COMMENTS_WORDS.goToQuiz}
-          </Button>
-        </div>
+        {quizFirst}
+        <div>{goToQuiz}</div>
       </section>
     );
   }
@@ -131,8 +140,9 @@ export function LessonComments({
       onCommented={() => onCommented?.()}
       closedNote={
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-border bg-well p-3 text-sm">
-          <p>{note()}</p>
-          {permissions.canManagePages && offBy === 'lesson' && (
+          {isQuizFirstAgain ? quizFirst : <p>{note()}</p>}
+          {isQuizFirstAgain && goToQuiz}
+          {!isQuizFirstAgain && permissions.canManagePages && offBy === 'lesson' && (
             <Button variant="secondary" size="sm" className="touch-target" loading={saving} onClick={() => void turnOn()}>
               {LESSON_COMMENTS_WORDS.turnOn}
             </Button>

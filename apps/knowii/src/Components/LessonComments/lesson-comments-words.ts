@@ -19,6 +19,8 @@ export const LESSON_COMMENTS_WORDS = {
   empty: (kind: LessonKind) => (kind === 'lesson' ? 'No comments yet. Ask a question, or say what helped you.' : 'No comments yet.'),
   afterQuiz: 'The comments open after you answer the quiz, because they can give its answers away.',
   goToQuiz: 'Go to the quiz',
+  // For a screen reader, after the first answer
+  nowOpen: (kind: LessonKind) => `The comments of this ${kind} are open now.`,
   // The switch of one lesson
   turnOff: 'Turn the comments off',
   turnOn: 'Turn the comments on',
