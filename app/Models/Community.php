@@ -45,6 +45,9 @@ use Illuminate\Support\Facades\DB;
  * @property ?Carbon $dpa_accepted_at When the owner accepted the data processing agreement; null for a personal community (#1353), and when the instance had no agreement text (#1653)
  * @property ?Carbon $dpa_version The `updated` date of the agreement at that time; null when it is not known (#1353)
  * @property ?int $landing_space_id Where a new member lands after a join, or null for the community home (#1398, ADR 0083)
+ * @property ?string $plan_key The plan of the community, by its key in the file of the instance (#1910, ADR 0090). Only CommunityPlan writes it and the next two, and Features answers what they mean. Null: no plan was ever settled
+ * @property ?string $kept_plan_key The plan of before, which counts until the end of the change to a smaller one
+ * @property ?Carbon $plan_lost_on The day of that change
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property int $owner_id
@@ -129,6 +132,9 @@ class Community extends Model
         'invitations',
         'owner_id',
         'landing_space_id',
+        'plan_key',
+        'kept_plan_key',
+        'plan_lost_on',
     ];
 
     /**
@@ -157,6 +163,7 @@ class Community extends Model
             'indexing_enabled' => 'boolean',
             'dpa_accepted_at' => 'datetime',
             'dpa_version' => 'date',
+            'plan_lost_on' => 'date',
         ];
     }
 

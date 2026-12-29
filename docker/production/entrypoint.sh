@@ -51,6 +51,9 @@ php artisan event:cache
 # wait for the app service to be healthy, which it is after the migrations.
 if [ "${MIGRATE_ON_START:-false}" = "true" ]; then
     php artisan migrate --force
+    # The plans of the communities (#1910): the file can be another one. It stops the start when communities need a plan that
+    # the file does not have. Without plans it does nothing
+    php artisan plans:settle
 fi
 
 exec "$@"

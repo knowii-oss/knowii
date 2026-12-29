@@ -6,6 +6,7 @@ use App\ApiRoutes;
 use App\Console\Commands\CheckPlansCommand;
 use App\Console\Commands\RoomsIdleCommand;
 use App\Console\Commands\RoomsSettleCommand;
+use App\Console\Commands\SettlePlansCommand;
 use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiMailKind;
 use App\Enums\KnowiiModeratorPermission;
@@ -115,6 +116,7 @@ final readonly class FeatureParts
             ),
             // The plans of the communities (#1910, ADR 0090)
             KnowiiFeature::Plans => new self(
+                commands: [SettlePlansCommand::class],
                 operatorCommands: [CheckPlansCommand::class],
                 words: ['plan'],
             ),

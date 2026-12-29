@@ -258,6 +258,52 @@ function withoutTestTransaction(Closure $callback): void
 }
 
 /**
+ * Two changes at the same moment, each on a real connection to the database. The first one holds its transaction open. The
+ * second one stops at the row that the first one holds, after 300 ms. Then the second one runs again, and the first one ends
+ * exactly when the second one asks for that row: so all that it read before is from the time before the first one ended.
+ *
+ * @param  Closure(): mixed  $first
+ * @param  Closure(): mixed  $second
+ * @param  string  $waitsAt  The start or a part of the statement that waits, as a regular expression
+ */
+function changesAtTheSameMoment(Closure $first, Closure $second, string $waitsAt): mixed
+{
+    $default = (string) config('database.default');
+    config(['database.connections.second_change' => config('database.connections.'.$default)]);
+    $other = DB::connection('second_change');
+    $isStopped = false;
+    $isOver = false;
+    DB::connection($default)->beginTransaction();
+    try {
+        $first();
+        DB::setDefaultConnection('second_change');
+        $other->statement("SET lock_timeout = '300ms'");
+        try {
+            $second();
+        } catch (QueryException $e) {
+            $isStopped = $e->getCode() === '55P03';
+        }
+        $other->statement('SET lock_timeout = 0');
+        $other->beforeExecuting(static function (string $query) use ($default, $waitsAt, &$isOver): void {
+            if (! $isOver && preg_match($waitsAt, $query) === 1) {
+                $isOver = true;
+                DB::connection($default)->commit();
+            }
+        });
+        $result = $second();
+        expect($isStopped)->toBeTrue('the second change waits')->and($isOver)->toBeTrue('the second change asks for the row');
+
+        return $result;
+    } finally {
+        DB::setDefaultConnection($default);
+        while (DB::connection($default)->transactionLevel() > 0) {
+            DB::connection($default)->rollBack();
+        }
+        DB::purge('second_change');
+    }
+}
+
+/**
  * The database ends the next statement of this form with a deadlock, once
  *
  * @return ArrayObject<int, string>
