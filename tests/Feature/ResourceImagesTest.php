@@ -9,6 +9,8 @@ use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Support\ResourceImages;
 use GuzzleHttp\Psr7\Response;
+use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 function pngBytes(int $width, int $height): string
@@ -30,14 +32,69 @@ test('the cover and the icon are re-encoded, scaled down and stored on the uploa
     ResourceImages::store($resource, pngBytes(1600, 900), pngBytes(256, 256));
 
     $resource->refresh();
-    expect($resource->cover_image_path)->toStartWith("resources/{$resource->cuid}/cover.")
-        ->and($resource->favicon_path)->toStartWith("resources/{$resource->cuid}/favicon.");
+    expect($resource->cover_image_path)->toStartWith("resources/{$resource->cuid}/cover-")
+        ->and($resource->favicon_path)->toStartWith("resources/{$resource->cuid}/favicon-");
     Storage::disk('public')->assertExists([$resource->cover_image_path, $resource->favicon_path]);
 
     $cover = getimagesizefromstring(Storage::disk('public')->get($resource->cover_image_path));
     $favicon = getimagesizefromstring(Storage::disk('public')->get($resource->favicon_path));
     expect($cover[0])->toBe(Constants::RESOURCE_COVER_MAX_DIMENSION)
         ->and($favicon[0])->toBe(Constants::RESOURCE_FAVICON_MAX_DIMENSION);
+});
+
+test('a new cover and a new icon get a new name, and the files of before go (#1945)', function () {
+    $resource = Resource::factory()->create();
+    ResourceImages::store($resource, pngBytes(300, 200), pngBytes(32, 32));
+    $before = $resource->only(['cover_image_path', 'favicon_path']);
+
+    ResourceImages::store($resource, pngBytes(200, 300), pngBytes(16, 16));
+
+    $now = array_values($resource->refresh()->only(['cover_image_path', 'favicon_path']));
+    expect(array_intersect($now, $before))->toBe([])
+        ->and(Storage::disk('public')->allFiles())->toEqualCanonicalizing($now);
+});
+
+test('two captures of one page leave the files of the last one only (#1945)', function () {
+    $resource = Resource::factory()->create();
+    [$one, $two] = [Resource::query()->findOrFail($resource->id), Resource::query()->findOrFail($resource->id)];
+
+    ResourceImages::store($one, pngBytes(300, 200), null);
+    ResourceImages::store($two, pngBytes(300, 200), null);
+
+    expect(Storage::disk('public')->allFiles())->toBe([$resource->refresh()->cover_image_path])
+        ->and($two->cover_image_path)->toBe($resource->cover_image_path);
+});
+
+test('the cover stays when the disk does not take the new one (#1945)', function () {
+    $resource = Resource::factory()->create();
+    ResourceImages::store($resource, pngBytes(300, 200), null);
+    $path = $resource->cover_image_path;
+    $real = Storage::disk('public');
+    Storage::set('public', new class($real->getDriver(), $real->getAdapter(), $real->getConfig()) extends FilesystemAdapter
+    {
+        public function put($path, $contents, $options = [])
+        {
+            return false;
+        }
+    });
+
+    ResourceImages::store($resource, pngBytes(200, 300), pngBytes(16, 16));
+
+    expect($resource->refresh())->cover_image_path->toBe($path)->favicon_path->toBeNull()
+        ->and($real->allFiles())->toBe([$path]);
+});
+
+test('new images that no row takes go, and the ones of before stay (#1945)', function () {
+    $resource = Resource::factory()->create();
+    ResourceImages::store($resource, pngBytes(300, 200), null);
+    $path = $resource->cover_image_path;
+    DB::beforeExecuting(static function (string $query): void {
+        throw_if(str_starts_with($query, 'update "resources"'), new RuntimeException('The database stopped'));
+    });
+
+    expect(fn () => ResourceImages::store($resource, pngBytes(200, 300), pngBytes(16, 16)))->toThrow(RuntimeException::class, 'The database stopped')
+        ->and(Storage::disk('public')->allFiles())->toBe([$path])
+        ->and(Resource::query()->findOrFail($resource->id)->cover_image_path)->toBe($path);
 });
 
 test('an image that cannot be read is skipped (#1063)', function () {

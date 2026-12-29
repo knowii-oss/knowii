@@ -56,10 +56,24 @@ test('the images of an article are stored by Knowii and the Markdown points to t
     $result = ArticleImages::store($resource, $markdown, fn (string $url) => articleImagePng());
 
     $folder = CommunityResourceFiles::folder($resource->cuid).'/images';
-    expect(Storage::disk('public')->allFiles($folder))->toHaveCount(1)
+    $files = Storage::disk('public')->allFiles($folder);
+    expect($files)->toHaveCount(1)
         ->and($result)->not->toContain('cdn.example.com')
-        ->and(substr_count($result, Storage::disk('public')->url($folder.'/1.')))->toBe(2)
+        ->and(substr_count($result, Storage::disk('public')->url($files[0])))->toBe(2)
         ->and($result)->toContain('![A chart](');
+});
+
+test('an article that is captured again gets new addresses for its images, and the files of before go (#1945)', function () {
+    [, , $resource] = articleResource();
+    $capture = fn (): string => ArticleImages::store($resource, '![A chart](https://cdn.example.com/chart.png)', fn (string $url) => articleImagePng());
+
+    $first = $capture();
+    $second = $capture();
+
+    $files = Storage::disk('public')->allFiles();
+    expect($second)->not->toBe($first)
+        ->and($files)->toHaveCount(1)
+        ->and($second)->toBe('![A chart]('.Storage::disk('public')->url($files[0]).')');
 });
 
 test('an image that cannot be stored becomes its alternative text', function () {
@@ -93,7 +107,7 @@ test('the capture stores the images of the article through the capture fetch (#1
     ]));
 
     $markdown = $resource->refresh()->capture->markdown;
-    expect($markdown)->toContain(Storage::disk('public')->url(CommunityResourceFiles::folder($resource->cuid).'/images/1.'))
+    expect($markdown)->toContain(Storage::disk('public')->url(CommunityResourceFiles::folder($resource->cuid).'/images/'))
         ->and($markdown)->not->toContain('/img/chart.png');
 });
 

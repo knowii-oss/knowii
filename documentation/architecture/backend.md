@@ -553,7 +553,8 @@ The row of an image names its disk (#1945): `uploads.disk`, `users.avatar_disk`,
 
 1. `App\Support\Files\FilePlaces::diskOfNewImages()` reads the setting `UPLOADS_DISK`, for a new image only. Code that reads or measures an image asks the row, so a change of the setting leaves the images of before where they are.
 2. Code that deletes the images of a row asks `FilePlaces::disksOf()`: the disks that the row names, and the one of new images, because an image is written before its row names it.
-3. Code that replaces an image reads the row under its lock, writes the path and the disk together, and deletes the image of before from its own disk after the commit.
+3. Code that replaces an avatar, a cover or an icon reads the row under its lock, writes the path and the disk together, and deletes the image of before from its own disk after the commit. A new capture of an article deletes the images of before first, so that the new ones can use their room.
+4. A new image has a new name, also when it replaces another one: `avatars/{user cuid}/{new cuid}.webp`, `resources/{resource cuid}/cover-{new cuid}.webp` and `favicon-{new cuid}.webp`, `community-resources/{cuid}/images/{new cuid}.webp`. So a path always has the same content.
 
 ### The storage of a community
 
