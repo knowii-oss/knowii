@@ -1,5 +1,6 @@
 <?php
 
+use App\Contracts\Pages\DeletesPages;
 use App\Contracts\Quizzes\AttemptsQuizzes;
 use App\Contracts\Quizzes\DeletesQuizzes;
 use App\Contracts\Quizzes\SavesQuizzes;
@@ -31,20 +32,21 @@ function quizOfOneQuestion(string $prompt): array
 }
 
 /**
- * A lesson with a quiz, its manager, and the right answers as the page of the manager has them, outside of the transaction of the test
+ * A lesson with a quiz, its manager, and the answers as the page of the manager has them (right ones, or wrong ones), outside of the
+ * transaction of the test
  *
  * @param  Closure(User, Page, Closure(): QuizResult): void  $test
  */
-function quizRace(Closure $test): void
+function quizRace(Closure $test, bool $isRight = true): void
 {
-    withoutTestTransaction(function () use ($test): void {
+    withoutTestTransaction(function () use ($test, $isRight): void {
         $owner = User::factory()->withUserProfile()->create();
         $community = Community::factory()->create(['owner_id' => $owner->id, 'visibility' => KnowiiCommunityVisibility::Private]);
         $course = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $community->id]))->create(['type' => KnowiiSpaceType::Course]);
         $lesson = Page::factory()->inSpace($course)->create();
         $quiz = app(SavesQuizzes::class)->save($owner, $lesson, quizOfOneQuestion('Before?'));
         $question = $quiz->questions->firstOrFail();
-        $answers = ['answers' => [['question' => $question->cuid, 'choices' => [$question->choices->firstOrFail()->cuid]]]];
+        $answers = ['answers' => [['question' => $question->cuid, 'choices' => [$question->choices->where('is_correct', $isRight)->firstOrFail()->cuid]]]];
         // The request read the quiz with its questions before the other change. A query of its own: a model stays on its connection
         $test($owner, $lesson, fn (): QuizResult => app(AttemptsQuizzes::class)->attempt(
             User::query()->findOrFail($owner->id), Quiz::query()->with(['questions.choices', 'page.space'])->findOrFail($quiz->id), $answers,
@@ -92,8 +94,9 @@ test('answers that wait for a new pass mark count with it', function () {
             QUIZ_RACE_LESSON,
         );
 
+        // Wrong answers: they pass with the new mark of 0 only, not with the one that the request read
         expect($answer)->toBe('done')->and(QuizResult::query()->sole()->passed_at)->not->toBeNull();
-    });
+    }, isRight: false);
 });
 
 test('answers that wait for the end of the quiz find none', function () {
@@ -122,6 +125,28 @@ test('new questions and the end of the quiz wait for the answers that came first
         expect(QuizResult::query()->count())->toBe(0);
     });
 })->with(['save', 'delete']);
+
+test('the first answers of one person at the same moment, in two tabs, both count', function () {
+    quizRace(function (User $owner, Page $lesson, Closure $attempt): void {
+        $second = changesAtTheSameMoment($attempt, $attempt, '/^insert into "quiz_results"/');
+
+        expect($second->attempts)->toBe(2)->and(QuizResult::query()->sole()->attempts)->toBe(2);
+    });
+});
+
+test('a save of the quiz that waits for the end of its lesson finds none', function () {
+    quizRace(function (User $owner, Page $lesson): void {
+        // The request read the lesson before
+        $waiting = Page::query()->findOrFail($lesson->id);
+        $answer = changesAtTheSameMoment(
+            fn () => app(DeletesPages::class)->delete($owner, $lesson),
+            fn (): string => quizRaceAnswer(fn () => app(SavesQuizzes::class)->save(User::query()->findOrFail($owner->id), $waiting, quizOfOneQuestion('After?'))),
+            '/from "pages" .* for no key update$/',
+        );
+
+        expect($answer)->toBe('not found');
+    });
+});
 
 test('answers that the database ends with a deadlock go again', function () {
     quizRace(function (User $owner, Page $lesson, Closure $attempt): void {

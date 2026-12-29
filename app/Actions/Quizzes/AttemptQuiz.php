@@ -64,20 +64,18 @@ class AttemptQuiz implements AttemptsQuizzes
             $grade = Quizzes::grade($now, $answers);
             $passed = $grade['score'] >= $now->pass_mark;
 
-            $result = QuizResult::query()->where('user_id', $user->id)->where('quiz_id', $quiz->id)->lockForUpdate()->first();
-            $values = [
-                'best_score' => max($grade['score'], $result === null ? 0 : $result->best_score),
+            // The first answers have no row to lock yet: of two at the same moment, one makes the row, and the other one counts after it
+            $mine = ['user_id' => $user->id, 'quiz_id' => $quiz->id];
+            QuizResult::query()->firstOrCreate($mine, ['community_id' => $quiz->community_id, 'best_score' => 0, 'last_score' => 0, 'last_answers' => [], 'attempts' => 0]);
+            $result = QuizResult::query()->where($mine)->lockForUpdate()->firstOrFail();
+            $result->update([
+                'best_score' => max($grade['score'], $result->best_score),
                 'last_score' => $grade['score'],
                 'last_answers' => $answers,
-                'attempts' => ($result === null ? 0 : $result->attempts) + 1,
+                'attempts' => $result->attempts + 1,
                 // The first pass stays: a worse attempt later does not take it back
                 'passed_at' => $result->passed_at ?? ($passed ? now() : null),
-            ];
-
-            if ($result === null) {
-                return [QuizResult::create(['user_id' => $user->id, 'quiz_id' => $quiz->id, 'community_id' => $quiz->community_id, ...$values]), $passed];
-            }
-            $result->update($values);
+            ]);
 
             return [$result, $passed];
         }, self::ATTEMPTS);
