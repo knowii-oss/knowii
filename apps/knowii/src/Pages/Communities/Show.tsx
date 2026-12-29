@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import type {
+  ClosedGates,
   Community,
   CommunityNextStep,
   CommunityPermissions,
@@ -27,6 +28,7 @@ import { ResourceCard } from '@/Components/Resources/ResourceCard';
 import CommunityMembersIcon from '@/Components/Communities/CommunityMembersIcon';
 import { GettingStartedCard } from '@/Components/Communities/GettingStartedCard';
 import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
+import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
 import { INVITATION_EMAIL_ID } from '@/Components/Communities/invitation-words';
 import { Link, router } from '@inertiajs/react';
 import { FaCircleInfo, FaGear, FaPlus, FaUserPlus } from 'react-icons/fa6';
@@ -62,6 +64,8 @@ interface Props {
   spaceGroups: NavigationSpaceGroup[];
   // What this person can do first here, or null (#1575)
   nextStep: CommunityNextStep | null;
+  // What the plan of the community does not give, for a person who could do it (#1910). An instance without plans has no such prop
+  closed_gates?: ClosedGates;
   // The "Getting started" card of the member, open or finished by this page load, or null (#1398)
   gettingStarted: GettingStarted | null;
   // The program that the member goes on with, or null (#1864)
@@ -71,7 +75,7 @@ interface Props {
 }
 
 // What the spaces that the member can open give to the home, and the link to the settings: they follow the navigation
-const TREE_PROPS = ['permissions', 'recentResources', 'nextEvents', 'nextStep', 'runningProgram', 'afterProgram'];
+const TREE_PROPS = ['permissions', 'recentResources', 'nextEvents', 'nextStep', 'closed_gates', 'runningProgram', 'afterProgram'];
 
 const WORDS = FIRST_STEPS_WORDS.noSpace;
 const INVITE_WORDS = FIRST_STEPS_WORDS.invite;
@@ -118,9 +122,10 @@ export default function CommunityPage(props: Props) {
   // The cards of the spaces come first when there is one. Without them, the home is the way to the spaces
   const hasNothingToShow = recentResources.length === 0 && props.nextEvents.length === 0 && !props.runningProgram && !props.afterProgram;
   const [addsFirstSpace, setAddsFirstSpace] = useState(false);
-  // A box can go with the focus on its button: another manager adds a space, or the first member joins
+  const noSpaceInThePlan = props.nextStep === 'first_space' ? props.closed_gates?.spaces : undefined;
+  // A box can go with the focus on its button: another manager adds a space, the plan ends, or the first member joins
   const content = useRef<HTMLDivElement>(null);
-  useFocusAfterEmptyBox(content, props.nextStep === 'first_space');
+  useFocusAfterEmptyBox(content, props.nextStep === 'first_space' && noSpaceInThePlan === undefined);
   useFocusAfterEmptyBox(content, props.nextStep === 'invite');
 
   return (
@@ -184,7 +189,12 @@ export default function CommunityPage(props: Props) {
             <CatchUpCard community={props.community} />
 
             {/* The first space (#1575), for the people who can make it. Another member learns who opens spaces, without a button */}
-            {props.nextStep === 'first_space' ? (
+            {noSpaceInThePlan !== undefined ? (
+              <>
+                <PlanRefusal notice={noSpaceInThePlan} />
+                <EmptyState titleAs="h2" icon="🌱" title={WORDS.closedTitle} />
+              </>
+            ) : props.nextStep === 'first_space' ? (
               <EmptyState
                 titleAs="h2"
                 icon={isPersonal ? '📝' : '🌱'}
@@ -298,6 +308,9 @@ export default function CommunityPage(props: Props) {
           personal={isPersonal}
           spaceHref={(space) => route(SPACE_URL, { communitySlug: props.community.slug, spaceSlug: space.slug })}
           onClose={() => setAddsFirstSpace(false)}
+          onRefusedByPlan={() =>
+            router.reload({ only: ['nextStep', 'closed_gates'], onHttpException: () => false, onNetworkError: () => false })
+          }
         />
       </CommunityShell>
     </AppLayout>

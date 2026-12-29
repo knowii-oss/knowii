@@ -276,7 +276,16 @@ const FORMS: Record<string, Form> = {
   'the first space': {
     call: () => vi.spyOn(communities.spaces, 'create'),
     open: async () => {
-      show(<FirstSpaceDialog open communityCuid="c" personal={false} spaceHref={(space) => space.slug} onClose={closed} />);
+      show(
+        <FirstSpaceDialog
+          open
+          communityCuid="c"
+          personal={false}
+          spaceHref={(space) => space.slug}
+          onClose={closed}
+          onRefusedByPlan={vi.fn()}
+        />,
+      );
       await userEvent.clear(await field('Name'));
       await write('Name', 'Lounge');
     },

@@ -232,7 +232,6 @@ export function SpaceDialog({
 
   const close = () => {
     setConfirmedMove(null);
-    setClosed(null);
     // The failure of this time is not the one of the next: the dialog loads the groups again when it opens
     setGroupsFailed(false);
     setGroupTries(0);
@@ -314,6 +313,7 @@ export function SpaceDialog({
     <Dialog
       open={open}
       onClose={close}
+      onAfterClose={() => setClosed(null)}
       size="lg"
       title={space ? sentence`Edit ${space.name}` : 'New space'}
       description={
