@@ -105,7 +105,7 @@ class UpdateEvent implements UpdatesEvents
             }
         }
         // A live room or a meeting address (#1931): the one that comes takes the place of the other
-        $hasRoom = CreateEvent::hasRoom($validated);
+        $hasRoom = CreateEvent::hasRoom($user, $community, $validated, $event);
         if ($hasRoom !== null) {
             $changes['has_room'] = $hasRoom;
             if ($hasRoom) {

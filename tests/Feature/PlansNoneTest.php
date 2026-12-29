@@ -20,6 +20,7 @@ use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Enums\KnowiiStorageKind;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Models\Community;
 use App\Models\Page;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
@@ -80,10 +81,19 @@ test('a community has every feature of the instance, and the storage of the sett
     }
     expect(Features::allows($community, KnowiiFeature::Rooms))->toBeTrue()
         ->and(Features::allows($community, KnowiiFeature::Programs))->toBeTrue()
-        ->and(Features::limit($community, KnowiiLimit::Storage))->toBeNull();
+        ->and(Features::canBePrivate($community))->toBeTrue();
+    foreach (KnowiiLimit::cases() as $limit) {
+        expect(Features::limit($community, $limit))->toBeNull($limit->value);
+    }
 
     config()->set(['communities.storage_bytes' => 5 * ByteSizes::GB, 'communities.personal_storage_bytes' => ByteSizes::GB]);
     expect(Features::limit($community, KnowiiLimit::Storage))->toBe($visibility === KnowiiCommunityVisibility::Personal ? ByteSizes::GB : 5 * ByteSizes::GB);
+
+    // No answer needs the database
+    DB::enableQueryLog();
+    $partial = (new Community)->forceFill(['id' => $community->id, 'visibility' => $visibility]);
+    expect(Features::allows($partial, KnowiiFeature::Rooms))->toBeTrue()->and(Features::canBePrivate($partial))->toBeTrue()
+        ->and(Features::limit($partial, KnowiiLimit::Spaces))->toBeNull()->and(DB::getQueryLog())->toBe([]);
 })->with(KnowiiCommunityVisibility::cases())->with('no plans');
 
 test('the managers do everything that a plan could stop', function (Closure $noPlans) {

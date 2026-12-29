@@ -92,6 +92,8 @@ test('a limit is asked where the room is given and where the managers read it, a
     // #1909: how much a community can have never decides who reads or what is deleted
     expect(featureFilesThatHold('/\bFeatures::limit\(|\bKnowiiLimit::/'))->toBe([
         'app/Support/CommunityStorage.php',
+        // How much a community uses of each one (#1910)
+        'app/Support/CommunityUse.php',
         'app/Support/Features.php',
         // The file of the plans (#1910): which numbers it can name
         'app/Support/Plans/PlansFile.php',

@@ -49,6 +49,11 @@ class CreateEvent implements CreatesEvents
 
     public const string NO_ROOMS_MESSAGE = 'This instance has no live rooms';
 
+    /**
+     * It names no plan: a moderator and a member who hosts read it too
+     */
+    public const string NO_ROOMS_FOR_COMMUNITY_MESSAGE = 'This community has no live rooms at the moment.';
+
     public const string ROOM_AND_ADDRESS_MESSAGE = 'An event has a live room or a meeting address, not both';
 
     final public function create(User $user, Space $space, array $input): Event
@@ -76,12 +81,12 @@ class CreateEvent implements CreatesEvents
             Gate::forUser($user)->authorize('moderate', $space);
         }
 
-        $hasRoom = self::hasRoom($validated) ?? false;
+        $community = $space->community;
+        $hasRoom = self::hasRoom($user, $community, $validated, null) ?? false;
         if ($hasRoom) {
             RoomSize::assertFits(self::capacity($validated['capacity'] ?? null));
         }
 
-        $community = $space->community;
         $times = self::times($user, $community, $validated, null);
         $hostCuid = $validated['host_cuid'] ?? null;
         $host = $hostCuid === null || $hostCuid === $user->cuid ? $user : self::otherHost($user, $space, $hostCuid);
@@ -173,13 +178,14 @@ class CreateEvent implements CreatesEvents
     /**
      * Whether the event has a live room after the request (#1931, ADR 0092), or null when the request does not say it. An event has a
      * room or a meeting address: a request with both is refused, and one of the two alone takes the place of the other. An empty
-     * address says nothing about the room. An instance without live rooms takes no new one.
+     * address says nothing about the room. An instance without live rooms takes no new one, and neither does a community whose plan has
+     * none (#1910): an event that is in its room already keeps it.
      *
      * @param  array{meeting_url?: string|null, has_room?: bool|int|string}  $validated
      *
      * @throws ValidationException
      */
-    public static function hasRoom(array $validated): ?bool
+    public static function hasRoom(User $user, Community $community, array $validated, ?Event $event): ?bool
     {
         $room = isset($validated['has_room']) ? filter_var($validated['has_room'], FILTER_VALIDATE_BOOLEAN) : null;
         $hasAddress = self::blankToNull($validated['meeting_url'] ?? null) !== null;
@@ -188,6 +194,9 @@ class CreateEvent implements CreatesEvents
         }
         if (! Features::exists(KnowiiFeature::Rooms)) {
             throw ValidationException::withMessages(['has_room' => self::NO_ROOMS_MESSAGE]);
+        }
+        if (! ($event->has_room ?? false) && ! Features::allows($community, KnowiiFeature::Rooms)) {
+            throw ValidationException::withMessages(['has_room' => self::NO_ROOMS_FOR_COMMUNITY_MESSAGE.(CommunityRoles::isOwnerOrAdmin($user, $community) ? '' : ' Ask an admin.')]);
         }
         if ($hasAddress) {
             throw ValidationException::withMessages(['has_room' => self::ROOM_AND_ADDRESS_MESSAGE]);
