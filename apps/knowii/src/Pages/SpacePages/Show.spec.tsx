@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { router } from '@inertiajs/react';
 import type { Community, LessonQuiz, Page, Space } from '@knowii/common';
@@ -175,7 +175,7 @@ describe('SpacePage', () => {
     expect(treeProps()).toBe('');
   });
 
-  it('does not follow the mark under an open editor of the quiz', async () => {
+  it('follows the quiz of a lesson, but not under its open editor', async () => {
     render(
       <AppDataProvider>
         <SpacePage
@@ -185,7 +185,7 @@ describe('SpacePage', () => {
         />
       </AppDataProvider>,
     );
-    expect(screen.getByTestId('shell').dataset['treeProps']).toBe('page pages comments permissions');
+    expect(screen.getByTestId('shell').dataset['treeProps']).toBe('page pages comments permissions quiz');
     await userEvent.click(screen.getByRole('button', { name: /quiz/i }));
 
     expect(screen.getByTestId('shell').dataset['treeProps']).toBe('');
@@ -602,6 +602,70 @@ describe('SpacePage', () => {
 
       await waitFor(() => expect(document.activeElement).toContainElement(screen.getByRole('radio', { name: 'Six' })));
       expect(document.body).not.toHaveFocus();
+    });
+
+    it('says it beside the last result too, while answers wait under it', async () => {
+      const answered: LessonQuiz = {
+        ...lessonQuiz,
+        result: { attempts: 1, best_score: 0, last_score: 0, passed: false, passed_at: null, review: [] },
+      };
+      const { rerender } = render(show({ quiz: answered }));
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      await userEvent.click(screen.getByRole('radio', { name: 'Four' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Back to my last result' }));
+      rerender(show({ quiz: newQuestions }));
+
+      expect(screen.getByText(changedNote)).toHaveAttribute('role', 'status');
+      await userEvent.click(screen.getByRole('button', { name: 'Show the new questions' }));
+      expect(screen.getByRole('radio', { name: 'Six' })).not.toBeChecked();
+    });
+
+    it('reads the quiz again when the server refuses the answers', async () => {
+      vi.mocked(router.reload).mockClear();
+      vi.spyOn(knowiiApiClient.communities.quizzes, 'attempt').mockResolvedValue({
+        ok: false,
+        status: 400,
+        message: 'Not taken.',
+        errors: {},
+      });
+      render(show());
+      await userEvent.click(screen.getByRole('radio', { name: 'Four' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Check my answers' }));
+
+      await waitFor(() =>
+        expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['quiz', 'comments', 'permissions'] })),
+      );
+    });
+
+    it('keeps the focus in the quiz while the window is behind another one, and leaves it alone when the person went elsewhere', () => {
+      const { rerender } = render(show());
+      act(() => screen.getByRole('radio', { name: 'Four' }).focus());
+      // The window loses the focus: the element stays the active one of the page
+      fireEvent.blur(screen.getByRole('radio', { name: 'Four' }));
+      rerender(show({ quiz: newQuestions }));
+      expect(document.activeElement).toContainElement(screen.getByRole('radio', { name: 'Six' }));
+      expect(document.body).not.toHaveFocus();
+
+      act(() => screen.getByRole('radio', { name: 'Six' }).focus());
+      act(() => screen.getByRole('radio', { name: 'Six' }).blur());
+      rerender(show());
+      expect(document.body).toHaveFocus();
+    });
+
+    it('has no "Edit the quiz" on a removed quiz that keeps its answers', async () => {
+      const permissions = { canManagePages: true, canManageFreePreview: false, canComment: false, canModerateComments: false };
+      const { rerender } = render(show({ permissions }));
+      await userEvent.click(screen.getByRole('radio', { name: 'Four' }));
+      rerender(show({ permissions, quiz: null }));
+
+      expect(screen.getByRole('button', { name: 'Close the quiz' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Edit the quiz' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Add a quiz' })).toBeInTheDocument();
+    });
+
+    it('follows the quiz for a member too, after the live connection was lost', () => {
+      render(show());
+      expect(screen.getByTestId('shell').dataset['treeProps']).toBe('comments permissions quiz');
     });
 
     it('does not take the answers to the next lesson', async () => {

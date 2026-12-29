@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { LessonQuiz as LessonQuizData, QuizAttempt, QuizResult } from '@knowii/common';
 import { knowiiApiClient, quizOutcome } from '@knowii/common';
@@ -196,6 +196,27 @@ describe('LessonQuiz', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Check my answers' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Too many attempts.');
+    expect(screen.getByRole('radio', { name: 'Four' })).toBeChecked();
+  });
+
+  it('says each refusal, and tells the page when the questions can be other ones', async () => {
+    const refusal = (status: number) => ({ ok: false as const, status, message: 'Not taken.', errors: {} });
+    vi.spyOn(knowiiApiClient.communities.quizzes, 'attempt').mockResolvedValueOnce(refusal(429)).mockResolvedValue(refusal(400));
+    const onRefused = vi.fn();
+    render(<LessonQuiz communityCuid="c1" spaceCuid="s1" pageCuid="p1" quiz={quiz()} canAnswer onRefused={onRefused} />);
+    await userEvent.click(screen.getByRole('radio', { name: 'Four' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Two' }));
+    const check = screen.getByRole('button', { name: 'Check my answers' });
+
+    await userEvent.click(check);
+    const first = await screen.findByRole('alert');
+    expect(onRefused).not.toHaveBeenCalled();
+
+    await userEvent.click(check);
+    await waitFor(() => expect(onRefused).toHaveBeenCalledOnce());
+    // Another element with the same words: a screen reader says it again
+    expect(screen.getByRole('alert')).toHaveTextContent('Not taken.');
+    expect(screen.getByRole('alert')).not.toBe(first);
     expect(screen.getByRole('radio', { name: 'Four' })).toBeChecked();
   });
 

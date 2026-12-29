@@ -88,6 +88,9 @@ const COMMENTS_PROPS = ['comments', 'permissions'];
 const questionsOf = (quiz: LessonQuizData | null) => quiz?.quiz.questions.map((question) => question.cuid).join() ?? null;
 // What follows the space beside the space itself. The switch of the comments of the whole space changes with it (#1440)
 const MANAGER_TREE_PROPS = [...MARKED_PROPS, ...COMMENTS_PROPS];
+// The quiz of a lesson too: a change of it can be a live message that did not come
+const LESSON_TREE_PROPS = [...COMMENTS_PROPS, 'quiz'];
+const MANAGER_LESSON_TREE_PROPS = [...MANAGER_TREE_PROPS, 'quiz'];
 
 /**
  * A page of a page space (#1179), or a lesson of a course space with its video (#1188): the text, then links to the
@@ -285,6 +288,9 @@ export default function SpacePage(props: Props) {
     <CourseOutline pages={props.pages} currentCuid={page.cuid} progress={progress?.course ?? null} href={pageHref} layout={outlineLayout} />
   );
 
+  const memberTreeProps = isCourse ? LESSON_TREE_PROPS : COMMENTS_PROPS;
+  const managerTreeProps = isCourse ? MANAGER_LESSON_TREE_PROPS : MANAGER_TREE_PROPS;
+
   const pathOutline = programOutline || outline;
   const underHeader = outlineLayout === 'disclosure' ? pathOutline : null;
 
@@ -302,7 +308,7 @@ export default function SpacePage(props: Props) {
         contentWidth={pathOutline ? 'wide' : 'readable'}
         // The comments, and the mark "Free preview", which the people who manage the pages see. As at a change of the page: not
         // under an open editor
-        treeProps={editing || editingQuiz ? NO_PROPS : props.permissions.canManagePages ? MANAGER_TREE_PROPS : COMMENTS_PROPS}
+        treeProps={editing || editingQuiz ? NO_PROPS : props.permissions.canManagePages ? managerTreeProps : memberTreeProps}
       >
         {/* The outline comes in the lesson or after it in the code too: the keyboard follows what the eye sees. The lesson
             keeps its place, so a window that changes its width keeps the answers of a quiz */}
@@ -416,7 +422,9 @@ export default function SpacePage(props: Props) {
                     focusInQuiz.current = true;
                   }}
                   onBlur={(event) => {
-                    focusInQuiz.current = event.currentTarget.contains(event.relatedTarget);
+                    // When the window loses the focus, the element stays the active one of the page
+                    focusInQuiz.current =
+                      event.currentTarget.contains(event.relatedTarget) || event.currentTarget.contains(document.activeElement);
                   }}
                   className="scroll-mt-24 rounded-xl outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
@@ -427,6 +435,7 @@ export default function SpacePage(props: Props) {
                     pageCuid={page.cuid}
                     quiz={shownQuiz}
                     canAnswer={progress !== null || beside !== null}
+                    onRefused={() => router.reload({ only: ['quiz', ...COMMENTS_PROPS], ...answersOfReload(community.slug, showToast) })}
                     onStarted={setQuizStarted}
                     outdated={isQuizOutdated ? (props.quiz ? 'changed' : 'removed') : null}
                     onLeaveOutdated={() => {

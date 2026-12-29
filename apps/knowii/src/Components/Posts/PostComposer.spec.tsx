@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Author, Post } from '@knowii/common';
 import {
+  MAX_LENGTH_POST_TITLE,
   AppDataProvider,
   KEPT_TEXT_KEY_PREFIX,
   KEPT_TEXT_WRITE_INTERVAL_MS,
@@ -366,6 +367,24 @@ describe('the post composer keeps the text that was not sent (#1622)', () => {
     expect(publish).toBeEnabled();
     await userEvent.click(publish);
     await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+  });
+
+  it('never publishes a post without a title or with a too long text', async () => {
+    keepPostText({ title: 'Kept title', body: 'Kept body' });
+    const create = vi.spyOn(knowiiApiClient.communities.posts, 'create');
+    render(<ComposerHarness onClose={vi.fn()} />);
+    const dialog = await screen.findByRole('dialog', { name: 'New post in Open discussion' });
+    const publish = within(dialog).getByRole('button', { name: 'Publish' });
+    const title = within(dialog).getByLabelText('Title');
+    expect(publish).toBeEnabled();
+
+    await userEvent.clear(title);
+    expect(publish).toBeDisabled();
+    await userEvent.type(title, 'A title');
+    expect(publish).toBeEnabled();
+    fireEvent.change(title, { target: { value: 'a'.repeat(MAX_LENGTH_POST_TITLE + 1) } });
+    expect(publish).toBeDisabled();
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('publishes the same text after a refusal of a field and then a refusal without one', async () => {
