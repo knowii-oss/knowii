@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { knowiiApiClient } from '@knowii/common';
 import { EVENT_END, EVENT_START } from '@/test-utils/events';
-import { deviceError } from '@/test-utils/false-devices';
+import { deviceError, falseTrack } from '@/test-utils/false-devices';
 import { refused } from '@/test-utils/false-room-api';
 import type { RoomWorld } from '@/test-utils/room-page';
 import { ROOM_TIMES, endRoomWorld, passes, show, startRoomWorld } from '@/test-utils/room-page';
@@ -193,6 +193,180 @@ describe('a live room (#1933)', () => {
     await passes(50);
     expect(calls.get).toHaveBeenCalled();
     expect(screen.getByText('Cem Aksoy')).toBeInTheDocument();
+  });
+
+  describe('the shared screen (#1934)', () => {
+    const isClean = async () =>
+      expect(
+        (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })).violations,
+      ).toEqual([]);
+
+    it('goes on and off with one press, and the person sees a card and not the screen again', async () => {
+      world.browser.hasScreenSound = true;
+      await goIn();
+      await press('Share screen');
+      const card = screen.getByRole('region', { name: 'You share your screen' });
+      expect(card).toHaveTextContent(
+        'Everybody in this session sees it. This page does not show it to you again. They also hear the sound of the tab.',
+      );
+      expect(card.querySelector('video')).toBeNull();
+      await isClean();
+      fireEvent.click(controls().getByRole('button', { name: 'Stop sharing' }));
+      await passes(50);
+      expect(screen.queryByRole('region', { name: 'You share your screen' })).toBeNull();
+      await press('Share screen');
+      fireEvent.click(within(screen.getByRole('region', { name: 'You share your screen' })).getByRole('button', { name: 'Stop sharing' }));
+      await passes(50);
+      expect(controls().getByRole('button', { name: 'Share screen' })).toBeVisible();
+    });
+
+    it('has no button where the browser cannot share', async () => {
+      world.browser.shared = null;
+      world.browser.install();
+      await goIn();
+      expect(controls().queryByRole('button', { name: 'Share screen' })).toBeNull();
+      // And still shows the one of another person
+      await world.api.shares('u2');
+      await passes(50);
+      expect(screen.getByRole('region', { name: 'Ben Host shares the screen' })).toBeVisible();
+    });
+
+    it('is large for the others, and larger when they want it, with the keyboard too', async () => {
+      await goIn();
+      await world.api.shares('u2');
+      await passes(50);
+      expect(screen.getByRole('region', { name: 'Ben Host shares the screen' }).querySelector('video')?.srcObject).not.toBeNull();
+      // A screen reader reads it when it comes
+      expect(within(screen.getAllByRole('status')[0] as HTMLElement).queryByText('Ben Host shares the screen.')).toBeNull();
+      expect(screen.getByText('Ben Host shares the screen.').closest('[role=status]')).not.toBeNull();
+      await press('Enlarge the screen of Ben Host');
+      const large = within(screen.getByRole('dialog', { name: 'The screen of Ben Host' }));
+      expect(large.getByRole('button', { name: 'Smaller' })).toBeDisabled();
+      for (const size of ['150 %', '200 %', '300 %']) {
+        fireEvent.click(large.getByRole('button', { name: 'Larger' }));
+        expect(large.getByRole('status')).toHaveTextContent(size);
+      }
+      expect(large.getByRole('button', { name: 'Larger' })).toBeDisabled();
+      expect(large.getByRole('group', { name: 'The screen of Ben Host' })).toHaveAttribute('tabindex', '0');
+      await isClean();
+      fireEvent.click(large.getByRole('button', { name: 'Back to the room' }));
+      await passes(300);
+      expect(screen.queryByRole('dialog', { name: 'The screen of Ben Host' })).toBeNull();
+    });
+
+    it('asks before it ends the one of another person', async () => {
+      await goIn();
+      await world.api.shares('u2');
+      await passes(50);
+      await press('Share screen');
+      const question = within(screen.getByRole('dialog', { name: 'Ben Host is sharing. Share your screen instead?' }));
+      await isClean();
+      fireEvent.click(question.getByRole('button', { name: 'Cancel' }));
+      await passes(300);
+      expect(world.browser.screens).toEqual([]);
+      await press('Share screen');
+      await press('Share my screen instead');
+      await passes(300);
+      expect(screen.getByRole('region', { name: 'You share your screen' })).toBeVisible();
+      expect(calls.setScreen).toHaveBeenCalledWith('c1', 's1', 'e1', true, 'u2');
+    });
+
+    it('goes away for "Show everybody", and comes back', async () => {
+      await goIn();
+      await world.api.shares('u2');
+      await passes(50);
+      await press('Show everybody');
+      expect(screen.queryByRole('region', { name: 'Ben Host shares the screen' })).toBeNull();
+      await press('Show the speaker');
+      expect(screen.getByRole('region', { name: 'Ben Host shares the screen' })).toBeVisible();
+    });
+  });
+
+  describe('the people who run the session (#1934)', () => {
+    const list = () => within(screen.getByRole('dialog', { name: /^Who is here/ }));
+    const openMenu = async (name: string) => {
+      fireEvent.click(list().getByRole('button', { name: `What you can do about ${name}` }));
+      await passes(50);
+    };
+    const choose = async (name: string) => {
+      fireEvent.click(screen.getByRole('menuitem', { name }));
+      await passes(300);
+    };
+
+    it('turns a microphone off and ends a shared screen from the list, and says it there', async () => {
+      world.api.room = { ...world.api.room, can_moderate: true };
+      world.api.removable = ['u3'];
+      await goIn(['u2', 'u3']);
+      await other('u3').send('microphone', falseTrack('microphone'));
+      await world.api.shares('u3');
+      await passes(50);
+      await press('3 people');
+      // Nothing to turn off, and nobody whom this person removes
+      expect(list().queryByRole('button', { name: 'What you can do about Ben Host' })).toBeNull();
+      expect(list().queryByRole('button', { name: 'What you can do about Ada Lovelace (you)' })).toBeNull();
+
+      await openMenu('Cem Aksoy');
+      expect(screen.getAllByRole('menuitem').map((one) => one.textContent?.trim())).toEqual([
+        'Turn the microphone off',
+        'End the shared screen',
+        'Remove from the session',
+      ]);
+      await choose('Turn the microphone off');
+      expect(list().getByRole('status')).toHaveTextContent('The microphone of Cem Aksoy is off.');
+      expect(calls.turnOff).toHaveBeenLastCalledWith('c1', 's1', 'e1', 'u3', 'microphone');
+      await openMenu('Cem Aksoy');
+      await choose('End the shared screen');
+      expect(list().getByRole('status')).toHaveTextContent('The shared screen of Cem Aksoy ended.');
+      expect(other('u3').sent('screen')).toBeUndefined();
+      await openMenu('Cem Aksoy');
+      expect(screen.getAllByRole('menuitem')).toHaveLength(1);
+    });
+
+    it('says a refusal in the list, and changes nothing before our server did it', async () => {
+      world.api.room = { ...world.api.room, can_moderate: true };
+      await goIn(['u2']);
+      await other('u2').send('microphone', falseTrack('microphone'));
+      await passes(50);
+      await press('2 people');
+      world.api.next.turnOff = [refused(503, 'The rooms do not answer at the moment. Try again.'), refused(404)];
+      await openMenu('Ben Host');
+      await choose('Turn the microphone off');
+      expect(list().getByRole('status')).toHaveTextContent('The rooms do not answer at the moment. Try again.');
+      expect(list().getByText(/Microphone on/)).toBeVisible();
+      await openMenu('Ben Host');
+      await choose('Turn the microphone off');
+      expect(list().getByRole('status')).toHaveTextContent('Ben Host is not here any more.');
+    });
+
+    it('asks before it removes a person, and says a refusal in the question', async () => {
+      world.api.room = { ...world.api.room, can_moderate: true };
+      world.api.removable = ['u3'];
+      await goIn(['u2', 'u3']);
+      await press('3 people');
+      await openMenu('Cem Aksoy');
+      await choose('Remove from the session');
+      const question = within(screen.getByRole('dialog', { name: 'Remove Cem Aksoy from the session?' }));
+      expect(question.getByText('Cem Aksoy cannot come back to this session.')).toBeVisible();
+      expect(calls.remove).not.toHaveBeenCalled();
+      world.api.next.remove = [refused(503, 'The rooms do not answer at the moment. Try again.')];
+      fireEvent.click(question.getByRole('button', { name: 'Remove from the session' }));
+      await passes(50);
+      expect(question.getByText('The rooms do not answer at the moment. Try again.')).toBeVisible();
+      fireEvent.click(question.getByRole('button', { name: 'Remove from the session' }));
+      await passes(300);
+      expect(screen.queryByRole('dialog', { name: /^Remove/ })).toBeNull();
+      expect(calls.remove).toHaveBeenLastCalledWith('c1', 's1', 'e1', 'u3');
+      expect(screen.getByText('Cem Aksoy is not in this session any more.')).toBeVisible();
+      expect(world.api.media.people(world.api.name)).toEqual(['u2', 'u1']);
+    });
+
+    it('gives no menu to a member', async () => {
+      await goIn(['u2']);
+      await other('u2').send('microphone', falseTrack('microphone'));
+      await passes(50);
+      await press('2 people');
+      expect(list().queryByRole('button', { name: /^What you can do/ })).toBeNull();
+    });
   });
 
   describe('the keys', () => {

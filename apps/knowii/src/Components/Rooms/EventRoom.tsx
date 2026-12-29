@@ -80,7 +80,7 @@ interface EventRoomBlockProps {
 const hasNoFocus = (): boolean => document.activeElement === null || document.activeElement === document.body;
 
 function EventRoomBlock({ session, event, now, isHere, takesFocus }: EventRoomBlockProps) {
-  const { room, isKnown, noAnswer, back, opening, step } = useSyncExternalStore(session.subscribe, session.getState);
+  const { room, isKnown, noAnswer, back, outWords, opening, step } = useSyncExternalStore(session.subscribe, session.getState);
   const user = useTypedPage().props.auth.user;
   const zone = useAccountTimeZone();
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -115,7 +115,10 @@ function EventRoomBlock({ session, event, now, isHere, takesFocus }: EventRoomBl
 
   // The event has no room any more, and nothing is left to say about it. Or the reader may not know it: they were removed, or the
   // rooms went off meanwhile
-  if ((!isHere && step === 'page' && back === null) || (isKnown && room === null && !noAnswer && step === 'page' && back === null)) {
+  if (
+    (!isHere && step === 'page' && back === null) ||
+    (isKnown && room === null && !noAnswer && step === 'page' && back === null && outWords === null)
+  ) {
     return null;
   }
 
@@ -150,7 +153,7 @@ function EventRoomBlock({ session, event, now, isHere, takesFocus }: EventRoomBl
   const isOverEarly = !hasEnded && isHere && room !== null && hasEndedBeforeStart(room, event);
   const canEnter = isOpen && (room.can_join || room.can_run);
   const canOpen = isHere && room !== null && !room.open && room.can_run && !isEarly && canStillJoin(event, now);
-  const backWords = back === null ? null : BACK_WORDS[back];
+  const backWords = outWords ?? (back === null ? null : BACK_WORDS[back]);
   const why = hasEnded && room?.ended_because && hasSessionEnded(room, event) ? ROOM_WORDS.overBecause[room.ended_because] : undefined;
 
   // One sentence says what is true now

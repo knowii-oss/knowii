@@ -3,14 +3,39 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { DialogTitle } from '@headlessui/react';
 import type { Author, DateInput } from '@knowii/common';
 import { toDate } from '@knowii/common';
-import { FaArrowRightFromBracket, FaArrowUpRightFromSquare, FaEllipsis, FaThumbtack, FaUsers } from 'react-icons/fa6';
+import {
+  FaArrowRightFromBracket,
+  FaArrowUpRightFromSquare,
+  FaDisplay,
+  FaEllipsis,
+  FaEllipsisVertical,
+  FaMicrophoneSlash,
+  FaThumbtack,
+  FaUserMinus,
+  FaUsers,
+} from 'react-icons/fa6';
 import { useNow } from '@/Components/Events/event-state';
-import { Avatar, Button, Dialog, Drawer, Switch, cn, useAccountTimeZone, useCoarsePointer, useMediaQuery } from '@/Components/ui';
+import {
+  Avatar,
+  Button,
+  ConfirmDialog,
+  Dialog,
+  Drawer,
+  DropdownMenu,
+  DropdownMenuItem,
+  Switch,
+  cn,
+  dropdownMenuItemClasses,
+  useAccountTimeZone,
+  useCoarsePointer,
+  useMediaQuery,
+} from '@/Components/ui';
 import type { ConnectedPerson, RoomConnection } from './connection';
 import { DeviceControls, DeviceIcon, DeviceStates, useDevices } from './DeviceControls';
 import { LeaveRoomDialog } from './LeaveRoomDialog';
 import type { RoomDeviceKind, RoomDevices } from './room-devices';
 import { ROOM_DEVICE_KINDS } from './room-devices';
+import { canShareScreen } from './room-screen';
 import type { RoomSession } from './room-session';
 import { ROOM_WORDS, problemWords, roomBrowser, roomTime } from './room-words';
 import { RoomStage } from './RoomStage';
@@ -23,7 +48,7 @@ const TALL = 'max-sm:h-11 [@media(height<30rem)]:h-11';
 interface BarButtonProps extends ComponentProps<'button'> {
   label: string;
   icon: ReactNode;
-  look?: 'plain' | 'off' | 'leave';
+  look?: 'plain' | 'off' | 'on' | 'leave';
 }
 
 function BarButton({ label, icon, look = 'plain', ...props }: BarButtonProps) {
@@ -34,9 +59,10 @@ function BarButton({ label, icon, look = 'plain', ...props }: BarButtonProps) {
       aria-label={label}
       className={cn(
         'flex h-13 min-w-13 grow basis-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-xs font-bold transition-colors',
-        'sm:h-15 sm:min-w-28 sm:grow-0 sm:basis-auto forced-colors:border',
+        'sm:h-15 sm:min-w-26 sm:grow-0 sm:basis-auto forced-colors:border',
         look === 'plain' && 'bg-overlay/10 hover:bg-overlay/20',
         look === 'off' && 'bg-primary text-background hover:bg-primary/85',
+        look === 'on' && 'bg-success/20 outline-2 -outline-offset-2 outline-success hover:bg-success/30',
         look === 'leave' && 'bg-danger text-white hover:bg-danger-hover',
       )}
     >
@@ -179,6 +205,15 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
   const { room, named, notice } = useSyncExternalStore(session.subscribe, session.getState);
   const { status, people, soundWaits } = useSyncExternalStore(connection.subscribe, connection.getState);
   const devices = useDevices(session.devices);
+  const screen = useSyncExternalStore(session.screen.subscribe, session.screen.getState);
+  // The names stay while a dialog closes
+  const [holder, setHolder] = useState(screen.holder);
+  if (screen.holder !== null && screen.holder !== holder) {
+    setHolder(screen.holder);
+  }
+  const [removing, setRemoving] = useState({ cuid: '', name: '', isOpen: false });
+  // What the list of the people says about the last press in it
+  const [listNotice, setListNotice] = useState('');
   const isPhone = useMediaQuery('(max-width: 599px), (max-height: 479px)');
   const isTouch = useCoarsePointer();
   const zone = useAccountTimeZone();
@@ -219,9 +254,21 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
   if (others.length > 0 && !hadOthers) {
     setHadOthers(true);
   }
+  const sharer = people.find((one) => one.screen) ?? null;
+  const removable = useMemo(() => new Set([...named].filter(([, one]) => one.can_remove).map(([cuid]) => cuid)), [named]);
+  const turnOffOf = async (cuid: string, what: 'microphone' | 'screen') => {
+    setListNotice('');
+    setListNotice(await session.turnOffOf(cuid, what));
+  };
+  const showPeople = () => {
+    setListNotice('');
+    setPanel('people');
+  };
+  const stopRemoving = () => setRemoving((before) => ({ ...before, isOpen: false }));
   const hasOtherRunner = others.some((one) => runners.has(one.cuid));
   const pin = (pinned: string | null) => setChoices((before) => ({ ...before, pinned }));
-  const canShowEverybody = people.length > 4;
+  // Also the way back to a shared screen
+  const canShowEverybody = people.length > 4 || sharer !== null;
   const toggleEverybody = () => {
     setChoices((before) => ({ pinned: null, everybody: !before.everybody }));
     setPanel(null);
@@ -261,7 +308,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
           className={TALL}
           leftIcon={<FaUsers aria-hidden="true" />}
           aria-haspopup="dialog"
-          onClick={() => setPanel('people')}
+          onClick={showPeople}
         >
           {ROOM_WORDS.peopleCount(people.length)}
         </Button>
@@ -271,6 +318,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
       {/* Never over a picture. Always in the page, so that a screen reader reads what comes */}
       <div role="status" aria-live="polite" className="flex flex-col gap-1 empty:sr-only">
         {status === 'again' && <Banner tone="warning">{ROOM_WORDS.again}</Banner>}
+        {sharer !== null && !sharer.isMe && <p className="sr-only">{ROOM_WORDS.shares(nameOf(sharer))}.</p>}
         {closes !== null && <Banner tone="warning">{closes}</Banner>}
         {devices.microphone.on && devices.microphone.held && <Banner tone="warning">{ROOM_WORDS.held}</Banner>}
         {ROOM_DEVICE_KINDS.filter((kind) => devices[kind].problem === 'gone').map((kind) => (
@@ -315,7 +363,13 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
         </Banner>
       )}
 
-      <RoomStage {...{ connection, people, authors, choices, isPhone }} onPin={pin} onShowPeople={() => setPanel('people')} />
+      <RoomStage
+        {...{ connection, people, authors, choices, isPhone }}
+        onPin={pin}
+        onShowPeople={showPeople}
+        hasSound={screen.hasSound}
+        onStopScreen={session.screen.stop}
+      />
 
       <div role="group" aria-label={ROOM_WORDS.controls} className="mx-auto flex w-full items-stretch justify-center gap-1.5 sm:gap-2">
         {ROOM_DEVICE_KINDS.map((kind) => {
@@ -331,6 +385,15 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
             />
           );
         })}
+        {canShareScreen() && (
+          <BarButton
+            label={ROOM_WORDS.share(screen.step === 'on')}
+            aria-busy={screen.step === 'choosing' || screen.step === 'asking' || undefined}
+            look={screen.step === 'on' ? 'on' : 'plain'}
+            icon={<FaDisplay />}
+            onClick={session.screen.press}
+          />
+        )}
         <BarButton label={ROOM_WORDS.more} icon={<FaEllipsis />} aria-haspopup="dialog" onClick={() => setPanel('more')} />
         <BarButton
           label={ROOM_WORDS.leave}
@@ -348,6 +411,9 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
         title={`${ROOM_WORDS.peopleTitle} (${people.length})`}
         closeLabel="Close"
       >
+        <p role="status" className="text-sm font-bold not-empty:mb-2">
+          {listNotice}
+        </p>
         <ul className="flex flex-col">
           {people.map((one) => {
             const isPinned = choices.pinned === one.cuid;
@@ -382,6 +448,42 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
                   >
                     {ROOM_WORDS.keepLarge}
                   </Button>
+                )}
+                {room?.can_moderate && !one.isMe && (one.microphone || one.screen || removable.has(one.cuid)) && (
+                  <DropdownMenu
+                    label={ROOM_WORDS.actOn(name)}
+                    trigger={<FaEllipsisVertical aria-hidden="true" />}
+                    triggerClassName="size-11 shrink-0 justify-center rounded-lg hover:bg-overlay/10"
+                  >
+                    {one.microphone && (
+                      <DropdownMenuItem>
+                        <button type="button" className={dropdownMenuItemClasses} onClick={() => void turnOffOf(one.cuid, 'microphone')}>
+                          <FaMicrophoneSlash aria-hidden="true" /> {ROOM_WORDS.turnOffMicrophone}
+                        </button>
+                      </DropdownMenuItem>
+                    )}
+                    {one.screen && (
+                      <DropdownMenuItem>
+                        <button type="button" className={dropdownMenuItemClasses} onClick={() => void turnOffOf(one.cuid, 'screen')}>
+                          <FaDisplay aria-hidden="true" /> {ROOM_WORDS.endScreen}
+                        </button>
+                      </DropdownMenuItem>
+                    )}
+                    {removable.has(one.cuid) && (
+                      <DropdownMenuItem>
+                        <button
+                          type="button"
+                          className={cn(dropdownMenuItemClasses, 'text-danger-text')}
+                          onClick={() => {
+                            setRemoving({ cuid: one.cuid, name, isOpen: true });
+                            setPanel(null);
+                          }}
+                        >
+                          <FaUserMinus aria-hidden="true" /> {ROOM_WORDS.removePerson}
+                        </button>
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenu>
                 )}
               </li>
             );
@@ -423,6 +525,36 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
           </a>
         </div>
       </Dialog>
+
+      <Dialog
+        open={screen.holder !== null}
+        onClose={session.screen.cancel}
+        size="sm"
+        title={ROOM_WORDS.someoneShares(holder?.name ?? '')}
+        footer={
+          <>
+            <Button variant="secondary" data-autofocus onClick={session.screen.cancel}>
+              {ROOM_WORDS.cancel}
+            </Button>
+            <Button onClick={session.screen.takesPlace}>{ROOM_WORDS.shareInstead}</Button>
+          </>
+        }
+      />
+
+      <ConfirmDialog
+        open={removing.isOpen}
+        onClose={stopRemoving}
+        title={ROOM_WORDS.removeTitle(removing.name)}
+        description={ROOM_WORDS.removeWhat(removing.name)}
+        confirmLabel={ROOM_WORDS.removePerson}
+        onConfirm={async () => {
+          const refusal = await session.removePerson(removing.cuid);
+          if (refusal === null) {
+            stopRemoving();
+          }
+          return refusal ?? undefined;
+        }}
+      />
 
       <LeaveRoomDialog
         open={panel === 'leave'}

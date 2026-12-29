@@ -45,6 +45,23 @@ describe('what is large in a live room (#1933)', () => {
     expect(shownOf(people(6), 'e', everybody, true)).toMatchObject({ small: ['me', 'a', 'b', 'e'], more: 2 });
   });
 
+  it('shows a shared screen large, with the speaker first beside it, and the kept person before the speaker (#1934)', () => {
+    const shares = (count: number, who: string) => people(count).map((one) => ({ ...one, screen: one.cuid === who }));
+    expect(shownOf(shares(2, 'a'), null, NOTHING, false)).toEqual({
+      kind: 'screen',
+      screen: 'a',
+      large: null,
+      small: ['a', 'me'],
+      more: 0,
+    });
+    expect(shownOf(shares(12, 'a'), 'c', NOTHING, false)).toMatchObject({ screen: 'a', small: ['c', 'me', 'a', 'b'], more: 8 });
+    expect(shownOf(shares(12, 'a'), 'c', NOTHING, true)).toMatchObject({ small: ['c', 'me', 'a'], more: 9 });
+    expect(shownOf(shares(12, 'a'), 'c', { pinned: 'h', everybody: false }, true)).toMatchObject({ small: ['h', 'me', 'c'], more: 9 });
+    // The own one too, also alone
+    expect(shownOf(shares(1, 'me'), null, NOTHING, false)).toMatchObject({ kind: 'screen', screen: 'me', small: ['me'] });
+    expect(shownOf(shares(6, 'a'), null, { pinned: null, everybody: true }, false).kind).toBe('everybody');
+  });
+
   it('keeps the chosen picture large whoever speaks, with two people too, until the person goes', () => {
     const pinned = { pinned: 'b', everybody: false };
     expect(shownOf(people(6), 'c', pinned, false).large).toBe('b');
