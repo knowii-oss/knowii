@@ -493,7 +493,7 @@ test('the privacy policy tells about the answers to events, who sees them and ho
 });
 
 test('the privacy policy tells about a plan that was given by hand, on an instance that has plans or stores one (#1910)', function () {
-    $shows = fn (bool $is) => $this->get('/privacy-policy')->assertInertia(fn ($page) => $page->where('html', fn (string $html) => str_contains($html, 'or until you delete your account. When the team of this site gives a plan to a community by hand or ends it, we keep which plan, the dates, the reason and which account did it, until the community is deleted. When that account is deleted, the record names nobody.') === $is
+    $shows = fn (bool $is) => $this->get('/privacy-policy')->assertInertia(fn ($page) => $page->where('html', fn (string $html) => str_contains($html, 'or until you delete your account. When the team of this site gives a plan or an exemption to a community by hand or ends it, we keep which one, the dates, the reason and which account did it, until the community is deleted. When that account is deleted, the record names nobody.') === $is
         && str_contains($html, 'plan to a community') === $is));
     $shows(false);
     plansConfigured();
