@@ -5,7 +5,7 @@ import axe from 'axe-core';
 import { router } from '@inertiajs/react';
 import type { ApiResult, Comment, Community, LessonQuestion } from '@knowii/common';
 import { AppDataProvider, isolate, knowiiApiClient } from '@knowii/common';
-import { emitSocketEvent, fakeEcho, resetFakeEcho } from '@/test-utils/fake-echo';
+import { emitConnectionState, emitSocketEvent, fakeEcho, resetFakeEcho } from '@/test-utils/fake-echo';
 import { Toaster } from '@/Components/ui';
 import LessonCommentsPage from './Index';
 
@@ -243,14 +243,14 @@ describe('the list of the lesson comments for the team (#1440)', () => {
 
   it('loads the next lines after the ones that still wait, and gives the focus to the first new one', async () => {
     vi.spyOn(api, 'settle').mockResolvedValue(ok(question('q1', 'Ada', { waiting: false, settled: true })));
-    const list = vi.spyOn(api, 'list').mockResolvedValue(pageOf([question('q3', 'Cleo')]));
+    const list = vi.spyOn(api, 'list').mockResolvedValue(pageOf([question('q2', 'Ben'), question('q3', 'Cleo')]));
     render(page([question('q1', 'Ada'), question('q2', 'Ben')], { nextOffset: 20, space: 's1' }));
     await userEvent.click(screen.getByRole('button', { name: 'No answer needed: Ada' }));
     await screen.findByRole('button', { name: /^Undo/ });
 
     await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
 
-    expect(list).toHaveBeenCalledWith('c1', { view: 'waiting', space: 's1', limit: 20, offset: 1 });
+    expect(list).toHaveBeenCalledWith('c1', { view: 'waiting', space: 's1', limit: 21, offset: 0 });
     await waitFor(() => expect(screen.getByRole('link', { name: 'Lesson q3' })).toHaveFocus());
     expect(screen.getByText('1 more loaded')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
@@ -296,7 +296,7 @@ describe('the list of the lesson comments for the team (#1440)', () => {
   });
 
   it('says in "All" who answered, and offers the new lines instead of moving the others', async () => {
-    vi.spyOn(api, 'list').mockResolvedValue(pageOf([question('q9', 'Eve'), question('q1', 'Ada')]));
+    vi.spyOn(api, 'list').mockResolvedValue(pageOf([question('q9', 'Eve'), question('q1', 'Ada'), question('q0', 'Old')]));
     render(
       page(
         [
@@ -306,7 +306,7 @@ describe('the list of the lesson comments for the team (#1440)', () => {
           question('q4', 'Dan', { waiting: false, settled: true }),
           question('q5', 'Finn', { waiting: false, can_reply: false }),
         ],
-        { view: 'all' },
+        { view: 'all', nextOffset: 20 },
       ),
     );
 
@@ -320,9 +320,60 @@ describe('the list of the lesson comments for the team (#1440)', () => {
     expect(within(card('Finn')).queryByRole('button')).not.toBeInTheDocument();
 
     act(() => emitSocketEvent('community.c1.space.s1', 'space.comment.created', { space_cuid: 's1', page_cuid: 'p9', comment_cuid: 'x' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Show 1 new comment' }));
+    const show = await screen.findByRole('button', { name: 'Show 1 new comment' });
     expect(screen.queryByText('The question of Eve')).not.toBeInTheDocument();
-    expect(reloads()).toContainEqual(['questions', 'nextOffset', 'community']);
+    await userEvent.click(within(card('Ada')).getByRole('button', { name: 'Reply to Ada' }));
+    await userEvent.type(screen.getByRole('textbox'), 'You can');
+
+    await userEvent.click(show);
+
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Lesson q9' })).toHaveFocus());
+    expect(card('Eve').closest('li')).toBe(card('Ada').closest('ul')?.firstElementChild);
+    // The words of an answer stay
+    expect(screen.getByRole('textbox')).toHaveValue('You can');
+  });
+
+  it('starts again with another filter, and gives "Reply" only while the comments are on', () => {
+    const { rerender } = render(page([question('q1', 'Ada')]));
+    rerender(page([question('q2', 'Ben', { waiting: false, settled: true, can_reply: false })], { view: 'all', space: 's2' }));
+
+    expect(screen.queryByText('The question of Ada')).not.toBeInTheDocument();
+    expect(within(card('Ben')).getByRole('button', { name: /^Undo/ })).toBeInTheDocument();
+    expect(within(card('Ben')).queryByRole('button', { name: /^Reply/ })).not.toBeInTheDocument();
+  });
+
+  it('gives the focus to the last line when "Load more" finds nothing new', async () => {
+    vi.spyOn(api, 'list').mockResolvedValue(pageOf([question('q1', 'Ada'), question('q2', 'Ben')]));
+    render(page([question('q1', 'Ada'), question('q2', 'Ben')], { nextOffset: 20 }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Lesson q2' })).toHaveFocus());
+  });
+
+  it('loads the list again after a lost connection', async () => {
+    const list = vi.spyOn(api, 'list').mockResolvedValue(pageOf([question('q1', 'Ada')]));
+    render(page([question('q1', 'Ada')]));
+    act(() => emitConnectionState('connected', 'unavailable'));
+    expect(list).not.toHaveBeenCalled();
+
+    act(() => emitConnectionState('unavailable', 'connected'));
+    await waitFor(() => expect(list).toHaveBeenCalledOnce());
+  });
+
+  it('hears nothing of another community, and loads the number once for many comments', async () => {
+    const list = vi.spyOn(api, 'list').mockResolvedValue(pageOf([question('q1', 'Ada')]));
+    render(page([question('q1', 'Ada')]));
+    act(() => emitSocketEvent('user.u1', 'notifications.changed', { notification_cuid: 'n1', community_cuid: 'other' }));
+    expect(list).not.toHaveBeenCalled();
+
+    act(() => {
+      for (const comment of ['x', 'y', 'z']) {
+        emitSocketEvent('community.c1.space.s1', 'space.comment.created', { space_cuid: 's1', page_cuid: 'p9', comment_cuid: comment });
+      }
+    });
+    await waitFor(() => expect(list).toHaveBeenCalledOnce());
+    expect(reloads()).toEqual([['community']]);
   });
 
   it('chooses one course, keeps the view, and names spaces when one is not a course', async () => {

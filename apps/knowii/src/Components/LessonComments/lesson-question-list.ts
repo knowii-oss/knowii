@@ -1,4 +1,5 @@
 import type { LessonQuestion, LessonQuestionsView } from '@knowii/common';
+import { LESSON_COMMENTS_MAX_PAGE_SIZE, LESSON_COMMENTS_PAGE_SIZE } from '@knowii/common';
 
 /**
  * What happened to a line while the page is open: the person answered it, or said "No answer needed", or it left the list in
@@ -34,6 +35,16 @@ export const listed = (question: LessonQuestion): ListedQuestion => ({ question,
 export const shownOnServer = (lines: readonly ListedQuestion[], view: LessonQuestionsView): number =>
   view === 'all' ? lines.length : lines.filter((line) => line.end === null).length;
 
+/**
+ * What "Load more" asks for. The threads that wait come again as far as one answer holds them: a colleague can take some of them
+ * out of the list without a live update, and the next ones then move up. Nobody takes a thread out of "All" but by a delete
+ */
+export const nextPage = (lines: readonly ListedQuestion[], view: LessonQuestionsView): { limit: number; offset: number } => {
+  const end = shownOnServer(lines, view) + LESSON_COMMENTS_PAGE_SIZE;
+  const limit = view === 'all' ? LESSON_COMMENTS_PAGE_SIZE : Math.min(LESSON_COMMENTS_MAX_PAGE_SIZE, end);
+  return { limit, offset: end - limit };
+};
+
 export function withMore(
   list: QuestionList,
   page: readonly LessonQuestion[],
@@ -47,20 +58,22 @@ export function withMore(
 /**
  * The list after a live update, from the first page of the server now (longer than the lines that show). No line moves:
  * a line gets its new words in its place, a line that left the list becomes one row, and a new question comes at the end of its
- * group. In "All", where a new line is the first one, `unseen` counts the new lines instead
+ * group. In "All", where a new line is the first one, `unseen` holds the new lines instead
  */
 export function withLiveUpdate(
   list: QuestionList,
   page: readonly LessonQuestion[],
   hasMore: boolean,
   view: LessonQuestionsView,
-): QuestionList & { unseen: number } {
+): QuestionList & { unseen: LessonQuestion[] } {
   const now = new Map(page.map((question) => [cuidOf(question), question]));
   const known = new Set(list.lines.map((line) => cuidOf(line.question)));
   // A line that this page does not show is new when the server has one of these after it. Else "Load more" brings it
   const lastKnown = page.findLastIndex((question) => known.has(cuidOf(question)));
   const others = page.filter((question) => !known.has(cuidOf(question)));
-  const fresh = page.filter((question, index) => !known.has(cuidOf(question)) && (!hasMore || index < lastKnown));
+  // In "All" the lines after the last known one are the ones of "Load more", also when this page reaches the end of the list
+  const isWhole = view === 'all' ? !list.hasMore : !hasMore;
+  const fresh = page.filter((question, index) => !known.has(cuidOf(question)) && (isWhole || index < lastKnown));
 
   let place = 0;
   const lines = list.lines.map((line) => {
@@ -79,6 +92,6 @@ export function withLiveUpdate(
   });
 
   return view === 'all'
-    ? { lines, hasMore: list.hasMore, unseen: fresh.length }
-    : { lines: [...lines, ...fresh.map(listed)], hasMore, unseen: 0 };
+    ? { lines, hasMore: list.hasMore, unseen: fresh }
+    : { lines: [...lines, ...fresh.map(listed)], hasMore, unseen: [] };
 }

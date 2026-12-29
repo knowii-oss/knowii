@@ -60,7 +60,7 @@ export interface CommentSectionProps {
    */
   closedNote?: ReactNode;
   /**
-   * Whether the field "Write a comment" holds words that are not sent
+   * Whether the field "Write a comment", a reply or an edit holds words that are not sent
    */
   onDraft?: ((hasDraft: boolean) => void) | undefined;
   /**
@@ -220,9 +220,19 @@ export function CommentSection(props: CommentSectionProps) {
   const isVisitor = useIsVisitor();
   // The comments can close while a member writes (#1440): the field stays with its words, and the note says why nothing goes out
   const [hasDraft, setHasDraft] = useState(false);
+  // The fields with words that are not sent: the one under the comments, a reply, an edit
+  const drafts = useRef(new Set<string>());
+  const sayDraft = (field: string, has: boolean) => {
+    if (has) {
+      drafts.current.add(field);
+    } else {
+      drafts.current.delete(field);
+    }
+    props.onDraft?.(drafts.current.size > 0);
+  };
   const onDraft = (has: boolean) => {
     setHasDraft(has);
-    props.onDraft?.(has);
+    sayDraft('comment', has);
   };
   // The lines of the comments that the page shows count as seen, those of a later page do not (#1853)
   const notifications = useNotificationsOptional();
@@ -747,6 +757,7 @@ export function CommentSection(props: CommentSectionProps) {
               autoFocus
               onSubmit={(values) => save(comment, values.body)}
               onCancel={() => cancelEdit(comment)}
+              onDraft={(has) => sayDraft(comment.cuid, has)}
             />
           )
         }
@@ -896,6 +907,7 @@ export function CommentSection(props: CommentSectionProps) {
                                 autoFocus
                                 onSubmit={(values) => create(values.body, comment.cuid)}
                                 onCancel={() => cancelReply(replying.target)}
+                                onDraft={(has) => sayDraft('reply', has)}
                               />
                             </li>
                           )}
