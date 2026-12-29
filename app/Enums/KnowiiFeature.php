@@ -41,6 +41,15 @@ enum KnowiiFeature: string
      */
     public function isBuilt(): bool
     {
-        return in_array($this, [self::Programs, self::Rooms], true);
+        return in_array($this, [self::Programs, self::Plans, self::Rooms], true);
+    }
+
+    /**
+     * Whether a plan of a community can have it (#1910, ADR 0090). The plans themselves and the list of the communities are the
+     * instance's own
+     */
+    public function canBeInAPlan(): bool
+    {
+        return ! in_array($this, [self::Plans, self::CommunityList], true);
     }
 }

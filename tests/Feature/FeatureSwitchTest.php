@@ -177,6 +177,7 @@ test('the walk has the programs, and each feature that needs another one', funct
 });
 
 test('a feature that is off has no page, no route, no job, no command and no live event', function (KnowiiFeature $feature, KnowiiFeature $switch) {
+    plansConfigured();
     config()->set('features.off', [$switch->value]);
     $parts = FeatureParts::of($feature);
     expect(Features::exists($feature))->toBeFalse()->and(Features::names())->not->toContain($feature->value);
@@ -218,6 +219,11 @@ test('a feature that is off has no page, no route, no job, no command and no liv
     }
     foreach ($parts->commands as $command) {
         $this->artisan($command)->assertSuccessful();
+    }
+    foreach ($parts->operatorCommands as $command) {
+        // An operator runs it by hand: it says why it does nothing
+        Artisan::call($command);
+        expect(str_contains(Artisan::output(), 'This instance has no plans'))->toBeTrue($command);
     }
     expect($queries)->toBe(0, 'a job or a command of a feature that is off reads the data');
     foreach ($parts->events as $event) {
@@ -292,7 +298,7 @@ test('each route, job, command, mail and event of a feature is in its parts', fu
             }
         }
     }
-    expect([...$parts->jobs, ...$parts->commands, ...$parts->alsoWhileOff, ...$parts->events])->toEqualCanonicalizing($found);
+    expect([...$parts->jobs, ...$parts->commands, ...$parts->alsoWhileOff, ...$parts->operatorCommands, ...$parts->mails, ...$parts->events])->toEqualCanonicalizing($found);
 
     // The kinds, the rights and the abilities
     $values = static fn (array $cases): array => array_values(array_filter(array_column($cases, 'value'), $holds));
@@ -301,8 +307,8 @@ test('each route, job, command, mail and event of a feature is in its parts', fu
         ->and(array_column($parts->rights, 'value'))->toEqualCanonicalizing($values(KnowiiModeratorPermission::cases()))
         ->and($parts->abilities)->toEqualCanonicalizing(array_values(array_filter(Jetstream::$permissions, $holds)));
 
-    // A feature that this version does not have has no part, and one that it has is marked by its words
-    expect($parts->words !== [] && $byWord !== [])->toBe($feature->isBuilt());
+    // A feature that this version does not have has no part, and one that it has is marked by its words: a route or a class
+    expect($parts->words !== [] && [...$byWord, ...$found] !== [])->toBe($feature->isBuilt());
 })->with(KnowiiFeature::cases());
 
 // ---------------------------------------------------------------------------------------------------------------------

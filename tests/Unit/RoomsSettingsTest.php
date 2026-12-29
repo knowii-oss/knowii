@@ -128,9 +128,9 @@ test('the configuration file reads the four settings', function () {
     }
 });
 
-test('the live rooms need the media server, and no other feature does', function () {
+test('the live rooms need the media server, the plans need their file, and no other feature needs a setting', function () {
     foreach (KnowiiFeature::cases() as $feature) {
-        expect(Features::isConfigured($feature))->toBe($feature !== KnowiiFeature::Rooms);
+        expect(Features::isConfigured($feature))->toBe(! in_array($feature, [KnowiiFeature::Rooms, KnowiiFeature::Plans], true));
     }
 
     config()->set('rooms', RoomsSettings::read(roomsSettings()));

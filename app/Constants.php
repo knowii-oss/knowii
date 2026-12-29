@@ -83,6 +83,9 @@ class Constants
 
     public const int MAX_SPACES_PER_COMMUNITY = 200;
 
+    // Why a community has a plan or an exemption, and why it ended (#1910): one line that its owner reads
+    public const int MAX_LENGTH_PLAN_REASON = 500;
+
     // Pages of one pages space or course (ADR 0073)
     public const int MAX_PAGES_PER_SPACE = 500;
 

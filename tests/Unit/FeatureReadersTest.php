@@ -42,6 +42,8 @@ test('a switch never decides who reads: only these files ask for one', function 
     expect(array_values($asks))->toBe([
         // Whether an event can get a live room (#1931)
         'app/Actions/Events/CreateEvent.php',
+        // Whether the operator switched the plans off (#1910)
+        'app/Console/Commands/CheckPlansCommand.php',
         // The tools of an operator: whether the media server is set (#1930)
         'app/Console/Commands/HealthCheckCommand.php',
         'app/Console/Commands/RoomsIdleCommand.php',
@@ -69,6 +71,10 @@ test('a switch never decides who reads: only these files ask for one', function 
         'app/Support/GettingStarted.php',
         'app/Support/Landing.php',
         'app/Support/LegalPages.php',
+        // The file of the plans, and what each plan holds (#1910). Features asks them
+        'app/Support/Plans/Plan.php',
+        'app/Support/Plans/Plans.php',
+        'app/Support/Plans/PlansFile.php',
         'app/Support/ProgramContext.php',
         'app/Support/Rooms/RecorderCheck.php',
         'app/Support/Rooms/RoomPlaces.php',
@@ -83,6 +89,8 @@ test('a limit is asked where the room is given and where the managers read it, a
     expect(featureFilesThatHold('/\bFeatures::limit\(|\bKnowiiLimit::/'))->toBe([
         'app/Support/CommunityStorage.php',
         'app/Support/Features.php',
+        // The file of the plans (#1910): which numbers it can name
+        'app/Support/Plans/PlansFile.php',
         // The messages to the managers: none without a limit
         'app/Support/StorageAlerts.php',
         'app/Support/StorageUse.php',

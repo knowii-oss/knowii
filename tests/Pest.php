@@ -40,6 +40,7 @@ use App\Support\AccessGroupMemberships;
 use App\Support\AccessNotices;
 use App\Support\AccessReason;
 use App\Support\NotificationMailWaits;
+use App\Support\Plans\PlansFile;
 use Carbon\CarbonImmutable;
 use Firebase\JWT\JWT;
 use GuzzleHttp\Handler\MockHandler;
@@ -1191,6 +1192,17 @@ function previewPath(Page $page, string $rest = ''): string
 function previewMarkPath(Page $page): string
 {
     return ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_PAGE_FREE_PREVIEW, [ApiRoutes::PARAM_COMMUNITY => $page->community->cuid, ApiRoutes::PARAM_SPACE => $page->space->cuid, ApiRoutes::PARAM_PAGE => $page->cuid]);
+}
+
+/**
+ * An instance with plans (#1910), from small to large: acorn (no feature, and no private community), birch (programs), oak (programs,
+ * live rooms, private communities) and forest (everything). Without a call of this, a test has an instance without plans
+ *
+ * @param  list<array{community: string, reason: string, until: string|null}>  $exempt
+ */
+function plansConfigured(array $exempt = []): void
+{
+    config()->set('plans', [...PlansFile::settings(base_path('tests/Fixtures/plans/plans.json'), '', null), 'exempt' => $exempt]);
 }
 
 /**

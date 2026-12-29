@@ -1,0 +1,36 @@
+{
+  "plans": [
+    {
+      "key": "acorn",
+      "name": "Acorn",
+      "features": [],
+      "private": false,
+      "limits": { "members": 40, "team": 2, "spaces": 6, "storage_gb": 0.5 }
+    },
+    {
+      "key": "birch",
+      "name": "Birch",
+      "features": ["programs"],
+      "private": false,
+      "limits": { "members": 80, "team": 4, "spaces": 12, "storage_gb": 1 },
+      "prices": { "currency": "EUR", "month": 700, "year": 7000 }
+    },
+    {
+      "key": "oak",
+      "name": "Oak",
+      "features": ["programs", "rooms"],
+      "private": true,
+      "limits": { "team": 6, "spaces": 25, "storage_gb": 3 },
+      "prices": { "currency": "EUR", "month": 1300, "year": 13000 }
+    },
+    {
+      "key": "forest",
+      "name": "Forest",
+      "features": ["programs", "cohorts", "payments", "rooms", "recordings", "custom_domain", "branding"],
+      "private": true,
+      "limits": { "spaces": 90, "storage_gb": 8 },
+      "prices": { "currency": "EUR", "month": 3100, "year": 31000 }
+    }
+  ],
+  "packs": [{ "key": "glade", "name": "4 more spaces", "limit": "spaces", "adds": 4, "month": 200, "year": 2000 }]
+}

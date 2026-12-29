@@ -34,6 +34,9 @@ abstract class TestCase extends BaseTestCase
 
         // The legal texts of the tests are neutral fixtures (#1653): no test reads or writes storage/app/legal
         config(['legal.path' => base_path('tests/Fixtures/legal')]);
+
+        // An instance without plans, whatever file is on the machine (#1910): a test that wants plans calls plansConfigured()
+        config(['plans' => null]);
     }
 
     protected function tearDown(): void
