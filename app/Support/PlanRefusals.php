@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiLimit;
 use App\Enums\KnowiiPlanGate;
@@ -48,6 +49,45 @@ final class PlanRefusals
 
         return self::refusal($community, $reader, static fn (string $plan): string => "New steps are in the plan {$plan}. {$repair}.", "No plan of this site has programs, so there are no new steps. {$repair}.",
             "This community cannot have new steps at the moment. {$repair}, or ask the owner or an admin.");
+    }
+
+    /**
+     * An event that gets a live room, or a place in the calendar of the rooms: a publication, or an event that is over and moves to a new
+     * day. The field of the choice has the words too
+     */
+    public static function room(Community $community, User $reader): PlanRefusalException
+    {
+        $repair = 'Choose an address or a place';
+
+        return self::refusal($community, $reader, static fn (string $plan): string => "Live rooms are in the plan {$plan}. {$repair}, or see the plans.",
+            "No plan of this site has live rooms. {$repair}, or ".($community->owner_id === $reader->id ? 'write' : 'ask the owner to write').' to the team of this site.',
+            self::isPersonal($community) ? "A personal community has no live rooms on this site. {$repair}." : "This community has no live rooms at the moment. {$repair}, or ask the owner or an admin.",
+            KnowiiFeature::Rooms, 'has_room');
+    }
+
+    /**
+     * The room of an event that has one, for a person who could open it
+     */
+    public static function opening(Community $community, User $reader): PlanRefusalException
+    {
+        $what = 'The room of this event cannot open:';
+        $repair = 'Choose an address or a place';
+        $why = 'so that people know where to go';
+
+        return self::refusal($community, $reader, static fn (string $plan): string => "{$what} live rooms are in the plan {$plan}. {$repair}, {$why}.",
+            "{$what} no plan of this site has live rooms. {$repair}, {$why}.",
+            self::isPersonal($community) ? "{$what} a personal community has no live rooms on this site. {$repair}." : "{$what} this community has no live rooms at the moment. {$repair}, or ask the owner or an admin.",
+            KnowiiFeature::Rooms);
+    }
+
+    /**
+     * The same room, for a person who can only join it. It says nothing about the community
+     *
+     * @return array{message: string}
+     */
+    public static function closedRoom(): array
+    {
+        return ['message' => 'The room cannot open at the moment. The host can choose another place for this event.'];
     }
 
     /**
@@ -111,15 +151,22 @@ final class PlanRefusals
     /**
      * @param  callable(string): string  $inAPlan  With the name of the plan
      */
-    private static function refusal(Community $community, User $reader, callable $inAPlan, string $inNoPlan, string $withoutAPlan): PlanRefusalException
+    private static function refusal(Community $community, User $reader, callable $inAPlan, string $inNoPlan, string $withoutAPlan, KnowiiFeature $feature = KnowiiFeature::Programs, ?string $field = null): PlanRefusalException
     {
         if (! self::readsThePlan($community, $reader)) {
-            return new PlanRefusalException($withoutAPlan, PlanRefusalException::NOT_AVAILABLE);
+            return new PlanRefusalException($withoutAPlan, PlanRefusalException::NOT_AVAILABLE, field: $field);
         }
-        $feature = KnowiiFeature::Programs;
         $plan = Plans::smallestWith($feature);
 
-        return new PlanRefusalException($plan === null ? $inNoPlan : $inAPlan(sprintf(self::ISOLATED, $plan->name)), PlanRefusalException::PLAN_REQUIRED, ['feature' => $feature->value, ...self::planOf($community, $plan)]);
+        return new PlanRefusalException($plan === null ? $inNoPlan : $inAPlan(sprintf(self::ISOLATED, $plan->name)), PlanRefusalException::PLAN_REQUIRED, ['feature' => $feature->value, ...self::planOf($community, $plan)], $field);
+    }
+
+    /**
+     * Nobody reads the plan of a personal community, and there is no owner to ask: it has the features of the first plan
+     */
+    private static function isPersonal(Community $community): bool
+    {
+        return $community->visibility === KnowiiCommunityVisibility::Personal;
     }
 
     /**

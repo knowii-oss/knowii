@@ -3,7 +3,9 @@
 use App\ApiRoutes;
 use App\Contracts\Plans\EndsCommunityPlans;
 use App\Contracts\Plans\GivesCommunityPlans;
+use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -125,6 +127,40 @@ test('a moderator who meets a closed gate reads no word about a plan, before a p
         // Also what a program reads: the reason has no name of a plan
         expect($answer->json('metadata'))->toBe(['reason' => $reason])->and((string) $answer->getContent())->not->toMatch(PLAN_WORDS, $address);
     }
+})->with(['a plan has it' => [null], 'no plan has it']);
+
+test('a host and a member who meet a live room that cannot open read no word about a plan', function (?string $file) {
+    DB::table('communities')->update(['plan_key' => 'acorn', 'kept_plan_key' => null, 'plan_lost_on' => null]);
+    if ($file === 'no plan has it') {
+        config()->set('plans.plans', array_map(static fn (array $plan): array => [...$plan, 'features' => []], config()->array('plans.plans')));
+    }
+    $this->c['host'] = User::factory()->withUserProfile()->create();
+    $this->community->users()->attach($this->c['host'], ['role' => KnowiiCommunityMemberRole::Member]);
+    $new = fn (KnowiiEventState $state): Event => Event::factory()->inSpace($this->space)->hostedBy($this->c['host'])->withRoom()->create(['state' => $state, 'starts_at' => now()->addMinutes(30), 'ends_at' => now()->addMinutes(90)]);
+    [$event, $draft] = [$new(KnowiiEventState::Published), $new(KnowiiEventState::Draft)];
+    $slug = ['communitySlug' => $this->community->slug, 'spaceSlug' => $this->space->slug];
+    $events = '/'.ApiRoutes::BASE_PATH."/communities/{$this->community->cuid}/spaces/{$this->space->cuid}/events";
+
+    foreach (['host', 'member', 'moderator'] as $role) {
+        expect(planWordsAnswer($role, "{$events}/{$event->cuid}/room"))->toStartWith('200')->toContain('cannot_open')->toContain('at the moment')->not->toMatch(PLAN_WORDS);
+    }
+    // The form of a new event says nothing, and the one of an event in a room says what to do
+    expect(planWordsAnswer('host', route('events.create', $slug)))->toStartWith('200')->not->toContain('closed_gates')->not->toMatch(PLAN_WORDS);
+    foreach ([$event, $draft] as $one) {
+        expect(planWordsAnswer('host', route('events.edit', [...$slug, 'eventSlug' => $one->slug])))->toStartWith('200')->toContain('closed_gates')->toContain('at the moment')->not->toMatch(PLAN_WORDS);
+    }
+    foreach ([
+        ['POST', $events, ['title' => 'One more', 'starts_at' => now()->addDay()->toIso8601String(), 'ends_at' => now()->addDay()->addHour()->toIso8601String(), 'time_zone' => 'UTC', 'has_room' => true]],
+        ['PUT', "{$events}/{$draft->cuid}/state", ['state' => 'published']],
+        ['POST', "{$events}/{$event->cuid}/room/sessions", []],
+    ] as [$method, $address, $body]) {
+        app('auth')->forgetGuards();
+        $answer = $this->actingAs(User::query()->findOrFail($this->c['host']->id), 'web')->json($method, $address, $body)->assertForbidden();
+        expect($answer->json('metadata'))->toBe(['reason' => 'not_available'])->and((string) $answer->getContent())->not->toMatch(PLAN_WORDS, $address);
+    }
+    // The scan sees what it looks for
+    expect(planWordsAnswer('owner', "{$events}/{$event->cuid}/room"))->toMatch(PLAN_WORDS)
+        ->and(planWordsAnswer('owner', route('events.create', $slug)))->toMatch(PLAN_WORDS);
 })->with(['a plan has it' => [null], 'no plan has it']);
 
 test('the owner and the admins do read them, on the page and in the settings: the scan sees what it looks for', function (string $role) {

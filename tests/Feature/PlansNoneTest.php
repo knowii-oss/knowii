@@ -6,6 +6,9 @@ use App\Contracts\Communities\UpdatesCommunities;
 use App\Contracts\Communities\UpdatesCommunityJoinPolicy;
 use App\Contracts\CommunityMembers\UpdatesCommunityMemberRoles;
 use App\Contracts\Events\CreatesEvents;
+use App\Contracts\Events\DuplicatesEvents;
+use App\Contracts\Events\SetsEventStates;
+use App\Contracts\Events\UpdatesEvents;
 use App\Contracts\Programs\ArchivesPrograms;
 use App\Contracts\Programs\CreatesPrograms;
 use App\Contracts\Programs\CreatesProgramsFromCourses;
@@ -27,6 +30,7 @@ use App\Enums\KnowiiStorageKind;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Community;
 use App\Models\CommunityPlanGrant;
+use App\Models\Event;
 use App\Models\Page;
 use App\Models\Program;
 use App\Models\ProgramStage;
@@ -157,6 +161,15 @@ test('the managers do everything that a plan could stop', function (Closure $noP
         'title' => 'Office hour', 'starts_at' => $start->toIso8601String(), 'ends_at' => $start->addHour()->toIso8601String(), 'time_zone' => 'UTC', 'state' => 'published', 'has_room' => true,
     ]);
     expect(roomOpen($event)->event_id)->toBe($event->id);
+    // A room for an event without one, a copy that is published, one that comes back, and a new day for an event that is over
+    config()->set('rooms.max_sessions', 5);
+    [$publish, $change] = [app(SetsEventStates::class), app(UpdatesEvents::class)];
+    $change->update($owner, Event::factory()->inSpace($events)->create(['starts_at' => now()->addDays(2), 'ends_at' => now()->addDays(2)->addHour()]), ['has_room' => true]);
+    $copy = $publish->setState($owner, app(DuplicatesEvents::class)->duplicate($owner, $event), ['state' => 'published']);
+    $publish->setState($owner, $publish->setState($owner, $copy, ['state' => 'cancelled']), ['state' => 'published']);
+    $newDay = ['starts_at' => now()->addDays(4)->toIso8601String(), 'ends_at' => now()->addDays(4)->addHour()->toIso8601String(), 'time_zone' => 'UTC'];
+    $change->update($owner, Event::factory()->inSpace($events)->withRoom()->past()->create(), $newDay);
+    expect(Event::query()->where('has_room', true)->where('state', 'published')->where('ends_at', '>', now())->count())->toBe(4);
 
     // A file that is larger than the storage of a small plan
     expect(StorageUse::reserve($this->community, $owner, KnowiiStorageKind::Images, 300 * ByteSizes::GB, static fn () => null))->toBeNull();
@@ -176,6 +189,22 @@ test('no page has a prop about what is closed', function (Closure $noPlans) {
     $slug = ['communitySlug' => $this->community->slug];
     foreach ([route('programs.index', $slug), route('programs.create', $slug), route('programs.edit', [...$slug, 'programSlug' => $program->slug]), route('spaces.show', [...$slug, 'spaceSlug' => $course->slug]), route('communities.settings', $slug), route('communities.show', $slug)] as $address) {
         expect(noPlanPage('owner', $address)['props'])->not->toHaveKey('closed_gates', message: $address);
+    }
+})->with('no plans');
+
+test('an event and its live room have the keys of today, for each reader', function (Closure $noPlans) {
+    $events = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Events, 'visibility' => KnowiiSpaceVisibility::Members]);
+    $event = Event::factory()->inSpace($events)->hostedBy($this->c['member'])->withRoom()->create(['starts_at' => now()->addMinutes(30), 'ends_at' => now()->addMinutes(90)]);
+    $noPlans();
+    $slug = ['communitySlug' => $this->community->slug, 'spaceSlug' => $events->slug];
+    foreach (['owner', 'admin', 'member'] as $role) {
+        foreach ([route('events.create', $slug), route('events.edit', [...$slug, 'eventSlug' => $event->slug])] as $address) {
+            $props = noPlanPage($role, $address)['props'];
+            // One key is new, also without plans: the size of the own room of an event
+            expect($props)->not->toHaveKey('closed_gates', message: $address)
+                ->and(array_keys($props['rooms']))->toBe(['max_people', 'longest_minutes', 'own_people']);
+        }
+        expect(array_keys(roomCall('GET', '', $role, event: $event)->assertOk()->json('data')))->toBe(['open', 'opened_at', 'opens_at', 'closes_at', 'closes_because', 'ended_at', 'ended_because', 'max_people', 'can_join', 'can_run', 'can_moderate', 'people']);
     }
 })->with('no plans');
 

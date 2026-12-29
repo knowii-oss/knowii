@@ -32,9 +32,10 @@ class PlanRefusalException extends BusinessException implements ShouldntReport
     /**
      * @param  self::PLAN_REQUIRED|self::NOT_AVAILABLE|self::LIMIT_REACHED  $reason
      * @param  array{feature?: string, limit?: string, used?: int, most?: int, plan?: string|null, plan_url?: string}  $plan  For the people who read the plan only
+     * @param  string|null  $field  The field of the thing that the plan does not give, when it has one: it gets the same words
      */
-    public function __construct(string $message, string $reason, array $plan = [])
+    public function __construct(string $message, string $reason, array $plan = [], ?string $field = null)
     {
-        parent::__construct($message, metadata: ['reason' => $reason, ...$plan]);
+        parent::__construct($message, errors: $field === null ? [] : [$field => [$message]], metadata: ['reason' => $reason, ...$plan]);
     }
 }

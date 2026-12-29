@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Inertia;
 use App\Actions\Events\DeleteEvent;
 use App\Contracts\Notifications\TracksSpaceVisits;
 use App\Enums\KnowiiFeature;
+use App\Enums\KnowiiPlanGate;
 use App\Enums\KnowiiSpaceType;
 use App\Models\Community;
 use App\Models\Event;
@@ -13,8 +14,10 @@ use App\Support\AuthorLinks;
 use App\Support\CommentThread;
 use App\Support\CommunityRoles;
 use App\Support\Features;
+use App\Support\PlanGate;
 use App\Support\ProgramContext;
 use App\Support\Rooms\RoomSessions;
+use App\Support\Rooms\RoomSize;
 use App\Support\Rooms\RoomsSettings;
 use App\Support\SpaceAccess;
 use App\Support\SpaceTree;
@@ -120,6 +123,10 @@ class EventController extends Controller
     private function form(Request $request, Community $community, Space $space, ?Event $event): Response
     {
         $user = $request->user();
+        $isInRoom = $event !== null && RoomSessions::isInRoom($event);
+        // What the plan does not give (#1910): for the people who can change the plan, and for everybody whose event is in a room. An event
+        // that is over needs no room
+        $asksPlan = $event?->isPast() !== true && ($isInRoom || Gate::check('viewPlan', $community));
 
         JsonResource::withoutWrapping();
 
@@ -133,9 +140,13 @@ class EventController extends Controller
             // The zones that the server accepts: the form offers no other one
             'timeZones' => TimeZones::identifiers(),
             // The live rooms (#1933). Null: the community may not use them. An event that is in a room keeps its choice
-            'rooms' => Features::allows($community, KnowiiFeature::Rooms) || ($event !== null && RoomSessions::isInRoom($event))
-                ? ['max_people' => RoomsSettings::maxPeople(), 'longest_minutes' => RoomsSettings::longestEventMinutes()]
-                : null,
+            'rooms' => Features::allows($community, KnowiiFeature::Rooms) || $isInRoom ? [
+                'max_people' => RoomsSettings::maxPeople(),
+                'longest_minutes' => RoomsSettings::longestEventMinutes(),
+                // The size of the room of this event, when it has one of its own
+                'own_people' => $event === null ? null : RoomSize::ownPeopleOf($event),
+            ] : null,
+            ...PlanGate::closed($community, $user, ...($asksPlan ? [KnowiiPlanGate::Rooms] : [])),
             'permissions' => [
                 // "Publish now" skips the 5 minutes before the members are told
                 'canNotifyNow' => Gate::check('moderate', $space),

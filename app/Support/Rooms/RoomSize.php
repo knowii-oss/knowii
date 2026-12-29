@@ -63,6 +63,15 @@ final class RoomSize
     }
 
     /**
+     * How many people the room of this event holds, for the form of the event: only when it has a size of its own, for the members who
+     * said Yes. Null: the one of every room
+     */
+    public static function ownPeopleOf(Event $event): ?int
+    {
+        return RoomSessions::isInRoom($event) && self::isForYes($event) ? self::peopleOf($event) : null;
+    }
+
+    /**
      * A new limit of places, or "Room" on an event that has one, is not above the room. A stored one can be, when the operator
      * lowered the setting: then the room is the limit
      *

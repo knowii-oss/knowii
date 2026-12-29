@@ -491,8 +491,8 @@ test('the form gets the size of a live room when the community may use the rooms
     roomsConfigured();
     config()->set('rooms.max_people', 8);
     config()->set('rooms.max_minutes', 90);
-    expect($rooms($new))->toBe(['max_people' => 8, 'longest_minutes' => 70])
-        ->and($rooms(evpEventUrl($event, 'events.edit')))->toBe(['max_people' => 8, 'longest_minutes' => 70]);
+    expect($rooms($new))->toBe(['max_people' => 8, 'longest_minutes' => 70, 'own_people' => null])
+        ->and($rooms(evpEventUrl($event, 'events.edit')))->toBe(['max_people' => 8, 'longest_minutes' => 70, 'own_people' => null]);
 
     config()->set('features.off', ['rooms']);
     expect($rooms($new))->toBeNull();
