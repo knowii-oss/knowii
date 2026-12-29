@@ -4,8 +4,11 @@ import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { Space, SpaceGroup } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { router } from '@inertiajs/react';
 import { Toaster } from '@/Components/ui';
 import { SpaceTreeEditor } from './SpaceTreeEditor';
+
+vi.mock('@inertiajs/react', () => ({ router: { visit: vi.fn() } }));
 
 const now = new Date();
 const groups: SpaceGroup[] = [
@@ -49,10 +52,12 @@ const groups: SpaceGroup[] = [
   { cuid: 'learn', name: 'Learn', position: 1, created_at: now, updated_at: now, spaces: [] },
 ];
 
+const spaceHref = (space: Space) => `/space/${space.slug}`;
+
 function renderEditor(onChanged = vi.fn()) {
   render(
     <AppDataProvider>
-      <SpaceTreeEditor communityCuid="community" spaceGroups={groups} onChanged={onChanged} />
+      <SpaceTreeEditor communityCuid="community" spaceHref={spaceHref} spaceGroups={groups} onChanged={onChanged} />
       <Toaster />
     </AppDataProvider>,
   );
@@ -109,7 +114,7 @@ describe('SpaceTreeEditor', () => {
     const onChanged = vi.fn();
     const { rerender } = render(
       <AppDataProvider>
-        <SpaceTreeEditor communityCuid="community" spaceGroups={groups} onChanged={onChanged} />
+        <SpaceTreeEditor communityCuid="community" spaceHref={spaceHref} spaceGroups={groups} onChanged={onChanged} />
       </AppDataProvider>,
     );
 
@@ -140,7 +145,7 @@ describe('SpaceTreeEditor', () => {
     down.blur();
     rerender(
       <AppDataProvider>
-        <SpaceTreeEditor communityCuid="community" spaceGroups={reordered} onChanged={onChanged} />
+        <SpaceTreeEditor communityCuid="community" spaceHref={spaceHref} spaceGroups={reordered} onChanged={onChanged} />
       </AppDataProvider>,
     );
     expect(within(screen.getByRole('list', { name: 'Spaces of Start Here' })).getAllByRole('listitem')[1]).toHaveTextContent('Welcome');
@@ -168,7 +173,12 @@ describe('SpaceTreeEditor', () => {
     const events = { ...(start?.spaces?.[0] as Space), cuid: 'calls', name: 'Calls', type: 'events' as const };
     render(
       <AppDataProvider>
-        <SpaceTreeEditor communityCuid="community" spaceGroups={[{ ...(start as SpaceGroup), spaces: [events] }]} onChanged={vi.fn()} />
+        <SpaceTreeEditor
+          communityCuid="community"
+          spaceHref={spaceHref}
+          spaceGroups={[{ ...(start as SpaceGroup), spaces: [events] }]}
+          onChanged={vi.fn()}
+        />
       </AppDataProvider>,
     );
     await userEvent.click(screen.getByRole('button', { name: 'Delete Calls' }));
@@ -184,7 +194,7 @@ describe('SpaceTreeEditor', () => {
     const [start] = groups;
     const editor = (spaceGroups: SpaceGroup[]) => (
       <AppDataProvider>
-        <SpaceTreeEditor communityCuid="community" spaceGroups={spaceGroups} onChanged={vi.fn()} />
+        <SpaceTreeEditor communityCuid="community" spaceHref={spaceHref} spaceGroups={spaceGroups} onChanged={vi.fn()} />
       </AppDataProvider>
     );
     const deleteSpace = async (name: string) => {
@@ -214,7 +224,7 @@ describe('SpaceTreeEditor', () => {
     vi.spyOn(knowiiApiClient.communities.spaceGroups, 'delete').mockResolvedValue({ ok: true, message: '', data: undefined });
     render(
       <AppDataProvider>
-        <SpaceTreeEditor communityCuid="community" spaceGroups={groups.slice(1)} onChanged={vi.fn()} />
+        <SpaceTreeEditor communityCuid="community" spaceHref={spaceHref} spaceGroups={groups.slice(1)} onChanged={vi.fn()} />
       </AppDataProvider>,
     );
     await userEvent.click(screen.getByRole('button', { name: 'Delete Learn' }));
@@ -229,6 +239,7 @@ describe('SpaceTreeEditor', () => {
       <AppDataProvider>
         <SpaceTreeEditor
           communityCuid="community"
+          spaceHref={spaceHref}
           spaceGroups={[{ ...start, spaces: (start?.spaces ?? []).slice(1) } as SpaceGroup]}
           onChanged={vi.fn()}
         />
@@ -307,7 +318,7 @@ describe('SpaceTreeEditor: the spaces shown locked (#1421, design 6.3)', () => {
     ];
     render(
       <AppDataProvider>
-        <SpaceTreeEditor communityCuid="community" spaceGroups={marked} onChanged={vi.fn()} />
+        <SpaceTreeEditor communityCuid="community" spaceHref={spaceHref} spaceGroups={marked} onChanged={vi.fn()} />
       </AppDataProvider>,
     );
 
@@ -317,5 +328,32 @@ describe('SpaceTreeEditor: the spaces shown locked (#1421, design 6.3)', () => {
     expect(screen.getAllByText('Shown locked')).toHaveLength(1);
     const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } });
     expect(results.violations).toEqual([]);
+  });
+
+  it('offers the first space, and no space group before it (#1575)', async () => {
+    const create = vi.spyOn(knowiiApiClient.communities.spaces, 'create').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { ...((groups[0] as SpaceGroup).spaces as Space[])[0], slug: 'general' } as Space,
+    });
+    render(
+      <AppDataProvider>
+        <SpaceTreeEditor communityCuid="community" spaceHref={spaceHref} spaceGroups={[]} onChanged={vi.fn()} />
+      </AppDataProvider>,
+    );
+    expect(screen.getByText('No spaces yet')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add a space group' })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add your first space' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Add the space' }));
+
+    await waitFor(() => expect(router.visit).toHaveBeenCalledWith('/space/general', expect.anything()));
+    expect(create).toHaveBeenCalledWith('community', expect.objectContaining({ name: 'General' }));
+  });
+
+  it('offers a space group once there is one (#1575)', () => {
+    renderEditor();
+    expect(screen.getByRole('button', { name: 'Add a space group' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add your first space' })).toBeNull();
   });
 });
