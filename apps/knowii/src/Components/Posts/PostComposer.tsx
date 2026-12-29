@@ -4,10 +4,13 @@ import { useEffect, useMemo, useState } from 'react';
 import type { KeptTextFields, Post, PostForm } from '@knowii/common';
 import { knowiiApiClient, MAX_LENGTH_POST_BODY, MAX_LENGTH_POST_TITLE, POST_EDITOR_ROWS, postFormSchema, useAppData } from '@knowii/common';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
+import { AudienceNotice } from '@/Components/Spaces/AudienceNotice';
+import type { Readers } from '@/Components/Spaces/readers';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
 import {
   Button,
   Checkbox,
+  cn,
   Dialog,
   DialogCloseButton,
   InputError,
@@ -39,6 +42,10 @@ export interface PostComposerProps {
   spaceCuid: string;
   spaceName: string;
   /**
+   * Who can read the text now (`readersOf`). Null: not known, and the form says nothing
+   */
+  readers?: Readers | null | undefined;
+  /**
    * The post to edit (with its Markdown body). Absent: write a new post.
    */
   post?: Post | undefined;
@@ -55,6 +62,7 @@ export function PostComposer({
   communityCuid,
   spaceCuid,
   spaceName,
+  readers,
   post,
   canModerate = false,
   onClose,
@@ -218,6 +226,7 @@ export function PostComposer({
         </div>
         <div>
           <InputLabel htmlFor="post-body">Post</InputLabel>
+          <AudienceNotice id="post-body-readers" readers={readers} />
           <div className="mt-1">
             <Controller
               name="body"
@@ -241,7 +250,7 @@ export function PostComposer({
                   maxLength={MAX_LENGTH_POST_BODY}
                   readOnly={isSending}
                   invalid={!!errors.body}
-                  aria-describedby={errors.body ? 'post-body-error' : undefined}
+                  aria-describedby={cn(errors.body && 'post-body-error', readers && 'post-body-readers') || undefined}
                 />
               )}
             />

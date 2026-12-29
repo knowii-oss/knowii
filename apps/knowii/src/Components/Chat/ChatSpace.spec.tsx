@@ -62,6 +62,56 @@ function renderChat(
   );
 }
 
+describe('who reads a chat (#1581)', () => {
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.spyOn(knowiiApiClient.communities.chat, 'markAsRead').mockResolvedValue({ ok: true, message: '', data: undefined });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const chat = (community_: Partial<Community>, visibility: Space['visibility']) => (
+    <AppDataProvider>
+      <ChatSpace
+        community={{ ...community, name: 'Balcony Garden', join_policy: 'invitation', ...community_ }}
+        space={{ ...space, visibility }}
+        initialMessages={[]}
+        hasMore={false}
+        firstUnreadCuid={null}
+        currentUserCuid="me"
+        canWrite
+        canReact
+      />
+    </AppDataProvider>
+  );
+  const field = () => screen.getByRole('textbox', { name: 'Message General' });
+
+  it.each<[string, string, Partial<Community>, Space['visibility']]>([
+    ['Write to all members', 'Every member of Balcony Garden can read this.', { visibility: 'private' }, 'members'],
+    ['Write to members with access', 'Only members with access to this space can read this.', { visibility: 'private' }, 'groups'],
+    ['Write a note to yourself', 'Only you can read this.', { visibility: 'personal' }, 'members'],
+  ])('is in the words of the empty field, and in a sentence for a screen reader: %s', (placeholder, sentence, community_, visibility) => {
+    render(chat(community_, visibility), { wrapper: WithModerationRules });
+    expect(field()).toHaveAttribute('placeholder', placeholder);
+    expect(field()).toHaveAccessibleDescription(`${sentence} Enter sends, Shift+Enter adds a line, Up arrow edits your last message.`);
+    expect(document.getElementById('chat-composer-readers')).toHaveClass('sr-only');
+  });
+
+  it('is a line above the field of a public chat, which stays while the person types, and comes when the chat gets public', async () => {
+    const { rerender } = render(chat({ visibility: 'private' }, 'members'), { wrapper: WithModerationRules });
+    await userEvent.type(field(), 'Hello');
+    rerender(chat({ visibility: 'private' }, 'public'));
+    const words = 'Anyone with an account can read this, not only members.';
+    const line = document.getElementById('chat-composer-readers') as HTMLElement;
+    expect(line).toHaveTextContent(words);
+    expect(line).not.toHaveClass('sr-only');
+    expect(field()).toHaveAttribute('placeholder', 'Write a message');
+    expect(field()).toHaveValue('Hello');
+    expect(screen.getAllByRole('status').filter((region) => region.textContent === words)).toHaveLength(1);
+  });
+});
+
 describe('ChatSpace', () => {
   beforeEach(() => {
     Element.prototype.scrollIntoView = vi.fn();

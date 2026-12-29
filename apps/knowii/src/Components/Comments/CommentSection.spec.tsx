@@ -2,10 +2,11 @@ import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import axe from 'axe-core';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Comment, CommentPage, Community } from '@knowii/common';
+import type { Comment, CommentPage, Community, Space } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient, MAX_LENGTH_COMMENT_BODY, REFUSAL_WORDS } from '@knowii/common';
 import { startHistoryMoves } from '../../history-moves';
 import { forgetTextsOfClosedSpaces, forgetTextsOfCommunity } from '@/typed-texts';
+import { readersOf } from '@/Components/Spaces/readers';
 import { CommentSection } from './CommentSection';
 import { Toaster } from '@/Components/ui';
 import { dropAndReconnect, emitSocketEvent } from '@/test-utils/fake-echo';
@@ -63,6 +64,9 @@ const memberView = {
 } as Community;
 
 const initial = [comment('c1', ada, 'First', null, [comment('r1', bob, 'A reply', 'c1')]), comment('c2', bob, 'Second')];
+
+const garden = { name: 'Balcony Garden', visibility: 'private', join_policy: 'invitation' } as Community;
+const readersIn = (visibility: Space['visibility']) => readersOf(garden, { type: 'discussion', visibility });
 
 let view: ReturnType<typeof render>;
 
@@ -1731,7 +1735,15 @@ describe('a comment that goes while a member writes about it', () => {
     await answer('c1', 'Half');
     view.rerender(
       <AppDataProvider>
-        <CommentSection {...props} initialComments={three} currentUserCuid="ada" canComment={false} closed canModerate={false} />
+        <CommentSection
+          {...props}
+          readers={null}
+          initialComments={three}
+          currentUserCuid="ada"
+          canComment={false}
+          closed
+          canModerate={false}
+        />
       </AppDataProvider>,
     );
     await become(without('c1'));
@@ -2456,7 +2468,15 @@ describe('an image that waits in a reply or in an edit (#1581)', () => {
     expect(screen.getByText(/, then send\.$/)).toBeInTheDocument();
     view.rerender(
       <AppDataProvider>
-        <CommentSection {...props} initialComments={initialComments} currentUserCuid="ada" canComment={false} closed canModerate={false} />
+        <CommentSection
+          {...props}
+          readers={null}
+          initialComments={initialComments}
+          currentUserCuid="ada"
+          canComment={false}
+          closed
+          canModerate={false}
+        />
       </AppDataProvider>,
     );
     act(() =>
@@ -2490,5 +2510,47 @@ describe('an image that waits in a reply or in an edit (#1581)', () => {
     await userEvent.keyboard('ee');
     expect(description).toHaveValue('A tree');
     expect(within(form).getByRole('textbox', { name: 'Write a comment' })).toHaveValue('');
+  });
+});
+
+describe('who reads a comment (#1581)', () => {
+  const INTERNET = 'Anyone on the internet can read this, with your name.';
+  const MEMBERS = 'Every member of Balcony Garden can read this.';
+  const props = (visibility: Space['visibility']) => (
+    <AppDataProvider>
+      <CommentSection
+        community={memberView}
+        subject={{ communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' }}
+        initialComments={initial}
+        currentUserCuid="ada"
+        canComment
+        canModerate={false}
+        readers={readersIn(visibility)}
+      />
+    </AppDataProvider>
+  );
+
+  it('is at the field, and at a reply or an edit only where people outside the community read', async () => {
+    const { rerender } = render(props('members'), { wrapper: WithModerationRules });
+    const field = screen.getByRole('textbox', { name: 'Write a comment' });
+    expect(field).toHaveAccessibleDescription(MEMBERS);
+    await userEvent.click(screen.getAllByRole('button', { name: /^Reply/ })[1] as HTMLElement);
+    const reply = await screen.findByRole('textbox', { name: /^Reply to/ });
+    await waitFor(() => expect(reply).toHaveFocus());
+    expect(reply).not.toHaveAccessibleDescription();
+
+    // The space becomes public while the person writes the answer: a screen reader says it once, from the reply
+    await userEvent.type(reply, 'Me too');
+    rerender(props('public'));
+    expect(reply).toHaveAccessibleDescription(INTERNET);
+    expect(field).toHaveAccessibleDescription(INTERNET);
+    expect(screen.getAllByRole('status').filter((region) => region.textContent === INTERNET)).toHaveLength(1);
+    expect((reply as HTMLTextAreaElement).value).toContain('Me too');
+  });
+
+  it('is at the edit of a comment in a public space', async () => {
+    render(props('public'), { wrapper: WithModerationRules });
+    await chooseInMenu('the comment by Ada', 'Edit');
+    expect(await screen.findByRole('textbox', { name: 'Edit your comment' })).toHaveAccessibleDescription(INTERNET);
   });
 });

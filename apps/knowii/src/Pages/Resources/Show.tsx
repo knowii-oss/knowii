@@ -42,6 +42,7 @@ import { StepEnd } from '@/Components/Programs/StepEnd';
 import { useProgramBeside } from '@/Components/Programs/use-program-beside';
 import { WithProgram } from '@/Components/Programs/WithProgram';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
+import { readersOf } from '@/Components/Spaces/readers';
 import { CommentSection } from '@/Components/Comments/CommentSection';
 
 interface Props {
@@ -216,6 +217,7 @@ export default function ResourcePage(props: Props) {
                 initialPagination={props.commentsPagination}
                 currentUserCuid={page.props.auth.user?.cuid ?? null}
                 canComment={props.permissions.canComment}
+                readers={readersOf(community, space)}
                 canModerate={props.permissions.canModerate}
               />
             </>

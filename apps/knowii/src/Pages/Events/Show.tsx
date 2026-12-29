@@ -45,6 +45,7 @@ import { WithProgram } from '@/Components/Programs/WithProgram';
 import { isInLiveRoom, isRoomFirst } from '@/Components/Rooms/live-room';
 import { LiveRoom } from '@/Components/Rooms/LiveRoom';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
+import { readersOf } from '@/Components/Spaces/readers';
 import { answersOfReload } from '@/Components/Spaces/refused-reload';
 import { SHELL_RELOAD_GAP_MS, useSpacedRun } from '@/Components/Spaces/use-spaced-run';
 import type { BreadcrumbItem } from '@/Components/ui';
@@ -376,6 +377,7 @@ export default function EventPage({
                   initialPagination={commentsPagination}
                   currentUserCuid={user?.cuid ?? null}
                   canComment={permissions.canComment}
+                  readers={readersOf(community, space)}
                   canModerate={permissions.canModerate}
                 />
               )}

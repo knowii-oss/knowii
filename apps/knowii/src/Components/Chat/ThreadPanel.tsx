@@ -6,6 +6,7 @@ import { UNDER_NAME } from '@/Components/Members/MemberIdentity';
 import { TypingIndicator } from '@/Components/Presence/TypingIndicator';
 import type { FollowSpace } from '@/Components/Notifications/thread-follow-words';
 import { ThreadFollowControl } from '@/Components/Notifications/ThreadFollowControl';
+import type { Readers } from '@/Components/Spaces/readers';
 import { Button, cn, Drawer, EmptyState, Spinner, useCoarsePointer } from '@/Components/ui';
 import { ChatComposer } from './ChatComposer';
 import { ChatEditComposer } from './ChatEditComposer';
@@ -47,6 +48,7 @@ interface ThreadContentProps {
   focusRequest: number;
   takesFocus: () => boolean;
   communityCuid: string;
+  readers?: Readers | null | undefined;
   // A member of the community of a chat space follows, mutes or stops following a thread (#1497). Absent: no control
   follow?: FollowSpace | undefined;
   canWrite: boolean;
@@ -151,6 +153,7 @@ function ThreadContent({
   focusRequest,
   takesFocus,
   communityCuid,
+  readers,
   follow,
   canWrite,
   hasField,
@@ -292,6 +295,7 @@ function ThreadContent({
           message={edited.message}
           text={edited.text}
           communityCuid={communityCuid}
+          readers={readers}
           onSave={onSaveEdit}
           onCancel={onCancelEdit}
           onFocusLost={onFocusLost}
@@ -304,6 +308,7 @@ function ThreadContent({
           hidden={!canWrite || edited !== null}
           id="thread-composer"
           communityCuid={communityCuid}
+          readers={readers}
           label="Reply in the thread"
           // One row of the field, also at 320 px
           placeholder="Reply"

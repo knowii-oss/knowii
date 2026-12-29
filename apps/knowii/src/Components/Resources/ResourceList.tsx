@@ -4,6 +4,7 @@ import { knowiiApiClient, RESOURCE_URL, RESOURCES_PER_PAGE, useAppData, useSocke
 import { FaPlus } from 'react-icons/fa6';
 import { SignInPrompt, useIsVisitor } from '@/Components/Reader/Reader';
 import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
+import { readersOf } from '@/Components/Spaces/readers';
 import { Button, cn, EmptyState, focusTargetClasses, LoadMoreButton, useFocusAfterEmptyBox } from '@/Components/ui';
 import { useListAfterDrop } from '@/Components/ShownAgain/use-list-after-drop';
 import { CreateResourceDialog } from './CreateResourceDialog';
@@ -198,6 +199,7 @@ export function ResourceList({ community, space, initialResources, canContribute
           open={dialogOpen}
           communityCuid={community.cuid}
           space={space}
+          readers={readersOf(community, space)}
           onClose={() => setDialogOpen(false)}
           onResourceCreated={addResource}
         />

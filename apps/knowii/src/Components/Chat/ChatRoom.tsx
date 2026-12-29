@@ -42,6 +42,8 @@ import {
   withReactions,
 } from './message-list';
 import { THREAD_COLUMN_QUERY } from './thread-column';
+import type { Readers } from '@/Components/Spaces/readers';
+import { chatPlaceholder } from '@/Components/Spaces/readers-words';
 import type { TypedText } from '@/typed-texts';
 import { textsOf } from '@/typed-texts';
 import { answerInTime, useMissedMessages } from './use-missed-messages';
@@ -70,6 +72,8 @@ export interface ChatRoomProps {
   canReact: boolean;
   // False in a conversation where the member may no longer write: no "Edit" on their own messages. A chat space leaves it out
   canEditOwn?: boolean | undefined;
+  // Who can read the messages of a chat space now (`readersOf`). A conversation of direct messages leaves it out
+  readers?: Readers | null | undefined;
   // The people of a conversation of direct messages, for the report of a message (#1394). Absent in a chat space
   participants?: Author[] | undefined;
   // A member of the community of a chat space can follow, mute or stop following a thread (#1497)
@@ -991,6 +995,7 @@ export function ChatRoom(props: ChatRoomProps) {
             message={editedInRoom.message}
             text={editedInRoom.text}
             communityCuid={props.communityCuid}
+            readers={props.readers}
             onSave={save}
             onCancel={(message) => stopEditing(message, false, texts.edit(message.cuid))}
             onFocusLost={onFocusLostInRoom}
@@ -1004,7 +1009,8 @@ export function ChatRoom(props: ChatRoomProps) {
             id="chat-composer"
             communityCuid={props.communityCuid}
             label={props.composerLabel}
-            placeholder="Write a message"
+            placeholder={chatPlaceholder(props.readers)}
+            readers={props.readers}
             text={texts.field(null)}
             onSend={(body) => send(body)}
             onEditLast={editLast}
@@ -1022,6 +1028,7 @@ export function ChatRoom(props: ChatRoomProps) {
         focusRequest={focusRequest}
         takesFocus={takesFocus}
         communityCuid={props.communityCuid}
+        readers={props.readers}
         follow={props.follow}
         canWrite={props.canWrite}
         hasField={hasField}

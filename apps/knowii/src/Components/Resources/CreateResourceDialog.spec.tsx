@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { CommunityResource, Space } from '@knowii/common';
+import type { Community, CommunityResource, Space } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { readersOf } from '@/Components/Spaces/readers';
 import { CreateResourceDialog } from './CreateResourceDialog';
 
 const space = { cuid: 's1', name: 'Cool links', slug: 'cool-links', type: 'resources' } as Space;
@@ -24,6 +25,25 @@ async function fill(url: string, name: string) {
 }
 
 describe('CreateResourceDialog', () => {
+  it('says who reads the words of the person, at their field (#1581)', () => {
+    const community = { name: 'Balcony Garden', visibility: 'private', join_policy: 'invitation' } as Community;
+    render(
+      <AppDataProvider>
+        <CreateResourceDialog
+          open
+          communityCuid="c1"
+          space={space}
+          readers={readersOf(community, { ...space, visibility: 'public' })}
+          onClose={vi.fn()}
+          onResourceCreated={vi.fn()}
+        />
+      </AppDataProvider>,
+    );
+    expect(screen.getByRole('textbox', { name: 'Why it is useful (optional)' })).toHaveAccessibleDescription(
+      'Anyone on the internet can read this, with your name.',
+    );
+  });
+
   it('starts on the link field and names the space', () => {
     renderDialog();
 
