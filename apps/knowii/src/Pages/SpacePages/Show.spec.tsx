@@ -680,6 +680,20 @@ describe('SpacePage', () => {
       expect(screen.queryByText(changedNote)).toBeNull();
     });
 
+    it('keeps the started answers of the manager who saves only the pass mark, also at the next change of another manager', async () => {
+      const manager = { canManagePages: true, canManageFreePreview: false, canComment: false, canModerateComments: false };
+      const { rerender } = render(show({ permissions: manager }));
+      await userEvent.click(screen.getByRole('radio', { name: 'Four' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Edit the quiz' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Save the quiz' }));
+      rerender(show({ permissions: manager, quiz: newPassMark }));
+      expect(screen.getByRole('radio', { name: 'Four' })).toBeChecked();
+
+      rerender(show({ permissions: manager, quiz: newQuestions }));
+      expect(screen.getByRole('radio', { name: 'Four' })).toBeChecked();
+      expect(screen.getByText(changedNote)).toBeInTheDocument();
+    });
+
     it('shows the own new quiz to the manager who saved it, also after a started answer', async () => {
       const manager = { canManagePages: true, canManageFreePreview: false, canComment: false, canModerateComments: false };
       const { rerender } = render(show({ permissions: manager }));

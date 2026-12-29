@@ -127,10 +127,14 @@ export default function SpacePage(props: Props) {
   const focusInQuiz = useRef(false);
   // The quiz follows the lesson, unless the reader has started to answer: then the questions and the answers stay
   const [quizStarted, setQuizStarted] = useState(false);
+  // The manager saved or deleted the quiz here, and knows of the change: the next quiz shows at once. Answers to the same questions stay
+  const [isOwnChange, setIsOwnChange] = useState(false);
   const [followed, setFollowed] = useState({ page: page.cuid, quiz: props.quiz });
-  const isQuizOutdated = quizStarted && followed.page === page.cuid && questionsOf(followed.quiz) !== questionsOf(props.quiz);
+  const isQuizOutdated =
+    quizStarted && !isOwnChange && followed.page === page.cuid && questionsOf(followed.quiz) !== questionsOf(props.quiz);
   if (!isQuizOutdated && (followed.page !== page.cuid || followed.quiz !== props.quiz)) {
     setFollowed({ page: page.cuid, quiz: props.quiz });
+    setIsOwnChange(false);
   }
   const shownQuiz = isQuizOutdated ? followed.quiz : props.quiz;
   // New questions start the quiz again: its card is a new one
@@ -626,8 +630,7 @@ export default function SpacePage(props: Props) {
           onClose={() => setEditingQuiz(false)}
           onChanged={() => {
             quizChanged.current = true;
-            // The manager knows of the own change
-            setQuizStarted(false);
+            setIsOwnChange(true);
             router.reload({ only: ['page', 'pages', 'quiz', ...COMMENTS_PROPS] });
           }}
         />
