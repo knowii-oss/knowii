@@ -1,9 +1,9 @@
 name: Rooms
 
 # The media server and the recorder of the live rooms, for real (#1930, ADR 0092): tools/test/rooms.sh starts compose.media.yaml and
-# runs the contract tests of both against it. And the recorder (#1938, ADR 0094): tools/test/recorder.sh tests the programs of
-# media/ and their image. The job `rooms` of ci.yml calls this file for each pull request. The first step of each job ends it in
-# seconds when the pull request changes nothing of it.
+# runs the contract tests of both against it, and the contract of the page of a live room in a browser (#1933). And the recorder (#1938,
+# ADR 0094): tools/test/recorder.sh tests the programs of media/ and their image. The job `rooms` of ci.yml calls this file for each
+# pull request. The first step of each job ends it in seconds when the pull request changes nothing of it.
 on:
   workflow_call:
   workflow_dispatch:
@@ -54,12 +54,17 @@ jobs:
             app/Http/Controllers/Webhooks/RoomWebhookController.php
             app/Http/Middleware/AnswerOnlyForOwnHostNames.php
             app/Support/Rooms
+            apps/knowii/src/Components/Rooms
+            apps/knowii/src/test-utils/room-contract-page.ts
+            apps/knowii/src/test-utils/room-contract.ts
+            package-lock.json
             tests/Fakes/FakeMediaServer.php
             tests/Fakes/FakeRecorder.php
             tests/Unit/MediaServerContractTest.php
             tests/Unit/RecorderContractTest.php
             tests/Unit/RecordingByForceTest.php
             tests/Unit/RoomWebhookSignatureTest.php
+            tools/test/room-browser.mjs
             tools/test/rooms.sh
             .github/workflows/rooms.yml
           )
@@ -89,6 +94,14 @@ jobs:
           php -r "file_exists('.env') || copy('.env.example', '.env');"
           composer install -q --no-ansi --no-interaction --no-scripts --no-progress --prefer-dist
           php artisan key:generate
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.changes.outputs.found == 'true'
+        with:
+          node-version: 26
+          cache: 'npm'
+      - name: Install front-end dependencies
+        if: steps.changes.outputs.found == 'true'
+        run: npm ci
       - name: Test against the media server and the recorder
         if: steps.changes.outputs.found == 'true'
         run: bash tools/test/rooms.sh

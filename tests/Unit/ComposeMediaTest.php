@@ -152,7 +152,7 @@ test('the CI job of the media server looks at files that exist, and runs as a pa
     preg_match('/paths=\(\n(.*?)\n\s*\)/s', (string) file_get_contents($root.'/.github/workflows/rooms.yml'), $list);
     $paths = preg_split('/\s+/', trim($list[1] ?? '')) ?: [];
 
-    expect($paths)->toContain('compose.media.yaml', 'app/Support/Rooms');
+    expect($paths)->toContain('compose.media.yaml', 'app/Support/Rooms', 'apps/knowii/src/Components/Rooms');
     foreach ($paths as $path) {
         expect(file_exists($root.'/'.$path))->toBeTrue($path);
     }
@@ -163,6 +163,7 @@ test('the CI job of the media server looks at files that exist, and runs as a pa
         ->and((string) file_get_contents($root.'/tools/test/rooms.sh'))->toContain('--fail-on-skipped tests/Unit/MediaServerContractTest.php')
         ->toContain('--fail-on-skipped tests/Unit/RoomWebhookSignatureTest.php')
         ->toContain('--fail-on-skipped tests/Unit/RecorderContractTest.php')
+        ->toContain('node tools/test/room-browser.mjs </dev/null || fail')
         ->and(substr_count((string) file_get_contents($root.'/tools/test/rooms.sh'), '--fail-on-skipped'))->toBe(5);
     expect((string) file_get_contents($root.'/.github/workflows/ci.yml'))->toContain("  rooms:\n    name: Rooms\n    uses: ./.github/workflows/rooms.yml\n");
 });
