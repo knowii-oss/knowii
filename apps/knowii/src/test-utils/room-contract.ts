@@ -227,7 +227,8 @@ export const ROOM_CONTRACT: ContractCase[] = [
       await reaches(ada, 'Ada is out', (state) => state.status === 'closed');
       holds(ada.getState().closed === 'out' && ada.getState().people.length === 0, `it says why (${ada.getState().closed})`);
       await opensNothing(world, earlier);
-      await wait(1500);
+      // Each place of this person from before the next second is refused, and a place knows whole seconds only
+      await wait(3000);
       const again = await goIn(world, room, 'ada');
       holds(again.getState().status === 'open', 'Ada is in again');
       await again.close();
