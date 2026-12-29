@@ -38,7 +38,7 @@ final readonly class FeatureParts
      * @param  list<class-string>  $jobs  They ask at the start of the run and end
      * @param  list<class-string>  $commands  The same. Not the ones that end an access, end a payment or delete old data
      * @param  list<class-string>  $alsoWhileOff  The jobs and commands that end what is open, so they run also while the feature is off
-     * @param  list<class-string>  $operatorCommands  An operator runs them by hand, with arguments. While the feature is off they say so and read no data
+     * @param  list<class-string>  $operatorCommands  An operator runs them by hand, with arguments. While the feature is off they say so and read no data of it
      * @param  list<class-string>  $mails  The emails that are sent for an act of the feature, so none goes while it is off
      * @param  list<class-string>  $events  The live events: `broadcastWhen()` asks
      * @param  list<KnowiiNotificationKind>  $notificationKinds

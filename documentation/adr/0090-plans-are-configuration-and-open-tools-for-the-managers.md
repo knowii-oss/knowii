@@ -1,6 +1,6 @@
 # 0090. Plans are configuration and open tools for the managers
 
-- Status: Accepted. Not built yet
+- Status: Accepted. Built in part (#1910): the file, the plan of a community, the plan by hand with its commands, and the answers of `Features`. The page and the routes, the gates (slice P2) and the end of a plan (#1911) are not built
 - Date: 2026-12-27
 - Issue: #1910, #1911
 - Design: [Access, plans and sales](../design/access-plans-sales/design.md), sections 5.2 to 5.6
@@ -11,14 +11,15 @@ An operator can offer plans to the communities of an instance: a free one and pa
 
 ## Decision
 
-1. The plans are a JSON file of the instance (`PLANS_FILE`): the features, the limits, whether a community can be private, the prices, the packs, and the exemptions with a reason and an optional end. No file means no plans: every community has everything that is on.
+1. The plans are a JSON file of the instance (`PLANS_FILE`): the features, the limits, whether a community can be private, the prices, the packs, and the exemptions with a reason and an optional end. The plans go from small to large, and each one has at least what the one before it has. No file means no plans: every community has everything that is on.
 2. The code names no plan and no community. It asks for a feature or a limit: `Features::allows`, `Features::limit`, `Features::canBePrivate`. A mistake in the file stops the start.
 3. **A plan opens tools for the managers. It never decides who reads.** No rule of reading asks about a plan.
-4. The check is in the action, after the role, in the transaction that writes. A refusal is a 403 with the code `plan_required` or `limit_reached`. It names the plan to a manager only.
-5. A community has a plan by an exemption, by hand (`community_plan_grants`, with a reason) or by a purchase (`plan_purchases`). The largest one counts. One writer, `CommunityPlan::settle`, stores the result in three columns: `plan_key`, what the reasons give now; `kept_plan_key`, what the community had before a loss; and `plan_lost_on`, the day of the loss. The last two are written only when the community falls to a plan without a feature, or without the rule `private`, that it had.
+4. The check is in the action, after the role, in the transaction that writes. A refusal is a 403 with the code `plan_required` or `limit_reached`; a full storage keeps its 409 with `storage_full` ([ADR 0089](0089-the-storage-of-a-community-is-the-sum-of-its-stored-files.md)). It names the plan to a manager only.
+5. A community has a plan by an exemption of the file, by hand (`community_plan_grants`, with a reason; `all` is an exemption by hand) or by a purchase (`plan_purchases`). The largest one counts. One writer, `CommunityPlan::settle`, stores the result in three columns: `plan_key`, what the reasons give now; `kept_plan_key`, what the community had before a loss; and `plan_lost_on`, the day of the loss. The last two are written only when the community falls to a plan without a feature, or without the rule `private`, that it had.
 6. The whole end of a plan is computed from this date and two settings (14 and 60 days). First only reminders, and the kept plan works. Then nobody new joins a private community, the sales stop, and the managers make nothing that needs the plan. Then the subscriptions of the members end, each on its paid date.
 7. The platform never opens a private community, deletes nothing, and demotes nobody. A smaller plan with too much in it is possible: what is new waits. Every plan has every kind of space.
 8. A plan has a price for a month and for a year, and the platform takes no share of a sale.
+9. A plan that communities have and that the file does not have stops the start: `plans:settle` runs after the migrations and changes nothing then. A feature that the operator takes out of a plan is gone at once for its communities, because their key does not change. `plans:check` says so before.
 
 ## Consequences
 

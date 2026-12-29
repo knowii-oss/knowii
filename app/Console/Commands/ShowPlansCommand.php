@@ -30,14 +30,13 @@ class ShowPlansCommand extends Command
 
     public function handle(): int
     {
-        if (! Features::exists(KnowiiFeature::Plans)) {
+        $hasPlans = Features::exists(KnowiiFeature::Plans);
+        if (! $hasPlans) {
             $this->line('This instance has no plans.');
-
-            return self::SUCCESS;
         }
         $name = $this->argument('community');
         if (! is_string($name)) {
-            return $this->all();
+            return $hasPlans ? $this->all() : self::SUCCESS;
         }
         $community = InstancePlans::community($name);
         if ($community === null) {
@@ -46,7 +45,10 @@ class ShowPlansCommand extends Command
             return self::FAILURE;
         }
 
-        return $this->one($community);
+        // Without plans too: an operator who writes the first file needs the cuid for an exemption
+        $this->write("{$community->name}, {$community->slug} ({$community->cuid})");
+
+        return $hasPlans ? $this->one($community) : self::SUCCESS;
     }
 
     private function all(): int
@@ -66,7 +68,6 @@ class ShowPlansCommand extends Command
 
     private function one(Community $community): int
     {
-        $this->write("{$community->name}, {$community->slug} ({$community->cuid})");
         $this->write('What counts now: '.InstancePlans::inWords($community));
         $exemption = Plans::exemptionOf($community);
         if ($exemption !== null) {

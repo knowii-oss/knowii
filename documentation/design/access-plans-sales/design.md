@@ -1,6 +1,6 @@
 # Access, plans and sales design for the Knowii Platform (2026-12-27)
 
-Status: Approved (2026-12-27). Built: slice F1, the switches of an instance (#1908), with the programs as the first feature, slices G1 and G2, the reasons for access and their dates (#1452), slice N1, one meaning of "offer" (#1915), and slice T1, the storage of a community with the limit of the instance (#1909). The numbers and the prices of section 12 are decided (2026-12-28). Tracking issues: #1903 (switches and plans) and #1899 (sales), with #1908, #1452, #1909, #1910, #1911, #869, #613, #1900, #1901, #335, #1907 and #1912. Order of the work: #1913. Decision records: [ADR 0087](../../adr/0087-one-class-answers-which-features-an-instance-has.md) (switches), [ADR 0088](../../adr/0088-each-access-keeps-its-reasons-and-one-row-says-who-is-in-a-group.md) (reasons), [ADR 0089](../../adr/0089-the-storage-of-a-community-is-the-sum-of-its-stored-files.md) (storage), [ADR 0090](../../adr/0090-plans-are-configuration-and-open-tools-for-the-managers.md) (plans) and [ADR 0091](../../adr/0091-a-community-sells-through-an-offer-and-the-provider-is-read.md) (sales).
+Status: Approved (2026-12-27). Built: slice F1, the switches of an instance (#1908), with the programs as the first feature, slices G1 and G2, the reasons for access and their dates (#1452), slice N1, one meaning of "offer" (#1915), slice T1, the storage of a community with the limit of the instance (#1909), and the first part of slice P1, the plans with their commands (#1910): the page "Plan" and the routes come next, and only the storage and the live room of a new event ask for a plan until P2. The numbers and the prices of section 12 are decided (2026-12-28). Tracking issues: #1903 (switches and plans) and #1899 (sales), with #1908, #1452, #1909, #1910, #1911, #869, #613, #1900, #1901, #335, #1907 and #1912. Order of the work: #1913. Decision records: [ADR 0087](../../adr/0087-one-class-answers-which-features-an-instance-has.md) (switches), [ADR 0088](../../adr/0088-each-access-keeps-its-reasons-and-one-row-says-who-is-in-a-group.md) (reasons), [ADR 0089](../../adr/0089-the-storage-of-a-community-is-the-sum-of-its-stored-files.md) (storage), [ADR 0090](../../adr/0090-plans-are-configuration-and-open-tools-for-the-managers.md) (plans) and [ADR 0091](../../adr/0091-a-community-sells-through-an-offer-and-the-provider-is-read.md) (sales).
 
 An instance chooses which features exist. A community can pay the instance for a plan. A member can pay a community for an offer. This design says how the three fit together, and what a person keeps when one of them ends.
 
@@ -300,22 +300,22 @@ Reason for the sum: a space that is deleted takes its rows by a cascade of the d
 
 ### 5.2 The four limits
 
-| Limit     | What counts                                      | Where it is asked                                                        | At the limit                                                                                     |
-| --------- | ------------------------------------------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| `members` | The owner and the members                        | The three joins of today, and the approval of #838                       | Nobody new joins. The invitation keeps its date, and its sender reads that the community is full |
-| `team`    | The admins and the moderators, without the owner | A change of role, an invitation with a role when it is sent and accepted | No new admin or moderator. The person joins as a member                                          |
-| `spaces`  | Every space                                      | `CreateSpace`                                                            | No new space                                                                                     |
-| `storage` | 5.1                                              | 5.1                                                                      | No new file                                                                                      |
+| Limit     | What counts                                      | Where it is asked                                                                                          | At the limit                                                                                     |
+| --------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `members` | The owner and the members                        | The three joins of today, and the approval of #838                                                         | Nobody new joins. The invitation keeps its date, and its sender reads that the community is full |
+| `team`    | The admins and the moderators, without the owner | A change of role, an invitation with a role when it is sent and accepted, a file of invitations with roles | No new admin or moderator. The person joins as a member                                          |
+| `spaces`  | Every space                                      | `CreateSpace`                                                                                              | No new space                                                                                     |
+| `storage` | 5.1                                              | 5.1                                                                                                        | No new file                                                                                      |
 
 1. `Features::limit(community, limit)` gives the number: the plan plus its packs, or null for no limit. The fixed numbers of `App\Constants` (200 spaces, 50 programs) stay the ceiling and protect the server. A plan never goes above them, and the start refuses a file of plans that does.
-2. Each action asks in the transaction that writes, under a lock on the community (`FOR NO KEY UPDATE`). An accepted invitation, an invite link and `CreateSpace` take this lock in place of the one of today.
+2. Each action asks in the transaction that writes, under a lock on the community (`FOR NO KEY UPDATE`). An accepted invitation, an invite link and `CreateSpace`: each of them takes this lock.
 3. **A payment that is done always gives the access.** The limit on members is asked before the payment opens, not after. So a person who paid gets in, and the community can be one person over. A person with a holding purchase comes back the same way, also into a full community and after day 14 of 5.5.
 4. A transfer of the ownership changes no count: an admin becomes the owner and the owner an admin.
 5. The person who cannot join reads "Writers Club is full at the moment. Ask the team." The managers read how many are in, in "Plan" and in the message at 80 % and 100 %.
 
 ### 5.3 The plans are configuration (#1910)
 
-`PLANS_FILE` is the path of a JSON file, `storage/app/instance/plans.json` by default. No file means no plans: every community has every feature that is on, and no limit but the fixed ones. The file is read when the configuration is cached. A file with a mistake stops the start with a text that names the line, and `php artisan plans:check <file>` says the same before a deployment.
+`PLANS_FILE` is the path of a JSON file, `storage/app/instance/plans.json` by default. No file means no plans: every community has every feature that is on, and no limit but the fixed ones. The file is read when the configuration is cached. A file with a mistake stops the start with a text that names each mistake with its place in the file, and the line for JSON that cannot be read. `php artisan plans:check <file>` says the same before a deployment, and what the communities of a plan would lose. `deploy/plans.example.json` is an example, never a default.
 
 ```json
 {
@@ -341,12 +341,13 @@ Reason for the sum: a space that is deleted takes its rows by a cascade of the d
 }
 ```
 
-1. **The first plan is the one of a community that has nothing else.** The order of the list is the order from small to large.
+1. **The first plan is the one of a community that has nothing else.** The order of the list is the order from small to large. Each plan has at least what the one before it has. The start refuses another order.
 2. `private` is the one rule: with `false`, a community is `public` and joined by `open`. The form of a new community then offers only this, and says "On the plan Free, everybody can find and join your community. Its posts are for the members."
-3. A limit that is not named is no limit. A plan without `prices` cannot be bought: the operator gives it by hand.
-4. An exemption names a cuid, with a reason and an optional last day. It gives everything that the instance has on. It says nothing about what the members of that community pay.
+3. A limit that is not named is no limit. For the storage, `COMMUNITY_STORAGE_GB` then holds, and no plan can have more than this setting. A plan without `prices` cannot be bought: the operator gives it by hand.
+4. An exemption is in the file, with a cuid, a reason and an optional last day: the communities of the operator. Or it is given by hand, as `all`, with the same reason, last day, email and history as a plan. It gives everything that the instance has on. It says nothing about what the members of that community pay.
 5. No code, test or text names a plan or a community. The code asks for a feature or a limit.
-6. **Every plan has every kind of space**: discussion, chat, events, pages, courses, resources and links. A kind of space is not a feature of a plan. `all` is not a key of a plan: 5.3 uses it for an exemption.
+6. **Every plan has every kind of space**: discussion, chat, events, pages, courses, resources and links. A kind of space is not a feature of a plan. `all` is not a key of a plan: it is the key of an exemption.
+7. A personal community has no plan of its own. It has the features of the first plan, and its storage is the one of 5.1.
 
 **Which plan a community has.** `App\Support\CommunityPlan::settle` looks at the exemption, the plans given by hand (`community_plan_grants`: community, plan, reason, who, start, end, ended) and the purchase of a plan. The largest one that is active counts, and an exemption is larger than every plan. It stores the result in three columns of the community:
 
@@ -363,7 +364,7 @@ Reason for the sum: a space that is deleted takes its rows by a cascade of the d
 
 It is the same idea as in section 4: reasons on one side, one stored answer on the other, one writer. It runs after each change, at the start of the instance and each night. So a line that somebody takes out of the file by mistake starts the 14 days of reminders, and nothing else. The line put back ends them.
 
-When an instance gets its first plans, each shared community that is private, or that has a program or an offer, starts with `kept_plan_key = all` and `plan_lost_on = today`: the same slow way as every other one.
+When an instance gets its first plans, each shared community that is private or joined by invitation, or that has a program, an offer or a coming event in a live room, starts with `kept_plan_key = all` and `plan_lost_on = today`: the same slow way as every other one.
 
 **The answers of `Features`:**
 
@@ -375,7 +376,7 @@ When an instance gets its first plans, each shared community that is private, or
 | `takesNewMembers(community)`           | False only from day 14 of 5.5, for a community that is not open and whose `plan_key` has no rule `private`                                      |
 | `refusal(community, feature or limit)` | One shape for the screen and the API: the code `plan_required` or `limit_reached`, the use, the limit, and the smallest plan or pack that helps |
 
-A refusal by a plan is a 403 with this code, never a 404: the thing exists. The policy of the role comes first. **The name of the plan is in the answer for a manager only.** A moderator reads "Ask an admin." A member never gets this answer. The three sentences that a member can meet name no plan: "no room for new files" (5.1), "is full at the moment" (5.2) and "takes no new people at the moment" (5.5).
+A refusal by a plan is a 403 with this code, never a 404: the thing exists. A full storage keeps the 409 with `storage_full` that the clients know (5.1). The policy of the role comes first. **The name of the plan is in the answer for a manager only.** A moderator reads "Ask an admin." A member never gets this answer. The three sentences that a member can meet name no plan: "no room for new files" (5.1), "is full at the moment" (5.2) and "takes no new people at the moment" (5.5).
 
 **The gates:**
 
@@ -399,7 +400,7 @@ A refusal by a plan is a 403 with this code, never a 404: the thing exists. The 
 | A moderator, a member            | Nothing: the page does not exist for them                                                                                                                        |
 | An administrator of the instance | Give a plan by hand with a reason and an end, end it, read the plan of every community, stop the sales of a community with a reason. By a command and by the API |
 
-Each act of an administrator of the instance is in the page "Plan" of that community, with its reason and its date, and the owner gets an email.
+Each act of an administrator of the instance is in the page "Plan" of that community, with its reason and its date, and the owner gets an email. The managers read "the team of" the site. Only the administrators read who it was.
 
 ### 5.5 The end of a plan, day by day
 
@@ -419,6 +420,7 @@ Day 0 is `plan_lost_on`, and the kept plan works until day 14. The reasons: a pa
 3. **To pay again** ends it on any day: everything works at once, and the offers sell again. A subscription that was set to end stays so. Its buyer gets an email: with "Go on with it" when the provider can, and else "The offers are back. You can buy again from 3 May on."
 4. **A refund of a plan** in its 14 days starts at day 14 of the table, not at day 0 (5.3).
 5. Nothing is deleted at any step, and the export always works.
+6. **Until W2 is built, a kept plan has no end**, and `plan_lost_on` can be old on the day that W2 comes. W2 gives each of these communities the 14 days from its first email, not from the old date.
 
 ### 5.6 To buy, change and end a plan (#1911)
 
@@ -700,26 +702,26 @@ Each screen works with the keyboard and a screen reader, at 320 px, in both them
 
 ### 8.1 The API
 
-| Routes (under `/api/v1`)                                                                                                                             | Ability                              | Slice  |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ------ |
-| `GET /features`                                                                                                                                      | None: also for a visitor             | F1     |
-| `GET /communities/{c}/access-groups/{g}/members` with `reasons`; `POST` with `starts_at`, `ends_at`                                                  | `groups:read`, `groups:write`        | G1, G2 |
-| `PATCH`, `DELETE /communities/{c}/access-grants/{grant}`; `GET .../access-grants?ends_before=`                                                       | `groups:write`, `groups:read`        | G2     |
-| `GET /communities/{c}/membership/access` (own reasons)                                                                                               | `communities:read`                   | G1, G2 |
-| `GET /communities/{c}/storage`                                                                                                                       | `communities:read`, owner and admins | T1     |
-| `GET /communities/{c}/plan`; `GET /plans`; `GET /public/communities`                                                                                 | `communities:read`; none; none       | P1, P2 |
-| `GET`, `POST`, `DELETE /instance/communities/{c}/plan-grants`; `PUT /instance/communities/{c}/sales-stop`                                            | `instance:read`, `instance:write`    | P1, S1 |
-| `GET`, `POST`, `PATCH /communities/{c}/offers`; `PUT .../offers/{o}/prices`, `.../access-groups`; `GET .../check`                                    | `offers:read`, `offers:write`        | O1     |
-| `GET`, `PUT /communities/{c}/seller`; `GET`, `POST`, `PATCH` (which one sells), `DELETE .../payment-connections`; `POST .../test`                    | `payment-connections:read`, `:write` | O1     |
-| `POST /communities/{c}/offers/{o}/purchases` gives the address of the payment page                                                                   | `purchases:write`                    | O2     |
-| `GET /user/purchases`; `POST .../cancellation`, `DELETE .../cancellation`, `POST .../withdrawal`, `POST .../membership` ("Go back to" the community) | `purchases:read`, `purchases:write`  | O3     |
-| `GET /communities/{c}/purchases`; `POST .../cancellation`, `POST .../refunds` (a whole payment); `DELETE .../members/{m}` with `give_back`           | `sales:read`, `sales:write`          | O4     |
-| `POST /communities/{c}/access-groups/{g}/replacement` (6.1, rule 4)                                                                                  | `offers:write` and `groups:write`    | O4     |
-| `POST /communities/{c}/closing` (8.2, point 4); `DELETE /communities/{c}` with `give_back`                                                           | As the delete of today, the owner    | O4     |
-| `GET`, `PUT .../offers/{o}/cohorts`                                                                                                                  | `offers:read`, `offers:write`        | C1     |
-| `POST .../programs/{p}/sale-preview`; `PUT .../programs/{p}/sale`                                                                                    | `programs:write` and `offers:write`  | F2     |
-| `GET`, `POST`, `PATCH .../discount-codes`; the affiliates of a community; `GET /user/affiliations`                                                   | `offers:*`; `affiliates:*`           | O6, A1 |
-| `POST /communities/{c}/plan/purchases`, `PATCH`, `POST .../cancellation`, `.../withdrawal`                                                           | `plans:write`, the owner             | W1     |
+| Routes (under `/api/v1`)                                                                                                                             | Ability                              | Slice      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ---------- |
+| `GET /features`                                                                                                                                      | None: also for a visitor             | F1         |
+| `GET /communities/{c}/access-groups/{g}/members` with `reasons`; `POST` with `starts_at`, `ends_at`                                                  | `groups:read`, `groups:write`        | G1, G2     |
+| `PATCH`, `DELETE /communities/{c}/access-grants/{grant}`; `GET .../access-grants?ends_before=`                                                       | `groups:write`, `groups:read`        | G2         |
+| `GET /communities/{c}/membership/access` (own reasons)                                                                                               | `communities:read`                   | G1, G2     |
+| `GET /communities/{c}/storage`                                                                                                                       | `communities:read`, owner and admins | T1         |
+| `GET /communities/{c}/plan`; `GET /plans`; `GET /public/communities`                                                                                 | `communities:read`; none; none       | P1, W1, P2 |
+| `GET`, `POST /instance/communities/{c}/plan-grants`, `DELETE .../plan-grants/{grant}`; `PUT /instance/communities/{c}/sales-stop`                    | `instance:read`, `instance:write`    | P1, S1     |
+| `GET`, `POST`, `PATCH /communities/{c}/offers`; `PUT .../offers/{o}/prices`, `.../access-groups`; `GET .../check`                                    | `offers:read`, `offers:write`        | O1         |
+| `GET`, `PUT /communities/{c}/seller`; `GET`, `POST`, `PATCH` (which one sells), `DELETE .../payment-connections`; `POST .../test`                    | `payment-connections:read`, `:write` | O1         |
+| `POST /communities/{c}/offers/{o}/purchases` gives the address of the payment page                                                                   | `purchases:write`                    | O2         |
+| `GET /user/purchases`; `POST .../cancellation`, `DELETE .../cancellation`, `POST .../withdrawal`, `POST .../membership` ("Go back to" the community) | `purchases:read`, `purchases:write`  | O3         |
+| `GET /communities/{c}/purchases`; `POST .../cancellation`, `POST .../refunds` (a whole payment); `DELETE .../members/{m}` with `give_back`           | `sales:read`, `sales:write`          | O4         |
+| `POST /communities/{c}/access-groups/{g}/replacement` (6.1, rule 4)                                                                                  | `offers:write` and `groups:write`    | O4         |
+| `POST /communities/{c}/closing` (8.2, point 4); `DELETE /communities/{c}` with `give_back`                                                           | As the delete of today, the owner    | O4         |
+| `GET`, `PUT .../offers/{o}/cohorts`                                                                                                                  | `offers:read`, `offers:write`        | C1         |
+| `POST .../programs/{p}/sale-preview`; `PUT .../programs/{p}/sale`                                                                                    | `programs:write` and `offers:write`  | F2         |
+| `GET`, `POST`, `PATCH .../discount-codes`; the affiliates of a community; `GET /user/affiliations`                                                   | `offers:*`; `affiliates:*`           | O6, A1     |
+| `POST /communities/{c}/plan/purchases`, `PATCH`, `POST .../cancellation`, `.../withdrawal`                                                           | `plans:write`, the owner             | W1         |
 
 1. None of the new abilities is in the default set of a token. `instance:*` is offered only to an administrator of the instance.
 2. A connection asks for the proof of 0078, also with a token.
@@ -728,14 +730,15 @@ Each screen works with the keyboard and a screen reader, at 320 px, in both them
 
 ### 8.2 Personal data
 
-| Data                                                                          | Who reads it                                            | How long                                                                   | In which export                    |
-| ----------------------------------------------------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------- | ---------------------------------- |
-| The reasons, dates and notes of an access                                     | 4.5                                                     | While they hold, then 365 days (`RETENTION_ENDED_GRANTS_DAYS`)             | Person; community                  |
-| A purchase: the offer, the price, the state, the dates, the words of the page | The buyer, the owner, the admins                        | With the community. The end of the account takes the person out of the row | Person; community                  |
-| The identifiers at the provider                                               | Nobody. The code only                                   | With the purchase, or until the last cancel is confirmed                   | Person                             |
-| The record of a payment                                                       | The owner, the admins; an administrator of the instance | 10 years, without the buyer                                                | Community; without it for a person |
-| The seller of a community                                                     | Everybody who sees an offer                             | With the community                                                         | Community                          |
-| The affiliate of an account and of a purchase                                 | The managers: numbers for each affiliate                | The days of the link; with the purchase                                    | Person; community                  |
+| Data                                                                          | Who reads it                                                                     | How long                                                                   | In which export                                      |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------- |
+| The reasons, dates and notes of an access                                     | 4.5                                                                              | While they hold, then 365 days (`RETENTION_ENDED_GRANTS_DAYS`)             | Person; community                                    |
+| A purchase: the offer, the price, the state, the dates, the words of the page | The buyer, the owner, the admins                                                 | With the community. The end of the account takes the person out of the row | Person; community                                    |
+| The identifiers at the provider                                               | Nobody. The code only                                                            | With the purchase, or until the last cancel is confirmed                   | Person                                               |
+| The record of a payment                                                       | The owner, the admins; an administrator of the instance                          | 10 years, without the buyer                                                | Community; without it for a person                   |
+| A plan by hand: the plan, the days, the reasons, who gave and ended it        | The owner and the admins, without who did it; the administrators of the instance | With the community. The end of the account takes the person out of the row | Community, without who did it; the person who did it |
+| The seller of a community                                                     | Everybody who sees an offer                                                      | With the community                                                         | Community                                            |
+| The affiliate of an account and of a purchase                                 | The managers: numbers for each affiliate                                         | The days of the link; with the purchase                                    | Person; community                                    |
 
 1. What a person pays for can say something private about them. So it is not in the member list, not in a filter for moderators, not in a live event and not in a webhook without the choice of the community.
 2. The export of a community never holds a key, a secret or an identifier of a payment method.
@@ -753,6 +756,7 @@ Each change is made in the template and in the hosted text, inside a block of it
 | Text                              | What changes                                                                                                                                                  | Slice          |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
 | Privacy policy, sections 2, 4, 5  | The reasons and dates of an access; purchases; the record of a payment; affiliates; the provider of a community receives the data of a buyer; the two periods | G1, G2, O2, A1 |
+| Privacy policy, section 2         | A plan by hand: which plan, the dates, the reason and which account did it, until the community is deleted                                                    | P1             |
 | Terms, section 6 "Price"          | It says that the service is free for now. It gets the plans: the price, the renewal, the end day by day, the 14 days                                          | W1             |
 | Terms, a new section              | Buying from a community: the community is the seller and sets the price, the terms and the refunds; the instance is not a party; the 14 days                  | O2             |
 | Terms, a new section              | Selling: who can sell, what is not sold, the duty to say who sells, and the reasons and the notice before the operator stops the sales                        | O2             |
@@ -855,7 +859,7 @@ The last column names the rule of section 10.
 | 3   | No rule of reading names a reason, an offer, a purchase, a plan or a feature                                                                                                                                                                                                                                                                     | An architecture test on `SpacePolicy`, `PagePolicy`, `EventPolicy`, `ProgramPolicy::view`, `SpaceReaders`, `PreviewAccess`                                                                                       |
 | 4   | A feature that is off has no page, route, job, message or word. Its data stays, and is in the exports                                                                                                                                                                                                                                            | A walk over `FeatureParts` with each switch off, then on again                                                                                                                                                   |
 | 5   | A plan or a limit never deletes, hides or closes something that a member has                                                                                                                                                                                                                                                                     | The whole table of 5.5 with a clock: before and after, the same reads for every member. With it: a smaller paid plan, an exemption that ends beside a paid plan, a refund of a plan, and a plan that comes back  |
-| 6   | A limit is asked in the transaction that writes, under the lock of the community                                                                                                                                                                                                                                                                 | Two connections at the same moment for each limit, as `GroupLockOrderTest` does                                                                                                                                  |
+| 6   | A limit is asked in the transaction that writes, under the lock of the community                                                                                                                                                                                                                                                                 | Two connections at the same moment for each limit, as `StorageLimitTest` does                                                                                                                                    |
 | 7   | The storage is the sum of the rows                                                                                                                                                                                                                                                                                                               | Upload, import, capture, delete a space, delete a community, restore: the sum is the size on the disk                                                                                                            |
 | 8   | A refusal by a plan is a 403 with its code, after the check of the role, and names the plan to managers only                                                                                                                                                                                                                                     | Each gate, as owner, admin, moderator, member and outsider                                                                                                                                                       |
 | 9   | Prices, purchases, connections and refunds are for the owner and the admins. A moderator reads "another way" or "Ask an admin", never that somebody bought                                                                                                                                                                                       | Each route and each refusal, for each role, with the name of an offer as a marker: "Remove", the delete of a group, a sold space, the removal of a person                                                        |
@@ -937,21 +941,25 @@ Five things are there from the start: the start of a grant (a cohort needs it), 
 
 ## 12. The numbers and the prices of the plans
 
-Decided on 2026-12-28 for the first instance with plans. The numbers are in the file of plans, never in the code, so an operator changes them without a new version. Prices are without tax.
+Decided on 2026-12-28 for the first instance with plans. The numbers are in the file of plans, never in the code, so an operator changes them without a new version. `deploy/plans.example.json` holds them as an example, and no instance has them by default. Prices are without tax.
 
-|                                                               | Free | Standard                       | Plus      | Why this number                                                                                                                                                                             |
-| ------------------------------------------------------------- | ---- | ------------------------------ | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Members                                                       | 500  | No limit                       | No limit  | Email is the real cost: 500 members with 4 emails a month are 2,000 emails, about EUR 1.50. Most communities stay far below                                                                 |
-| Team (without the owner)                                      | 3    | 10                             | 50        | It grows with the work of a community, not with its members. Comparable products give 2 to 13 places in a small plan and 5 to 20 in a middle one                                            |
-| Spaces                                                        | 10   | 30                             | 100       | A space costs nothing. It is the clearest sign of a community that grew. Comparable products: 20 to 100. The fixed ceiling is 200                                                           |
-| Storage                                                       | 2 GB | 200 GB                         | 500 GB    | About EUR 0.05 for 1 GB and month with the copies: EUR 0.10, 10 and 25 when it is full. 200 GB hold about 200 hours of recordings. Comparable products: 20 to 200 GB in the first paid plan |
-| Programs, cohorts, rooms, payments, private, domain, branding | -    | yes                            | yes       | Decided. The rooms and their recordings are in the paid plans, because they are the one feature with a cost for each hour of use                                                            |
-| Each month                                                    | 0    | EUR 59                         | EUR 149   | Most comparable products ask USD 49 to 100 for the first plan of this kind, and several take 1 to 10 % of each sale on top. So this is at the low end, more so for a community that sells   |
-| Each year                                                     | 0    | EUR 590                        | EUR 1,490 | Two months free, the usual form                                                                                                                                                             |
-| Pack: 10 more spaces                                          | -    | EUR 10 a month, EUR 100 a year | The same  | Comparable products ask about USD 20                                                                                                                                                        |
-| Pack: 100 GB more                                             | -    | EUR 10 a month, EUR 100 a year | The same  | Twice the cost when it is full                                                                                                                                                              |
+1. **The free plan has no end date.** A community can stay on it for ever.
+2. **There is no trial.** The free plan is the way to try, and a larger plan can be given by hand with a last day.
+3. **The platform takes no fee**, on no plan and on no sale. The price of the plan is all that a community pays to the operator.
 
-How the costs were computed, with public prices of 2026-12-27: object storage at about USD 0.02 for 1 GB and month, times 2.5 for the backups; a transactional email service at USD 0.50 to 0.90 for 1,000 emails. 4 emails for each member and month is an assumption, not a measure. With it, EUR 59 pays the emails of about 20,000 members and nothing else, so P1 measures the emails of each community (the delivery log names no community today), and the operator reads the measure before the first plan is sold. The cost of a room is not known before the measure of #1412, so the hours of rooms have no number here.
+|                                                                              | Free | Standard                       | Plus      | Why this number                                                                                                                                                                             |
+| ---------------------------------------------------------------------------- | ---- | ------------------------------ | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Members                                                                      | 500  | No limit                       | No limit  | Email is the real cost: 500 members with 4 emails a month are 2,000 emails, about EUR 1.50. Most communities stay far below                                                                 |
+| Team (without the owner)                                                     | 3    | 10                             | 50        | It grows with the work of a community, not with its members. Comparable products give 2 to 13 places in a small plan and 5 to 20 in a middle one                                            |
+| Spaces                                                                       | 10   | 30                             | 100       | A space costs nothing. It is the clearest sign of a community that grew. Comparable products: 20 to 100. The fixed ceiling is 200                                                           |
+| Storage                                                                      | 2 GB | 200 GB                         | 500 GB    | About EUR 0.05 for 1 GB and month with the copies: EUR 0.10, 10 and 25 when it is full. 200 GB hold about 200 hours of recordings. Comparable products: 20 to 200 GB in the first paid plan |
+| Programs, cohorts, rooms and recordings, payments, private, domain, branding | -    | yes                            | yes       | Decided. The rooms and their recordings are in the paid plans, because they are the one feature with a cost for each hour of use                                                            |
+| Each month                                                                   | 0    | EUR 59                         | EUR 149   | Most comparable products ask USD 49 to 100 for the first plan of this kind, and several take 1 to 10 % of each sale on top. So this is at the low end, more so for a community that sells   |
+| Each year                                                                    | 0    | EUR 590                        | EUR 1,490 | Two months free, the usual form                                                                                                                                                             |
+| Pack: 10 more spaces                                                         | -    | EUR 10 a month, EUR 100 a year | The same  | Comparable products ask about USD 20                                                                                                                                                        |
+| Pack: 100 GB more                                                            | -    | EUR 10 a month, EUR 100 a year | The same  | Twice the cost when it is full                                                                                                                                                              |
+
+How the costs were computed, with public prices of 2026-12-27: object storage at about USD 0.02 for 1 GB and month, times 2.5 for the backups; a transactional email service at USD 0.50 to 0.90 for 1,000 emails. 4 emails for each member and month is an assumption, not a measure. With it, EUR 59 pays the emails of about 20,000 members and nothing else, so a slice of its own measures the emails of each community, before the first plan is sold (the delivery log names no community today). The cost of a room is not known before the measure of #1412, so the hours of rooms have no number here.
 
 The prices of comparable products are the public prices of five hosted community products on 2026-12-27.
 
@@ -967,7 +975,7 @@ Decided here. The owner can overrule each one.
 4. A purchase has no stored history of states that later code depends on. Its state is computed (6.4).
 5. The storage is a sum, not a counter (5.1).
 6. "No new sales" is one value of "who sells", not a setting of its own (3.3).
-7. The switches and the plans are files of the deployment. Only "which community has which plan by hand" is data (5.3).
+7. The switches and the plans are files of the deployment. Only "which community has which plan or exemption by hand" is data (5.3).
 8. The end of a plan is one date and the plan of before (5.3, 5.5). Refused: a state for each step, with a job that moves it.
 9. A purchase of a plan and a purchase of an offer are two tables with the same code for the states (5.6). Refused: the instance as a hidden community that sells, which mixes the lists of two sellers.
 10. A withdrawal gives the money back without a manager (6.5).
