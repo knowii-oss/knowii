@@ -22,9 +22,10 @@ final class ContentSecurityPolicySources
             return null;
         }
 
-        $secure = ($scheme ?? 'https') === 'https';
-        $port = (int) ($port ?? ($secure ? 443 : 80));
+        // An empty setting is the same as none, as in the browser (live-connection.ts)
+        $secure = blank($scheme) || $scheme === 'https';
         $defaultPort = $secure ? 443 : 80;
+        $port = blank($port) ? $defaultPort : (int) $port;
 
         return sprintf('%s://%s%s', $secure ? 'wss' : 'ws', $host, $port === $defaultPort ? '' : ':'.$port);
     }

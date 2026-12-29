@@ -25,6 +25,7 @@ use App\Models\User;
 use App\Support\Films\FilmResponse;
 use Carbon\CarbonImmutable;
 use Illuminate\Broadcasting\PrivateChannel;
+use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
@@ -246,7 +247,11 @@ test('a change that the members do not read reaches the people who run the event
     expect($updates)->toHaveCount(1);
     // The owner, the admins and the host, each on a channel that nobody else can join. Not the moderator, not a member, no space
     expect(array_map(static fn (PrivateChannel $channel): string => $channel->name, $updates[0]->broadcastOn()))->toEqualCanonicalizing($channelsOf('owner', 'admin', 'host'))
-        ->and($updates[0]->broadcastWith())->toBe(['community_cuid' => $this->c['community']->cuid, 'event_cuid' => $this->event->cuid]);
+        ->and($updates[0]->broadcastWith())->toBe(['community_cuid' => $this->c['community']->cuid, 'event_cuid' => $this->event->cuid])
+        // The name that the page listens to (use-socket.ts), with the other live updates, and never before the change is stored
+        ->and($updates[0]->broadcastAs())->toBe('event.replay.changed')
+        ->and($updates[0]->broadcastQueue())->toBe('broadcasts')
+        ->and($updates[0])->toBeInstanceOf(ShouldDispatchAfterCommit::class);
     Event::assertNotDispatched(SpaceContentChanged::class);
 
     // The same link again: nothing changed
@@ -266,6 +271,8 @@ test('the update of a cancelled event and of a draft goes to the people who run 
     app(SavesReplays::class)->save($this->c['owner'], $this->event->fresh(), ['published' => false]);
     Event::assertDispatchedTimes(ReplayChanged::class, 1);
 
+    // Published for the members of a published event, and nobody but these people knows that the draft exists
+    $this->event->replay()->update(['published_at' => now()]);
     $this->event->update(['state' => KnowiiEventState::Draft]);
     $this->c['community']->users()->detach($this->c['host']);
     Event::fake([SpaceContentChanged::class, ReplayChanged::class]);

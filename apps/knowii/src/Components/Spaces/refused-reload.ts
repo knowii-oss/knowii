@@ -30,9 +30,19 @@ export const POST_GONE_TEXT = 'This post is not here any more.';
 export const EVENT_GONE_TEXT = 'This event is not here any more.';
 
 /**
+ * What the shell says when a page or a lesson is gone, for the same reason: both have the address of a page
+ */
+export const PAGE_GONE_TEXT = 'This page is not here any more.';
+
+/**
+ * The items of a space whose page can be gone, by their word in the address
+ */
+const GONE_TEXTS = { post: POST_GONE_TEXT, event: EVENT_GONE_TEXT, page: PAGE_GONE_TEXT } as const;
+
+/**
  * Where the member goes when the open page is gone, and what they read. The page of a program that the managers deleted or took back to
- * draft leads to the catalog, with the words of the program (#1868): the person lost no access. A post and an event lead to the home of
- * the community and not to their space, because the space can be gone with them
+ * draft leads to the catalog, with the words of the program (#1868): the person lost no access. A post, an event and a page lead to the
+ * home of the community and not to their space, because the space can be gone with them
  */
 function placeAfter(response: RefusedAnswer, path: string, homeHref: string): { href: string; words: string } {
   const program = /^(\/community\/[^/]+)\/program\/[^/]+\/?$/.exec(path);
@@ -40,9 +50,9 @@ function placeAfter(response: RefusedAnswer, path: string, homeHref: string): { 
     if (program?.[1] !== undefined) {
       return { href: `${program[1]}/programs`, words: PROGRAM_WORDS.programGone };
     }
-    const item = /^\/community\/[^/]+\/space\/[^/]+\/(post|event)\/[^/]+\/?$/.exec(path)?.[1];
+    const item = /^\/community\/[^/]+\/space\/[^/]+\/(post|event|page)\/[^/]+\/?$/.exec(path)?.[1];
     if (item !== undefined) {
-      return { href: homeHref, words: item === 'post' ? POST_GONE_TEXT : EVENT_GONE_TEXT };
+      return { href: homeHref, words: GONE_TEXTS[item as keyof typeof GONE_TEXTS] };
     }
   }
   return { href: homeHref, words: LOST_ACCESS_TEXT };
@@ -112,7 +122,7 @@ export function leaveGonePage({ href, words, showToast }: { href: string; words:
 /**
  * The answer of the server to a reload that nobody asked for, when it is not the page: for `onHttpException`. A refusal says that
  * the access to the open page ended, for example because its space closed. The member then goes to the home of the community and
- * reads why (#1817; `placeAfter` for a program, a post and an event), and the address of the refused page leaves the history. When the
+ * reads why (#1817; `placeAfter` for a program, a post, an event and a page), and the address of the refused page leaves the history. When the
  * server fails, the page stays with what the person typed. The lock page and the page without access show as they are.
  *
  * @param path The path of the page that asked. The member can be on another page when the answer comes

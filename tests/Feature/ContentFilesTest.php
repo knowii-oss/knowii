@@ -140,6 +140,18 @@ test('the folder of the films goes with the community, also when its last film w
     expect(Storage::disk('replays')->directories('films'))->toBe([]);
 });
 
+test('a community takes no other folder with it, whatever its identifier is (#1937)', function (string $cuid) {
+    [, , $other] = [...twoFilms($this->c['community']), Replay::factory()->film()->create()];
+    Storage::disk('replays')->put((string) $other->path, 'film');
+    $files = Storage::disk('replays')->allFiles();
+    Replay::query()->where('community_id', $this->c['community']->id)->delete();
+    DB::table('communities')->where('id', $this->c['community']->id)->update(['cuid' => $cuid]);
+
+    app(DeletesCommunities::class)->delete($this->c['owner'], $this->c['community']->fresh());
+
+    expect(Storage::disk('replays')->allFiles())->toBe($files);
+})->with(['..', '.', '/', '../films']);
+
 test('a delete that is taken back keeps the film (#1937)', function () {
     [$film] = twoFilms($this->c['community']);
 

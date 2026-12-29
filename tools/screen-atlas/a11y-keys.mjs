@@ -90,7 +90,7 @@ try {
       await page.waitForTimeout(800);
       await f('after Escape (New post)');
       // 2 user menu
-      await focusOn('role=button[name="Open the user menu"]');
+      await focusOn('role=button[name=/^Open the user menu/]');
       await page.keyboard.press('Enter');
       await page.waitForTimeout(400);
       await f('menu open');

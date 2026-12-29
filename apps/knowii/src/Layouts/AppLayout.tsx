@@ -194,8 +194,9 @@ export default function AppLayout(props: Props) {
 
               {/* USER menu */}
               <DropdownMenu
-                // The button shows the initials without a picture, and when the picture cannot load: its name holds them
-                label={`Open the user menu (${getInitials(user?.name)})`}
+                // The button shows the initials without a picture, and when the picture cannot load: its name holds them.
+                // Not in parentheses: axe and WCAG 2.5.3 do not count such a part of a name
+                label={`Open the user menu, ${getInitials(user?.name)}`}
                 trigger={<Avatar name={user?.name} imageUrl={user?.avatar_url} size="md" />}
                 triggerClassName="justify-center rounded-full max-md:size-11"
                 header={

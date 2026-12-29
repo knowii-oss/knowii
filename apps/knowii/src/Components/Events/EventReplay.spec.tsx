@@ -567,6 +567,32 @@ describe('the replay for the people who run the event (#1936)', () => {
       expect(field()).toHaveValue(`${LINK}/mine`);
     });
 
+    it('the own "There will be no replay" and its "Undo" keep the typed link too', async () => {
+      save().mockResolvedValue(saved(none()));
+      const { changeElsewhere } = mount(missing(), none());
+      await userEvent.type(field(), `${LINK}/mine`);
+      await userEvent.click(button('There will be no replay'));
+      await waitFor(() => expect(title()).toHaveAccessibleName('Replay: No replay'));
+      remove();
+
+      await userEvent.click(button('Undo'));
+      changeElsewhere(missing());
+
+      expect(field()).toHaveValue(`${LINK}/mine`);
+    });
+
+    it('a link that was sent leaves the field: the next form starts empty', async () => {
+      save().mockResolvedValue(saved(published(`${LINK}/mine`)));
+      const { changeElsewhere } = mount(missing(), published(`${LINK}/mine`));
+      await userEvent.type(field(), `${LINK}/mine`);
+      await userEvent.click(button('Publish the replay'));
+      await waitFor(() => expect(title()).toHaveAccessibleName('Replay: Published'));
+
+      changeElsewhere(missing());
+
+      expect(field()).toHaveValue('');
+    });
+
     it('does not move the focus of a person who is somewhere else, or whose control stays', async () => {
       const { changeElsewhere } = mount(missing());
       changeElsewhere(unpublished());

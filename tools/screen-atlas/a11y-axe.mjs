@@ -48,7 +48,7 @@ const screens = {
       'user-menu',
       '/dashboard',
       [
-        ['click', 'role=button[name="Open the user menu"]'],
+        ['click', 'role=button[name=/^Open the user menu/]'],
         ['waitFor', 'role=menu'],
       ],
     ],

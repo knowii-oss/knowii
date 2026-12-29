@@ -43,6 +43,10 @@ test('a webhook answers in JSON, whatever the call says that it accepts', functi
         foreach (['POST', 'GET'] as $method) {
             $answer = $this->call($method, $address, server: ['HTTP_ACCEPT' => $accept])->assertNotFound()->assertHeader('Content-Type', 'application/json');
             expect($answer->json())->toBe($this->getJson('/api/v1/no-such-thing')->json(), $method.' '.$address);
+            // Nothing of a page: its middleware says which headers of a visit it follows
+            if ($method === 'POST') {
+                $answer->assertHeaderMissing('Vary');
+            }
         }
     }
     Exceptions::assertNothingReported();

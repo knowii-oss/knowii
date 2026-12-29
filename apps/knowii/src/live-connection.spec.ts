@@ -13,6 +13,7 @@ describe('liveConnection', () => {
     ['the port of https with http', { port: '443', scheme: 'http' }, { port: 443, isSecure: false }],
     ['no port with https', { port: '', scheme: 'https' }, { port: 443, isSecure: true }],
     ['no port with http', { port: undefined, scheme: 'http' }, { port: 80, isSecure: false }],
+    ['another port and an empty scheme', { port: '8443', scheme: '' }, { port: 8443, isSecure: true }],
     ['nothing set', { port: undefined, scheme: undefined }, { port: 443, isSecure: true }],
     ['a port that is none', { port: 'abc', scheme: 'https' }, { port: 443, isSecure: true }],
   ])('%s', (_name, { port, scheme }, expected) => {
@@ -88,6 +89,8 @@ describe('the settings of the live connection in a production build', () => {
     ['8443', 'https', { wsPort: 8443, wssPort: 8443, forceTLS: true }],
     ['443', 'https', { wsPort: 443, wssPort: 443, forceTLS: true }],
     ['4201', 'http', { wsPort: 4201, wssPort: 4201, forceTLS: false }],
+    ['', 'https', { wsPort: 443, wssPort: 443, forceTLS: true }],
+    ['', 'http', { wsPort: 80, wssPort: 80, forceTLS: false }],
   ])('uses the port %s with %s of the container', (port, scheme, expected) => {
     const options = started({
       VITE_REVERB_APP_KEY: 'a-key',
