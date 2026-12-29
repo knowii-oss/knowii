@@ -532,7 +532,7 @@ describe('SpacePage', () => {
       HTMLElement.prototype.scrollIntoView = scrollIntoView;
       vi.mocked(router.reload).mockClear();
       vi.spyOn(knowiiApiClient.communities.quizzes, 'attempt').mockResolvedValue(answerOf(false));
-      render(pageWith({ comments: waiting }));
+      const { rerender } = render(pageWith({ comments: waiting }));
 
       await userEvent.click(screen.getByRole('button', { name: 'Go to the quiz' }));
       expect(scrollIntoView).toHaveBeenCalledOnce();
@@ -541,6 +541,20 @@ describe('SpacePage', () => {
       await userEvent.click(screen.getByRole('radio', { name: 'Three' }));
       await userEvent.click(screen.getByRole('button', { name: 'Check my answers' }));
       await waitFor(() => expect(router.reload).toHaveBeenCalledWith({ only: ['comments', 'permissions'] }));
+
+      // The focus stays on the result, and a screen reader hears that the comments are open
+      const said = 'The comments of this lesson are open now.';
+      expect(screen.queryByText(said)).toBeNull();
+      const focused = document.activeElement;
+      const status = screen.getAllByRole('status');
+      rerender(pageWith({ comments: { ...waiting, state: 'open' } }));
+      expect(screen.getByText(said)).toHaveAttribute('role', 'status');
+      // It was in the page before its words
+      expect(status).toContain(screen.getByText(said));
+      expect(document.activeElement).toBe(focused);
+      // Not on the next lesson
+      rerender(pageWith({ comments: { ...waiting, state: 'open' }, page: { ...lesson.page, cuid: 'p9' } }));
+      expect(screen.queryByText(said)).toBeNull();
       Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
     });
 
@@ -557,6 +571,30 @@ describe('SpacePage', () => {
       await userEvent.clear(screen.getByRole('textbox', { name: 'Write a comment' }));
       expect(screen.queryByRole('textbox', { name: 'Write a comment' })).toBeNull();
       expect(screen.queryByRole('heading', { name: 'Comments' })).toBeNull();
+    });
+
+    it('wait for the quiz again after new questions: the words of the member stay, and go out after the next answer', async () => {
+      const writes = { canManagePages: false, canManageFreePreview: false, canComment: true, canModerateComments: false };
+      const open = { comments: { ...waiting, state: 'open' as const, count: 0 }, permissions: writes };
+      const { rerender } = render(pageWith(open));
+      const field = () => screen.getByRole('textbox', { name: 'Write a comment' });
+      await userEvent.type(field(), 'My words');
+
+      rerender(pageWith({ comments: waiting, permissions: { ...writes, canComment: false } }));
+      expect(field()).toHaveValue('My words');
+      expect(screen.getByText('The comments open after you answer the quiz, because they can give its answers away.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Go to the quiz' })).toBeInTheDocument();
+      expect(screen.queryByText('New comments are off for this lesson.')).toBeNull();
+
+      rerender(pageWith(open));
+      expect(field()).toHaveValue('My words');
+      expect(screen.queryByRole('button', { name: 'Go to the quiz' })).toBeNull();
+
+      // Without words, the part is the one of the quiz
+      await userEvent.clear(field());
+      rerender(pageWith({ comments: waiting, permissions: { ...writes, canComment: false } }));
+      expect(screen.queryByRole('textbox', { name: 'Write a comment' })).toBeNull();
+      expect(screen.getByRole('heading', { name: '3 comments' })).toBeInTheDocument();
     });
 
     it('load the number of the navigation again after an answer of the team, and for nobody else', async () => {

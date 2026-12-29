@@ -44,6 +44,7 @@ import { CourseMaterials } from '@/Components/SpacePages/CourseMaterials';
 import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
 import type { LessonCommentsData } from '@/Components/LessonComments/LessonComments';
 import { LessonComments } from '@/Components/LessonComments/LessonComments';
+import { LESSON_COMMENTS_WORDS, lessonKind } from '@/Components/LessonComments/lesson-comments-words';
 import { LessonMenu } from '@/Components/SpacePages/LessonMenu';
 import { LessonQuiz } from '@/Components/SpacePages/LessonQuiz';
 import { PageEditor } from '@/Components/SpacePages/PageEditor';
@@ -106,10 +107,13 @@ export default function SpacePage(props: Props) {
   const [progress, setProgress] = useState(props.progress);
   const [progressSource, setProgressSource] = useState(props.progress);
   const [savingProgress, setSavingProgress] = useState(false);
-  // The comments that the reader writes in now. When they go off, a member reads no comments of a lesson that has none: the
-  // words that are not sent stay on the screen
+  // The comments that the reader writes in now. When they go off, a member reads no comments of a lesson that has none, and new
+  // questions of the quiz close them: the words that are not sent stay on the screen
   const [writingIn, setWritingIn] = useState<LessonCommentsData | null>(null);
-  const comments = props.comments ?? writingIn;
+  const isQuizFirstAgain = writingIn !== null && props.comments?.state === 'after_quiz';
+  const comments = isQuizFirstAgain ? writingIn : (props.comments ?? writingIn);
+  // The lesson whose comments the first answer of the reader opens: the focus stays on the result, and a screen reader hears it
+  const [openedOn, setOpenedOn] = useState<string | null>(null);
   const addQuizButton = useRef<HTMLButtonElement>(null);
   const editQuizButton = useRef<HTMLButtonElement>(null);
   const quizChanged = useRef(false);
@@ -402,6 +406,7 @@ export default function SpacePage(props: Props) {
                       beside?.follow.refresh();
                       // The first answer opens the comments (#1440)
                       if (props.comments?.state === 'after_quiz') {
+                        setOpenedOn(page.cuid);
                         router.reload({ only: COMMENTS_PROPS });
                       }
                       if (progress) {
@@ -518,6 +523,12 @@ export default function SpacePage(props: Props) {
             </article>
             {/* After the end of the lesson, and after the end of the step in a program (#1440). Open and closed by the quiz are
               two cards: the first answer brings the comments */}
+            {/* In the page before its words, else a screen reader does not say them */}
+            {comments && (
+              <p role="status" className="sr-only">
+                {openedOn === page.cuid && props.comments?.state === 'open' ? LESSON_COMMENTS_WORDS.nowOpen(lessonKind(space)) : ''}
+              </p>
+            )}
             {comments && (
               <LessonComments
                 key={`${page.cuid}-${comments.state}`}
@@ -532,6 +543,7 @@ export default function SpacePage(props: Props) {
                     router.reload({ only: ['community'] });
                   }
                 }}
+                isQuizFirstAgain={isQuizFirstAgain}
                 permissions={props.permissions}
                 onGoToQuiz={() => {
                   quizCard.current?.scrollIntoView({ block: 'start' });
