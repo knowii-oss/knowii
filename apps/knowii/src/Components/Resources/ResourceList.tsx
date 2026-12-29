@@ -3,7 +3,8 @@ import type { Community, CommunityResource, Paginated, ResourcePayload, Space } 
 import { knowiiApiClient, RESOURCE_URL, RESOURCES_PER_PAGE, useAppData, useSocket } from '@knowii/common';
 import { FaPlus } from 'react-icons/fa6';
 import { SignInPrompt, useIsVisitor } from '@/Components/Reader/Reader';
-import { Button, EmptyState, LoadMoreButton } from '@/Components/ui';
+import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
+import { Button, cn, EmptyState, focusTargetClasses, LoadMoreButton, useFocusAfterEmptyBox } from '@/Components/ui';
 import { useListAfterDrop } from '@/Components/ShownAgain/use-list-after-drop';
 import { CreateResourceDialog } from './CreateResourceDialog';
 import { ResourceCard } from './ResourceCard';
@@ -123,29 +124,58 @@ export function ResourceList({ community, space, initialResources, canContribute
     }
   };
 
+  // The first action is in the box, and in the header once there are resources (#1589)
+  const isEmpty = resources.length === 0;
+  useFocusAfterEmptyBox(sectionRef, isEmpty);
+  const signIn = isVisitor && space.posting_policy === 'members' && <SignInPrompt>Sign in to add a resource</SignInPrompt>;
+
   const href = (resource: CommunityResource) =>
     route(RESOURCE_URL, { communitySlug: community.slug, spaceSlug: space.slug, resourceSlug: resource.slug });
 
   return (
-    <section ref={sectionRef} aria-label={`Resources in ${space.name}`} className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-2">
+    <section
+      ref={sectionRef}
+      data-focus-place
+      tabIndex={-1}
+      aria-label={`Resources in ${space.name}`}
+      className={cn('flex flex-col gap-4', focusTargetClasses)}
+    >
+      {/* The count stays in the page while it is empty: a screen reader hears the first resource */}
+      <div className={cn('flex items-center justify-between gap-2', isEmpty && 'sr-only')}>
         <p className="text-sm text-muted" aria-live="polite">
-          {totalCount === 1 ? '1 resource' : `${totalCount} resources`}
+          {isEmpty ? '' : totalCount === 1 ? '1 resource' : `${totalCount} resources`}
         </p>
-        {canContribute && (
+        {canContribute && !isEmpty && (
           <Button onClick={() => setDialogOpen(true)}>
             <FaPlus aria-hidden="true" />
             Add a resource
           </Button>
         )}
-        {isVisitor && space.posting_policy === 'members' && <SignInPrompt>Sign in to add a resource</SignInPrompt>}
+        {!isEmpty && signIn}
       </div>
 
-      {resources.length === 0 ? (
+      {isEmpty ? (
         <EmptyState
+          titleAs="h2"
           icon="🔗"
           title="No resources yet"
-          description={canContribute ? 'Share the first useful link with the community.' : 'Useful links will show here.'}
+          description={
+            !canContribute
+              ? 'Useful links will show here.'
+              : community.visibility === 'personal'
+                ? FIRST_STEPS_WORDS.personalLists.resources
+                : 'Share the first useful link with the community.'
+          }
+          action={
+            canContribute ? (
+              <Button className="min-h-11 md:min-h-10" onClick={() => setDialogOpen(true)}>
+                <FaPlus aria-hidden="true" />
+                Add a resource
+              </Button>
+            ) : (
+              signIn
+            )
+          }
         />
       ) : (
         <ul className="grid grid-cols-1 gap-3 @3xl:grid-cols-2 @6xl:grid-cols-3">

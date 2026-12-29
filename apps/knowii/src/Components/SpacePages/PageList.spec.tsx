@@ -249,3 +249,59 @@ describe('"Make a program from this course" (#1865)', () => {
     expect(make()).toBeEnabled();
   });
 });
+
+describe('the first page and the first lesson (#1575, #1589)', () => {
+  const course = { ...space, type: 'course' } as Space;
+  const section: Page = { ...page('basics', 'The basics', 0), kind: 'section' };
+  const listOf = (props: Partial<React.ComponentProps<typeof PageList>> = {}) => (
+    <AppDataProvider>
+      <PageList community={community} space={space} pages={[]} canManagePages {...props} />
+    </AppDataProvider>
+  );
+  const buttons = () => screen.getAllByRole('button').map((button) => button.textContent);
+
+  it('has one button in the box of a pages space, and no count of nothing', async () => {
+    render(listOf());
+    expect(screen.getByRole('heading', { level: 2, name: 'No pages yet' })).toBeInTheDocument();
+    expect(buttons()).toEqual(['Add a page']);
+    expect(screen.queryByText('0 pages')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Add a page' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('has the two ways to start a course, the lesson first', () => {
+    render(listOf({ space: course }));
+    expect(buttons()).toEqual(['Add a lesson', 'Add a section']);
+    expect(screen.queryByText('0 lessons')).toBeNull();
+  });
+
+  it('has the buttons over the list once a section is there, and still no count of nothing', () => {
+    render(listOf({ space: course, pages: [section] }));
+    expect(screen.queryByText('No lessons yet')).toBeNull();
+    expect(screen.queryByText('0 lessons')).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Add a lesson' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Add a section' })).toHaveLength(1);
+  });
+
+  it('has no button for a person who cannot write', () => {
+    render(listOf({ canManagePages: false }));
+    expect(screen.getByText('The pages of this space will show here.')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it.each([
+    [space, 'Write the first page: a note, a plan, a list. Only you see it.'],
+    [course, 'Add lessons, and sections to group them. Only you see them.'],
+  ])('says who sees them in a personal community', (shown, words) => {
+    render(listOf({ space: shown, community: { ...community, visibility: 'personal' } }));
+    expect(screen.getByText(words)).toBeInTheDocument();
+  });
+
+  it('gives the focus to the list when the first page of another person takes the box away', () => {
+    const { rerender } = render(listOf());
+    screen.getByRole('button', { name: 'Add a page' }).focus();
+    rerender(listOf({ pages: [welcome] }));
+    expect(screen.getByRole('region', { name: 'Pages of Start here' })).toHaveFocus();
+    expect(screen.getByRole('region', { name: 'Pages of Start here' })).toHaveAttribute('data-focus-place');
+  });
+});

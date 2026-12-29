@@ -1,4 +1,6 @@
-import { useEffect, useRef } from 'react';
+import type { RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { focusWentAway } from './lost-focus';
 
 // The leave transition of the dialogs and drawers takes 200 ms
 export const RETURN_DELAY_MS = 250;
@@ -104,6 +106,22 @@ function watchPlace(element: HTMLElement, place: HTMLElement): () => void {
   document.addEventListener('keydown', stop, true);
   document.addEventListener('pointerdown', stop, true);
   return stop;
+}
+
+/**
+ * The box of an empty list can leave without a dialog: a live update brings the first item. When the focus was on its button,
+ * the list gets it (`tabIndex={-1}`).
+ */
+export function useFocusAfterEmptyBox(list: RefObject<HTMLElement | null>, isEmpty: boolean): void {
+  const wasEmpty = useRef(isEmpty);
+
+  useLayoutEffect(() => {
+    const boxLeft = wasEmpty.current && !isEmpty;
+    wasEmpty.current = isEmpty;
+    if (boxLeft && focusWentAway()) {
+      list.current?.focus({ preventScroll: true });
+    }
+  }, [list, isEmpty]);
 }
 
 /**

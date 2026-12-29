@@ -29,6 +29,13 @@ export const FIRST_STEPS_WORDS = {
     name: 'Name',
     submit: 'Add the space',
   },
+  // The empty lists of a personal community: the words for a group do not fit one person
+  personalLists: {
+    posts: 'Write the first post. Only you see it.',
+    resources: 'Add the first useful link. Only you see it.',
+    pages: 'Write the first page: a note, a plan, a list. Only you see it.',
+    lessons: 'Add lessons, and sections to group them. Only you see them.',
+  },
   spaces: {
     title: 'Spaces',
     others: (count: number) => `The list of spaces shows all ${count}.`,
