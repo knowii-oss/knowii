@@ -246,6 +246,24 @@ test('the list comes 20 threads at a time, and one course at a time', function (
     previewAsk($this->c['admin'], 'GET', lclPath().'?view=other')->assertStatus(400);
 });
 
+test('one more comment of its author does not send a thread to the end of "They wrote again"', function () {
+    $first = lclWrite($this->ada, $this->lesson, 'First');
+    $second = lclWrite($this->c['member'], $this->lesson, 'Second');
+    foreach ([$first, $second] as $thread) {
+        lclWrite($this->c['admin'], $this->lesson, 'So', $thread);
+    }
+    lclWrite($this->ada, $this->lesson, 'But why?', $first);
+    lclWrite($this->c['member'], $this->lesson, 'And how?', $second);
+    lclWrite($this->ada, $this->lesson, 'Does somebody know?', $first);
+
+    expect(lclList($this->c['admin']))->toBe(['First', 'Second']);
+});
+
+test('the filter names the spaces where the comments are on or where some are', function () {
+    $this->spaces['pages']->update(['comments_enabled' => false]);
+    expect(lclPage($this->c['admin'])->json('props.spaces.*.name'))->toBe(['Writing course', 'Open course']);
+});
+
 // Who gets what
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -396,6 +414,16 @@ test('a comment that the person did not read yet still waits', function () {
     $line = lclSettle($this->c['moderator'], $question, ['last_comment' => $question->cuid])->assertOk();
 
     expect($line->json('data.waiting'))->toBeTrue()->and($line->json('data.last_words.body'))->toBe('And how do I print it?')->and(lclList($this->c['admin']))->toBe(['Thank you']);
+});
+
+test('"No answer needed" of a colleague who read less changes nothing', function () {
+    $question = lclWrite($this->c['member'], $this->lesson, 'A question');
+    $last = lclWrite($this->c['member'], $this->lesson, 'Solved, thank you', $question);
+    lclSettle($this->c['admin'], $question, ['last_comment' => $last->cuid])->assertOk();
+
+    lclSettle($this->c['moderator'], $question, ['last_comment' => $question->cuid])->assertOk()->assertJsonPath('data.settled', true);
+
+    expect(lclList($this->c['admin']))->toBe([]);
 });
 
 test('only the first comment of a thread of the list takes "No answer needed"', function () {

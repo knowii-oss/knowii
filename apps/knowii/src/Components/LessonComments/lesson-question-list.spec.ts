@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LessonQuestion } from '@knowii/common';
 import type { ListedQuestion } from './lesson-question-list';
-import { listed, shownOnServer, withLiveUpdate, withMore } from './lesson-question-list';
+import { listed, nextPage, shownOnServer, withLiveUpdate, withMore } from './lesson-question-list';
 
 const question = (cuid: string, changes: Partial<LessonQuestion> = {}): LessonQuestion => ({
   comment: { cuid } as LessonQuestion['comment'],
@@ -42,7 +42,7 @@ describe('the list of the lesson comments while it is open (#1440)', () => {
 
     expect(told(update.lines)).toEqual(['a', 'z+', 'new', 'y+']);
     expect(told(update.lines.filter((line) => !line.wroteAgain))).toEqual(['a', 'new']);
-    expect(update.unseen).toBe(0);
+    expect(update.unseen).toEqual([]);
   });
 
   it('keeps a line that left the list as one row, and brings it back when its author writes again', () => {
@@ -85,7 +85,22 @@ describe('the list of the lesson comments while it is open (#1440)', () => {
 
     expect(told(update.lines)).toEqual(['a', 'b']);
     expect(update.lines[1]?.question.replies_count).toBe(1);
-    expect(update.unseen).toBe(1);
+    expect(update.unseen.map((one) => one.comment.cuid)).toEqual(['new']);
     expect(update.hasMore).toBe(true);
+  });
+
+  it('counts no line of "Load more" as a new one, also when the answer of the server reaches the end of "All"', () => {
+    const update = withLiveUpdate(list([question('a')], true), [question('new'), question('a'), question('older')], false, 'all');
+
+    expect(update.unseen.map((one) => one.comment.cuid)).toEqual(['new']);
+    expect(update.hasMore).toBe(true);
+  });
+
+  it('asks again for the threads that show, because a colleague can take some of them out', () => {
+    const lines = (count: number) => Array.from({ length: count }, (_, index) => listed(question(`q${index}`)));
+
+    expect(nextPage(lines(20), 'waiting')).toEqual({ limit: 40, offset: 0 });
+    expect(nextPage(lines(100), 'waiting')).toEqual({ limit: 100, offset: 20 });
+    expect(nextPage(lines(20), 'all')).toEqual({ limit: 20, offset: 20 });
   });
 });

@@ -18,7 +18,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import type { QuestionList } from '@/Components/LessonComments/lesson-question-list';
-import { listed, shownOnServer, withLiveUpdate, withMore } from '@/Components/LessonComments/lesson-question-list';
+import { listed, nextPage, shownOnServer, withLiveUpdate, withMore } from '@/Components/LessonComments/lesson-question-list';
 import type { LessonQuestionLineProps } from '@/Components/LessonComments/LessonQuestionLine';
 import { LessonQuestionLine } from '@/Components/LessonComments/LessonQuestionLine';
 import { filterWords, LESSON_QUESTIONS_WORDS as WORDS } from '@/Components/LessonComments/lesson-questions-words';
@@ -47,7 +47,7 @@ interface ListState extends QuestionList {
   loaded: number | null;
   error: string | null;
   // New lines that "All" does not show yet
-  unseen: number;
+  unseen: LessonQuestion[];
 }
 
 const EVERY_SPACE = 'all';
@@ -57,7 +57,7 @@ const firstPage = (questions: LessonQuestion[], nextOffset: number | null): List
   hasMore: nextOffset !== null,
   loaded: null,
   error: null,
-  unseen: 0,
+  unseen: [],
 });
 
 /**
@@ -72,7 +72,7 @@ export default function LessonCommentsPage({ community, spaceGroups, view, space
   const listRef = useRef<HTMLDivElement>(null);
   const focusCuid = useRef<string | null>(null);
 
-  // Another filter, or "Show the new comments": the list starts again
+  // Another filter: the list starts again
   const [shownPage, setShownPage] = useState(questions);
   if (shownPage !== questions) {
     setShownPage(questions);
@@ -99,14 +99,17 @@ export default function LessonCommentsPage({ community, spaceGroups, view, space
     }
   }, [list.lines]);
 
-  const reload = useCallback((only: string[]) => {
+  const reloadCount = useCallback((done: () => void) => {
     router.reload({
-      only,
+      only: ['community'],
       // The shell reloads too: it says what happened, and leaves the page when it is refused
       onHttpException: (response) => (isPlainRefusal(response) || isServerFailure(response) ? false : undefined),
+      onFinish: done,
     });
   }, []);
 
+  // Many comments can come in a row
+  const countAgain = useSpacedRun(reloadCount, SHELL_RELOAD_GAP_MS);
   const again = useRef<() => void>(() => undefined);
   const refresh = useSpacedRun(
     useCallback(
@@ -136,8 +139,8 @@ export default function LessonCommentsPage({ community, spaceGroups, view, space
 
   const commentsChanged = useCallback(() => {
     refresh();
-    reload(['community']);
-  }, [refresh, reload]);
+    countAgain();
+  }, [refresh, countAgain]);
   // A notification can be about a comment. The shell loads the number of the navigation again
   const userChannel = useMemo(() => ({ type: 'user' as const, userCuid: user?.cuid ?? '' }), [user?.cuid]);
   useSocket({
@@ -162,8 +165,7 @@ export default function LessonCommentsPage({ community, spaceGroups, view, space
     const result = await knowiiApiClient.communities.lessonComments.list(community.cuid, {
       view,
       space,
-      limit: LESSON_COMMENTS_PAGE_SIZE,
-      offset: shownOnServer(list.lines, view),
+      ...nextPage(list.lines, view),
     });
     setLoadingMore(false);
     revision.current += 1;
@@ -172,8 +174,16 @@ export default function LessonCommentsPage({ community, spaceGroups, view, space
       return;
     }
     const next = withMore(latest.current, result.data.items, result.data.pagination.nextOffset !== null);
-    focusCuid.current = next.added[0]?.comment.cuid ?? null;
+    // Without a new line, the button goes all the same: the focus goes to the last line
+    focusCuid.current = (next.added[0] ?? next.lines.at(-1)?.question)?.comment.cuid ?? null;
     setList((current) => ({ ...current, lines: next.lines, hasMore: next.hasMore, loaded: next.added.length, error: null }));
+  };
+
+  // The new lines come above the others, which stay: a person can write an answer in one of them
+  const showNew = () => {
+    focusCuid.current = list.unseen[0]?.comment.cuid ?? null;
+    revision.current += 1;
+    setList((current) => ({ ...current, lines: [...current.unseen.map(listed), ...current.lines], unseen: [] }));
   };
 
   const address = (next: { view: LessonQuestionsView; space: string | null }) =>
@@ -201,7 +211,7 @@ export default function LessonCommentsPage({ community, spaceGroups, view, space
               one.question.comment.cuid === item.question.comment.cuid ? { ...one, end, question: question ?? one.question } : one,
             ),
           }));
-          reload(['community']);
+          reloadCount(() => undefined);
         }}
       />
     </li>
@@ -261,14 +271,9 @@ export default function LessonCommentsPage({ community, spaceGroups, view, space
             {list.loaded !== null ? WORDS.moreLoaded(list.loaded) : ''}
           </p>
 
-          {list.unseen > 0 && (
-            <Button
-              variant="secondary"
-              size="sm"
-              className="touch-target self-center"
-              onClick={() => reload(['questions', 'nextOffset', 'community'])}
-            >
-              {WORDS.showNew(list.unseen)}
+          {list.unseen.length > 0 && (
+            <Button variant="secondary" size="sm" className="touch-target self-center" onClick={showNew}>
+              {WORDS.showNew(list.unseen.length)}
             </Button>
           )}
 

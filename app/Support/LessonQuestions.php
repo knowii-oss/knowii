@@ -36,6 +36,9 @@ final class LessonQuestions
 
     private const string IS_SETTLED = '(comments.settled_at is not null and comments.settled_at >= greatest(comments.created_at, replies.last_at))';
 
+    // The first comment of the author after the last one of somebody else: one more comment does not send the thread to the end
+    private const string WAITS_SINCE = '(select min(w.id) from comments w where w.parent_id = comments.id and w.deleted_at is null and w.author_id = comments.author_id and w.id > replies.last_of_others_id)';
+
     private const string IS_ON = '(spaces.comments_enabled and not pages.comments_closed)';
 
     /**
@@ -134,7 +137,7 @@ final class LessonQuestions
         }
 
         return $threads->whereRaw(self::IS_ON)->whereRaw(self::AUTHOR_HAS_THE_LAST_WORD)->whereRaw('not '.self::IS_SETTLED)
-            ->orderByRaw('coalesce(replies.of_the_team, false), case when replies.of_the_team then replies.last_id else comments.id end');
+            ->orderByRaw('coalesce(replies.of_the_team, false), case when replies.of_the_team then '.self::WAITS_SINCE.' else comments.id end');
     }
 
     /**

@@ -597,6 +597,34 @@ describe('SpacePage', () => {
       expect(screen.getByRole('heading', { name: '3 comments' })).toBeInTheDocument();
     });
 
+    it('keep the words of a reply after new questions too', async () => {
+      const now = new Date('2026-12-20T09:00:00Z');
+      const author = { cuid: 'u2', name: 'Ada', username: 'ada', avatar_url: null };
+      const item = {
+        cuid: 'k1',
+        body: 'A',
+        body_html: '<p>A</p>',
+        edited_at: null,
+        deleted_at: null,
+        author,
+        parent_cuid: null,
+        created_at: now,
+        updated_at: now,
+        replies: [],
+      };
+      const writes = { canManagePages: false, canManageFreePreview: false, canComment: true, canModerateComments: false };
+      const open = { ...waiting, state: 'open' as const, count: 1, items: [item] };
+      const { rerender } = render(pageWith({ comments: open, permissions: writes }));
+      await userEvent.click(screen.getByRole('button', { name: /^Reply to Ada/ }));
+      const field = () => screen.getByRole('textbox', { name: /^Reply to/ });
+      await userEvent.type(field(), 'My answer');
+
+      rerender(pageWith({ comments: waiting, permissions: { ...writes, canComment: false } }));
+
+      expect((field() as HTMLTextAreaElement).value).toContain('My answer');
+      expect(screen.getByRole('button', { name: 'Go to the quiz' })).toBeInTheDocument();
+    });
+
     it('load the number of the navigation again after an answer of the team, and for nobody else', async () => {
       vi.mocked(router.reload).mockClear();
       const now = new Date('2026-12-20T09:00:00Z');

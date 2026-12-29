@@ -10,6 +10,7 @@ use App\Support\LessonQuestion;
 use App\Support\LessonQuestions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -33,7 +34,12 @@ class SettleLessonQuestion implements SettlesLessonQuestions
 
         $until = $isSettled ? self::lastRead($question->comment, $validated['last_comment'] ?? null)->created_at : null;
         // Not through the model: the date of the comment stays
-        Comment::query()->toBase()->where('id', $question->comment->id)->update(['settled_at' => $until]);
+        $comments = Comment::query()->toBase()->where('id', $question->comment->id);
+        if ($until !== null) {
+            // A colleague read a later comment: their date stays
+            $comments->where(static fn (QueryBuilder $query) => $query->whereNull('settled_at')->orWhere('settled_at', '<', $until));
+        }
+        $comments->update(['settled_at' => $until]);
         Log::info($isSettled ? 'A lesson comment needs no answer' : 'A lesson comment waits for an answer again', ['comment' => $question->comment->cuid]);
 
         return LessonQuestions::find($community, $spaces, $comment) ?? throw (new ModelNotFoundException)->setModel(Comment::class, [$comment]);
