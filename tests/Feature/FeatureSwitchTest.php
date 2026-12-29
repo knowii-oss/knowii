@@ -42,6 +42,7 @@ use App\Support\Features;
 use App\Support\Landing;
 use Illuminate\Broadcasting\Broadcasters\Broadcaster;
 use Illuminate\Broadcasting\Broadcasters\LogBroadcaster;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Artisan;
@@ -231,6 +232,18 @@ test('a feature that is off has no page, no route, no job, no command and no liv
         expect(str_contains(Artisan::output(), 'This instance has no plans'))->toBeTrue($command);
     }
     expect($queries)->toBe(0, 'a job or a command of a feature that is off reads the data');
+    $writes = [];
+    DB::listen(static function (QueryExecuted $query) use (&$writes): void {
+        if (! str_starts_with(strtolower($query->sql), 'select ')) {
+            $writes[] = $query->sql;
+        }
+    });
+    foreach ($parts->checksBeforeOn as $command) {
+        // It says what comes with the feature, and that this is not so yet
+        Artisan::call($command);
+        expect(str_contains(Artisan::output(), 'This instance has no plans'))->toBeTrue($command);
+    }
+    expect($writes)->toBe([], 'a check before a feature comes on writes something');
     foreach ($parts->events as $event) {
         expect((new ReflectionClass($event))->newInstanceWithoutConstructor()->broadcastWhen())->toBeFalse($event);
     }
@@ -303,7 +316,7 @@ test('each route, job, command, mail and event of a feature is in its parts', fu
             }
         }
     }
-    expect([...$parts->jobs, ...$parts->commands, ...$parts->alsoWhileOff, ...$parts->operatorCommands, ...$parts->mails, ...$parts->events])->toEqualCanonicalizing($found);
+    expect([...$parts->jobs, ...$parts->commands, ...$parts->alsoWhileOff, ...$parts->operatorCommands, ...$parts->checksBeforeOn, ...$parts->mails, ...$parts->events])->toEqualCanonicalizing($found);
 
     // The kinds, the rights and the abilities
     $values = static fn (array $cases): array => array_values(array_filter(array_column($cases, 'value'), $holds));

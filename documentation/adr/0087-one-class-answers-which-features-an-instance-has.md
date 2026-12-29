@@ -17,7 +17,7 @@ An operator wants to run an instance without programs, or without payments. Late
 4. Off never deletes data, and never changes who reads a space. The exports hold the data always.
 5. The tasks that end an access, end a payment or delete old data ask nothing and always run.
 6. A token never holds an ability that its owner cannot see. It keeps an ability of a feature that is off, its page says "Off on this instance", the owner can take it away, and nobody can add it. The two permissions of the administrators of the instance (`instance:read`, `instance:write`) show "Your account cannot use this now".
-7. `App\Support\FeatureParts` lists the routes, jobs, commands, kinds of messages, abilities and rights of each feature. One test walks it with each feature off.
+7. `App\Support\FeatureParts` lists the routes, jobs, commands, kinds of messages, abilities and rights of each feature. One test walks it with each feature off. A command that an operator runs before a feature comes on, to see what it changes, can read the communities while the feature is off. It writes nothing (`plans:check`, ADR 0090).
 8. The switches change with a deployment only. The API reads them (`GET /api/v1/features`) and does not write them.
 9. "No new sales" is not a switch. It is the value `nobody` of the setting that says who sells (`SALES_BY`), and the value of an instance that has plans and does not set it. When payments are off while a purchase is still charging, the instance behaves as "no new sales" until the last one is done, and the health check says so.
 

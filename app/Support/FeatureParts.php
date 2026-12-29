@@ -39,6 +39,7 @@ final readonly class FeatureParts
      * @param  list<class-string>  $commands  The same. Not the ones that end an access, end a payment or delete old data
      * @param  list<class-string>  $alsoWhileOff  The jobs and commands that end what is open, so they run also while the feature is off
      * @param  list<class-string>  $operatorCommands  An operator runs them by hand, with arguments. While the feature is off they say so and read no data of it
+     * @param  list<class-string>  $checksBeforeOn  An operator runs them by hand before the feature comes on, to see what it changes. While it is off they say so, read the communities, and write nothing
      * @param  list<class-string>  $mails  The emails that are sent for an act of the feature, so none goes while it is off
      * @param  list<class-string>  $events  The live events: `broadcastWhen()` asks
      * @param  list<KnowiiNotificationKind>  $notificationKinds
@@ -55,6 +56,7 @@ final readonly class FeatureParts
         public array $commands = [],
         public array $alsoWhileOff = [],
         public array $operatorCommands = [],
+        public array $checksBeforeOn = [],
         public array $mails = [],
         public array $events = [],
         public array $notificationKinds = [],
@@ -123,7 +125,8 @@ final readonly class FeatureParts
             // The plans of the communities (#1910, ADR 0090)
             KnowiiFeature::Plans => new self(
                 commands: [SettlePlansCommand::class],
-                operatorCommands: [CheckPlansCommand::class, EndPlanCommand::class, GivePlanCommand::class, ShowPlansCommand::class],
+                operatorCommands: [EndPlanCommand::class, GivePlanCommand::class, ShowPlansCommand::class],
+                checksBeforeOn: [CheckPlansCommand::class],
                 mails: [PlanNotice::class],
                 pages: ['communities.plan'],
                 apiPaths: [ApiRoutes::COMMUNITY_PLAN, ApiRoutes::INSTANCE_COMMUNITY_PLAN_GRANTS, ApiRoutes::INSTANCE_COMMUNITY_PLAN_GRANT],
