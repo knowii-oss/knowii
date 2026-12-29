@@ -62,7 +62,7 @@ final class SearchText
     /**
      * A flag, an emoji with its joiners, or a run of letters and digits, with ++ or # at the end
      */
-    private const string WORD = '/(?<emoji>[\x{1F1E6}-\x{1F1FF}]{2}|(?![0-9#*©®™])\p{Extended_Pictographic}(?:[\x{FE0F}\x{1F3FB}-\x{1F3FF}]|\x{200D}\p{Extended_Pictographic})*)|[\p{L}\p{N}\p{M}]+(?:\+\+|#(?![\p{L}\p{N}]))?/u';
+    private const string WORD = '/(?<emoji>[\x{1F1E6}-\x{1F1FF}]{2}|(?![0-9#*©®™])\p{Extended_Pictographic}(?:[\x{FE0F}\x{1F3FB}-\x{1F3FF}]|\x{200D}\p{Extended_Pictographic})*+)|[\p{L}\p{N}\p{M}]+(?:\+\+|#(?![\p{L}\p{N}]))?/u';
 
     /**
      * The form and the color of the skin of an emoji: they do not count

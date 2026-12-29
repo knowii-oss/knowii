@@ -30,6 +30,7 @@ use App\Models\User;
 use App\Support\Search\SearchIndex;
 use App\Support\Search\SearchText;
 use Illuminate\Database\Connection;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 
@@ -366,16 +367,16 @@ test('an address in the words of a text changes, and the next build gives the ne
 // ---------------------------------------------------------------------------------------------------------------------
 
 test('an odd text is stored, and its other words are found (#123)', function (string $body) {
-    $post = searchIndexPost('Kumquat', $body);
-    $comment = searchIndexComment($post, mb_substr($body, 0, 10000));
+    $post = searchIndexPost('Kumquat', "garden {$body}");
+    $comment = searchIndexComment($post, 'garden '.mb_substr($body, 0, 9900));
 
     expect($post->fresh())->not->toBeNull()
         ->and(searchIndexFinds('kumquat'))->toBe([searchIndexName($post)])
-        ->and(searchIndexEntry($comment))->toMatchArray(['version' => SearchText::VERSION])
+        ->and(searchIndexFinds('garden'))->toBe([searchIndexName($post), searchIndexName($comment)])
         ->and((string) searchIndexEntry($post)['words'])->toContain("'^kumquat'");
 })->with([
     'the longest text of different pairs' => fn () => implode('', array_map(static fn (int $sign): string => mb_chr(0x20000 + $sign), range(0, 39999))),
-    'one word of 50,000 letters' => fn () => str_repeat('a', 50000),
+    'one word of 50,000 letters' => fn () => str_repeat('a', 49900),
     'one emoji of 20,000 parts' => fn () => '👩'.str_repeat("\u{200D}👩", 19999),
     'one letter with many accents' => fn () => 'e'.str_repeat("\u{0301}", 20000).'t',
     'signs of a query, quotes and backslashes' => fn () => str_repeat("' \\ :* & | ! <-> ''::tsvector ^ = \\' ", 300),
@@ -386,12 +387,14 @@ test('an odd text is stored, and its other words are found (#123)', function (st
 test('the end of a text that is too long for the index is cut, and its start and its title are found (#123)', function () {
     $pair = static fn (int $number): string => mb_chr(0x20000 + $number).mb_chr(0x30000 + $number % 4000);
     $post = Post::factory()->inSpace($this->spaces['discussion'])->create(['title' => 'Kumquat', 'body' => 'x']);
-    DB::table('posts')->where('id', $post->id)->update(['body_html' => '<p>'.implode(' ', array_map($pair, range(0, 41999))).str_repeat(' a-b-c-d'.' e', 30000).implode(' ', array_map(static fn (int $n): string => "word{$n}", range(1, 40000))).'</p>']);
+    DB::table('posts')->where('id', $post->id)->update(['body_html' => '<p>&lt;quince&gt; &amp;lt; '.implode(' ', array_map($pair, range(0, 41999))).str_repeat(' a-b-c-d'.' e', 30000).implode(' ', array_map(static fn (int $n): string => "word{$n}", range(1, 40000))).'</p>']);
 
     SearchIndex::put($post);
 
     expect(searchIndexFinds('kumquat', 'title'))->toBe([searchIndexName($post)])
         ->and(searchIndexFinds($pair(0)))->toBe([searchIndexName($post)])
+        // A sign of the text is no mark of the HTML
+        ->and(searchIndexFinds('quince'))->toBe([searchIndexName($post)])
         ->and(searchIndexFinds('word40000'))->toBe([]);
 });
 
@@ -424,12 +427,29 @@ test('when the database refuses the words, the text is stored, the words of befo
 });
 
 test('an error that is not about the words ends the write, as any other error does (#123)', function () {
-    DB::unprepared(<<<'SQL'
-        create function pg_temp.stop() returns trigger language plpgsql as $$ begin raise exception 'no space left' using errcode = 'disk_full'; end $$;
-        create trigger stop before insert on search_entries for each row execute function pg_temp.stop();
-        SQL);
+    // The database stops one statement: the words of it are right, so nothing says that the text has none
+    $isStopped = false;
+    DB::beforeExecuting(static function (string $query, array $bindings) use (&$isStopped): void {
+        if (! $isStopped && str_starts_with($query, 'insert into search_entries')) {
+            $isStopped = true;
+            throw new QueryException('pgsql', $query, $bindings, new PDOException('canceling statement', 57014));
+        }
+    });
 
-    expect(fn () => searchIndexPost('Weekly kumquat', 'A walk'))->toThrow(Exception::class, 'no space left')->and(Post::query()->count())->toBe(0);
+    expect(fn () => searchIndexPost('Weekly kumquat', 'A walk'))->toThrow(QueryException::class, 'canceling statement')
+        ->and(Post::query()->count())->toBe(0);
+    searchIndexPost('Weekly kumquat', 'A walk');
+    expect(searchIndexFinds('kumquat'))->toHaveCount(1);
+});
+
+test('a text without a date has an entry too (#123)', function () {
+    $post = searchIndexPost('Weekly kumquat', 'A walk');
+    DB::table('search_entries')->delete();
+    DB::table('posts')->where('id', $post->id)->update(['created_at' => null]);
+
+    SearchIndex::put($post);
+
+    expect(searchIndexFinds('kumquat'))->toBe([searchIndexName($post)]);
 });
 
 test('the title of one change and the text of another one at the same moment both count (#123)', function () {
@@ -455,33 +475,32 @@ test('the title of one change and the text of another one at the same moment bot
     });
 });
 
-test('a write does not wait for a person who holds its space, and the build makes the entry that is missing (#123)', function () {
-    withoutTestTransaction(function () {
+test('a write does not wait for a person who holds its place, and the build makes the entry that is missing (#123)', function (string $table) {
+    withoutTestTransaction(function () use ($table) {
         $built = DB::table('search_builds')->get()->map(static fn (object $row): array => (array) $row)->all();
         try {
             searchIndexSetUp();
-            $post = searchIndexPost('Weekly kumquat', 'A walk');
-            $old = Post::factory()->inSpace(test()->spaces['discussion'])->create(['author_id' => test()->c['member']->id]);
+            $lesson = searchIndexPage('Lesson', 'Text');
+            $known = searchIndexComment($lesson, 'A kumquat');
+            $new = Comment::factory()->onPage($lesson)->create(['body' => 'A quince', 'author_id' => $known->author_id]);
             $other = searchIndexOther();
             $other->beginTransaction();
-            $other->select('select id from spaces where id = ? for update', [$post->space_id]);
+            $other->select("select id from {$table} where id = ? for update", [['communities' => $lesson->community_id, 'spaces' => $lesson->space_id, 'pages' => $lesson->id][$table]]);
             DB::statement("SET lock_timeout = '300ms'");
 
-            $comment = Comment::factory()->onPost($post)->create(['body' => 'A quince', 'author_id' => $post->author_id]);
-            DB::transaction(static fn () => SearchIndex::put($comment));
-            app(UpdatesPosts::class)->update(test()->c['member'], $post->fresh(), ['title' => 'Weekly sourdough']);
-            app(UpdatesPosts::class)->update(test()->c['member'], $old->fresh(), ['title' => 'Old papaya']);
-
-            expect($comment->fresh())->not->toBeNull()
-                ->and(searchIndexEntry($comment))->toBeNull()
-                ->and(searchIndexEntry($old))->toBeNull()
-                // The entry that exists has the new words at once
-                ->and(searchIndexFinds('sourdough'))->toBe([searchIndexName($post)])
-                ->and(searchIndexFinds('kumquat'))->toBe([]);
+            DB::transaction(static function () use ($known, $new): void {
+                DB::table('comments')->where('id', $known->id)->update(['body_html' => '<p>A sourdough</p>']);
+                SearchIndex::put($known);
+                SearchIndex::put($new);
+            });
+            // The entry that exists has the new words at once
+            expect(searchIndexFinds('sourdough'))->toBe([searchIndexName($known)])
+                ->and(searchIndexFinds('kumquat'))->toBe([])
+                ->and(searchIndexEntry($new))->toBeNull();
 
             $other->rollBack();
             app(BuildsSearch::class)->build();
-            expect(searchIndexFinds('quince'))->toBe([searchIndexName($comment)])->and(searchIndexFinds('papaya'))->toBe([searchIndexName($old)]);
+            expect(searchIndexFinds('quince'))->toBe([searchIndexName($new)]);
         } finally {
             DB::statement('RESET lock_timeout');
             DB::purge('second_change');
@@ -489,7 +508,7 @@ test('a write does not wait for a person who holds its space, and the build make
             DB::table('search_builds')->insert($built);
         }
     });
-});
+})->with(['the community' => ['communities'], 'the space' => ['spaces'], 'the lesson' => ['pages']]);
 
 test('an edit and a delete do not wait for a delete of the space that holds the entries already (#123)', function () {
     withoutTestTransaction(function () {
