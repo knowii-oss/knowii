@@ -15,6 +15,7 @@ use App\Events\Events\ReplayChanged;
 use App\Events\Spaces\SpaceContentChanged;
 use App\Exceptions\BusinessException;
 use App\Exceptions\ConflictException;
+use App\Models\AccessGroup;
 use App\Models\Event as EventModel;
 use App\Models\EventAnswer;
 use App\Models\Notification;
@@ -262,6 +263,48 @@ test('a change that the members do not read reaches the people who run the event
         ->and($sent($save(['published' => false])))->toBe([])
         // The replay that is not published goes
         ->and($sent(fn () => app(RemovesReplays::class)->remove($this->c['owner'], $this->event)))->toHaveCount(1);
+});
+
+test('a community with three admins: each person who runs the event gets the update, with the queries of one admin', function (KnowiiSpaceVisibility $visibility, KnowiiEventState $state) {
+    // The rule of the host reads the groups of the space
+    $insiders = AccessGroup::query()->create(['community_id' => $this->c['community']->id, 'name' => 'Insiders']);
+    inGroup($insiders, $this->c['host']);
+    $this->space->accessGroups()->attach($insiders);
+    $this->space->update(['visibility' => $visibility]);
+    $this->event->update(['state' => $state]);
+    $update = function (): array {
+        $event = $this->event->fresh();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $people = ReplayChanged::for($event)->userCuids;
+        DB::disableQueryLog();
+
+        return [$people, count(DB::getQueryLog())];
+    };
+    [$withOne, $queries] = $update();
+    expect($withOne)->toEqualCanonicalizing([$this->c['owner']->cuid, $this->c['admin']->cuid, $this->c['host']->cuid]);
+
+    $more = User::factory()->withUserProfile()->count(2)->create();
+    $this->c['community']->users()->attach($more->modelKeys(), ['role' => KnowiiCommunityMemberRole::Admin]);
+
+    [$withThree, $sameQueries] = $update();
+    expect($withThree)->toEqualCanonicalizing([...$withOne, ...$more->pluck('cuid')->all()])
+        ->and($sameQueries)->toBe($queries);
+
+    // An admin who hosts the event gets it once
+    $this->event->update(['host_id' => $more[0]->id]);
+    expect($update()[0])->toEqualCanonicalizing([$this->c['owner']->cuid, $this->c['admin']->cuid, ...$more->pluck('cuid')->all()]);
+})->with([KnowiiSpaceVisibility::Public, KnowiiSpaceVisibility::Members, KnowiiSpaceVisibility::Groups])->with([KnowiiEventState::Published, KnowiiEventState::Draft]);
+
+test('with three admins, the host adds, changes and removes a replay that is not published', function () {
+    $more = User::factory()->withUserProfile()->count(2)->create();
+    $this->c['community']->users()->attach($more->modelKeys(), ['role' => KnowiiCommunityMemberRole::Admin]);
+
+    rplCall('PATCH', 'host', ['url' => RPL_LINK, 'published' => false])->assertOk();
+    rplCall('PATCH', 'host', ['url' => RPL_YOUTUBE])->assertOk()->assertJsonPath('data.team.url', RPL_YOUTUBE);
+    rplCall('DELETE', 'host')->assertSuccessful();
+
+    expect(Replay::query()->count())->toBe(0);
 });
 
 test('the update of a cancelled event and of a draft goes to the people who run it, and a host who left gets none', function () {

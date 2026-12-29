@@ -23,6 +23,7 @@ test('only these classes read with a known role, and none of them changes a role
         'app/Actions/Notifications/ChooseSpaceLevels.php',
         'app/Actions/Notifications/EventAnswerFanOut.php',
         'app/Actions/Notifications/LevelTwoFanOut.php',
+        'app/Events/Events/ReplayChanged.php',
         'app/Http/Controllers/Inertia/CommunityController.php',
         'app/Http/Controllers/Inertia/ProgramController.php',
         'app/Http/Resources/CommunityResource.php',

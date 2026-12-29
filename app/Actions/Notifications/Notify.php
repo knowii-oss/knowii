@@ -267,8 +267,8 @@ final class Notify implements Notifies
         $recipients = User::query()->with(['communities', 'accessGroups'])->whereIn('id', array_keys($reasons))->get();
         // Nobody is told about a comment that a quiz keeps from them, a mention included (#1440)
         $closed = NotificationAccess::closedByQuiz($recipients, $item);
-        foreach ($recipients as $recipient) {
-            if (in_array($recipient->id, $blockers, true) || isset($closed[$recipient->id]) || ! NotificationAccess::canView($recipient, $community, $space)) {
+        foreach (NotificationAccess::viewers($recipients, $community, $space) as $recipient) {
+            if (in_array($recipient->id, $blockers, true) || isset($closed[$recipient->id])) {
                 continue;
             }
 

@@ -5,6 +5,8 @@ namespace App\Events\Events;
 use App\Constants;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Models\Event;
+use App\Models\User;
+use App\Support\CommunityRoles;
 use App\Traits\LeavesOutTheSender;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
@@ -39,21 +41,22 @@ class ReplayChanged implements ShouldBroadcast, ShouldDispatchAfterCommit
     ) {}
 
     /**
-     * The policy decides on each of the people who can have the right: the owner, the admins and the host
+     * The policy decides on each of the people who can have the right: the owner, the admins and the host. What it reads of them
+     * is loaded for all of them at once: the number of queries does not grow with the admins
      */
     public static function for(Event $event): self
     {
         $community = $event->community;
-        $people = [$community->owner, ...$community->users()->wherePivot('role', KnowiiCommunityMemberRole::Admin->value)->get()];
+        $people = $community->users()->wherePivot('role', KnowiiCommunityMemberRole::Admin->value)->get()->push($community->owner);
         if ($event->host !== null) {
-            $people[] = $event->host;
+            $people->push($event->host);
         }
-        $cuids = [];
-        foreach ($people as $user) {
-            if (Gate::forUser($user)->allows('manageReplay', $event)) {
-                $cuids[$user->cuid] = $user->cuid;
-            }
-        }
+        $people->loadMissing(['communities', 'accessGroups']);
+        $ids = array_values($people->map(static fn (User $user): int => $user->id)->unique()->all());
+        $cuids = CommunityRoles::withKnownAdmins($community, $ids, static fn (): array => $people
+            ->filter(static fn (User $user): bool => Gate::forUser($user)->allows('manageReplay', $event))
+            ->map(static fn (User $user): string => $user->cuid)
+            ->unique()->all());
 
         return (new self(array_values($cuids), $community->cuid, $event->cuid))->leaveOutTheSender();
     }
