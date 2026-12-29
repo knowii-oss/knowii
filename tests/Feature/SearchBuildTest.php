@@ -213,9 +213,19 @@ test('a part takes its locks in the order of a delete: the community, the space,
     app(BuildsSearch::class)->build();
     $locks = array_values(array_filter(array_column(DB::getQueryLog(), 'query'), static fn (string $sql): bool => preg_match('/ for (key share|share)/', $sql) === 1));
 
-    expect(array_map(static fn (string $sql): string => (string) preg_replace('/^.* from (\w+)(?: t)? where .*? (order by \S+) (for .*)$/s', '$1 $2 $3', $sql), $locks))->toBe([
+    expect(array_map(static fn (string $sql): string => (string) preg_replace('/^.* from (\w+)(?: t)? where .*? (order by \S+) (for [a-z ]+).*$/s', '$1 $2 $3', $sql), $locks))->toBe([
         'communities order by id for key share', 'spaces order by id for key share', 'pages order by id for key share', 'comments order by t.id for share of t skip locked',
     ]);
+});
+
+test('a part holds fewer lessons than posts: they are the long texts (#123)', function () {
+    Page::factory()->inSpace($this->course)->count(BuildSearch::PART_PAGES + 1)->create(['author_id' => $this->author->id]);
+    searchBuildPosts(BuildSearch::PART_PAGES + 1);
+
+    DB::enableQueryLog();
+    expect(app(BuildsSearch::class)->build())->toMatchArray(['texts' => 2 * (BuildSearch::PART_PAGES + 1)]);
+    // One part for the posts, and two for the lessons
+    expect(array_filter(array_column(DB::getQueryLog(), 'query'), static fn (string $sql): bool => str_starts_with($sql, 'insert into search_entries')))->toHaveCount(3);
 });
 
 test('a part of the build and the delete of a space wait for each other, and both end (#123)', function () {

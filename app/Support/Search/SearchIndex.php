@@ -21,7 +21,7 @@ use LogicException;
  *
  * A write of a member never fails and never waits here. What this class cannot do at that moment is left to `search:build`.
  *
- * @phpstan-type SearchRow object{id: int, community_id: int, space_id: int, page_id: ?int, created_at: string, title: string, body_html: string, is_gone: bool}
+ * @phpstan-type SearchRow object{id: int, community_id: int, space_id: int, page_id: ?int, created_at: string, title: string, body_html: string, is_gone: bool, holds_place: bool}
  */
 final class SearchIndex
 {
@@ -68,7 +68,7 @@ final class SearchIndex
     {
         self::assertInTransaction();
         $kind = KnowiiSearchKind::of($item);
-        $row = self::itemsNow($kind, [$item->id], 'for no key update of t')[0] ?? null;
+        $row = self::itemsNow($kind, [$item->id], takesPlace: true)[0] ?? null;
         if ($row === null) {
             // Another person deleted it: its entry went with it
             return;
@@ -79,7 +79,7 @@ final class SearchIndex
             return;
         }
 
-        self::store($kind, [$row], self::holdsPlace($row));
+        self::store($kind, [$row], $row->holds_place);
     }
 
     /**
@@ -146,7 +146,7 @@ final class SearchIndex
     public static function fill(KnowiiSearchKind $kind, array $ids): array
     {
         return DB::transaction(static function () use ($kind, $ids): array {
-            $places = self::itemsNow($kind, $ids, '', withText: false);
+            $places = self::itemsNow($kind, $ids, withText: false);
             self::holdRows('communities', array_column($places, 'community_id'));
             self::holdRows('spaces', array_column($places, 'space_id'));
             self::holdRows('pages', array_filter(array_column($places, 'page_id'), is_int(...)));
@@ -167,12 +167,14 @@ final class SearchIndex
     }
 
     /**
-     * The items as they are stored now, in the order of the `id`. `is_gone`: a marker or a section, which has no entry
+     * The items as they are stored now, in the order of the `id`. `is_gone`: a marker or a section, which has no entry.
+     * `holds_place`: with `$takesPlace`, whether this read got the locks that a new entry needs on the community, the space and the lesson.
+     * False: another person holds one of them
      *
      * @param  list<int>  $ids
      * @return list<SearchRow>
      */
-    private static function itemsNow(KnowiiSearchKind $kind, array $ids, string $lock, bool $withText = true): array
+    private static function itemsNow(KnowiiSearchKind $kind, array $ids, string $lock = '', bool $withText = true, bool $takesPlace = false): array
     {
         [$space, $page, $title] = match ($kind) {
             KnowiiSearchKind::Post, KnowiiSearchKind::Page => ['t.space_id', 'null::bigint', 't.title'],
@@ -184,9 +186,14 @@ final class SearchIndex
         $isGone = self::isGone($kind);
         $text = $withText ? "{$title} as title, t.body_html" : "'' as title, '' as body_html";
 
+        // The rows that a new entry names, without a wait. An item without a lesson needs none
+        $free = static fn (string $table, string $id): string => "exists (select 1 from (select id from {$table} where id = {$id} for key share skip locked) held)";
+        $holdsPlace = $takesPlace ? "{$free('communities', 't.community_id')} and {$free('spaces', 't.space_id')} and (t.page_id is null or {$free('pages', 't.page_id')})" : 'false';
+
         /** @var list<SearchRow> */
         return DB::select(
-            "select t.id, t.community_id, {$space} as space_id, {$page} as page_id, coalesce(t.created_at, now()::timestamp) as created_at, {$text}, {$isGone} as is_gone from {$kind->table()} t where t.id = any(?::bigint[]) order by t.id {$lock}",
+            "select t.*, {$holdsPlace} as holds_place from (select t.id, t.community_id, {$space} as space_id, {$page} as page_id, coalesce(t.created_at, now()::timestamp) as created_at, {$text}, {$isGone} as is_gone"
+            ." from {$kind->table()} t where t.id = any(?::bigint[]) order by t.id {$lock}) t",
             [self::list($ids)],
         );
     }
@@ -197,23 +204,6 @@ final class SearchIndex
     private static function isGone(KnowiiSearchKind $kind): string
     {
         return $kind === KnowiiSearchKind::Page ? "t.kind = 'section'" : 't.deleted_at is not null';
-    }
-
-    /**
-     * Takes the locks that a new entry needs on the rows around the item, without a wait. False: another person holds one of them
-     *
-     * @param  SearchRow  $row
-     */
-    private static function holdsPlace(object $row): bool
-    {
-        $held = ['exists (select 1 from (select id from communities where id = ? for key share skip locked) c)', 'exists (select 1 from (select id from spaces where id = ? for key share skip locked) s)'];
-        $ids = [$row->community_id, $row->space_id];
-        if ($row->page_id !== null) {
-            $held[] = 'exists (select 1 from (select id from pages where id = ? for key share skip locked) p)';
-            $ids[] = $row->page_id;
-        }
-
-        return DB::scalar('select '.implode(' and ', $held), $ids) === true;
     }
 
     /**

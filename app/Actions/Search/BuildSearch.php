@@ -20,6 +20,11 @@ final class BuildSearch implements BuildsSearch
     public const int PART = 100;
 
     /**
+     * The lessons and pages of one transaction: they are the long texts, and a person who edits one of them waits for its part
+     */
+    public const int PART_PAGES = 25;
+
+    /**
      * A part runs again after a deadlock with another write, at most this many times in all
      */
     private const int ATTEMPTS = 3;
@@ -75,7 +80,7 @@ final class BuildSearch implements BuildsSearch
         foreach (KnowiiSearchKind::cases() as $kind) {
             $below = PHP_INT_MAX;
             while (($next = SearchIndex::toFill($kind, $below)) !== null) {
-                foreach (array_chunk($next['ids'], self::PART) as $ids) {
+                foreach (array_chunk($next['ids'], $kind === KnowiiSearchKind::Page ? self::PART_PAGES : self::PART) as $ids) {
                     foreach (SearchIndex::fill($kind, $ids) as $what => $count) {
                         $sum[$what] += $count;
                     }

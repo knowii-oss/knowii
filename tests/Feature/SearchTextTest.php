@@ -374,7 +374,7 @@ test('a name: every word that a person types starts a word of the name or of the
 });
 
 test('an emoji of many parts is one word that the database takes (#123)', function () {
-    $long = '👩'.str_repeat("\u{200D}👩", 5000);
+    $long = '👩'.str_repeat("\u{200D}👩", 20000);
 
     expect(searchFinds('garden', "<p>{$long} garden</p>"))->toBeTrue()
         ->and(searchFinds($long, "<p>{$long}</p>"))->toBeTrue()
