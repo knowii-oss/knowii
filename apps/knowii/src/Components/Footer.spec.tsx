@@ -95,15 +95,67 @@ describe('Footer', () => {
     expect(screen.getByRole('form', { name: 'Newsletter' })).toHaveAttribute('data-email', 'ada@example.com');
   });
 
-  it('shows only the bottom line and the legal links in the compact variant', () => {
+  it('shows one row of links and the bottom line in the compact variant (#1580)', () => {
     pageProps.newsletter = { enabled: true, turnstileSiteKey: 'site-key' };
-    pageProps.instance = instanceValues({ publisher: 'Example Ltd', footerNote: 'Made in Ireland.' });
+    pageProps.instance = instanceValues({
+      publisher: 'Example Ltd',
+      footerNote: 'Made in Ireland.',
+      footerLinks: [{ label: 'Blog', href: 'https://blog.example.com' }],
+    });
+    pageProps.legalPages = ['terms-of-service', 'security'];
     render(<Footer variant="compact" />);
 
-    expect(screen.getByRole('navigation', { name: 'Legal' })).toBeInTheDocument();
-    expect(screen.queryByRole('navigation', { name: 'Product' })).toBeNull();
+    const links = within(screen.getByRole('navigation', { name: 'About this site' })).getAllByRole('link');
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['Blog', 'https://blog.example.com'],
+      ['Contact us', '/contact'],
+      ['Terms of service', '/terms-of-service.show'],
+      ['Security', '/security.show'],
+      ['Source code', 'https://github.com/knowii-oss/knowii'],
+    ]);
+    expect(screen.getAllByRole('navigation')).toHaveLength(1);
     expect(screen.queryByRole('form', { name: 'Newsletter' })).toBeNull();
     expect(screen.getByText(`© ${new Date().getFullYear()} Example Ltd. Made in Ireland.`)).toBeInTheDocument();
+  });
+
+  it('gives "Report content" in the compact variant to a reader who is not a member', () => {
+    pageProps.community = { is_member: false };
+    render(<Footer variant="compact" />);
+
+    expect(screen.getByRole('link', { name: 'Report content' })).toHaveAttribute('href', '/content-policy.show#how-to-report-content');
+  });
+
+  it('always has the source code in the compact variant, also when the instance sets nothing', () => {
+    delete pageProps.instance;
+    delete pageProps.legalPages;
+    render(<Footer variant="compact" />);
+
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Source code']);
+    expect(screen.queryByText(/©/)).toBeNull();
+  });
+
+  it('shows each link of the instance, also with the words of a legal page', () => {
+    const complaints = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    pageProps.instance = instanceValues({ footerLinks: [{ label: 'Imprint', href: 'https://example.com/imprint' }] });
+    pageProps.legalPages = ['imprint'];
+    render(<Footer variant="compact" />);
+
+    expect(screen.getAllByRole('link', { name: 'Imprint' })).toHaveLength(2);
+    expect(complaints).not.toHaveBeenCalled();
+    complaints.mockRestore();
+  });
+
+  it('is full on the home page of the site, and compact on every other page (#1580)', () => {
+    const sources = import.meta.glob<string>(['../**/*.tsx', '!../**/*.{spec,stories}.tsx'], {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    });
+    const full = Object.entries(sources)
+      .filter(([, source]) => (source.match(/<Footer\b[^>]*>/g) ?? []).some((tag) => tag !== '<Footer variant="compact" />'))
+      .map(([file]) => file);
+
+    expect(full).toEqual(['../Pages/Welcome.tsx']);
   });
 
   describe('the legal pages of the instance (#1653)', () => {
@@ -151,40 +203,6 @@ describe('Footer', () => {
       expect(screen.queryByRole('navigation', { name: 'Legal' })).toBeNull();
       expect(screen.queryByRole('link', { name: 'Imprint' })).toBeNull();
     });
-
-    it('follows in the compact variant: only the pages that exist', () => {
-      pageProps.legalPages = ['terms-of-service', 'security'];
-      render(<Footer variant="compact" />);
-
-      expect(legalLinks().map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
-        ['Terms of service', '/terms-of-service.show'],
-        ['Security', '/security.show'],
-      ]);
-    });
-
-    it('shows no legal navigation in the compact variant without a legal text, and keeps the bottom line', () => {
-      pageProps.instance = instanceValues({ publisher: 'Example Ltd' });
-      for (const legalPages of [[], undefined]) {
-        if (legalPages) {
-          pageProps.legalPages = legalPages;
-        } else {
-          delete pageProps.legalPages;
-        }
-        const { unmount } = render(<Footer variant="compact" />);
-
-        expect(screen.queryByRole('navigation')).toBeNull();
-        expect(screen.queryAllByRole('link')).toEqual([]);
-        expect(screen.getByText(`© ${new Date().getFullYear()} Example Ltd.`)).toBeInTheDocument();
-        unmount();
-      }
-    });
-  });
-
-  it('is not there in the compact variant when the instance has nothing for it: no line above nothing', () => {
-    pageProps.legalPages = [];
-    const { container } = render(<Footer variant="compact" />);
-
-    expect(container).toBeEmptyDOMElement();
   });
 
   describe('the values of the instance (#1653)', () => {
