@@ -26,6 +26,12 @@ const RULES: Record<string, { pattern: RegExp; instead: string }> = {
   Success: { pattern: /^Success[.!]?$/, instead: 'say what is true now: "Password changed"' },
   // The address and the name of its route stay "dashboard" (#1580)
   dashboard: { pattern: /\bDashboards?\b|\sdashboards?\b|^dashboards?\s/, instead: 'the start page is "Home"' },
+  // The marks are in the table of "Formatting help" (FormattingHelp.tsx), and nowhere else (#1581)
+  'the name of a format': { pattern: /\bMarkdown\b/, instead: 'say "a text", or what the person can do with it' },
+  'the marks of a text': {
+    pattern: /\*\*\w|(?:^|\s)_[a-z ]+_(?=$|[\s.,])|\]\(https?:/,
+    instead: '"Formatting help" of the editor has them',
+  },
 };
 
 // The texts that stay, with the reason. A line that matches nothing any more fails, so that this list only gets shorter
@@ -41,6 +47,18 @@ const ALLOWED: Record<string, { texts: string[]; reason: string }> = {
   'apps/knowii/src/Components/Notifications/email-status-words.ts': {
     texts: ['You tried this address less than an hour ago. Try again later.'],
     reason: 'the wait is one hour, and the sentence before it says so',
+  },
+  'apps/knowii/src/Components/ui/FormattingHelp.tsx': {
+    texts: ['**strong words**', '_soft words_', '[our site](https://…)'],
+    reason: 'the help of the editor: what a person types',
+  },
+  'apps/knowii/src/Components/SpacePages/QuizEditor.tsx': {
+    texts: ['Markdown works. Text only: put images in the text of the lesson.'],
+    reason: 'a plain field: it has no toolbar and no help',
+  },
+  'apps/knowii/src/Components/SpacePages/CourseMaterials.tsx': {
+    texts: ['PDF, ZIP, EPUB, Markdown, text, CSV, JSON, Office and OpenDocument files, PNG, JPEG or WebP. Maximum'],
+    reason: 'a kind of file',
   },
 };
 
@@ -79,7 +97,7 @@ function textsOf(source: string): Text[] {
 
 // Most files hold none of the words, not even in a comment: only the others are read as code, which takes time
 const MAY_BREAK =
-  /\b[Ff]ailed\s+to\b|\b[Pp]lease\b|\bsuccessfully\b|\bagain\s+later\b|\bSuccess\b|\bwent\s+wrong\b|\boccurred\b|\b[Uu]nable\s+to\b|\b[Oo]ops\b|\bnot\s+do\b|\b[Dd]ashboards?\b/;
+  /\b[Ff]ailed\s+to\b|\b[Pp]lease\b|\bsuccessfully\b|\bagain\s+later\b|\bSuccess\b|\bwent\s+wrong\b|\boccurred\b|\b[Uu]nable\s+to\b|\b[Oo]ops\b|\bnot\s+do\b|\b[Dd]ashboards?\b|\bMarkdown\b|\*\*\w|_[a-z ]+_|\]\(https?:/;
 
 const broken = (source: string): (Text & { rule: string })[] =>
   MAY_BREAK.test(source)
@@ -131,6 +149,10 @@ describe('the words of the screens', () => {
     ['const view = <Link href={route(HOME)}>Dashboard</Link>;', 'dashboard'],
     ["const text = 'Create one from the dashboard.';", 'dashboard'],
     ["const text = 'Back to dashboard';", 'dashboard'],
+    ['const view = <p>You can write in Markdown.</p>;', 'the name of a format'],
+    ["const hint = 'Write **bold** words';", 'the marks of a text'],
+    ['const view = <p>Write _italic_ words</p>;', 'the marks of a text'],
+    ["const hint = '[link](https://…)';", 'the marks of a text'],
   ])('are read in every place of the source: %s', (source, rule) => {
     expect(broken(source).map((item) => item.rule)).toEqual([rule]);
   });
@@ -143,6 +165,8 @@ describe('the words of the screens', () => {
         showToast({ severity: 'success', summary: 'Post saved' });
         const address = '/dashboard';
         const DASHBOARD_URL = 'dashboard';
+        // **Markdown** of the server
+        const kind = 'event_reminder_1h';
       `),
     ).toEqual([]);
   });

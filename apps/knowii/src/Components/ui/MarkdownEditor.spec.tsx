@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ImageUploader, MentionSource } from './MarkdownEditor';
 import { findMentionQuery, MarkdownEditor } from './MarkdownEditor';
@@ -13,6 +13,7 @@ function Harness({
   compact = false,
   invalid = false,
   readOnly = false,
+  videos = true,
 }: {
   renderPreview: (markdown: string, signal: AbortSignal) => Promise<string | null>;
   mentions?: MentionSource;
@@ -21,6 +22,7 @@ function Harness({
   compact?: boolean;
   invalid?: boolean;
   readOnly?: boolean;
+  videos?: boolean;
 }) {
   const [value, setValue] = useState(initial);
   return (
@@ -36,6 +38,7 @@ function Harness({
         compact={compact}
         invalid={invalid}
         readOnly={readOnly}
+        videos={videos}
       />
     </>
   );
@@ -548,14 +551,95 @@ describe('MarkdownEditor', () => {
   });
 });
 
+describe('the look of the field (#1581)', () => {
+  it('has the font and the size of the published text, 16 px at least, with every pointer', () => {
+    for (const compact of [false, true]) {
+      const { unmount } = render(<Harness renderPreview={vi.fn()} compact={compact} />);
+      const field = screen.getByRole('textbox', { name: 'Body' });
+
+      expect(field).toHaveClass('text-base');
+      expect(field.className).not.toMatch(/font-mono|text-(sm|xs)/);
+      // The copy that gives the height has the same letters
+      expect(field.parentElement?.className ?? '').not.toMatch(/font-mono|text-(sm|xs)/);
+      unmount();
+    }
+  });
+
+  it('shows the marks behind "Formatting help" only: what a person types, and what people read', async () => {
+    const { container } = render(<Harness renderPreview={vi.fn()} mentions={{ search: vi.fn() }} />);
+    expect(container.textContent).not.toContain('Markdown');
+    const button = screen.getByRole('button', { name: 'Formatting help' });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+
+    await userEvent.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(button).toHaveFocus();
+    const table = screen.getByRole('table', { name: 'Formatting help' });
+    expect(document.getElementById(button.getAttribute('aria-controls') ?? '')).toContainElement(table);
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((cell) => cell.textContent),
+    ).toEqual(['You type', 'People read']);
+    expect(within(table).getByRole('row', { name: '**strong words** strong words' })).toContainHTML('<strong>strong words</strong>');
+    expect(within(table).getByRole('row', { name: /^@ada/ })).toBeInTheDocument();
+    expect(within(table).getByRole('row', { name: /YouTube or Vimeo/ })).toBeInTheDocument();
+
+    await userEvent.click(button);
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('promises no name and no video where they do not work: the text of a lock screen', async () => {
+    render(<Harness renderPreview={vi.fn()} videos={false} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Formatting help' }));
+
+    expect(screen.queryByRole('row', { name: /YouTube or Vimeo/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('row', { name: /^@ada/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add a video' })).not.toBeInTheDocument();
+  });
+
+  it('closes the help with Escape, from its button and from the text, and not the reply or the dialog around it', async () => {
+    const onKeyDown = vi.fn();
+    render(
+      <div onKeyDown={onKeyDown}>
+        <Harness renderPreview={vi.fn()} />
+      </div>,
+    );
+    const button = screen.getByRole('button', { name: 'Formatting help' });
+    const field = screen.getByRole('textbox', { name: 'Body' });
+    for (const place of [button, field]) {
+      await userEvent.click(button);
+      place.focus();
+      await userEvent.keyboard('{Escape}');
+
+      expect(button).toHaveAttribute('aria-expanded', 'false');
+      expect(place).toHaveFocus();
+      expect(onKeyDown).not.toHaveBeenCalled();
+    }
+    // Nothing is open: the key is for what is around
+    await userEvent.keyboard('{Escape}');
+    expect(onKeyDown).toHaveBeenCalledOnce();
+  });
+
+  it('has no help beside the preview, which shows the published text', async () => {
+    render(<Harness renderPreview={vi.fn().mockResolvedValue('<p>hi</p>')} initial="hi" />);
+    await userEvent.click(screen.getByRole('button', { name: 'Formatting help' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Preview' }));
+
+    expect(screen.queryByRole('button', { name: 'Formatting help' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+});
+
 // jsdom has no layout: the classes of the variant `compact-editor` are what a test can see
 describe('MarkdownEditor with compact (#1582)', () => {
   const FOLDED = 'compact-editor:hidden';
   const tools = () => screen.getByRole('tablist', { name: 'Editor mode' }).parentElement;
-  const hint = () => screen.getByText(/^Markdown:/);
+  const help = () => screen.getByRole('button', { name: 'Formatting help' });
   const toggle = () => screen.getByRole('button', { name: 'Formatting and preview' });
 
-  it('folds the tabs, the toolbar and the hint behind a button where it has little room', async () => {
+  it('folds the tabs, the toolbar and the help behind a button where it has little room', async () => {
     render(<Harness renderPreview={vi.fn()} compact />);
 
     expect(toggle()).toHaveAttribute('aria-expanded', 'false');
@@ -564,12 +648,18 @@ describe('MarkdownEditor with compact (#1582)', () => {
     // With more room, the button is not there and nothing is folded
     expect(toggle()).toHaveClass('hidden', 'compact-editor:flex');
     expect(tools()).toHaveClass(FOLDED);
-    expect(hint()).toHaveClass(FOLDED);
+    expect(tools()).toContainElement(help());
+    await userEvent.click(help());
+    const table = screen.getByRole('region', { name: 'Formatting help' });
+    expect(table).toHaveClass(FOLDED);
+    // It scrolls in itself, for a key too: the text stays under it
+    expect(table).toHaveClass('compact-editor:max-h-[25dvh]', 'compact-editor:overflow-y-auto');
+    expect(table).toHaveAttribute('tabindex', '0');
 
     await userEvent.click(toggle());
     expect(toggle()).toHaveAttribute('aria-expanded', 'true');
     expect(tools()).not.toHaveClass(FOLDED);
-    expect(hint()).not.toHaveClass(FOLDED);
+    expect(table).not.toHaveClass(FOLDED);
 
     await userEvent.click(toggle());
     expect(tools()).toHaveClass(FOLDED);
@@ -592,7 +682,6 @@ describe('MarkdownEditor with compact (#1582)', () => {
     expect(screen.getByRole('textbox', { name: 'Body' })).toHaveClass(
       'compact-editor:field-sizing-content',
       'compact-editor:max-h-[min(10rem,40dvh)]',
-      'pointer-coarse:text-base',
     );
   });
 
@@ -605,7 +694,7 @@ describe('MarkdownEditor with compact (#1582)', () => {
     const around = field.parentElement;
 
     // styles.css gives the class its layout, with the same letters as the field
-    expect(around).toHaveClass('growing-field', 'font-mono', 'text-sm', 'pointer-coarse:text-base');
+    expect(around).toHaveClass('growing-field', 'text-base');
     await userEvent.type(field, 'One{Enter}Two');
     expect(around).toHaveAttribute('data-text', 'One\nTwo');
   });

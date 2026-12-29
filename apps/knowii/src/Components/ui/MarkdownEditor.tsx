@@ -1,8 +1,21 @@
 import type { FocusEvent, KeyboardEvent, ReactNode, Ref } from 'react';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { FaBold, FaCode, FaFont, FaImage, FaItalic, FaLink, FaListOl, FaListUl, FaQuoteRight, FaVideo } from 'react-icons/fa6';
+import {
+  FaBold,
+  FaCircleQuestion,
+  FaCode,
+  FaFont,
+  FaImage,
+  FaItalic,
+  FaLink,
+  FaListOl,
+  FaListUl,
+  FaQuoteRight,
+  FaVideo,
+} from 'react-icons/fa6';
 import { countMarkdownImages, markdownImage, MAX_IMAGES_PER_CONTENT, MAX_IMAGES_PER_INSERT, parseVideoUrl } from '@knowii/common';
 import { cn } from './cn';
+import { FormattingHelp } from './FormattingHelp';
 import type { ImageInsertPanelProps, PendingImageItem } from './ImageInsertPanel';
 import { imageAltId, ImageInsertPanel } from './ImageInsertPanel';
 import { MarkdownContent } from './MarkdownContent';
@@ -48,6 +61,10 @@ export interface MarkdownEditorProps {
    */
   images?: ImageUploader | undefined;
   /**
+   * The address of a YouTube or Vimeo video becomes a player in the published text. False: no button and no help for one
+   */
+  videos?: boolean;
+  /**
    * Keys of the text field, after the mention suggestions (they keep Enter, arrows and Escape while open). Call
    * preventDefault() to stop the default handling (for example Enter sends a chat message, #1185).
    */
@@ -58,7 +75,7 @@ export interface MarkdownEditorProps {
   autoFocus?: boolean;
   /**
    * One row where the editor has little room (#1582): the text field, which grows with its text, and a button that shows
-   * the tabs, the toolbar and the Markdown hint. "Little room" is the variant `compact-editor` of styles.css: a container
+   * the tabs, the toolbar and "Formatting help". "Little room" is the variant `compact-editor` of styles.css: a container
    * (`@container`, an element around the editor) under 36rem wide, or a window under 50rem high. With more room, nothing
    * changes.
    */
@@ -135,7 +152,9 @@ const TOOLBAR: { format: MarkdownFormat; label: string; icon: ReactNode; shortcu
 ];
 
 /**
- * Markdown editor with a Write tab (textarea, formatting toolbar, keyboard shortcuts) and a Preview tab.
+ * Markdown editor with a Write tab (textarea, formatting toolbar, keyboard shortcuts) and a Preview tab. The text has the font and the
+ * size of the published text, at least 16 px: Safari on a phone zooms the page to a field with a smaller one (#1581). "Formatting help"
+ * opens a table of the marks, and Escape closes it.
  * Tabs follow the WAI-ARIA tabs pattern: arrow keys move between them. With `compact`, one row where it has little room.
  */
 export function MarkdownEditor({
@@ -154,6 +173,7 @@ export function MarkdownEditor({
   toolbarExtra,
   mentions,
   images,
+  videos = true,
   onKeyDown,
   autoFocus = false,
   compact = false,
@@ -176,8 +196,9 @@ export function MarkdownEditor({
       setTab('write');
     }
   }
-  // Compact only: the member opened the tabs, the toolbar and the hint
+  // Compact only: the member opened the tabs, the toolbar and the help
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   // The last rendered preview, and the Markdown it was rendered from: it is loading while they differ
   const [preview, setPreview] = useState<{ markdown: string; html: string | null } | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -232,6 +253,7 @@ export function MarkdownEditor({
   const writePanelId = `${baseId}-write-panel`;
   const previewPanelId = `${baseId}-preview-panel`;
   const toolsId = `${baseId}-tools`;
+  const helpId = `${baseId}-help`;
   // The preview keeps its tabs, whatever the room: they are the way back to the text
   const foldedClass = compact && !toolsOpen && tab === 'write' ? 'compact-editor:hidden' : undefined;
 
@@ -496,6 +518,20 @@ export function MarkdownEditor({
     onChange(next);
   };
 
+  /**
+   * Escape closes what is open in the box first, not the reply or the dialog around it
+   */
+  const closesSomething = (event: KeyboardEvent<HTMLElement>): boolean => {
+    if (event.key !== 'Escape' || event.defaultPrevented || !helpOpen || tab !== 'write') {
+      return false;
+    }
+    setHelpOpen(false);
+    event.preventDefault();
+    event.stopPropagation();
+    event.nativeEvent.stopImmediatePropagation();
+    return true;
+  };
+
   const onTextareaKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (suggestionsOpen) {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -522,6 +558,9 @@ export function MarkdownEditor({
       }
     }
 
+    if (closesSomething(event)) {
+      return;
+    }
     onKeyDown?.(event);
     if (event.defaultPrevented) {
       return;
@@ -608,7 +647,7 @@ export function MarkdownEditor({
     );
 
   return (
-    <div className={cn('rounded-lg border bg-well', invalid ? 'border-danger' : 'border-border')}>
+    <div onKeyDown={closesSomething} className={cn('rounded-lg border bg-well', invalid ? 'border-danger' : 'border-border')}>
       <div id={toolsId} className={cn('flex flex-wrap items-center justify-between gap-2 border-b border-border px-2 pt-1', foldedClass)}>
         <div role="tablist" aria-label="Editor mode" className="flex gap-1">
           <button
@@ -640,6 +679,17 @@ export function MarkdownEditor({
             Preview
           </button>
         </div>
+        <button
+          type="button"
+          hidden={tab !== 'write'}
+          aria-expanded={helpOpen}
+          aria-controls={helpId}
+          onClick={() => setHelpOpen((open) => !open)}
+          className="me-auto flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-sm text-muted transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-primary max-md:min-h-11"
+        >
+          <FaCircleQuestion aria-hidden="true" />
+          Formatting help
+        </button>
         {tab === 'write' && (
           <div
             ref={toolbarRef}
@@ -690,19 +740,35 @@ export function MarkdownEditor({
                 />
               </>
             )}
-            <button
-              type="button"
-              aria-label="Add a video"
-              title="Add a YouTube or Vimeo video"
-              disabled={isLocked}
-              onClick={() => setPendingVideo({ url: '', error: null, position: textareaRef.current?.selectionStart ?? value.length })}
-              className="flex size-8 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-overlay/10 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <FaVideo aria-hidden="true" />
-            </button>
+            {videos && (
+              <button
+                type="button"
+                aria-label="Add a video"
+                title="Add a YouTube or Vimeo video"
+                disabled={isLocked}
+                onClick={() => setPendingVideo({ url: '', error: null, position: textareaRef.current?.selectionStart ?? value.length })}
+                className="flex size-8 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-overlay/10 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <FaVideo aria-hidden="true" />
+              </button>
+            )}
             {toolbarExtra}
           </div>
         )}
+      </div>
+
+      <div
+        id={helpId}
+        hidden={!helpOpen || tab !== 'write'}
+        // The composer of a chat has a limited height: the table scrolls in itself, and the text stays under it
+        {...(compact && { role: 'region', 'aria-label': 'Formatting help', tabIndex: 0 })}
+        className={cn(
+          'border-b border-border bg-surface px-3 py-2',
+          compact && 'focus-visible:-outline-offset-2 compact-editor:max-h-[25dvh] compact-editor:overflow-y-auto',
+          foldedClass,
+        )}
+      >
+        <FormattingHelp mentions={mentions !== undefined} videos={videos} />
       </div>
 
       <div id={writePanelId} role="tabpanel" aria-labelledby={writeTabId} hidden={tab !== 'write'}>
@@ -724,7 +790,7 @@ export function MarkdownEditor({
             // The copy of the text gives the height where the browser has no `field-sizing` (`growing-field`, styles.css). The
             // letters are the ones of the field
             {...(compact && {
-              className: 'growing-field w-full min-w-0 font-mono text-sm pointer-coarse:text-base',
+              className: 'growing-field w-full min-w-0 text-base',
               'data-text': value === '' ? placeholder : value,
             })}
           >
@@ -793,10 +859,9 @@ export function MarkdownEditor({
               {...(enterKeyHint ? { enterKeyHint } : {})}
               className={cn(
                 formControlClasses,
-                'block w-full resize-y rounded-t-none border-0 bg-transparent px-3 py-2 font-mono text-sm',
-                // 16 px for a finger: Safari on a phone zooms the page to a field with a smaller text
+                'block w-full resize-y rounded-t-none border-0 bg-transparent px-3 py-2 text-base',
                 compact &&
-                  'compact-editor:field-sizing-content compact-editor:max-h-[min(10rem,40dvh)] compact-editor:min-h-11 compact-editor:min-w-0 compact-editor:resize-none compact-editor:py-2.5 pointer-coarse:text-base',
+                  'compact-editor:field-sizing-content compact-editor:max-h-[min(10rem,40dvh)] compact-editor:min-h-11 compact-editor:min-w-0 compact-editor:resize-none compact-editor:py-2.5',
                 foldedClass && 'compact-editor:rounded-lg',
               )}
             />
@@ -913,10 +978,6 @@ export function MarkdownEditor({
             ))}
           </ul>
         )}
-        <p className={cn('px-3 pb-2 text-xs text-muted', foldedClass)}>
-          Markdown: **bold**, _italic_, [link](https://…), `code`, - list, &gt; quote{mentions ? ', @name to mention a member' : ''}. A
-          YouTube or Vimeo link alone on its line becomes a video.
-        </p>
       </div>
 
       <div id={previewPanelId} role="tabpanel" aria-labelledby={previewTabId} hidden={tab !== 'preview'} className="min-h-32 px-3 py-2">
