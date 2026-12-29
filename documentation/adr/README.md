@@ -119,3 +119,4 @@ Do not write an ADR for a bug fix, a refactor that keeps the structure, or a fea
 | [0095](0095-only-a-person-who-says-yes-is-in-a-recording.md)                                                 | Only a person who says yes is in a recording                                                 | Accepted |
 | [0096](0096-a-replay-is-one-film-with-its-transcript-from-any-source.md)                                     | A replay is one film with its transcript, whatever its source                                | Accepted |
 | [0097](0097-comments-on-lessons-open-after-the-quiz-and-have-two-switches.md)                                | Comments on lessons open after the quiz, and have two switches                               | Accepted |
+| [0098](0098-a-file-has-one-address-and-its-row-says-where-it-is.md)                                          | A file has one address of the instance, and its row says where it is                         | Accepted |

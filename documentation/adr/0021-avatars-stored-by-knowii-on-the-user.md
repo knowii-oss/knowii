@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-09
 - Issue: #109
+- Amended by: [0098](0098-a-file-has-one-address-and-its-row-says-where-it-is.md) (point 4: `users.avatar_disk` names the disk of the avatar; consequence 1: the address of an avatar is `/files/...` on the instance)
 
 ## Context
 

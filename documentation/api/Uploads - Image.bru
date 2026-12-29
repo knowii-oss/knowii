@@ -22,5 +22,5 @@ body:multipart-form {
 docs {
   Uploads an image for a post or a comment (multipart/form-data: the only non-JSON body the API accepts).
   JPEG, PNG, WebP or GIF, up to 10 MB and 25 megapixels. The server re-encodes it to WebP (metadata such as the GPS location is removed) and scales it down to 2,000 pixels on the longest side.
-  alt is required (accessibility). Insert the result in Markdown as ![alt](url). Members of the community only. Rate limited: 20 per minute.
+  alt is required (accessibility). Insert the result in Markdown as ![alt](url). url starts with /files/ on this instance (add its host to open it elsewhere), and stays the same when the file moves to another place (ADR 0098). Members of the community only. Rate limited: 20 per minute.
 }

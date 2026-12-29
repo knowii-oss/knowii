@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-09
 - Issue: #1063
+- Amended by: [0098](0098-a-file-has-one-address-and-its-row-says-where-it-is.md) (point 3: a new cover is `cover-<new cuid>.webp`, a new icon `favicon-<new cuid>.webp`, `resources.cover_image_disk` and `favicon_disk` name their disk, and the address is `/files/...` on the instance)
 
 ## Context
 

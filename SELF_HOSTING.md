@@ -199,19 +199,19 @@ Retention (ADR 0030): `config/retention.php` holds the retention periods of the 
 | `RETENTION_EMAIL_SOFT_BOUNCES_DAYS`                                                | Days a count of temporary failures of an address that stopped nothing stays after the last failure (default `90`). The stop of the notification emails after a report has no period: it lasts while the address stays                           |
 | `RETENTION_BACKUPS_DAILY`, `RETENTION_BACKUPS_WEEKLY`, `RETENTION_BACKUPS_MONTHLY` | The snapshots your backup script keeps (default `7`, `4` and `12`). Knowii does not run the backups: use the same numbers in your script (`restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 12`)                                     |
 
-Members upload images for their posts and comments. By default the files go to the `public` disk (`storage/app/public`), served from `/storage`: run `php artisan storage:link` once after the installation. To use an S3-compatible bucket (Cloudflare R2, Hetzner object storage), configure an S3 disk in `config/filesystems.php`, set `UPLOADS_DISK` to its name and `UPLOADS_PUBLIC_URL` to its public URL (the Content Security Policy allows that origin). Include the upload storage in your backups.
+Members upload images for their posts and comments. By default the files go to the `public` disk (`storage/app/public`). The address of an image is `/files/...` on your instance ([ADR 0098](documentation/adr/0098-a-file-has-one-address-and-its-row-says-where-it-is.md)), and it stays the same when the image is on another disk. Run `php artisan storage:link` after the installation: it makes the link `public/files`, and your web server then sends the images alone (the location `/files/` of [step 7](#7-configure-nginx)). Without the link the application sends them, which is about ten times slower. With `UPLOADS_DISK` you can name another disk of `config/filesystems.php` with the driver `local`, for example a folder on another volume: the application sends the images of that disk. Include the upload storage in your backups.
 
-A change of `UPLOADS_DISK` is for new images only: each image stays on its disk. Keep the disk of before in `config/filesystems.php` as long as images are on it. `UPLOADS_PUBLIC_URL` holds one origin: when both disks have an address of their own, add the other one to `CSP_IMG_SRC`. The migrations stop with a clear message when `UPLOADS_DISK` names a disk that `config/filesystems.php` does not have.
+A change of `UPLOADS_DISK` is for new images only: each image stays on its disk. Keep the disk of before in `config/filesystems.php` as long as images are on it. The migrations stop with a clear message when `UPLOADS_DISK` names a disk that `config/filesystems.php` does not have.
 
 The Content Security Policy (`config/secure-headers.php`) lists every origin that the browser may load from or connect to. It never accepts a whole scheme such as `https:`. It allows the Reverb WebSocket origin from the `REVERB_*` values automatically. A form may send its data to the instance only, and to the origin of `OIDC_ISSUER` when it is set (the sign-in provider). These optional values add origins:
 
-| Key                  | Value                                                                                            |
-| -------------------- | ------------------------------------------------------------------------------------------------ |
-| `UPLOADS_PUBLIC_URL` | The public URL of the uploaded files when another host serves them (S3-compatible bucket or CDN) |
-| `CSP_IMG_SRC`        | Comma-separated extra origins for images, for example `https://images.example.com`               |
-| `CSP_MEDIA_SRC`      | Comma-separated extra origins for audio and video files                                          |
-| `CSP_FRAME_SRC`      | Comma-separated extra origins for embedded frames                                                |
-| `CSP_CONNECT_SRC`    | Comma-separated extra origins for API calls and WebSockets                                       |
+| Key                  | Value                                                                              |
+| -------------------- | ---------------------------------------------------------------------------------- |
+| `UPLOADS_PUBLIC_URL` | One more origin for images. The images of your instance need none                  |
+| `CSP_IMG_SRC`        | Comma-separated extra origins for images, for example `https://images.example.com` |
+| `CSP_MEDIA_SRC`      | Comma-separated extra origins for audio and video files                            |
+| `CSP_FRAME_SRC`      | Comma-separated extra origins for embedded frames                                  |
+| `CSP_CONNECT_SRC`    | Comma-separated extra origins for API calls and WebSockets                         |
 
 Bare schemes (`https:`) and `*` in these values are ignored. In the `local` environment, the policy also allows the Vite dev server (`http://localhost:<VITE_PORT>`, or `VITE_DEV_SERVER_URL`).
 
@@ -503,6 +503,7 @@ composer install --no-dev --optimize-autoloader --no-interaction
 npm ci
 npm run build
 php artisan key:generate   # first installation only
+php artisan storage:link   # the images of the members (step 4)
 php artisan migrate --force
 php artisan optimize
 ```
@@ -783,6 +784,24 @@ php artisan uploads:measure         # reads what the files that exist take
 
 It accepts `--dry-run`, and you can run it again: it only does what is left to do. A file that is missing is reported and skipped. Until it ran, an old image counts without its smaller versions, and the images of an old saved article do not count.
 
+The release in which an image keeps one address (#1945, [ADR 0098](documentation/adr/0098-a-file-has-one-address-and-its-row-says-where-it-is.md)) needs this, and the location `/files/` of [step 7](#7-configure-nginx):
+
+```bash
+php artisan storage:link        # makes the link public/files, beside public/storage
+php artisan migrate --force     # changes the addresses in the stored texts: about 20 seconds for 200,000 posts
+php artisan files:addresses     # after the restart of the workers: a text that an old worker wrote in between
+```
+
+With Docker, the image makes the link and runs the migration by itself. `files:addresses` accepts `--dry-run`, and you can run it again. The addresses of before (`/storage/...`) still work in this release, for the pages that are open during the update.
+
+To go back to the release before it, change the addresses back first, with the new release still in place:
+
+```bash
+php artisan files:addresses --back
+```
+
+It stops, and changes nothing, when an image is on another disk than `public`: the release before finds no image there. Run it just before the change of the release, because the new release writes the new address in each new text. When you update again later, run `php artisan files:addresses` after the migration.
+
 ### Security fixes
 
 1. A security fix comes in a new release. Only the newest release gets fixes.
@@ -879,7 +898,7 @@ tar -c -C <folder of your texts> . | docker compose -f compose.production.yaml r
 
 The image that runs now already reads these files before its own, so no page answers 404 at any moment. The Compose file, the image and the entrypoint need no change. Use the same command later to replace a text: the application serves the new file at the next request. To start from the templates, take the files of `resources/legal-templates/` from the repository at the tag of your image, and prepare them as ["Update your instance"](#8-update-your-instance) says.
 
-The `app` service runs the migrations when it starts, and the other services restart on the new image after it is healthy. Read the release notes (`CHANGELOG.md`) first: some releases need the extra commands of step 8, which you run as shown below. To go back, set the previous tag and run `up -d --wait` again: the migrations of the newer version stay in the database, so only go back to a version that tolerates them.
+The `app` service runs the migrations when it starts, and the other services restart on the new image after it is healthy. Read the release notes (`CHANGELOG.md`) first: some releases need the extra commands of step 8, which you run as shown below. To go back, set the previous tag and run `up -d --wait` again: the migrations of the newer version stay in the database, so only go back to a version that tolerates them. The images in the texts need `php artisan files:addresses --back` before you go back to an image from before [ADR 0098](documentation/adr/0098-a-file-has-one-address-and-its-row-says-where-it-is.md) (step 8).
 
 ### Update by itself (optional)
 

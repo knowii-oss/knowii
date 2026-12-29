@@ -29,8 +29,8 @@ return [
     */
 
     /*
-    | Disk of the images that members upload (#1178). Use an S3-compatible disk (R2, Hetzner object storage) and set
-    | UPLOADS_PUBLIC_URL so the Content Security Policy allows its host.
+    | Disk of the new images of the members (#1178). Each row names the disk of its image, and the address of an image is one of the
+    | instance (#1945, ADR 0098). A disk with the driver "local": the application sends the images that are not on "public".
     */
     'uploads_disk' => env('UPLOADS_DISK', 'public'),
 
