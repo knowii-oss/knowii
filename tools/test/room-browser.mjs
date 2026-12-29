@@ -23,8 +23,9 @@ const now = () => Math.floor(Date.now() / 1000);
 const encoded = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
 function sign(claims, seconds, by = secret) {
-  // A place that ended also began before
-  const text = `${encoded({ alg: 'HS256', typ: 'JWT' })}.${encoded({ iss: key, nbf: now() + Math.min(0, seconds) - 1, exp: now() + seconds, ...claims })}`;
+  // As our server does: a place begins now. One that ended also began before
+  const begins = seconds < 0 ? now() + seconds - 1 : now();
+  const text = `${encoded({ alg: 'HS256', typ: 'JWT' })}.${encoded({ iss: key, nbf: begins, exp: now() + seconds, ...claims })}`;
   return `${text}.${createHmac('sha256', by).update(text).digest('base64url')}`;
 }
 
