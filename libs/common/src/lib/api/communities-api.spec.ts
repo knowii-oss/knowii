@@ -7,6 +7,19 @@ function answer(status: number, body: unknown = {}) {
   return fetchMock;
 }
 
+describe('the plan of a community (#1910)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('is read at its address', async () => {
+    const fetchMock = answer(404, { message: 'Not found' });
+
+    expect((await knowiiApiClient.communities.plan('c1')).ok).toBe(false);
+    expect(new URL(fetchMock.mock.calls[0]?.[0] as string, 'https://knowii.example.com').pathname).toBe('/api/v1/communities/c1/plan');
+  });
+});
+
 describe('the deletion of a community', () => {
   afterEach(() => {
     vi.unstubAllGlobals();

@@ -3,7 +3,7 @@ import type { Community, CommunityPlan } from '@knowii/common';
 import { COMMUNITY_PLAN_URL, knowiiApiClient } from '@knowii/common';
 import { FaLayerGroup } from 'react-icons/fa6';
 import { Card, CardBody, CardHeader, LinkButton, LoadError, Skeleton } from '@/Components/ui';
-import { dayInWords, LIMIT_NAMES, mostInWords, PLAN_WORDS, planName, usedInWords } from './plan-words';
+import { dayInWords, inUse, LIMIT_NAMES, PLAN_WORDS, planName, usedInWords } from './plan-words';
 
 /**
  * In the settings, for the owner and the admins (#1910): the plan, what is nearly used up, and the way to the page "Plan"
@@ -39,7 +39,12 @@ export function PlanCard({ community }: { community: Pick<Community, 'cuid' | 's
         }
         icon={<FaLayerGroup aria-hidden="true" />}
         actions={
-          <LinkButton variant="secondary" size="sm" href={route(COMMUNITY_PLAN_URL, { communitySlug: community.slug })}>
+          <LinkButton
+            variant="secondary"
+            size="sm"
+            className="touch-target"
+            href={route(COMMUNITY_PLAN_URL, { communitySlug: community.slug })}
+          >
             {PLAN_WORDS.see}
           </LinkButton>
         }
@@ -55,7 +60,7 @@ export function PlanCard({ community }: { community: Pick<Community, 'cuid' | 's
           <ul className="mt-2 flex flex-col gap-1 text-sm">
             {near.map(({ limit, used, most }) => (
               <li key={limit}>
-                {LIMIT_NAMES[limit]}: {usedInWords(limit, used)} of {mostInWords(limit, most ?? 0)} in use
+                {LIMIT_NAMES[limit]}: {usedInWords(limit, used)} {inUse(limit, most)}
               </li>
             ))}
           </ul>

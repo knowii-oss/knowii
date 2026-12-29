@@ -20,7 +20,7 @@ export function PlanChoices({ plans, current }: { plans: PlanOfInstance[]; curre
               <h3 dir="auto" className="text-lg font-extrabold wrap-anywhere">
                 {plan.name}
               </h3>
-              {plan.key === current && <Badge variant="info">Your plan</Badge>}
+              {plan.key === current && <Badge variant="info">{PLAN_WORDS.yours}</Badge>}
             </div>
             <p className="text-sm">
               {plan.prices === null ? (

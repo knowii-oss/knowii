@@ -145,10 +145,18 @@ final readonly class CommunityPlanPage
 
         return array_map(static function (KnowiiLimit $limit) use ($community, $plan, $use): array {
             $used = $use[$limit->value];
-            $most = Features::limit($community, $limit);
+            $most = self::most($limit, Features::limit($community, $limit));
 
-            return ['limit' => $limit, 'used' => $used, 'most' => $most, 'of_the_plan' => $plan === null ? null : Features::limitOfPlan($plan, $limit), 'state' => $most === null ? null : self::state($limit, $used, $most)];
+            return ['limit' => $limit, 'used' => $used, 'most' => $most, 'of_the_plan' => $plan === null ? null : self::most($limit, Features::limitOfPlan($plan, $limit)), 'state' => $most === null ? null : self::state($limit, $used, $most)];
         }, KnowiiLimit::cases());
+    }
+
+    /**
+     * The platform holds at most this many spaces of a community, whatever its plan (CreateSpace)
+     */
+    private static function most(KnowiiLimit $limit, ?int $most): ?int
+    {
+        return $most ?? ($limit === KnowiiLimit::Spaces ? Constants::MAX_SPACES_PER_COMMUNITY : null);
     }
 
     /**
@@ -171,7 +179,7 @@ final readonly class CommunityPlanPage
     {
         $limits = [];
         foreach (KnowiiLimit::cases() as $limit) {
-            $limits[$limit->value] = Features::limitOfPlan($plan, $limit);
+            $limits[$limit->value] = self::most($limit, Features::limitOfPlan($plan, $limit));
         }
 
         return ['key' => $plan->key, 'name' => $plan->name, 'private' => $plan->private, 'features' => self::featuresOf($plan), 'limits' => $limits, 'prices' => $plan->prices];
@@ -207,7 +215,7 @@ final readonly class CommunityPlanPage
                 ? ['kind' => 'last_day', 'plan' => $plan, 'on' => $endsOn ?? $grant->ended_at->toDateString(), 'ends_on' => $endsOn, 'reason' => null]
                 : ['kind' => 'ended', 'plan' => $plan, 'on' => $grant->ended_at->toDateString(), 'ends_on' => $endsOn, 'reason' => $grant->end_reason]];
         }
-        // The sort keeps the order of two acts of the same second, so the newest one comes first after the turn
+        // The sort keeps the order of two acts of the same second. For two plans in one second, nothing says which act came first
         usort($acts, static fn (array $one, array $other): int => $one[0] <=> $other[0]);
 
         return array_reverse(array_column($acts, 1));

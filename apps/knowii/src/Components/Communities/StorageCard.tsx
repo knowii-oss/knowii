@@ -38,7 +38,12 @@ export function StorageCard({ community }: { community: Pick<Community, 'cuid' |
         }
         icon={<FaHardDrive aria-hidden="true" />}
         actions={
-          <LinkButton variant="secondary" size="sm" href={route(COMMUNITY_STORAGE_URL, { communitySlug: community.slug })}>
+          <LinkButton
+            variant="secondary"
+            size="sm"
+            className="touch-target"
+            href={route(COMMUNITY_STORAGE_URL, { communitySlug: community.slug })}
+          >
             {STORAGE_WORDS.seeFiles}
           </LinkButton>
         }
