@@ -1,0 +1,86 @@
+import { useRef } from 'react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { stubPointer } from '@/test-utils/pointer';
+import { useFieldInView } from './use-field-in-view';
+
+// The chat holds the rest of the rules (`ChatComposer.spec.tsx`): these are the ones of a dialog and of an older Safari
+
+function Form({ isOn = true }: { isOn?: boolean }) {
+  const form = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  useFieldInView(form, field, isOn);
+  return (
+    <div data-testid="dialog">
+      <ul data-testid="list" />
+      <div ref={form} data-testid="form">
+        <textarea ref={field} />
+      </div>
+    </div>
+  );
+}
+
+const HEIGHT = window.innerHeight;
+let time = 0;
+const place = { top: 0, bottom: 0 };
+
+const open = (isOn?: boolean) => {
+  render(<Form {...(isOn === undefined ? {} : { isOn })} />);
+  const field = screen.getByRole('textbox');
+  vi.spyOn(field, 'getBoundingClientRect').mockImplementation(() => place as DOMRect);
+  act(() => field.focus());
+  return vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => undefined);
+};
+const resizeTo = (height: number) => {
+  window.innerHeight = height;
+  fireEvent(window, new Event('resize'));
+};
+
+beforeEach(() => {
+  stubPointer('coarse');
+  window.innerHeight = 740;
+  time = 1000;
+  vi.spyOn(performance, 'now').mockImplementation(() => time);
+  Object.assign(place, { top: 600, bottom: 660 });
+});
+
+afterEach(() => {
+  window.innerHeight = HEIGHT;
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it('leaves the place of a person who scrolled a dialog away from the field, and not for a list beside it or the field itself', () => {
+  const shown = open();
+  place.top = 900;
+  place.bottom = 960;
+  fireEvent.scroll(screen.getByTestId('list'));
+  fireEvent.scroll(screen.getByRole('textbox'));
+  resizeTo(400);
+  expect(shown.mock.contexts).toEqual([screen.getByTestId('form')]);
+
+  shown.mockClear();
+  time += 600;
+  fireEvent.scroll(screen.getByTestId('dialog'));
+  resizeTo(200);
+  expect(shown).not.toHaveBeenCalled();
+});
+
+it('follows the part of the window that a person sees, where the keyboard goes over the page, and not a zoom with two fingers', () => {
+  const seen = Object.assign(new EventTarget(), { height: 740, scale: 1 });
+  vi.stubGlobal('visualViewport', seen);
+  const shown = open();
+  Object.assign(seen, { height: 370, scale: 2 });
+  seen.dispatchEvent(new Event('resize'));
+  expect(shown).not.toHaveBeenCalled();
+
+  Object.assign(seen, { height: 400, scale: 1 });
+  seen.dispatchEvent(new Event('resize'));
+  expect(shown.mock.contexts).toEqual([screen.getByTestId('form')]);
+});
+
+it('does nothing for a field that does not ask for it', () => {
+  const shown = open(false);
+  resizeTo(400);
+  expect(shown).not.toHaveBeenCalled();
+});

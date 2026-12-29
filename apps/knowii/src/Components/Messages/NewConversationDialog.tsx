@@ -128,6 +128,7 @@ export function NewConversationDialog({
             mentions={mentions}
             images={images}
             rows={4}
+            row={{}}
             maxLength={MAX_LENGTH_CHAT_MESSAGE}
             autoFocus={(initialMembers ?? []).length > 0}
             invalid={!!errors.body}

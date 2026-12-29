@@ -273,6 +273,7 @@ export function PageEditor({ open, communityCuid, spaceCuid, spaceName, mode = '
                     renderPreview={renderPreview}
                     images={images}
                     rows={POST_EDITOR_ROWS}
+                    row={{ tall: true }}
                     maxLength={MAX_LENGTH_POST_BODY}
                     invalid={!!errors.body}
                     aria-describedby={errors.body ? 'page-body-error' : undefined}

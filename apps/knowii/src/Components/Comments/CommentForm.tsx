@@ -73,7 +73,7 @@ const withoutSent = (now: string, sent: string) => (now.startsWith(sent) ? now.s
 const joined = (...texts: string[]) => texts.filter((text) => text.trim() !== '').join('\n\n');
 
 /**
- * Comment, reply and edit form: a compact Markdown editor with its buttons.
+ * Comment, reply and edit form: a text field with its buttons in its box, so that they stay in the window with it (#1581).
  */
 export function CommentForm({
   ref,
@@ -251,20 +251,24 @@ export function CommentForm({
             readOnly={isSending && onCancel !== undefined}
             invalid={!!error}
             aria-describedby={error ? `${id}-error` : undefined}
+            row={{
+              end: (
+                <>
+                  {onCancel && (
+                    <Button size="sm" variant="secondary" onClick={onCancel} disabled={isSending} className="max-md:h-11">
+                      Cancel
+                    </Button>
+                  )}
+                  <Button size="sm" type="submit" disabled={!canSend || onlyName} loading={isSending} className="max-md:h-11">
+                    {submitLabel}
+                  </Button>
+                </>
+              ),
+            }}
           />
         )}
       />
       <InputError id={`${id}-error`} message={error} />
-      <div className="flex justify-end gap-2">
-        {onCancel && (
-          <Button size="sm" variant="secondary" onClick={onCancel} disabled={isSending}>
-            Cancel
-          </Button>
-        )}
-        <Button size="sm" type="submit" disabled={!canSend || onlyName} loading={isSending}>
-          {submitLabel}
-        </Button>
-      </div>
     </form>
   );
 }

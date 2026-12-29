@@ -30,7 +30,18 @@ describe('the styles of a page that fills a small screen (#1582)', () => {
         return { path, base, module: module.default };
       },
     });
-    css = compact(build(['fill-screen-part', 'compact-editor:hidden', 'md:hidden', 'low-chat:inline-flex', 'chat-end:min-h-64']));
+    css = compact(
+      build([
+        'fill-screen-part',
+        'compact-editor:hidden',
+        'compact-editor:grows-with-copy',
+        'little-room:hidden',
+        'little-room:grows-with-copy',
+        'md:hidden',
+        'low-chat:inline-flex',
+        'chat-end:min-h-64',
+      ]),
+    );
   });
 
   it('gives a ring to every element with the focus of the keyboard, but not to the title of a page', () => {
@@ -86,14 +97,17 @@ describe('the styles of a page that fills a small screen (#1582)', () => {
     );
   });
 
-  it('gives the message field the height of a copy of its text, where the browser has no field-sizing', () => {
-    expect(css).toContain(
-      compact(
-        "@supports not (field-sizing: content) { @container (width < 36rem) { .growing-field { position: relative; } .growing-field::after { content: attr(data-text) ' '; display: block; min-height: calc(var(--spacing) * 11); max-height: min(10rem, 40dvh); padding: calc(var(--spacing) * 2.5) calc(var(--spacing) * 3); overflow: hidden; overflow-wrap: break-word; white-space: pre-wrap; visibility: hidden; }",
-      ),
-    );
-    expect(css).toContain(compact('.growing-field > textarea { position: absolute; inset: 0; height: 100%; }'));
-  });
+  it.each(['compact-editor', 'little-room'])(
+    'gives a field with little room the height of a copy of its text, where the browser has no field-sizing: %s',
+    (variant) => {
+      const copy = `.${variant}\\:grows-with-copy`;
+      expect(css).toContain(
+        compact(
+          `@container (width < 36rem) { @supports not (field-sizing: content) { ${copy} { position: relative; } ${copy}::after { content: attr(data-text) ' '; display: block; min-height: var(--field-min); max-height: var(--field-max); padding: calc(var(--spacing) * 2.5) calc(var(--spacing) * 3); overflow: hidden; overflow-wrap: break-word; white-space: pre-wrap; visibility: hidden; } ${copy} > textarea { position: absolute; inset: 0; height: 100%; }`,
+        ),
+      );
+    },
+  );
 
   it('gives each part of the page the height that is left, with a basis in a length and no minimum of 0', () => {
     expect(css).toContain(
@@ -112,6 +126,12 @@ describe('the styles of a page that fills a small screen (#1582)', () => {
     expect(css).toContain(
       compact('@media (height >= 30rem) { :root:has([data-says-an-end]) .chat-end\\:min-h-64 { min-height: calc(var(--spacing) * 64); } }'),
     );
+  });
+
+  it('gives a comment, a post and a page little room in a narrow box, and in a window that is lower than the one of a small laptop', () => {
+    expect(css).toContain(compact('@container (width < 36rem) { .little-room\\:hidden { display: none; } }'));
+    expect(css).toContain(compact('@media (height < 30rem) { .little-room\\:hidden { display: none; } }'));
+    expect(css).not.toContain(compact('@media (height < 50rem) { .little-room'));
   });
 
   it('makes an editor compact in a narrow place, and in a low window', () => {

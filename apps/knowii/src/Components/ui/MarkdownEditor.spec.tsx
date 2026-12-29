@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ImageUploader, MentionSource } from './MarkdownEditor';
+import type { MarkdownEditorProps } from './MarkdownEditor';
 import { findMentionQuery, MarkdownEditor } from './MarkdownEditor';
 
 function Harness({
@@ -14,6 +15,7 @@ function Harness({
   invalid = false,
   readOnly = false,
   videos = true,
+  row,
 }: {
   renderPreview: (markdown: string, signal: AbortSignal) => Promise<string | null>;
   mentions?: MentionSource;
@@ -23,6 +25,7 @@ function Harness({
   invalid?: boolean;
   readOnly?: boolean;
   videos?: boolean;
+  row?: MarkdownEditorProps['row'];
 }) {
   const [value, setValue] = useState(initial);
   return (
@@ -39,6 +42,7 @@ function Harness({
         invalid={invalid}
         readOnly={readOnly}
         videos={videos}
+        row={row}
       />
     </>
   );
@@ -634,7 +638,7 @@ describe('the look of the field (#1581)', () => {
 
 // jsdom has no layout: the classes of the variant `compact-editor` are what a test can see
 describe('MarkdownEditor with compact (#1582)', () => {
-  const FOLDED = 'compact-editor:hidden';
+  const FOLDED = 'compact-editor:not-focus-within:hidden';
   const tools = () => screen.getByRole('tablist', { name: 'Editor mode' }).parentElement;
   const help = () => screen.getByRole('button', { name: 'Formatting help' });
   const toggle = () => screen.getByRole('button', { name: 'Formatting and preview' });
@@ -679,10 +683,14 @@ describe('MarkdownEditor with compact (#1582)', () => {
   it('gives the field a height that follows its text, up to a limit', () => {
     render(<Harness renderPreview={vi.fn()} compact />);
 
-    expect(screen.getByRole('textbox', { name: 'Body' })).toHaveClass(
+    const field = screen.getByRole('textbox', { name: 'Body' });
+    expect(field).toHaveClass(
       'compact-editor:field-sizing-content',
-      'compact-editor:max-h-[min(10rem,40dvh)]',
+      'compact-editor:min-h-(--field-min)',
+      'compact-editor:max-h-(--field-max)',
     );
+    // The same limits for the field and for the copy of its text
+    expect(field.parentElement).toHaveClass('[--field-min:2.75rem]', '[--field-max:min(10rem,40dvh)]');
   });
 
   it('has a copy of its text for the height, for a browser that cannot do it alone', async () => {
@@ -694,7 +702,7 @@ describe('MarkdownEditor with compact (#1582)', () => {
     const around = field.parentElement;
 
     // styles.css gives the class its layout, with the same letters as the field
-    expect(around).toHaveClass('growing-field', 'text-base');
+    expect(around).toHaveClass('compact-editor:grows-with-copy', 'text-base');
     await userEvent.type(field, 'One{Enter}Two');
     expect(around).toHaveAttribute('data-text', 'One\nTwo');
   });
@@ -703,6 +711,271 @@ describe('MarkdownEditor with compact (#1582)', () => {
     const { container } = render(<Harness renderPreview={vi.fn()} />);
 
     expect(screen.queryByRole('button', { name: 'Formatting and preview' })).not.toBeInTheDocument();
+    expect(container.innerHTML).not.toMatch(/compact-editor|little-room/);
+  });
+});
+
+/**
+ * jsdom has no layout: the button "Formatting and preview" takes room only where the test says so
+ */
+const giveLittleRoom = () => {
+  const box = screen.getByRole('button', { name: 'Formatting and preview' });
+  vi.spyOn(box, 'getClientRects').mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+};
+
+describe('MarkdownEditor with a row under its text (#1581)', () => {
+  const FOLDED = 'little-room:not-focus-within:hidden';
+  const field = () => screen.getByRole('textbox', { name: 'Body' });
+  const tools = () => screen.getByRole('tablist', { name: 'Editor mode' }).parentElement;
+  const toggle = () => screen.getByRole('button', { name: 'Formatting and preview' });
+  const images = { upload: vi.fn(), maxSizeBytes: 1000, acceptedTypes: ['image/png'] };
+  const show = (props: Partial<Parameters<typeof Harness>[0]> = {}) =>
+    render(
+      <Harness renderPreview={vi.fn().mockResolvedValue('<p>hi</p>')} row={{ end: <button type="button">Comment</button> }} {...props} />,
+    );
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('folds the tabs, the toolbar and the help where there is little room, and has their button under the text', async () => {
+    const { container } = show({ images });
+    // The place of the variant is the box itself: no form can forget it
+    expect(container.querySelector('.\\@container')).toContainElement(field());
+    expect(tools()).toHaveClass(FOLDED);
+    expect(toggle()).toHaveClass('hidden', 'little-room:flex');
+    expect(toggle()).toHaveAttribute('aria-controls', tools()?.id);
+    // After the text, in the order of the keyboard
+    expect(field().compareDocumentPosition(toggle())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    await userEvent.click(toggle());
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+    expect(tools()).not.toHaveClass(FOLDED);
+    await userEvent.click(toggle());
+    expect(tools()).toHaveClass(FOLDED);
     expect(container.innerHTML).not.toContain('compact-editor');
+  });
+
+  it('grows with its text up to a limit, lower while the tools are open, and starts higher for a long text', async () => {
+    const { unmount } = show({ initial: 'One' });
+    const around = field().parentElement;
+    expect(field()).toHaveClass('little-room:field-sizing-content', 'little-room:min-h-(--field-min)', 'little-room:max-h-(--field-max)');
+    expect(around).toHaveClass('little-room:grows-with-copy', '[--field-min:2.75rem]', '[--field-max:min(12rem,40dvh)]');
+    expect(around).toHaveAttribute('data-text', 'One');
+    await userEvent.click(toggle());
+    expect(around).toHaveClass('[--field-min:4rem]', '[--field-max:min(12rem,22dvh)]');
+    unmount();
+
+    show({ row: { tall: true } });
+    expect(field().parentElement).toHaveClass('[--field-min:min(8rem,30dvh)]', '[--field-max:min(20rem,40dvh)]');
+  });
+
+  it('adds images from the row while the tools are folded, and has the button once', async () => {
+    show({ images });
+    const chosen = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);
+    const buttons = screen.getAllByRole('button', { name: 'Add images' });
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]?.closest('[role="toolbar"]')).not.toBeNull();
+    expect(buttons[1]).toHaveClass('hidden', 'little-room:flex');
+    await userEvent.click(buttons[1] as HTMLElement);
+    expect(chosen).toHaveBeenCalledOnce();
+
+    await userEvent.click(toggle());
+    expect(screen.getAllByRole('button', { name: 'Add images' })).toHaveLength(1);
+  });
+
+  it('keeps the buttons that send beside the preview, and no row without them', async () => {
+    const { unmount } = show({ images, initial: 'hi' });
+    await userEvent.click(screen.getByRole('tab', { name: 'Preview' }));
+    expect(screen.getByRole('button', { name: 'Comment' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Formatting and preview' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add images' })).not.toBeInTheDocument();
+    unmount();
+
+    // A post has its buttons in its dialog: the row is for a phone only, and not beside the preview
+    show({ row: {} });
+    const row = toggle().parentElement;
+    expect(row).toHaveClass('hidden', 'little-room:flex');
+    await userEvent.click(screen.getByRole('tab', { name: 'Preview' }));
+    expect(row).toHaveClass('hidden');
+    expect(row).not.toHaveClass('little-room:flex');
+  });
+
+  it.each([
+    ['with a row', { row: {} }],
+    ['in a chat', { row: undefined, compact: true }],
+  ])('gives the focus to the tools that a key opens, and Escape gives it back: %s', async (_case, props) => {
+    const around = vi.fn();
+    render(
+      <div onKeyDown={around}>
+        <Harness renderPreview={vi.fn()} {...props} />
+      </div>,
+    );
+    giveLittleRoom();
+    toggle().focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByRole('tab', { name: 'Write' })).toHaveFocus();
+    around.mockClear();
+    await userEvent.keyboard('{Escape}');
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle()).toHaveFocus();
+
+    // From the text, the focus stays in the text. One thing closes at a time: the help, the tools, then what is around
+    await userEvent.click(toggle());
+    await userEvent.click(screen.getByRole('button', { name: 'Formatting help' }));
+    field().focus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.keyboard('{Escape}');
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+    expect(field()).toHaveFocus();
+    expect(around).not.toHaveBeenCalled();
+    await userEvent.keyboard('{Escape}');
+    expect(around).toHaveBeenCalledOnce();
+  });
+
+  it('gives Escape to what is around while its tools show anyway: a wide box, or a help that is folded', async () => {
+    const around = vi.fn();
+    render(
+      <div onKeyDown={around}>
+        <Harness renderPreview={vi.fn()} row={{}} />
+      </div>,
+    );
+    await userEvent.click(toggle());
+    field().focus();
+    await userEvent.keyboard('{Escape}');
+    expect(around).toHaveBeenCalledOnce();
+
+    // The help was open, the tools are not, and the window got narrow
+    await userEvent.click(toggle());
+    await userEvent.click(screen.getByRole('button', { name: 'Formatting help' }));
+    giveLittleRoom();
+    field().focus();
+    await userEvent.keyboard('{Escape}');
+    expect(around).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves the focus in the text for a press with a finger: the keyboard of a phone stays open', async () => {
+    show({ images });
+    await userEvent.click(field());
+    for (const button of [
+      toggle(),
+      screen.getByRole('button', { name: 'Bold (Ctrl+B)' }),
+      screen.getByRole('button', { name: 'Formatting help' }),
+    ]) {
+      await userEvent.click(button);
+      expect(field()).toHaveFocus();
+    }
+    // A person who is not in the text presses a button as any other one
+    field().blur();
+    await userEvent.click(toggle());
+    expect(toggle()).toHaveFocus();
+  });
+
+  it('stays in the window while its text grows, and after the text went out', async () => {
+    const shown = vi.spyOn(Element.prototype, 'scrollIntoView');
+    const { rerender } = render(<MarkdownEditor id="a" value="" onChange={vi.fn()} renderPreview={vi.fn()} row={{}} />);
+    const type = (value: string) => rerender(<MarkdownEditor id="a" value={value} onChange={vi.fn()} renderPreview={vi.fn()} row={{}} />);
+    const text = screen.getByRole('textbox');
+    // Not for a person who is somewhere else
+    type('One');
+    expect(shown).not.toHaveBeenCalled();
+
+    text.focus();
+    // With much room the field has its own height
+    type('One, two');
+    expect(shown).not.toHaveBeenCalled();
+    type('');
+    expect(shown.mock.contexts).toEqual([text]);
+    giveLittleRoom();
+    type('One');
+    expect(shown.mock.contexts).toEqual([text, text]);
+    // The row is in this margin
+    expect(text).toHaveClass('scroll-mb-16');
+  });
+
+  it('stays in the window when the tools or the help open and close above the text', async () => {
+    show();
+    act(() => field().focus());
+    const shown = vi.spyOn(Element.prototype, 'scrollIntoView');
+    vi.useFakeTimers();
+    for (const name of ['Formatting and preview', 'Formatting help', 'Formatting help']) {
+      shown.mockClear();
+      fireEvent.click(screen.getByRole('button', { name }), { detail: 1 });
+      act(() => vi.advanceTimersByTime(500));
+      expect(shown.mock.contexts).toEqual([field(), field()]);
+    }
+    act(() => field().blur());
+    shown.mockClear();
+    fireEvent.click(toggle(), { detail: 1 });
+    act(() => vi.advanceTimersByTime(500));
+    expect(shown).not.toHaveBeenCalled();
+  });
+
+  it('keeps the name that the arrows chose in view', async () => {
+    const people = ['ada', 'adam', 'adele'].map((username) => ({ username, name: username }));
+    show({ mentions: { search: vi.fn().mockResolvedValue(people) } });
+    const shown = vi.spyOn(Element.prototype, 'scrollIntoView');
+    await userEvent.type(field(), '@ad');
+    await screen.findByRole('option', { name: '@ada ada' });
+    shown.mockClear();
+    await userEvent.keyboard('{ArrowUp}');
+    expect(shown.mock.contexts).toEqual([screen.getByRole('option', { name: '@adele adele' })]);
+  });
+
+  it('shows its text again when it goes out from the preview, with the focus in it', async () => {
+    const Sends = ({ focuses = false }: { focuses?: boolean }) => {
+      const [value, setValue] = useState('hi');
+      return (
+        <>
+          <input aria-label="Title" />
+          <label htmlFor="body">Body</label>
+          <MarkdownEditor
+            id="body"
+            value={value}
+            onChange={setValue}
+            renderPreview={() => Promise.resolve('<p>hi</p>')}
+            row={{
+              end: (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setValue(value === 'hi' ? 'hi!' : '');
+                    if (focuses) {
+                      screen.getByRole('textbox', { name: 'Title' }).focus();
+                    }
+                  }}
+                >
+                  Comment
+                </button>
+              ),
+            }}
+          />
+        </>
+      );
+    };
+    const { unmount } = render(<Sends />);
+    await userEvent.click(screen.getByRole('tab', { name: 'Preview' }));
+    // Another text keeps the preview
+    await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+    expect(screen.getByRole('tab', { name: 'Preview' })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+    expect(screen.getByRole('tab', { name: 'Write' })).toHaveAttribute('aria-selected', 'true');
+    expect(field()).toHaveFocus();
+    // The arrows of the tabs keep the focus on the tab, also with an empty text
+    screen.getByRole('tab', { name: 'Write' }).focus();
+    await userEvent.keyboard('{ArrowRight}{ArrowLeft}');
+    expect(screen.getByRole('tab', { name: 'Write' })).toHaveFocus();
+    unmount();
+
+    // The focus went somewhere else meanwhile: it stays there
+    render(<Sends focuses />);
+    await userEvent.click(screen.getByRole('tab', { name: 'Preview' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+    expect(field()).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveFocus();
   });
 });

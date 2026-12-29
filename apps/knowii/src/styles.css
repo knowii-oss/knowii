@@ -40,6 +40,19 @@
 }
 
 /*
+ * little-room: variant, for the field of a comment, a post or a page on a phone (#1581): its box is narrow, or the window is low
+ * (the keyboard of a phone is open, a large zoom). The low window of a small laptop has room enough for it, unlike for a chat.
+ */
+@custom-variant little-room {
+  @container (width < 36rem) {
+    @slot;
+  }
+  @media (height < 30rem) {
+    @slot;
+  }
+}
+
+/*
  * chat-end: variant, for a chat under the bar of a program that says the end of a stage, of a web address or of the program
  * (`data-says-an-end`, `StepBar`). In a window under 30rem high, the bar leaves these words out and the page scrolls.
  * low-chat: variant, for a chat under that bar with little room: in a low window, and under such an end at each height.
@@ -374,34 +387,30 @@
 }
 
 /*
- * The text field of a compact editor grows with its text (`field-sizing`, MarkdownEditor). Where the browser does not know
- * `field-sizing`, a copy of the text that nobody sees gives the height, and the field fills it. Its padding and its limits
- * are the ones of the field.
+ * With little room, a text field grows with its text (`field-sizing`, MarkdownEditor). Where the browser does not know
+ * `field-sizing`, a copy of the text that nobody sees gives the height, and the field fills it. Its padding is the one of the
+ * field. The element around both gives the limits of both: `--field-min` and `--field-max`.
  */
-@layer components {
+@utility grows-with-copy {
   @supports not (field-sizing: content) {
-    .growing-field {
-      @variant compact-editor {
-        position: relative;
+    position: relative;
 
-        &::after {
-          content: attr(data-text) ' ';
-          display: block;
-          min-height: calc(var(--spacing) * 11);
-          max-height: min(10rem, 40dvh);
-          padding: calc(var(--spacing) * 2.5) calc(var(--spacing) * 3);
-          overflow: hidden;
-          overflow-wrap: break-word;
-          white-space: pre-wrap;
-          visibility: hidden;
-        }
+    &::after {
+      content: attr(data-text) ' ';
+      display: block;
+      min-height: var(--field-min);
+      max-height: var(--field-max);
+      padding: calc(var(--spacing) * 2.5) calc(var(--spacing) * 3);
+      overflow: hidden;
+      overflow-wrap: break-word;
+      white-space: pre-wrap;
+      visibility: hidden;
+    }
 
-        & > textarea {
-          position: absolute;
-          inset: 0;
-          height: 100%;
-        }
-      }
+    & > textarea {
+      position: absolute;
+      inset: 0;
+      height: 100%;
     }
   }
 }

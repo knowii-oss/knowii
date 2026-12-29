@@ -211,3 +211,45 @@ describe('the text of a comment, when the person leaves the page and comes back 
     expect(field()).toHaveValue(left);
   });
 });
+
+describe('the buttons of a comment, in the box of its text (#1581)', () => {
+  it('send from the preview, and the box then shows the text again, with the focus in it', async () => {
+    vi.spyOn(knowiiApiClient.markdown, 'preview').mockResolvedValue('<p>I agree</p>');
+    const { answer } = renderForm();
+    await userEvent.type(field(), 'I agree');
+    await userEvent.click(screen.getByRole('tab', { name: 'Preview' }));
+    await send();
+    await answer(null);
+
+    expect(field()).toBeVisible();
+    expect(field()).toHaveValue('');
+    expect(field()).toHaveFocus();
+  });
+
+  it('keep the text that the server refuses, and show it again with the error', async () => {
+    vi.spyOn(knowiiApiClient.markdown, 'preview').mockResolvedValue('<p>I agree</p>');
+    const { answer } = renderForm();
+    await userEvent.type(field(), 'I agree');
+    await userEvent.click(screen.getByRole('tab', { name: 'Preview' }));
+    await send();
+    await answer(REFUSAL);
+
+    expect(field()).toBeVisible();
+    expect(field()).toHaveValue('I agree');
+    expect(field()).toHaveAccessibleDescription(REFUSAL);
+  });
+
+  it('come after the text, and are as high as a finger needs', () => {
+    render(
+      <AppDataProvider>
+        <CommentForm communityCuid="c1" label="Reply" submitLabel="Reply" initialBody="@ada " onSubmit={vi.fn()} onCancel={vi.fn()} />
+      </AppDataProvider>,
+    );
+    const text = screen.getByRole('textbox', { name: 'Reply' });
+    for (const name of ['Cancel', 'Reply']) {
+      const button = screen.getByRole('button', { name });
+      expect(text.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(button).toHaveClass('max-md:h-11');
+    }
+  });
+});

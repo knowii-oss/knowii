@@ -1,4 +1,4 @@
-import type { FocusEvent, KeyboardEvent, ReactNode, Ref } from 'react';
+import type { FocusEvent, KeyboardEvent, MouseEvent, ReactNode, Ref } from 'react';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   FaBold,
@@ -26,6 +26,7 @@ import { Spinner } from './Spinner';
 import { formControlClasses } from './form-field';
 import { Button } from './Button';
 import { TextInput } from './TextInput';
+import { useFieldInView } from './use-field-in-view';
 
 export interface MarkdownEditorProps {
   id: string;
@@ -80,6 +81,14 @@ export interface MarkdownEditorProps {
    * changes.
    */
   compact?: boolean;
+  /**
+   * The field of a comment, a post or a page (#1581): a row in the box, under the text and under the preview. Where there is little
+   * room (the variant `little-room` of styles.css: a box under 36rem wide, or a window under 30rem high), the tabs and the toolbar
+   * fold as with `compact`, and the row has the two buttons that a phone needs, "Formatting and preview" and "Add images". The row
+   * stays in the window while the person writes. `end`: the buttons that send, for a form that has no other place for them.
+   * `tall`: a long text, whose field starts higher
+   */
+  row?: { end?: ReactNode; tall?: boolean } | undefined;
   /**
    * What the Enter key of an on-screen keyboard says
    */
@@ -151,11 +160,16 @@ const TOOLBAR: { format: MarkdownFormat; label: string; icon: ReactNode; shortcu
   { format: 'numberedList', label: 'Numbered list', icon: <FaListOl /> },
 ];
 
+// A button beside the text or under it, where there is little room only
+const ROW_BUTTON =
+  'hidden size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-overlay/10 hover:text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary';
+
 /**
  * Markdown editor with a Write tab (textarea, formatting toolbar, keyboard shortcuts) and a Preview tab. The text has the font and the
  * size of the published text, at least 16 px: Safari on a phone zooms the page to a field with a smaller one (#1581). "Formatting help"
  * opens a table of the marks, and Escape closes it.
- * Tabs follow the WAI-ARIA tabs pattern: arrow keys move between them. With `compact`, one row where it has little room.
+ * Tabs follow the WAI-ARIA tabs pattern: arrow keys move between them. With `compact` or `row`, the tabs and the toolbar fold where it
+ * has little room.
  */
 export function MarkdownEditor({
   id,
@@ -177,6 +191,7 @@ export function MarkdownEditor({
   onKeyDown,
   autoFocus = false,
   compact = false,
+  row,
   enterKeyHint,
   ref,
 }: MarkdownEditorProps) {
@@ -196,7 +211,7 @@ export function MarkdownEditor({
       setTab('write');
     }
   }
-  // Compact only: the member opened the tabs, the toolbar and the help
+  // With `compact` or `row`: the member opened the tabs, the toolbar and the help
   const [toolsOpen, setToolsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   // The last rendered preview, and the Markdown it was rendered from: it is loading while they differ
@@ -219,6 +234,7 @@ export function MarkdownEditor({
   const suggestionsOpen = visibleSuggestions.length > 0;
   const previewTabRef = useRef<HTMLButtonElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
+  const helpButtonRef = useRef<HTMLButtonElement>(null);
   // The button of the toolbar that is its tab stop: the last one that had the focus (toolbar pattern, #1651)
   const toolbarStop = useRef(0);
   // The text as it is now: the uploads take time, and the member can write (or send a chat message) meanwhile
@@ -254,8 +270,74 @@ export function MarkdownEditor({
   const previewPanelId = `${baseId}-preview-panel`;
   const toolsId = `${baseId}-tools`;
   const helpId = `${baseId}-help`;
-  // The preview keeps its tabs, whatever the room: they are the way back to the text
-  const foldedClass = compact && !toolsOpen && tab === 'write' ? 'compact-editor:hidden' : undefined;
+  const hasRow = row !== undefined;
+  // The preview keeps its tabs, whatever the room: they are the way back to the text. And nothing folds while it has the focus: a
+  // window that gets lower would drop the focus of the keyboard
+  const foldedClass =
+    (compact || hasRow) && !toolsOpen && tab === 'write'
+      ? hasRow
+        ? 'little-room:not-focus-within:hidden'
+        : 'compact-editor:not-focus-within:hidden'
+      : undefined;
+  const boxRef = useRef<HTMLDivElement>(null);
+  const toolsButtonRef = useRef<HTMLButtonElement>(null);
+  // The button "Formatting and preview" shows only where there is little room
+  const hasLittleRoom = () => (toolsButtonRef.current?.getClientRects().length ?? 0) > 0;
+
+  useFieldInView(boxRef, textareaRef, hasRow);
+
+  // The field grows with its text where there is little room: its row stays in the window. An empty field too, because the comment
+  // that went out takes room above it
+  useEffect(() => {
+    const field = textareaRef.current;
+    if (hasRow && field && document.activeElement === field && (value === '' || hasLittleRoom())) {
+      field.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    }
+  }, [value, hasRow]);
+
+  // The tools and the help open and close above the text: the text does not jump out of the window. The browser moves the page itself
+  // first (scroll anchoring), and a smooth move for the focus can still run: hence the second time
+  useEffect(() => {
+    const field = textareaRef.current;
+    if (!field || document.activeElement !== field) {
+      return;
+    }
+    const timers = [50, 400].map((delay) =>
+      window.setTimeout(() => field.scrollIntoView({ block: 'nearest', behavior: 'instant' }), delay),
+    );
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [toolsOpen, helpOpen]);
+
+  // Opened with a key, the tools get the focus: they are before the button. With a finger or a mouse the focus stays where it is, and
+  // the keyboard of a phone stays open
+  const focusesTools = useRef(false);
+  const pressToolsButton = (event: MouseEvent<HTMLButtonElement>) => {
+    focusesTools.current = event.detail === 0 && !toolsOpen;
+    setToolsOpen(!toolsOpen);
+  };
+  useEffect(() => {
+    if (toolsOpen && focusesTools.current) {
+      focusesTools.current = false;
+      writeTabRef.current?.focus();
+    }
+  }, [toolsOpen]);
+
+  // A comment went out from the preview: the box shows its text again, empty, ready for the next one
+  const [lastValue, setLastValue] = useState(value);
+  const [emptiedPreviews, setEmptiedPreviews] = useState(0);
+  if (lastValue !== value) {
+    setLastValue(value);
+    if (value === '' && tab === 'preview') {
+      setTab('write');
+      setEmptiedPreviews(emptiedPreviews + 1);
+    }
+  }
+  useEffect(() => {
+    // Not from a place that got the focus meanwhile: the title of a post, after "Discard"
+    if (emptiedPreviews > 0 && (document.activeElement === document.body || boxRef.current?.contains(document.activeElement))) {
+      textareaRef.current?.focus();
+    }
+  }, [emptiedPreviews]);
 
   // Restore the selection after a formatting command changed the value
   useEffect(() => {
@@ -522,15 +604,37 @@ export function MarkdownEditor({
    * Escape closes what is open in the box first, not the reply or the dialog around it
    */
   const closesSomething = (event: KeyboardEvent<HTMLElement>): boolean => {
-    if (event.key !== 'Escape' || event.defaultPrevented || !helpOpen || tab !== 'write') {
+    if (event.key !== 'Escape' || event.defaultPrevented || tab !== 'write') {
       return false;
     }
-    setHelpOpen(false);
+    const folds = hasLittleRoom();
+    if (helpOpen && (toolsOpen || !folds)) {
+      setHelpOpen(false);
+      // Not in the help itself, which goes away: a chat gives it the focus, because it scrolls
+      if (document.getElementById(helpId)?.contains(document.activeElement)) {
+        helpButtonRef.current?.focus();
+      }
+    } else if (toolsOpen && folds) {
+      // From the text, the focus stays in the text
+      if (document.getElementById(toolsId)?.contains(document.activeElement)) {
+        toolsButtonRef.current?.focus();
+      }
+      setToolsOpen(false);
+    } else {
+      return false;
+    }
     event.preventDefault();
     event.stopPropagation();
     event.nativeEvent.stopImmediatePropagation();
     return true;
   };
+
+  // The member that the arrows chose is in view, also above the buttons of a dialog
+  useEffect(() => {
+    if (suggestionsOpen) {
+      document.getElementById(`${listboxId}-${activeSuggestion}`)?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    }
+  }, [suggestionsOpen, activeSuggestion, listboxId]);
 
   const onTextareaKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (suggestionsOpen) {
@@ -573,6 +677,13 @@ export function MarkdownEditor({
     if (command) {
       event.preventDefault();
       format(command);
+    }
+  };
+
+  // A press on a tool leaves the focus in the text: the keyboard of a phone stays open
+  const keepsFocus = (event: MouseEvent) => {
+    if (document.activeElement === textareaRef.current) {
+      event.preventDefault();
     }
   };
 
@@ -646,8 +757,29 @@ export function MarkdownEditor({
         : 'border-transparent text-muted hover:text-primary forced-colors:border-[color:Canvas]',
     );
 
+  // At the start of the row under the text, or beside the text of a chat
+  const toolsButton = (
+    <button
+      ref={toolsButtonRef}
+      type="button"
+      aria-label="Formatting and preview"
+      title="Formatting and preview"
+      aria-expanded={toolsOpen}
+      aria-controls={toolsId}
+      onMouseDown={keepsFocus}
+      onClick={pressToolsButton}
+      className={cn(ROW_BUTTON, hasRow ? 'little-room:flex' : 'compact-editor:flex')}
+    >
+      <FaFont aria-hidden="true" />
+    </button>
+  );
+
   return (
-    <div onKeyDown={closesSomething} className={cn('rounded-lg border bg-well', invalid ? 'border-danger' : 'border-border')}>
+    <div
+      ref={boxRef}
+      onKeyDown={closesSomething}
+      className={cn('rounded-lg border bg-well', invalid ? 'border-danger' : 'border-border', hasRow && '@container')}
+    >
       <div id={toolsId} className={cn('flex flex-wrap items-center justify-between gap-2 border-b border-border px-2 pt-1', foldedClass)}>
         <div role="tablist" aria-label="Editor mode" className="flex gap-1">
           <button
@@ -680,15 +812,18 @@ export function MarkdownEditor({
           </button>
         </div>
         <button
+          ref={helpButtonRef}
           type="button"
           hidden={tab !== 'write'}
+          title={compact ? 'Formatting help' : undefined}
           aria-expanded={helpOpen}
           aria-controls={helpId}
+          onMouseDown={keepsFocus}
           onClick={() => setHelpOpen((open) => !open)}
           className="me-auto flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-sm text-muted transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-primary max-md:min-h-11"
         >
           <FaCircleQuestion aria-hidden="true" />
-          Formatting help
+          <span className={cn(compact && 'compact-editor:sr-only')}>Formatting help</span>
         </button>
         {tab === 'write' && (
           <div
@@ -696,9 +831,11 @@ export function MarkdownEditor({
             role="toolbar"
             aria-label="Formatting"
             aria-controls={id}
+            onMouseDown={keepsFocus}
             onFocus={onToolbarFocus}
             onKeyDown={onToolbarKeyDown}
-            className="flex flex-wrap gap-0.5 pb-1"
+            // One row on a phone, whatever the number of buttons
+            className="flex flex-wrap gap-0.5 pb-1 max-sm:w-full max-sm:flex-nowrap max-sm:justify-between max-sm:gap-0 max-sm:[&>button]:min-w-6 max-sm:[&>button]:shrink"
           >
             {TOOLBAR.map((item) => (
               <button
@@ -773,24 +910,23 @@ export function MarkdownEditor({
 
       <div id={writePanelId} role="tabpanel" aria-labelledby={writeTabId} hidden={tab !== 'write'}>
         <div className={cn(compact && 'flex items-end')}>
-          {compact && (
-            <button
-              type="button"
-              aria-label="Formatting and preview"
-              title="Formatting and preview"
-              aria-expanded={toolsOpen}
-              aria-controls={toolsId}
-              onClick={() => setToolsOpen((open) => !open)}
-              className="hidden size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-overlay/10 hover:text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary compact-editor:flex"
-            >
-              <FaFont aria-hidden="true" />
-            </button>
-          )}
+          {compact && toolsButton}
           <div
-            // The copy of the text gives the height where the browser has no `field-sizing` (`growing-field`, styles.css). The
+            // The copy of the text gives the height where the browser has no `field-sizing` (`grows-with-copy`, styles.css). The
             // letters are the ones of the field
-            {...(compact && {
-              className: 'growing-field w-full min-w-0 text-base',
+            {...((compact || hasRow) && {
+              className: cn(
+                'w-full min-w-0 text-base',
+                hasRow ? 'little-room:grows-with-copy' : 'compact-editor:grows-with-copy',
+                // The limits of the field and of its copy. The open tools take room: the field gives it, and the row stays in the window
+                !hasRow
+                  ? '[--field-min:2.75rem] [--field-max:min(10rem,40dvh)]'
+                  : toolsOpen
+                    ? '[--field-min:4rem] [--field-max:min(12rem,22dvh)]'
+                    : row.tall
+                      ? '[--field-min:min(8rem,30dvh)] [--field-max:min(20rem,40dvh)]'
+                      : '[--field-min:2.75rem] [--field-max:min(12rem,40dvh)]',
+              ),
               'data-text': value === '' ? placeholder : value,
             })}
           >
@@ -861,8 +997,11 @@ export function MarkdownEditor({
                 formControlClasses,
                 'block w-full resize-y rounded-t-none border-0 bg-transparent px-3 py-2 text-base',
                 compact &&
-                  'compact-editor:field-sizing-content compact-editor:max-h-[min(10rem,40dvh)] compact-editor:min-h-11 compact-editor:min-w-0 compact-editor:resize-none compact-editor:py-2.5',
-                foldedClass && 'compact-editor:rounded-lg',
+                  'scroll-mb-3 compact-editor:field-sizing-content compact-editor:max-h-(--field-max) compact-editor:min-h-(--field-min) compact-editor:min-w-0 compact-editor:resize-none compact-editor:py-2.5',
+                // The row comes into view with the field
+                hasRow &&
+                  'scroll-mt-2 scroll-mb-16 little-room:field-sizing-content little-room:max-h-(--field-max) little-room:min-h-(--field-min) little-room:resize-none little-room:py-2.5',
+                foldedClass && (hasRow ? 'little-room:rounded-lg' : 'compact-editor:rounded-lg'),
               )}
             />
           </div>
@@ -996,6 +1135,31 @@ export function MarkdownEditor({
             : null}
         </p>
       </div>
+
+      {/* Under both panels: a person sends from the preview too */}
+      {row && (
+        <div
+          className={cn(
+            'flex min-h-11 flex-wrap items-center gap-1 px-1 pb-1',
+            !row.end && (tab === 'write' ? 'hidden little-room:flex' : 'hidden'),
+          )}
+        >
+          {tab === 'write' && toolsButton}
+          {images && tab === 'write' && !toolsOpen && (
+            <button
+              type="button"
+              aria-label="Add images"
+              title="Add images"
+              disabled={isLocked}
+              onClick={() => fileInputRef.current?.click()}
+              className={cn(ROW_BUTTON, 'little-room:flex disabled:cursor-not-allowed disabled:opacity-50')}
+            >
+              <FaImage aria-hidden="true" />
+            </button>
+          )}
+          {row.end && <div className="ms-auto flex shrink-0 items-center gap-2 pe-1">{row.end}</div>}
+        </div>
+      )}
     </div>
   );
 }

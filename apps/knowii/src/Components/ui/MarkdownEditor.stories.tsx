@@ -4,6 +4,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fireEvent, fn, userEvent, waitFor, within } from 'storybook/test';
 import { ACCEPTED_IMAGE_TYPES, MAX_UPLOAD_SIZE_BYTES } from '@knowii/common';
 import type { ImageUploader, MarkdownEditorProps, MentionSource, MentionSuggestion } from './MarkdownEditor';
+import { Button } from './Button';
 import { MarkdownEditor } from './MarkdownEditor';
 
 const LABEL = 'Your post';
@@ -149,7 +150,8 @@ function fileInput(canvasElement: HTMLElement): HTMLInputElement {
  * The editor of the Markdown of a post, a comment or a message: a Write tab (the text, a toolbar and the shortcuts
  * Ctrl+B, Ctrl+I, Ctrl+K and Ctrl+E) and a Preview tab (the renderer of the server). With `mentions`, "@" suggests
  * members; with `images`, the toolbar, a paste and a drop add images with their descriptions; a video address goes alone
- * on its line. With `compact`, it is one row where it has little room. For a short text without formatting, use a `Textarea`.
+ * on its line. With `compact` (a chat) or `row` (a comment, a post, a page), the tabs and the toolbar fold where it has little room.
+ * For a short text without formatting, use a `Textarea`.
  *
  * In these stories the preview, the upload and the search of the members are local stand-ins.
  *
@@ -259,6 +261,39 @@ export const Compact: Story = {
     await step('The button hides them again', async () => {
       await userEvent.click(button);
       await expect(button).toHaveAttribute('aria-expanded', 'false');
+    });
+  },
+};
+
+/**
+ * `row`, for the text of a comment, a post or a page: the buttons that send are in the box, under the text and under the preview.
+ * Where there is little room (the box is under 36rem wide, or the window is under 30rem high), the tabs and the toolbar fold behind
+ * "Formatting and preview", beside "Add images". Opened with a key, the tools get the focus; Escape folds them and gives it back.
+ */
+export const WithARow: Story = {
+  args: { rows: 3, value: '', placeholder: 'Write a comment', row: { end: <Button size="sm">Comment</Button> } },
+  decorators: [
+    (Story) => (
+      <div className="max-w-xs">
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+    const button = canvas.getByRole('button', { name: 'Formatting and preview' });
+
+    await step('A key opens the tools, and the focus goes to them', async () => {
+      button.focus();
+      await userEvent.keyboard('{Enter}');
+      await expect(button).toHaveAttribute('aria-expanded', 'true');
+      await expect(canvas.getByRole('tab', { name: 'Write' })).toHaveFocus();
+    });
+
+    await step('The button that sends stays beside the preview', async () => {
+      await userEvent.keyboard('{ArrowRight}');
+      await expect(canvas.getByRole('tab', { name: 'Preview' })).toHaveAttribute('aria-selected', 'true');
+      await expect(canvas.getByRole('button', { name: 'Comment' })).toBeInTheDocument();
     });
   },
 };
