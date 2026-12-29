@@ -107,6 +107,8 @@ export function PageList({
   // The first action is in the box, and over the list once there is a page or a section (#1589)
   const isEmpty = pages.length === 0;
   useFocusAfterEmptyBox(container, isEmpty);
+  // "Make a program from this course" can go with the focus: the plan of the community has no programs any more
+  useFocusAfterEmptyBox(container, canMakeProgram);
   const addWords = isCourse ? 'Add a lesson' : 'Add a page';
   const personalWords = isCourse ? FIRST_STEPS_WORDS.personalLists.lessons : FIRST_STEPS_WORDS.personalLists.pages;
   const managerWords = isCourse

@@ -283,7 +283,8 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish,
       addressOfNewItem(window.location.pathname, url);
       router.replace({ url, props: (current) => ({ ...current, program: saved }), preserveState: true, preserveScroll: true });
       if (isOlder) {
-        router.reload({ only: ['program'] });
+        // As for `readNoticeAgain`: the page of an error never takes the place of what the person writes
+        router.reload({ only: ['program'], onHttpException: () => false, onNetworkError: () => false });
       }
     },
     [communitySlug],

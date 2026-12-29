@@ -240,12 +240,25 @@ describe('"Make a program from this course" (#1865)', () => {
     (globalThis as { route?: unknown }).route = before;
   });
 
+  it('goes when the plan has no programs any more, and the focus stays in the list', async () => {
+    fromCourse.mockResolvedValue({ ok: false, status: 403, message: 'Programs are in the plan Oak.', errors: {}, isRule: true });
+    const { rerender } = render(listOf());
+    await userEvent.click(make() as HTMLElement);
+    expect(await screen.findByText('Programs are in the plan Oak.')).toBeInTheDocument();
+    expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['closed_gates'] }));
+    make()?.focus();
+    rerender(listOf({ canMakeProgram: false }));
+    expect(make()).toBeNull();
+    expect(screen.getByRole('region', { name: /^Lessons of/ })).toHaveFocus();
+  });
+
   it('says why it did not work, and the button is there again', async () => {
     fromCourse.mockResolvedValue({ ok: false, status: 422, message: 'This course has more than 100 lessons', errors: {} });
     render(listOf());
     await userEvent.click(make() as HTMLElement);
     expect(await screen.findByText(/This course has more than 100 lessons/)).toBeInTheDocument();
     expect(router.visit).not.toHaveBeenCalled();
+    expect(router.reload).not.toHaveBeenCalled();
     expect(make()).toBeEnabled();
   });
 });

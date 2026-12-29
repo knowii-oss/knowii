@@ -660,5 +660,11 @@ it('asks for the marks of now when the program goes back to draft with changes t
   await user.click(await screen.findByRole('menuitem', { name: 'Back to draft' }));
   await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Back to draft' }));
   await waitFor(() => expect(vi.mocked(router.replace)).toHaveBeenCalled());
-  expect(vi.mocked(router.reload)).toHaveBeenCalledWith({ only: ['program'] });
+  expect(vi.mocked(router.reload)).toHaveBeenCalledWith(expect.objectContaining({ only: ['program'] }));
+  // A refused answer leaves the page with what the person writes
+  const reload = vi
+    .mocked(router.reload)
+    .mock.calls.map(([options]) => options)
+    .find((options) => options?.only?.[0] === 'program');
+  expect([reload?.onHttpException?.({} as never), reload?.onNetworkError?.(new Error('Lost'))]).toEqual([false, false]);
 });
