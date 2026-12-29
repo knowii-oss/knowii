@@ -9,7 +9,7 @@ export interface CardGroupProps {
  * The grid of a list of cards (the communities of the start page): one column on a phone, then as many columns of
  * 20 rem or more as the width holds.
  *
- * Not a `Card`, and not for a list of rows.
+ * Not a `Card`, and not for a list of posts or of members: a plain list. A card can look like a row on a phone.
  *
  * Accessibility: a `ul`, a list for screen readers. Each child must be an `li` that holds one card.
  */

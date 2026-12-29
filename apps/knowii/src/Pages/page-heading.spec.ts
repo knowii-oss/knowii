@@ -42,12 +42,12 @@ const OWN_TITLE = [
   'Components/ui/PageHeading',
 ];
 
-const LAYOUTS = ['AppLayout', 'PageWrapper', 'AuthenticationCard'];
+const LAYOUTS = ['AppLayout', 'SiteLayout', 'PageWrapper', 'AuthenticationCard'];
 
 const countOf = (names: string[], source: string) => source.match(new RegExp(`<(?:${names.join('|')})\\b`, 'g'))?.length ?? 0;
 
-// The title of a legal text is a part of the text that the server renders. The page of an error has its own test
-const COUNTED_BY_HAND = ['Legal/Show', 'Error'];
+// The title of a legal text is a part of the text that the server renders
+const COUNTED_BY_HAND = ['Legal/Show'];
 
 describe('the title of a page (#1598)', () => {
   it('finds the pages', () => {
@@ -64,14 +64,6 @@ describe('the title of a page (#1598)', () => {
       expect(countOf(['h1', ...TITLED], source)).toBe(layouts);
     },
   );
-
-  it('is in the panel that the two layouts of the page of an error share', () => {
-    const error = sources['./Error.tsx'] ?? '';
-
-    expect(countOf(['h1', ...TITLED], error)).toBe(1);
-    expect(countOf(LAYOUTS, error)).toBe(2);
-    expect(error.match(/\{panel\}/g)).toHaveLength(2);
-  });
 
   it('comes from PageHeading, so that it has one style', () => {
     const own = Object.entries(sources)

@@ -98,9 +98,8 @@ export function leaveWithoutQuestion(...visit: Parameters<typeof router.visit>):
  * "Keep editing" has the focus and keeps the page: nothing of the visit ran ("Log out" did not start, the session stays).
  * "Discard" sends the same visit again, with its method, its data and its options, and the page then leaves with no
  * second question: the full load that follows "Log out" gets no question of the browser. A page with two forms (the
- * settings of a community) asks once for both. A reload, a closed tab and an
- * address typed in the browser get the standard question of the browser (`beforeunload`), whose words a page cannot
- * choose. Without changes, nothing asks.
+ * settings of a community) asks once for both. A reload, a closed tab and an address typed in the browser get the standard
+ * question of the browser (`beforeunload`), whose words a page cannot choose. Without changes, nothing asks.
  *
  * A known limit: the Back and Forward buttons of the browser leave the page without a question. The router changes the
  * page from its history without a "before" event, and the browser sends no `beforeunload` for a step in the history of

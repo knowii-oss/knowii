@@ -114,6 +114,11 @@ describe('Footer', () => {
       ['Source code', 'https://github.com/knowii-oss/knowii'],
     ]);
     expect(screen.getAllByRole('navigation')).toHaveLength(1);
+    // One row that wraps, with targets of 44 px on a phone
+    expect(screen.getByRole('list')).toHaveClass('flex-wrap');
+    links.forEach((link) => expect(link).toHaveClass('touch-target'));
+    // The line of the publisher comes last
+    expect(screen.getByRole('contentinfo')).toHaveTextContent(/Source code© .* Made in Ireland\.$/);
     expect(screen.queryByRole('form', { name: 'Newsletter' })).toBeNull();
     expect(screen.getByText(`© ${new Date().getFullYear()} Example Ltd. Made in Ireland.`)).toBeInTheDocument();
   });
@@ -156,6 +161,24 @@ describe('Footer', () => {
       .map(([file]) => file);
 
     expect(full).toEqual(['../Pages/Welcome.tsx']);
+  });
+
+  it('is on every page: in its layout, or after each card of a page without a layout (#1580)', () => {
+    const pages = import.meta.glob<string>(['../Pages/**/*.tsx', '!../Pages/**/Partials/*.tsx', '!../Pages/**/*.spec.tsx'], {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    });
+    const without = Object.entries(pages)
+      .filter(([, source]) => {
+        const cards = source.match(/<\/AuthenticationCard>/g)?.length ?? 0;
+        const footers = source.match(/<Footer\b/g)?.length ?? 0;
+        return footers < Math.max(cards, /<(App|Site)Layout\b/.test(source) ? 0 : 1);
+      })
+      .map(([file]) => file);
+
+    expect(without).toEqual([]);
+    expect(Object.keys(pages).length).toBeGreaterThan(40);
   });
 
   describe('the legal pages of the instance (#1653)', () => {

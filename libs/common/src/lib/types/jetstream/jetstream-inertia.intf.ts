@@ -122,7 +122,7 @@ export interface InstancePageProp {
    */
   footerNote: string | null;
   /**
-   * The extra links of the "Community" column of the footer, in their order
+   * The extra links of the footer, in their order
    */
   footerLinks: { label: string; href: string }[];
   /**

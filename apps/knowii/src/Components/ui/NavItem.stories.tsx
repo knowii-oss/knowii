@@ -143,11 +143,11 @@ export const External: Story = {
  */
 export const InANavigation: Story = {
   render: () => (
-    <nav aria-label="Main menu" onClick={stopVisit} className="max-w-60">
+    <nav aria-label="Your pages" onClick={stopVisit} className="max-w-60">
       <ul className="flex flex-col gap-0.5">
         <li>
           <NavItem href="/dashboard" icon={<FaHouse />} current>
-            Dashboard
+            Home
           </NavItem>
         </li>
         <li>
@@ -159,10 +159,10 @@ export const InANavigation: Story = {
     </nav>
   ),
   play: async ({ canvasElement }) => {
-    const nav = within(canvasElement).getByRole('navigation', { name: 'Main menu' });
+    const nav = within(canvasElement).getByRole('navigation', { name: 'Your pages' });
     await expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
     await userEvent.tab();
-    await expect(within(nav).getByRole('link', { name: 'Dashboard' })).toHaveFocus();
+    await expect(within(nav).getByRole('link', { name: 'Home' })).toHaveFocus();
     await userEvent.tab();
     await expect(within(nav).getByRole('link', { name: 'Messages' })).toHaveFocus();
   },

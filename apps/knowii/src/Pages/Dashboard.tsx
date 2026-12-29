@@ -21,7 +21,7 @@ import { Button, CardGroup, EmptyState, PageHeading, Select, TextInput } from '@
 // The one name of the page (#1580): the header, the path of the pages under it, the tab and the title
 const TITLE = 'Home';
 
-// With fewer communities, a person sees all of them in the window: the search and the filter only take room
+// With fewer communities, the list is short: the search and the filter only take room
 const MIN_COMMUNITIES_TO_SEARCH = 12;
 const NO_MATCH = 'No community matches';
 
@@ -50,8 +50,9 @@ interface Props {
 }
 
 /**
- * The start page of a person: the way in for a new one, their communities, then the programs that they started (#1580). The list comes from the server; a community that the person creates in the dialog joins
- * it. No live channel adds the communities of others.
+ * The start page of a person: the way in for a new one, their communities, then the programs that they started (#1580). The
+ * list comes from the server; a community that the person creates in the dialog joins it. No live channel adds the
+ * communities of others.
  */
 export default function DashboardPage(props: Props) {
   const route = useRoute();

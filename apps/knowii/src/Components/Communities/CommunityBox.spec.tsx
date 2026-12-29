@@ -43,7 +43,9 @@ describe('A community of the start page (#1580)', () => {
     expect(within(link).getByRole('heading', { level: 3, name: 'Garden Club' })).toBeInTheDocument();
     expect(link).toHaveClass('min-h-14', 'md:min-h-27');
     expect(link.className).not.toMatch(/(^| |:)h-(?!full)/);
-    expect(screen.getByText('Garden Club')).toHaveClass('line-clamp-2');
+    expect(screen.getByText('Garden Club')).toHaveClass('line-clamp-2', 'wrap-anywhere');
+    // The card clips what goes over its edge: the ring of the focus is inside
+    expect(link).toHaveClass('focus-visible:outline-2', 'focus-visible:-outline-offset-2');
   });
 
   it('has the description and the visibility in the card, and only the name in the row', () => {

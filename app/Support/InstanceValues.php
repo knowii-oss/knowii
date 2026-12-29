@@ -161,7 +161,7 @@ final class InstanceValues
     }
 
     /**
-     * The extra links of the "Community" column of the footer, in their order: entries "Label=https://address". An entry
+     * The extra links of the footer, in their order: entries "Label=https://address". An entry
      * with an empty label, an address that is not https or the label of an entry before it is left out and logged.
      *
      * @return list<array{label: string, href: string}>

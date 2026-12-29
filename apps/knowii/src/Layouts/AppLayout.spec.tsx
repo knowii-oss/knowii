@@ -203,7 +203,10 @@ describe('the way home (#1580)', () => {
     page.url = '/dashboard';
     renderLayout();
 
-    expect(screen.getByRole('link', { name: 'Knowii home' })).toHaveAttribute('aria-current', 'page');
+    const home = screen.getByRole('link', { name: 'Knowii home' });
+    expect(home).toHaveAttribute('aria-current', 'page');
+    // The title of the page says "Home": the mark has the name of the site beside it
+    expect(within(home).queryByText('Home')).toBeNull();
   });
 
   it('is the home page of the site for a visitor', () => {

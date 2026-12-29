@@ -81,6 +81,18 @@ describe('The start page', () => {
     expect(layout.props).toEqual({ browserPageTitle: 'Home' });
   });
 
+  it('has a link to each community, then "New community"', () => {
+    renderDashboard([community('c1', 'Garden Club'), community('c2', 'Evening Choir')]);
+
+    const places = screen.getAllByRole('listitem').map((place) => {
+      const link = within(place).queryByRole('link');
+      return link ? link.getAttribute('href') : within(place).getByRole('button').textContent;
+    });
+    expect(places).toEqual(['/communities.show/c1', '/communities.show/c2', 'New community']);
+    // Rows close to each other on a phone
+    expect(screen.getByRole('list')).toHaveClass('gap-2', 'md:gap-4');
+  });
+
   it('reads "Getting started" again when the page comes from the history of the tab', () => {
     const page = (
       <AppDataProvider>
@@ -259,7 +271,7 @@ describe('The start page', () => {
     const MORE = ['Film Night', 'Old Maps', 'Paper Craft', 'River Swim', 'Star Gazers', 'Tea Table'];
     const twelve = [...NAMES, ...MORE].map((name, at) => community(`c${at}`, name));
 
-    it('show from twelve communities: fewer are all in the window (#1580)', () => {
+    it('show from twelve communities: a shorter list needs none (#1580)', () => {
       const { unmount } = renderDashboard(twelve.slice(0, 11));
       expect(screen.queryByRole('searchbox', { name: 'Search communities' })).toBeNull();
       expect(screen.queryByRole('button', { name: /Filter by visibility/ })).toBeNull();
