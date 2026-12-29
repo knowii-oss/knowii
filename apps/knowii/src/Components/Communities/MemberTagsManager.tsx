@@ -380,7 +380,7 @@ export function MemberTagsManager({ communityCuid, permissions, refreshKey = 0, 
           />
         ) : !loading && tags.length === 0 ? (
           <EmptyState
-            icon={<FaTags aria-hidden="true" />}
+            size="inline"
             title="No member tags yet"
             description={canManage ? 'Create the first tag with the form above.' : 'The owner and the admins create the tags.'}
           />

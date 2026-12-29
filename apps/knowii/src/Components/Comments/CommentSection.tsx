@@ -15,7 +15,7 @@ import type {
 import { COMMENTS_PER_PAGE, HttpStatus, knowiiApiClient, useAppData, useSocket, useSocketHeardAgain } from '@knowii/common';
 import { useCopyLink } from '@/use-copy';
 import { FaChevronDown, FaChevronRight } from 'react-icons/fa6';
-import { Button, Checkbox, cn, LoadMoreButton, RelativeTime, sentence, useFocusAfterRender } from '@/Components/ui';
+import { Button, Checkbox, cn, EmptyState, LoadMoreButton, RelativeTime, sentence, useFocusAfterRender } from '@/Components/ui';
 import { SHELL_RELOAD_GAP_MS, useSpacedRun } from '@/Components/Spaces/use-spaced-run';
 import type { CommentFormHandle } from './CommentForm';
 import { CommentForm } from './CommentForm';
@@ -64,7 +64,7 @@ export interface CommentSectionProps {
    */
   onDraft?: ((hasDraft: boolean) => void) | undefined;
   /**
-   * The words while there is no comment, for a person who can write the first one
+   * What to do while there is no comment, for a person who can write the first one
    */
   emptyText?: string | undefined;
   canModerate: boolean;
@@ -817,7 +817,7 @@ export function CommentSection(props: CommentSectionProps) {
       )}
 
       {comments.length === 0 && !(closed && props.closedNote) && (
-        <p className="text-sm text-muted">{(canComment && props.emptyText) || 'No comments yet.'}</p>
+        <EmptyState size="inline" title="No comments yet" description={canComment && (props.emptyText ?? 'Write the first one.')} />
       )}
 
       <ol className="flex flex-col gap-3 md:gap-4">

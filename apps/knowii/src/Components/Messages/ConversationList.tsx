@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import type { Conversation } from '@knowii/common';
 import { CONVERSATION_URL, conversationTitle } from '@knowii/common';
-import { Avatar, cn, CountBadge, RelativeTime, sentence } from '@/Components/ui';
+import { Avatar, cn, CountBadge, EmptyState, RelativeTime, sentence } from '@/Components/ui';
 
 export interface ConversationListProps {
   communitySlug: string;
@@ -16,7 +16,7 @@ export interface ConversationListProps {
  */
 export function ConversationList({ communitySlug, conversations, activeCuid, currentUserCuid }: ConversationListProps) {
   if (conversations.length === 0) {
-    return <p className="px-2 text-sm text-muted">No conversations yet.</p>;
+    return <EmptyState size="inline" className="px-2" title="No conversations yet" />;
   }
 
   return (

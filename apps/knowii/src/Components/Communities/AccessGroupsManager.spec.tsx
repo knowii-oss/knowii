@@ -1,6 +1,6 @@
 import type { MockInstance } from 'vitest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { AccessGroup, AccessGroupMember, Author, Paginated, SpaceGroup } from '@knowii/common';
@@ -94,7 +94,7 @@ describe('AccessGroupsManager (#1241)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Members of Paid members' }));
     let dialog = await screen.findByRole('dialog', { name: 'Members of Paid members' });
     expect(within(dialog).getByText('Loading the members of the group')).toBeInTheDocument();
-    expect(within(dialog).queryByText('No members in this group yet.')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('No members in this group yet')).not.toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
@@ -107,6 +107,16 @@ describe('AccessGroupsManager (#1241)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
     expect(await within(dialog).findByText('Ada Lovelace')).toBeInTheDocument();
     await waitFor(() => expect(within(dialog).getByLabelText('Username or email')).toHaveFocus());
+  });
+
+  it('says who creates the groups to a moderator, who cannot (#1589)', async () => {
+    vi.spyOn(knowiiApiClient.communities.accessGroups, 'list').mockResolvedValue({ ok: true, message: '', data: [] });
+    renderManager(false);
+    expect(await screen.findByText('No access groups yet')).toBeInTheDocument();
+    expect(screen.getByText('The owner and the admins create them.')).toBeInTheDocument();
+    cleanup();
+    renderManager();
+    expect(await screen.findByText(/^Create a group with the form above/)).toBeInTheDocument();
   });
 
   it('never shows the members of the group before when another group opens (#1588)', async () => {
@@ -135,12 +145,12 @@ describe('AccessGroupsManager (#1241)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Space groups of Paid members' });
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('The space groups did not load.');
-    expect(within(dialog).queryByText('This community has no space group yet.')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('No space groups yet')).not.toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled();
 
     list.mockResolvedValue({ ok: true, message: '', data: [] });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
-    expect(await within(dialog).findByText('This community has no space group yet.')).toBeInTheDocument();
+    expect(await within(dialog).findByText('No space groups yet')).toBeInTheDocument();
   });
 
   it('forgets the error of the space groups when the dialog opens again (#1588)', async () => {
@@ -162,14 +172,14 @@ describe('AccessGroupsManager (#1241)', () => {
     const list = vi.spyOn(knowiiApiClient.communities.spaceGroups, 'list').mockResolvedValue({ ok: true, message: '', data: [] });
     renderManager(true, true, true);
     await userEvent.click(await screen.findByRole('button', { name: 'Space groups of Paid members' }));
-    await screen.findByText('This community has no space group yet.');
+    await screen.findByText('No space groups yet');
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     list.mockResolvedValue(failure);
     await userEvent.click(screen.getByRole('button', { name: 'Space groups of Paid members' }));
     expect(await screen.findByText('The server failed')).toBeInTheDocument();
-    expect(screen.getByText('This community has no space group yet.')).toBeInTheDocument();
+    expect(screen.getByText('No space groups yet')).toBeInTheDocument();
   });
 
   it('lists the groups with their counts', async () => {

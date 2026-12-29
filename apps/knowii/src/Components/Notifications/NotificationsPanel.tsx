@@ -756,7 +756,7 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
 
         {main.status === 'ready' &&
           (lines.length === 0 ? (
-            <EmptyState title="Nothing needs you." description="Everything is quiet. That is fine." className="py-6" />
+            <EmptyState size="inline" title="Nothing needs you." description="Everything is quiet. That is fine." className="px-2" />
           ) : (
             <ul aria-busy={main.loadingMore || undefined} className="flex flex-col">
               {lines.map((notification) => renderLine(main, notification, false))}
@@ -807,7 +807,7 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
 
         {following.status === 'ready' &&
           (following.items.length === 0 ? (
-            <p className="px-2 text-sm text-muted">Nothing new in what you follow.</p>
+            <EmptyState size="inline" className="px-2" title="Nothing new in what you follow" />
           ) : (
             <ul aria-busy={following.loadingMore || undefined} className="flex flex-col">
               {following.items.map((notification) => renderLine(following, notification, false))}
@@ -853,7 +853,7 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
             </div>
           )}
           {olderOpen && older.status === 'ready' && older.items.length === 0 && (
-            <p className="px-2 text-sm text-muted">No earlier notifications.</p>
+            <EmptyState size="inline" className="px-2" title="No earlier notifications" />
           )}
           {olderOpen && older.status === 'ready' && older.items.length > 0 && (
             <ul aria-busy={older.loadingMore || undefined} className="flex flex-col">

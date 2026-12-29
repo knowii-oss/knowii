@@ -11,9 +11,12 @@ import {
   CardHeader,
   ConfirmDialog,
   EmptyState,
+  focusTargetClasses,
   SaveStatus,
+  Skeleton,
   Switch,
   useAccountTimeZone,
+  useFocusAfterEmptyBox,
   useInstantSave,
   LoadError,
 } from '@/Components/ui';
@@ -277,6 +280,16 @@ export function InviteLinksManager({ communityCuid, permissions, refreshKey = 0 
     return undefined;
   };
 
+  // The first action is in the box, and in the header once there is a link (#1589)
+  const isEmpty = !loading && !linksFailed && links.length === 0;
+  const place = useRef<HTMLDivElement>(null);
+  useFocusAfterEmptyBox(place, isEmpty);
+  const newLink = (
+    <Button ref={newLinkButton} leftIcon={<FaPlus aria-hidden="true" />} aria-haspopup="dialog" onClick={() => openForm(null)}>
+      {INVITE_LINK_WORDS.newLink}
+    </Button>
+  );
+
   return (
     <Card as="section" aria-labelledby="invite-links-title">
       <CardHeader
@@ -286,11 +299,7 @@ export function InviteLinksManager({ communityCuid, permissions, refreshKey = 0 
           </span>
         }
         icon={<FaLink aria-hidden="true" />}
-        actions={
-          <Button ref={newLinkButton} leftIcon={<FaPlus aria-hidden="true" />} aria-haspopup="dialog" onClick={() => openForm(null)}>
-            {INVITE_LINK_WORDS.newLink}
-          </Button>
-        }
+        actions={(links.length > 0 || linksFailed) && newLink}
       />
       <CardBody className="flex flex-col gap-4 @container">
         <p className="text-sm text-muted">{INVITE_LINK_WORDS.sectionDescription}</p>
@@ -308,37 +317,43 @@ export function InviteLinksManager({ communityCuid, permissions, refreshKey = 0 
           />
         )}
 
-        {linksFailed ? (
-          <LoadError
-            message={INVITE_LINK_WORDS.notLoaded}
-            retrying={loading}
-            onRetry={() => {
-              setLoading(true);
-              setTries((all) => all + 1);
-            }}
-            focusAfterLoad={() => document.getElementById('invite-links-title')}
-          />
-        ) : !loading && links.length === 0 ? (
-          <EmptyState
-            icon={<FaLink aria-hidden="true" />}
-            title={INVITE_LINK_WORDS.emptyTitle}
-            description={INVITE_LINK_WORDS.emptyDescription}
-          />
-        ) : (
-          <ul className="flex flex-col divide-y divide-border" aria-label={INVITE_LINK_WORDS.listLabel} aria-busy={loading}>
-            {links.map((link) => (
-              <InviteLinkRow
-                key={link.cuid}
-                communityCuid={communityCuid}
-                link={link}
-                onChanged={replace}
-                onEdit={openForm}
-                onUses={openUses}
-                onDelete={setDeleting}
-              />
-            ))}
-          </ul>
-        )}
+        {/* Marked only while it is empty: after a delete, the focus goes to "New invite link" */}
+        <div ref={place} {...(isEmpty && { 'data-focus-place': '' })} tabIndex={-1} className={focusTargetClasses}>
+          {linksFailed ? (
+            <LoadError
+              message={INVITE_LINK_WORDS.notLoaded}
+              retrying={loading}
+              onRetry={() => {
+                setLoading(true);
+                setTries((all) => all + 1);
+              }}
+              focusAfterLoad={() => document.getElementById('invite-links-title')}
+            />
+          ) : loading ? (
+            <Skeleton label={INVITE_LINK_WORDS.loading} rows={2} />
+          ) : isEmpty ? (
+            <EmptyState
+              icon={<FaLink aria-hidden="true" />}
+              title={INVITE_LINK_WORDS.emptyTitle}
+              description={INVITE_LINK_WORDS.emptyDescription}
+              action={newLink}
+            />
+          ) : (
+            <ul className="flex flex-col divide-y divide-border" aria-label={INVITE_LINK_WORDS.listLabel}>
+              {links.map((link) => (
+                <InviteLinkRow
+                  key={link.cuid}
+                  communityCuid={communityCuid}
+                  link={link}
+                  onChanged={replace}
+                  onEdit={openForm}
+                  onUses={openUses}
+                  onDelete={setDeleting}
+                />
+              ))}
+            </ul>
+          )}
+        </div>
       </CardBody>
 
       {form && (

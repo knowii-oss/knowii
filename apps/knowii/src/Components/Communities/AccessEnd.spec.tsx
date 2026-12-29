@@ -137,7 +137,7 @@ describe('"Members of Club" with the dates (#1452)', () => {
 
     list.mockResolvedValue(answerWith());
     await userEvent.click(dialog.getByRole('checkbox', { name: 'Ends in the next 30 days' }));
-    expect(await dialog.findByText('No access to this group ends in the next 30 days.')).toBeInTheDocument();
+    expect(await dialog.findByText('No access to this group ends in the next 30 days')).toBeInTheDocument();
     const before = list.mock.lastCall?.[4] ?? '';
     expect(Date.parse(before) - Date.parse('2027-02-09T23:30:00Z')).toBeLessThan(60_000);
     expect(dialog.getByRole('status')).toHaveTextContent('0 people');

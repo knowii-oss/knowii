@@ -316,7 +316,7 @@ describe('"Answers", the list for the host, the owner and the admins (#1515, des
     expect(await within(dialog).findByText('Nobody answered Replay only yet')).toBeInTheDocument();
   });
 
-  it('shows the words of the server in an alert when the load fails, and no empty state (rule 42)', async () => {
+  it('says that the answers did not load, with "Try again", and shows no empty state (rule 42)', async () => {
     vi.spyOn(knowiiApiClient.communities.events.answers, 'list').mockResolvedValue({
       ok: false,
       status: 500,
@@ -326,7 +326,8 @@ describe('"Answers", the list for the host, the owner and the admins (#1515, des
     const onGone = vi.fn();
     const dialog = await openDialog({ onGone });
 
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Failed to load the answers.');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('The answers did not load.');
+    expect(within(dialog).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(within(dialog).queryByText('Nobody answered Yes yet')).toBeNull();
     expect(within(dialog).queryByText('Loading the answers')).toBeNull();
     expect(onGone).not.toHaveBeenCalled();

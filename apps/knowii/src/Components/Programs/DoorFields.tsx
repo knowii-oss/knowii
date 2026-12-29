@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { AccessGroup, Community, ProgramDoorGroup } from '@knowii/common';
 import { COMMUNITY_SETTINGS_URL, knowiiApiClient, MAX_LENGTH_PROGRAM_WAY_IN_NAME } from '@knowii/common';
-import { Checkbox, InputError, InputLabel, LinkButton, LoadError, Radio, TextInput } from '@/Components/ui';
+import { NO_ACCESS_GROUPS } from '@/Components/Communities/access-group-words';
+import { Checkbox, EmptyState, InputError, InputLabel, LinkButton, LoadError, Radio, TextInput } from '@/Components/ui';
 import { LineField } from './LineField';
 import type { DoorDraft, DoorErrors } from './program-door';
 import { countOf } from './program-words';
@@ -196,19 +197,22 @@ function DoorGroups({
         />
       )}
       {isLoaded && rows.length === 0 && (
-        <div className="flex flex-col items-start gap-2">
-          <p>This community has no access group yet. The owner and the admins make them in the settings.</p>
-          <LinkButton
-            id={`${id}-groups`}
-            href={route(COMMUNITY_SETTINGS_URL, { communitySlug: community.slug })}
-            variant="secondary"
-            size="sm"
-            className="touch-target"
-            aria-describedby={describedBy}
-          >
-            Open the settings
-          </LinkButton>
-        </div>
+        <EmptyState
+          size="inline"
+          title={NO_ACCESS_GROUPS.title}
+          description={NO_ACCESS_GROUPS.description}
+          action={
+            <LinkButton
+              id={`${id}-groups`}
+              href={route(COMMUNITY_SETTINGS_URL, { communitySlug: community.slug })}
+              variant="secondary"
+              size="sm"
+              aria-describedby={describedBy}
+            >
+              Open the settings
+            </LinkButton>
+          }
+        />
       )}
     </>
   );

@@ -16,6 +16,7 @@ export const INVITE_LINK_WORDS = {
   emptyTitle: 'No invite link yet',
   notLoaded: 'The invite links did not load.',
   emptyDescription: 'Create a link, then copy it and share it.',
+  loading: 'Loading the invite links',
   listLabel: 'Invite links',
 
   // A row of the list
@@ -91,6 +92,7 @@ export const INVITE_LINK_WORDS = {
   // "Who joined"
   whoJoinedTitle: (name: string) => sentence`Who joined through "${name}"`,
   whoJoinedEmpty: 'Nobody joined through this link, or they left.',
+  whoJoinedNotLoaded: 'The people who joined did not load.',
   loadMore: 'Load more',
   loaded: (count: number) => `${count} more loaded`,
   close: 'Done',

@@ -60,7 +60,8 @@ describe('DoorFields', () => {
   it('says where the groups are made when the community has none', async () => {
     list.mockResolvedValue(answer());
     render(<Fields />);
-    expect(await screen.findByText(/This community has no access group yet/)).toBeInTheDocument();
+    expect(await screen.findByText('No access groups yet')).toBeInTheDocument();
+    expect(screen.getByText('The owner and the admins create them in the settings of the community.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open the settings' })).toHaveAttribute('id', 'p-groups');
   });
 
@@ -68,7 +69,7 @@ describe('DoorFields', () => {
     list.mockResolvedValueOnce(FAILED);
     render(<Fields groups={[GOLD]} />);
     expect(await screen.findByText('The access groups did not load.')).toBeInTheDocument();
-    expect(screen.queryByText(/no access group yet/)).toBeNull();
+    expect(screen.queryByText('No access groups yet')).toBeNull();
     const gold = screen.getByRole('checkbox', { name: 'Gold' });
     expect(gold).toBeChecked();
     // It can come back

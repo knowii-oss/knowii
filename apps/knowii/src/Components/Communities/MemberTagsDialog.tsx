@@ -3,7 +3,19 @@ import type { CommunityMember, MemberTag } from '@knowii/common';
 import { knowiiApiClient, sortMemberTags } from '@knowii/common';
 import { FaLock } from 'react-icons/fa6';
 import type { SaveState } from '@/Components/ui';
-import { Badge, Checkbox, Dialog, DialogCloseButton, InputError, SaveStatus, Skeleton, sentence } from '@/Components/ui';
+import {
+  Badge,
+  Checkbox,
+  Dialog,
+  DialogCloseButton,
+  EmptyState,
+  focusTargetClasses,
+  InputError,
+  LoadError,
+  SaveStatus,
+  Skeleton,
+  sentence,
+} from '@/Components/ui';
 
 export interface MemberTagsDialogProps {
   communityCuid: string;
@@ -25,6 +37,8 @@ export interface MemberTagsDialogProps {
  */
 export function MemberTagsDialog({ communityCuid, member, onClose, onChange }: MemberTagsDialogProps) {
   const [allTags, setAllTags] = useState<MemberTag[] | null>(null);
+  const [load, setLoad] = useState<{ state: 'first' | 'failed' | 'retrying'; tries: number }>({ state: 'first', tries: 0 });
+  const place = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<MemberTag[]>([]);
   const [saveState, setSaveState] = useState<SaveState>({ status: 'idle' });
   const [error, setError] = useState('');
@@ -39,6 +53,7 @@ export function MemberTagsDialog({ communityCuid, member, onClose, onChange }: M
     setShownFor(memberCuid);
     setSelected(member?.tags ?? []);
     setAllTags(null);
+    setLoad({ state: 'first', tries: 0 });
     setSaveState({ status: 'idle' });
     setError('');
   }
@@ -53,17 +68,16 @@ export function MemberTagsDialog({ communityCuid, member, onClose, onChange }: M
       if (!active) {
         return;
       }
-      if (!result.ok) {
-        setAllTags([]);
-        setError(result.message);
-        return;
+      if (result.ok) {
+        setAllTags(result.data);
+      } else {
+        setLoad((current) => ({ ...current, state: 'failed' }));
       }
-      setAllTags(result.data);
     });
     return () => {
       active = false;
     };
-  }, [communityCuid, memberCuid]);
+  }, [communityCuid, memberCuid, load.tries]);
 
   const toggle = async (tag: MemberTag, checked: boolean) => {
     if (!member || busy.current) {
@@ -103,48 +117,58 @@ export function MemberTagsDialog({ communityCuid, member, onClose, onChange }: M
       description="Each change is saved at once. The member is not told."
       footer={<DialogCloseButton>Done</DialogCloseButton>}
     >
-      {allTags === null ? (
-        <Skeleton label="Loading the tags" rows={3} lines={1} />
-      ) : allTags.length === 0 ? (
-        error === '' && (
-          <p className="text-sm text-muted">
-            This community has no member tags yet. The owner and the admins create them in the section &quot;Member tags&quot; of the
-            settings.
-          </p>
-        )
-      ) : (
-        <fieldset>
-          <legend className="sr-only">
-            Tags of <span dir="auto">{member?.name ?? ''}</span>
-          </legend>
-          <ul className="flex flex-col gap-2">
-            {allTags.map((tag) => {
-              const id = `member-tag-${tag.cuid}`;
-              const forManagers = tag.visibility === 'managers';
-              return (
-                <li key={tag.cuid}>
-                  <label htmlFor={id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-1 hover:bg-overlay/5">
-                    <Checkbox
-                      id={id}
-                      checked={isSelected(tag)}
-                      aria-busy={busyCuid === tag.cuid || undefined}
-                      onChange={(event) => void toggle(tag, event.target.checked)}
-                    />
-                    <Badge color={tag.color} icon={forManagers ? <FaLock /> : undefined}>
-                      <span dir="auto">{tag.name}</span>
-                    </Badge>
-                    <span className="text-sm text-muted">
-                      {/* The name of the box reads "Onboarded, Managers only" */}
-                      <span className="sr-only">, </span>
-                      {forManagers ? 'Managers only' : 'Members see it'}
-                    </span>
-                  </label>
-                </li>
-              );
-            })}
-          </ul>
-        </fieldset>
-      )}
+      <div ref={place} tabIndex={-1} className={focusTargetClasses}>
+        {allTags === null ? (
+          load.state === 'first' ? (
+            <Skeleton label="Loading the tags" rows={3} lines={1} />
+          ) : (
+            <LoadError
+              message="The member tags did not load."
+              retrying={load.state === 'retrying'}
+              onRetry={() => setLoad(({ tries }) => ({ state: 'retrying', tries: tries + 1 }))}
+              focusAfterLoad={() => place.current?.querySelector('input') ?? place.current}
+            />
+          )
+        ) : allTags.length === 0 ? (
+          <EmptyState
+            size="inline"
+            title="No member tags yet"
+            description='The owner and the admins create them in the section "Member tags" of the settings.'
+          />
+        ) : (
+          <fieldset>
+            <legend className="sr-only">
+              Tags of <span dir="auto">{member?.name ?? ''}</span>
+            </legend>
+            <ul className="flex flex-col gap-2">
+              {allTags.map((tag) => {
+                const id = `member-tag-${tag.cuid}`;
+                const forManagers = tag.visibility === 'managers';
+                return (
+                  <li key={tag.cuid}>
+                    <label htmlFor={id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-1 hover:bg-overlay/5">
+                      <Checkbox
+                        id={id}
+                        checked={isSelected(tag)}
+                        aria-busy={busyCuid === tag.cuid || undefined}
+                        onChange={(event) => void toggle(tag, event.target.checked)}
+                      />
+                      <Badge color={tag.color} icon={forManagers ? <FaLock /> : undefined}>
+                        <span dir="auto">{tag.name}</span>
+                      </Badge>
+                      <span className="text-sm text-muted">
+                        {/* The name of the box reads "Onboarded, Managers only" */}
+                        <span className="sr-only">, </span>
+                        {forManagers ? 'Managers only' : 'Members see it'}
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          </fieldset>
+        )}
+      </div>
       <SaveStatus state={saveState} />
       <InputError message={error} />
     </Dialog>

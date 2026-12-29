@@ -493,6 +493,47 @@ describe('InviteLinksManager (#1391)', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'New invite link' })).toHaveFocus());
   });
 
+  it('holds the first action in the empty place, and in the header once there is a link (#1589)', async () => {
+    const list = vi.spyOn(knowiiApiClient.communities.inviteLinks, 'list').mockResolvedValue({ ok: true, message: '', data: [] });
+    vi.spyOn(knowiiApiClient.communities.inviteLinks, 'create').mockResolvedValue({ ok: true, message: '', data: buyers });
+    renderManager();
+    // Nothing is known yet: no button that moves a moment later
+    expect(screen.queryByRole('button', { name: 'New invite link' })).toBeNull();
+    expect(screen.getByText('Loading the invite links')).toBeInTheDocument();
+
+    const box = (await screen.findByText('No invite link yet')).parentElement as HTMLElement;
+    const first = screen.getAllByRole('button', { name: 'New invite link' });
+    expect(first).toHaveLength(1);
+    expect(box).toContainElement(first[0] as HTMLElement);
+
+    await userEvent.click(first[0] as HTMLElement);
+    const dialog = await screen.findByRole('dialog', { name: 'New invite link' });
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Course buyers');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create the link' }));
+    const done = await screen.findByRole('dialog', { name: 'Invite link created' });
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(done).not.toBeInTheDocument());
+
+    const row = await rowOf('Course buyers');
+    expect(screen.queryByText('No invite link yet')).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'New invite link' })).toHaveLength(1);
+    // The button of the box went with it: the focus is in the list, not lost
+    await waitFor(() => expect(document.body).not.toHaveFocus());
+    expect(row.closest('[tabindex="-1"]')).toContainElement(document.activeElement as HTMLElement);
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the focus to the button of the empty place after the last link is deleted (#1589)', async () => {
+    vi.spyOn(knowiiApiClient.communities.inviteLinks, 'list').mockResolvedValue({ ok: true, message: '', data: [buyers] });
+    vi.spyOn(knowiiApiClient.communities.inviteLinks, 'remove').mockResolvedValue({ ok: true, message: '', data: undefined });
+    renderManager();
+    await userEvent.click(within(await rowOf('Course buyers')).getByRole('button', { name: 'Delete the link Course buyers' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+
+    expect(await screen.findByText('No invite link yet')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'New invite link' })).toHaveFocus());
+  });
+
   it('shows who joined, with an empty state, and loads more', async () => {
     const uses = vi
       .spyOn(knowiiApiClient.communities.inviteLinks, 'uses')

@@ -10,12 +10,13 @@ import {
   MAX_LOCK_SCREEN_WAYS_IN,
 } from '@knowii/common';
 import { FaArrowDown, FaArrowUp, FaPlus, FaTrash } from 'react-icons/fa6';
-import { Button, CharacterCount, InputError, InputLabel, TextInput, useFocusAfterRender } from '@/Components/ui';
+import { Button, CharacterCount, EmptyState, InputError, InputLabel, TextInput, useFocusAfterRender } from '@/Components/ui';
 
 export const WAYS_IN_WORDS = {
   legend: 'Ways in',
   description: 'The ways to get access to this space, in their order. A member without access sees each one as a link.',
-  empty: 'No way in yet. Without one, the lock screen tells members to ask the team.',
+  emptyTitle: 'No way in yet',
+  emptyText: 'Without one, the lock screen tells members to ask the team.',
   add: 'Add a way in',
   full: `You can add ${MAX_LOCK_SCREEN_WAYS_IN} ways in at most. Remove one to add another.`,
   urlHint:
@@ -87,7 +88,7 @@ export function WaysInFields({ form }: WaysInFieldsProps) {
       </p>
 
       {fields.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-border-strong p-3 text-sm">{WAYS_IN_WORDS.empty}</p>
+        <EmptyState size="inline" title={WAYS_IN_WORDS.emptyTitle} description={WAYS_IN_WORDS.emptyText} />
       ) : (
         <ol ref={list} className="flex flex-col gap-3">
           {fields.map((field, index) => {

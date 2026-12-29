@@ -2,7 +2,7 @@ import type { LockedSpace, NavigationSpace, NavigationSpaceGroup, Space } from '
 import { isLockedSpace, lockedSpaceEmoji, safeHttpUrl, SPACE_TYPE_LABELS } from '@knowii/common';
 import { FaArrowUpRightFromSquare, FaGlobe, FaLock } from 'react-icons/fa6';
 import type { NewDotSurface } from '@/Components/ui';
-import { cn, CountBadge, NavItem, NewDot } from '@/Components/ui';
+import { cn, CountBadge, EmptyState, NavItem, NewDot } from '@/Components/ui';
 
 export interface SpaceNavigationProps {
   spaceGroups: NavigationSpaceGroup[];
@@ -98,7 +98,7 @@ export function SpaceNavigation({
 
   return (
     <nav aria-label="Spaces" className={cn('flex flex-col gap-5', className)}>
-      {groups.length === 0 && <p className="text-sm text-muted">No spaces to show.</p>}
+      {groups.length === 0 && <EmptyState size="inline" className="px-2" title="No spaces to show" />}
       {groups.map((group) => {
         const headingId = `space-group-${group.cuid}`;
         return (

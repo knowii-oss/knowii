@@ -271,7 +271,7 @@ export default function InvitationImportsIndexPage(props: InvitationImportPagePr
                 focusAfterLoad={() => document.getElementById('earlier-imports-title')}
               />
             ) : imports !== null && imports.length === 0 ? (
-              <EmptyState title={INVITATION_WORDS.noImport} />
+              <EmptyState size="inline" title={INVITATION_WORDS.noImport} description={INVITATION_WORDS.noImportText} />
             ) : (
               <ul
                 ref={listRef}
