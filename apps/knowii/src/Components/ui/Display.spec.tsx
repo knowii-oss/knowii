@@ -89,6 +89,37 @@ describe('Breadcrumb', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Show the full path' }));
     expect(current()).not.toHaveClass('max-md:sr-only');
   });
+
+  describe('whose first step is in the header on phones (#1580)', () => {
+    const home = { label: 'Home', href: '/dashboard', wideOnly: true };
+    const isHidden = (label: string) => screen.getByText(label).closest('li')?.classList.contains('max-md:hidden');
+
+    it('shows the two steps before the open page, without the button', () => {
+      render(<Breadcrumb items={[home, ...path.slice(1)]} titleInContent />);
+
+      expect(['Home', 'My community', 'General'].map(isHidden)).toEqual([true, false, false]);
+      expect(screen.queryByRole('button', { name: 'Show the full path' })).toBeNull();
+      // From `md` the path is complete: the step is there, and it is not a part that the button shows
+      expect(screen.getByRole('link', { name: 'Home' })).toBeInTheDocument();
+      expect(isCollapsed('Home')).toBe(false);
+    });
+
+    it('keeps the button for a longer path, which gives the focus to the first step that shows', async () => {
+      render(<Breadcrumb items={[home, ...path.slice(1, 3), { label: 'A lesson', href: '/lesson' }, path[3]!]} titleInContent />);
+      expect(['Home', 'My community', 'General', 'A lesson'].map(isHidden)).toEqual([true, true, true, false]);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Show the full path' }));
+
+      expect(['Home', 'My community', 'General', 'A lesson'].map(isHidden)).toEqual([true, false, false, false]);
+      expect(screen.getByRole('link', { name: 'My community' })).toHaveFocus();
+    });
+
+    it('keeps the name of the open page when no other step shows', () => {
+      render(<Breadcrumb items={[home, { label: 'My community' }]} titleInContent />);
+
+      expect(screen.getByText('My community').closest('li')).not.toHaveClass('max-md:sr-only');
+    });
+  });
 });
 
 describe('Avatar', () => {

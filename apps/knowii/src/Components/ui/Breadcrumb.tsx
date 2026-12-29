@@ -12,6 +12,10 @@ export interface BreadcrumbItem {
    */
   href?: string;
   icon?: ReactNode;
+  /**
+   * Not on a phone (under `md`): the header of the page has the same way there ("Home", #1580)
+   */
+  wideOnly?: boolean;
 }
 
 interface BreadcrumbProps {
@@ -29,9 +33,10 @@ interface BreadcrumbProps {
 }
 
 /**
- * The path to the open page. On a phone (under `md`, #1873) it is one line of 44 px: a "show the full path" button in the
- * place of the first items, the parent, and the open page unless the page shows its own title. Long names end with "…". The
- * button shows the whole path, on as many lines as it needs. Links are 44 px high there (`touch-target`).
+ * The path to the open page. On a phone (under `md`, #1873) it is one line of 44 px with two names at most: the parent, then
+ * the open page, or the step before the parent when the page shows its own title. Long names end with "…". A longer path has the
+ * button "Show the full path" in the place of its first items, which shows them on as many lines as they need. Links are 44 px high
+ * there (`touch-target`). An item with `wideOnly` never shows on a phone.
  */
 export function Breadcrumb({ items, className, titleInContent = false, linkComponent }: BreadcrumbProps) {
   const toolkit = useToolkit();
@@ -50,14 +55,16 @@ export function Breadcrumb({ items, className, titleInContent = false, linkCompo
   useEffect(() => {
     if (expanded) {
       const list = listRef.current;
-      const link = list?.querySelector<HTMLElement>(':scope > li')?.querySelector<HTMLElement>('a');
+      const link = list?.querySelector<HTMLElement>(':scope > li:not([data-wide-only])')?.querySelector<HTMLElement>('a');
       (link ?? list)?.focus();
     }
   }, [expanded]);
+  // What a phone has room for: two names in the line
+  const onPhone = items.filter((item) => !item.wideOnly).length;
+  const hidesCurrent = titleInContent && onPhone > 1 && !expanded;
+  const collapsible = onPhone - (hidesCurrent ? 1 : 0) > 2 && !expanded;
   // The items before the parent of the open page
-  const collapsible = items.length > 2 && !expanded;
-  const isHiddenOnPhone = (index: number) => collapsible && index < items.length - 2;
-  const hidesCurrent = titleInContent && items.length > 1 && !expanded;
+  const isCollapsed = (index: number) => collapsible && index < items.length - 2 && !items[index]?.wideOnly;
 
   return (
     <nav aria-label="Breadcrumb" className={cn('min-w-0', className)}>
@@ -106,13 +113,14 @@ export function Breadcrumb({ items, className, titleInContent = false, linkCompo
               key={`${index}-${item.label}`}
               className={cn(
                 'flex min-w-0 items-center gap-2',
-                isHiddenOnPhone(index) && 'max-md:hidden',
+                (item.wideOnly || isCollapsed(index)) && 'max-md:hidden',
                 // The two names of the line share it: the parent takes 60 % at most, and the home stays complete
                 isParent && !expanded && !hidesCurrent && (items.length === 2 ? 'max-md:shrink-0' : 'max-md:max-w-[60%]'),
                 isLast && (expanded ? 'max-md:min-h-11' : 'max-md:min-w-14 max-md:flex-1'),
                 isLast && hidesCurrent && 'max-md:sr-only',
               )}
-              data-collapsed={isHiddenOnPhone(index) ? '' : undefined}
+              data-collapsed={isCollapsed(index) ? '' : undefined}
+              data-wide-only={item.wideOnly ? '' : undefined}
             >
               {isLast || !item.href ? (
                 <span className="flex min-w-0 items-center gap-2 text-primary" aria-current={isLast ? 'page' : undefined}>

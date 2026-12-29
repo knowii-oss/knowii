@@ -1,0 +1,102 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, posix } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+// A link of the page ("Home", a space, "Log out") never loses the words of a person in silence (`documentation/design/shell-and-writing/design.md`,
+// rule 7, #1580): the page asks first, or the words are there when the person comes back, or no link can be pressed while the form is
+// open. This reads the source for each field with room for more than a line. A new one needs a row here.
+
+const ROOT = `${import.meta.dirname}/`;
+
+/**
+ * How the words stay, with what the source of the form holds for it
+ */
+const WAYS = {
+  // The question "Discard your changes?"
+  asks: /<LeaveGuard\b/,
+  // In the browser, for the account (#1622), or in the memory of the tab (#1589)
+  stays: /\b(useKeptText|typedText)\(/,
+  // A dialog covers the links of the page
+  dialog: /<Dialog\b/,
+  // A copy to read of words that stay
+  copy: /<Textarea\b[^>]*\breadOnly\b/,
+  // A field of another form, which has a row
+  partOf: /./,
+} as const;
+
+const FORMS: Record<string, { way: keyof typeof WAYS } | { way: 'partOf'; forms: string[] } | { later: string }> = {
+  'Components/Chat/ChatComposer.tsx': { way: 'stays' },
+  'Components/Chat/ThreadPanel.tsx': { way: 'copy' },
+  'Components/Comments/CommentForm.tsx': { way: 'stays' },
+  'Components/Communities/AccessGroupsManager.tsx': { way: 'dialog' },
+  'Components/Communities/CreateCommunityDialog.tsx': { way: 'dialog' },
+  'Components/Communities/UpdateCommunityForm.tsx': { way: 'asks' },
+  'Components/Events/EventForm.tsx': { way: 'asks' },
+  'Components/Messages/NewConversationDialog.tsx': { way: 'dialog' },
+  'Components/Moderation/ModerationDecisionForm.tsx': { way: 'asks' },
+  'Components/Moderation/RemovalRuleFields.tsx': {
+    way: 'partOf',
+    forms: [
+      'Components/Moderation/ModerationDecisionForm.tsx',
+      'Components/Moderation/DeleteContentDialog.tsx',
+      'Components/Communities/RemoveMemberDialog.tsx',
+    ],
+  },
+  'Components/Moderation/DeleteContentDialog.tsx': { way: 'dialog' },
+  'Components/Communities/RemoveMemberDialog.tsx': { way: 'dialog' },
+  'Components/Posts/PostComposer.tsx': { way: 'stays' },
+  'Components/Programs/LineField.tsx': { way: 'partOf', forms: ['Components/Programs/ProgramEditor.tsx'] },
+  'Components/Programs/ProgramEditor.tsx': { way: 'asks' },
+  'Components/Programs/ProgramWordsFields.tsx': { way: 'partOf', forms: ['Components/Programs/ProgramEditor.tsx'] },
+  'Components/Programs/StageText.tsx': { way: 'partOf', forms: ['Components/Programs/ProgramEditor.tsx'] },
+  'Components/Reports/ReportDialog.tsx': { way: 'dialog' },
+  'Components/Resources/CreateResourceDialog.tsx': { way: 'dialog' },
+  'Components/SpacePages/PageEditor.tsx': { way: 'stays' },
+  'Components/SpacePages/QuizEditor.tsx': { way: 'dialog' },
+  'Components/Spaces/LockScreenForm.tsx': { way: 'asks' },
+  'Components/Spaces/SpaceDialog.tsx': { way: 'asks' },
+  // The names of the pages of the account change with it
+  'Pages/Profile/Partials/UpdateProfileInformationForm.tsx': { later: '#1580, slice S2' },
+};
+
+const source = (file: string) => readFileSync(join(ROOT, file), 'utf8');
+
+/**
+ * Whether a component renders another one, itself or through the components that it imports
+ */
+function renders(from: string, component: string, seen = new Set<string>()): boolean {
+  if (from === component) {
+    return true;
+  }
+  seen.add(from);
+  return [...source(from).matchAll(/from '((?:@|\.{1,2})\/[^']+)'/g)]
+    .map(([, path = '']) => `${path.startsWith('@/') ? path.slice(2) : posix.join(posix.dirname(from), path)}.tsx`)
+    .some((file) => !seen.has(file) && existsSync(join(ROOT, file)) && renders(file, component, seen));
+}
+
+const WITH_WORDS = ['Components/', 'Pages/']
+  .flatMap((folder) => readdirSync(ROOT + folder, { recursive: true, encoding: 'utf8' }).map((file) => folder + file.replaceAll('\\', '/')))
+  .filter(
+    (file) => file.endsWith('.tsx') && !/\.(spec|stories)\.tsx$/.test(file) && /<(MarkdownEditor|Textarea|textarea)\b/.test(source(file)),
+  )
+  .filter((file) => !file.startsWith('Components/ui/'))
+  .sort();
+
+describe('the words of a form when a link of the page is pressed', () => {
+  it('have a way to stay in each form with room for a text', () => {
+    expect(WITH_WORDS.filter((file) => !(file in FORMS))).toEqual([]);
+  });
+
+  it.each(Object.entries(FORMS))('stay in %s', (file, form) => {
+    if ('later' in form) {
+      // Take the row away once the form asks
+      expect(source(file)).not.toMatch(WAYS.asks);
+      return;
+    }
+    expect(source(file)).toMatch(WAYS[form.way]);
+    for (const parent of 'forms' in form ? form.forms : []) {
+      expect(FORMS).toHaveProperty([parent]);
+      expect(renders(parent, file)).toBe(true);
+    }
+  });
+});

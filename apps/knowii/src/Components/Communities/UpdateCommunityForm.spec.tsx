@@ -1,9 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Community } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { UpdateCommunityForm } from './UpdateCommunityForm';
+
+// The guards that the form gives to the router ("before")
+const router = vi.hoisted(() => ({ guards: new Set<unknown>() }));
+vi.mock('@inertiajs/react', () => ({
+  router: {
+    visit: vi.fn(),
+    on: (_type: string, guard: unknown) => {
+      router.guards.add(guard);
+      return () => router.guards.delete(guard);
+    },
+  },
+}));
 
 const community = {
   cuid: 'c1',
@@ -49,7 +61,17 @@ describe('UpdateCommunityForm', () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
   });
 
-  it('lets the browser ask before a reload loses the changes (#1595)', async () => {
+  it('asks before a link of the page or a reload loses the changes (#1595, #1580)', async () => {
+    const link = () => {
+      let isStopped = false;
+      const visit = { url: new URL('http://localhost/dashboard'), method: 'get', only: [], except: [] };
+      act(() => {
+        for (const guard of [...router.guards]) {
+          (guard as (event: object) => void)({ detail: { visit }, preventDefault: () => (isStopped = true) });
+        }
+      });
+      return isStopped;
+    };
     const reload = () => {
       const event = new Event('beforeunload', { cancelable: true });
       window.dispatchEvent(event);
@@ -62,11 +84,17 @@ describe('UpdateCommunityForm', () => {
     });
     renderForm();
     expect(reload()).toBe(false);
+    expect(link()).toBe(false);
     await userEvent.type(screen.getByLabelText(/Description/), ', new end');
     expect(reload()).toBe(true);
+    expect(link()).toBe(true);
+    expect(await screen.findByRole('dialog', { name: 'Discard your changes?' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByLabelText(/Description/)).toHaveValue('Old description, new end');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Save' }));
     await waitFor(() => expect(reload()).toBe(false));
+    expect(link()).toBe(false);
   });
 
   it('follows the change of another manager, and keeps what the person typed', async () => {

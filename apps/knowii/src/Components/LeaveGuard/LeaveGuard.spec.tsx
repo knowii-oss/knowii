@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { LeaveGuard, leaveWithoutQuestion, visitLeavesPage } from './LeaveGuard';
 
-type Listener = (event: { detail: { visit: Visit }; preventDefault: () => void }) => void;
+type Listener = (event: { detail: { visit: Visit }; defaultPrevented: boolean; preventDefault: () => void }) => void;
 interface Visit {
   method: string;
   url: URL;
@@ -75,7 +75,7 @@ function startVisit(visit: Visit = visitOf()): boolean {
   let prevented = false;
   act(() => {
     for (const listener of inertia.listeners.filter((entry) => entry.type === 'before')) {
-      (listener.callback as Listener)({ detail: { visit }, preventDefault: () => (prevented = true) });
+      (listener.callback as Listener)({ detail: { visit }, defaultPrevented: prevented, preventDefault: () => (prevented = true) });
     }
   });
   return prevented;
@@ -115,6 +115,26 @@ describe('LeaveGuard (#1421, design 6.4 point 7)', () => {
     expect(inertia.visit).toHaveBeenCalledWith('/dashboard', { preserveState: false });
     expect(stopped).toBe(false);
     expect(startVisit()).toBe(true);
+  });
+
+  it('asks one question for two forms with changes on one page, and "Discard" leaves both (#1580)', async () => {
+    render(
+      <>
+        <LeaveGuard when={true} />
+        <LeaveGuard when={true} />
+      </>,
+    );
+    let stopped: boolean | null = null;
+    inertia.visit.mockImplementationOnce(() => {
+      stopped = startVisit();
+    });
+
+    expect(startVisit()).toBe(true);
+    expect(await screen.findAllByRole('dialog', { name: 'Discard your changes?', hidden: true })).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+
+    expect(inertia.visit).toHaveBeenCalledOnce();
+    expect(stopped).toBe(false);
   });
 
   it('"Keep editing" stays on the page: no visit runs', async () => {
