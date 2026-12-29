@@ -26,5 +26,5 @@ docs {
 
   What the community could do until now is kept for it (`kept_plan`), so nothing stops today. The owner gets an email with the reason. `message` says when no email goes.
 
-  Token ability: `instance:write`, for an administrator. Answers 200 with what the `GET` gives, after the change. Errors: 400 without a reason, 404 for a plan of another community, 409 for a plan that ended already.
+  Token ability: `instance:write`, for an administrator. Answers 200 with what the `GET` gives, after the change. Errors: 400 for a reason that is missing or has more than 500 characters, 404 for a plan of another community, 409 for a plan that ended already, 422 while the file does not have a plan that communities have.
 }
