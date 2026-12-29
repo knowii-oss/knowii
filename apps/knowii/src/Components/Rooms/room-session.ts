@@ -62,6 +62,7 @@ const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const FULL_AGAIN_MS = 30 * SECOND;
 const NOTICE_MS = 8 * SECOND;
+const CROWD = 8;
 // A place that opens nothing yet, and a 409, get better in a second or two
 const TRIES = 4;
 // What this person sends can be away for a moment while it is changed
@@ -242,6 +243,11 @@ export class RoomSession extends Watched<RoomSessionState> {
   }
 
   /**
+   * From the 9th person on, a person goes in with the microphone off (design 3.2)
+   */
+  readonly isCrowded = (): boolean => (this.getState().room?.people?.length ?? 0) >= CROWD;
+
+  /**
    * Opens the room and goes to the door. Returns the words of a refusal
    */
   readonly open = async (): Promise<string | null> => {
@@ -267,7 +273,7 @@ export class RoomSession extends Watched<RoomSessionState> {
     }
     this.set({ step: 'door', refusal: null, back: null });
     this.#lookLater();
-    void this.devices.turnOnAsBefore(() => this.getState().step === 'door');
+    void this.devices.turnOnAsBefore((kind) => this.getState().step === 'door' && !(kind === 'microphone' && this.isCrowded()));
   };
 
   readonly toPage = (): void => {
@@ -397,7 +403,7 @@ export class RoomSession extends Watched<RoomSessionState> {
         const answer = await knowiiApiClient.communities.events.room.setCamera(...this.#ids, true);
         if (!answer.ok) {
           if (isWanted()) {
-            this.devices.turnOff('camera');
+            this.devices.turnOff('camera', { isChoice: false });
             this.say(answer.status === 422 ? answer.message : ROOM_WORDS.cannotDo);
           }
           return;
@@ -417,7 +423,7 @@ export class RoomSession extends Watched<RoomSessionState> {
       }
     } catch {
       if (isWanted()) {
-        this.devices.turnOff(kind, { keepsOpen: true });
+        this.devices.turnOff(kind, { keepsOpen: true, isChoice: false });
         this.say(ROOM_WORDS.cannotDo);
       }
     }
@@ -444,7 +450,7 @@ export class RoomSession extends Watched<RoomSessionState> {
         this.#awayTimers[kind] ??= setTimeout(() => {
           delete this.#awayTimers[kind];
           if (this.#arrived[kind]) {
-            this.devices.turnOff(kind, { keepsOpen: true });
+            this.devices.turnOff(kind, { keepsOpen: true, isChoice: false });
             this.say(kind === 'camera' ? ROOM_WORDS.cameraTurnedOff : ROOM_WORDS.microphoneTurnedOff);
           }
         }, STAYS_AWAY_MS);

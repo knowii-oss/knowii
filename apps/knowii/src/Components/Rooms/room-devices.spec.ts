@@ -199,6 +199,12 @@ describe('the devices of a person in a live room (#1933)', () => {
     expect(browser.asked).toEqual([]);
   });
 
+  it('remembers a choice, and not what the page did', async () => {
+    await devices.turnOn('camera');
+    devices.turnOff('camera', { isChoice: false });
+    expect(JSON.parse(localStorage.getItem(ROOM_DEVICES_KEY) ?? '')).toEqual({ camera: { id: 'camera-1', off: false } });
+  });
+
   it.each(['no JSON', '{"camera":3}', 'null'])('starts new with "%s" in the storage', (text) => {
     localStorage.setItem(ROOM_DEVICES_KEY, text);
     expect(new RoomDevices().getState().camera).toMatchObject({ on: false, chosen: null });

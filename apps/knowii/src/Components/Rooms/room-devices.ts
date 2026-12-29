@@ -192,11 +192,11 @@ export class RoomDevices extends Watched<RoomDevicesState> {
   /**
    * Turns on what this person had on the last time, and only what the browser gives without a question
    */
-  async turnOnAsBefore(stillWanted: () => boolean): Promise<void> {
+  async turnOnAsBefore(isWanted: (kind: RoomDeviceKind) => boolean): Promise<void> {
     const kept = readKept();
     // One after the other: a phone can lose the first question when a second one comes
     for (const kind of ROOM_DEVICE_KINDS) {
-      if (kept[kind]?.off === false && (await permissionOf(kind)) === 'granted' && stillWanted() && !this.getState()[kind].on) {
+      if (kept[kind]?.off === false && (await permissionOf(kind)) === 'granted' && isWanted(kind) && !this.getState()[kind].on) {
         await this.turnOn(kind);
       }
     }
@@ -251,16 +251,19 @@ export class RoomDevices extends Watched<RoomDevicesState> {
   }
 
   /**
-   * At the door, off gives the device back. In the room (`keepsOpen`), the microphone stays open and nothing of it is sent
+   * At the door, off gives the device back. In the room (`keepsOpen`), the microphone stays open and nothing of it is sent. The door
+   * remembers what the person chose, and not what the page did for them (`isChoice`)
    */
-  turnOff(kind: RoomDeviceKind, { keepsOpen = false } = {}): void {
+  turnOff(kind: RoomDeviceKind, { keepsOpen = false, isChoice = true } = {}): void {
     this.#presses[kind] += 1;
     if (keepsOpen && kind === 'microphone' && this.getState().microphone.track !== null) {
       this.#change(kind, { on: false, asking: false });
     } else {
       this.#close(kind);
     }
-    this.#keep(kind);
+    if (isChoice) {
+      this.#keep(kind);
+    }
   }
 
   /**

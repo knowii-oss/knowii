@@ -1,0 +1,103 @@
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import type { Author } from '@knowii/common';
+import { FaVideoSlash } from 'react-icons/fa6';
+import { Avatar, Button, Callout } from '@/Components/ui';
+import { DeviceControls, OwnPicture, useDevices } from './DeviceControls';
+import { PeopleThere } from './PeopleThere';
+import { ROOM_WORDS } from './room-words';
+import type { RoomSession } from './room-session';
+
+function AgainIn({ at }: { at: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <>{ROOM_WORDS.againIn(Math.max(0, Math.ceil((at - now) / 1000)))}</>;
+}
+
+export interface DoorProps {
+  session: RoomSession;
+  me: Author;
+  hostName: string | null;
+}
+
+/**
+ * The door of a live room (#1933, rooms design 3.2): the own picture, the level, the sound, who is there, and the way in. Nothing is
+ * sent yet, and "Join" works without any device
+ */
+export function Door({ session, me, hostName }: DoorProps) {
+  const { room, refusal, step, noAnswer } = useSyncExternalStore(session.subscribe, session.getState);
+  const devices = useDevices(session.devices);
+  const people = room?.people ?? [];
+  const isCrowded = session.isCrowded();
+  useEffect(() => {
+    // Once, when it becomes true: the person can turn it on again
+    if (isCrowded && session.devices.getState().microphone.on) {
+      session.devices.turnOff('microphone', { isChoice: false });
+    }
+  }, [isCrowded, session]);
+  const isJoining = step === 'joining';
+  const { microphone, camera } = devices;
+  const joinsWith = microphone.on ? (camera.on ? 'both' : 'microphone') : camera.on ? 'camera' : 'none';
+
+  return (
+    <div className="mx-auto grid w-full max-w-5xl grid-cols-1 gap-x-8 gap-y-4 px-4 pt-3 md:grid-cols-[1.15fr_1fr] md:py-8">
+      <div className="flex min-w-0 flex-col gap-3">
+        <div className="relative aspect-video overflow-hidden rounded-2xl border border-border bg-well">
+          {devices.camera.on ? (
+            <OwnPicture devices={session.devices} />
+          ) : (
+            <div className="flex size-full flex-col items-center justify-center gap-1.5 px-3 pt-9 pb-2 text-center">
+              <Avatar name={me.name} imageUrl={me.avatar_url} size="lg" />
+              <p className="flex items-center gap-2 text-sm text-muted">
+                <FaVideoSlash aria-hidden="true" /> {ROOM_WORDS.camera(false)}
+              </p>
+            </div>
+          )}
+          <p className="absolute top-2 left-2 rounded-md bg-background/85 px-2 py-0.5 text-sm font-bold">{ROOM_WORDS.nobodyHears}</p>
+        </div>
+        <DeviceControls devices={session.devices} isAtDoor />
+      </div>
+
+      <div className="flex min-w-0 flex-col gap-4">
+        <section aria-labelledby="door-people" className="flex flex-col gap-2">
+          <h3 id="door-people" className="text-lg font-extrabold wrap-anywhere">
+            {people.length === 0 && !noAnswer ? ROOM_WORDS.nobodyThere : <PeopleThere people={people} form="words" />}
+          </h3>
+          <PeopleThere people={people} form="pictures" />
+          {hostName !== null && <p className="text-sm text-muted">{ROOM_WORDS.hosts(hostName)}</p>}
+          {noAnswer && <Callout tone="warning">{ROOM_WORDS.noAnswer}</Callout>}
+        </section>
+
+        {/* The button stays in reach on a phone, and not in a window that is too low for it (a large zoom) */}
+        <div className="flex flex-col gap-3 max-md:-mx-4 max-md:border-t max-md:border-border max-md:bg-background max-md:px-4 max-md:py-3 max-md:[@media(height>=24rem)]:sticky max-md:[@media(height>=24rem)]:bottom-0">
+          {refusal && (
+            <div role="alert" className="rounded-lg border border-warning bg-warning/10 p-3">
+              <p className="font-bold">{refusal.text}</p>
+              {refusal.againAt !== null && (
+                // Not read each second
+                <p aria-hidden="true" className="text-sm">
+                  <AgainIn at={refusal.againAt} />
+                </p>
+              )}
+            </div>
+          )}
+          <p role="status" className="text-sm empty:sr-only">
+            {isJoining
+              ? `${ROOM_WORDS.joining}.`
+              : isCrowded && !devices.microphone.on
+                ? ROOM_WORDS.manyThere
+                : ROOM_WORDS.joinWith[joinsWith]}
+          </p>
+          <Button size="lg" fullWidth loading={isJoining} onClick={() => void session.join()}>
+            {isJoining ? ROOM_WORDS.joining : refusal ? ROOM_WORDS.tryAgain : ROOM_WORDS.join}
+          </Button>
+        </div>
+        <p className="pb-4 text-sm text-muted">
+          {ROOM_WORDS.notRecorded} {ROOM_WORDS.noList}
+        </p>
+      </div>
+    </div>
+  );
+}
