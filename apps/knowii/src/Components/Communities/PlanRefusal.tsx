@@ -1,6 +1,6 @@
 import type { PlanNotice } from '@knowii/common';
 import type { CalloutTone } from '@/Components/ui';
-import { Callout, LinkButton } from '@/Components/ui';
+import { Callout, cn, LinkButton } from '@/Components/ui';
 import { PLAN_REFUSAL_WORDS } from './plan-refusal-words';
 
 export interface PlanRefusalProps {
@@ -10,28 +10,39 @@ export interface PlanRefusalProps {
    */
   inForm?: boolean;
   tone?: CalloutTone;
+  /**
+   * Of the words: a choice that the plan does not give names them in `aria-describedby`
+   */
+  id?: string;
   className?: string;
+}
+
+/**
+ * The way to the plans, for the owner and the admins only
+ */
+export function SeePlans({ href, inForm = false, className }: { href: string; inForm?: boolean; className?: string }) {
+  return (
+    <LinkButton
+      href={href}
+      variant="secondary"
+      size="sm"
+      className={cn('touch-target', className)}
+      {...(inForm ? { target: '_blank', rel: 'noreferrer' } : {})}
+    >
+      {PLAN_REFUSAL_WORDS.seePlans} {inForm && <span className="sr-only">{PLAN_REFUSAL_WORDS.inNewTab}</span>}
+    </LinkButton>
+  );
 }
 
 /**
  * What the plan of a community does not give, before a person presses something (#1910): it stands where the button would be, and never
  * hides what is there already. The words are of the server. Only the owner and the admins get a way to the plans
  */
-export function PlanRefusal({ notice, inForm = false, tone, className }: PlanRefusalProps) {
+export function PlanRefusal({ notice, inForm = false, tone, id, className }: PlanRefusalProps) {
   return (
     <Callout tone={tone} className={className}>
-      <p>{notice.message}</p>
-      {notice.plan_url !== undefined && (
-        <LinkButton
-          href={notice.plan_url}
-          variant="secondary"
-          size="sm"
-          className="touch-target mt-2"
-          {...(inForm ? { target: '_blank', rel: 'noreferrer' } : {})}
-        >
-          {PLAN_REFUSAL_WORDS.seePlans} {inForm && <span className="sr-only">{PLAN_REFUSAL_WORDS.inNewTab}</span>}
-        </LinkButton>
-      )}
+      <p id={id}>{notice.message}</p>
+      {notice.plan_url !== undefined && <SeePlans href={notice.plan_url} inForm={inForm} className="mt-2" />}
     </Callout>
   );
 }

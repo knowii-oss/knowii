@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import type { ClosedGates } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
 import { eventFixture, eventsCommunity, eventsRoute, eventsSpace } from '@/test-utils/events';
 import EventFormPage from './Form';
@@ -40,7 +41,7 @@ const props = {
   space: eventsSpace,
   spaceGroups: [],
   timeZones: ['UTC', 'Europe/Brussels'],
-  rooms: { max_people: 8, longest_minutes: 40 },
+  rooms: { max_people: 8, longest_minutes: 40, own_people: null },
   // The owner or an admin: the field "Host" is theirs (ADR 0053 point 5)
   permissions: { canNotifyNow: false, canManageAllEvents: true, canChooseHost: true },
 };
@@ -78,6 +79,23 @@ describe('the page of the form of an event (#1514, design 6.3)', () => {
     expect(screen.getByLabelText('Meeting address')).toHaveValue('https://meet.example.com/abc');
     expect(screen.getByRole('button', { name: 'Remove Grace Hopper' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeInTheDocument();
+  });
+
+  it('gives the form what the plan of the community does not give (#1910)', () => {
+    const message = 'Live rooms are in the plan Oak.';
+    const page = (closed_gates?: ClosedGates) => (
+      <AppDataProvider>
+        <EventFormPage {...props} rooms={null} event={null} {...(closed_gates === undefined ? {} : { closed_gates })} />
+      </AppDataProvider>
+    );
+    const { rerender } = render(page({ rooms: { message } }));
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Here, in a live room' })).toBeDisabled();
+    for (const nothing of [null, undefined, {}]) {
+      rerender(page(nothing));
+      expect(screen.queryByText(message)).toBeNull();
+      expect(screen.queryByRole('radio', { name: 'Here, in a live room' })).toBeNull();
+    }
   });
 
   it('has no field "Host" for a member: they host the event that they create', () => {

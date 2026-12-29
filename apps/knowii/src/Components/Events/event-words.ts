@@ -248,6 +248,8 @@ export const EVENT_WORDS = {
   eventPublished: 'Event published',
   changesSaved: 'Changes saved',
   fixTheFields: 'Not saved. Some fields need a change: see the message next to each one.',
+  // Before the words about the plan of the community (#1910): they do not say it
+  notSaved: 'Not saved.',
   // [Q] A publication takes two or three requests. What is saved when a later one fails, after the message of the server
   savedNotPublished: 'Your changes are saved. The event is not published.',
 
