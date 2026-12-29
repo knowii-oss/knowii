@@ -124,7 +124,7 @@ The list of four hours with twelve people who talk, mute and share takes about 9
 Each track counts its own time from a number of its own. The media server passes on the reports of each sender, which say the clock of the sender for a count. The recorder brings them to its own clock:
 
 1. The reports of the last 60 seconds with the smallest delay place the clock of a person. All tracks of one connection share one value, so a voice and its picture stay together.
-2. A track without a report starts with the arrival of its packets, and goes over to the reports when two of them agree. Later, two reports that agree can still say that the count became another one. They change nothing when the sounds since the last report came as late as the pictures of the same person: a browser can send wrong reports after two pauses in one second.
+2. A track without a report starts with the arrival of its packets, and goes over to the reports when two of them agree. Later, two reports that agree can still say that the count became another one. Two are not enough when the sound still comes as much later than the pictures of the same person as before: a browser can send wrong reports after two pauses in one second. Then it takes five, because the pictures can also have become late.
 3. A sound waits 0.8 seconds before it is written. A browser stops the count of a microphone that is off, or lets it jump, and the wait shows this before a sound gets a wrong time.
 4. A packet that is missing can still come for 1.5 seconds. Then a picture waits for the next full one, which the recorder asks for. A sound goes on.
 

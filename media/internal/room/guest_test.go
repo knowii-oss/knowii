@@ -28,7 +28,7 @@ func TestAGuestSeesNothingOfTheRecorder(t *testing.T) {
 		t.Skip("no media server: run bash tools/test/rooms.sh")
 	}
 	Silence()
-	const name, guestID, otherID, recorderID = "contract-guest", "rooms-test-looks", "rooms-test-other", "recorder-that-nobody-sees"
+	const name, guestID, otherID, recorderID = "contract-looks", "rooms-test-looks", "rooms-test-other", "recorder-that-nobody-sees"
 	rooms := lksdk.NewRoomServiceClient(address, key, secret)
 	if _, err := rooms.CreateRoom(t.Context(), &livekit.CreateRoomRequest{Name: name}); err != nil {
 		t.Fatal(err)

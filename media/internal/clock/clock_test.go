@@ -77,6 +77,33 @@ func TestMadeSources(t *testing.T) {
 		}
 		return 0
 	}
+	encoder := func(from int64) func(at int64) int64 { // from a moment on, the pictures take 150 ms to be made
+		return func(at int64) int64 {
+			if at > from {
+				return 150 * ms
+			}
+			return 0
+		}
+	}
+	freed := func(at int64) int64 { // the way takes 250 ms longer, stands still for 0.7 s, and then all comes in 140 ms and fast again
+		switch {
+		case at < 20*Second:
+			return 0
+		case at < 60*Second:
+			return 250 * ms
+		case at < 60700*ms:
+			return 60700*ms - at + (at-60*Second)/5
+		}
+		return max(0, 60840*ms-at)
+	}
+	other := func(s *source) *source { // a second sound of the same person
+		s.name = "screen sound"
+		return s
+	}
+	rare := func(s *source) *source { // a shared screen that does not change
+		s.every = 20 * Second
+		return s
+	}
 	crumbs := make([]step, 40) // the sound falls behind by 20 ms, again and again: no hole is large enough to be seen
 	for i := range crumbs {
 		crumbs[i] = step{60*Second + int64(i)*100*ms, 20 * ms}
@@ -119,6 +146,10 @@ func TestMadeSources(t *testing.T) {
 		{"the network gets slower, and the count of the sound jumps in a mute", []*source{slow(reports(mute(microphone(step{65500 * ms, -600 * ms}), 65*Second, 70*Second)), worse), slow(reports(camera()), worse)}, right, 0},
 		{"the network gets slower and hides a small jump until the second report", []*source{slow(reports(mute(microphone(step{65500 * ms, -200 * ms}), 65*Second, 70*Second)), worse), slow(reports(camera()), worse)}, within{"sound": 250, "camera": 0}, 76},
 		{"no camera, and the network gets fast again", []*source{slow(reports(microphone()), better)}, within{"sound": 700}, 108},
+		{"the pictures always come later, and the sound stands still", []*source{reports(microphone(step{60 * Second, 400 * ms})), slow(reports(camera()), encoder(0))}, within{"sound": 400, "camera": 0}, 69},
+		{"the pictures become late when the sound stands still", []*source{reports(microphone(step{60 * Second, 150 * ms})), slow(reports(camera()), encoder(60*Second))}, within{"sound": 900, "camera": 0}, 78},
+		{"two sounds of a person stand still, and no picture comes", []*source{reports(microphone(step{60 * Second, 400 * ms})), other(reports(microphone(step{60 * Second, 400 * ms}))), rare(camera())}, within{"sound": 400, "screen sound": 400}, 69},
+		{"the network stands still and is faster after that", []*source{slow(reports(microphone()), freed), slow(reports(camera()), freed)}, right, 0},
 		{"the network gets slower", []*source{slow(reports(microphone()), worse), slow(reports(camera()), worse)}, right, 0},
 	}
 	for _, c := range cases {
@@ -160,6 +191,39 @@ func TestReportsThatThePacketsRefuse(t *testing.T) {
 	}
 	sound.mutes = [][2]int64{{60140 * ms, 60500 * ms}}
 	check(t, play(t, 120*Second, sound, camera().tell(3*Second, 120*Second)), within{"sound": 0, "camera": 0})
+}
+
+// The pictures of this person always come 150 ms later. The wrong reports are believed for a while, and must not become the measure
+// for the right ones that follow.
+func TestWrongReportsAreNoMeasure(t *testing.T) {
+	sound := microphone(step{53500 * ms, 347 * ms}, step{53900 * ms, 671 * ms}, step{60500 * ms, 344 * ms}).tell(3*Second, 120*Second)
+	for k := range sound.reports {
+		if r := &sound.reports[k]; r.at > 55*Second && r.at < 66*Second {
+			r.count += 371 * 48
+		}
+	}
+	sound.mutes = [][2]int64{{60140 * ms, 60500 * ms}}
+	pictures := camera().tell(3*Second, 120*Second)
+	pictures.delay = func(int64) int64 { return 150 * ms }
+	got := play(t, 120*Second, sound, pictures)
+	check(t, got, within{"sound": 1000, "camera": 0})
+	if got["sound"].late > 74000 {
+		t.Errorf("the last wrong report came at 63 s, and the sound is wrong until %d ms", got["sound"].late)
+	}
+}
+
+// Against the packets, only reports that agree and come one after the other can win.
+func TestOnlyStrangeReportsInARowCount(t *testing.T) {
+	for name, by := range map[string][]int64{"with right ones between": {0, 0, 200, 200}, "that do not agree": {200, 200, 400, 400}} {
+		s := samples{rate: 1000, proved: true}
+		s.report(0, 0)
+		for i := range int64(20) {
+			s.report(i*1000, i*Second+by[i%4]*ms)
+		}
+		if s.target != 0 {
+			t.Errorf("strange reports %s moved the sound to %d", name, s.target)
+		}
+	}
 }
 
 func TestOnlyReportsMoveThePerson(t *testing.T) {
