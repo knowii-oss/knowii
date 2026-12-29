@@ -132,7 +132,7 @@ export function CommentForm({
     return () => sayDraft.current?.(false);
   }, [hasDraft]);
 
-  const submit = form.handleSubmit(async (values) => {
+  const submit = async (values: CommentFormValues) => {
     const sent = form.getValues('body');
     const error = await onSubmit(values);
     if (error && root.current === null) {
@@ -149,14 +149,14 @@ export function CommentForm({
         form.reset({ body: '' });
       }
     }
-  });
+  };
 
   const error = form.formState.errors.body?.message;
 
   return (
     <form
       ref={root}
-      onSubmit={submit}
+      onSubmit={(event) => void form.handleSubmit(submit)(event)}
       // Escape closes a reply or an edit form, like "Cancel" (#1624), but only while the text is not changed: one key
       // must not lose what a person wrote (#1563). The editor keeps Escape while its suggestions or one of its panels
       // are open (they prevent the default).
