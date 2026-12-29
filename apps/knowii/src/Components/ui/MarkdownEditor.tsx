@@ -162,6 +162,11 @@ export function MarkdownEditor({
 }: MarkdownEditorProps) {
   const baseId = useId();
   const isLocked = disabled || readOnly;
+  // For an upload that ends after the render that started it
+  const locked = useRef(isLocked);
+  useEffect(() => {
+    locked.current = isLocked;
+  }, [isLocked]);
   const [tab, setTab] = useState<Tab>('write');
   // An error is about the text: the editor shows it again, so that the focus can go there (`useFocusOnRefusal`)
   const [wasInvalid, setWasInvalid] = useState(invalid);
@@ -300,7 +305,7 @@ export function MarkdownEditor({
    * type, files that are too large and files over the limit per insert are left out, with a message.
    */
   const addImages = (files: File[]) => {
-    if (!images || files.length === 0 || pendingImages?.busy) {
+    if (!images || isLocked || files.length === 0 || pendingImages?.busy) {
       return;
     }
     const accepted = files.filter((file) => images.acceptedTypes.includes(file.type) && file.size <= images.maxSizeBytes);
@@ -359,7 +364,7 @@ export function MarkdownEditor({
    * images that failed. Without room for an image, the next images are not sent, and the member chooses how to go on.
    */
   const insertImages = async () => {
-    if (!images || !pendingImages || pendingImages.busy) {
+    if (!images || !pendingImages || pendingImages.busy || isLocked) {
       return;
     }
     const { position } = pendingImages;
@@ -406,7 +411,8 @@ export function MarkdownEditor({
             : { ...other, status: 'uploaded', url: result.url },
       );
     }
-    if (items.some((item) => item.url === null)) {
+    // The text went out meanwhile and takes no more: the images wait for the next press, and nothing uploads twice
+    if (items.some((item) => item.url === null) || locked.current) {
       show(false);
       return;
     }
@@ -448,7 +454,7 @@ export function MarkdownEditor({
   };
 
   const insertVideo = () => {
-    if (!pendingVideo) {
+    if (!pendingVideo || isLocked) {
       return;
     }
     const url = pendingVideo.url.trim();
@@ -478,7 +484,7 @@ export function MarkdownEditor({
 
   const insertMention = (suggestion: MentionSuggestion) => {
     const textarea = textareaRef.current;
-    if (!textarea || mention === null) {
+    if (!textarea || isLocked || mention === null) {
       return;
     }
     const caret = textarea.selectionStart;
@@ -808,7 +814,11 @@ export function MarkdownEditor({
             busy={pendingImages.busy}
             message={pendingImages.message}
             noRoom={pendingImages.noRoom ?? null}
-            onInsertUploaded={() => writeImages(pendingImages.items, positionNow(pendingImages.text ?? value, pendingImages.position))}
+            onInsertUploaded={() => {
+              if (!isLocked) {
+                writeImages(pendingImages.items, positionNow(pendingImages.text ?? value, pendingImages.position));
+              }
+            }}
             onChange={(items) => setPendingImages({ ...pendingImages, items, message: null, noRoom: null })}
             onInsert={() => void insertImages()}
             onCancel={cancelImages}

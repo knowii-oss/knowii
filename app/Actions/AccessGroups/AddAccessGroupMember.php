@@ -18,7 +18,7 @@ use Illuminate\Validation\ValidationException;
 
 class AddAccessGroupMember implements AddsAccessGroupMembers
 {
-    public const EMAIL_SELECTOR_MESSAGE = 'Only the owner and the administrators add a member by email address. Use the username.';
+    public const EMAIL_SELECTOR_MESSAGE = 'Only the owner and the admins add a member by email address. Use the username.';
 
     /**
      * Add a member of the community to an access group (#1241, ADR 0025). The member is named by exactly one of

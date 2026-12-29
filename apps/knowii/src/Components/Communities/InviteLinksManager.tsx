@@ -195,7 +195,8 @@ export function InviteLinksManager({ communityCuid, permissions, refreshKey = 0 
   // A list that did not come is not an empty list (#1595)
   const [linksFailed, setLinksFailed] = useState(false);
   const [tries, setTries] = useState(0);
-  const [choicesState, setChoicesState] = useState<'ready' | 'failed' | 'retrying'>('ready');
+  const [choicesError, setChoicesError] = useState('');
+  const [retryingChoices, setRetryingChoices] = useState(false);
   const [choiceTries, setChoiceTries] = useState(0);
   const [choices, setChoices] = useState<{ accessGroups: InviteLinkGroupChoice[]; memberTags: MemberTag[] }>({
     accessGroups: [],
@@ -240,7 +241,8 @@ export function InviteLinksManager({ communityCuid, permissions, refreshKey = 0 
       if (!active) {
         return;
       }
-      setChoicesState(groups?.ok === false || tags?.ok === false ? 'failed' : 'ready');
+      setRetryingChoices(false);
+      setChoicesError(INVITATION_WORDS.choicesNotLoaded(groups?.ok === false, tags?.ok === false));
       setChoices({
         // A group with entitlement keys is fed by a rule: a link cannot give it (the server checks it too)
         accessGroups: groups?.ok
@@ -294,12 +296,12 @@ export function InviteLinksManager({ communityCuid, permissions, refreshKey = 0 
         <p className="text-sm text-muted">{INVITE_LINK_WORDS.sectionDescription}</p>
 
         {/* Without them, a new link gives no group and no tag, and its form does not offer them */}
-        {choicesState !== 'ready' && (
+        {choicesError !== '' && (
           <LoadError
-            message={INVITATION_WORDS.choicesNotLoaded}
-            retrying={choicesState === 'retrying'}
+            message={choicesError}
+            retrying={retryingChoices}
             onRetry={() => {
-              setChoicesState('retrying');
+              setRetryingChoices(true);
               setChoiceTries((all) => all + 1);
             }}
             focusAfterLoad={() => document.getElementById('invite-links-title')}

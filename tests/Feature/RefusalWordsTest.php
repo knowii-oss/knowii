@@ -76,12 +76,29 @@ function refusalWordsNotOurs(string $source): array
             if ($text === ';' || ($text === ')' && $depth === 0)) {
                 $depth = null;
             }
-        } elseif (in_array($kind, [T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE], true)) {
+        } elseif (in_array($kind, [T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE, T_INLINE_HTML], true)) {
             $texts[] = $text;
         }
     }
 
-    return array_values(preg_grep('/\b[Pp]lease\b|\b[Tt]ry again later\b|\bsuccessfully\b|\b[Ff]ailed to\b/', $texts) ?: []);
+    // The page of a server failure (500) is the one that does not know what the person did: "Something went wrong on our side"
+    $notOurs = '/\b([Pp]lease|[Tt]ry again later|successfully|[Ff]ailed to|[Ss]omething went wrong(?! on our side)|[Uu]nable to|[Aa]n (unexpected )?error (has )?occurred|[Oo]ops)\b/';
+
+    return array_values(preg_grep($notOurs, $texts) ?: []);
+}
+
+/**
+ * The source of each file of these places, one after the other
+ */
+function refusalWordsSources(string ...$places): string
+{
+    $sources = [];
+    foreach ($places as $place) {
+        $paths = File::isDirectory($place) ? array_map(static fn (SplFileInfo $file): string => $file->getPathname(), File::allFiles($place)) : [$place];
+        array_push($sources, ...array_map(File::get(...), $paths));
+    }
+
+    return implode("\n", $sources);
 }
 
 test('a standard text never comes as words for the person', function (int $status, Closure $outcome) {
@@ -130,14 +147,18 @@ test('the category changes neither the type nor the status of a refusal with wor
     refusalWordsAnswerTo(fn () => new AuthorizationException(REFUSAL_WORDS_OWN))->assertForbidden()->assertJsonPath('type', 'authorizationIssue');
 });
 
-test('no text of the application says "Please", "successfully" or "Failed to", or to try again later without a time', function (string $source, int $found) {
+test('no text of the application says "Please", "successfully", "Failed to" or "Something went wrong", or to try again later without a time', function (string $source, int $found) {
     expect(refusalWordsNotOurs($source))->toHaveCount($found);
 })->with([
-    'the sources' => [fn () => implode("\n", array_map(static fn (SplFileInfo $file): string => File::get($file->getPathname()), File::allFiles(app_path()))), 0],
+    'the sources' => [fn () => refusalWordsSources(app_path(), base_path('bootstrap/app.php'), lang_path('en')), 0],
+    'the emails and the pages of the server' => [fn () => refusalWordsSources(resource_path('views')), 0],
+    'a view' => ['<p>{{ $name }}, please open this link.</p>', 1],
     'a text that asks' => ["<?php \$text = 'We could not save it. Please try again.';", 1],
     'a text with a value in it' => ['<?php $text = "The bot check of $name failed. Try again later.";', 1],
     'a success' => ["<?php return self::success('Post updated successfully');", 1],
     'what the application tried' => ["<?php throw new TechnicalException('Failed to store the file');", 1],
     'a line of the log, and a text after it' => ["<?php Log::warning('Failed to store the file', ['path' => basename(\$path)]); \$text = 'Please wait';", 1],
+    'a failure without its cause' => ["<?php \$text = 'Something went wrong. Try again.';", 1],
+    'what the application was not able to do' => ["<?php throw new BusinessException('Unable to store the image');", 1],
     'a comment' => ['<?php // Please try again later', 0],
 ]);

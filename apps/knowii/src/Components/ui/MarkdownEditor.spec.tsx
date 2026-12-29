@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ImageUploader, MentionSource } from './MarkdownEditor';
 import { findMentionQuery, MarkdownEditor } from './MarkdownEditor';
@@ -12,6 +12,7 @@ function Harness({
   initial = '',
   compact = false,
   invalid = false,
+  readOnly = false,
 }: {
   renderPreview: (markdown: string, signal: AbortSignal) => Promise<string | null>;
   mentions?: MentionSource;
@@ -19,6 +20,7 @@ function Harness({
   initial?: string;
   compact?: boolean;
   invalid?: boolean;
+  readOnly?: boolean;
 }) {
   const [value, setValue] = useState(initial);
   return (
@@ -33,6 +35,7 @@ function Harness({
         images={images}
         compact={compact}
         invalid={invalid}
+        readOnly={readOnly}
       />
     </>
   );
@@ -446,6 +449,47 @@ describe('MarkdownEditor', () => {
     finish({ url: '/storage/uploads/a.webp' });
 
     await waitFor(() => expect(body).toHaveValue('Before and after\n![A chart](/storage/uploads/a.webp)\n'));
+  });
+
+  it('changes nothing while its form is on its way, and an image that is uploaded waits (#1595)', async () => {
+    mockPreviews();
+    let finish: (result: { url: string }) => void = () => undefined;
+    const upload = vi.fn(() => new Promise<{ url: string }>((resolve) => (finish = resolve)));
+    const editor = (readOnly: boolean) => (
+      <Harness renderPreview={vi.fn()} images={uploader(upload)} initial="Before" readOnly={readOnly} />
+    );
+    const { container, rerender } = render(editor(false));
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    await userEvent.upload(container.querySelector('input[type=file]') as HTMLInputElement, png('a.png'));
+    const alt = screen.getByRole('textbox', { name: 'Image description (alt text)' });
+    await waitFor(() => expect(alt).toHaveFocus());
+    await userEvent.type(alt, 'A chart{Enter}');
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
+
+    rerender(editor(true));
+    await act(async () => finish({ url: '/storage/uploads/a.webp' }));
+    fireEvent.drop(body, { dataTransfer: { files: [png('b.png')], types: ['Files'] } });
+    const insert = screen.getByRole('button', { name: 'Insert the image' });
+    await userEvent.click(insert);
+    expect(body).toHaveValue('Before');
+
+    // The server refused: the next press puts the image in the text, and nothing goes to the server twice
+    rerender(editor(false));
+    await userEvent.click(insert);
+    await waitFor(() => expect(body).toHaveValue('![A chart](/storage/uploads/a.webp)\nBefore'));
+    expect(upload).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes no video while its form is on its way (#1595)', async () => {
+    const { rerender } = render(<Harness renderPreview={vi.fn()} initial="Watch this:" />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add a video' }));
+    const address = screen.getByRole('textbox', { name: 'Video address (YouTube or Vimeo)' });
+    await userEvent.type(address, 'https://youtu.be/dQw4w9WgXcQ');
+
+    rerender(<Harness renderPreview={vi.fn()} initial="Watch this:" readOnly />);
+    await userEvent.type(address, '{Enter}');
+    expect(screen.getByRole('textbox', { name: 'Body' })).toHaveValue('Watch this:');
+    expect(address).toBeInTheDocument();
   });
 
   it('keeps a dropped file that is not an image out of the browser, and cancels the images with Escape (#1207)', async () => {

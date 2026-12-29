@@ -324,8 +324,8 @@
 }
 
 /*
- * From sm up, a dialog is in the middle, with its actions at the right of its foot: the messages show at the left while a dialog is
- * open, so that the next try after a failure is one press away (#1595)
+ * From sm up, a dialog is in the middle, and the buttons that send or close its form are at the right of its foot: the messages show at
+ * the left while a dialog is open, so that the next try after a failure is one press away (#1595)
  */
 :root:has([data-slot='dialog-panel']:not([data-leave])) {
   @variant sm {

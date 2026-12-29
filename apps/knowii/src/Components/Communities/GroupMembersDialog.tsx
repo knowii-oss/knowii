@@ -32,7 +32,7 @@ type LoadState = 'loading' | 'failed' | 'retrying' | 'ready';
 /**
  * The answer of the server to a moderator who adds a member by email address
  */
-const EMAIL_SELECTOR_MESSAGE = 'Only the owner and the administrators add a member by email address. Use the username.';
+const EMAIL_SELECTOR_MESSAGE = 'Only the owner and the admins add a member by email address. Use the username.';
 
 /**
  * The next page starts one earlier: a person who was in the list on the server is not there any more, or stands after it

@@ -134,7 +134,8 @@ export function CommunityMembersManager({
     memberTags: [],
   });
   // They did not come: never a form that offers nothing without a word (#1595)
-  const [choicesState, setChoicesState] = useState<'ready' | 'failed' | 'retrying'>('ready');
+  const [choicesError, setChoicesError] = useState('');
+  const [retryingChoices, setRetryingChoices] = useState(false);
   const [choiceTries, setChoiceTries] = useState(0);
   const [grants, setGrants] = useState<InvitationGrants>(NO_INVITATION_GRANTS);
   const [grantsError, setGrantsError] = useState('');
@@ -266,7 +267,8 @@ export function CommunityMembersManager({
       if (!active) {
         return;
       }
-      setChoicesState(groups?.ok === false || tags?.ok === false ? 'failed' : 'ready');
+      setRetryingChoices(false);
+      setChoicesError(INVITATION_WORDS.choicesNotLoaded(groups?.ok === false, tags?.ok === false));
       setGrantChoices({
         accessGroups: groups?.ok
           ? groups.data.map((group) => ({ cuid: group.cuid, name: group.name, isForNewMembers: group.for_new_members }))
@@ -508,13 +510,13 @@ export function CommunityMembersManager({
                 Invite
               </Button>
               {grantsError !== '' && <InputError className="basis-full" message={grantsError} />}
-              {choicesState !== 'ready' && (
+              {choicesError !== '' && (
                 <div className="basis-full">
                   <LoadError
-                    message={INVITATION_WORDS.choicesNotLoaded}
-                    retrying={choicesState === 'retrying'}
+                    message={choicesError}
+                    retrying={retryingChoices}
                     onRetry={() => {
-                      setChoicesState('retrying');
+                      setRetryingChoices(true);
                       setChoiceTries((all) => all + 1);
                     }}
                     focusAfterLoad={() => document.getElementById(INVITATION_EMAIL_ID)}

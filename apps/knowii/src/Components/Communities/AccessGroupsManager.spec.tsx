@@ -272,7 +272,7 @@ describe('AccessGroupsManager (#1241)', () => {
     await userEvent.type(within(dialog).getByLabelText('Username'), 'grace@example.com');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
     expect(
-      await within(dialog).findByText('Only the owner and the administrators add a member by email address. Use the username.'),
+      await within(dialog).findByText('Only the owner and the admins add a member by email address. Use the username.'),
     ).toBeInTheDocument();
     expect(add).not.toHaveBeenCalled();
 
@@ -620,6 +620,17 @@ describe('AccessGroupsManager space groups (#1422)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(set).toHaveBeenCalledWith('c1', 'g1', []));
+    expect(screen.getByRole('dialog', { name: 'Space groups of Paid members' })).toBeInTheDocument();
+
+    // Open for the refusal, whatever the person presses before the answer (#1595)
+    let answer: (value: typeof refusal) => void = () => undefined;
+    const refusal = { ok: false as const, status: 409, message: 'Another person changed it.', errors: {} };
+    set.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await act(async () => answer(refusal));
+    expect(await screen.findByText('Another person changed it.')).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Space groups of Paid members' })).toBeInTheDocument();
   });
 

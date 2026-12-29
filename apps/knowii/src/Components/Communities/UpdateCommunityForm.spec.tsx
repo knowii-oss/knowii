@@ -49,6 +49,26 @@ describe('UpdateCommunityForm', () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
   });
 
+  it('lets the browser ask before a reload loses the changes (#1595)', async () => {
+    const reload = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    vi.spyOn(knowiiApiClient.communities, 'update').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { ...community, description: 'Old description, new end' },
+    });
+    renderForm();
+    expect(reload()).toBe(false);
+    await userEvent.type(screen.getByLabelText(/Description/), ', new end');
+    expect(reload()).toBe(true);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(reload()).toBe(false));
+  });
+
   it('follows the change of another manager, and keeps what the person typed', async () => {
     const formOf = (value: Community) => (
       <AppDataProvider>

@@ -185,7 +185,8 @@ export function PageEditor({ open, communityCuid, spaceCuid, spaceName, mode = '
       // Escape, a click outside and "Cancel" ask before they lose the text (#1563). A save closes without a question.
       hasUnsavedChanges={form.formState.isDirty && !form.formState.isSubmitting}
       sending={form.formState.isSubmitting}
-      keepsText={mode !== 'section'}
+      // While the kept text waits for a choice ("Use my text" or "Discard"), the browser keeps no new words
+      keepsText={mode !== 'section' && kept.state !== 'changed'}
       footer={
         <>
           <DialogCloseButton>Cancel</DialogCloseButton>

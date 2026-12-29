@@ -364,6 +364,7 @@ describe('CommentSection', () => {
     await userEvent.click(form.getByRole('button', { name: sends }));
 
     await userEvent.type(editor, ' and two{Escape}');
+    await userEvent.click(form.getByRole('button', { name: /^Bold/ }));
     expect(editor).toHaveValue(sent);
     expect(form.getByRole('button', { name: 'Cancel' })).toBeDisabled();
 
@@ -387,6 +388,42 @@ describe('CommentSection', () => {
 
     await userEvent.clear(screen.getByRole('textbox', { name: 'Write a comment' }));
     expect(reload()).toBe(false);
+
+    // On its way to the server: nothing to lose
+    vi.spyOn(knowiiApiClient.communities.comments, 'create').mockReturnValue(new Promise(() => undefined));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Write a comment' }), 'One');
+    await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+    expect(reload()).toBe(false);
+  });
+
+  it('keeps the form of an edit without a change until the answer, also on Escape (#1595)', async () => {
+    let answer: (value: never) => void = () => undefined;
+    vi.spyOn(knowiiApiClient.communities.comments, 'update').mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    renderSection();
+    await chooseInMenu('the comment by Ada', 'Edit');
+    const editor = document.activeElement as HTMLTextAreaElement;
+    await userEvent.click(within(editor.closest('form') as HTMLElement).getByRole('button', { name: 'Save' }));
+
+    fireEvent.keyDown(editor, { key: 'Escape' });
+    expect(editor).toBeInTheDocument();
+    await act(async () => answer({ ok: false, status: 500, message: 'We could not save the comment. Try again.', errors: {} } as never));
+    expect(await screen.findByText('We could not save the comment. Try again.')).toBeInTheDocument();
+  });
+
+  it('lets a person write "@" when the search of the members does not work (#1595)', async () => {
+    const search = vi
+      .spyOn(knowiiApiClient.communities.members, 'search')
+      .mockResolvedValue({ ok: false, status: 0, message: 'Could not reach the server.', errors: {} });
+    renderSection();
+    const editor = screen.getByRole('textbox', { name: 'Write a comment' });
+    await userEvent.type(editor, 'Thanks @ad');
+    await waitFor(() => expect(search).toHaveBeenCalled());
+    await act(async () => Promise.resolve());
+
+    await userEvent.type(editor, 'a');
+    expect(editor).toHaveValue('Thanks @ada');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('sends the same words again after a refusal, and says each refusal', async () => {

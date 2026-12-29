@@ -281,7 +281,7 @@ A failure of the sign-in sends the person back to the sign-in page, or to the pr
 | The person signed in or out on the platform during the flow                                   | "You signed in or out while this was going on. Try again."                                                   |
 | `email_verified` is not `true` for a person without a connected account                       | "The provider has not verified your email address. Verify it there, then try again."                         |
 | No usable `email` for a person without a connected account                                    | "The provider did not send an email address that we can use. Add one to your account there, then try again." |
-| The address matches several accounts, or the account is connected to another provider account | A sentence that asks the person to contact the administrators, or to sign in the way they did before         |
+| The address matches several accounts, or the account is connected to another provider account | A sentence that asks the person to sign in the way they did before, or to write to the operator of this site |
 | The provider account is connected to another member (when a member connects it)               | "This account is already connected to another member of this site."                                          |
 | The new sign-in: no `auth_time`, an old `auth_time`, or another `sub`                         | A sentence that says why, and "Your account was not changed."                                                |
 

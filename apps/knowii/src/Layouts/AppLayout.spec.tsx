@@ -6,7 +6,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { AppDataProvider, keepFilmPlace, knowiiApiClient, readFilmPlace, readKeptText, writeKeptText } from '@knowii/common';
-import { Toaster } from '@/Components/ui';
+import { Toaster, useAskBeforeReload } from '@/Components/ui';
 import AppLayout from './AppLayout';
 import { TitleBarEndContext } from './title-bar-end';
 
@@ -388,6 +388,44 @@ describe('AppLayout for a member (#1476)', () => {
     expect(readFilmPlace('u1', 'f1')).toBeNull();
     expect(readFilmPlace('u2', 'f1')).toBe(500);
     window.localStorage.clear();
+  });
+
+  it('leaves the page after "Log out" without a question of the browser: the session is over (#1595)', () => {
+    function Draft() {
+      useAskBeforeReload(true);
+      return null;
+    }
+    const reload = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    // The router leaves by a full load of the address that the server gives
+    const leaves = () => {
+      for (const { callback } of routerListeners.filter((listener) => listener.type === 'location')) {
+        (callback as () => void)();
+      }
+    };
+    page.user = member;
+    vi.spyOn(knowiiApiClient.notifications, 'count').mockResolvedValue({ ok: true, message: '', data: { count: 0, messages: 0 } });
+    render(
+      <AppDataProvider>
+        <AppLayout browserPageTitle="A space">
+          <Draft />
+        </AppLayout>
+      </AppDataProvider>,
+    );
+
+    // Another visit that ends with a full load can lose the words: the browser asks
+    startVisit('get', '/community/tests');
+    leaves();
+    expect(reload()).toBe(true);
+
+    // "Log out" can fail: the words stay safe until its answer
+    startVisit('post', '/logout');
+    expect(reload()).toBe(true);
+    leaves();
+    expect(reload()).toBe(false);
   });
 
   it('has the entry "My events" after "Catch up" and before "Edit profile" (#1515)', async () => {

@@ -147,7 +147,11 @@ function FormDialog({ open, community, target, operator, onClose, onAfterClose, 
     }
     // A limit, a refusal: the words of the server
     setFailure(
-      refusalBesideFields(result, ['reason', 'text', 'good_faith'], (field, { message }) => setError(field, { type: 'server', message })),
+      refusalBesideFields(
+        result,
+        values.reason === 'illegal' ? ['reason', 'text', 'good_faith'] : ['reason', 'text'],
+        (field, { message }) => setError(field, { type: 'server', message }),
+      ),
     );
     refused();
   }, refused);
