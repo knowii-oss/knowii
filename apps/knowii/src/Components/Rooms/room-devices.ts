@@ -1,0 +1,347 @@
+import { z } from 'zod';
+import { Watched } from './watched';
+
+/*
+ * The camera and the microphone of this person (#1933): the one owner of their tracks, from the door to the end of the session. A
+ * phone stops the first track when a page asks for the same device a second time, so nobody else asks the browser for one.
+ */
+
+export type RoomDeviceKind = 'microphone' | 'camera';
+export const ROOM_DEVICE_KINDS = ['microphone', 'camera'] as const;
+
+/**
+ * `dismissed`: the question of the browser got no answer. `refused`: the browser keeps a "no" for this site. `system`: the device
+ * refuses the browser itself. `gone`: it was there, and it went away in the middle
+ */
+export type DeviceProblem = 'dismissed' | 'refused' | 'system' | 'none' | 'busy' | 'gone' | 'other';
+
+export interface RoomDevice {
+  on: boolean;
+  asking: boolean;
+  /**
+   * The system took the device away for a while: a call that comes in, another application. The track is there and holds nothing
+   */
+  held: boolean;
+  problem: DeviceProblem | null;
+  /**
+   * The name of the device of the problem, when the browser says it
+   */
+  name: string | null;
+  track: MediaStreamTrack | null;
+  chosen: string | null;
+  choices: readonly { id: string; label: string }[];
+}
+
+export type RoomDevicesState = Record<RoomDeviceKind, RoomDevice>;
+
+/**
+ * What the door remembers in this browser: the device, and whether it was off. Never an answer about a recording
+ */
+export const ROOM_DEVICES_KEY = 'knowii:room-devices';
+
+const keptSchema = z.object({ id: z.string().nullable(), off: z.boolean() });
+const keptDevicesSchema = z.object({ microphone: keptSchema.optional(), camera: keptSchema.optional() });
+type KeptDevices = z.infer<typeof keptDevicesSchema>;
+
+function readKept(): KeptDevices {
+  try {
+    return keptDevicesSchema.parse(JSON.parse(localStorage.getItem(ROOM_DEVICES_KEY) ?? '{}'));
+  } catch {
+    // Blocked, or not ours: the door remembers nothing
+    return {};
+  }
+}
+
+const NONE: RoomDevice = { on: false, asking: false, held: false, problem: null, name: null, track: null, chosen: null, choices: [] };
+const OFF = { on: false, asking: false, held: false, track: null } as const;
+const MEDIA_KIND = { microphone: 'audioinput', camera: 'videoinput' } as const;
+// How long a phone can need to give a device back after a call
+const COMES_BACK_MS = 1000;
+
+/**
+ * What the browser is asked for. 640 by 360 is the size that the media server was measured with (design 7.1)
+ */
+function wanted(kind: RoomDeviceKind, id: string | null): MediaStreamConstraints {
+  const device = id === null ? {} : { deviceId: { ideal: id } };
+  return kind === 'microphone'
+    ? { audio: { ...device, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }
+    : {
+        video: {
+          ...device,
+          ...(id === null ? { facingMode: 'user' } : {}),
+          width: { ideal: 640 },
+          height: { ideal: 360 },
+          frameRate: { ideal: 24 },
+        },
+      };
+}
+
+async function permissionOf(kind: RoomDeviceKind): Promise<PermissionState | null> {
+  try {
+    return (await navigator.permissions.query({ name: kind as PermissionName })).state;
+  } catch {
+    // Not every browser answers for a camera
+    return null;
+  }
+}
+
+async function problemOf(kind: RoomDeviceKind, error: unknown): Promise<DeviceProblem> {
+  const { name = '', message = '' } = (error ?? {}) as Partial<DOMException>;
+  switch (name) {
+    case 'NotAllowedError':
+    case 'SecurityError':
+      if (/system/i.test(message)) {
+        return 'system';
+      }
+      return (await permissionOf(kind)) === 'prompt' ? 'dismissed' : 'refused';
+    case 'NotFoundError':
+    case 'OverconstrainedError':
+      return 'none';
+    case 'NotReadableError':
+    case 'AbortError':
+      return 'busy';
+    default:
+      return 'other';
+  }
+}
+
+interface Meter {
+  read: () => number;
+  stop: () => void;
+}
+
+function meterOf(track: MediaStreamTrack): Meter | null {
+  try {
+    const context = new AudioContext();
+    const ear = context.createAnalyser();
+    ear.fftSize = 1024;
+    context.createMediaStreamSource(new MediaStream([track])).connect(ear);
+    const data = new Float32Array(ear.fftSize);
+    return {
+      read: () => {
+        if (context.state !== 'running') {
+          // A call that came in stops it
+          void context.resume().catch(() => undefined);
+        }
+        ear.getFloatTimeDomainData(data);
+        const loud = Math.sqrt(data.reduce((sum, one) => sum + one * one, 0) / data.length);
+        // From -60 dB (0) to -10 dB (1)
+        return Math.min(1, Math.max(0, (20 * Math.log10(loud || 1e-6) + 60) / 50));
+      },
+      stop: () => void context.close().catch(() => undefined),
+    };
+  } catch {
+    // No level then, and the microphone works
+    return null;
+  }
+}
+
+export class RoomDevices extends Watched<RoomDevicesState> {
+  #meter: Meter | null = null;
+  /**
+   * The room gets a copy of the microphone: a person who is muted is still heard here, to read "You are muted"
+   */
+  #copy: MediaStreamTrack | null = null;
+  // The last press wins: an answer of the browser that comes after "off" is thrown away
+  readonly #presses: Record<RoomDeviceKind, number> = { microphone: 0, camera: 0 };
+
+  constructor() {
+    const kept = readKept();
+    super({
+      microphone: { ...NONE, chosen: kept.microphone?.id ?? null },
+      camera: { ...NONE, chosen: kept.camera?.id ?? null },
+    });
+  }
+
+  /**
+   * Follows the devices that come and go, and takes back what the system took away. Returns the stop
+   */
+  readonly start = (): (() => void) => {
+    const media = navigator.mediaDevices as MediaDevices | undefined;
+    const list = () => void this.#list();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const back = () => {
+      clearTimeout(timer);
+      if (document.visibilityState === 'visible') {
+        // The phone gives them back by itself most of the time
+        timer = setTimeout(this.#takeBack, COMES_BACK_MS);
+      }
+    };
+    media?.addEventListener('devicechange', list);
+    document.addEventListener('visibilitychange', back);
+    return () => {
+      clearTimeout(timer);
+      media?.removeEventListener('devicechange', list);
+      document.removeEventListener('visibilitychange', back);
+    };
+  };
+
+  /**
+   * What the room sends now. Null: nothing
+   */
+  outgoing(kind: RoomDeviceKind): MediaStreamTrack | null {
+    const { on, track } = this.getState()[kind];
+    return on ? (kind === 'microphone' ? this.#copy : track) : null;
+  }
+
+  /**
+   * How loud the microphone is now, from 0 to 1. Not in the state: a bar reads it for each picture, and no component renders for it
+   */
+  readonly level = (): number => this.#meter?.read() ?? 0;
+
+  /**
+   * Turns on what this person had on the last time, and only what the browser gives without a question
+   */
+  async turnOnAsBefore(stillWanted: () => boolean): Promise<void> {
+    const kept = readKept();
+    // One after the other: a phone can lose the first question when a second one comes
+    for (const kind of ROOM_DEVICE_KINDS) {
+      if (kept[kind]?.off === false && (await permissionOf(kind)) === 'granted' && stillWanted() && !this.getState()[kind].on) {
+        await this.turnOn(kind);
+      }
+    }
+  }
+
+  async turnOn(kind: RoomDeviceKind, id: string | null = this.getState()[kind].chosen): Promise<boolean> {
+    const before = this.getState()[kind];
+    const press = (this.#presses[kind] += 1);
+    if (kind === 'microphone' && before.track?.readyState === 'live' && !before.held && id === before.chosen) {
+      // It is open already, and it was not sent
+      this.#change(kind, { on: true, asking: false, problem: null });
+      this.#keep(kind);
+      return true;
+    }
+    this.#change(kind, { asking: true, problem: null });
+    if (kind === 'camera') {
+      // Some systems give a camera to one track at a time
+      this.#change(kind, { ...OFF, asking: true });
+      before.track?.stop();
+    }
+    try {
+      const media = navigator.mediaDevices as MediaDevices | undefined;
+      if (media === undefined) {
+        throw new Error('No media devices');
+      }
+      const [track] = (await media.getUserMedia(wanted(kind, id))).getTracks();
+      if (track === undefined) {
+        throw new Error('No track');
+      }
+      if (press !== this.#presses[kind]) {
+        track.stop();
+        return false;
+      }
+      this.#take(kind, track, track.getSettings().deviceId ?? id);
+      if (kind === 'microphone') {
+        before.track?.stop();
+      }
+      this.#keep(kind);
+      await this.#list();
+      return true;
+    } catch (error) {
+      const problem = await problemOf(kind, error);
+      if (press === this.#presses[kind]) {
+        const name = before.choices.find((one) => one.id === id)?.label ?? null;
+        if (kind === 'microphone') {
+          this.#closeMicrophone();
+        }
+        this.#change(kind, { ...OFF, problem, name });
+      }
+      return false;
+    }
+  }
+
+  /**
+   * At the door, off gives the device back. In the room (`keepsOpen`), the microphone stays open and nothing of it is sent
+   */
+  turnOff(kind: RoomDeviceKind, { keepsOpen = false } = {}): void {
+    this.#presses[kind] += 1;
+    if (keepsOpen && kind === 'microphone' && this.getState().microphone.track !== null) {
+      this.#change(kind, { on: false, asking: false });
+    } else {
+      this.#close(kind);
+    }
+    this.#keep(kind);
+  }
+
+  /**
+   * Gives both back at the end. What the person had on stays remembered
+   */
+  stop(): void {
+    ROOM_DEVICE_KINDS.forEach((kind) => {
+      this.#presses[kind] += 1;
+      this.#close(kind);
+    });
+  }
+
+  #close(kind: RoomDeviceKind): void {
+    const { track } = this.getState()[kind];
+    if (kind === 'microphone') {
+      this.#closeMicrophone();
+    }
+    this.#change(kind, { ...OFF, problem: null });
+    track?.stop();
+  }
+
+  #closeMicrophone(): void {
+    this.getState().microphone.track?.stop();
+    this.#copy?.stop();
+    this.#copy = null;
+    this.#meter?.stop();
+    this.#meter = null;
+  }
+
+  #take(kind: RoomDeviceKind, track: MediaStreamTrack, chosen: string | null): void {
+    const isNow = (): boolean => this.getState()[kind].track === track;
+    track.addEventListener('ended', () => {
+      if (isNow()) {
+        this.#close(kind);
+        this.#change(kind, { problem: 'gone', name: track.label || null });
+      }
+    });
+    track.addEventListener('mute', () => isNow() && this.#change(kind, { held: true }));
+    track.addEventListener('unmute', () => isNow() && this.#change(kind, { held: false }));
+    if (kind === 'microphone') {
+      const copy = this.#copy;
+      this.#copy = track.clone();
+      this.#meter?.stop();
+      this.#meter = meterOf(track);
+      copy?.stop();
+    }
+    this.#change(kind, { on: true, asking: false, held: false, problem: null, track, chosen, name: track.label || null });
+  }
+
+  readonly #takeBack = (): void => {
+    ROOM_DEVICE_KINDS.forEach((kind) => {
+      const { on, held, problem } = this.getState()[kind];
+      if ((on && held) || problem === 'gone') {
+        void this.turnOn(kind);
+      }
+    });
+  };
+
+  #change(kind: RoomDeviceKind, change: Partial<RoomDevice>): void {
+    this.set({ [kind]: { ...this.getState()[kind], ...change } });
+  }
+
+  #keep(kind: RoomDeviceKind): void {
+    const { chosen, on } = this.getState()[kind];
+    try {
+      const kept: KeptDevices = { ...readKept(), [kind]: { id: chosen, off: !on } };
+      localStorage.setItem(ROOM_DEVICES_KEY, JSON.stringify(kept));
+    } catch {
+      // A browser without storage remembers nothing
+    }
+  }
+
+  async #list(): Promise<void> {
+    const media = navigator.mediaDevices as MediaDevices | undefined;
+    const all = (await media?.enumerateDevices().catch(() => [])) ?? [];
+    ROOM_DEVICE_KINDS.forEach((kind) => {
+      // Without a permission, a device has no name to show
+      const choices = all
+        .filter((one) => one.kind === MEDIA_KIND[kind] && one.deviceId !== '' && one.label !== '')
+        .map((one) => ({ id: one.deviceId, label: one.label }));
+      this.#change(kind, { choices });
+    });
+  }
+}
