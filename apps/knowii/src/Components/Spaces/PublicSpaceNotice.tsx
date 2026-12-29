@@ -1,6 +1,6 @@
 /**
- * The texts of the space form for a manager who chooses "public" (#1387, ADR 0044). A public space shows no notice to
- * its members (decision of the owner, #1493).
+ * The texts of the space form for a manager who chooses "public" (#1387, ADR 0044). The person who writes in the space reads the
+ * sentence of `AudienceNotice` at the field (#1581): never both on one screen.
  */
 
 /**

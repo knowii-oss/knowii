@@ -1,6 +1,6 @@
 # The way home, the menus, the footer and the writing fields (2026-12-29)
 
-Status: Accepted (2026-12-29); slices S1, W1 and W2 built. Tracking issues: #1580 (the menus, the names, the footer), #1581 (the writing fields).
+Status: Accepted (2026-12-29); slices S1, W1, W2 and W3 built. Tracking issues: #1580 (the menus, the names, the footer), #1581 (the writing fields).
 
 A member is one press away from their start page, on every page. A menu holds one kind of thing. A page has one name. A person who writes sees the text, the button and who reads it, also with the keyboard of a phone open.
 
@@ -48,7 +48,22 @@ This changes three designs: "Your programs" is in the user menu, not in the main
 7. Ctrl+Enter or Cmd+Enter presses the send button of a comment, a reply, an edit, a post, a page and a first direct message. The chat keeps its keys. The form of an event and the lock screen have no such key.
 8. A send button that is off says what is missing, once the person wrote something. An image or a video that waits in the box is missing too.
 9. "Cancel" asks before it loses a changed reply or edit, and so does Escape. Escape closes one thing at a time.
-10. One sentence says who can read a new text, in each place that is not public. For a public space, point 16 of [ADR 0044](../../adr/0044-public-spaces-for-visitors.md) holds: its composers have no notice.
+10. One sentence at the field says who can read a new text. It follows the space while a person writes, and a screen reader hears a change once. It names no access group. A reply and an edit of a comment have it only where people outside the community read. An empty message field of a chat says it with its own words, and only a public chat has the line too.
+
+### Who reads
+
+| Where                                            | The sentence                                                                                     |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| A personal community                             | Only you can read this.                                                                          |
+| A space for every member                         | Every member of Garden can read this. (In an open community: "…, and anyone can join.")          |
+| A space for access groups                        | Only members with access to this space can read this.                                            |
+| A free page or lesson of such a space            | Every member of Garden can read this page. (Or: "this lesson")                                   |
+| A comment of a lesson whose quiz has a pass mark | Only the team and members who answered the quiz can read this.                                   |
+| A public space                                   | Anyone on the internet can read this, with your name.                                            |
+| An event of a public space with another host     | Anyone on the internet can read this.                                                            |
+| A public chat                                    | Anyone with an account can read this, not only members.                                          |
+| A draft of an event                              | The same sentence after "Once published, …"                                                      |
+| The empty field of a chat                        | Write a note to yourself / Write to all members / Write to members with access / Write a message |
 
 ## 3. Rules for later screens
 
@@ -70,7 +85,7 @@ This changes three designs: "Your programs" is in the user menu, not in the main
 | W1    | The field: font, help, the fold on a phone, labels, one Enter   | Built |
 | W2    | Ctrl+Enter                                                      | Built |
 | S2    | "Help", the names of the pages of the account                   |       |
-| W3    | Who reads                                                       |       |
+| W3    | Who reads                                                       | Built |
 
 Until S2, the user menu keeps "My events", "Edit profile" and "API tokens", and has no "Help".
 
