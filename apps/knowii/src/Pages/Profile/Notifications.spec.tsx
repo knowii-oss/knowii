@@ -134,7 +134,8 @@ describe('the notification settings page (#1497)', () => {
     api.forCommunity.mockResolvedValue({ ok: true, message: '', data: [] });
     renderPage([{ ...community, visibility: 'personal' }]);
 
-    expect(await screen.findByText('When you join a community, its spaces show here.')).toBeInTheDocument();
+    expect(await screen.findByText('No spaces to show')).toBeInTheDocument();
+    expect(screen.getByText('When you join a community, its spaces show here.')).toBeInTheDocument();
   });
 
   it('names the community where the person has no space with notifications', async () => {
@@ -146,7 +147,7 @@ describe('the notification settings page (#1497)', () => {
 
     // This person joined one: the words about joining are not for them
     for (const name of ["Nina's place", 'Second']) {
-      expect(await screen.findByText(sentenceText(`You have no space with notifications in ${name}.`))).toBeInTheDocument();
+      expect(await screen.findByText(sentenceText(`You have no space with notifications in ${name}`))).toBeInTheDocument();
     }
     expect(screen.queryByText(/When you join a community/)).toBeNull();
   });

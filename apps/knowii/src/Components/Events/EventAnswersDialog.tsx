@@ -143,6 +143,9 @@ function EventAnswersList({ community, space, event, onGone }: EventAnswersListP
       return;
     }
     setAnswer(which);
+    // The names of the other answer never stand under this one, also when the load fails
+    setMembers([]);
+    setNextOffset(null);
     setLoading(true);
     setLoadingMore(false);
     setError(null);
@@ -203,7 +206,15 @@ function EventAnswersList({ community, space, event, onGone }: EventAnswersListP
       )}
 
       {/* The place of the names. The skeleton is next to it, never inside: what a busy element holds may not be read */}
-      <div ref={listRef} tabIndex={-1} className={focusTargetClasses} aria-busy={loading} data-slot="event-answers-list">
+      <div
+        ref={listRef}
+        role="group"
+        aria-label={EVENT_WORDS.answersList(answer)}
+        tabIndex={-1}
+        className={focusTargetClasses}
+        aria-busy={loading}
+        data-slot="event-answers-list"
+      >
         {!loading && members.length > 0 && (
           <ul aria-label={EVENT_WORDS.answersList(answer)} className="flex flex-col gap-3">
             {members.map((member) => (
@@ -216,6 +227,17 @@ function EventAnswersList({ community, space, event, onGone }: EventAnswersListP
         {!loading && members.length === 0 && !listFailed && <EmptyState size="inline" title={EVENT_WORDS.nobodyAnswered(answer)} />}
       </div>
       {loading && !listFailed && <Skeleton label={EVENT_WORDS.answersLoading} rows={5} lines={1} avatar />}
+      {listFailed && (
+        <LoadError
+          message={EVENT_WORDS.answersNotLoaded}
+          retrying={loading}
+          onRetry={() => {
+            setLoading(true);
+            loadFirst(answer);
+          }}
+          focusAfterLoad={() => listRef.current}
+        />
+      )}
 
       {!loading && nextOffset !== null && (
         <LoadMoreButton onClick={() => void loadMore()} loading={loadingMore}>
@@ -233,19 +255,7 @@ function EventAnswersList({ community, space, event, onGone }: EventAnswersListP
       <p role="status" aria-live="polite" className="sr-only">
         {status}
       </p>
-      {listFailed ? (
-        <LoadError
-          message={EVENT_WORDS.answersNotLoaded}
-          retrying={loading}
-          onRetry={() => {
-            setLoading(true);
-            loadFirst(answer);
-          }}
-          focusAfterLoad={() => listRef.current}
-        />
-      ) : (
-        <InputError message={error ?? undefined} />
-      )}
+      <InputError message={error ?? undefined} />
     </div>
   );
 }

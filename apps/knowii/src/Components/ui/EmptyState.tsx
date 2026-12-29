@@ -5,7 +5,7 @@ export type EmptyStateSize = 'box' | 'inline';
 
 export interface EmptyStateProps {
   /**
-   * `box` for the empty place of a page or of a list. `inline` for a small list in a card or in a form: text at the start of the
+   * `box` for the empty place of a page or of a list. `inline` for a small list in a card, a dialog or a form: text at the start of the
    * line, without a border and without an icon.
    */
   size?: EmptyStateSize;

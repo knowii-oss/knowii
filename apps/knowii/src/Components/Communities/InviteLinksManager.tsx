@@ -318,7 +318,14 @@ export function InviteLinksManager({ communityCuid, permissions, refreshKey = 0 
         )}
 
         {/* Marked only while it is empty: after a delete, the focus goes to "New invite link" */}
-        <div ref={place} {...(isEmpty && { 'data-focus-place': '' })} tabIndex={-1} className={focusTargetClasses}>
+        <div
+          ref={place}
+          {...(isEmpty && { 'data-focus-place': '' })}
+          role="group"
+          aria-labelledby="invite-links-title"
+          tabIndex={-1}
+          className={focusTargetClasses}
+        >
           {linksFailed ? (
             <LoadError
               message={INVITE_LINK_WORDS.notLoaded}

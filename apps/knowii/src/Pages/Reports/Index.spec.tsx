@@ -319,7 +319,7 @@ describe('"Reports you sent" (#1394, design 6.3)', () => {
 
   it('says when there is nothing', () => {
     renderPage();
-    expect(screen.getByText('You have not reported anything.')).toBeInTheDocument();
+    expect(screen.getByText('You have not reported anything')).toBeInTheDocument();
   });
 });
 
@@ -445,6 +445,6 @@ describe('"Decisions about your content" (#1394, design 6.3 and 11.3)', () => {
 
   it('says when there is nothing', () => {
     renderPage({ view: 'decisions' });
-    expect(screen.getByText('No decision about your content.')).toBeInTheDocument();
+    expect(screen.getByText('No decision about your content')).toBeInTheDocument();
   });
 });

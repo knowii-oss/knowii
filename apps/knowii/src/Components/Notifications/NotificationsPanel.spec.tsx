@@ -83,7 +83,7 @@ describe('the Notifications panel (#1484)', () => {
       renderBell();
       await openPanel();
 
-      expect(await screen.findByText('Nothing needs you.')).toBeInTheDocument();
+      expect(await screen.findByText('Nothing needs you')).toBeInTheDocument();
       expect(screen.getByText('Everything is quiet. That is fine.')).toBeInTheDocument();
     });
 
@@ -127,7 +127,7 @@ describe('the Notifications panel (#1484)', () => {
     it('closes with Escape and gives the focus back to the bell', async () => {
       renderBell();
       const user = await openPanel();
-      await screen.findByText('Nothing needs you.');
+      await screen.findByText('Nothing needs you');
 
       await user.keyboard('{Escape}');
 
@@ -138,7 +138,7 @@ describe('the Notifications panel (#1484)', () => {
     it('closes with a click outside, and Tab leaves the panel without closing it', async () => {
       renderBell();
       const user = await openPanel();
-      await screen.findByText('Nothing needs you.');
+      await screen.findByText('Nothing needs you');
 
       await user.tab();
       expect(screen.getByRole('region', { name: 'Notifications' })).toBeInTheDocument();

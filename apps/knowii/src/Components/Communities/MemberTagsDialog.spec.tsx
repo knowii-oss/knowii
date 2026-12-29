@@ -124,6 +124,8 @@ describe('MemberTagsDialog (#1389)', () => {
     expect(await within(dialog).findByText('No member tags yet')).toBeInTheDocument();
     expect(dialog).toHaveTextContent('The owner and the admins create them in the section "Member tags" of the settings.');
     expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
+    // What gets the focus after a list that did not load has a name
+    expect(within(dialog).getByRole('group', { name: 'Member tags' })).toBeInTheDocument();
   });
 
   it('has no automated violation (axe)', async () => {

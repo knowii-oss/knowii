@@ -352,6 +352,31 @@ describe('"Answers", the list for the host, the owner and the admins (#1515, des
     expect(more).toHaveFocus();
   });
 
+  it('shows no name of the other answer when the names of the new choice do not load', async () => {
+    const counts = { yes: 45, replay: 3, no: 4 };
+    vi.spyOn(knowiiApiClient.communities.events.answers, 'list')
+      .mockResolvedValueOnce(page(YES, 0, counts))
+      .mockResolvedValueOnce({ ok: false, status: 500, message: 'We could not load the answers. Try again.', errors: {} })
+      .mockResolvedValueOnce(page(REPLAY, 0, counts));
+    const dialog = await openDialog();
+    await within(dialog).findByRole('list');
+
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'Replay only (3)' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('The answers did not load.');
+    expect(within(dialog).queryByRole('list')).toBeNull();
+    expect(names(dialog)).toEqual([]);
+    expect(within(dialog).queryByRole('button', { name: 'Load more' })).toBeNull();
+    // The failure stands in the place of the names, before the number of "No"
+    const tryAgain = within(dialog).getByRole('button', { name: 'Try again' });
+    expect(tryAgain.compareDocumentPosition(within(dialog).getByText('4 members answered No.'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    await userEvent.click(tryAgain);
+
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Members who answered Replay only' })).toHaveFocus());
+    expect(names(dialog)).toHaveLength(3);
+  });
+
   it.each([403, 404])('closes and tells the page when the list answers %i (rule 42)', async (status) => {
     vi.spyOn(knowiiApiClient.communities.events.answers, 'list').mockResolvedValue({
       ok: false,

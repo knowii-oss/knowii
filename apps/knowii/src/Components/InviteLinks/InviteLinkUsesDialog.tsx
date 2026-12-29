@@ -11,6 +11,7 @@ import {
   LoadError,
   LoadMoreButton,
   RelativeTime,
+  Skeleton,
 } from '@/Components/ui';
 import { INVITE_LINK_WORDS } from './invite-link-words';
 
@@ -86,7 +87,13 @@ export function InviteLinkUsesDialog({ communityCuid, link, open, onClose }: Inv
       title={INVITE_LINK_WORDS.whoJoinedTitle(link.name)}
       footer={<DialogCloseButton variant="primary">{INVITE_LINK_WORDS.close}</DialogCloseButton>}
     >
-      <div ref={place} tabIndex={-1} className={cn('flex flex-col gap-4', focusTargetClasses)}>
+      <div
+        ref={place}
+        role="group"
+        aria-label={INVITE_LINK_WORDS.whoJoined}
+        tabIndex={-1}
+        className={cn('flex flex-col gap-4', focusTargetClasses)}
+      >
         {error && (
           <p role="alert" className="text-sm text-danger-text">
             {error}
@@ -102,8 +109,12 @@ export function InviteLinkUsesDialog({ communityCuid, link, open, onClose }: Inv
             }}
             focusAfterLoad={() => place.current}
           />
-        ) : !loading && uses.length === 0 ? (
-          <EmptyState size="inline" title={INVITE_LINK_WORDS.whoJoinedEmpty} />
+        ) : uses.length === 0 ? (
+          loading ? (
+            <Skeleton label={INVITE_LINK_WORDS.whoJoinedLoading} rows={3} lines={1} avatar />
+          ) : (
+            <EmptyState size="inline" title={INVITE_LINK_WORDS.whoJoinedEmpty} />
+          )
         ) : (
           <ul className="flex flex-col divide-y divide-border" aria-label={INVITE_LINK_WORDS.whoJoined} aria-busy={loading}>
             {uses.map((use) => (

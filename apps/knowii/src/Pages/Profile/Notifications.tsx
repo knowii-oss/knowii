@@ -113,8 +113,10 @@ export default function NotificationSettings({ communities }: Props) {
             >
               <SpaceLevelsForm
                 communityCuid={community.cuid}
-                emptyText={
-                  belongsToShared ? sentence`You have no space with notifications in ${community.name}.` : FIRST_STEPS_WORDS.notifications
+                empty={
+                  belongsToShared
+                    ? { title: sentence`You have no space with notifications in ${community.name}` }
+                    : FIRST_STEPS_WORDS.notifications
                 }
                 onStatus={announce}
               />

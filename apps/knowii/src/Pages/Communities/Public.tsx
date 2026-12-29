@@ -87,7 +87,7 @@ export default function PublicCommunityPage({ community, spaceGroups, newestPost
                   ))}
                 </ul>
               ) : (
-                <EmptyState size="inline" title="No posts yet" description="The newest posts of the public spaces will show here." />
+                <EmptyState size="inline" title="No public posts yet" description="The newest posts of the public spaces will show here." />
               )}
             </CardBody>
           </Card>
