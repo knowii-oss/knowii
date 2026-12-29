@@ -148,6 +148,19 @@ func TestAStrangeReportIsNoise(t *testing.T) {
 	check(t, play(t, 120*Second, sound, camera().tell(2*Second, 120*Second)), within{"sound": 0, "camera": 0})
 }
 
+// Seen in Chromium: a sound stands still two times in one second, and the next reports know nothing of the first time. They agree with
+// each other, and all packets say that they are wrong. Then the sound is quiet and stands still again, so nothing repairs it in time.
+func TestReportsThatThePacketsRefuse(t *testing.T) {
+	sound := microphone(step{53500 * ms, 347 * ms}, step{53900 * ms, 671 * ms}, step{60500 * ms, 344 * ms}).tell(3*Second, 120*Second)
+	for k := range sound.reports {
+		if r := &sound.reports[k]; r.at > 55*Second && r.at < 63*Second {
+			r.count += 371 * 48
+		}
+	}
+	sound.mutes = [][2]int64{{60140 * ms, 60500 * ms}}
+	check(t, play(t, 120*Second, sound, camera().tell(3*Second, 120*Second)), within{"sound": 0, "camera": 0})
+}
+
 func TestOnlyReportsMoveThePerson(t *testing.T) {
 	person := NewPerson()
 	person.Report(1000*Second, 5*Second)
