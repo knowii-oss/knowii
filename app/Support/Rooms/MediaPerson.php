@@ -22,6 +22,12 @@ final readonly class MediaPerson
     public const int ATTRIBUTES_MAX_BYTES = 64000;
 
     /**
+     * How long a person can be on the way in. The media server keeps the name of somebody whose connection broke off there, and after
+     * this time nobody is behind it
+     */
+    public const int COMES_IN_SECONDS = 30;
+
+    /**
      * @param  array<string>  $attributes  The value of each attribute by its name
      * @param  list<MediaTrack>  $tracks
      * @param  bool  $isHidden  A participant that the people do not see, for example a recorder. It is no person of the room

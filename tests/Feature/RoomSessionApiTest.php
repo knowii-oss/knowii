@@ -336,6 +336,7 @@ test('each act on a room needs its own ability of a token', function (string $me
     'end' => ['POST', '/end', 'rooms:run'],
     'join' => ['POST', '/place', 'rooms:join'],
     'leave' => ['DELETE', '/place', 'rooms:join'],
+    'give a place back' => ['DELETE', '/place/unused', 'rooms:join'],
     'turn off' => ['PATCH', '/people/', 'rooms:run'],
     'remove' => ['DELETE', '/people/', 'rooms:run'],
 ]);

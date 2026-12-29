@@ -344,12 +344,20 @@ describe('the calls of events (#1514, ADR 0053)', () => {
         options: { method: 'POST' },
       });
 
-      answer({ message: '12 of 12 people are in the room.' }, 422);
-      expect(await client.join('c1', 's1', 'e1')).toMatchObject({ ok: false, status: 422, message: '12 of 12 people are in the room.' });
+      answer({ message: '12 of 12 places are taken.' }, 422);
+      expect(await client.join('c1', 's1', 'e1')).toMatchObject({ ok: false, status: 422, message: '12 of 12 places are taken.' });
 
       fetchMock = noContent();
       expect((await client.leave('c1', 's1', 'e1')).ok).toBe(true);
       expect(callOf(fetchMock)).toMatchObject({ options: { method: 'DELETE' } });
+
+      // It goes out also when the page closes (#1976)
+      fetchMock = noContent();
+      expect((await client.giveBack('c1', 's1', 'e1', { expires_at: new Date('2026-11-18T17:02:00.123Z') })).ok).toBe(true);
+      expect(callOf(fetchMock)).toMatchObject({
+        url: '/api/v1/communities/c1/spaces/s1/events/e1/room/place/unused',
+        options: { method: 'DELETE', keepalive: true, body: '{"expires_at":"2026-11-18T17:02:00.123Z"}' },
+      });
     });
 
     it('reads, saves and removes the replay of an event (#1936)', async () => {

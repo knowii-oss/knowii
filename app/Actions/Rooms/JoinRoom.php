@@ -9,6 +9,7 @@ use App\Support\Rooms\RoomCameras;
 use App\Support\Rooms\RoomPlace;
 use App\Support\Rooms\RoomPlaces;
 use App\Support\Rooms\RoomRights;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Validator;
 
 /**
@@ -34,5 +35,14 @@ class JoinRoom implements JoinsRooms
     final public function leave(User $user, Event $event): void
     {
         RoomPlaces::leave($user, $event);
+    }
+
+    final public function giveBack(User $user, Event $event, array $input): void
+    {
+        RoomRights::assertJoins($user, $event);
+        /** @var array{expires_at: string} $validated */
+        $validated = Validator::make($input, ['expires_at' => ['required', 'string', 'date']])->validate();
+
+        RoomPlaces::giveBack($user, $event, CarbonImmutable::parse($validated['expires_at']));
     }
 }

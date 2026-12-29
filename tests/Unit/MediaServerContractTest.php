@@ -96,6 +96,36 @@ function enterAs(MediaServer $server, string $room, string $identity): int
     return enterRoom($server, $server->signPlace(new MediaPlace($room, $identity, [KnowiiMediaSource::Microphone])));
 }
 
+/**
+ * Somebody whose connection broke off on the way in: the name stays in the room
+ *
+ * @return array{string, string} The name, and the place that it came with
+ */
+function breakOffIn(MediaServer $server, string $room): array
+{
+    if ($server instanceof FakeMediaServer) {
+        $place = $server->signPlace(new MediaPlace($room, 'broken', [KnowiiMediaSource::Microphone]));
+        $server->join($place);
+        $server->breakOff($room, 'broken');
+
+        return ['broken', $place];
+    }
+    // Not every connection that breaks off leaves its name
+    $url = parse_url((string) getenv('ROOMS_TEST_API_URL'));
+    foreach (range(1, 200) as $try) {
+        $place = $server->signPlace(new MediaPlace($room, "broken-{$try}", [KnowiiMediaSource::Microphone]));
+        $connection = stream_socket_client("tcp://{$url['host']}:{$url['port']}", $number, $text, 5);
+        fwrite($connection, "GET /rtc?access_token={$place}&protocol=15 HTTP/1.1\r\nHost: {$url['host']}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ".base64_encode(random_bytes(16))."\r\n\r\n");
+        usleep(500);
+        fclose($connection);
+        usleep(100_000);
+        if (in_array("broken-{$try}", identitiesIn($server, $room), true)) {
+            return ["broken-{$try}", $place];
+        }
+    }
+    throw new RuntimeException('No connection broke off on the way in');
+}
+
 dataset('media servers', [
     'in memory' => [fn (): MediaServer => new FakeMediaServer],
     'real' => [fn (): MediaServer => liveMediaServer()],
@@ -172,6 +202,43 @@ test('a removed person comes back only with a new place', function (MediaServer 
 
     $server instanceof FakeMediaServer ? $this->travel(3)->seconds() : sleep(3);
     expect(enterAs($server, $room, 'first'))->toBe(101);
+
+    $server->endRoom($room);
+})->with('media servers');
+
+test('a person whose connection broke off on the way in is not there any more after a moment (#1976)', function (MediaServer $server) {
+    $room = newRoomName();
+    $server->makeRoom($room, 5);
+    expect(enterAs($server, $room, 'first'))->toBe(101);
+    [$broken] = breakOffIn($server, $room);
+
+    expect(identitiesIn($server, $room))->toBe([$broken, 'first']);
+    $this->travel(MediaPerson::COMES_IN_SECONDS + 1)->seconds();
+    expect(identitiesIn($server, $room))->toBe(['first']);
+    // They come in again, and the media server answers about them
+    expect(enterAs($server, $room, $broken))->toBe(101)
+        ->and(waitUntil(static fn (): bool => identitiesIn($server, $room) === [$broken, 'first']))->toBeTrue();
+    $server->removePerson($room, $broken);
+    expect(waitUntil(static fn (): bool => identitiesIn($server, $room) === ['first']))->toBeTrue();
+
+    $server->endRoom($room);
+})->with('media servers');
+
+test('a place ends with each removal, on the way in too (#1976)', function (MediaServer $server) {
+    $room = newRoomName();
+    $server->makeRoom($room, 5);
+    $first = $server->signPlace(new MediaPlace($room, 'first', []));
+    expect(enterRoom($server, $first))->toBe(101);
+    [$broken, $place] = breakOffIn($server, $room);
+
+    $server->removePerson($room, $broken);
+
+    expect(enterRoom($server, $place))->toBe(401)
+        ->and(waitUntil(static fn (): bool => identitiesIn($server, $room) === ['first']))->toBeTrue();
+    // Nobody else went out for it, and the person comes back with a new place
+    $server instanceof FakeMediaServer ? $this->travel(3)->seconds() : sleep(3);
+    expect(enterRoom($server, $first))->toBe(101)
+        ->and(enterAs($server, $room, $broken))->toBe(101);
 
     $server->endRoom($room);
 })->with('media servers');

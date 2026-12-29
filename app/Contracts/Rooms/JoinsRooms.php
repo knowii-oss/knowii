@@ -25,4 +25,11 @@ interface JoinsRooms
      * Take the member out of the room, on their own word. They can join again.
      */
     public function leave(User $user, Event $event): void;
+
+    /**
+     * Give a place back that the member did not use. Somebody who is in the room, on any device, stays there, and a newer place stays.
+     *
+     * @param  array<mixed>  $input  `expires_at`: the one that came with the place
+     */
+    public function giveBack(User $user, Event $event, array $input): void;
 }

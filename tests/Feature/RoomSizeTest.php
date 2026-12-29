@@ -121,7 +121,7 @@ test('eleven members who said Yes and one person who runs the room get in, in ea
     // The next one who runs the room without a Yes finds the places of the others kept
     foreach (array_diff(['host', 'owner', 'admin'], [$runner]) as $second) {
         roomCall('POST', '/place', $second)->assertUnprocessable()->assertJsonPath('message', $before === 3
-            ? '4 of 4 people are in the room.'
+            ? '4 of 4 places are taken.'
             : 'The other places are kept for the members who said Yes. Try again when one of them took the Yes back.');
     }
     foreach (array_slice($members, $before) as $member) {
@@ -164,7 +164,7 @@ test('a member who says Yes later gets in, also behind people who run the room w
     // Everybody who said Yes is there, so the place of the admin is for nobody without a Yes
     roomCall('DELETE', '/place', 'admin')->assertNoContent();
     $this->travel(MediaPlace::OPENS_SECONDS)->seconds();
-    roomCall('POST', '/place', 'admin')->assertUnprocessable()->assertJsonPath('message', '5 of 5 people are in the room.');
+    roomCall('POST', '/place', 'admin')->assertUnprocessable()->assertJsonPath('message', '5 of 5 places are taken.');
     roomEnter('member');
 });
 
@@ -267,7 +267,7 @@ test('a participant that nobody sees takes no place at the door, and finds one o
         roomEnter($person);
     }
     roomCall('GET', '', 'host')->assertJsonCount(3, 'data.people')->assertJsonPath('data.max_people', 3);
-    roomCall('POST', '/place', 'owner')->assertUnprocessable()->assertJsonPath('message', '3 of 3 people are in the room.');
+    roomCall('POST', '/place', 'owner')->assertUnprocessable()->assertJsonPath('message', '3 of 3 places are taken.');
 })->with(['members', 'going']);
 
 test('each room is made with more places than our door ever gives, also when it is made again', function () {
@@ -330,7 +330,7 @@ test('a place that was given counts as a person until it opens nothing', functio
     roomEnter('member');
     // The last place, not used yet
     roomCall('POST', '/place', 'other')->assertCreated();
-    roomCall('POST', '/place', 'moderator')->assertUnprocessable()->assertJsonPath('message', '3 of 3 people are in the room.');
+    roomCall('POST', '/place', 'moderator')->assertUnprocessable()->assertJsonPath('message', '3 of 3 places are taken.');
     // The same person again
     roomCall('POST', '/place', 'other')->assertCreated();
 

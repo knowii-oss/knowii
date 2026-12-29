@@ -5,13 +5,17 @@ use App\Contracts\Rooms\MediaServer;
 use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiRoomEndReason;
 use App\Exceptions\MediaServerException;
+use App\Exceptions\MediaServerUnavailableException;
+use App\Exceptions\PersonWithoutAnswerException;
 use App\Http\Controllers\API\EventRoomApiController;
 use App\Jobs\CheckRoomPlaces;
+use App\Models\Event;
 use App\Models\RoomSession;
 use App\Models\RoomSessionRemoval;
 use App\Models\User;
 use App\Support\LiveConnections;
 use App\Support\Rooms\MediaPlace;
+use App\Support\Rooms\MediaServerPause;
 use App\Support\Rooms\RoomNote;
 use App\Support\Rooms\RoomPlaces;
 use App\Support\Rooms\RoomSessions;
@@ -20,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
+use Illuminate\Testing\TestResponse;
 
 /*
  * A place in a live room (#1931, ADR 0092 and 0093): what it holds, who gets one, and what happens when the access changes while it
@@ -129,11 +134,11 @@ test('a room holds as many people as the setting says, and keeps the last place 
     roomEnter('member');
     roomEnter('other');
 
-    roomCall('POST', '/place', 'moderator')->assertUnprocessable()->assertJsonPath('message', '2 of 3 people are in the room. The last place is for a person who runs it.');
+    roomCall('POST', '/place', 'moderator')->assertUnprocessable()->assertJsonPath('message', '2 of 3 places are taken. The last place is for a person who runs the room.');
     // A second device of a person who is there takes no other place
     roomCall('POST', '/place', 'member')->assertCreated();
     roomEnter('host');
-    roomCall('POST', '/place', 'moderator')->assertUnprocessable()->assertJsonPath('message', '3 of 3 people are in the room.');
+    roomCall('POST', '/place', 'moderator')->assertUnprocessable()->assertJsonPath('message', '3 of 3 places are taken.');
     roomCall('POST', '/place', 'owner')->assertUnprocessable();
 
     roomCall('DELETE', '/place', 'other')->assertNoContent();
@@ -152,7 +157,7 @@ test('a second person who asks at the same moment finds the place taken', functi
         $second = roomCall('POST', '/place', 'other')->status();
         $this->actingAs(User::query()->findOrFail($this->c['moderator']->id), 'web');
     });
-    roomCall('POST', '/place', 'moderator')->assertUnprocessable()->assertJsonPath('message', '3 of 3 people are in the room.');
+    roomCall('POST', '/place', 'moderator')->assertUnprocessable()->assertJsonPath('message', '3 of 3 places are taken.');
     expect($second)->toBe(201);
 });
 
@@ -407,4 +412,279 @@ test('a check without an answer keeps the note of the places for the next one', 
     expect(RoomNote::read($session))->toHaveKey($this->c['member']->cuid)
         ->and($seen)->toBeLessThan(RoomNote::read($session)[$this->c['member']->cuid]['seen'])
         ->and($place)->toBeString();
+});
+
+/**
+ * A person got a place, and their connection broke off on the way in: the media server gives no answer about them
+ */
+function roomBreaksOff(RoomSession $session, string $reader): void
+{
+    roomEnter($reader);
+    test()->media->breakOff($session->room_name, test()->c[$reader]->cuid);
+    test()->media->giveNoAnswerAbout($session->room_name, test()->c[$reader]->cuid);
+}
+
+/**
+ * Give the place back that this person got a moment ago
+ */
+function roomGivesBack(User|string|null $reader): TestResponse
+{
+    return roomCall('DELETE', '/place/unused', $reader, ['expires_at' => now()->addSeconds(MediaPlace::SECONDS)->toJSON()]);
+}
+
+test('one action gives a place back, and nobody else', function () {
+    $callers = [];
+    foreach (applicationPhpFiles(app_path()) as $file) {
+        if (preg_match('/RoomPlaces::giveBack\(/', (string) file_get_contents($file)) === 1) {
+            $callers[] = basename($file);
+        }
+    }
+
+    expect($callers)->toEqualCanonicalizing(['JoinRoom.php']);
+});
+
+test('a place that is given back is free for others at once, and opens nothing any more (#1976)', function () {
+    config()->set('rooms.max_people', 3);
+    $session = roomOpen();
+    roomEnter('host');
+    roomEnter('other');
+    $place = roomCall('POST', '/place', 'member')->assertCreated()->json('data.token');
+    roomCall('POST', '/place', 'moderator')->assertUnprocessable()->assertJsonPath('message', '3 of 3 places are taken.');
+
+    roomGivesBack('member')->assertNoContent();
+
+    expect($this->media->join($place))->toBe(401)
+        ->and(RoomNote::read($session)[$this->c['member']->cuid]['given'])->toBeNull();
+    roomCall('POST', '/place', 'moderator')->assertCreated();
+    // The person of before can come back when there is a place
+    roomCall('DELETE', '/place', 'other')->assertNoContent();
+    $this->travel(2)->seconds();
+    roomEnter('member');
+    expect(roomPeople())->toBe(['host', 'member']);
+});
+
+test('to give a place back takes nobody out of the room, on any device (#1976)', function () {
+    $session = roomOpen();
+    $first = roomEnter('member');
+    // A second device at the door
+    roomCall('POST', '/place', 'member')->assertCreated();
+    $given = RoomNote::read($session)[$this->c['member']->cuid]['given'];
+
+    roomGivesBack('member')->assertNoContent();
+
+    expect(roomPeople())->toBe(['member'])
+        ->and($this->media->calls)->not->toContain('removePerson')
+        ->and(RoomNote::read($session)[$this->c['member']->cuid]['given'])->toBe($given)
+        ->and($this->media->join($first))->toBe(101);
+});
+
+test('a newer place stays when the one of before is given back (#1976)', function () {
+    $session = roomOpen();
+    $before = roomCall('POST', '/place', 'member')->assertCreated()->json('data');
+    $this->travel(1)->seconds();
+    // Another device of the same person asks, and is on its way in
+    $newer = roomCall('POST', '/place', 'member')->assertCreated()->json('data');
+    $given = RoomNote::read($session)[$this->c['member']->cuid]['given'];
+    $this->media->calls = [];
+
+    roomCall('DELETE', '/place/unused', 'member', ['expires_at' => $before['expires_at']])->assertNoContent();
+
+    expect($this->media->calls)->toBe([])
+        ->and(RoomNote::read($session)[$this->c['member']->cuid]['given'])->toBe($given)
+        ->and($this->media->join($newer['token']))->toBe(101);
+
+    // The newer one goes back by its own name, and the one of before with it
+    $this->media->leave($session->room_name, $this->c['member']->cuid);
+    roomCall('DELETE', '/place/unused', 'member', ['expires_at' => $newer['expires_at']])->assertNoContent();
+    expect($this->media->join($newer['token']))->toBe(401)
+        ->and($this->media->join($before['token']))->toBe(401);
+});
+
+test('a place that goes back says which one it is (#1976)', function (array $input) {
+    $session = roomOpen();
+    roomCall('POST', '/place', 'member')->assertCreated();
+
+    roomCall('DELETE', '/place/unused', 'member', $input)->assertBadRequest()->assertJsonValidationErrorFor('expires_at');
+
+    expect(RoomNote::read($session)[$this->c['member']->cuid]['given'])->not->toBeNull();
+})->with(['nothing' => [[]], 'no time' => [['expires_at' => 'soon enough']], 'a list' => [['expires_at' => ['x']]]]);
+
+test('nothing is given back without a place, and the media server is not asked (#1976)', function () {
+    roomGivesBack('member')->assertNoContent();
+    roomOpen();
+    $this->media->calls = [];
+    roomGivesBack('member')->assertNoContent();
+    roomCall('POST', '/place', 'member')->assertCreated();
+    $this->travel(MediaPlace::OPENS_SECONDS)->seconds();
+    $this->media->calls = [];
+    roomGivesBack('member')->assertNoContent();
+    expect($this->media->calls)->toBe([]);
+
+    roomCall('POST', '/place', 'member')->assertCreated();
+    roomGivesBack(User::factory()->withUserProfile()->create())->assertNotFound();
+    $this->media->fail(1);
+    roomGivesBack('member')->assertServiceUnavailable();
+});
+
+test('a person whose connection broke off on the way in holds a place for its time, and no longer (#1976)', function () {
+    config()->set('rooms.max_people', 3);
+    $session = roomOpen();
+    roomEnter('host');
+    roomEnter('other');
+    roomBreaksOff($session, 'member');
+    roomCall('POST', '/place', 'moderator')->assertUnprocessable();
+    $this->travel(MediaPlace::OPENS_SECONDS)->seconds();
+    RoomPlaces::check($session);
+
+    expect(roomPeople())->toBe(['host', 'other']);
+    roomCall('POST', '/place', 'moderator')->assertCreated();
+});
+
+test('a session ends when nobody is there but a person whose connection broke off (#1976)', function () {
+    $session = roomOpen();
+    roomBreaksOff($session, 'host');
+    foreach (range(1, RoomSessions::EMPTY_MINUTES + 2) as $minute) {
+        $this->travel(1)->minutes();
+        $this->artisan('rooms:settle')->assertSuccessful();
+    }
+
+    expect($session->refresh()->end_reason)->toBe(KnowiiRoomEndReason::Empty);
+});
+
+test('no answer about one person keeps nobody else in the room, and nobody who may be there goes out (#1976)', function () {
+    $session = roomOpen();
+    foreach (['host', 'owner', 'other'] as $reader) {
+        roomEnter($reader);
+    }
+    roomBreaksOff($session, 'member');
+    $name = $session->room_name;
+    foreach (['member', 'other'] as $reader) {
+        RoomSessionRemoval::query()->create(['room_session_id' => $session->id, 'user_id' => $this->c[$reader]->id, 'community_id' => $this->event->community_id]);
+    }
+
+    expect(fn () => RoomPlaces::check($session))->toThrow(PersonWithoutAnswerException::class)
+        ->and(roomPeople())->toBe(['host', 'member', 'owner'])
+        ->and(RoomNote::read($session)[$this->c['member']->cuid]['given'])->not->toBeNull();
+
+    // Not there any more, and asked for again as long as the place can open the room
+    $this->travel(MediaPlace::OPENS_SECONDS - 10)->seconds();
+    expect(roomPeople())->toBe(['host', 'owner'])
+        ->and(fn () => RoomPlaces::check($session))->toThrow(PersonWithoutAnswerException::class)
+        ->and(RoomNote::read($session)[$this->c['member']->cuid]['given'])->not->toBeNull();
+
+    $this->travel(10)->seconds();
+    $stay = RoomPlaces::check($session);
+    expect($stay)->toHaveCount(2)
+        ->and(roomPeople())->toBe(['host', 'owner'])
+        ->and(RoomNote::read($session)[$this->c['member']->cuid]['given'])->toBeNull()
+        ->and($session->refresh()->room_name)->toBe($name);
+});
+
+test('a person who is there and may not be is asked for again, however long the media server gives no answer (#1976)', function () {
+    $session = roomOpen();
+    roomEnter('host');
+    roomEnter('member');
+    RoomSessionRemoval::query()->create(['room_session_id' => $session->id, 'user_id' => $this->c['member']->id, 'community_id' => $this->event->community_id]);
+    $media = $this->media;
+    $mock = Mockery::mock(MediaServer::class);
+    $mock->allows('people')->andReturnUsing($media->people(...));
+    $mock->allows('removePerson')->andThrow(new MediaServerUnavailableException('no connection to ROOMS_API_URL'));
+    app()->instance(MediaServer::class, $mock);
+    foreach (range(1, 6) as $minute) {
+        $this->travel(1)->minutes();
+        expect(fn () => RoomPlaces::check($session))->toThrow(PersonWithoutAnswerException::class);
+    }
+    app()->instance(MediaServer::class, $media);
+    RoomPlaces::check($session);
+
+    expect(roomPeople())->toBe(['host']);
+});
+
+test('one run waits for three answers at most, and the people who are there come first (#1976)', function () {
+    $session = roomOpen();
+    foreach (['owner', 'admin', 'moderator', 'host'] as $reader) {
+        roomBreaksOff($session, $reader);
+    }
+    // The four are on the way in for too long, and their places still open the room
+    $this->travel(60)->seconds();
+    roomEnter('member');
+    foreach (['owner', 'admin', 'moderator', 'host', 'member'] as $reader) {
+        RoomSessionRemoval::query()->create(['room_session_id' => $session->id, 'user_id' => $this->c[$reader]->id, 'community_id' => $this->event->community_id]);
+    }
+    $this->media->calls = [];
+
+    expect(fn () => RoomPlaces::check($session))->toThrow(PersonWithoutAnswerException::class)
+        ->and(roomPeople())->toBe([])
+        ->and($this->media->calls)->toBe(['people', 'removePerson', 'removePerson', 'removePerson', 'removePerson', 'people']);
+});
+
+test('the people who are there the longest come first (#1976)', function () {
+    $session = roomOpen();
+    $late = ['owner', 'admin', 'moderator'];
+    foreach ($late as $reader) {
+        roomCall('POST', '/place', $reader)->assertCreated();
+    }
+    roomEnter('member');
+    $this->travel(60)->seconds();
+    foreach ($late as $reader) {
+        roomBreaksOff($session, $reader);
+    }
+    foreach ([...$late, 'member'] as $reader) {
+        RoomSessionRemoval::query()->create(['room_session_id' => $session->id, 'user_id' => $this->c[$reader]->id, 'community_id' => $this->event->community_id]);
+    }
+
+    expect(fn () => RoomPlaces::check($session))->toThrow(PersonWithoutAnswerException::class)
+        ->and(roomPeople())->toBe(['admin', 'moderator', 'owner']);
+});
+
+test('the ones that a run left out are asked for in the next one (#1976)', function () {
+    $session = roomOpen();
+    $gone = ['owner', 'admin', 'moderator', 'other'];
+    foreach ($gone as $reader) {
+        roomBreaksOff($session, $reader);
+        RoomSessionRemoval::query()->create(['room_session_id' => $session->id, 'user_id' => $this->c[$reader]->id, 'community_id' => $this->event->community_id]);
+    }
+    $this->travel(MediaPlace::OPENS_SECONDS)->seconds();
+    $held = fn (): int => count(array_filter(array_column(RoomNote::read($session), 'given')));
+
+    expect(fn () => RoomPlaces::check($session))->toThrow(PersonWithoutAnswerException::class)
+        ->and($held())->toBe(1)
+        ->and(RoomPlaces::check($session))->toBe([])
+        ->and($held())->toBe(0);
+});
+
+test('the jobs ask nobody for some seconds after a run without an answer about a person (#1976)', function () {
+    $session = roomOpen();
+    roomBreaksOff($session, 'member');
+    RoomSessionRemoval::query()->create(['room_session_id' => $session->id, 'user_id' => $this->c['member']->id, 'community_id' => $this->event->community_id]);
+    new CheckRoomPlaces($session->cuid)->handle();
+
+    expect(MediaServerPause::isOn())->toBeTrue();
+});
+
+test('only a person who may join gives a place back (#1976)', function () {
+    $session = roomOpen();
+    roomCall('POST', '/place', 'member')->assertCreated();
+    RoomSessionRemoval::query()->create(['room_session_id' => $session->id, 'user_id' => $this->c['member']->id, 'community_id' => $this->event->community_id]);
+    $this->media->calls = [];
+
+    roomGivesBack('member')->assertNotFound();
+    roomGivesBack(null)->assertUnauthorized();
+
+    expect($this->media->calls)->toBe([])
+        ->and(RoomNote::read($session)[$this->c['member']->cuid]['given'])->not->toBeNull();
+});
+
+test('no answer about a person in one session leaves the check of the other sessions as it is (#1976)', function () {
+    config()->set('rooms.max_sessions', 2);
+    $second = Event::factory()->inSpace($this->space)->hostedBy($this->c['owner'])->withRoom()->create(['starts_at' => now()->addMinutes(30), 'ends_at' => now()->addMinutes(90)]);
+    $sessions = [roomOpen(), roomOpen($second)];
+    roomBreaksOff($sessions[0], 'member');
+    roomEnter('other', $second);
+    foreach (['member', 'other'] as $index => $reader) {
+        RoomSessionRemoval::query()->create(['room_session_id' => $sessions[$index]->id, 'user_id' => $this->c[$reader]->id, 'community_id' => $this->event->community_id]);
+    }
+
+    $this->artisan('rooms:settle')->assertSuccessful()->expectsOutputToContain('Live rooms open: 2');
+    expect(roomPeople($second))->toBe([]);
 });

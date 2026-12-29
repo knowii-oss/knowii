@@ -6,6 +6,7 @@ use App\Contracts\Rooms\MediaServer;
 use App\Enums\KnowiiFeature;
 use App\Exceptions\MediaServerException;
 use App\Exceptions\MediaServerRejectedException;
+use App\Exceptions\PersonWithoutAnswerException;
 use App\Models\RoomSession;
 use App\Support\Features;
 use App\Support\Rooms\MediaRoom;
@@ -56,7 +57,7 @@ class RoomsSettleCommand extends Command
             while ($open !== []) {
                 try {
                     RoomSessions::settle($open[0], $names);
-                } catch (MediaServerRejectedException) {
+                } catch (MediaServerRejectedException|PersonWithoutAnswerException) {
                     // About this session only: the others still get their look, and its note stays (RoomPlaces::check)
                 } catch (LockTimeoutException) {
                     // The lock is of this session too: another process changes it now

@@ -1,0 +1,26 @@
+meta {
+  name: Events - Room - Give a place back
+  type: http
+  seq: 315
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event with a live room>/room/place/unused
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "expires_at": "<the expires_at that came with the place>"
+  }
+}
+
+docs {
+  Gives back a place in the live room that you did not use (#1976). `expires_at` says which one: the value that came with the place, and a 400 without it. It opens nothing any more, and it is free for others at once. 204, also when you have no place. Nothing changes when you are in the room, on this device or another one, or when you got a newer place since. 503 when the media server does not answer: the place ends by itself then, after three minutes at most. 404 for a person who may neither join the room nor run it, as for an event that does not exist, and on an instance without live rooms. Ability rooms:join.
+}

@@ -5,6 +5,7 @@ namespace App\Support\Rooms;
 use App\Contracts\Rooms\MediaServer;
 use App\Enums\KnowiiMediaServerRefusal;
 use App\Enums\KnowiiMediaSource;
+use App\Exceptions\MediaServerException;
 use App\Exceptions\MediaServerRefusedException;
 use App\Exceptions\MediaServerRejectedException;
 use App\Exceptions\MediaServerUnavailableException;
@@ -40,6 +41,11 @@ final readonly class LiveKitMediaServer implements MediaServer
      * How long the token of a call of our server holds
      */
     private const int CALL_SECONDS = 30;
+
+    /**
+     * How long the place holds that our server takes to end the one of a person
+     */
+    private const int REMOVAL_SECONDS = 10;
 
     public function __construct(
         private Factory $http,
@@ -79,8 +85,10 @@ final readonly class LiveKitMediaServer implements MediaServer
 
         $people = [];
         foreach ($this->answeredRows($this->askAbout($room, 'ListParticipants', []), 'participants') as $row) {
-            // Somebody whose connection ended is not there any more
-            if (self::text($row, 'state') === 'DISCONNECTED') {
+            $state = self::text($row, 'state');
+            $joinedAt = self::time($row, 'joined_at');
+            // Somebody whose connection ended is not there any more, or it broke off on the way in
+            if ($state === 'DISCONNECTED' || ($state === 'JOINING' && $joinedAt->lt(now()->subSeconds(MediaPerson::COMES_IN_SECONDS)))) {
                 continue;
             }
             $attributes = [];
@@ -100,7 +108,7 @@ final readonly class LiveKitMediaServer implements MediaServer
             $permission = $row->permission ?? null;
             $people[] = new MediaPerson(
                 self::text($row, 'identity'),
-                self::time($row, 'joined_at'),
+                $joinedAt,
                 $attributes,
                 $tracks,
                 $permission instanceof stdClass && ($permission->hidden ?? false) === true,
@@ -116,8 +124,17 @@ final readonly class LiveKitMediaServer implements MediaServer
         MediaRoom::checkName($room);
         MediaPerson::checkIdentity($identity);
 
-        // The media server compares in whole seconds: from the next one on, so that a place of this second is refused too
-        $this->askAbout($room, 'RemoveParticipant', ['identity' => $identity, 'revoke_token_ts' => now()->getTimestamp() + 1]);
+        try {
+            $this->remove($room, $identity);
+        } catch (MediaServerUnavailableException $exception) {
+            // The media server answers about a name with an open connection. Our server holds one for a moment, and asks again
+            $connection = $this->comeInAs($room, $identity) ?? throw $exception;
+            try {
+                $this->remove($room, $identity);
+            } finally {
+                $connection->toPsrResponse()->getBody()->close();
+            }
+        }
     }
 
     public function mute(string $room, string $identity, KnowiiMediaSource $source): bool
@@ -199,6 +216,49 @@ final readonly class LiveKitMediaServer implements MediaServer
         }
 
         return CarbonImmutable::instance($date);
+    }
+
+    private function remove(string $room, string $identity): void
+    {
+        // The media server compares in whole seconds: from the next one on, so that a place of this second is refused too
+        $this->askAbout($room, 'RemoveParticipant', ['identity' => $identity, 'revoke_token_ts' => now()->getTimestamp() + 1]);
+    }
+
+    /**
+     * Open the room under the name of a person, who goes out by it: nobody sees this connection, and it can neither send nor hear
+     *
+     * @return Response|null The open connection. Null: the media server does not let it in, or the name is not in the room
+     *
+     * @throws MediaServerException
+     */
+    private function comeInAs(string $room, string $identity): ?Response
+    {
+        $rows = $this->answeredRows($this->askAbout($room, 'ListParticipants', []), 'participants');
+        if (! array_any($rows, static fn (stdClass $row): bool => self::text($row, 'identity') === $identity)) {
+            return null;
+        }
+        $place = $this->sign([
+            'roomJoin' => true,
+            'room' => $room,
+            'hidden' => true,
+            'canPublish' => false,
+            'canSubscribe' => false,
+            'canPublishData' => false,
+            'canUpdateOwnMetadata' => false,
+        ], self::REMOVAL_SECONDS, $identity);
+        $answer = $this->send(static fn (PendingRequest $request): Response => $request
+            ->withToken($place)
+            ->withHeaders([
+                'Connection' => 'Upgrade',
+                'Upgrade' => 'websocket',
+                'Sec-WebSocket-Version' => '13',
+                'Sec-WebSocket-Key' => base64_encode(random_bytes(16)),
+            ])
+            // The answer of an open connection has no end
+            ->withOptions(['stream' => true])
+            ->get('/rtc', ['protocol' => 15]));
+
+        return $answer->status() === 101 ? $answer : null;
     }
 
     /**
