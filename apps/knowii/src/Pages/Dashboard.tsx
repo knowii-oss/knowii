@@ -66,7 +66,7 @@ export default function DashboardPage(props: Props) {
   // The person can have made or joined a community, or done a step of "Getting started", since the tab kept this page
   useEffect(() => {
     if (cameFromHistory()) {
-      router.reload({ only: ['communities', 'gettingStarted', 'programs'] });
+      router.reload({ only: ['communities', 'showCommunity', 'gettingStarted', 'programs'] });
     }
   }, []);
 

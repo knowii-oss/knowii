@@ -93,12 +93,15 @@ describe('FirstSpaceDialog (#1575)', () => {
     const onClose = renderDialog();
     const dialog = await openDialog();
     await waitFor(() => expect(dialog.getByRole('radio', { name: /^Discussion/ })).toHaveFocus());
+    // A name that the person wrote: while the space is made, there is nothing to lose and no question
+    fireEvent.change(dialog.getByLabelText('Name'), { target: { value: 'Field notes' } });
 
     pressEnterOnTheType();
     pressEnterOnTheType();
     await waitFor(() => expect(router.visit).toHaveBeenCalledTimes(1));
     pressEnterOnTheType();
     await userEvent.keyboard('{Escape}');
+    expect(screen.queryByText('Discard your text?')).toBeNull();
 
     expect(create).toHaveBeenCalledTimes(1);
     expect(router.visit).toHaveBeenCalledTimes(1);

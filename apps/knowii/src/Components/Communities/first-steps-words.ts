@@ -48,6 +48,7 @@ export const FIRST_STEPS_WORDS = {
     pages: 'Write the first page: a note, a plan, a list. Only you see it.',
     lessons: 'Add lessons, and sections to group them. Only you see them.',
   },
+  noResources: { title: 'No resources yet', description: 'Useful links will show here.' },
   messages: {
     title: 'Your direct messages',
     text: `Write to one member or to a small group. ${WHO_READS_MESSAGES}`,

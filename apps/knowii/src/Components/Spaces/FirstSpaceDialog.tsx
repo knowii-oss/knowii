@@ -53,7 +53,7 @@ export function FirstSpaceDialog({ open, communityCuid, personal, spaceHref, onC
     setBusy(false);
   };
 
-  const onSubmit = form.handleSubmit(async ({ name, type }) => {
+  const create = async ({ name, type }: FirstSpaceForm) => {
     if (isCreating.current) {
       return;
     }
@@ -82,7 +82,7 @@ export function FirstSpaceDialog({ open, communityCuid, personal, spaceHref, onC
         onClose();
       },
     });
-  });
+  };
 
   const chooseType = (type: FirstSpaceType) => {
     form.setValue('type', type);
@@ -111,7 +111,7 @@ export function FirstSpaceDialog({ open, communityCuid, personal, spaceHref, onC
         </>
       }
     >
-      <form id="first-space-form" onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+      <form id="first-space-form" onSubmit={(event) => void form.handleSubmit(create)(event)} noValidate className="flex flex-col gap-5">
         <Controller
           name="type"
           control={form.control}

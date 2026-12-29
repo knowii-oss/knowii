@@ -118,9 +118,10 @@ export default function CommunityPage(props: Props) {
   // The cards of the spaces come first when there is one. Without them, the home is the way to the spaces
   const hasNothingToShow = recentResources.length === 0 && props.nextEvents.length === 0 && !props.runningProgram && !props.afterProgram;
   const [addsFirstSpace, setAddsFirstSpace] = useState(false);
-  // The box of the first space can go with the focus on its button: another manager adds a space
+  // A box can go with the focus on its button: another manager adds a space, or the first member joins
   const content = useRef<HTMLDivElement>(null);
   useFocusAfterEmptyBox(content, props.nextStep === 'first_space');
+  useFocusAfterEmptyBox(content, props.nextStep === 'invite');
 
   return (
     <AppLayout
@@ -260,7 +261,7 @@ export default function CommunityPage(props: Props) {
                       ))}
                     </ul>
                   ) : (
-                    <EmptyState size="inline" title="No resources yet" description="Useful links will show here." />
+                    <EmptyState size="inline" {...FIRST_STEPS_WORDS.noResources} />
                   )}
                 </CardBody>
               </Card>
