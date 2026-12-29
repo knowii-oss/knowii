@@ -217,6 +217,7 @@ export function PostComposer({
                   mentions={mentions}
                   images={images}
                   rows={POST_EDITOR_ROWS}
+                  row={{ tall: true }}
                   maxLength={MAX_LENGTH_POST_BODY}
                   invalid={!!errors.body}
                   aria-describedby={errors.body ? 'post-body-error' : undefined}

@@ -4,9 +4,8 @@ import { actionWorked, chatMessageFormSchema, knowiiApiClient, MAX_LENGTH_CHAT_M
 import { FaCheck, FaPaperPlane } from 'react-icons/fa6';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
-import { Button, cn, MarkdownEditor, useCoarsePointer, useAskBeforeReload } from '@/Components/ui';
+import { Button, cn, MarkdownEditor, useAskBeforeReload, useCoarsePointer, useFieldInView } from '@/Components/ui';
 import type { TypedText } from '@/typed-texts';
-import { useFieldInView } from './use-field-in-view';
 import { typedText } from '@/typed-texts';
 
 // The action of a message about a text that cannot be sent: it goes when a message is sent
