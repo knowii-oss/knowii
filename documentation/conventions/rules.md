@@ -70,6 +70,7 @@ The names of things are in [naming.md](naming.md). These rules are for every tex
 15. "Cancel", Escape and a link never lose words without a question: "Discard your text?". Escape closes one thing at a time. An image or a video that waits counts as words: a second "Reply" or "Edit", and the button that closes a thread of comments, keep the form that holds it open and give it the focus. Escape in the box of an image that has a description goes back to the text, and the image waits.
 16. What the field shows on two lines, people read on two lines: a single Enter is a new line (`tests/Unit/MarkdownTest.php`). A text whose line ends are only a wrap of its source has its own rule: `Markdown::render(..., newLines: false)`.
 17. Ctrl+Enter, or Cmd+Enter on a Mac, does what the button of a text does, and nothing when the button is off or the text is on its way (`sendWithKey`, `writing-fields.spec.tsx`). What is open takes the key first: a list of names, the help, a question. Enter alone is a new line, but in a chat with a mouse. The form of an event and the lock screen have no such key.
+18. The field of a text says who can read it, in one sentence, before a person writes (`AudienceNotice`, `who-reads.spec.ts`). The sentence is the rule of the server (`tests/Fixtures/readers.json`), and it changes when the space changes. It names no access group and gives no number: "Only members with access to this space can read this." One screen says it once.
 
 ## Definition of done
 

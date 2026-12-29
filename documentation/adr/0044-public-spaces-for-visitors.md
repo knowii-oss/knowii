@@ -1,6 +1,6 @@
 # 0044. Public spaces can be read by visitors, without an account
 
-- Status: Accepted, amended by [0053](0053-events-a-space-type-with-its-own-table.md) (point 9: the reads of events, and the comments of an event, #1516) and [0083](0083-new-members-get-marked-access-groups-and-a-landing-space.md) (point 6 of "Who can join": a join gives the access groups that the managers marked for every new member, #1398). Point 7 of "Who can join" is amended on 2026-12-26 (#1883, a link to a program). [0086](0086-a-page-can-be-a-free-preview-by-its-own-reading-rule.md) amends point 5 (#1881): a page has a reading rule of its own beside the one of its space
+- Status: Accepted, amended by [0053](0053-events-a-space-type-with-its-own-table.md) (point 9: the reads of events, and the comments of an event, #1516) and [0083](0083-new-members-get-marked-access-groups-and-a-landing-space.md) (point 6 of "Who can join": a join gives the access groups that the managers marked for every new member, #1398). Point 7 of "Who can join" is amended on 2026-12-26 (#1883, a link to a program). [0086](0086-a-page-can-be-a-free-preview-by-its-own-reading-rule.md) amends point 5 (#1881): a page has a reading rule of its own beside the one of its space. Point 16 is amended on 2026-12-29 (#1581, who reads a text)
 - Date: 2026-11-15
 - Issue: #1387
 - Pull request: #1489
@@ -59,7 +59,7 @@ On 2026-11-15 the owner decided which spaces of the Knowii Community are public 
 
 ### The notice
 
-16. No notice, by decision of the owner on 2026-11-15 (#1493): a public space shows no "Public" label next to its name and its composers keep their normal button texts. The space form tells the manager: "Anyone on the internet can read this space, without an account, with the names and pictures of the authors." and, for a chat space: "A chat space stays for signed-in people." The texts of the form are in `Components/Spaces/PublicSpaceNotice.tsx`. The routes that write content describe the same thing in the OpenAPI document, and `documentation/api/README.md` lists the public routes.
+16. Amended on 2026-12-29 (#1581): a person who writes in a public space reads, at the field, "Anyone on the internet can read this, with your name." A public chat says "Anyone with an account can read this, not only members." A public space shows no "Public" label next to its name, and its composers keep their normal button texts. The space form tells the manager: "Anyone on the internet can read this space, without an account, with the names and pictures of the authors." and, for a chat space: "A chat space stays for signed-in people." The texts of the form are in `Components/Spaces/PublicSpaceNotice.tsx`, the sentences of the fields in `Components/Spaces/readers-words.ts`. The routes that write content describe the same thing in the OpenAPI document, and `documentation/api/README.md` lists the public routes.
 17. The privacy policy has the approved sentence in the section about who receives the data.
 
 ### Search engines
