@@ -258,6 +258,7 @@ export function CommunityShell({
   ) : null;
 
   const fetchOnlineMembers = useCallback(() => knowiiApiClient.communities.onlineMembers(community.cuid), [community.cuid]);
+  // `online.isKnown`: a list that did not come never says that nobody is online (#1589)
   const online = usePresence({
     channel: hasOthers ? communityOnlineChannel(community.cuid) : null,
     visible: showsOnlineStatus,
@@ -359,7 +360,7 @@ export function CommunityShell({
             getSpaceHref={getSpaceHref}
             markPublicSpaces={markPublicSpaces}
           />
-          {hasOthers && (
+          {hasOthers && online.isKnown && (
             <OnlineMembers
               communitySlug={community.slug}
               members={online.members}
@@ -391,7 +392,7 @@ export function CommunityShell({
           // The drawer is a raised surface: the ring of the new content dot takes its color
           surface="surface"
         />
-        {hasOthers && (
+        {hasOthers && online.isKnown && (
           <OnlineMembers
             communitySlug={community.slug}
             members={online.members}

@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from 'react';
 import { useState } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
 import userEvent from '@testing-library/user-event';
 import type { Community, NavigationSpaceGroup } from '@knowii/common';
@@ -480,6 +480,21 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
     expect(sidebar().firstElementChild?.firstElementChild).toBe(within(sidebar()).getByRole('navigation'));
     // An open drawer hides the page behind it
     showsNobodyElse(await openDrawer());
+  });
+
+  it('says "Nobody is online" only after the list came (#1589)', async () => {
+    signedIn.user = { cuid: 'u1', show_online_status: false };
+    vi.mocked(knowiiApiClient.communities.onlineMembers)
+      .mockClear()
+      .mockResolvedValueOnce({ ok: false, status: 500, message: 'No', errors: {} });
+    renderFor();
+    await act(async () => undefined);
+    expect(knowiiApiClient.communities.onlineMembers).toHaveBeenCalled();
+    expect(screen.queryByText('Nobody is online')).toBeNull();
+    cleanup();
+
+    renderFor();
+    expect(await screen.findByText('Nobody is online')).toBeInTheDocument();
   });
 
   it('asks nobody who is online in a personal community', () => {

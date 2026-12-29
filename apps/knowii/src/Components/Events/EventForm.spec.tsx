@@ -1177,6 +1177,17 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       expect(asksBeforeReload()).toBe(true);
     });
 
+    it('is the form of a published event after a publication, also when the next page does not come', async () => {
+      update.mockResolvedValue(saved({ state: 'draft', host: ME }));
+      setState.mockResolvedValue(saved({ state: 'published', host: ME }));
+      renderForm({ event: eventFixture('e1', 'Office hour', { state: 'draft', host: ME }) });
+      await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+      await waitFor(() => expect(shared.visit).toHaveBeenCalledOnce());
+
+      expect(await screen.findByRole('button', { name: 'Save changes' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
+    });
+
     it('keeps the words that come while the first request runs, and asks for them when the publication is refused', async () => {
       let answer: (value: ReturnType<typeof saved>) => void = () => undefined;
       update.mockReturnValue(new Promise((resolve) => (answer = resolve)));

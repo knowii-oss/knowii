@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { router } from '@inertiajs/react';
@@ -169,6 +169,11 @@ describe('the list of the lesson comments for the team (#1440)', () => {
 
     render(page([]));
     expect(screen.getByText('No comment waits for an answer')).toBeInTheDocument();
+    cleanup();
+
+    // Comments of the team can exist: the list does not say "yet" (#1589)
+    render(page([], { view: 'all' }));
+    expect(screen.getByText('No comments from members to show')).toBeInTheDocument();
   });
 
   it('answers in its place: the line becomes one row, the focus goes there, and the number loads again', async () => {

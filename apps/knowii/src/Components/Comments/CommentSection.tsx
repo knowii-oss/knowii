@@ -565,6 +565,8 @@ export function CommentSection(props: CommentSectionProps) {
   useEffect(() => {
     reloadRef.current = reload;
   });
+  // A comment or an edit was on its way when the person left, and the page is open again. No live update says it: the tab made the change
+  useEffect(() => texts.onSavedAway(() => void reloadRef.current()), [texts]);
   const hasLaterPage = hasHole(ranges);
   const registerCommentPages = notifications?.registerCommentPages;
   useEffect(() => {
@@ -619,6 +621,9 @@ export function CommentSection(props: CommentSectionProps) {
       return notSaved(result);
     }
     const created = result.data;
+    if (!mounted.current) {
+      texts.savedAway();
+    }
     props.onCommented?.();
     // The comments of now: a live update may have changed them during the request
     const { ranges: loaded } = latest.current;
@@ -679,6 +684,9 @@ export function CommentSection(props: CommentSectionProps) {
     const result = await knowiiApiClient.communities.comments.update(subject, target.cuid, { body });
     if (!result.ok) {
       return notSaved(result);
+    }
+    if (!mounted.current) {
+      texts.savedAway();
     }
     const replace = (comment: Comment): Comment =>
       comment.cuid === target.cuid

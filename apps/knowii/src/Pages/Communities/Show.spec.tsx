@@ -445,6 +445,10 @@ describe('the first steps on the home (#1575)', () => {
     const { container } = render(homeWith(props));
 
     expect(titles()).toEqual(expected);
+    // Others can be in spaces that the reader does not see: never "yet" (#1589)
+    expect(screen.queryAllByText('No resources to show')).toHaveLength(
+      !expected.includes('Recent resources') || 'recentResources' in props ? 0 : 1,
+    );
     // No button that the person cannot use
     expect(screen.queryAllByRole('button', { name: 'Add your first space' })).toHaveLength(button === null ? 0 : 1);
     expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
