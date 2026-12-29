@@ -33,8 +33,9 @@ describe('The home page (#1574)', () => {
     expect(screen.getByText('Share and keep resources and pages, and learn with courses.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Sign up' })).toHaveAttribute('href', '/register');
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
-    expect(screen.queryByRole('link', { name: 'Open your dashboard' })).not.toBeInTheDocument();
-    expect(document.title).toBe('Home');
+    expect(screen.queryByRole('link', { name: 'Go to your communities' })).not.toBeInTheDocument();
+    // The tab has the name of the site alone (documentTitle)
+    expect(document.title).toBe('');
   });
 
   it('no waitlist, no "Coming soon", no emoji', () => {
@@ -49,12 +50,12 @@ describe('The home page (#1574)', () => {
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
-  it('a member: "Open your dashboard", no "Sign up" and no "Sign in"', () => {
+  it('a member: "Go to your communities", no "Sign up" and no "Sign in"', () => {
     page.props.auth.user = { cuid: 'u1' };
     render(<WelcomePage canLogin={true} canRegister={true} />);
 
     expect(screen.getByRole('heading', { level: 1, name: HEADING })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open your dashboard' })).toHaveAttribute('href', '/dashboard');
+    expect(screen.getByRole('link', { name: 'Go to your communities' })).toHaveAttribute('href', '/dashboard');
     expect(screen.queryByRole('link', { name: 'Sign up' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument();
   });
@@ -73,6 +74,6 @@ describe('The home page (#1574)', () => {
     render(<WelcomePage canLogin={true} canRegister={false} />);
 
     expect(screen.queryByText('Sign-up is closed for now.')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open your dashboard' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to your communities' })).toBeInTheDocument();
   });
 });

@@ -21,8 +21,12 @@ vi.mock('@inertiajs/react', () => ({
   usePage: () => ({ props: { legalPages: [] } }),
 }));
 
+const layout = vi.hoisted(() => ({ props: {} as Record<string, unknown> }));
 vi.mock('@/Layouts/AppLayout', () => ({
-  default: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
+  default: ({ children, ...props }: { children: React.ReactNode }) => {
+    layout.props = props;
+    return <main>{children}</main>;
+  },
 }));
 
 vi.mock('ziggy-js', () => ({
@@ -54,7 +58,7 @@ function renderDashboard(communities: Community[]) {
 
 const headings = () => screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
 
-describe('Dashboard', () => {
+describe('The start page', () => {
   it('lists only the communities of the person: a community that another person creates never shows', () => {
     render(
       <AppDataProvider>
@@ -68,6 +72,13 @@ describe('Dashboard', () => {
 
     expect(screen.queryByText('Another community')).not.toBeInTheDocument();
     expect(screen.getByText('My own community')).toBeInTheDocument();
+  });
+
+  it('has one name, in the tab and as its title, and no path: the header has the way home (#1580)', () => {
+    renderDashboard([community('c1', 'Garden Club')]);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
+    expect(layout.props).toEqual({ browserPageTitle: 'Home' });
   });
 
   it('reads "Getting started" again when the page comes from the history of the tab', () => {
@@ -105,25 +116,25 @@ describe('Dashboard', () => {
     vi.useRealTimers();
   });
 
-  it('shows the "Getting started" card before "My communities" (#1398)', () => {
+  it('shows the "Getting started" card before "Your communities" (#1398)', () => {
     const card = gettingStartedFixture({}, { card: { community: { cuid: 'c1', name: 'Garden Club', slug: 'garden' } } });
     const { unmount } = render(
       <AppDataProvider>
         <DashboardPage communities={[community('c1', 'Garden Club')]} gettingStarted={card} programs={[]} showCommunity={false} />
       </AppDataProvider>,
     );
-    expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual([
       'Getting started in Garden Club',
-      'My communities',
+      'Your communities',
     ]);
     unmount();
 
     renderDashboard([community('c1', 'Garden Club')]);
-    expect(headings()).toEqual(['My communities']);
+    expect(headings()).toEqual(['Your communities']);
   });
 
-  it('has the programs that the person goes on with, each with its community, before "My communities" (#1868)', async () => {
+  it('has the programs that the person goes on with, each with its community, after "Your communities" (#1868, #1580)', async () => {
     Object.defineProperty(globalThis, 'route', { value: (name: string) => `/${name}`, writable: true, configurable: true });
     const choir = userProgramOf({ cuid: 'p2', title: 'Read music', community: { cuid: 'c2', name: 'Evening Choir', slug: 'choir' } });
     render(
@@ -144,7 +155,7 @@ describe('Dashboard', () => {
     // One main action, and the name of the program in the others
     expect(section.getByRole('link', { name: 'Continue' })).toBeInTheDocument();
     expect(section.getByRole('link', { name: 'Continue: Read music' })).toBeInTheDocument();
-    expect(screen.getAllByRole('heading', { level: 2 }).map((title) => title.textContent)).toEqual(['Your programs', 'My communities']);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((title) => title.textContent)).toEqual(['Your communities', 'Your programs']);
     expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
   });
 
@@ -152,8 +163,8 @@ describe('Dashboard', () => {
     it.each([
       ['has only the personal community', [personal()], ['Where to start', 'Your personal community']],
       ['deleted the personal community', [], ['Where to start']],
-      ['has two personal communities', [personal(), { ...personal(), cuid: 'p2', name: 'Drafts' }], ['Where to start', 'My communities']],
-      ['has one shared community', [community('c1', 'Garden Club'), personal()], ['My communities']],
+      ['has two personal communities', [personal(), { ...personal(), cuid: 'p2', name: 'Drafts' }], ['Where to start', 'Your communities']],
+      ['has one shared community', [community('c1', 'Garden Club'), personal()], ['Your communities']],
     ])('when the person %s', (_name, communities, expected) => {
       renderDashboard(communities);
 
@@ -174,7 +185,7 @@ describe('Dashboard', () => {
 
       rerender(pageOf([community('c1', 'Garden Club'), personal()]));
 
-      expect(headings()).toEqual(['My communities']);
+      expect(headings()).toEqual(['Your communities']);
       expect(screen.getAllByRole('article')).toHaveLength(2);
     });
 

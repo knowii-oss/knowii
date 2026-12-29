@@ -15,6 +15,7 @@ import { ErrorBoundary, Toaster } from '@/Components/ui';
 import { ApplicationToolkitProvider } from '@/Components/ApplicationToolkit';
 import { LostConnection } from '@/Components/LostConnection';
 import { PageOfAddress } from '@/Components/PageOfAddress';
+import { documentTitle } from './document-title';
 import { pageComponents } from './page-components';
 import { startPageViews } from './statistics';
 import { startHistoryOfOneAccount } from './history-account';
@@ -43,7 +44,7 @@ const styleNonce = document.querySelector<HTMLMetaElement>('meta[property="csp-n
 
 createInertiaApp({
   ...(styleNonce ? { nonce: styleNonce } : {}),
-  title: (title) => `${title} - ${appName}`,
+  title: (title) => documentTitle(title, appName),
   resolve: (name) => resolvePageComponent(`./Pages/${name}.tsx`, pageComponents),
   setup({ el, App, props }) {
     // The history of the tab keeps the pages of one account (App\Support\BrowserHistory): before the first page goes in the

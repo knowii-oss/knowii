@@ -2,7 +2,10 @@
  * The texts of the home page (#1574). The page stays short: it also stands alone on an instance that a person hosts.
  */
 
-export const HOME_TITLE = 'Home';
+/**
+ * No name of its own: the tab has the name of the site alone (`documentTitle`). "Home" is the start page of a member (#1580)
+ */
+export const HOME_TITLE = '';
 
 export const HOME_HEADING = "A place for your community's knowledge, ideas and inspiration";
 
@@ -18,7 +21,10 @@ export const HOME_SIGN_UP = 'Sign up';
 
 export const HOME_SIGN_IN = 'Sign in';
 
-export const HOME_OPEN_DASHBOARD = 'Open your dashboard';
+/**
+ * In place of both, for a signed-in person
+ */
+export const HOME_MEMBER_LINK = 'Go to your communities';
 
 /**
  * In place of "Sign up", when the instance does not take new accounts

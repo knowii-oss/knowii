@@ -60,7 +60,7 @@ const home = (card: GettingStarted | null) => (
 );
 const dashboard = (card: GettingStarted | null) => (
   <main>
-    <h1>Dashboard</h1>
+    <h1>Home</h1>
     <GettingStartedCard card={card} />
   </main>
 );
@@ -622,6 +622,6 @@ describe('the card on the dashboard (design 6.3)', () => {
     expect(await violations()).toEqual([]);
 
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
-    expect(screen.getByRole('heading', { name: 'Dashboard' })).toHaveFocus();
+    expect(screen.getByRole('heading', { name: 'Home' })).toHaveFocus();
   });
 });

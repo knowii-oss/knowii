@@ -19,7 +19,6 @@ interface Props {
    * of the site, and the theme is in their user menu. `isOpen`: the start page is the open page
    */
   memberHome?: { isOpen: boolean } | undefined;
-  showDashboardButton: boolean;
   showLoginButton: boolean;
   showLogoutButton: boolean;
   /**
@@ -103,16 +102,6 @@ export default function PageHeader(props: PropsWithChildren<Props>) {
           className={cn('flex flex-row flex-wrap items-center justify-center gap-3', props.compact ? 'max-md:gap-2' : 'mt-6 md:mt-0')}
         >
           {!memberHome && <ThemeToggle className={cn(props.compact && 'max-md:size-11')} />}
-          {props.showDashboardButton && (
-            <LinkButton
-              href={route(DASHBOARD_URL)}
-              preserveState={true}
-              size={props.compact ? 'md' : 'lg'}
-              className={cn(!props.compact && 'min-w-48')}
-            >
-              Dashboard
-            </LinkButton>
-          )}
           {props.showLogoutButton && (
             <LinkButton
               href={route(LOGOUT_URL)}

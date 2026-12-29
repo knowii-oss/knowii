@@ -140,7 +140,7 @@ export function UpdateCommunityForm({ community, onSaved }: UpdateCommunityFormP
             <InputLabel id="community-visibility-label">Visibility</InputLabel>
             {community.visibility === 'personal' ? (
               <p className="mt-1 text-sm text-muted">
-                {COMMUNITY_VISIBILITY_DESCRIPTIONS.personal} It cannot become a shared community: create one from the dashboard.
+                {COMMUNITY_VISIBILITY_DESCRIPTIONS.personal} It cannot become a shared community: create one from Home.
               </p>
             ) : (
               <Controller

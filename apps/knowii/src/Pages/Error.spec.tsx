@@ -52,7 +52,7 @@ describe('The error page (#1574)', () => {
   });
 
   describe.each(CASES)('$status', ({ status, title, reason }) => {
-    it('a signed-in person: the normal layout, the case in words, one line, and "Go to my communities"', () => {
+    it('a signed-in person: the normal layout, the case in words, one line, and "Go to your communities"', () => {
       page.props = { auth: { user: { cuid: 'u1' } } };
       const { container } = render(<ErrorPage {...props} status={status} />);
 
@@ -62,7 +62,7 @@ describe('The error page (#1574)', () => {
       expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument();
       expect(screen.getByText(reason)).toBeInTheDocument();
       expect(screen.getAllByRole('link')).toHaveLength(1);
-      expect(screen.getByRole('link', { name: 'Go to my communities' })).toHaveAttribute('href', '/dashboard');
+      expect(screen.getByRole('link', { name: 'Go to your communities' })).toHaveAttribute('href', '/dashboard');
       expect(container.textContent).not.toContain(String(status));
       expect(container.textContent).not.toMatch(/\p{Extended_Pictographic}/u);
     });
@@ -112,7 +112,7 @@ describe('The error page (#1574)', () => {
     render(<ErrorPage {...props} status={404} communityOfReader={{ name: 'Harbour', slug: 'harbour' }} />);
 
     const links = screen.getAllByRole('link');
-    expect(links.map((link) => link.textContent)).toEqual(['Go to Harbour', 'Go to my communities']);
+    expect(links.map((link) => link.textContent)).toEqual(['Go to Harbour', 'Go to your communities']);
     expect(links[0]).toHaveAttribute('href', '/communities.show/harbour');
     // A long name takes more lines on a phone
     expect(links[0]).toHaveClass('max-w-full', 'whitespace-normal', 'wrap-anywhere', 'min-h-11');

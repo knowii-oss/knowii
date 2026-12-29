@@ -24,6 +24,8 @@ const RULES: Record<string, { pattern: RegExp; instead: string }> = {
   },
   // Only with a capital: "success" is a value of the code, such as the severity of a message
   Success: { pattern: /^Success[.!]?$/, instead: 'say what is true now: "Password changed"' },
+  // The address and the name of its route stay "dashboard" (#1580)
+  dashboard: { pattern: /\bDashboard\b|\b([Tt]he|[Yy]our|[Mm]y) dashboard\b/, instead: 'the start page is "Home"' },
 };
 
 // The texts that stay, with the reason. A line that matches nothing any more fails, so that this list only gets shorter
@@ -77,7 +79,7 @@ function textsOf(source: string): Text[] {
 
 // Most files hold none of the words, not even in a comment: only the others are read as code, which takes time
 const MAY_BREAK =
-  /\b[Ff]ailed\s+to\b|\b[Pp]lease\b|\bsuccessfully\b|\bagain\s+later\b|\bSuccess\b|\bwent\s+wrong\b|\boccurred\b|\b[Uu]nable\s+to\b|\b[Oo]ops\b|\bnot\s+do\b/;
+  /\b[Ff]ailed\s+to\b|\b[Pp]lease\b|\bsuccessfully\b|\bagain\s+later\b|\bSuccess\b|\bwent\s+wrong\b|\boccurred\b|\b[Uu]nable\s+to\b|\b[Oo]ops\b|\bnot\s+do\b|\bDashboard\b|\bdashboard\b/;
 
 const broken = (source: string): (Text & { rule: string })[] =>
   MAY_BREAK.test(source)
@@ -126,6 +128,8 @@ describe('the words of the screens', () => {
     ["const text = 'Unable to save the post';", 'a failure without its cause'],
     ["const text = 'An error occurred';", 'a failure without its cause'],
     ["const WORDS = { refused: 'We could not do this. Try again.' };", 'a failure without its action'],
+    ['const view = <Link href={route(HOME)}>Dashboard</Link>;', 'dashboard'],
+    ["const text = 'Create one from the dashboard.';", 'dashboard'],
   ])('are read in every place of the source: %s', (source, rule) => {
     expect(broken(source).map((item) => item.rule)).toEqual([rule]);
   });
@@ -136,6 +140,8 @@ describe('the words of the screens', () => {
         // Failed to load, please try again later
         import { success } from './success';
         showToast({ severity: 'success', summary: 'Post saved' });
+        const address = '/dashboard';
+        const DASHBOARD_URL = 'dashboard';
       `),
     ).toEqual([]);
   });

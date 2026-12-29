@@ -151,7 +151,6 @@ export default function AppLayout(props: Props) {
           addLinkOnLogo={true}
           showRegisterButton={false}
           showLoginButton={false}
-          showDashboardButton={false}
           showLogoutButton={false}
           memberHome={isVisitor ? undefined : { isOpen: isCurrentUrl(route(DASHBOARD_URL), page.url) }}
         >
