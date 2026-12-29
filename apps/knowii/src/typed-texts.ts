@@ -61,6 +61,11 @@ export interface PlaceTexts {
   startReply: (commentCuid: string, start: string) => TypedText;
   reply: (commentCuid: string) => TypedText | null;
   endReply: (commentCuid: string, text: TypedText | null) => void;
+  /**
+   * The server saved a text after the person left its page. The page can be open again: it does not have the words then
+   */
+  savedAway: () => void;
+  onSavedAway: (listener: () => void) => () => void;
 }
 
 /**
@@ -88,6 +93,7 @@ function placeTexts(): PlaceTexts {
   const fields = new Map<string | null, TypedText>();
   const edits = startedTexts();
   const replies = startedTexts();
+  const listeners = new Set<() => void>();
   return {
     field: (threadCuid) => {
       const text = fields.get(threadCuid) ?? typedText();
@@ -100,6 +106,11 @@ function placeTexts(): PlaceTexts {
     startReply: replies.start,
     reply: replies.get,
     endReply: replies.end,
+    savedAway: () => listeners.forEach((listener) => listener()),
+    onSavedAway: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
   };
 }
 

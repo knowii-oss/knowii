@@ -34,6 +34,8 @@ interface TypingSignal {
 
 interface PresenceSnapshot {
   members: PresenceMember[];
+  // The server said who is here
+  isKnown: boolean;
   // scope → member cuid → expiry time
   typing: Record<string, Record<string, number>>;
 }
@@ -47,7 +49,7 @@ interface WhisperingChannel {
 }
 
 class PresenceStore {
-  private snapshot: PresenceSnapshot = { members: [], typing: {} };
+  private snapshot: PresenceSnapshot = { members: [], isKnown: false, typing: {} };
   private readonly listeners = new Set<() => void>();
   // The threads that the open pages show: a typing signal for another scope is dropped
   private readonly scopeFilters = new Set<(scope: string) => boolean>();
@@ -60,7 +62,7 @@ class PresenceStore {
   constructor(private readonly name: string) {
     this.channel = window.Echo.join(name) as unknown as WhisperingChannel;
     this.channel
-      .here((members) => this.update({ members: dedupe(members) }))
+      .here((members) => this.update({ members: dedupe(members), isKnown: true }))
       .joining((member) => this.update({ members: dedupe([...this.snapshot.members, member]) }))
       .leaving((member) => {
         const typing = Object.fromEntries(
@@ -206,7 +208,8 @@ export function leaveAllPresenceChannels(): void {
   stores.clear();
 }
 
-const EMPTY: PresenceSnapshot = { members: [], typing: {} };
+const EMPTY: PresenceSnapshot = { members: [], isKnown: false, typing: {} };
+const NOBODY: PresenceMember[] = [];
 const noopSubscribe = () => () => undefined;
 
 export interface UsePresenceOptions {
@@ -229,6 +232,10 @@ export interface UsePresenceOptions {
 
 export interface Presence {
   members: PresenceMember[];
+  /**
+   * The list came. False before the first answer, and when it does not come: then an empty list does not say that nobody is here
+   */
+  isKnown: boolean;
   /**
    * The other members who type in a scope ('' for the main conversation, the cuid of the first message for a thread)
    */
@@ -265,12 +272,12 @@ export function usePresence({ channel, visible, fetchMembers, currentUserCuid, a
   const snapshot = useSyncExternalStore(store?.subscribe ?? noopSubscribe, store?.getSnapshot ?? (() => EMPTY));
 
   // Hidden: the list through the API, now and every 30 seconds
-  const [polled, setPolled] = useState<PresenceMember[]>([]);
+  const [polled, setPolled] = useState<PresenceMember[] | null>(null);
   const fetchRef = useRef(fetchMembers);
   fetchRef.current = fetchMembers;
   useEffect(() => {
     if (live || channel === null) {
-      setPolled([]);
+      setPolled(null);
       return;
     }
     let active = true;
@@ -316,7 +323,8 @@ export function usePresence({ channel, visible, fetchMembers, currentUserCuid, a
     [store],
   );
 
-  const members = live ? snapshot.members : polled;
+  const members = live ? snapshot.members : (polled ?? NOBODY);
+  const isKnown = live ? snapshot.isKnown : polled !== null;
   const typists = useCallback(
     (scope: string) => {
       const now = Date.now();
@@ -326,5 +334,5 @@ export function usePresence({ channel, visible, fetchMembers, currentUserCuid, a
     [snapshot, currentUserCuid],
   );
 
-  return { members, typists, notifyTyping, stopTyping };
+  return { members, isKnown, typists, notifyTyping, stopTyping };
 }

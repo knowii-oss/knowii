@@ -1726,6 +1726,34 @@ describe('the words that a member did not send (#1589)', () => {
     expect(document.body).toHaveFocus();
   });
 
+  it.each([
+    ['a new comment', 'create'],
+    ['an edit', 'update'],
+  ] as const)('show in the comments when they are saved after the member came back: %s', async (_what, method) => {
+    let answer: (value: never) => void = () => undefined;
+    vi.spyOn(knowiiApiClient.communities.comments, method).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const saved = method === 'create' ? comment('c9', ada, 'Mine too') : comment('r2', ada, 'Mine too', 'c1');
+    const after = method === 'create' ? [...own, saved] : [comment('c1', bob, 'First', null, [comment('r1', bob, 'A reply', 'c1'), saved])];
+    const list = vi
+      .spyOn(knowiiApiClient.communities.comments, 'list')
+      .mockResolvedValue({ ok: true, message: '', data: onePage(after, null, method === 'create' ? 4 : 3) });
+    renderSection({ initialComments: own });
+    if (method === 'create') {
+      await userEvent.type(box('Write a comment') as HTMLElement, 'Mine too');
+      await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+    } else {
+      await chooseInMenu('the comment by Ada', 'Edit');
+      await userEvent.type(box('Edit your comment') as HTMLElement, ' too');
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    }
+    comeBack({ initialComments: own });
+    expect(screen.queryByText('Mine too')).toBeNull();
+    await act(async () => answer({ ok: true, message: '', data: saved } as never));
+
+    expect(await screen.findByText('Mine too')).toBeInTheDocument();
+    expect(list).toHaveBeenCalledOnce();
+  });
+
   it('never take the place of another reply or edit that is open when a refusal comes', async () => {
     const answers: ((value: never) => void)[] = [];
     const request = () => new Promise<never>((resolve) => answers.push(resolve));
