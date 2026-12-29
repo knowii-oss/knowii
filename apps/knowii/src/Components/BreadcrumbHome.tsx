@@ -3,7 +3,7 @@ import { FaHome } from 'react-icons/fa';
 import type { BreadcrumbItem } from '@/Components/ui';
 
 /**
- * First breadcrumb item of the pages below the dashboard
+ * First breadcrumb item of the pages below the start page
  */
 export function breadcrumbHome(): BreadcrumbItem {
   return {

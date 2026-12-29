@@ -15,7 +15,7 @@ const communities: Community[] = [
 ];
 
 /**
- * One item of the grid, as the dashboard writes it: an `li` that holds one card
+ * One item of the grid, as the start page writes it: an `li` that holds one card
  */
 function CommunityItem({ name, description }: Community) {
   return (
@@ -29,7 +29,7 @@ function CommunityItem({ name, description }: Community) {
 }
 
 /**
- * The grid of a list of cards (the communities of the dashboard): one column on a phone, then as many columns of
+ * The grid of a list of cards (the communities of the start page): one column on a phone, then as many columns of
  * 20 rem or more as the width holds, with the same gap in both directions. `className` adds the space around the grid.
  *
  * Not a `Card`, and not for a list of rows: a list of posts or of members is a plain list.
@@ -67,7 +67,7 @@ export const ThreeCards: Story = {
 export const OneCard: Story = {
   args: {
     children: <CommunityItem name="Seed savers" description="We swap the seeds of old vegetables and write down how each one grows." />,
-    // The space above the grid, as the dashboard gives it
+    // The space above the grid, as a page can give it
     className: 'mt-4',
   },
   play: async ({ canvasElement }) => {

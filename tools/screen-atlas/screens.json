@@ -414,7 +414,7 @@
       "path": "/dashboard",
       "roles": ["new-member", "member", "moderator", "admin", "owner"],
       "component": "Pages/Dashboard.tsx",
-      "note": "new-member: only the personal community, with \"Where to start\". The others: four communities, with the search."
+      "note": "new-member: only the personal community, with \"Where to start\". The others: four communities. The search shows from twelve: `Dashboard.spec.tsx` holds it."
     },
     {
       "area": "dashboard",
@@ -425,16 +425,6 @@
       "roles": ["visitor"],
       "component": "Pages/Dashboard.tsx",
       "expect": { "component": "Auth/Login", "url": "^/login" }
-    },
-    {
-      "area": "dashboard",
-      "screen": "home",
-      "state": "no-match",
-      "name": "Home, search without a result",
-      "path": "/dashboard",
-      "roles": ["member"],
-      "component": "Pages/Dashboard.tsx",
-      "steps": [["fill", "input[placeholder^=\"Search communities\"]", "zzzz"]]
     },
     {
       "area": "dashboard",

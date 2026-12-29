@@ -5,81 +5,78 @@ import { Link } from '@inertiajs/react';
 import CommunityIcon from './CommunityIcon';
 import { Card, cn } from '@/Components/ui';
 
+// On a phone, a row of a list (#1580): eight communities are in the window together. From md, a card of about 120 px. Both get
+// higher with a long name, so that no name is cut in its first words
+const boxHeight = 'h-full min-h-14 w-full md:min-h-30';
+
 interface Props {
-  community?: Community;
-  creationMode: boolean;
-  clickHandler?: () => void;
+  community: Community;
+  link: string;
   /**
-   * Optional link to navigate to when the community box is clicked.
-   * Link is only added if creationMode is false.
+   * On a phone, the row has the description too: for a person who has only this community, and does not know yet what it is for
    */
-  link?: string;
+  isDescribed?: boolean;
 }
 
-const boxSizeClasses = 'w-full h-56 sm:h-60';
-
-export default function CommunityBox(props: Props) {
-  if (props.creationMode) {
-    return (
-      <button
-        type="button"
-        onClick={props.clickHandler}
-        className={cn(
-          boxSizeClasses,
-          'flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border-strong text-muted',
-          'transition-colors hover:border-primary hover:bg-overlay/5 hover:text-primary',
-        )}
-      >
-        <FaPlus aria-hidden="true" className="text-3xl" />
-        <span className="text-xl font-bold">New community</span>
-      </button>
-    );
-  }
-
-  if (!props.community) {
-    return null;
-  }
-
-  const visibilityLabel = communityVisibilityOptions.find((v) => v.visibility === props.community?.visibility)?.name ?? '';
-
-  const content = (
-    <>
-      <h3 className="flex items-center gap-2 text-lg leading-tight font-extrabold">
-        <CommunityIcon visibility={props.community.visibility} />
-        <span dir="auto" className="truncate">
-          {props.community.name}
-        </span>
-      </h3>
-      <span aria-hidden="true" className="mt-2 block h-1 w-12 rounded-full bg-secondary" />
-      <p dir="auto" className="mt-4 line-clamp-4 min-h-6 text-sm text-ellipsis text-muted md:line-clamp-5">
-        {communityDescription(props.community)}
-      </p>
-      <span className="absolute right-5 bottom-4 rounded-lg bg-overlay/10 px-2 py-0.5 text-xs font-medium">{visibilityLabel}</span>
-    </>
-  );
+/**
+ * One community of the person on the start page: a card, and a row under md
+ */
+export default function CommunityBox({ community, link, isDescribed = false }: Props) {
+  const visibilityLabel = communityVisibilityOptions.find((option) => option.visibility === community.visibility)?.name ?? '';
+  const description = communityDescription(community);
+  // The text of a personal community that has no description starts with the same words
+  const isMarkedInRow = community.visibility === 'personal' && !(isDescribed && !community.description);
 
   return (
-    <Card
-      as="article"
-      interactive={!!(props.link || props.clickHandler)}
-      className={cn(boxSizeClasses, 'relative shrink-0 overflow-hidden')}
-    >
-      {props.link ? (
-        <Link
-          href={props.link}
-          preserveState={true}
-          // Inset focus ring: the card clips what goes outside it (overflow-hidden)
-          className="block h-full rounded-xl p-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
-        >
-          {content}
-        </Link>
-      ) : props.clickHandler ? (
-        <button type="button" onClick={props.clickHandler} className="block h-full w-full cursor-pointer rounded-xl p-5 text-left">
-          {content}
-        </button>
-      ) : (
-        <div className="h-full p-5">{content}</div>
-      )}
+    <Card as="article" interactive className="h-full overflow-hidden">
+      <Link
+        href={link}
+        preserveState={true}
+        // Inset focus ring: the card clips what goes outside it (overflow-hidden)
+        className={cn(
+          boxHeight,
+          'flex flex-col justify-center gap-1 rounded-xl px-4 py-2 md:justify-start md:gap-2 md:py-4',
+          'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
+        )}
+      >
+        <div className="flex items-center gap-3">
+          <h3 className="flex min-w-0 grow items-center gap-3 leading-tight font-extrabold md:gap-2 md:text-lg md:leading-tight">
+            <span className="shrink-0">
+              <CommunityIcon visibility={community.visibility} />
+            </span>
+            <span dir="auto" className="line-clamp-2 min-w-0 wrap-anywhere">
+              {community.name}
+            </span>
+          </h3>
+          {isMarkedInRow && <span className="shrink-0 text-sm text-muted md:hidden">Only you</span>}
+          <span className="shrink-0 rounded-lg bg-overlay/10 px-2 py-0.5 text-xs font-medium max-md:hidden">{visibilityLabel}</span>
+        </div>
+        {description !== '' && (
+          <p dir="auto" className={cn('line-clamp-2 text-sm wrap-anywhere text-muted', !isDescribed && 'max-md:hidden')}>
+            {description}
+          </p>
+        )}
+      </Link>
     </Card>
+  );
+}
+
+/**
+ * The last place of the list: a new community
+ */
+export function NewCommunityBox({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        boxHeight,
+        'flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border-strong text-muted',
+        'transition-colors hover:border-primary hover:bg-overlay/5 hover:text-primary',
+      )}
+    >
+      <FaPlus aria-hidden="true" className="md:text-xl" />
+      <span className="font-bold md:text-lg">New community</span>
+    </button>
   );
 }
