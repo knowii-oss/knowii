@@ -90,6 +90,13 @@ describe('the programs when the plan of the community has none (#1910)', () => {
     expect(await violations()).toEqual([]);
   });
 
+  it('has no notice any more for a person who lost the right to write the programs', () => {
+    const { rerender } = render(viewOf(drafts, true, { closed: forManagers }));
+    // The answer of the server then has no word about it, and the page keeps the one of before
+    rerender(viewOf(drafts, false, { closed: forManagers }));
+    expect(screen.queryByText(words)).toBeNull();
+  });
+
   it('has no notice without plans', () => {
     show(drafts, true);
     expect(newProgram()).toBeInTheDocument();

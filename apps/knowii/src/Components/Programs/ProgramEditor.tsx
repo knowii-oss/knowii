@@ -159,7 +159,7 @@ export function ProgramEditor({ account, community, program, course, canPublishA
   };
 
   const check = useProgramCheck(community);
-  const editor = useProgramDraft({ account, community, program, goTo, mayPublish: check.mayPublish });
+  const editor = useProgramDraft({ account, community, program, goTo, mayPublish: check.mayPublish, hasNotice: !canPublishAgain });
   const { draft, path, state, isPublic, asked, missing, conflict, kept } = editor;
   const { stages, steps } = draft;
   useEffect(() => {

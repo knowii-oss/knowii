@@ -414,7 +414,7 @@ export const PROGRAM_WORDS = {
     'The members do not see it any more. People who started it cannot open it until you publish it again. Their progress stays.',
   // The plan of the community has no programs (#1910): the notice of the page says which plan has them, to the people who may read it
   backToDraftForNow:
-    'The members do not see it any more, and people who started it cannot open it. Their progress stays. You cannot publish it again at the moment: the top of this page says why.',
+    'The members do not see it any more, and people who started it cannot open it. Their progress stays. You cannot publish it again at the moment: the top of this page says what to do.',
   deleteText:
     'The program and the order of its steps are deleted. What the steps point at stays. People who started it lose it, and the lessons that they did stay done.',
   // The field of "Start here", after the description
@@ -433,7 +433,7 @@ export const PROGRAM_WORDS = {
   archiveTitle: 'Archive this program?',
   archiveText: (isFirst: boolean, canPublishAgain = true) =>
     `It goes out of the catalog, and nobody new can start it. People who started it go on.${isFirst ? ' Its mark "Start here" goes.' : ''} ${
-      canPublishAgain ? 'You can publish it again.' : 'You cannot publish it again at the moment: the top of this page says why.'
+      canPublishAgain ? 'You can publish it again.' : 'You cannot publish it again at the moment: the top of this page says what to do.'
     }`,
   archivedTeamNote: 'Nobody new can start it.',
   publishAgain: 'Publish again',

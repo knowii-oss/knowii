@@ -23,12 +23,19 @@ final class PlanRefusals
     private const string ISOLATED = "\u{2068}%s\u{2069}";
 
     /**
-     * A new program, and the publication of one
+     * A new program
      */
     public static function programs(Community $community, User $reader): PlanRefusalException
     {
-        return self::refusal($community, $reader, static fn (string $plan): string => "Programs are in the plan {$plan}.", 'No plan of this site has programs. '.self::whoWrites($community, $reader),
-            'This community cannot have new programs at the moment. Ask the owner or an admin.');
+        return self::noPrograms($community, $reader, 'This community cannot have new programs at the moment. Ask the owner or an admin.');
+    }
+
+    /**
+     * A program that becomes public
+     */
+    public static function publication(Community $community, User $reader): PlanRefusalException
+    {
+        return self::noPrograms($community, $reader, 'This community cannot publish programs at the moment. Ask the owner or an admin.');
     }
 
     /**
@@ -52,14 +59,19 @@ final class PlanRefusals
         $canCorrect = 'You can correct this program.';
         $refusal = match ($gate) {
             KnowiiPlanGate::Programs => self::programs($community, $reader),
-            KnowiiPlanGate::Steps => self::refusal($community, $reader, static fn (string $plan): string => "{$canCorrect} New steps, and publishing it, are in the plan {$plan}.",
-                "{$canCorrect} No plan of this site has programs, so new steps, and publishing it, are not possible. ".self::whoWrites($community, $reader),
-                "{$canCorrect} New steps, and publishing it, are not possible at the moment. Ask the owner or an admin."),
+            KnowiiPlanGate::Steps => self::refusal($community, $reader, static fn (string $plan): string => "{$canCorrect} New steps and a new publication are in the plan {$plan}.",
+                "{$canCorrect} No plan of this site has programs, so new steps and a new publication are not possible. ".self::whoWrites($community, $reader),
+                "{$canCorrect} New steps and a new publication are not possible at the moment. Ask the owner or an admin."),
         };
         $url = $refusal->getMetadata()['plan_url'] ?? null;
         $keeps = $gate === KnowiiPlanGate::Programs && $url !== null && $community->programs()->exists() ? ' The programs that you have stay as they are.' : '';
 
         return ['message' => $refusal->getMessage().$keeps, ...is_string($url) ? ['plan_url' => $url] : []];
+    }
+
+    private static function noPrograms(Community $community, User $reader, string $withoutAPlan): PlanRefusalException
+    {
+        return self::refusal($community, $reader, static fn (string $plan): string => "Programs are in the plan {$plan}.", 'No plan of this site has programs. '.self::whoWrites($community, $reader), $withoutAPlan);
     }
 
     /**

@@ -9,7 +9,7 @@ import EditProgramPage from './Edit';
 
 vi.mock('@inertiajs/react', () => ({
   usePage: () => ({ props: { auth: { user: { cuid: 'u1' } } } }),
-  router: { on: () => () => undefined, replace: vi.fn(), visit: vi.fn() },
+  router: { on: () => () => undefined, replace: vi.fn(), reload: vi.fn(), visit: vi.fn() },
   Link: ({ children, preserveState: _state, ...props }: React.ComponentProps<'a'> & { preserveState?: boolean }) => (
     <a {...props}>{children}</a>
   ),
@@ -66,7 +66,7 @@ describe('the page of the editor when the plan of the community has no programs 
   );
   const noPrograms = { programs: { message: 'Programs are in the plan Oak.', plan_url: '/tests/plan' } };
   const noSteps = {
-    steps: { message: 'You can correct this program. New steps, and publishing it, are in the plan Oak.', plan_url: '/tests/plan' },
+    steps: { message: 'You can correct this program. New steps and a new publication are in the plan Oak.', plan_url: '/tests/plan' },
   };
   const title = () => screen.queryByRole('textbox', { name: 'Title' });
 
@@ -98,6 +98,17 @@ describe('the page of the editor when the plan of the community has no programs 
     expect(screen.getByRole('link', { name: 'See the plans (in a new tab)' })).toHaveAttribute('target', '_blank');
   });
 
+  it('offers a new program that the tab still has after a reload, also when the plan has none', async () => {
+    const { unmount } = render(viewOf(null, null));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), 'Letters');
+    unmount();
+
+    render(viewOf(null, noPrograms));
+    expect(screen.getByText('Programs are in the plan Oak.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Take them back' }));
+    expect(title()).toHaveValue('Letters');
+  });
+
   it('keeps the editor of a program of before, and says at the top what does not work', async () => {
     render(
       viewOf(programOf([programStepOf('a', { own_title: null, target_title: 'Step a', gone: false })], { state: 'published' }), noSteps),
@@ -120,7 +131,7 @@ describe('the page of the editor when the plan of the community has no programs 
     await userEvent.click(await screen.findByRole('menuitem', { name: item }));
 
     const dialog = await screen.findByRole('dialog', { name: question });
-    expect(dialog).toHaveTextContent('You cannot publish it again at the moment: the top of this page says why.');
+    expect(dialog).toHaveTextContent('You cannot publish it again at the moment: the top of this page says what to do.');
     expect(dialog).not.toHaveTextContent(wayBack);
     rerender(viewOf(program, null));
     expect(dialog).toHaveTextContent(wayBack);

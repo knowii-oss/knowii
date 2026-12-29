@@ -285,19 +285,19 @@ beforeEach(() => {
   });
 });
 
-const pageOf = (program: Program | null, account = 'u1') => (
+const pageOf = (program: Program | null, account = 'u1', canPublishAgain = true) => (
   <AppDataProvider>
     <main>
-      <ProgramEditor account={account} community={PROGRAM_COMMUNITY} program={program} />
+      <ProgramEditor account={account} community={PROGRAM_COMMUNITY} program={program} canPublishAgain={canPublishAgain} />
     </main>
     <Toaster />
   </AppDataProvider>
 );
-function open(program: Program | null) {
+function open(program: Program | null, canPublishAgain = true) {
   if (program !== null) {
     server = program;
   }
-  return { user: userEvent.setup(), ...render(pageOf(program)) };
+  return { user: userEvent.setup(), ...render(pageOf(program, 'u1', canPublishAgain)) };
 }
 
 const title = () => screen.getByRole('textbox', { name: 'Title' });
@@ -476,6 +476,8 @@ describe('a first program', () => {
     const link = screen.getByRole('link', { name: 'See the plans (in a new tab)' });
     expect(link).toHaveAttribute('href', '/tests/plan');
     expect(link).toHaveAttribute('target', '_blank');
+    // The notice of the page can be older than this answer
+    expect(routerMock.reload).toHaveBeenCalledExactlyOnceWith({ only: ['closed_gates'] });
     expect(await violations()).toEqual([]);
 
     // It goes with its note
@@ -751,6 +753,27 @@ describe('a save that is refused', () => {
     await saysOnly(`Not saved: ${words}`);
     expect(screen.getByRole('link', { name: 'See the plans (in a new tab)' })).toHaveAttribute('href', '/tests/plan');
     expect(title()).toHaveValue('Notes that work!');
+    expect(routerMock.reload).toHaveBeenCalledExactlyOnceWith({ only: ['closed_gates'] });
+  });
+
+  // The person looked at the plans in another tab, and the community has a larger one now (#1910)
+  it('asks for the notice of the page again after a save and after a publication, only while the page has one', async () => {
+    const program = three();
+    const { user, rerender } = open(program, false);
+    await user.type(title(), '!');
+    await user.click(button('Save the draft'));
+    await waitFor(() => expect(status()).toHaveTextContent('Saved'));
+    expect(routerMock.reload).toHaveBeenCalledExactlyOnceWith({ only: ['closed_gates'] });
+    routerMock.reload.mockClear();
+    await user.click(button('Publish'));
+    await waitFor(() => expect(status()).toHaveTextContent('Published'));
+    expect(routerMock.reload).toHaveBeenLastCalledWith({ only: ['closed_gates'] });
+    routerMock.reload.mockClear();
+    rerender(pageOf(program));
+    await user.type(title(), '!');
+    await user.click(button('Save'));
+    await waitFor(() => expect(status()).toHaveTextContent('Saved'));
+    expect(routerMock.reload).not.toHaveBeenCalled();
   });
 
   it('puts the words of the server at the step and at the field that they are about', async () => {

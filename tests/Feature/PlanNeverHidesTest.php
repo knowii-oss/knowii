@@ -1,10 +1,13 @@
 <?php
 
 use App\ApiRoutes;
+use App\Contracts\Reports\ReportsContent;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Models\CommunityResource;
+use App\Models\ModerationCase;
 use App\Models\Page;
 use App\Models\Post;
 use App\Models\Program;
@@ -16,7 +19,8 @@ use Illuminate\Support\Facades\DB;
 
 /*
  * No plan decides who reads (#1910, ADR 0090, design 5.3): each person reads the same before and after the community loses everything
- * that its plan gave. Forest has every feature. Acorn has none, and nothing of before is kept.
+ * that its plan gave. Forest has every feature. Acorn has none, and nothing of before is kept. And who does not read the plan of the
+ * community gets the same answers as on an instance without plans.
  */
 
 beforeEach(function () {
@@ -31,6 +35,11 @@ beforeEach(function () {
     $this->program = Program::factory()->published()->create(['community_id' => $this->community->id]);
     ProgramStep::factory()->inStage(ProgramStage::factory()->ofProgram($this->program)->create())->toPage($this->pages['course'])->create();
     $this->draft = Program::factory()->create(['community_id' => $this->community->id]);
+    $this->spaces['resources'] = $space(KnowiiSpaceType::Resources, KnowiiSpaceVisibility::Members);
+    $this->spaces['chat'] = $space(KnowiiSpaceType::Chat, KnowiiSpaceVisibility::Members);
+    $this->resource = CommunityResource::factory()->create(['space_id' => $this->spaces['resources']->id, 'community_id' => $this->community->id]);
+    app(ReportsContent::class)->report($this->c['other'], $this->community, ['item_kind' => 'post', 'item_cuid' => $this->post->cuid, 'reason' => 'spam']);
+    $this->case = ModerationCase::query()->sole();
     plansConfigured();
 });
 
@@ -51,7 +60,9 @@ function hidesAddresses(): array
         route('dashboard'), route('events.index'), route('my-programs.index'),
         route('communities.show', $slug), route('communities.about', $slug), route('communities.settings', $slug), route('members.index', $slug), route('members.show', [...$slug, 'username' => $t->c['member']->username]),
         route('programs.index', $slug), route('programs.create', $slug),
-        route('programs.show', [...$slug, 'programSlug' => $t->program->slug]), route('programs.edit', [...$slug, 'programSlug' => $t->program->slug]), route('programs.show', [...$slug, 'programSlug' => $t->draft->slug]),
+        route('programs.show', [...$slug, 'programSlug' => $t->program->slug]), route('programs.edit', [...$slug, 'programSlug' => $t->program->slug]), route('programs.show', [...$slug, 'programSlug' => $t->draft->slug]), route('programs.continue', [...$slug, 'programSlug' => $t->program->slug]),
+        route('messages.index', $slug), route('lesson-comments.index', $slug), route('moderation-cases.index', $slug), route('moderation-cases.show', [...$slug, 'moderationCase' => $t->case->cuid]),
+        route('resources.show', [...$in($t->spaces['resources']), 'resourceSlug' => $t->resource->slug]),
         ...array_map(static fn (Space $space): string => route('spaces.show', $in($space)), [...array_values($t->spaces), $t->space]),
         route('pages.show', [...$in($t->spaces['public']), 'pageSlug' => $t->pages['public']->slug]), route('pages.show', [...$in($t->spaces['course']), 'pageSlug' => $t->pages['course']->slug]),
         route('posts.show', [...$in($t->spaces['discussion']), 'postSlug' => $t->post->slug]), route('events.show', [...$in($t->space), 'eventSlug' => $t->event->slug]),
@@ -65,22 +76,26 @@ function hidesAddresses(): array
 }
 
 /**
- * What this person gets at each address, without what is new at each answer
+ * What this person gets at each address, without what is new at each answer. The owner and the admins read what the plan does not give:
+ * that notice is the only difference for them
  *
- * @return array<string, array{int, mixed}>
+ * @return array<string, array{int, string|null, mixed}>
  */
-function hidesAnswers(?string $role): array
+function hidesAnswers(?string $role, ?Closure $only = null): array
 {
     $answers = [];
-    foreach (hidesAddresses() as $address) {
+    foreach (array_filter(hidesAddresses(), $only) as $address) {
         app('auth')->forgetGuards();
         cache()->store()->flush();
         $test = $role === null ? test() : test()->actingAs(User::query()->findOrFail(test()->c[$role]->id), 'web');
         $answer = str_contains($address, '/api/') ? $test->getJson($address)
             : $test->get($address, ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request())]);
         $body = json_decode((string) $answer->getContent(), true);
-        unset($body['props']['ziggy'], $body['props']['closed_gates']);
-        $answers[$address] = [$answer->status(), $body];
+        unset($body['props']['ziggy']);
+        if (in_array($role, ['owner', 'admin'], true)) {
+            unset($body['props']['closed_gates']);
+        }
+        $answers[$address] = [$answer->status(), $answer->headers->get('Location'), $body];
     }
 
     return $answers;
@@ -89,17 +104,19 @@ function hidesAnswers(?string $role): array
 test('each person reads the same after the plan has nothing any more', function (?string $role) {
     DB::table('communities')->update(['plan_key' => 'forest']);
     // The first visit of a page writes that the person was there
-    hidesAnswers($role);
+    hidesAnswers($role, static fn (string $address): bool => ! str_contains($address, '/api/'));
     $before = hidesAnswers($role);
     DB::table('communities')->update(['plan_key' => 'acorn', 'kept_plan_key' => null]);
     $after = hidesAnswers($role);
+    config()->set('plans', null);
+    $without = in_array($role, ['owner', 'admin'], true) ? $before : hidesAnswers($role);
 
     foreach ($before as $address => $answer) {
-        expect($after[$address])->toBe($answer, $address);
+        expect($after[$address])->toBe($answer, $address)->and($without[$address])->toBe($answer, $address);
     }
     expect(count(array_filter($before, static fn (array $answer): bool => $answer[0] === 200)))->toBeGreaterThanOrEqual(match ($role) {
         null => 8,
         'outsider' => 10,
-        default => 35,
+        default => 40,
     });
 })->with(['owner', 'admin', 'moderator', 'member', 'host', 'outsider', 'a visitor' => null]);

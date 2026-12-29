@@ -19,6 +19,7 @@ use App\Support\CommunityPlan;
 use App\Support\PlanGate;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 
@@ -90,6 +91,9 @@ test('each reader gets the refusal in their words, and only the owner and the ad
         ->assertJsonPath('category', 'business')
         ->assertJsonPath('message', $readsThePlan ? 'New steps are in the plan '.GATE_BIRCH.'. Take out what you added to save the rest.'
             : 'This community cannot have new steps at the moment. Take out what you added to save the rest, or ask the owner or an admin.')
+        ->assertJsonPath('metadata', $metadata);
+    gateCall($role, 'POST', '/'.$this->program->cuid.'/publish', [], $abilities)->assertForbidden()
+        ->assertJsonPath('message', $readsThePlan ? 'Programs are in the plan '.GATE_BIRCH.'.' : 'This community cannot publish programs at the moment. Ask the owner or an admin.')
         ->assertJsonPath('metadata', $metadata);
 })->with([
     'the owner' => ['owner', null, true],
@@ -187,6 +191,7 @@ test('the community is locked once, with its full strength, and before the progr
         'path' => app(SavesProgramPaths::class)->save($owner, $this->program->fresh(), ['stages' => gatePath(1)]),
         'words and path' => app(UpdatesPrograms::class)->update($owner, $this->program->fresh(), ['title' => 'Another title', 'stages' => gatePath(1)]),
         'words, path and what comes next' => app(UpdatesPrograms::class)->update($owner, $this->program->fresh(), ['next_programs' => [['program' => $next->cuid, 'for_whom' => 'You want more']], 'stages' => gatePath(1)]),
+        'words and what comes next' => app(UpdatesPrograms::class)->update($owner, $this->program->fresh(), ['title' => 'Another title', 'next_programs' => [['program' => $next->cuid, 'for_whom' => 'You want more']]]),
         'words' => app(UpdatesPrograms::class)->update($owner, $this->program->fresh(), ['title' => 'Another title']),
     };
 
@@ -207,7 +212,9 @@ test('the community is locked once, with its full strength, and before the progr
     'a path' => ['path', ['communities no key update', 'programs update'], ['communities key share', 'programs update']],
     'words with a path' => ['words and path', ['communities no key update', 'programs update'], ['communities key share', 'programs update']],
     'words, a path and what comes next' => ['words, path and what comes next', ['communities update', 'programs update'], ['communities update', 'programs update']],
-    'words alone' => ['words', ['communities no key update', 'programs update'], ['communities key share', 'programs update']],
+    // A correction asks nothing, so it waits for no plan
+    'words alone' => ['words', ['communities key share', 'programs update'], ['communities key share', 'programs update']],
+    'words and what comes next' => ['words and what comes next', ['communities update', 'programs update'], ['communities update', 'programs update']],
 ]);
 
 test('a publication that waits for the end of a plan reads the plan of after it', function () {
@@ -239,20 +246,22 @@ test('a publication that waits for the end of a plan reads the plan of after it'
 });
 
 test('a page gets what is closed before a press: only for a person who can do the act, and nothing without plans', function () {
-    $closed = fn (string $role): ?array => value(PlanGate::closed($this->community->fresh(), User::query()->findOrFail($this->c[$role]->id), KnowiiPlanGate::Programs, KnowiiPlanGate::Steps)['closed_gates']);
+    $props = fn (string $role): array => PlanGate::closed($this->community->fresh(), User::query()->findOrFail($this->c[$role]->id), KnowiiPlanGate::Programs, KnowiiPlanGate::Steps);
+    $closed = fn (string $role): ?array => value($props($role)['closed_gates']);
     $url = route('communities.plan', ['communitySlug' => $this->community->slug]);
 
     foreach (['owner', 'admin'] as $role) {
         expect($closed($role))->toBe([
             'programs' => ['message' => 'Programs are in the plan '.GATE_BIRCH.'. The programs that you have stay as they are.', 'plan_url' => $url],
-            'steps' => ['message' => 'You can correct this program. New steps, and publishing it, are in the plan '.GATE_BIRCH.'.', 'plan_url' => $url],
+            'steps' => ['message' => 'You can correct this program. New steps and a new publication are in the plan '.GATE_BIRCH.'.', 'plan_url' => $url],
         ], $role);
     }
     expect($closed('moderator'))->toBe([
         'programs' => ['message' => 'This community cannot have new programs at the moment. Ask the owner or an admin.'],
-        'steps' => ['message' => 'You can correct this program. New steps, and publishing it, are not possible at the moment. Ask the owner or an admin.'],
+        'steps' => ['message' => 'You can correct this program. New steps and a new publication are not possible at the moment. Ask the owner or an admin.'],
     ])
-        ->and($closed('member'))->toBeNull()->and($closed('outsider'))->toBeNull();
+        // No prop, also not an empty one: it would say that this instance has plans
+        ->and($props('member'))->toBe([])->and($props('outsider'))->toBe([]);
 
     // Nothing to keep
     Program::query()->delete();
@@ -263,7 +272,7 @@ test('a page gets what is closed before a press: only for a person who can do th
     config()->set('plans.plans', array_map(static fn (array $plan): array => [...$plan, 'features' => []], config()->array('plans.plans')));
     expect($closed('owner'))->toBe([
         'programs' => ['message' => 'No plan of this site has programs. Write to the team of this site.'],
-        'steps' => ['message' => 'You can correct this program. No plan of this site has programs, so new steps, and publishing it, are not possible. Write to the team of this site.'],
+        'steps' => ['message' => 'You can correct this program. No plan of this site has programs, so new steps and a new publication are not possible. Write to the team of this site.'],
     ])
         ->and($closed('admin')['steps']['message'])->toEndWith('The owner can write to the team of this site.');
 
@@ -278,7 +287,14 @@ test('a page gets what is closed before a press: only for a person who can do th
     expect(PlanGate::closed($this->community->fresh(), null, KnowiiPlanGate::Programs))->toBe([]);
 });
 
-test('a refusal writes no line of an act that worked, and leaves nothing behind', function () {
+test('a refusal is a normal answer: the log has no error for it', function () {
+    Exceptions::fake();
+    gateCall('owner', 'POST', '', ['title' => 'A new one'])->assertForbidden();
+    gateCall('moderator', 'POST', '/'.$this->program->cuid.'/publish')->assertForbidden();
+    Exceptions::assertNothingReported();
+});
+
+test('a refusal leaves nothing behind', function () {
     $before = [Program::query()->count(), ProgramStage::query()->count(), ProgramStep::query()->count(), $this->program->fresh()->getAttributes()];
 
     gateCall('owner', 'POST', '', ['title' => 'A new one', 'stages' => [['steps' => [['target' => ['type' => 'link', 'url' => 'https://example.com/1'], 'title' => 'One']]]]])->assertForbidden();

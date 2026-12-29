@@ -45,7 +45,8 @@ export default function ProgramsPage({ community, spaceGroups, programs: loaded,
   const published = programs.filter((program) => program.state !== 'draft' && program.state !== 'archived');
   const archived = programs.filter((program) => program.state === 'archived');
 
-  const noNewProgram = closed?.programs;
+  // A person who writes no programs any more reads nothing about new ones
+  const noNewProgram = canManage ? closed?.programs : undefined;
   const newProgram = canManage && noNewProgram === undefined && (
     <LinkButton href={route(NEW_PROGRAM_URL, { communitySlug: community.slug })} className="touch-target">
       <FaPlus aria-hidden="true" className="size-3.5" />
