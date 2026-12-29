@@ -3,7 +3,9 @@
 namespace App\Actions\Files;
 
 use App\Contracts\Files\ChangesFileAddresses;
+use App\Enums\KnowiiSearchKind;
 use App\Support\Files\TextAddresses;
+use App\Support\Search\SearchIndex;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -20,6 +22,11 @@ final class ChangeFileAddresses implements ChangesFileAddresses
      * The rows of one statement: a member who writes waits for one part at most
      */
     private const int PART = 1000;
+
+    /**
+     * A part runs again after a deadlock with another write, at most this many times in all
+     */
+    private const int ATTEMPTS = 3;
 
     /**
      * Every column of Markdown (App\Casts\TextWithAddresses) and its HTML. The copy of a moderation case is one too, without the
@@ -79,10 +86,32 @@ final class ChangeFileAddresses implements ChangesFileAddresses
         // Null for a table without rows
         [$first, $last] = [DB::table($table)->min('id'), DB::table($table)->max('id')];
         for ($id = is_int($first) ? $first : 1; $id <= (is_int($last) ? $last : 0); $id += self::PART) {
-            $changed += DB::update("UPDATE {$table} SET {$set} WHERE id >= ? AND id < ? AND ({$has})", [...$setBindings, $id, $id + self::PART, ...$hasBindings]);
+            $changed += self::changePart($table, "UPDATE {$table} SET {$set} WHERE id >= ? AND id < ? AND ({$has})", [...$setBindings, $id, $id + self::PART, ...$hasBindings]);
         }
 
         return $changed;
+    }
+
+    /**
+     * An address can be in the words that a reader sees, in a block of code for example. So `search:build` makes the words of a changed
+     * text again (#123). The migration of the addresses also runs before the one of the search
+     *
+     * @param  list<string|int>  $bindings
+     */
+    private static function changePart(string $table, string $update, array $bindings): int
+    {
+        $kind = array_find(KnowiiSearchKind::cases(), static fn (KnowiiSearchKind $kind): bool => $kind->table() === $table);
+        if ($kind === null || ! Schema::hasTable('search_entries')) {
+            return DB::update($update, $bindings);
+        }
+
+        return DB::transaction(static function () use ($kind, $update, $bindings): int {
+            /** @var list<object{id: int}> $rows */
+            $rows = DB::select($update.' RETURNING id', $bindings);
+            SearchIndex::outdate($kind, array_column($rows, 'id'));
+
+            return count($rows);
+        }, self::ATTEMPTS);
     }
 
     /**

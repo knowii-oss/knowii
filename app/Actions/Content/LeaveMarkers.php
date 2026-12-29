@@ -4,12 +4,14 @@ namespace App\Actions\Content;
 
 use App\Contracts\Content\LeavesMarkers;
 use App\Contracts\Notifications\PrunesNotifications;
+use App\Enums\KnowiiSearchKind;
 use App\Models\Comment;
 use App\Models\Mention;
 use App\Models\Post;
 use App\Models\Reaction;
 use App\Models\UploadUsage;
 use App\Models\User;
+use App\Support\Search\SearchIndex;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -58,6 +60,7 @@ final class LeaveMarkers implements LeavesMarkers
             'deleted_at' => now(),
         ]);
         self::clearItems('post_id', $postIds);
+        SearchIndex::forget(KnowiiSearchKind::Post, $postIds);
     }
 
     final public function markComments(array $commentIds): void
@@ -75,6 +78,7 @@ final class LeaveMarkers implements LeavesMarkers
             'deleted_at' => now(),
         ]);
         self::clearItems('comment_id', $commentIds);
+        SearchIndex::forget(KnowiiSearchKind::Comment, $commentIds);
     }
 
     /**

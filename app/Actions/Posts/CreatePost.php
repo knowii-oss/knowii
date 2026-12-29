@@ -16,6 +16,7 @@ use App\Models\Space;
 use App\Models\User;
 use App\Rules\MaxMarkdownImages;
 use App\Support\PlainText;
+use App\Support\Search\SearchIndex;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -59,6 +60,7 @@ class CreatePost implements CreatesPosts
             // Mentions need the post id: render once the post exists
             $post->update(['body_html' => $post->renderBodyAndSyncMentions($validated['body'], $user)]);
             $post->syncUploadUsages($validated['body']);
+            SearchIndex::put($post);
 
             return $post;
         });
