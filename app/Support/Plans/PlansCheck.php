@@ -72,17 +72,15 @@ final class PlansCheck
      * What the operator wants to know about a file that is right
      *
      * @param  PlansRow  $read
-     * @param  bool  $withCommunities  Whether to compare it with the communities. Not while the plans are off: nothing reads them then
+     * @param  bool  $withPlans  Whether to compare it with the plans of now. Not while the plans are off: no community has one then
      * @return list<string>
      */
-    public static function warnings(array $read, bool $withCommunities): array
+    public static function warnings(array $read, bool $withPlans): array
     {
         $warnings = self::ofLastDays($read['exempt']);
-        if (! $withCommunities) {
-            return $warnings;
-        }
         try {
-            return [...$warnings, ...self::ofCommunities(array_column($read['exempt'], 'community')), ...self::ofPlans(array_map(Plan::of(...), $read['plans'], array_keys($read['plans'])))];
+            // An exemption with a wrong id gives nobody anything, and the list of the communities would not say why
+            return [...$warnings, ...self::ofCommunities(array_column($read['exempt'], 'community')), ...$withPlans ? self::ofPlans(array_map(Plan::of(...), $read['plans'], array_keys($read['plans']))) : []];
         } catch (QueryException) {
             return [...$warnings, self::NOT_COMPARED];
         }

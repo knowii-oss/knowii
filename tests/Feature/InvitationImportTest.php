@@ -1307,8 +1307,11 @@ test('a row can say that the team has no free place, and the way back keeps the 
     expect(importRows($import))->toBe([2 => ['refused', 'role_not_allowed', null], 3 => ['valid', null, null]])
         ->and(static fn () => DB::transaction(static fn () => DB::table('invitation_import_rows')->update(['reason' => 'team_full'])))->toThrow(QueryException::class);
 
-    // Two times: a run that stopped half way starts again
+    // Two times: a run that stopped half way starts again. The check comes without a scan, and the scan has no lock on the writes
+    DB::enableQueryLog();
     $migration->up();
+    expect(array_column(DB::getQueryLog(), 'query'))->sequence(static fn ($one) => $one->toContain('DROP CONSTRAINT'), static fn ($one) => $one->toEndWith('NOT VALID'), static fn ($one) => $one->toContain('VALIDATE CONSTRAINT'));
+    DB::disableQueryLog();
     $migration->up();
     expect(DB::table('invitation_import_rows')->where('row_number', 2)->update(['reason' => 'team_full']))->toBe(1);
 });

@@ -260,9 +260,9 @@ test('before the first plans, the check says what each community gets and what c
         '   4 keep everything, without a limit of a plan, until the end of a plan is built. What they use of a plan: 1 is private, 2 are by invitation, 1 has a program, 1 has a coming live room.',
         '   1 had a plan before, and uses something that "acorn" does not give. It keeps it, and gets nothing new of it.',
         "        night-readers ({$all['before']->cuid}): private, 1 coming live room, which will not open",
-        '   2 get the plan "acorn". 1 of these is at or over a number: it keeps what it has, and gets nothing new of it.',
+        '   2 get the plan "acorn". 1 of these reaches a number with this file: it keeps what it has, and gets nothing new of it.',
         "        writers-club ({$all['full']->cuid}): 6 of 6 spaces, 900 MB of 512 MB",
-        '   1 gets the plan "birch". It is at or over a number: it keeps what it has, and gets nothing new of it.',
+        '   1 gets the plan "birch". It reaches a number with this file: it keeps what it has, and gets nothing new of it.',
         "        gardeners ({$all['by-hand']->cuid}): 12 of 12 spaces",
         '   1 keeps the plan "oak" from before.',
         '2 personal communities can have no new live room. 1 of them has a coming event in one: this room will not open.',
@@ -348,6 +348,23 @@ test('the names that an operator helps by hand come first, and a line without a 
     $lines = plansList($file);
     expect($lines[1])->toStartWith('  50 had a plan before')->and($lines[51])->toStartWith('        club-50 (')
         ->and($lines[52])->toStartWith('   1 gets the plan "acorn".')->and($lines[53])->toBe('        1 name is not shown. With --all, the check prints every name.');
+    listedSpaces(listedCommunity('writers-hall'), 1);
+    expect(plansList($file)[53])->toBe('        2 names are not shown. With --all, the check prints every name.');
+});
+
+test('the names that need help come first for every plan, before the numbers of the first one', function () {
+    $this->travelTo(CarbonImmutable::parse('2027-03-10T12:00:00Z'));
+    roomsConfigured();
+    $file = plansFileWith(static fn (array $plans): array => array_replace_recursive($plans, ['plans' => [['limits' => ['spaces' => 1]]]]));
+    listedSpaces(listedCommunity('writers-club'), 1);
+    $gardeners = listedCommunity('gardeners');
+    CommunityPlanGrant::query()->create(['community_id' => $gardeners->id, 'plan_key' => 'birch', 'reason' => 'A test', 'starts_on' => '2027-01-01', 'ends_on' => null]);
+    listedPlan($gardeners, 'birch');
+    listedRoom($gardeners);
+
+    $lines = plansList($file);
+    expect($lines[1])->toBe('  1 had a plan before, and uses something that "birch" does not give. It keeps it, and gets nothing new of it.')
+        ->and($lines[2])->toStartWith('       gardeners (')->and($lines[3])->toStartWith('  1 gets the plan "acorn".')->and($lines[4])->toStartWith('       writers-club (');
 });
 
 test('the numbers of the list are the ones of the plan, as the gates count', function () {
@@ -365,6 +382,9 @@ test('the numbers of the list are the ones of the plan, as the gates count', fun
     listedSpaces($community, 1);
     listedFile($community, 1);
     expect(plansList()[2])->toBe("       writers-club ({$community->cuid}): 40 of 40 members, 2 of 2 admins and moderators, 6 of 6 spaces, 512 MB of 512 MB");
+
+    $community->users()->attach(User::factory()->create()->id, ['role' => KnowiiCommunityMemberRole::Moderator]);
+    expect(plansList()[2])->toContain(': 41 of 40 members, 3 of 2 admins and moderators, ');
 });
 
 test('a plan with no place for something names only who has it', function () {
@@ -374,7 +394,7 @@ test('a plan with no place for something names only who has it', function () {
     listedSpaces($community, 1);
 
     expect(array_slice(plansList($file), 1))->toBe([
-        '  2 get the plan "acorn". 1 of these is at or over a number: it keeps what it has, and gets nothing new of it.',
+        '  2 get the plan "acorn". 1 of these reaches a number with this file: it keeps what it has, and gets nothing new of it.',
         "       writers-club ({$community->cuid}): 1 of 0 spaces",
     ]);
 });
@@ -391,7 +411,7 @@ test('a community that is over the setting of the instance is not in the list: t
     // Another one has a place today, and none with the file
     $other = listedCommunity('quiet-garden');
     listedFile($other, 600 * 1024 ** 2);
-    expect(array_slice(plansList($file(0.5)), 1))->toBe(['  2 get the plan "acorn". 1 of these is at or over a number: it keeps what it has, and gets nothing new of it.', "       quiet-garden ({$other->cuid}): 600 MB of 512 MB"]);
+    expect(array_slice(plansList($file(0.5)), 1))->toBe(['  2 get the plan "acorn". 1 of these reaches a number with this file: it keeps what it has, and gets nothing new of it.', "       quiet-garden ({$other->cuid}): 600 MB of 512 MB"]);
 });
 
 test('the check prints 50 names, and every name on request', function () {
@@ -402,7 +422,7 @@ test('the check prints 50 names, and every name on request', function () {
 
     $lines = plansList($file);
     expect($lines)->toHaveCount(53)
-        ->and($lines[1])->toBe('  60 get the plan "acorn". 60 of these are at or over a number: they keep what they have, and get nothing new of it.')
+        ->and($lines[1])->toBe('  60 get the plan "acorn". 60 of these reach a number with this file: they keep what they have, and get nothing new of it.')
         ->and($lines[2])->toStartWith('        club-01 (')->and($lines[51])->toStartWith('        club-50 (')
         ->and($lines[52])->toBe('        10 more names are not shown. With --all, the check prints every name.');
 
@@ -433,6 +453,24 @@ test('the check reads each table a fixed number of times, and writes nothing', f
     }
 });
 
+test('two of each kind read as two', function () {
+    roomsConfigured();
+    $exempt = [];
+    foreach (['one', 'two'] as $name) {
+        $exempt[] = ['community' => listedCommunity("exempt-{$name}")->cuid, 'reason' => 'A test'];
+        listedPlan(listedCommunity("kept-{$name}"), 'acorn', 'oak');
+        $all = listedCommunity("all-{$name}", ['visibility' => KnowiiCommunityVisibility::Private, 'join_policy' => KnowiiCommunityJoinPolicy::Invitation]);
+        Program::factory()->create(['community_id' => $all->id]);
+        listedRoom($all);
+    }
+
+    expect(array_slice(plansList(plansFileWith(static fn (array $plans): array => [...$plans, 'exempt' => $exempt])), 1))->toBe([
+        '  2 are exempt: they have everything.',
+        '  2 keep everything, without a limit of a plan, until the end of a plan is built. What they use of a plan: 2 are private, 2 are by invitation, 2 have a program, 2 have a coming live room.',
+        '  2 keep the plan "oak" from before.',
+    ]);
+});
+
 test('the check never names a personal community, and no person', function () {
     roomsConfigured();
     $owner = User::factory()->create(['name' => 'Quentin Ashdown', 'email' => 'quentin@example.com']);
@@ -446,6 +484,73 @@ test('the check never names a personal community, and no person', function () {
     foreach (['uentin', 'Ashdown', $personal->cuid, $owner->cuid] as $private) {
         expect(str_contains($text, (string) $private))->toBeFalse($private);
     }
+});
+
+test('each thing that a file closes has its words', function () {
+    $community = listedCommunity('book-circle', ['join_policy' => KnowiiCommunityJoinPolicy::Invitation]);
+    listedPlan($community, 'acorn');
+    Program::factory()->count(2)->create(['community_id' => $community->id]);
+
+    expect(plansList()[2])->toBe("       book-circle ({$community->cuid}): by invitation, 2 programs");
+});
+
+test('a later file does not name what the plan of today does not give either', function () {
+    roomsConfigured();
+    plansConfigured();
+    $community = listedCommunity('night-owls', ['visibility' => KnowiiCommunityVisibility::Private, 'join_policy' => KnowiiCommunityJoinPolicy::Invitation]);
+    listedPlan($community, 'acorn');
+    Program::factory()->create(['community_id' => $community->id]);
+    listedRoom($community);
+
+    expect(plansList())->toBe(['This file closes nothing that a shared community uses today.']);
+});
+
+test('a file with another key for its first plan is compared with the plan of today', function () {
+    plansConfigured();
+    [$full, $other] = [listedCommunity('already-full'), listedCommunity('writers-club')];
+    foreach ([[$full, 6], [$other, 5]] as [$community, $spaces]) {
+        listedPlan($community, 'acorn');
+        listedSpaces($community, $spaces);
+    }
+    $file = plansFileWith(static fn (array $plans): array => array_replace_recursive($plans, ['plans' => [['key' => 'seed', 'limits' => ['spaces' => 5]]]]));
+
+    expect(array_values(array_filter(plansList($file), static fn (string $line): bool => ! str_starts_with($line, '- '))))->toBe([
+        'This file closes something for 1 shared community. It keeps what it has, and gets nothing new of it:',
+        "    writers-club ({$other->cuid}), plan \"seed\": 5 of 5 spaces",
+    ]);
+});
+
+test('the line about the personal communities is there only when they lose something', function () {
+    roomsConfigured();
+    $personal = Community::factory()->create(['visibility' => KnowiiCommunityVisibility::Personal]);
+    $withRooms = plansFileWith(static fn (array $plans): array => array_replace_recursive($plans, ['plans' => [['features' => ['rooms']], ['features' => ['programs', 'rooms']]]]));
+    $list = static fn (?string $file = null): array => array_values(array_filter(plansList($file), static fn (string $line): bool => ! str_starts_with($line, '- ')));
+    // Before the first plans, also without a coming event. A first plan with live rooms takes nothing away
+    expect($list())->toBe(['1 personal community can have no new live room.'])->and($list($withRooms))->toBe([]);
+
+    // Later only with a coming event, and only when the first plan of now has live rooms
+    plansConfigured();
+    config()->set('plans.plans.0.features', ['rooms']);
+    expect($list())->toBe([]);
+    listedRoom($personal);
+    expect($list())->toHaveCount(1);
+    config()->set('plans.plans.0.features', []);
+    expect($list())->toBe([]);
+});
+
+test('the instance has its own plans again after a question that fails', function () {
+    plansConfigured();
+    $read = Plans::readFile(plansFileWith(static fn (array $plans): array => array_replace_recursive($plans, ['plans' => [['key' => 'seed']]])));
+
+    expect(static fn () => Plans::during($read, static fn () => throw new RuntimeException(Plans::first()->key)))->toThrow(RuntimeException::class, 'seed')
+        ->and(Plans::first()->key)->toBe('acorn');
+});
+
+test('with the plans switched off, the check names an exemption for nobody', function () {
+    config()->set('features.off', ['plans']);
+    $file = plansFileWith(static fn (array $plans): array => [...$plans, 'exempt' => [['community' => 'abcdefghij0123456789', 'reason' => 'A test']]]);
+
+    expect(plansCheck($file)[1])->toContain('- exempt[0]: this instance has no community abcdefghij0123456789');
 });
 
 test('without live rooms on the instance, the check says nothing about them', function () {
@@ -462,7 +567,7 @@ test('a later file names the communities for which it closes something', functio
     roomsConfigured();
     plansConfigured();
     [$full, $under, $kept, $over, $hall] = [listedCommunity('writers-club'), listedCommunity('quiet-garden'), listedCommunity('old-friends'), listedCommunity('already-full'), listedCommunity('open-hour')];
-    foreach ([[$full, 'birch', null, 8], [$under, 'birch', null, 7], [$kept, 'acorn', 'oak', 9], [$over, 'acorn', null, 9], [$hall, 'oak', null, 0]] as [$community, $plan, $keeps, $spaces]) {
+    foreach ([[$full, 'birch', null, 8], [$under, 'birch', null, 7], [$kept, 'acorn', 'oak', 9], [$over, 'acorn', null, 6], [$hall, 'oak', null, 0]] as [$community, $plan, $keeps, $spaces]) {
         listedPlan($community, $plan, $keeps);
         listedSpaces($community, $spaces);
     }
