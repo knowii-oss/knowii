@@ -33,12 +33,14 @@ use App\Http\Controllers\Mail\MailStopController;
 use App\Http\Controllers\RobotsController;
 use App\Http\Controllers\SecondFactorCodeController;
 use App\Http\Controllers\SecurityTxtController;
+use App\Http\Controllers\StoredFileController;
 use App\Http\Controllers\Webhooks\MailWebhookController;
 use App\Http\Controllers\Webhooks\OidcEntitlementsWebhookController;
 use App\Http\Controllers\Webhooks\RoomWebhookController;
 use App\Http\Middleware\CheckChannelAuthorizationValues;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\InviteLink;
+use App\Support\Files\FileAddress;
 use App\Support\InstanceValues;
 use App\Support\LegalPages;
 use App\Support\OidcEntitlements;
@@ -64,6 +66,10 @@ Route::get('/robots.txt', RobotsController::class)->name('robots');
 // Built from config/security_txt.php (#1559, RFC 9116): the security contact of this instance
 Route::get(SecurityTxt::PATH, [SecurityTxtController::class, 'show'])->name('security-txt');
 Route::get('/security.txt', [SecurityTxtController::class, 'legacy']);
+
+// A stored image (#1945, ADR 0098). The web server sends the ones of the public disk (the link public/files) and asks here for the
+// others. No session, no cookie and no page: an image, or one line that says that it does not exist
+Route::get(FileAddress::START.'{path}', [StoredFileController::class, 'show'])->where('path', '.*')->withoutMiddleware('web')->name('files.show');
 
 Route::get('/', function () {
     // The home page (#1574): what a person can do, and the way in. Registration is open while the Fortify feature is on

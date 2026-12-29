@@ -65,7 +65,7 @@ test('members see the avatar of other members, never a third-party placeholder (
     $this->actingAs($c['admin'])
         ->getJson('/api/v1/communities/'.$c['community']->cuid.'/members')
         ->assertOk()
-        ->assertJsonPath('data.3.avatar_url', Storage::disk('public')->url('avatars/x/y.webp'))
+        ->assertJsonPath('data.3.avatar_url', '/files/avatars/x/y.webp')
         ->assertJsonPath('data.0.avatar_url', null)
         ->assertJsonMissingPath('data.3.avatar_path')
         ->assertJsonMissingPath('data.3.avatar_disk');

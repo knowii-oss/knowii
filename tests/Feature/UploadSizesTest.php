@@ -125,7 +125,7 @@ test('an animated GIF is flattened like the original, and so are its sizes (#120
 });
 
 test('an address with a size suffix still gives the cuid of its upload (#1207)', function () {
-    $markdown = '![a](/storage/uploads/c1/2026/11/abc123-640.webp) ![b](/storage/uploads/c1/2026/11/abc123-1280.webp) ![c](/storage/uploads/c1/2026/11/def456.webp)';
+    $markdown = '![a](/files/uploads/c1/2026/11/abc123-640.webp) ![b](/files/uploads/c1/2026/11/abc123-1280.webp) ![c](/files/uploads/c1/2026/11/def456.webp)';
 
     expect(UploadReferences::cuidsIn($markdown))->toBe(['abc123', 'def456']);
 });
@@ -180,12 +180,12 @@ test('an image that is not an upload, or that borrows the cuid of one, gets no a
 
     $others = [
         'another site' => '![x](https://example.com/photo.webp)',
-        'another site with the path' => "![x](https://evil.example.com/storage/{$path})",
-        'protocol relative' => "![x](//evil.example.com/storage/{$path})",
-        'another path with the cuid' => "![x](/storage/uploads/other/2026/11/{$cuid}.webp)",
+        'another site with the path' => "![x](https://evil.example.com/files/{$path})",
+        'protocol relative' => "![x](//evil.example.com/files/{$path})",
+        'another path with the cuid' => "![x](/files/uploads/other/2026/11/{$cuid}.webp)",
         'the file of a size' => '![x]('.$upload->sizeUrl(640).')',
         'a query' => '![x]('.$upload->url().'?x=1)',
-        'an unknown cuid' => '![x](/storage/uploads/'.$this->c['community']->cuid.'/2026/11/unknowncuid.webp)',
+        'an unknown cuid' => '![x](/files/uploads/'.$this->c['community']->cuid.'/2026/11/unknowncuid.webp)',
     ];
 
     foreach ($others as $markdown) {

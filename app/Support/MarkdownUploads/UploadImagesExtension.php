@@ -88,19 +88,12 @@ final class UploadImagesExtension implements ExtensionInterface
     }
 
     /**
-     * Whether the address is the address of the file of the upload: the same path, on this instance or on the host
-     * of the storage, without query.
+     * Whether the address is the address of the file of the upload: the same path, on this instance, without query
      */
     private static function isAddressOf(string $address, Upload $upload): bool
     {
         $given = parse_url($address);
-        $own = parse_url($upload->url());
-        if (! is_array($given) || ! is_array($own)) {
-            return false;
-        }
-
-        $path = $given['path'] ?? null;
-        if ($path === null || $path !== ($own['path'] ?? null) || isset($given['query']) || isset($given['fragment'])) {
+        if (! is_array($given) || ($given['path'] ?? null) !== $upload->url() || isset($given['query']) || isset($given['fragment'])) {
             return false;
         }
 
@@ -117,6 +110,6 @@ final class UploadImagesExtension implements ExtensionInterface
         $appUrl = config('app.url');
         $appHost = is_string($appUrl) ? parse_url($appUrl, PHP_URL_HOST) : null;
 
-        return $host === strtolower($own['host'] ?? '') || (is_string($appHost) && $host === strtolower($appHost));
+        return is_string($appHost) && $host === strtolower($appHost);
     }
 }

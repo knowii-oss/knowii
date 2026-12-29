@@ -137,8 +137,8 @@ test('the line of a case says what was reported when the copy has no words', fun
 
     expect(mcqList()->assertOk()->json('data.0.excerpt'))->toBe($excerpt);
 })->with([
-    'a picture' => ['![The garden](/storage/a.webp)', 'Picture: The garden'],
-    'a picture without an alternative text' => ['![](/storage/a.webp)', 'Picture'],
+    'a picture' => ['![The garden](/files/a.webp)', 'Picture: The garden'],
+    'a picture without an alternative text' => ['![](/files/a.webp)', 'Picture'],
     'only code' => ["```\nnpm test\n```", 'npm test'],
     'code next to a text' => ["Hi\n\n```\nnpm test\n```", 'Hi npm test'],
     'a line' => ['---', ''],

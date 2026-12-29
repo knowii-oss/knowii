@@ -255,7 +255,7 @@ test('a quiz is checked before it is saved (#1335)', function (Closure $change, 
         $body['questions'][1]['choices'][0]['label'] = ' 2 ';
     }, 'questions.1.choices'],
     'an uploaded image in a question' => [function (array &$body) {
-        $body['questions'][0]['prompt'] = '![x](/storage/uploads/abc123/2026/11/def456.webp)';
+        $body['questions'][0]['prompt'] = '![x](/files/uploads/abc123/2026/11/def456.webp)';
     }, 'questions.0.prompt'],
 ]);
 

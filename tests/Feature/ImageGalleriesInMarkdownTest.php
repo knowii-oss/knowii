@@ -9,7 +9,7 @@ use App\Support\Markdown;
 
 function galleryImage(string $name): string
 {
-    return "![The $name](/storage/uploads/abc/2026/11/$name.webp)";
+    return "![The $name](/files/uploads/abc/2026/11/$name.webp)";
 }
 
 test('images that follow each other, one per line, form one gallery (#1207)', function () {
@@ -17,7 +17,7 @@ test('images that follow each other, one per line, form one gallery (#1207)', fu
 
     expect($html)->toContain('<p>Our trip:</p>')
         ->and($html)->toContain('<div class="image-gallery not-prose" data-image-count="3">')
-        ->and($html)->toContain('<a class="image-gallery-item" href="/storage/uploads/abc/2026/11/harbour.webp"><img src="/storage/uploads/abc/2026/11/harbour.webp" alt="The harbour" loading="lazy" decoding="async" /></a>')
+        ->and($html)->toContain('<a class="image-gallery-item" href="/files/uploads/abc/2026/11/harbour.webp"><img src="/files/uploads/abc/2026/11/harbour.webp" alt="The harbour" loading="lazy" decoding="async" /></a>')
         ->and($html)->toContain('<p>The end.</p>')
         ->and(substr_count($html, 'class="image-gallery not-prose"'))->toBe(1)
         ->and(substr_count($html, '<img '))->toBe(3)
@@ -49,7 +49,7 @@ test('a gallery of more than four images says how many more there are (#1207)', 
 
     expect($html)->toContain('data-image-count="6"')
         ->and(substr_count($html, 'class="image-gallery-item"'))->toBe(6)
-        ->and($html)->toContain('<img src="/storage/uploads/abc/2026/11/image4.webp" alt="The image4" loading="lazy" decoding="async" /><span class="image-gallery-more" aria-hidden="true">+2</span><span class="image-gallery-more-label">, and 2 more images</span></a>')
+        ->and($html)->toContain('<img src="/files/uploads/abc/2026/11/image4.webp" alt="The image4" loading="lazy" decoding="async" /><span class="image-gallery-more" aria-hidden="true">+2</span><span class="image-gallery-more-label">, and 2 more images</span></a>')
         ->and(substr_count($html, 'image-gallery-more"'))->toBe(1);
 
     $five = Markdown::render(implode("\n", array_map(static fn (int $n): string => galleryImage("image$n"), range(1, 5))));

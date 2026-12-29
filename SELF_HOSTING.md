@@ -621,6 +621,13 @@ server {
         fastcgi_buffers 8 16k;
     }
 
+    # The images of the members: a browser keeps an image for 30 days, a proxy for one day. The application answers for an image that
+    # is not in the public folder
+    location /files/ {
+        add_header Cache-Control "public, max-age=2592000, s-maxage=86400";
+        try_files $uri /index.php?$query_string;
+    }
+
     # The stored films of replays: only an answer of the application opens this address, never a browser
     location /_films/ {
         internal;

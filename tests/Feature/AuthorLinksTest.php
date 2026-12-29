@@ -16,7 +16,6 @@ use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 
 /*
@@ -318,7 +317,7 @@ test('a resource shows the picture of the member who added it, as a post shows t
     foreach (['a visitor' => null, 'a member' => $this->c['member']] as $who => $reader) {
         $authors = alAuthorsFor($reader, $items ??= alItemsOf($this->author));
         foreach (['post', 'resource', 'resources', 'page of the resource'] as $place) {
-            expect($authors[$place]['avatar_url'])->toBe(Storage::disk('public')->url('avatars/x/y.webp'), $who.', '.$place);
+            expect($authors[$place]['avatar_url'])->toBe('/files/avatars/x/y.webp', $who.', '.$place);
         }
     }
 });

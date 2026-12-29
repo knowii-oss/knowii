@@ -41,10 +41,10 @@ function imageMarkdown(Upload $upload): string
 }
 
 test('the upload references of a Markdown text are found whatever the host (#1201)', function () {
-    $markdown = 'Look ![a](/storage/uploads/c1/2026/11/abc123.webp) and [b](https://cdn.example.com/uploads/c1/2026/10/DEF456.png) '
-        .'and ![a](/storage/uploads/c1/2026/11/abc123.webp) but not /storage/resources/r1/cover.webp nor uploads/c1/abc.webp';
+    $markdown = 'Look ![a](/files/uploads/c1/2026/11/abc123.webp) and [b](https://cdn.example.com/uploads/c1/2026/10/DEF456.png) '
+        .'and ![a](/storage/uploads/c1/2026/11/abc123.webp) ![c](https://knowii.example.com/files/uploads/c1/2026/12/ghi789-640.webp) but not /files/resources/r1/cover.webp nor uploads/c1/abc.webp';
 
-    expect(UploadReferences::cuidsIn($markdown))->toBe(['abc123', 'def456'])
+    expect(UploadReferences::cuidsIn($markdown))->toBe(['abc123', 'def456', 'ghi789'])
         ->and(UploadReferences::cuidsIn('No image'))->toBe([]);
 });
 

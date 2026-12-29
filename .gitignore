@@ -4,6 +4,7 @@
 /.phpunit.cache
 /bootstrap/ssr
 /public/build
+/public/files
 /public/hot
 /public/storage
 /storage/*.key

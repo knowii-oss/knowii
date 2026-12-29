@@ -161,7 +161,7 @@ test('the statement of an item without a title quotes its first words as the per
     ModerationCase::query()->update(['content_copy' => str_repeat('a', 61)]);
     expect(mdaStatement()['decision'])->toContain('removed your post "'.str_repeat('a', 59).'…".');
 
-    ModerationCase::query()->update(['content_copy' => '![a red boat](/storage/a.webp)']);
+    ModerationCase::query()->update(['content_copy' => '![a red boat](/files/a.webp)']);
     expect(mdaStatement()['decision'])->toContain('removed your post "Picture: a red boat".');
 });
 
@@ -196,9 +196,9 @@ test('"you can post your text again" goes with a copy that has words (#1480)', f
     expect(str_contains(mdaStatement()['contest'], 'you can post your text again'))->toBe($hasWords);
 })->with([
     'a text' => [null, 'Hello', true],
-    'a title and a picture' => ['My boat', '![a red boat](/storage/a.webp)', true],
+    'a title and a picture' => ['My boat', '![a red boat](/files/a.webp)', true],
     'a block of code' => [null, "```\necho 1;\n```", true],
-    'a picture alone' => [null, '![a red boat](/storage/a.webp)', false],
+    'a picture alone' => [null, '![a red boat](/files/a.webp)', false],
     'no copy' => [null, null, false],
 ]);
 

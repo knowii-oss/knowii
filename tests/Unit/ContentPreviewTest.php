@@ -46,8 +46,8 @@ it('keeps the words of a text, in order, on one line', function (string $markdow
     'typed HTML of a gallery and of a code block' => ['See <div class="image-gallery"> and <pre> here', 'See <div class="image-gallery"> and <pre> here'],
     'invisible characters and direction characters' => ["A\u{202E}B\u{200B}C\u{00A0}\u{00A0}D", 'ABC D'],
     'an address in a sentence' => ['See https://www.youtube.com/watch?v=dQw4w9WgXcQ for more', 'See https://www.youtube.com/watch?v=dQw4w9WgXcQ for more'],
-    'a picture in a sentence' => ["My trip:\n![IMG_1](/storage/a.webp)\nIt was good", 'My trip: It was good'],
-    'pictures next to a text' => ["Before\n\n![IMG_1](/storage/a.webp)\n![IMG_2](/storage/b.webp)\n\nAfter", 'Before After'],
+    'a picture in a sentence' => ["My trip:\n![IMG_1](/files/a.webp)\nIt was good", 'My trip: It was good'],
+    'pictures next to a text' => ["Before\n\n![IMG_1](/files/a.webp)\n![IMG_2](/files/b.webp)\n\nAfter", 'Before After'],
     'a video next to a text' => ["Before\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ\n\nAfter", 'Before After'],
     'nothing' => ['', ''],
 ]);
@@ -59,17 +59,17 @@ it('has no excerpt for a text of pictures or videos only, and says how many ther
         ->and($preview->imagesCount)->toBe($images)
         ->and($preview->videosCount)->toBe($videos);
 })->with([
-    'one picture' => ['![One](/storage/a.webp)', 1, 0],
-    'six pictures: the grid shows four' => [implode("\n", array_fill(0, 6, '![One](/storage/a.webp)')), 6, 0],
+    'one picture' => ['![One](/files/a.webp)', 1, 0],
+    'six pictures: the grid shows four' => [implode("\n", array_fill(0, 6, '![One](/files/a.webp)')), 6, 0],
     'one video' => ['https://www.youtube.com/watch?v=dQw4w9WgXcQ', 0, 1],
-    'two videos and a picture' => ["https://vimeo.com/76979871\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ\n\n![One](/storage/a.webp)", 1, 2],
-    'a picture and a code block' => ["![One](/storage/a.webp)\n\n```\nnpm run dev\n```", 1, 0],
+    'two videos and a picture' => ["https://vimeo.com/76979871\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ\n\n![One](/files/a.webp)", 1, 2],
+    'a picture and a code block' => ["![One](/files/a.webp)\n\n```\nnpm run dev\n```", 1, 0],
     'a video and a code block' => ["https://vimeo.com/76979871\n\n```\nnpm run dev\n```", 0, 1],
 ]);
 
 it('counts the pictures and the videos that the text shows, wherever they are', function () {
     $text = str_repeat('A long text. ', 100);
-    $preview = previewOf("Press ![the gear](/storage/a.webp) now.\n\n{$text}\n\n![One](/storage/a.webp)\n![Two](/storage/b.webp)\n\nhttps://vimeo.com/76979871\n\nTyped: <img src=x> and <div class=\"video-embed \">");
+    $preview = previewOf("Press ![the gear](/files/a.webp) now.\n\n{$text}\n\n![One](/files/a.webp)\n![Two](/files/b.webp)\n\nhttps://vimeo.com/76979871\n\nTyped: <img src=x> and <div class=\"video-embed \">");
 
     expect($preview->imagesCount)->toBe(3)
         ->and($preview->videosCount)->toBe(1);
@@ -79,12 +79,12 @@ it('gives the smallest version of the first picture, when it is an upload of the
     expect(ContentPreview::ofHtml($html, Constants::POST_EXCERPT_LENGTH)->thumbnailUrl)->toBe($thumbnail);
 })->with([
     'an upload with smaller versions' => [
-        '<p>'.previewImage('/storage/a.webp', ' width="2000" height="1000" srcset="/storage/a-640.webp 640w, /storage/a-1280.webp 1280w, /storage/a.webp 2000w" sizes="100vw"').'</p>',
-        '/storage/a-640.webp',
+        '<p>'.previewImage('/files/a.webp', ' width="2000" height="1000" srcset="/files/a-640.webp 640w, /files/a-1280.webp 1280w, /files/a.webp 2000w" sizes="100vw"').'</p>',
+        '/files/a-640.webp',
     ],
-    'a small upload' => ['<p>'.previewImage('/storage/a.webp', ' width="300" height="200"').'</p>', '/storage/a.webp'],
-    'two uploads' => ['<p>'.previewImage('/storage/b.webp', ' width="300" height="200"').' '.previewImage('/storage/c.webp', ' width="300" height="200"').'</p>', '/storage/b.webp'],
-    'an upload after a picture of another site' => ['<p>'.previewImage('https://example.com/x.png').' '.previewImage('/storage/b.webp', ' width="300" height="200"').'</p>', null],
+    'a small upload' => ['<p>'.previewImage('/files/a.webp', ' width="300" height="200"').'</p>', '/files/a.webp'],
+    'two uploads' => ['<p>'.previewImage('/files/b.webp', ' width="300" height="200"').' '.previewImage('/files/c.webp', ' width="300" height="200"').'</p>', '/files/b.webp'],
+    'an upload after a picture of another site' => ['<p>'.previewImage('https://example.com/x.png').' '.previewImage('/files/b.webp', ' width="300" height="200"').'</p>', null],
     'a picture of another site' => ['<p>'.previewImage('https://example.com/x.png').'</p>', null],
     'a picture of another site whose alternative text looks like a size' => ['<p>'.previewImage('https://example.com/x.png', alt: ' width=&quot;300&quot; srcset=&quot;/y 1w').'</p>', null],
     'an address with an escaped character' => ['<p>'.previewImage('https://files.example.com/a.webp?x=1&amp;y=2', ' width="300" height="200"').'</p>', 'https://files.example.com/a.webp?x=1&y=2'],
@@ -191,13 +191,13 @@ it('says what a text without words holds: "Picture" with the alternative text of
 
     expect($preview->summary)->toBe($summary);
 })->with([
-    'words: the excerpt' => ["Hello\n\n![The garden](/storage/a.webp)", 'Hello'],
-    'a picture with an alternative text' => ['![The "old" garden & a < b](/storage/a.webp)', 'Picture: The "old" garden & a < b'],
+    'words: the excerpt' => ["Hello\n\n![The garden](/files/a.webp)", 'Hello'],
+    'a picture with an alternative text' => ['![The "old" garden & a < b](/files/a.webp)', 'Picture: The "old" garden & a < b'],
     'a picture of another site' => ['![The garden](https://example.com/a.png)', 'Picture: The garden'],
-    'a picture without an alternative text' => ['![](/storage/a.webp)', 'Picture'],
-    'an alternative text that shows nothing' => ["![\u{200B}](/storage/a.webp)", 'Picture'],
-    'two pictures: the first one' => ["![One](/storage/a.webp)\n![Two](/storage/b.webp)", 'Picture: One'],
-    'a picture and a code block' => ["![](/storage/a.webp)\n\n```\nnpm test\n```", 'Picture'],
+    'a picture without an alternative text' => ['![](/files/a.webp)', 'Picture'],
+    'an alternative text that shows nothing' => ["![\u{200B}](/files/a.webp)", 'Picture'],
+    'two pictures: the first one' => ["![One](/files/a.webp)\n![Two](/files/b.webp)", 'Picture: One'],
+    'a picture and a code block' => ["![](/files/a.webp)\n\n```\nnpm test\n```", 'Picture'],
     'a video' => ['https://vimeo.com/76979871', 'Video'],
     'only code' => ["```\nnpm test\n```", 'npm test'],
     'code without a visible sign' => ["```\n\u{200B}\n```", 'Code'],
@@ -206,7 +206,7 @@ it('says what a text without words holds: "Picture" with the alternative text of
 ]);
 
 it('cuts the words for a picture as an excerpt', function () {
-    expect(previewOf('!['.str_repeat('a', 300).'](/storage/a.webp)')->summary)->toBe('Picture: '.str_repeat('a', Constants::POST_EXCERPT_LENGTH - 10).'…');
+    expect(previewOf('!['.str_repeat('a', 300).'](/files/a.webp)')->summary)->toBe('Picture: '.str_repeat('a', Constants::POST_EXCERPT_LENGTH - 10).'…');
 });
 
 it('is empty for the marker of a deleted text', function () {
@@ -217,7 +217,7 @@ it('is empty for the marker of a deleted text', function () {
 
 it('reads a Markdown text that has no stored HTML, with its code blocks', function () {
     expect(ContentPreview::ofMarkdown("Hi\n\n```\nnpm test\n```\n\nBye", 200)->summary)->toBe('Hi npm test Bye')
-        ->and(ContentPreview::ofMarkdown('![The garden](/storage/a.webp)', 200)->summary)->toBe('Picture: The garden');
+        ->and(ContentPreview::ofMarkdown('![The garden](/files/a.webp)', 200)->summary)->toBe('Picture: The garden');
 
     expect(ContentPreview::ofMarkdown("# Hello\n\nA **bold** [link](https://example.com), a < b in foo_bar() and C#", 200)->excerpt)->toBe('Hello A bold link, a < b in foo_bar() and C#')
         ->and(ContentPreview::ofMarkdown(str_repeat('a', 201), 200)->excerpt)->toBe(str_repeat('a', 199).'…')

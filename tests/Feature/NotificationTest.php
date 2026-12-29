@@ -717,7 +717,7 @@ test('the list has the documented shape, built from the live content', function 
 
 test('the excerpt keeps the signs that a person types, and leaves out the pictures', function () {
     $post = ntfPost($this->author, $this->space);
-    app(CreatesComments::class)->create($this->replier, $post, ['body' => "I <3 notes, a < b. Call foo_bar() in C# & more\n\n![IMG_1](/storage/a.webp)"]);
+    app(CreatesComments::class)->create($this->replier, $post, ['body' => "I <3 notes, a < b. Call foo_bar() in C# & more\n\n![IMG_1](/files/a.webp)"]);
 
     $item = $this->actingAs($this->author)->getJson(ntfPath(ApiRoutes::NOTIFICATIONS))->assertOk()->json('data.0');
 

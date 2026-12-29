@@ -20,7 +20,7 @@ beforeEach(function () {
 
 function markdownWithImages(int $count): string
 {
-    return "Our trip:\n".implode("\n", array_map(static fn (int $n): string => "![Image $n](/storage/uploads/abc/2026/11/img$n.webp)", range(1, $count)));
+    return "Our trip:\n".implode("\n", array_map(static fn (int $n): string => "![Image $n](/files/uploads/abc/2026/11/img$n.webp)", range(1, $count)));
 }
 
 function imageLimitPath(string $route, Space $space, array $more = []): string

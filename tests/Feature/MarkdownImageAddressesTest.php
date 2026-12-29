@@ -26,11 +26,11 @@ test('an image with a data: address inside a sentence shows its alternative text
 });
 
 test('in a gallery, an image with a data: address shows its alternative text and the other images stay', function () {
-    $html = Markdown::render("![The harbour](/storage/uploads/abc/2026/11/harbour.webp)\n![A dot](".IMAGE_DATA_ADDRESS.")\n![The beach](https://example.com/beach.webp)");
+    $html = Markdown::render("![The harbour](/files/uploads/abc/2026/11/harbour.webp)\n![A dot](".IMAGE_DATA_ADDRESS.")\n![The beach](https://example.com/beach.webp)");
 
     expect($html)->toContain('data-image-count="2"')
         ->and(substr_count($html, '<img '))->toBe(2)
-        ->and($html)->toContain('<img src="/storage/uploads/abc/2026/11/harbour.webp"')
+        ->and($html)->toContain('<img src="/files/uploads/abc/2026/11/harbour.webp"')
         ->and($html)->toContain('<img src="https://example.com/beach.webp"')
         ->and($html)->toContain('A dot')
         ->and($html)->not->toContain('data:');
@@ -50,7 +50,7 @@ test('an image of an http or https address, or of a path, is an image', function
 })->with([
     'https' => 'https://example.com/a.webp',
     'http' => 'http://example.com/a.webp',
-    'an absolute path' => '/storage/uploads/abc/a.webp',
+    'an absolute path' => '/files/uploads/abc/a.webp',
     'a relative path' => 'images/a.webp',
     'capital letters in the scheme' => 'HTTPS://example.com/a.webp',
 ]);

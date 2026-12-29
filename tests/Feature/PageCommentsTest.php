@@ -207,7 +207,7 @@ test('a deleted lesson, space or community deletes the comments of its lessons, 
 test('an image of a comment is in use while the comment shows it', function () {
     $upload = Upload::query()->create(['community_id' => $this->c['community']->id, 'user_id' => $this->c['member']->id, 'disk' => 'local', 'cuid' => $cuid = (new Cuid2)->toString(), 'path' => 'uploads/'.$this->c['community']->cuid.'/2026/12/'.$cuid.'.webp', 'mime_type' => 'image/webp', 'size_bytes' => 8, 'width' => 1, 'height' => 1, 'alt' => 'A']);
 
-    $comment = lessonComment($this->c['member'], $this->lesson, 'Look ![a](/storage/uploads/'.$this->c['community']->cuid.'/2026/12/'.$upload->cuid.'.webp)');
+    $comment = lessonComment($this->c['member'], $this->lesson, 'Look ![a](/files/uploads/'.$this->c['community']->cuid.'/2026/12/'.$upload->cuid.'.webp)');
 
     expect(UploadUsage::query()->where('comment_id', $comment->id)->pluck('upload_id')->all())->toBe([$upload->id]);
 });

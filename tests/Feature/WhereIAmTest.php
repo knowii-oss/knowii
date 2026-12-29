@@ -520,8 +520,8 @@ test('the excerpt of each kind of line is the first words of the text, with the 
 })->with([
     'signs' => ['I <3 notes, a < b. Call **foo_bar()** in C#', 'I <3 notes, a < b. Call foo_bar() in C#'],
     'a long text' => [str_repeat('a', 301), str_repeat('a', 299).'…'],
-    'only a picture' => ['![The garden](/storage/a.webp)', 'Picture: The garden'],
-    'only a picture, without an alternative text' => ['![](/storage/a.webp)', 'Picture'],
+    'only a picture' => ['![The garden](/files/a.webp)', 'Picture: The garden'],
+    'only a picture, without an alternative text' => ['![](/files/a.webp)', 'Picture'],
     'only code' => ["```\nnpm test\n```", 'npm test'],
 ]);
 
