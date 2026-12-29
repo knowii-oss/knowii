@@ -1338,11 +1338,14 @@ describe('what the member read (#1393)', () => {
 describe('an image that waits in the thread (#1581)', () => {
   const image = () => screen.queryByRole('button', { name: 'Remove the image' });
   const editField = () => screen.getByRole('textbox', { name: 'Edit your message' });
-  const addImage = (field: HTMLElement) =>
-    userEvent.upload(
+  const addImage = async (field: HTMLElement) => {
+    await userEvent.upload(
       field.closest('.\\@container')?.querySelector('input[type=file]') as HTMLInputElement,
       new File(['x'], 'a.png', { type: 'image/png' }),
     );
+    // The description gets the focus a moment later: a press before it would lose the focus to it
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Image description (alt text)' })).toHaveFocus());
+  };
   const edit = (id: string) => chooseInMenu('the message by Me', 'Edit', within(document.getElementById(id) as HTMLElement));
   beforeEach(() => {
     URL.createObjectURL = () => 'blob:a';
@@ -1403,5 +1406,51 @@ describe('an image that waits in the thread (#1581)', () => {
     expect(column()).toBeInTheDocument();
     await userEvent.click(image() as HTMLElement);
     expect(drawer()).toBeInTheDocument();
+  });
+
+  it('asks before "Back" closes the thread, and the address keeps its thread', async () => {
+    comeFromTheDashboard();
+    render(room());
+    await open('m1');
+    await addImage(replyField());
+
+    // The address changes and comes back: `goInHistory` waits for another one
+    act(() => window.history.back());
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Keep writing' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(image()).toBeInTheDocument();
+    expect(address()).toBe(`${PAGE}?thread=m1`);
+
+    act(() => window.history.back());
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Discard' }));
+    await waitFor(() => noColumn());
+    expect(address()).toBe(PAGE);
+  });
+
+  it('keeps the thread open for a line of the notifications about another thread', async () => {
+    render(room());
+    await open('m1');
+    await addImage(replyField());
+
+    window.history.pushState({ page: {} }, '', `${PAGE}?thread=m2#message-r21`);
+    act(() => void window.dispatchEvent(new HashChangeEvent('hashchange')));
+    await waitFor(() => expect(replyField()).toHaveFocus());
+    expect(column()).toHaveTextContent('Answer to the first');
+    expect(image()).toBeInTheDocument();
+    expect(address()).toBe(`${PAGE}?thread=m1`);
+  });
+
+  it('leaves the threads free while an image waits in an edit of the room', async () => {
+    render(room());
+    await open('m1');
+    await edit('message-m1');
+    await addImage(editField());
+    await userEvent.click(opener('m2'));
+    expect(await within(column()).findByText('Answer to the second')).toBeInTheDocument();
+
+    await close();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    noColumn();
+    expect(image()).toBeInTheDocument();
   });
 });

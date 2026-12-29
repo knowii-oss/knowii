@@ -98,10 +98,15 @@ it('follows the part of the window that a person sees, where the keyboard goes o
   expect(shown.mock.contexts).toEqual([screen.getByTestId('form')]);
 });
 
-it('brings the field back when a comment of another person arrives above it, not for a person who is somewhere else', () => {
+it('brings the field and its buttons back when a comment of another person arrives above it, not for a person who is somewhere else', () => {
   const shown = open();
+  const form = screen.getByTestId('form');
   pageGrows();
-  expect(shown.mock.contexts).toEqual([screen.getByRole('textbox')]);
+  expect(shown.mock.contexts).toEqual([form]);
+  // No room for the buttons too
+  vi.spyOn(form, 'offsetHeight', 'get').mockReturnValue(741);
+  pageGrows();
+  expect(shown.mock.contexts).toEqual([form, screen.getByRole('textbox')]);
 
   shown.mockClear();
   // The person reads something above

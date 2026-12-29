@@ -1051,6 +1051,8 @@ describe('MarkdownEditor with a row under its text (#1581)', () => {
     const { rerender } = render(<MarkdownEditor id="a" value="" onChange={vi.fn()} renderPreview={vi.fn()} row={{}} />);
     const type = (value: string) => rerender(<MarkdownEditor id="a" value={value} onChange={vi.fn()} renderPreview={vi.fn()} row={{}} />);
     const text = screen.getByRole('textbox');
+    // The row takes two lines where the text of the browser is larger: it comes first, and the text for sure
+    const row = document.getElementById(text.id)?.closest('[role="tabpanel"]')?.parentElement?.lastElementChild;
     // Not for a person who is somewhere else
     type('One');
     expect(shown).not.toHaveBeenCalled();
@@ -1060,10 +1062,10 @@ describe('MarkdownEditor with a row under its text (#1581)', () => {
     type('One, two');
     expect(shown).not.toHaveBeenCalled();
     type('');
-    expect(shown.mock.contexts).toEqual([text]);
+    expect(shown.mock.contexts).toEqual([row, text]);
     giveLittleRoom();
     type('One');
-    expect(shown.mock.contexts).toEqual([text, text]);
+    expect(shown.mock.contexts).toEqual([row, text, row, text]);
     // No further than it needs, and at once: the page scrolls smoothly by default
     expect(shown).toHaveBeenLastCalledWith({ block: 'nearest', behavior: 'instant' });
     // The row is in this margin
@@ -1306,5 +1308,29 @@ describe('what waits in the box and is not in the text (#1581)', () => {
     await userEvent.type(screen.getByRole('textbox', { name: /^Video address/ }), 'x');
     unmount();
     expect(onWaits).toHaveBeenLastCalledWith(null);
+  });
+
+  it('keeps the address of a video when the person presses "Add a video" again, with the focus in it', async () => {
+    render(<Harness renderPreview={vi.fn()} />);
+    const add = screen.getByRole('button', { name: 'Add a video' });
+    await userEvent.click(add);
+    const box = screen.getByRole('textbox', { name: /^Video address/ });
+    await userEvent.type(box, 'https://youtu.be/x');
+    await userEvent.click(add);
+    expect(box).toHaveValue('https://youtu.be/x');
+    expect(box).toHaveFocus();
+  });
+
+  it('puts a video where the caret is, when the person wrote on while its address waited', async () => {
+    render(<Harness renderPreview={vi.fn()} initial="Hello world" />);
+    const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Body' });
+    field.focus();
+    field.setSelectionRange(11, 11);
+    await userEvent.click(screen.getByRole('button', { name: 'Add a video' }));
+    await userEvent.type(screen.getByRole('textbox', { name: /^Video address/ }), 'https://youtu.be/dQw4w9WgXcQ{Escape}');
+    fireEvent.change(field, { target: { value: 'My big garden says: Hello world' } });
+    field.setSelectionRange(31, 31);
+    await userEvent.click(screen.getByRole('button', { name: 'Insert the video' }));
+    expect(field).toHaveValue('My big garden says: Hello world\n\nhttps://youtu.be/dQw4w9WgXcQ\n');
   });
 });

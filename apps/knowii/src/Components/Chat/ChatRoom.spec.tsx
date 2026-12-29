@@ -294,13 +294,15 @@ describe('the text of an edit is never lost (#1582)', () => {
 });
 
 describe('an image that waits in a thread or in an edit (#1581)', () => {
-  const addImage = (field: HTMLElement) => {
+  const addImage = async (field: HTMLElement) => {
     // The box of the field has the button for files
     let box = field.parentElement;
     while (box && !box.querySelector('input[type=file]')) {
       box = box.parentElement;
     }
-    return userEvent.upload(box?.querySelector('input[type=file]') as HTMLInputElement, new File(['x'], 'a.png', { type: 'image/png' }));
+    await userEvent.upload(box?.querySelector('input[type=file]') as HTMLInputElement, new File(['x'], 'a.png', { type: 'image/png' }));
+    // The description gets the focus a moment later: a press before it would lose the focus to it
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Image description (alt text)' })).toHaveFocus());
   };
   const image = () => screen.queryByRole('button', { name: 'Remove the image' });
   const question = () => screen.findByRole('dialog', { name: 'Discard your text?' });

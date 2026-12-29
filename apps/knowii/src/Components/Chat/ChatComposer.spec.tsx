@@ -545,4 +545,28 @@ describe('a reload (#1595)', () => {
     await userEvent.type(field, ' there');
     expect(reload()).toBe(true);
   });
+
+  it('leaves the focus in the description of an image that the member chose while the message was on its way (#1581)', async () => {
+    let end: (isSent: boolean) => void = () => undefined;
+    URL.createObjectURL = () => 'blob:a';
+    URL.revokeObjectURL = () => undefined;
+    const { container } = render(
+      <AppDataProvider>
+        <ChatComposer id="m" communityCuid="c" label="Message General" onSend={() => new Promise((resolve) => (end = resolve))} />
+      </AppDataProvider>,
+    );
+    await userEvent.type(screen.getByRole('textbox', { name: 'Message General' }), 'Hello{Enter}');
+    await userEvent.upload(
+      container.querySelector('input[type=file]') as HTMLInputElement,
+      new File(['x'], 'a.png', { type: 'image/png' }),
+    );
+    const description = screen.getByRole('textbox', { name: /^Image description/ });
+    await waitFor(() => expect(description).toHaveFocus());
+    await userEvent.keyboard('A tr');
+
+    await act(async () => end(true));
+    await userEvent.keyboard('ee');
+    expect(description).toHaveValue('A tree');
+    expect(screen.getByRole('textbox', { name: 'Message General' })).toHaveValue('');
+  });
 });

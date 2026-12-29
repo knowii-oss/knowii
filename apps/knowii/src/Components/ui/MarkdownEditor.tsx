@@ -246,7 +246,7 @@ export function MarkdownEditor({
   // The description field that gets the focus after the member chose or checked images
   const [imageFocus, setImageFocus] = useState<{ id: string } | null>(null);
   // A video address being added (#1206): it goes alone on its line, where the server turns it into a player
-  const [pendingVideo, setPendingVideo] = useState<{ url: string; error: string | null; position: number } | null>(null);
+  const [pendingVideo, setPendingVideo] = useState<{ url: string; error: string | null; position: number; text: string } | null>(null);
   const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
   const [suggestions, setSuggestions] = useState<{ query: string; items: MentionSuggestion[] }>({ query: '', items: [] });
   const [activeSuggestion, setActiveSuggestion] = useState(0);
@@ -323,6 +323,8 @@ export function MarkdownEditor({
         : 'compact-editor:not-focus-within:hidden'
       : undefined;
   const boxRef = useRef<HTMLDivElement>(null);
+  // Its buttons take two lines where the text of the browser is larger: the margin of the field does not know it
+  const rowRef = useRef<HTMLDivElement>(null);
   const toolsButtonRef = useRef<HTMLButtonElement>(null);
   // The button "Formatting and preview" shows only where there is little room
   const hasLittleRoom = () => (toolsButtonRef.current?.getClientRects().length ?? 0) > 0;
@@ -342,7 +344,7 @@ export function MarkdownEditor({
   useEffect(() => {
     const field = textareaRef.current;
     if (hasRow && field && document.activeElement === field && (value === '' || hasLittleRoom())) {
-      showNow(field);
+      showNow(rowRef.current, field);
     }
   }, [value, hasRow]);
 
@@ -597,7 +599,7 @@ export function MarkdownEditor({
   };
 
   /**
-   * The text can differ from the one that the position is for: nothing that the member wrote meanwhile is lost. The images then
+   * The text can differ from the one that the position is for: nothing that the member wrote meanwhile is lost. The images, or the video,
    * go where the caret is now, not in the middle of the new words
    */
   const positionNow = (text: string, position: number): number => {
@@ -624,6 +626,12 @@ export function MarkdownEditor({
     onChange(next);
   };
 
+  const openVideo = () => {
+    // An address that waits stays
+    setPendingVideo((open) => open ?? { url: '', error: null, position: textareaRef.current?.selectionStart ?? value.length, text: value });
+    document.getElementById(`${baseId}-video-url`)?.focus();
+  };
+
   const cancelVideo = () => {
     setPendingVideo(null);
     textareaRef.current?.focus();
@@ -639,8 +647,9 @@ export function MarkdownEditor({
       return;
     }
     // A blank line before and after: a link alone in its paragraph becomes the video
-    const before = value.slice(0, pendingVideo.position);
-    const after = value.slice(pendingVideo.position);
+    const at = positionNow(pendingVideo.text, pendingVideo.position);
+    const before = value.slice(0, at);
+    const after = value.slice(at);
     const prefix = before === '' || before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
     const suffix = after === '' ? '\n' : after.startsWith('\n\n') ? '' : after.startsWith('\n') ? '\n' : '\n\n';
     const next = `${before}${prefix}${url}${suffix}${after}`;
@@ -955,7 +964,7 @@ export function MarkdownEditor({
                 aria-label="Add a video"
                 title="Add a YouTube or Vimeo video"
                 disabled={isLocked}
-                onClick={() => setPendingVideo({ url: '', error: null, position: textareaRef.current?.selectionStart ?? value.length })}
+                onClick={openVideo}
                 className="flex size-8 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-overlay/10 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <FaVideo aria-hidden="true" />
@@ -1220,6 +1229,7 @@ export function MarkdownEditor({
       {/* Under both panels: a person sends from the preview too */}
       {row && (
         <div
+          ref={rowRef}
           className={cn(
             // Without a word and without a button, it takes no room. It is there, so that a screen reader says the word that comes
             'relative flex flex-wrap items-center gap-1 px-1',

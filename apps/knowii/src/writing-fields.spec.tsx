@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { readdirSync, readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Page, Post } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
@@ -274,6 +274,11 @@ describe.each(Object.entries(FORMS))('%s', (_name, row) => {
     expect(screen.getAllByRole('status').map((status) => status.textContent)).toContain(`Insert the image or remove it, then ${row.verb}.`);
     field.focus();
     await userEvent.keyboard('{Enter}{Control>}{Enter}{/Control}');
+    // Whatever sends the form of a comment: its button is not the only lock
+    if (row.file.startsWith('Comments/') && field.form) {
+      fireEvent.submit(field.form);
+      await act(() => new Promise((resolve) => setTimeout(resolve)));
+    }
     expect(sent).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole('button', { name: 'Remove the image' }));

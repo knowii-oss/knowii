@@ -33,6 +33,8 @@ export function useFieldInView(form: RefObject<HTMLElement | null>, field: RefOb
     let wasInView = true;
     let follows = false;
     let changedAt = -Infinity;
+    // The whole form, or the field alone when there is no room for the form
+    const whole = () => (form.current !== null && form.current.offsetHeight <= seenHeight() ? form : field);
     const onScroll = (event: Event) => {
       // Of the page or of a dialog around the field, not of the field itself, nor of a list beside it
       const isElsewhere = event.target instanceof Element && (event.target === field.current || !event.target.contains(field.current));
@@ -57,14 +59,13 @@ export function useFieldInView(form: RefObject<HTMLElement | null>, field: RefOb
       if (wasInView) {
         follows = true;
         // One scroll only: a smooth one that begins stops the one before it
-        const hasRoom = form.current !== null && form.current.offsetHeight <= height;
-        (hasRoom ? form : field).current?.scrollIntoView({ block: 'nearest' });
+        whole().current?.scrollIntoView({ block: 'nearest' });
       }
     };
     // The page grows while the member writes: a comment of another person arrives above the field
     const page = new ResizeObserver(() => {
       if (document.activeElement === field.current && wasInView && (isTouch || seenHeight() < LOW_WINDOW_PX)) {
-        field.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+        whole().current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
       }
     });
     page.observe(document.body);

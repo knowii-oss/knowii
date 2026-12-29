@@ -138,6 +138,11 @@ export function CommentForm({
 
   // An image or a video that waits in the box: words that are not sent, and that only this field has
   const [waits, setWaits] = useState<string | null>(null);
+  // For the answer of the server, which comes after the render that sent the words
+  const waitsNow = useRef(waits);
+  useEffect(() => {
+    waitsNow.current = waits;
+  }, [waits]);
 
   useImperativeHandle(ref, () => ({
     isChanged: () => waits !== null || form.getValues('body') !== initialBody,
@@ -202,8 +207,8 @@ export function CommentForm({
       }
       return;
     }
-    if (!error) {
-      // The form stays on the page: the focus goes back in the field, so that the member can write again (#1618).
+    if (!error && waitsNow.current === null) {
+      // Not while the person describes an image that they chose meanwhile. The form stays on the page: the focus goes back in the field, so that the member can write again (#1618).
       // Before the reset: the reset removes the fields until the next render, and setFocus finds no field then.
       form.setFocus('body');
     }

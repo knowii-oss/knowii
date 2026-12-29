@@ -62,6 +62,16 @@ it('makes a new line of a single Enter, and of nothing else', function (string $
         "<ul>\n<li>milk<br />\nfrom the farm</li>\n<li>bread</li>\n</ul>",
         "<ul>\n<li>milk\nfrom the farm</li>\n<li>bread</li>\n</ul>",
     ],
+    'an item in an item, and a quote in an item' => [
+        "- a\n  - b\n    more\n  > c\n  > d",
+        "<ul>\n<li>a\n<ul>\n<li>b<br />\nmore</li>\n</ul>\n<blockquote>\n<p>c<br />\nd</p>\n</blockquote>\n</li>\n</ul>",
+        "<ul>\n<li>a\n<ul>\n<li>b\nmore</li>\n</ul>\n<blockquote>\n<p>c\nd</p>\n</blockquote>\n</li>\n</ul>",
+    ],
+    'tags at the end of a line and at the start of one' => [
+        "x <b>y</b>\n<br>z",
+        "<p>x &lt;b&gt;y&lt;/b&gt;<br />\n&lt;br&gt;z</p>",
+        "<p>x &lt;b&gt;y&lt;/b&gt;\n&lt;br&gt;z</p>",
+    ],
     'a list with numbers' => ["1. milk\n2. bread", "<ol>\n<li>milk</li>\n<li>bread</li>\n</ol>"],
     'a list of tasks' => [
         "- [x] milk\n- [ ] bread",
