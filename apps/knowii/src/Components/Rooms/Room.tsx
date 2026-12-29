@@ -1,0 +1,422 @@
+import type { ComponentProps, ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { DialogTitle } from '@headlessui/react';
+import type { Author, DateInput } from '@knowii/common';
+import { toDate } from '@knowii/common';
+import { FaArrowRightFromBracket, FaArrowUpRightFromSquare, FaEllipsis, FaUsers } from 'react-icons/fa6';
+import { useNow } from '@/Components/Events/event-state';
+import { Avatar, Button, Dialog, Drawer, Switch, cn, useAccountTimeZone, useCoarsePointer, useMediaQuery } from '@/Components/ui';
+import type { ConnectedPerson, RoomConnection } from './connection';
+import { DeviceControls, DeviceIcon, useDevices } from './DeviceControls';
+import { LeaveRoomDialog } from './LeaveRoomDialog';
+import type { RoomDeviceKind, RoomDevices } from './room-devices';
+import { ROOM_DEVICE_KINDS } from './room-devices';
+import type { RoomSession } from './room-session';
+import { ROOM_WORDS, problemWords, roomBrowser, roomTime } from './room-words';
+import { RoomStage } from './RoomStage';
+import { useRoomKeys } from './use-room-keys';
+import type { RoomChoices } from './view';
+
+interface BarButtonProps extends ComponentProps<'button'> {
+  label: string;
+  icon: ReactNode;
+  look?: 'plain' | 'off' | 'leave';
+}
+
+function BarButton({ label, icon, look = 'plain', ...props }: BarButtonProps) {
+  return (
+    <button
+      type="button"
+      {...props}
+      aria-label={label}
+      className={cn(
+        'flex h-13 min-w-13 grow basis-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-xs font-bold transition-colors',
+        'sm:h-15 sm:min-w-28 sm:grow-0 sm:basis-auto forced-colors:border',
+        look === 'plain' && 'bg-overlay/10 hover:bg-overlay/20',
+        look === 'off' && 'bg-primary text-background hover:bg-primary/85',
+        look === 'leave' && 'bg-danger text-white hover:bg-danger-hover',
+      )}
+    >
+      <span aria-hidden="true" className="text-xl">
+        {icon}
+      </span>
+      <span aria-hidden="true" className="max-sm:hidden">
+        {label}
+      </span>
+    </button>
+  );
+}
+
+function Banner({ tone, children, action }: { tone: 'plain' | 'warning'; children: ReactNode; action?: ReactNode }) {
+  return (
+    <div
+      className={cn(
+        'flex flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-lg px-3 py-2 text-center text-sm font-bold',
+        tone === 'warning' ? 'border border-warning bg-warning/15' : 'bg-overlay/10',
+      )}
+    >
+      <span>{children}</span>
+      {action}
+    </div>
+  );
+}
+
+const SPEECH = 0.45;
+const LOOKS_EVERY_MS = 150;
+// 0.6 seconds: not a cough
+const LOUD_LOOKS = 4;
+const SAYS_FOR_MS = 5000;
+
+/**
+ * This person is muted and speaks: true for some seconds
+ */
+function useSpeaksMuted(devices: RoomDevices, isMuted: boolean): boolean {
+  const [speaks, setSpeaks] = useState(false);
+  useEffect(() => {
+    if (!isMuted) {
+      return;
+    }
+    let loud = 0;
+    let until = 0;
+    const timer = setInterval(() => {
+      loud = devices.level() > SPEECH ? loud + 1 : 0;
+      if (loud >= LOUD_LOOKS) {
+        until = Date.now() + SAYS_FOR_MS;
+      }
+      setSpeaks(Date.now() < until);
+    }, LOOKS_EVERY_MS);
+    return () => {
+      clearInterval(timer);
+      setSpeaks(false);
+    };
+  }, [devices, isMuted]);
+  return speaks;
+}
+
+/**
+ * The screen of a phone stays on. The browser ends the lock when the page is hidden
+ */
+function useScreenStaysOn(): void {
+  useEffect(() => {
+    let lock: WakeLockSentinel | null = null;
+    let isOver = false;
+    const ask = async () => {
+      if (document.visibilityState !== 'visible' || !('wakeLock' in navigator)) {
+        return;
+      }
+      try {
+        const next = await navigator.wakeLock.request('screen');
+        if (isOver) {
+          void next.release();
+        } else {
+          lock = next;
+        }
+      } catch {
+        // A phone with little battery refuses it
+      }
+    };
+    void ask();
+    document.addEventListener('visibilitychange', ask);
+    return () => {
+      isOver = true;
+      document.removeEventListener('visibilitychange', ask);
+      void lock?.release();
+    };
+  }, []);
+}
+
+type Panel = 'people' | 'more' | 'leave';
+
+/**
+ * One panel at a time over the room. The focus comes back to the control that opened it
+ */
+function usePanel(): [Panel | null, (panel: Panel | null) => void] {
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const show = useCallback((next: Panel | null) => {
+    if (next !== null && document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
+      opener.current = document.activeElement;
+    }
+    setPanel(next);
+  }, []);
+  useEffect(() => {
+    if (panel !== null) {
+      return;
+    }
+    // After the transition of the panel
+    const timer = setTimeout(() => {
+      const isLost = document.activeElement === null || document.activeElement === document.body;
+      if (isLost && opener.current?.isConnected) {
+        opener.current.focus();
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [panel]);
+  return [panel, show];
+}
+
+export interface RoomProps {
+  session: RoomSession;
+  connection: RoomConnection;
+  title: string;
+  endsAt: DateInput;
+  me: Author;
+  /**
+   * How many times the person pressed "Back" of the browser: each one asks "Leave the session?"
+   */
+  backPresses: number;
+}
+
+/**
+ * A live room (#1933, rooms design 6): the pictures, what a person must know now, and the controls. The names, the rights and the times
+ * come from our server, the microphones, the cameras and the speech from the connection. The two meet here
+ */
+export function Room({ session, connection, title, endsAt, me, backPresses }: RoomProps) {
+  const { room, notice } = useSyncExternalStore(session.subscribe, session.getState);
+  const { status, people, soundWaits } = useSyncExternalStore(connection.subscribe, connection.getState);
+  const devices = useDevices(session.devices);
+  const isPhone = useMediaQuery('(max-width: 599px), (max-height: 479px)');
+  const isTouch = useCoarsePointer();
+  const zone = useAccountTimeZone();
+  const now = useNow(10_000);
+  const [choices, setChoices] = useState<RoomChoices>({ pinned: null, everybody: false });
+  const [panel, setPanel] = usePanel();
+  const [hasKeys, setHasKeys] = useState(true);
+  const toggle = async (kind: RoomDeviceKind) => {
+    if (session.devices.getState()[kind].on) {
+      session.devices.turnOff(kind, { keepsOpen: true });
+      return;
+    }
+    await session.devices.turnOn(kind);
+    if (session.devices.getState()[kind].problem !== null) {
+      // What the person does about it is there
+      setPanel('more');
+    }
+  };
+  useRoomKeys(session.devices, hasKeys && panel === null, (kind) => void toggle(kind));
+  useScreenStaysOn();
+  const speaksMuted = useSpeaksMuted(session.devices, !devices.microphone.on && devices.microphone.track !== null);
+
+  const seenPresses = useRef(backPresses);
+  useEffect(() => {
+    if (backPresses !== seenPresses.current) {
+      seenPresses.current = backPresses;
+      setPanel('leave');
+    }
+  }, [backPresses, setPanel]);
+
+  const authors = useMemo(
+    () => new Map([[me.cuid, me], ...(room?.people ?? []).map((one) => [one.author.cuid, one.author] as const)]),
+    [room, me],
+  );
+  const runners = useMemo(() => new Set((room?.people ?? []).filter((one) => one.runs_room).map((one) => one.author.cuid)), [room]);
+  const canRun = room?.can_run === true;
+  const nameOf = (one: ConnectedPerson) => (one.isMe ? ROOM_WORDS.isYou(me.name) : (authors.get(one.cuid)?.name ?? ROOM_WORDS.someone));
+  const others = people.filter((one) => !one.isMe);
+  const hasOtherRunner = others.some((one) => runners.has(one.cuid));
+  const pin = (pinned: string | null) => setChoices((before) => ({ ...before, pinned }));
+  const canShowEverybody = people.length > 4;
+  const toggleEverybody = () => {
+    setChoices((before) => ({ pinned: null, everybody: !before.everybody }));
+    setPanel(null);
+  };
+  const everybodyLabel = choices.everybody ? ROOM_WORDS.speaker : ROOM_WORDS.everybody;
+  // Our server can end it a moment later than it said
+  const closes =
+    room?.closes_at && room.closes_because
+      ? toDate(room.closes_at) > now
+        ? ROOM_WORDS.closes(roomTime(room.closes_at, zone), room.closes_because)
+        : ROOM_WORDS.closesNow
+      : null;
+
+  return (
+    <div className="flex h-full flex-col gap-2 overflow-y-auto px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-3">
+      <header className="flex items-center gap-2">
+        <div className="min-w-0 grow">
+          <DialogTitle
+            as="h2"
+            id="room-title"
+            tabIndex={-1}
+            dir="auto"
+            className="truncate rounded-sm text-base font-extrabold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:text-lg"
+          >
+            {title}
+          </DialogTitle>
+          <p className="mt-0.5 text-xs text-muted">{ROOM_WORDS.ends(roomTime(endsAt, zone))}</p>
+        </div>
+        {canShowEverybody && !isPhone && (
+          <Button variant="ghost" size="sm" onClick={toggleEverybody}>
+            {everybodyLabel}
+          </Button>
+        )}
+        <Button
+          variant="secondary"
+          size="sm"
+          className="max-sm:h-11"
+          leftIcon={<FaUsers aria-hidden="true" />}
+          aria-haspopup="dialog"
+          onClick={() => setPanel('people')}
+        >
+          {ROOM_WORDS.peopleCount(people.length)}
+        </Button>
+      </header>
+
+      {/* Never over a picture. Always in the page, so that a screen reader reads what comes */}
+      <div role="status" aria-live="polite" className="flex flex-col gap-1 empty:sr-only">
+        {status === 'again' && <Banner tone="warning">{ROOM_WORDS.again}</Banner>}
+        {closes !== null && <Banner tone="warning">{closes}</Banner>}
+        {devices.microphone.on && devices.microphone.held && <Banner tone="warning">{ROOM_WORDS.held}</Banner>}
+        {ROOM_DEVICE_KINDS.filter((kind) => devices[kind].problem === 'gone').map((kind) => (
+          <Banner
+            key={kind}
+            tone="warning"
+            action={
+              <Button size="sm" variant="secondary" className="max-sm:h-11" onClick={() => setPanel('more')}>
+                {ROOM_WORDS.devices}
+              </Button>
+            }
+          >
+            {problemWords(kind, 'gone', devices[kind].name, roomBrowser()).title}
+          </Banner>
+        ))}
+        {notice !== null && <Banner tone="plain">{notice}</Banner>}
+        {speaksMuted && <Banner tone="plain">{isTouch ? ROOM_WORDS.mutedTouch : ROOM_WORDS.muted}</Banner>}
+        {others.length === 0 && (
+          <Banner tone="plain">
+            {ROOM_WORDS.alone} {canRun && <span className="font-normal">{ROOM_WORDS.aloneHost}</span>}
+          </Banner>
+        )}
+      </div>
+      {soundWaits && (
+        <Banner
+          tone="warning"
+          action={
+            <Button size="sm" className="max-sm:h-11" onClick={() => void connection.unlockSound()}>
+              {ROOM_WORDS.hearOthers}
+            </Button>
+          }
+        >
+          {ROOM_WORDS.soundWaits}
+        </Banner>
+      )}
+
+      <RoomStage {...{ connection, people, authors, choices, isPhone }} onPin={pin} onShowPeople={() => setPanel('people')} />
+
+      <div role="group" aria-label={ROOM_WORDS.controls} className="mx-auto flex w-full items-stretch justify-center gap-1.5 sm:gap-2">
+        {ROOM_DEVICE_KINDS.map((kind) => {
+          const { on, asking } = devices[kind];
+          return (
+            <BarButton
+              key={kind}
+              label={ROOM_WORDS[kind](on)}
+              aria-pressed={on}
+              aria-busy={asking || undefined}
+              look={on ? 'plain' : 'off'}
+              icon={<DeviceIcon kind={kind} on={on} />}
+              onClick={() => void toggle(kind)}
+            />
+          );
+        })}
+        <BarButton label={ROOM_WORDS.more} icon={<FaEllipsis />} aria-haspopup="dialog" onClick={() => setPanel('more')} />
+        <BarButton
+          label={ROOM_WORDS.leave}
+          look="leave"
+          icon={<FaArrowRightFromBracket />}
+          {...(canRun ? { 'aria-haspopup': 'dialog' as const } : {})}
+          onClick={() => (canRun ? setPanel('leave') : void session.leave())}
+        />
+      </div>
+
+      <Drawer
+        side="right"
+        open={panel === 'people'}
+        onClose={() => setPanel(null)}
+        title={`${ROOM_WORDS.peopleTitle} (${people.length})`}
+        closeLabel="Close"
+      >
+        <ul className="flex flex-col">
+          {people.map((one) => {
+            const isPinned = choices.pinned === one.cuid;
+            const name = nameOf(one);
+            return (
+              <li key={one.cuid} className="flex items-center gap-3 border-b border-border py-2">
+                <Avatar name={one.isMe ? me.name : name} imageUrl={authors.get(one.cuid)?.avatar_url} size="sm" />
+                <span className="min-w-0 grow">
+                  <span dir="auto" className="block font-bold wrap-anywhere">
+                    {name}
+                  </span>
+                  <span className="flex items-center gap-1.5 text-xs text-muted">
+                    <DeviceIcon kind="microphone" on={one.microphone} className="shrink-0" />
+                    <span>
+                      {ROOM_WORDS.microphone(one.microphone)}
+                      {(one.isMe ? canRun : runners.has(one.cuid)) && `, ${ROOM_WORDS.canRun}`}
+                    </span>
+                  </span>
+                </span>
+                {others.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="max-sm:h-11"
+                    aria-pressed={isPinned}
+                    aria-label={isPinned ? ROOM_WORDS.unpin(name) : ROOM_WORDS.pin(name)}
+                    onClick={() => {
+                      pin(isPinned ? null : one.cuid);
+                      setPanel(null);
+                    }}
+                  >
+                    {isPinned ? ROOM_WORDS.pinned : ROOM_WORDS.keepLarge}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </Drawer>
+
+      <Dialog open={panel === 'more'} onClose={() => setPanel(null)} title={ROOM_WORDS.devices}>
+        <div className="flex flex-col gap-4">
+          <DeviceControls devices={session.devices} isAtDoor={false} />
+          {canShowEverybody && isPhone && (
+            <Button variant="secondary" className="h-11" onClick={toggleEverybody}>
+              {everybodyLabel}
+            </Button>
+          )}
+          {!isTouch && (
+            <section aria-labelledby="room-keys" className="flex flex-col gap-2 border-t border-border pt-4">
+              <h3 id="room-keys" className="font-bold">
+                {ROOM_WORDS.keys}
+              </h3>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+                {ROOM_WORDS.keyList.map(([key, what]) => (
+                  <div key={key} className="contents">
+                    <dt className="font-bold">{key}</dt>
+                    <dd>{what}</dd>
+                  </div>
+                ))}
+              </dl>
+              <Switch label={ROOM_WORDS.keysOn} checked={hasKeys} onChange={setHasKeys} />
+            </section>
+          )}
+          <a
+            href={window.location.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center gap-2 self-start text-sm underline underline-offset-2"
+          >
+            <FaArrowUpRightFromSquare aria-hidden="true" /> {ROOM_WORDS.openPage}
+          </a>
+        </div>
+      </Dialog>
+
+      <LeaveRoomDialog
+        open={panel === 'leave'}
+        onClose={() => setPanel(null)}
+        session={session}
+        canEnd={canRun}
+        othersCount={others.length}
+        isLastRunner={canRun && others.length > 0 && !hasOtherRunner}
+      />
+    </div>
+  );
+}

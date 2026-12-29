@@ -1,0 +1,87 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
+import type { Author, DateInput } from '@knowii/common';
+import { FaArrowLeft } from 'react-icons/fa6';
+import { Button } from '@/Components/ui';
+import { Door } from './Door';
+import { Room } from './Room';
+import type { RoomSession } from './room-session';
+import { ROOM_WORDS } from './room-words';
+import { useWayBack } from './use-way-back';
+
+export interface RoomFrameProps {
+  session: RoomSession;
+  title: string;
+  /**
+   * The start in a short line
+   */
+  when: string;
+  endsAt: DateInput;
+  me: Author;
+  hostName: string | null;
+}
+
+/**
+ * The door, then the live room, over the whole page of the event (#1933). The page behind it is inert, so no press leads out of the room
+ * by mistake. "Back" of the browser closes the door, and asks first in the room
+ */
+export function RoomFrame({ session, title, when, endsAt, me, hostName }: RoomFrameProps) {
+  const { step, connection } = useSyncExternalStore(session.subscribe, session.getState);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [backPresses, setBackPresses] = useState(0);
+  const isIn = step === 'in' && connection !== null;
+
+  useWayBack(step !== 'page', () => (isIn ? setBackPresses((count) => count + 1) : session.toPage()));
+
+  useEffect(() => {
+    if (!isIn) {
+      return;
+    }
+    // The title of the room takes the focus when the door goes
+    document.getElementById('room-title')?.focus();
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [isIn]);
+
+  if (step === 'page') {
+    return null;
+  }
+  return (
+    <Dialog open onClose={() => (isIn ? undefined : session.toPage())} initialFocus={heading} className="relative z-50">
+      <DialogPanel className="fixed inset-0 flex h-dvh flex-col bg-background text-primary">
+        {isIn ? (
+          <Room {...{ session, connection, title, endsAt, me, backPresses }} />
+        ) : (
+          <div className="grow overflow-y-auto overscroll-contain">
+            <header className="mx-auto flex w-full max-w-5xl items-center gap-2 px-2 pt-2 md:px-4 md:pt-4">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="max-md:size-11 max-md:px-0"
+                leftIcon={<FaArrowLeft aria-hidden="true" />}
+                onClick={session.toPage}
+              >
+                <span className="max-md:sr-only">{ROOM_WORDS.back}</span>
+              </Button>
+              <div className="min-w-0 grow">
+                <DialogTitle
+                  as="h2"
+                  ref={heading}
+                  tabIndex={-1}
+                  dir="auto"
+                  className="rounded-sm text-lg leading-6 font-extrabold wrap-anywhere focus-visible:outline-2 focus-visible:outline-primary md:text-2xl md:leading-8"
+                >
+                  <span className="sr-only">{ROOM_WORDS.door}: </span>
+                  {title}
+                </DialogTitle>
+                <p className="mt-1 text-sm text-muted">{when}</p>
+              </div>
+            </header>
+            <Door session={session} me={me} hostName={hostName} />
+          </div>
+        )}
+      </DialogPanel>
+    </Dialog>
+  );
+}

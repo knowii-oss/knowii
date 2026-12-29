@@ -1,0 +1,150 @@
+import type { CSSProperties, ReactNode, RefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { Author } from '@knowii/common';
+import { cn } from '@/Components/ui';
+import type { ConnectedPerson, RoomConnection } from './connection';
+import { PersonPicture } from './PersonPicture';
+import { ROOM_WORDS } from './room-words';
+import type { RoomChoices } from './view';
+import { PICTURE_GAP, SpeakerChoice, fitOf, shownOf } from './view';
+
+interface Size {
+  width: number;
+  height: number;
+}
+
+function useSize(): [RefObject<HTMLDivElement | null>, Size] {
+  const element = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<Size>({ width: 0, height: 0 });
+  useEffect(() => {
+    // Also a phone that turns, and a keyboard that opens
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) {
+        setSize({ width: entry.contentRect.width, height: entry.contentRect.height });
+      }
+    });
+    if (element.current) {
+      observer.observe(element.current);
+    }
+    return () => observer.disconnect();
+  }, []);
+  return [element, size];
+}
+
+function useSpeaker(people: readonly ConnectedPerson[]): string | null {
+  const [choice] = useState(() => new SpeakerChoice());
+  const [speaker, setSpeaker] = useState<string | null>(null);
+  useEffect(() => {
+    // Two seconds of speech change it, also when nothing else happens
+    const look = () => setSpeaker(choice.now(people, performance.now()));
+    look();
+    const timer = setInterval(look, 250);
+    return () => clearInterval(timer);
+  }, [choice, people]);
+  return speaker;
+}
+
+// The small pictures: beside the large one on a wide screen, under it on a high one
+const BESIDE_WIDTH = 200;
+const BESIDE_HEIGHT = 112;
+const UNDER_HEIGHT = 92;
+const MORE_HEIGHT = 44 + PICTURE_GAP;
+
+export interface RoomStageProps {
+  connection: RoomConnection;
+  people: readonly ConnectedPerson[];
+  authors: ReadonlyMap<string, Author>;
+  choices: RoomChoices;
+  isPhone: boolean;
+  onPin: (cuid: string | null) => void;
+  onShowPeople: () => void;
+}
+
+/**
+ * The pictures of a live room (#1933, rooms design 6): one view that chooses for the person. `view.ts` says who is large
+ */
+export function RoomStage({ connection, people, authors, choices, isPhone, onPin, onShowPeople }: RoomStageProps) {
+  const [area, { width, height }] = useSize();
+  const speaker = useSpeaker(people);
+  const shown = shownOf(people, speaker, choices, isPhone);
+
+  const picture = (cuid: string, size: 'normal' | 'small', style?: CSSProperties, className?: string) => {
+    const person = people.find((one) => one.cuid === cuid);
+    const isPinned = choices.pinned === cuid;
+    return (
+      person && (
+        <PersonPicture
+          key={cuid}
+          {...{ connection, person, size, isPinned }}
+          author={authors.get(cuid) ?? null}
+          onPin={people.length < 2 ? null : () => onPin(isPinned ? null : cuid)}
+          {...(style ? { style } : {})}
+          {...(className ? { className } : {})}
+        />
+      )
+    );
+  };
+  // It opens the list of the people, which names each of them at once
+  const more = (className: string) =>
+    shown.more > 0 && (
+      <button
+        type="button"
+        onClick={onShowPeople}
+        aria-label={ROOM_WORDS.andMoreList(shown.more)}
+        className={cn('cursor-pointer rounded-xl text-center text-sm font-bold', className)}
+      >
+        {ROOM_WORDS.andMore(shown.more)}
+      </button>
+    );
+
+  let content: ReactNode;
+  if (shown.large !== null) {
+    const isBeside = width > height * 1.15;
+    const large = isBeside
+      ? fitOf(width - BESIDE_WIDTH - PICTURE_GAP, height, 1)
+      : fitOf(width, Math.min(height - UNDER_HEIGHT - PICTURE_GAP, width * 1.25), 1);
+    const rows = shown.small.length + (shown.more > 0 ? 1 : 0);
+    const rowHeight = Math.min(BESIDE_HEIGHT, (height - PICTURE_GAP * (rows - 1)) / rows);
+    content = (
+      <ul aria-label={ROOM_WORDS.peopleTitle} className={cn('flex size-full items-center justify-center gap-2', !isBeside && 'flex-col')}>
+        {picture(shown.large, 'normal', { width: large.width, height: large.height }, 'shrink-0')}
+        <li className={cn('shrink-0', !isBeside && 'w-full')}>
+          <ul
+            className={cn('grid gap-2', isBeside ? 'content-center' : 'auto-cols-fr grid-flow-col')}
+            style={isBeside ? { width: BESIDE_WIDTH, gridAutoRows: rowHeight } : { height: UNDER_HEIGHT }}
+          >
+            {shown.small.map((cuid) => picture(cuid, 'small'))}
+            {shown.more > 0 && <li className="flex">{more('grow bg-overlay/10 p-1 hover:bg-overlay/20')}</li>}
+          </ul>
+        </li>
+      </ul>
+    );
+  } else {
+    const hasMoreInGrid = shown.more > 0 && !isPhone;
+    const hasMoreBelow = shown.more > 0 && isPhone;
+    const fit = fitOf(width, height - (hasMoreBelow ? MORE_HEIGHT : 0), shown.small.length + (hasMoreInGrid ? 1 : 0));
+    const size = { width: fit.width, height: fit.height };
+    content = (
+      <div className="flex size-full flex-col items-center justify-center gap-2">
+        <ul
+          aria-label={ROOM_WORDS.peopleTitle}
+          className="flex flex-wrap items-center justify-center gap-2"
+          style={{ maxWidth: fit.columns * (fit.width + PICTURE_GAP) }}
+        >
+          {shown.small.map((cuid) => picture(cuid, fit.width < 220 && !isPhone ? 'small' : 'normal', size))}
+          {hasMoreInGrid && (
+            <li className="flex" style={size}>
+              {more('grow bg-overlay/10 p-1 hover:bg-overlay/20')}
+            </li>
+          )}
+        </ul>
+        {hasMoreBelow && more('min-h-11 px-4 underline underline-offset-2')}
+      </div>
+    );
+  }
+  return (
+    <div ref={area} className="min-h-56 grow overflow-hidden">
+      {width > 0 && content}
+    </div>
+  );
+}
