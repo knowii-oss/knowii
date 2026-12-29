@@ -236,11 +236,16 @@ describe('"Your programs" (#1868)', () => {
   });
 
   it('keeps the list and says so when more do not load', async () => {
-    vi.spyOn(mine, 'list').mockResolvedValue({ ok: false, status: 500, message: 'The text of the server', errors: {} });
+    vi.spyOn(mine, 'list').mockResolvedValue({
+      ok: false,
+      status: 500,
+      message: 'We could not load your programs. Try again.',
+      errors: {},
+    });
     render(viewOf(pageOf([userProgramOf()], 2)));
     await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
 
-    expect(await screen.findByText('This did not work. Try again in a moment.')).toBeInTheDocument();
+    expect(await screen.findByText('We could not load your programs. Try again.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Load more' })).toBeInTheDocument();
   });
 });

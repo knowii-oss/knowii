@@ -21,7 +21,6 @@ export const MODERATION_WORDS = {
   closedListLabel: 'Closed reports',
   loadMore: 'Load more',
   loadOlder: 'Load older',
-  loadFailed: 'Failed to load the reports.',
   deletedMember: 'Deleted member',
   directMessage: 'Direct message',
   profile: 'Profile',

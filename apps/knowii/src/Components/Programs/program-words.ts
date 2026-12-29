@@ -226,16 +226,10 @@ export const PROGRAM_WORDS = {
   lessonGone: 'You cannot open this lesson any more.',
   stepClosed: 'This step is not open for you any more.',
   programChanged: 'The program changed. Try again.',
-  // Why something did not work, for each answer of the server that says nothing to a person
   signedOut: (what: string) => `${what.replace(/\.$/, '')}: you are signed out.`,
   youAreSignedOut: 'You are signed out.',
   signIn: 'Sign in',
-  signInFirst: 'You are signed out. Sign in, then try again.',
-  notAllowed: 'You cannot do this any more.',
   programGone: 'This program is not here now.',
-  pageTooOld: 'This page is too old. Load it again, then try again.',
-  tooMany: 'Too many changes at once. Wait a minute, then try again.',
-  didNotWork: 'This did not work. Try again in a moment.',
   notStarted: 'The program is not started.',
   stepsStillMarked: 'These steps are still marked as done.',
   // The person left it in another tab

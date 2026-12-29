@@ -75,6 +75,6 @@ describe('the queue of the team (#1394)', () => {
     expect(url).toBe('/api/v1/communities/c1/moderation-cases/m1/decision');
     expect(init.method).toBe('POST');
     expect(JSON.parse(init.body as string)).toEqual({ content_action: 'removed', delete_replies: true, ground: 'policy_spam' });
-    expect(result).toEqual({ ok: false, status: 409, message: 'Ana Example decided already: Kept.', errors: {} });
+    expect(result).toEqual({ ok: false, status: 409, message: 'Ana Example decided already: Kept.', errors: {}, isRule: true });
   });
 });

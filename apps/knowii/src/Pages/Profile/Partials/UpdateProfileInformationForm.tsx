@@ -182,8 +182,9 @@ export default function UpdateProfileInformationForm(props: Props) {
     return true;
   };
 
-  const checkIfUsernameIsAvailable = async (username: string, signal?: AbortSignal): Promise<boolean> => {
-    const response = await knowiiApiClient.users.isUsernameAvailable(
+  // Null: nobody knows, because the check did not work. The server checks again when the form is saved
+  const checkIfUsernameIsAvailable = async (username: string, signal?: AbortSignal): Promise<boolean | null> => {
+    const result = await knowiiApiClient.users.isUsernameAvailable(
       {
         usernameToCheck: username,
       },
@@ -193,12 +194,7 @@ export default function UpdateProfileInformationForm(props: Props) {
     // Checking username availability takes time ;-)
     await sleep(MIN_ACTION_TIME);
 
-    if ('success' === response.type && !response.errors && response.data) {
-      const isUsernameAvailable = response.data.isUsernameAvailable;
-      return isUsernameAvailable;
-    }
-
-    return false;
+    return result.ok ? result.data.isUsernameAvailable : null;
   };
 
   // Check the (debounced) username against the server. State is only updated once the request completes.
@@ -218,10 +214,10 @@ export default function UpdateProfileInformationForm(props: Props) {
           // A newer username is being checked
           return;
         }
-        if (isAvailable) {
-          form.clearErrors('username');
-        } else {
+        if (isAvailable === false) {
           form.setError('username', 'The username is already taken.');
+        } else {
+          form.clearErrors('username');
         }
         setCheckingUsernameAvailability(false);
       })
@@ -250,8 +246,8 @@ export default function UpdateProfileInformationForm(props: Props) {
         // A new address waits for its link (ADR 0058): the same words for every new address
         showToast({
           severity: 'success',
-          summary: 'Success',
-          detail: changesEmail ? 'We sent a link to the new address.' : 'Profile updated successfully.',
+          summary: 'Profile saved',
+          ...(changesEmail ? { detail: 'We sent a link to the new address.' } : {}),
         });
       },
     });

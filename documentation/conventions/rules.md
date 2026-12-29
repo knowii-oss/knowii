@@ -53,12 +53,16 @@ These rules keep the code structurally sound as it grows. Each rule has a reason
 The names of things are in [naming.md](naming.md). These rules are for every text that a person reads in the application, in an email or in an answer of the API.
 
 1. Plain English, short sentences, the active voice. Sentence case in titles, buttons and labels: "New community", not "New Community". American spelling.
-2. No "Please", no "successfully", no exclamation mark.
+2. No "Please", no "successfully", no exclamation mark. `screen-words.spec.ts` (front-end) and `RefusalWordsTest` (server) hold it.
 3. A button names its action: "Add the space", never "OK" or "Submit". A person who cannot do the action gets no button (`EmptyState`, the page props `permissions`).
 4. An empty place says what will be here and what to do first (#1575, #1589). It names who sees it when the page does not show it. It never says "yet" about things that can exist and that this person does not see.
 5. A text says only what the product does today, and it is exact: who reads a message, what a deletion takes, what cannot change later.
 6. A personal community has one person: its texts do not speak of members, of a team or of a group.
 7. The words that two components of a feature share live in one module beside them (`*-words.ts` or `*-texts.ts`), so that a word changes in one place.
+8. A failure says what happened and what to do: "We could not save the post. Try again." It never says "Failed to ...", and never shows a standard text of the framework ("Forbidden"). The words of the API client come from one place (`couldNot()` and `REFUSAL_WORDS` in `api-result.ts`): see [Data and validation](../architecture/frontend.md#data-and-validation).
+9. A person reads a refusal once: at its field, or beside the form when no field shows it. Never in a toast and at the field.
+10. After a failure, what the person wrote stays, and the next try is one press away.
+11. A message after a success says what is true now, "Password changed". A screen that shows the result already needs no message.
 
 ## Definition of done
 

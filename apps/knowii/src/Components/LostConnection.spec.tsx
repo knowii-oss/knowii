@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import { HttpNetworkError, HttpResponseError } from '@inertiajs/core';
 import { http, router } from '@inertiajs/react';
-import { AppDataProvider } from '@knowii/common';
+import { AppDataProvider, REFUSAL_WORDS } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import { EMPTY_ANSWER, EXPIRED_FORM_ERROR, LOST_CONNECTION, LostConnection } from './LostConnection';
 
@@ -34,6 +34,10 @@ const visit = async (request: Request, options: Options = {}) => {
 };
 const panel = () => document.querySelector('dialog');
 const messages = () => screen.queryAllByText(LOST_CONNECTION.summary).length + screen.queryAllByText(EMPTY_ANSWER.summary).length;
+
+it('has the words of an action that got no answer', () => {
+  expect(`${LOST_CONNECTION.summary}. ${LOST_CONNECTION.detail}`).toBe(REFUSAL_WORDS.noAnswer);
+});
 
 describe('LostConnection', () => {
   // The errors that the component left to Inertia, which throws them: this spec stops them there

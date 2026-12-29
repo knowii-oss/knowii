@@ -14,7 +14,7 @@ export const CANNOT_BE_UNDONE = 'This cannot be undone.';
 /**
  * The error of an action that ended with an exception: nobody knows more about it
  */
-export const ACTION_FAILED = 'It did not work. Try again later.';
+export const ACTION_FAILED = 'This did not work. Try again.';
 
 export interface ConfirmDialogProps {
   open: boolean;

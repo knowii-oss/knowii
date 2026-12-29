@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { Community, CommunityVisibility, Page, Space } from '@knowii/common';
-import { HttpStatus, knowiiApiClient, PAGE_URL, useAppData, useFeature } from '@knowii/common';
+import { knowiiApiClient, PAGE_URL, useAppData, useFeature } from '@knowii/common';
 import { FaComment, FaCommentSlash, FaEllipsis, FaLink, FaLock, FaTrash, FaUnlock } from 'react-icons/fa6';
 import { useCopyInviteLink } from '@/Components/InviteLinks/use-copy-invite-link';
 import { LESSON_COMMENTS_WORDS, lessonKind } from '@/Components/LessonComments/lesson-comments-words';
@@ -76,8 +76,7 @@ export function LessonMenu({ community, space, page, canManageFreePreview, onDel
   const writePreview = async (wanted: boolean): Promise<string | undefined> => {
     const result = await knowiiApiClient.communities.pages.setFreePreview(community.cuid, space.cuid, page.cuid, wanted);
     if (!result.ok) {
-      // A rule of the free previews has its own text: the limit, or a space that is open to every member now
-      return result.status === HttpStatus.UNPROCESSABLE_ENTITY ? result.message : FREE_PREVIEW_WORDS.didNotChange;
+      return result.message;
     }
     setChanged({ what: 'free preview', on: wanted });
     onChanged();
@@ -86,7 +85,7 @@ export function LessonMenu({ community, space, page, canManageFreePreview, onDel
   const writeComments = async (wanted: boolean): Promise<string | undefined> => {
     const result = await knowiiApiClient.communities.pages.setCommentsClosed(community.cuid, space.cuid, page.cuid, !wanted);
     if (!result.ok) {
-      return LESSON_COMMENTS_WORDS.didNotChange;
+      return result.message;
     }
     setChanged({ what: 'comments', on: wanted });
     onChanged();

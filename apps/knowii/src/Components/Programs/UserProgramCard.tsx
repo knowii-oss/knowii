@@ -228,7 +228,7 @@ function Gone({
           // The managers deleted the program meanwhile: nothing is left to leave, and the list of now does not have it
           const isDeleted = !result.ok && result.status === HttpStatus.NOT_FOUND;
           if (!result.ok && !isDeleted) {
-            return PROGRAM_WORDS.didNotWork;
+            return result.message;
           }
           setAsking(false);
           isLeavingRef.current = true;

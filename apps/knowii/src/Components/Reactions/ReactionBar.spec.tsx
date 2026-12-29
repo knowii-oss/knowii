@@ -2,7 +2,7 @@ import { createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient, REFUSAL_WORDS } from '@knowii/common';
 import { Dialog, Toaster } from '@/Components/ui';
 import type { ReactionBarHandle } from './ReactionBar';
 import { ReactionBar } from './ReactionBar';
@@ -178,7 +178,7 @@ describe('ReactionBar', () => {
     vi.spyOn(knowiiApiClient.communities.reactions, 'toggle').mockResolvedValue({
       ok: false,
       status: 0,
-      message: 'Failed to save the reaction.',
+      message: REFUSAL_WORDS.noAnswer,
       errors: {},
     });
     render(
@@ -190,9 +190,7 @@ describe('ReactionBar', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /^👍/ }));
 
-    expect(await screen.findByText('Could not reach the server')).toBeInTheDocument();
-    expect(screen.getByText('Check your connection, then try again.')).toBeInTheDocument();
-    expect(screen.queryByText('Failed to save the reaction.')).toBeNull();
+    expect(await screen.findByText('Could not reach the server. Check your connection, then try again.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '👍: 2 reactions, including yours' })).toBeInTheDocument();
   });
 

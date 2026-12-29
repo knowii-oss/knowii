@@ -26,7 +26,6 @@ export const LESSON_COMMENTS_WORDS = {
   turnOn: 'Turn the comments on',
   off: (kind: LessonKind) => `The comments of this ${kind} are off.`,
   on: (kind: LessonKind) => `The comments of this ${kind} are on.`,
-  didNotChange: 'The comments did not change. Try again.',
   offForMembers: (kind: LessonKind) => `New comments are off for this ${kind}.`,
   offForTeam: (kind: LessonKind, count: number) =>
     count === 0

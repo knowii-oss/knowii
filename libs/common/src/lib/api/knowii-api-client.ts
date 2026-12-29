@@ -168,7 +168,6 @@ import {
   SPACE_API_PARAM_POST,
   SPACE_API_PARAM_RESOURCE,
   FEATURES_API_PATH,
-  PING_API_PATH,
   SPACE_API_PARAM_COMMUNITY,
   SPACE_API_PARAM_SPACE,
   SPACE_API_PARAM_SPACE_GROUP,
@@ -199,20 +198,12 @@ import {
   COMMUNITY_SPACE_MESSAGE_MUTE_API_PATH,
 } from '../constants';
 import type { ContentRemovalInput, MemberRemovalInput } from '../types/removal.schema';
-import type { PingResponse } from './ping-response.schema';
 import type { InviteLink, InviteLinkForm, InviteLinkOpening, InviteLinkUpdate, InviteLinkUse } from '../types/invite-link.schema';
 import { inviteLinkOpeningSchema, inviteLinkSchema, inviteLinkUseSchema } from '../types/invite-link.schema';
-import { pingResponseSchema } from './ping-response.schema';
-import type { CreateCommunityResponse } from './communities/create-community-response.schema';
-import { createCommunityResponseSchema } from './communities/create-community-response.schema';
 import type { CreateCommunityRequest } from './communities/create-community-request.schema';
 import type { IsUsernameAvailableRequest } from './users/is-username-available-request.schema';
-import type { IsUsernameAvailableResponse } from './users/is-username-available-response.schema';
-import { isUsernameAvailableResponseSchema } from './users/is-username-available-response.schema';
 import type { DeleteCommunityRequest } from './communities/delete-community-request.schema';
 import type { JoinWaitlistRequest } from './waitlist/join-waitlist-request.schema';
-import type { JoinWaitlistResponse } from './waitlist/join-waitlist-response.schema';
-import { joinWaitlistResponseSchema } from './waitlist/join-waitlist-response.schema';
 import { z } from 'zod';
 import type {
   AccessGroup,
@@ -264,7 +255,7 @@ import {
   apiReplaceRequest,
   apiRequest,
   apiRequestWith,
-  fieldErrors,
+  couldNot,
 } from './api-result';
 import type { EventReplayRequest, EventRequest, EventScope, EventUpdateRequest } from './communities/event-request.schema';
 import type { EventReplay, EventState, SpaceEvent } from '../types/event.schema';
@@ -281,8 +272,8 @@ import type { LessonQuestion, LessonQuestionsView } from '../types/lesson-questi
 import { lessonQuestionSchema } from '../types/lesson-question.schema';
 import type { FreePreviewLink } from '../types/free-preview.schema';
 import { freePreviewSchema } from '../types/free-preview.schema';
-import type { Author, Paginated, Pagination, Post, PostCreateInput, PostForm } from '../types/post.schema';
-import { authorSchema, paginationSchema, postSchema } from '../types/post.schema';
+import type { Author, Paginated, Post, PostCreateInput, PostForm } from '../types/post.schema';
+import { authorSchema, postSchema } from '../types/post.schema';
 import type { Comment, CommentForm, CommentPage } from '../types/comment.schema';
 import { commentSchema, unseenLineSchema } from '../types/comment.schema';
 import type { Conversation, NewConversationForm } from '../types/conversation.schema';
@@ -422,7 +413,7 @@ const postsPath = (communityCuid: string, spaceCuid: string, postCuid = '', path
 const eventsPath = (communityCuid: string, spaceCuid: string, eventCuid = '', path = COMMUNITY_SPACE_EVENTS_API_PATH) =>
   apiPath(path, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [SPACE_API_PARAM_SPACE]: spaceCuid, [SPACE_API_PARAM_EVENT]: eventCuid });
 
-const FOLLOW_FAILURE = 'Failed to save what you follow.';
+const FOLLOW_FAILURE = couldNot('save this choice');
 const spaceLevelPath = (communityCuid: string, spaceCuid: string) =>
   apiPath(COMMUNITY_SPACE_NOTIFICATION_LEVEL_API_PATH, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [SPACE_API_PARAM_SPACE]: spaceCuid });
 
@@ -433,7 +424,7 @@ async function listNotifications(
   input: { limit?: number; offset?: number; older?: boolean },
   level: 1 | 2,
   signal?: AbortSignal,
-): Promise<ApiResult<{ items: Notification[]; pagination: Pagination }>> {
+): Promise<ApiResult<Paginated<Notification>>> {
   const query = new URLSearchParams({ limit: String(input.limit ?? NOTIFICATIONS_PER_PAGE), offset: String(input.offset ?? 0) });
   if (input.older) {
     query.set('older', 'true');
@@ -441,21 +432,12 @@ async function listNotifications(
   if (level === 2) {
     query.set('level', '2');
   }
-  const failureMessage = level === 2 ? 'Failed to load what you follow.' : 'Failed to load your notifications.';
-  try {
-    const response = await fetch(`${NOTIFICATIONS_API_PATH}?${query.toString()}`, {
-      headers: { Accept: 'application/json' },
-      ...(signal === undefined ? {} : { signal }),
-    });
-    const json: unknown = await response.json();
-    const parsed = z.object({ data: z.array(notificationSchema), metadata: z.object({ pagination: paginationSchema }) }).safeParse(json);
-    if (!response.ok || !parsed.success) {
-      return { ok: false, status: response.status, message: failureMessage, errors: {} };
-    }
-    return { ok: true, message: '', data: { items: parsed.data.data, pagination: parsed.data.metadata.pagination } };
-  } catch {
-    return { ok: false, status: 0, message: failureMessage, errors: {} };
-  }
+  return apiPageRequest(
+    `${NOTIFICATIONS_API_PATH}?${query.toString()}`,
+    notificationSchema,
+    couldNot(level === 2 ? 'load what you follow' : 'load your notifications'),
+    signal,
+  );
 }
 
 const ownAccountSettingsSchema = z.object({
@@ -464,12 +446,12 @@ const ownAccountSettingsSchema = z.object({
 });
 type OwnAccountSettings = z.infer<typeof ownAccountSettingsSchema>;
 
-const postListSchema = z.array(postSchema);
 const pagesPath = (communityCuid: string, spaceCuid: string, pageCuid = '', path = COMMUNITY_SPACE_PAGES_API_PATH) =>
   apiPath(path, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [SPACE_API_PARAM_SPACE]: spaceCuid, [SPACE_API_PARAM_PAGE]: pageCuid });
 const freePreviewPath = (path: string, communityCuid: string, pageCuid: string) =>
   apiPath(path, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [SPACE_API_PARAM_PAGE]: pageCuid });
 const pageListSchema = z.array(pageSchema);
+const hasMoreSchema = z.object({ has_more: z.boolean() });
 const messagesPath = (communityCuid: string, spaceCuid: string, messageCuid = '', path = COMMUNITY_SPACE_MESSAGES_API_PATH) =>
   apiPath(path, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [SPACE_API_PARAM_SPACE]: spaceCuid, [SPACE_API_PARAM_MESSAGE]: messageCuid });
 const conversationPath = (communityCuid: string, conversationCuid: string, path = COMMUNITY_CONVERSATION_API_PATH, messageCuid = '') =>
@@ -511,45 +493,20 @@ const resourcesPath = (communityCuid: string, spaceCuid: string) =>
   apiPath(COMMUNITY_SPACE_RESOURCES_API_PATH, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [SPACE_API_PARAM_SPACE]: spaceCuid });
 const htmlSchema = z.object({ html: z.string() });
 const nameAvailabilitySchema = z.object({ available: z.boolean() });
+const usernameAvailabilitySchema = z.object({ isUsernameAvailable: z.boolean() });
 
 const commentPage = async (subject: CommentSubject, query: Record<string, string>): Promise<ApiResult<CommentPage>> => {
   const result = await apiPageRequestWith(
     `${commentsPath(subject)}?${new URLSearchParams(query).toString()}`,
     commentSchema,
     z.object({ unseenNotifications: z.array(unseenLineSchema) }),
-    'Failed to load the comments.',
+    couldNot('load the comments'),
   );
   if (!result.ok) {
     return result;
   }
   const { items, pagination, metadata } = result.data;
   return { ok: true, message: result.message, data: { items, pagination, unseenNotifications: metadata.unseenNotifications } };
-};
-
-const defaultHeaders: Headers = new Headers({
-  Accept: 'application/json',
-  'Content-Type': 'application/json',
-});
-
-/**
- * Adds an address to an EmailOctopus list through a public endpoint (the newsletter of the footer #938)
- */
-const subscribeToList = async (path: string, input: JoinWaitlistRequest, failureMessage: string): Promise<JoinWaitlistResponse> => {
-  const failure: JoinWaitlistResponse = { message: failureMessage, errors: [], type: 'internalError', category: 'technical' };
-
-  try {
-    const response = await fetch(path, {
-      method: 'post',
-      headers: defaultHeaders,
-      body: JSON.stringify(input),
-    });
-
-    const parsedResponse = joinWaitlistResponseSchema.safeParse(await response.json());
-
-    return parsedResponse.success ? parsedResponse.data : failure;
-  } catch {
-    return failure;
-  }
 };
 
 /**
@@ -560,10 +517,10 @@ const bodyOrNone = <T extends object>(body: T): T | undefined => (Object.keys(bo
 export const knowiiApiClient = {
   newsletter: {
     /**
-     * Subscribe to the newsletter (#938). The input and the answer keep the names of the waitlist, removed in #1574.
+     * Subscribe to the newsletter (#938). The input keeps the name of the waitlist, removed in #1574.
      */
-    subscribe: (input: JoinWaitlistRequest): Promise<JoinWaitlistResponse> =>
-      subscribeToList(NEWSLETTER_API_PATH, input, 'Failed to subscribe to the newsletter. Please try again later.'),
+    subscribe: (input: JoinWaitlistRequest): Promise<ApiResult<undefined>> =>
+      apiRequest('post', NEWSLETTER_API_PATH, null, couldNot('add you to the newsletter'), input),
   },
   communities: {
     /**
@@ -571,23 +528,23 @@ export const knowiiApiClient = {
      * for a community that you own: its own name stays available to it.
      */
     isNameAvailable: (input: { name: string; community?: string }, signal?: AbortSignal): Promise<ApiResult<{ available: boolean }>> =>
-      apiRequest('post', COMMUNITY_API_IS_NAME_AVAILABLE_PATH, nameAvailabilitySchema, 'Failed to check the name.', input, signal),
+      apiRequest('post', COMMUNITY_API_IS_NAME_AVAILABLE_PATH, nameAvailabilitySchema, couldNot('check the name'), input, signal),
     /**
      * A community with its moderator rights and its number of members (#1135). Members only.
      */
     get: (communityCuid: string): Promise<ApiResult<Community>> =>
-      apiRequest('get', communityPath(COMMUNITY_API_PATH, communityCuid), communitySchema, 'Failed to load the community.'),
+      apiRequest('get', communityPath(COMMUNITY_API_PATH, communityCuid), communitySchema, couldNot('load the community')),
     /**
      * Change the name, the description or the visibility of a community (owner only, #1129). The slug stays the same.
      */
     update: (communityCuid: string, input: Partial<NewCommunity> & { direct_messages_enabled?: boolean }): Promise<ApiResult<Community>> =>
-      apiRequest('patch', communityPath(COMMUNITY_API_PATH, communityCuid), communitySchema, 'Failed to save the community.', input),
+      apiRequest('patch', communityPath(COMMUNITY_API_PATH, communityCuid), communitySchema, couldNot('save the community'), input),
     /**
      * The owner gives the community to one of its admins, with their own password, and the code of their authenticator app
      * or a recovery code when two-factor authentication is on (#1339). Returns the community.
      */
     transferOwnership: (communityCuid: string, memberCuid: string, password: string, code?: string): Promise<ApiResult<Community>> =>
-      apiRequest('post', communityPath(COMMUNITY_OWNERSHIP_API_PATH, communityCuid), communitySchema, 'Failed to transfer the ownership.', {
+      apiRequest('post', communityPath(COMMUNITY_OWNERSHIP_API_PATH, communityCuid), communitySchema, couldNot('transfer the ownership'), {
         member: memberCuid,
         password,
         ...(code !== undefined && code !== '' ? { code } : {}),
@@ -596,7 +553,7 @@ export const knowiiApiClient = {
      * Change who can join the community (owner and admins, #1486): by invitation or open. Returns the community.
      */
     updateJoinPolicy: (communityCuid: string, joinPolicy: CommunityJoinPolicy): Promise<ApiResult<Community>> =>
-      apiRequest('patch', communityPath(COMMUNITY_JOIN_POLICY_API_PATH, communityCuid), communitySchema, 'Failed to save who can join.', {
+      apiRequest('patch', communityPath(COMMUNITY_JOIN_POLICY_API_PATH, communityCuid), communitySchema, couldNot('save this choice'), {
         join_policy: joinPolicy,
       }),
     /**
@@ -605,12 +562,7 @@ export const knowiiApiClient = {
      */
     onboarding: {
       get: (communityCuid: string): Promise<ApiResult<Onboarding>> =>
-        apiRequest(
-          'get',
-          communityPath(COMMUNITY_ONBOARDING_API_PATH, communityCuid),
-          onboardingSchema,
-          'Failed to load the setting of new members.',
-        ),
+        apiRequest('get', communityPath(COMMUNITY_ONBOARDING_API_PATH, communityCuid), onboardingSchema, couldNot('load this setting')),
       /**
        * Replace both fields. The refusal of a group keeps its place in the list (`access_groups.2`). With `expected`, a
        * setting that another person changed meanwhile is refused (409), and `current` holds it
@@ -620,7 +572,7 @@ export const knowiiApiClient = {
           'put',
           communityPath(COMMUNITY_ONBOARDING_API_PATH, communityCuid),
           onboardingSchema,
-          'Failed to save the setting of new members.',
+          couldNot('save this setting'),
           input,
         ),
     },
@@ -632,13 +584,13 @@ export const knowiiApiClient = {
         'get',
         communityPath(COMMUNITY_MEMBERSHIP_ACCESS_API_PATH, communityCuid),
         z.array(ownAccessSchema),
-        'Failed to load your access groups.',
+        couldNot('load your access groups'),
       ),
     /**
      * How much the files of the community take, and the largest ones (owner and admins, #1909)
      */
     storage: (communityCuid: string): Promise<ApiResult<CommunityStorage>> =>
-      apiRequest('get', communityPath(COMMUNITY_STORAGE_API_PATH, communityCuid), communityStorageSchema, 'Failed to load the storage.'),
+      apiRequest('get', communityPath(COMMUNITY_STORAGE_API_PATH, communityCuid), communityStorageSchema, couldNot('load the storage')),
     /**
      * The "Getting started" card of the current member in the community (#1398, ADR 0083). A read writes nothing
      */
@@ -648,7 +600,7 @@ export const knowiiApiClient = {
           'get',
           communityPath(COMMUNITY_GETTING_STARTED_API_PATH, communityCuid),
           gettingStartedSchema,
-          'Failed to load the first steps.',
+          couldNot('load the first steps'),
         ),
       /**
        * Hide the card, show it again or finish it. A finished card takes no other state (422), and `done` needs an open card
@@ -659,7 +611,7 @@ export const knowiiApiClient = {
           'patch',
           communityPath(COMMUNITY_GETTING_STARTED_API_PATH, communityCuid),
           gettingStartedSchema,
-          'Failed to save your choice. Try again.',
+          couldNot('save your choice'),
           { state },
         ),
     },
@@ -671,7 +623,7 @@ export const knowiiApiClient = {
         'patch',
         communityPath(COMMUNITY_INDEXING_API_PATH, communityCuid),
         communitySchema,
-        'Failed to save the indexing setting.',
+        couldNot('save the indexing setting'),
         {
           indexing_enabled: indexingEnabled,
         },
@@ -684,47 +636,18 @@ export const knowiiApiClient = {
         'patch',
         communityPath(COMMUNITY_MODERATOR_PERMISSIONS_API_PATH, communityCuid),
         communitySchema,
-        'Failed to save the moderator rights.',
+        couldNot('save the moderator rights'),
         input,
       ),
-    create: async (input: CreateCommunityRequest): Promise<CreateCommunityResponse> => {
-      try {
-        const response = await fetch(COMMUNITY_API_BASE_PATH, {
-          method: 'post',
-          headers: defaultHeaders,
-          body: JSON.stringify(input),
-        });
-
-        const responseAsJson = await response.json();
-
-        const parsedResponse = createCommunityResponseSchema.safeParse(responseAsJson);
-
-        if (parsedResponse.success) {
-          return parsedResponse.data;
-        }
-
-        return {
-          message: responseAsJson.message ? responseAsJson.message : 'Failed to create the community. Please try again later.',
-          errors: parsedResponse.error.issues,
-          type: responseAsJson.type ? responseAsJson.type : 'internalError',
-          category: responseAsJson.category ? responseAsJson.category : 'technical',
-        };
-      } catch {
-        return {
-          message: 'Failed to create the community. Please try again later.',
-          errors: [],
-          type: 'internalError',
-          category: 'technical',
-        };
-      }
-    },
+    create: (input: CreateCommunityRequest): Promise<ApiResult<Community>> =>
+      apiRequest('post', COMMUNITY_API_BASE_PATH, communitySchema, couldNot('create the community'), input),
     // The request names the community that it deletes: the server compares the name
     delete: (input: DeleteCommunityRequest): Promise<ApiResult<undefined>> =>
       apiRequest(
         'delete',
         COMMUNITY_API_PATH.replace(COMMUNITY_API_PATH_PARAM_COMMUNITY, input.community.cuid),
         null,
-        'The community was not deleted. Try again later.',
+        couldNot('delete the community'),
         { name: input.name },
       ),
     spaceGroups: {
@@ -733,26 +656,26 @@ export const knowiiApiClient = {
           'get',
           communityPath(COMMUNITY_SPACE_GROUPS_API_PATH, communityCuid),
           z.array(spaceGroupSchema),
-          'Failed to load the spaces.',
+          couldNot('load the spaces'),
         ),
       create: (communityCuid: string, input: SpaceGroupForm): Promise<ApiResult<SpaceGroup>> =>
         apiRequest(
           'post',
           communityPath(COMMUNITY_SPACE_GROUPS_API_PATH, communityCuid),
           spaceGroupSchema,
-          'Failed to create the space group.',
+          couldNot('create the space group'),
           input,
         ),
       update: (communityCuid: string, spaceGroupCuid: string, input: SpaceGroupForm): Promise<ApiResult<SpaceGroup>> =>
-        apiRequest('patch', spaceGroupPath(communityCuid, spaceGroupCuid), spaceGroupSchema, 'Failed to rename the space group.', input),
+        apiRequest('patch', spaceGroupPath(communityCuid, spaceGroupCuid), spaceGroupSchema, couldNot('rename the space group'), input),
       delete: (communityCuid: string, spaceGroupCuid: string): Promise<ApiResult<undefined>> =>
-        apiRequest('delete', spaceGroupPath(communityCuid, spaceGroupCuid), null, 'Failed to delete the space group.'),
+        apiRequest('delete', spaceGroupPath(communityCuid, spaceGroupCuid), null, couldNot('delete the space group')),
       reorder: (communityCuid: string, spaceGroupCuids: string[]): Promise<ApiResult<SpaceGroup[]>> =>
         apiRequest(
           'post',
           communityPath(COMMUNITY_SPACE_GROUPS_REORDER_API_PATH, communityCuid),
           z.array(spaceGroupSchema),
-          'Failed to reorder the space groups.',
+          couldNot('reorder the space groups'),
           { space_group_cuids: spaceGroupCuids },
         ),
     },
@@ -764,7 +687,7 @@ export const knowiiApiClient = {
         'get',
         communityPath(COMMUNITY_ONLINE_MEMBERS_API_PATH, communityCuid),
         z.array(presenceMemberSchema),
-        'Failed to load who is online.',
+        couldNot('load the online members'),
       ),
     spaces: {
       /**
@@ -778,24 +701,24 @@ export const knowiiApiClient = {
             [SPACE_API_PARAM_SPACE]: spaceCuid,
           }),
           z.array(presenceMemberSchema),
-          'Failed to load who is in the space.',
+          couldNot('load the online members'),
         ),
       create: (communityCuid: string, input: SpaceCreateInput): Promise<ApiResult<Space>> =>
-        apiRequest('post', communityPath(COMMUNITY_SPACES_API_PATH, communityCuid), spaceSchema, 'Failed to create the space.', input),
+        apiRequest('post', communityPath(COMMUNITY_SPACES_API_PATH, communityCuid), spaceSchema, couldNot('create the space'), input),
       update: (
         communityCuid: string,
         spaceCuid: string,
         input: Partial<Omit<SpaceForm, 'type' | 'default_notification_level'>> & { default_notification_level?: 'all' | 'mine' | null },
       ): Promise<ApiResult<Space>> =>
-        apiRequest('patch', spacePath(communityCuid, spaceCuid), spaceSchema, 'Failed to update the space.', input),
+        apiRequest('patch', spacePath(communityCuid, spaceCuid), spaceSchema, couldNot('save the space'), input),
       delete: (communityCuid: string, spaceCuid: string): Promise<ApiResult<undefined>> =>
-        apiRequest('delete', spacePath(communityCuid, spaceCuid), null, 'Failed to delete the space.'),
+        apiRequest('delete', spacePath(communityCuid, spaceCuid), null, couldNot('delete the space')),
       reorder: (communityCuid: string, spaceGroupCuid: string, spaceCuids: string[]): Promise<ApiResult<Space[]>> =>
         apiRequest(
           'post',
           spaceGroupPath(communityCuid, spaceGroupCuid, COMMUNITY_SPACE_GROUP_SPACES_REORDER_API_PATH),
           z.array(spaceSchema),
-          'Failed to reorder the spaces.',
+          couldNot('reorder the spaces'),
           { space_cuids: spaceCuids },
         ),
       /**
@@ -814,7 +737,7 @@ export const knowiiApiClient = {
               [SPACE_API_PARAM_SPACE]: spaceCuid,
             }),
             spaceLockScreenSchema,
-            'Failed to save the lock screen.',
+            couldNot('save the lock screen'),
             input,
           ),
       },
@@ -831,30 +754,18 @@ export const knowiiApiClient = {
           'get',
           postsPath(communityCuid, spaceCuid, postCuid, COMMUNITY_SPACE_POST_API_PATH),
           postSchema,
-          'Failed to load the post.',
+          couldNot('load the post'),
         ),
-      list: async (communityCuid: string, spaceCuid: string, limit: number, offset: number): Promise<ApiResult<Paginated<Post>>> => {
-        const url = `${postsPath(communityCuid, spaceCuid)}?limit=${limit}&offset=${offset}`;
-        try {
-          const response = await fetch(url, { headers: { Accept: 'application/json' } });
-          const json: unknown = await response.json();
-          const parsed = z.object({ data: postListSchema, metadata: z.object({ pagination: paginationSchema }) }).safeParse(json);
-          if (!response.ok || !parsed.success) {
-            return { ok: false, status: response.status, message: 'Failed to load the posts.', errors: {} };
-          }
-          return { ok: true, message: '', data: { items: parsed.data.data, pagination: parsed.data.metadata.pagination } };
-        } catch {
-          return { ok: false, status: 0, message: 'Failed to load the posts.', errors: {} };
-        }
-      },
+      list: (communityCuid: string, spaceCuid: string, limit: number, offset: number): Promise<ApiResult<Paginated<Post>>> =>
+        apiPageRequest(`${postsPath(communityCuid, spaceCuid)}?limit=${limit}&offset=${offset}`, postSchema, couldNot('load the posts')),
       create: (communityCuid: string, spaceCuid: string, input: PostCreateInput): Promise<ApiResult<Post>> =>
-        apiRequest('post', postsPath(communityCuid, spaceCuid), postSchema, 'Failed to publish the post.', input),
+        apiRequest('post', postsPath(communityCuid, spaceCuid), postSchema, couldNot('publish the post'), input),
       update: (communityCuid: string, spaceCuid: string, postCuid: string, input: Partial<PostForm>): Promise<ApiResult<Post>> =>
         apiRequest(
           'patch',
           postsPath(communityCuid, spaceCuid, postCuid, COMMUNITY_SPACE_POST_API_PATH),
           postSchema,
-          'Failed to save the post.',
+          couldNot('save the post'),
           input,
         ),
       /**
@@ -872,7 +783,7 @@ export const knowiiApiClient = {
           'delete',
           postsPath(communityCuid, spaceCuid, postCuid, COMMUNITY_SPACE_POST_API_PATH),
           null,
-          'Failed to delete the post.',
+          couldNot('delete the post'),
           bodyOrNone(options),
         ),
       pin: (communityCuid: string, spaceCuid: string, postCuid: string, pinned: boolean): Promise<ApiResult<Post>> =>
@@ -880,7 +791,7 @@ export const knowiiApiClient = {
           'post',
           postsPath(communityCuid, spaceCuid, postCuid, COMMUNITY_SPACE_POST_PIN_API_PATH),
           postSchema,
-          pinned ? 'Failed to pin the post.' : 'Failed to unpin the post.',
+          pinned ? couldNot('pin the post') : couldNot('unpin the post'),
           { pinned },
         ),
     },
@@ -904,7 +815,7 @@ export const knowiiApiClient = {
         apiPageRequest(
           `${eventsPath(communityCuid, spaceCuid)}?${new URLSearchParams({ scope, limit: String(limit), offset: String(offset) }).toString()}`,
           eventSchema,
-          'Failed to load the events.',
+          couldNot('load the events'),
         ),
       /**
        * The upcoming events of every events space of the community that the reader can read, the next start first,
@@ -914,7 +825,7 @@ export const knowiiApiClient = {
         apiPageRequest(
           `${communityPath(COMMUNITY_EVENTS_API_PATH, communityCuid)}?${new URLSearchParams({ limit: String(limit), offset: String(offset) }).toString()}`,
           eventSchema,
-          'Failed to load the events.',
+          couldNot('load the events'),
         ),
       /**
        * One event, with its description. A 403 means a space that the member may not read, a 404 an event that is gone
@@ -925,13 +836,13 @@ export const knowiiApiClient = {
           'get',
           eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_API_PATH),
           eventSchema,
-          'Failed to load the event.',
+          couldNot('load the event'),
         ),
       /**
        * Create an event: a draft, or published with `state`
        */
       create: (communityCuid: string, spaceCuid: string, input: EventRequest): Promise<ApiMetadataResult<SpaceEvent>> =>
-        apiMetadataRequest('post', eventsPath(communityCuid, spaceCuid), eventSchema, 'Failed to save the event.', input),
+        apiMetadataRequest('post', eventsPath(communityCuid, spaceCuid), eventSchema, couldNot('save the event'), input),
       /**
        * Change the fields of an event. The state has its own call
        */
@@ -945,7 +856,7 @@ export const knowiiApiClient = {
           'patch',
           eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_API_PATH),
           eventSchema,
-          'Failed to save the event.',
+          couldNot('save the event'),
           input,
         ),
       /**
@@ -963,7 +874,7 @@ export const knowiiApiClient = {
           'put',
           eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_STATE_API_PATH),
           eventSchema,
-          'Failed to change the state of the event.',
+          couldNot('change the event'),
           notifyNow ? { state, notify_now: true } : { state },
         ),
       /**
@@ -974,7 +885,7 @@ export const knowiiApiClient = {
           'post',
           eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_DUPLICATE_API_PATH),
           eventSchema,
-          'Failed to duplicate the event.',
+          couldNot('duplicate the event'),
         ),
       delete: (
         communityCuid: string,
@@ -986,7 +897,7 @@ export const knowiiApiClient = {
           'delete',
           eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_API_PATH),
           null,
-          'Failed to delete the event.',
+          couldNot('delete the event'),
           bodyOrNone(reason),
         ),
       /**
@@ -1003,7 +914,7 @@ export const knowiiApiClient = {
             'get',
             eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ANSWER_API_PATH),
             eventAnswerSchema,
-            'Failed to load your answer.',
+            couldNot('load your answer'),
           ),
         /**
          * Replaces the answer of the reader. The result holds no place count and no meeting address: get the event again
@@ -1013,7 +924,7 @@ export const knowiiApiClient = {
             'put',
             eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ANSWER_API_PATH),
             eventAnswerSchema,
-            'Failed to save your answer.',
+            couldNot('save your answer'),
             { answer },
           ),
         /**
@@ -1024,7 +935,7 @@ export const knowiiApiClient = {
             'delete',
             eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ANSWER_API_PATH),
             null,
-            'Failed to save your answer.',
+            couldNot('save your answer'),
           ),
       },
       /**
@@ -1037,7 +948,7 @@ export const knowiiApiClient = {
             'get',
             eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_REPLAY_API_PATH),
             eventReplaySchema,
-            'Failed to load the replay.',
+            couldNot('load the replay'),
           ),
         /**
          * A new link is published, unless `published` is false. A change of a link keeps it as it is. When the replay is not the one
@@ -1053,7 +964,7 @@ export const knowiiApiClient = {
             'patch',
             eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_REPLAY_API_PATH),
             eventReplaySchema,
-            'Failed to save the replay.',
+            couldNot('save the replay'),
             input,
           ),
         /**
@@ -1068,7 +979,7 @@ export const knowiiApiClient = {
           apiRemovalRequest(
             `${eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_REPLAY_API_PATH)}?expected_version=${encodeURIComponent(expectedVersion)}`,
             eventReplaySchema,
-            'Failed to remove the replay.',
+            couldNot('remove the replay'),
           ),
       },
       /**
@@ -1193,7 +1104,7 @@ export const knowiiApiClient = {
             `${eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ANSWERS_API_PATH)}?${new URLSearchParams({ answer, limit: String(limit), offset: String(offset) }).toString()}`,
             eventAnswerMemberSchema,
             z.object({ counts: eventAnswerCountsSchema }),
-            'Failed to load the answers.',
+            couldNot('load the answers'),
           );
           if (!result.ok) {
             return result;
@@ -1216,44 +1127,37 @@ export const knowiiApiClient = {
         before?: string,
       ): Promise<ApiResult<{ messages: ChatMessage[]; hasMore: boolean }>> => {
         const url = `${messagesPath(communityCuid, spaceCuid)}${before ? `?before=${encodeURIComponent(before)}` : ''}`;
-        try {
-          const response = await fetch(url, { headers: { Accept: 'application/json' } });
-          const json: unknown = await response.json();
-          const parsed = z.object({ data: z.array(chatMessageSchema), metadata: z.object({ has_more: z.boolean() }) }).safeParse(json);
-          if (!response.ok || !parsed.success) {
-            return { ok: false, status: response.status, message: 'Failed to load the messages.', errors: {} };
-          }
-          return { ok: true, message: '', data: { messages: parsed.data.data, hasMore: parsed.data.metadata.has_more } };
-        } catch {
-          return { ok: false, status: 0, message: 'Failed to load the messages.', errors: {} };
-        }
+        const result = await apiRequestWith('get', url, z.array(chatMessageSchema), hasMoreSchema, couldNot('load the messages'));
+        return result.ok
+          ? { ok: true, message: result.message, data: { messages: result.data.data, hasMore: result.data.metadata.has_more } }
+          : result;
       },
       get: (communityCuid: string, spaceCuid: string, messageCuid: string): Promise<ApiResult<ChatMessage>> =>
         apiRequest(
           'get',
           messagesPath(communityCuid, spaceCuid, messageCuid, COMMUNITY_SPACE_MESSAGE_API_PATH),
           chatMessageSchema,
-          'Failed to load the message.',
+          couldNot('load the message'),
         ),
       thread: (communityCuid: string, spaceCuid: string, messageCuid: string): Promise<ApiResult<ChatThread>> =>
         apiRequest(
           'get',
           messagesPath(communityCuid, spaceCuid, messageCuid, COMMUNITY_SPACE_MESSAGE_THREAD_API_PATH),
           chatThreadSchema,
-          'Failed to load the thread.',
+          couldNot('load the thread'),
         ),
       create: (
         communityCuid: string,
         spaceCuid: string,
         input: ChatMessageForm & { parent_cuid?: string },
       ): Promise<ApiResult<ChatMessage>> =>
-        apiRequest('post', messagesPath(communityCuid, spaceCuid), chatMessageSchema, 'Failed to send the message.', input),
+        apiRequest('post', messagesPath(communityCuid, spaceCuid), chatMessageSchema, couldNot('send the message'), input),
       update: (communityCuid: string, spaceCuid: string, messageCuid: string, input: ChatMessageForm): Promise<ApiResult<ChatMessage>> =>
         apiRequest(
           'patch',
           messagesPath(communityCuid, spaceCuid, messageCuid, COMMUNITY_SPACE_MESSAGE_API_PATH),
           chatMessageSchema,
-          'Failed to save the message.',
+          couldNot('save the message'),
           input,
         ),
       /**
@@ -1269,7 +1173,7 @@ export const knowiiApiClient = {
           'delete',
           messagesPath(communityCuid, spaceCuid, messageCuid, COMMUNITY_SPACE_MESSAGE_API_PATH),
           null,
-          'Failed to delete the message.',
+          couldNot('delete the message'),
           bodyOrNone(reason),
         ),
       markAsRead: (communityCuid: string, spaceCuid: string, messageCuid: string): Promise<ApiResult<undefined>> =>
@@ -1277,7 +1181,7 @@ export const knowiiApiClient = {
           'post',
           messagesPath(communityCuid, spaceCuid, '', COMMUNITY_SPACE_MESSAGES_READ_API_PATH),
           null,
-          'Failed to save what you read.',
+          couldNot('save your place'),
           {
             message_cuid: messageCuid,
           },
@@ -1293,30 +1197,27 @@ export const knowiiApiClient = {
         offset = 0,
       ): Promise<ApiResult<{ conversations: Conversation[]; unreadTotal: number }>> => {
         const url = `${conversationPath(communityCuid, '', COMMUNITY_CONVERSATIONS_API_PATH)}?limit=${limit}&offset=${offset}`;
-        try {
-          const response = await fetch(url, { headers: { Accept: 'application/json' } });
-          const json: unknown = await response.json();
-          const parsed = z
-            .object({ data: z.array(conversationSchema), metadata: z.object({ unread_total: z.number().int() }) })
-            .safeParse(json);
-          if (!response.ok || !parsed.success) {
-            return { ok: false, status: response.status, message: 'Failed to load your conversations.', errors: {} };
-          }
-          return { ok: true, message: '', data: { conversations: parsed.data.data, unreadTotal: parsed.data.metadata.unread_total } };
-        } catch {
-          return { ok: false, status: 0, message: 'Failed to load your conversations.', errors: {} };
-        }
+        const result = await apiRequestWith(
+          'get',
+          url,
+          z.array(conversationSchema),
+          z.object({ unread_total: z.number().int() }),
+          couldNot('load your conversations'),
+        );
+        return result.ok
+          ? { ok: true, message: result.message, data: { conversations: result.data.data, unreadTotal: result.data.metadata.unread_total } }
+          : result;
       },
       start: (communityCuid: string, input: NewConversationForm): Promise<ApiResult<Conversation>> =>
         apiRequest(
           'post',
           conversationPath(communityCuid, '', COMMUNITY_CONVERSATIONS_API_PATH),
           conversationSchema,
-          'Failed to send the message.',
+          couldNot('send the message'),
           input,
         ),
       get: (communityCuid: string, conversationCuid: string): Promise<ApiResult<Conversation>> =>
-        apiRequest('get', conversationPath(communityCuid, conversationCuid), conversationSchema, 'Failed to load the conversation.'),
+        apiRequest('get', conversationPath(communityCuid, conversationCuid), conversationSchema, couldNot('load the conversation')),
       messages: async (
         communityCuid: string,
         conversationCuid: string,
@@ -1325,31 +1226,24 @@ export const knowiiApiClient = {
         const url = `${conversationPath(communityCuid, conversationCuid, COMMUNITY_CONVERSATION_MESSAGES_API_PATH)}${
           before ? `?before=${encodeURIComponent(before)}` : ''
         }`;
-        try {
-          const response = await fetch(url, { headers: { Accept: 'application/json' } });
-          const json: unknown = await response.json();
-          const parsed = z.object({ data: z.array(chatMessageSchema), metadata: z.object({ has_more: z.boolean() }) }).safeParse(json);
-          if (!response.ok || !parsed.success) {
-            return { ok: false, status: response.status, message: 'Failed to load the messages.', errors: {} };
-          }
-          return { ok: true, message: '', data: { messages: parsed.data.data, hasMore: parsed.data.metadata.has_more } };
-        } catch {
-          return { ok: false, status: 0, message: 'Failed to load the messages.', errors: {} };
-        }
+        const result = await apiRequestWith('get', url, z.array(chatMessageSchema), hasMoreSchema, couldNot('load the messages'));
+        return result.ok
+          ? { ok: true, message: result.message, data: { messages: result.data.data, hasMore: result.data.metadata.has_more } }
+          : result;
       },
       message: (communityCuid: string, conversationCuid: string, messageCuid: string): Promise<ApiResult<ChatMessage>> =>
         apiRequest(
           'get',
           conversationPath(communityCuid, conversationCuid, COMMUNITY_CONVERSATION_MESSAGE_API_PATH, messageCuid),
           chatMessageSchema,
-          'Failed to load the message.',
+          couldNot('load the message'),
         ),
       send: (communityCuid: string, conversationCuid: string, input: ChatMessageForm): Promise<ApiResult<ChatMessage>> =>
         apiRequest(
           'post',
           conversationPath(communityCuid, conversationCuid, COMMUNITY_CONVERSATION_MESSAGES_API_PATH),
           chatMessageSchema,
-          'Failed to send the message.',
+          couldNot('send the message'),
           input,
         ),
       update: (
@@ -1362,7 +1256,7 @@ export const knowiiApiClient = {
           'patch',
           conversationPath(communityCuid, conversationCuid, COMMUNITY_CONVERSATION_MESSAGE_API_PATH, messageCuid),
           chatMessageSchema,
-          'Failed to save the message.',
+          couldNot('save the message'),
           input,
         ),
       delete: (communityCuid: string, conversationCuid: string, messageCuid: string): Promise<ApiResult<undefined>> =>
@@ -1370,14 +1264,14 @@ export const knowiiApiClient = {
           'delete',
           conversationPath(communityCuid, conversationCuid, COMMUNITY_CONVERSATION_MESSAGE_API_PATH, messageCuid),
           null,
-          'Failed to delete the message.',
+          couldNot('delete the message'),
         ),
       markAsRead: (communityCuid: string, conversationCuid: string, messageCuid: string): Promise<ApiResult<undefined>> =>
         apiRequest(
           'post',
           conversationPath(communityCuid, conversationCuid, COMMUNITY_CONVERSATION_READ_API_PATH),
           null,
-          'Failed to save what you read.',
+          couldNot('save your place'),
           { message_cuid: messageCuid },
         ),
       /**
@@ -1388,7 +1282,7 @@ export const knowiiApiClient = {
           'delete',
           conversationPath(communityCuid, conversationCuid, COMMUNITY_CONVERSATION_PARTICIPATION_API_PATH),
           null,
-          'Failed to leave the conversation.',
+          couldNot('leave the conversation'),
         ),
     },
     /**
@@ -1402,7 +1296,7 @@ export const knowiiApiClient = {
         apiPageRequest(
           `${communityPath(COMMUNITY_FREE_PREVIEWS_API_PATH, communityCuid)}?limit=${limit}&offset=${offset}`,
           freePreviewSchema.pick({ cuid: true, slug: true, title: true, type: true }),
-          'Failed to load the free previews.',
+          couldNot('load the free previews'),
         ),
       /**
        * Make several lessons and pages free previews and close others, all or none: the people who manage the spaces. The answer
@@ -1413,7 +1307,7 @@ export const knowiiApiClient = {
           'patch',
           communityPath(COMMUNITY_FREE_PREVIEWS_API_PATH, communityCuid),
           z.array(z.object({ cuid: z.string(), page_access: programPageAccessSchema })),
-          'The free previews did not change.',
+          couldNot('change the free previews'),
           { pages },
         ),
       /**
@@ -1424,7 +1318,7 @@ export const knowiiApiClient = {
           'put',
           freePreviewPath(COMMUNITY_FREE_PREVIEW_DONE_API_PATH, communityCuid, pageCuid),
           z.object({ done: z.boolean() }),
-          'Failed to mark the lesson as done.',
+          couldNot('mark the lesson as done'),
         ),
       /**
        * Take your own mark back, also when the lesson is closed for you now
@@ -1434,7 +1328,7 @@ export const knowiiApiClient = {
           'delete',
           freePreviewPath(COMMUNITY_OWN_MARK_API_PATH, communityCuid, pageCuid),
           null,
-          'Failed to mark the lesson as not done.',
+          couldNot('mark the lesson as not done'),
         ),
     },
     /**
@@ -1449,7 +1343,7 @@ export const knowiiApiClient = {
           'get',
           pagesPath(communityCuid, spaceCuid, '', COMMUNITY_SPACE_PROGRESS_API_PATH),
           courseProgressSchema,
-          'Failed to load your progress.',
+          couldNot('load your progress'),
         ),
       /**
        * Mark a lesson as done (#1304). Returns the progress of the course.
@@ -1459,7 +1353,7 @@ export const knowiiApiClient = {
           'put',
           pagesPath(communityCuid, spaceCuid, pageCuid, COMMUNITY_SPACE_PAGE_PROGRESS_API_PATH),
           courseProgressSchema,
-          'Failed to mark the lesson as done.',
+          couldNot('mark the lesson as done'),
         ),
       /**
        * Mark a lesson as not done (#1304). Returns the progress of the course.
@@ -1469,23 +1363,23 @@ export const knowiiApiClient = {
           'delete',
           pagesPath(communityCuid, spaceCuid, pageCuid, COMMUNITY_SPACE_PAGE_PROGRESS_API_PATH),
           courseProgressSchema,
-          'Failed to mark the lesson as not done.',
+          couldNot('mark the lesson as not done'),
         ),
       list: (communityCuid: string, spaceCuid: string): Promise<ApiResult<Page[]>> =>
-        apiRequest('get', pagesPath(communityCuid, spaceCuid), pageListSchema, 'Failed to load the pages.'),
+        apiRequest('get', pagesPath(communityCuid, spaceCuid), pageListSchema, couldNot('load the pages')),
       get: (communityCuid: string, spaceCuid: string, pageCuid: string): Promise<ApiResult<Page>> =>
         apiRequest(
           'get',
           pagesPath(communityCuid, spaceCuid, pageCuid, COMMUNITY_SPACE_PAGE_API_PATH),
           pageSchema,
-          'Failed to load the page.',
+          couldNot('load the page'),
         ),
       create: (
         communityCuid: string,
         spaceCuid: string,
         input: (PageForm & { video_url?: string; kind?: 'page' }) | (SectionForm & { kind: 'section' }),
       ): Promise<ApiResult<Page>> =>
-        apiRequest('post', pagesPath(communityCuid, spaceCuid), pageSchema, 'Failed to create the page.', input),
+        apiRequest('post', pagesPath(communityCuid, spaceCuid), pageSchema, couldNot('create the page'), input),
       update: (
         communityCuid: string,
         spaceCuid: string,
@@ -1496,7 +1390,7 @@ export const knowiiApiClient = {
           'patch',
           pagesPath(communityCuid, spaceCuid, pageCuid, COMMUNITY_SPACE_PAGE_API_PATH),
           pageSchema,
-          'Failed to save the page.',
+          couldNot('save the page'),
           input,
         ),
       delete: (communityCuid: string, spaceCuid: string, pageCuid: string): Promise<ApiResult<undefined>> =>
@@ -1504,7 +1398,7 @@ export const knowiiApiClient = {
           'delete',
           pagesPath(communityCuid, spaceCuid, pageCuid, COMMUNITY_SPACE_PAGE_API_PATH),
           null,
-          'Failed to delete the page.',
+          couldNot('delete the page'),
         ),
       /**
        * Make a lesson or a page a free preview, or take it back (#1881): the people who manage the spaces and read this one
@@ -1514,7 +1408,7 @@ export const knowiiApiClient = {
           isFree ? 'put' : 'delete',
           pagesPath(communityCuid, spaceCuid, pageCuid, COMMUNITY_SPACE_PAGE_FREE_PREVIEW_API_PATH),
           pageSchema,
-          'The free preview did not change.',
+          couldNot('change the free preview'),
         ),
       /**
        * Turn the comments of one lesson or page off or on (#1440): the people who manage the pages
@@ -1524,14 +1418,14 @@ export const knowiiApiClient = {
           closed ? 'put' : 'delete',
           pagesPath(communityCuid, spaceCuid, pageCuid, COMMUNITY_SPACE_PAGE_COMMENTS_CLOSED_API_PATH),
           pageSchema,
-          'The comments did not change.',
+          couldNot('change the comments'),
         ),
       reorder: (communityCuid: string, spaceCuid: string, pageCuids: string[]): Promise<ApiResult<Page[]>> =>
         apiRequest(
           'post',
           pagesPath(communityCuid, spaceCuid, '', COMMUNITY_SPACE_PAGES_ORDER_API_PATH),
           pageListSchema,
-          'Failed to move the page.',
+          couldNot('move the page'),
           { pages: pageCuids },
         ),
     },
@@ -1549,9 +1443,9 @@ export const knowiiApiClient = {
       pageOf: (subject: CommentSubject, commentCuid: string): Promise<ApiResult<CommentPage>> =>
         commentPage(subject, { limit: String(COMMENTS_PER_PAGE), comment: commentCuid }),
       create: (subject: CommentSubject, input: CommentForm & { parent_cuid?: string | null }): Promise<ApiResult<Comment>> =>
-        apiRequest('post', commentsPath(subject), commentSchema, 'Failed to publish the comment.', input),
+        apiRequest('post', commentsPath(subject), commentSchema, couldNot('publish the comment'), input),
       update: (subject: CommentSubject, commentCuid: string, input: CommentForm): Promise<ApiResult<Comment>> =>
-        apiRequest('patch', commentsPath(subject, commentCuid), commentSchema, 'Failed to save the comment.', input),
+        apiRequest('patch', commentsPath(subject, commentCuid), commentSchema, couldNot('save the comment'), input),
       /**
        * Delete a comment (#1565): a comment with replies of other people stays as a marker. `delete_replies`
        * (moderators only) deletes the comment and every reply under it. `ground` and `note` go with the comment of another
@@ -1562,7 +1456,7 @@ export const knowiiApiClient = {
         commentCuid: string,
         options: { delete_replies?: boolean } & Partial<ContentRemovalInput> = {},
       ): Promise<ApiResult<undefined>> =>
-        apiRequest('delete', commentsPath(subject, commentCuid), null, 'Failed to delete the comment.', bodyOrNone(options)),
+        apiRequest('delete', commentsPath(subject, commentCuid), null, couldNot('delete the comment'), bodyOrNone(options)),
     },
     /**
      * The quiz of a lesson of a course space (#1335, ADR 0038): managers write it, members answer, the server grades
@@ -1576,7 +1470,7 @@ export const knowiiApiClient = {
           'get',
           pagesPath(communityCuid, spaceCuid, pageCuid, COMMUNITY_SPACE_PAGE_QUIZ_API_PATH),
           lessonQuizSchema,
-          'Failed to load the quiz.',
+          couldNot('load the quiz'),
         ),
       /**
        * Create the quiz of a lesson or replace it as a whole (managers). New questions delete the results of the members.
@@ -1586,7 +1480,7 @@ export const knowiiApiClient = {
           'put',
           pagesPath(communityCuid, spaceCuid, pageCuid, COMMUNITY_SPACE_PAGE_QUIZ_API_PATH),
           lessonQuizSchema,
-          'Failed to save the quiz.',
+          couldNot('save the quiz'),
           input,
         ),
       delete: (communityCuid: string, spaceCuid: string, pageCuid: string): Promise<ApiResult<undefined>> =>
@@ -1594,7 +1488,7 @@ export const knowiiApiClient = {
           'delete',
           pagesPath(communityCuid, spaceCuid, pageCuid, COMMUNITY_SPACE_PAGE_QUIZ_API_PATH),
           null,
-          'Failed to delete the quiz.',
+          couldNot('delete the quiz'),
         ),
       /**
        * Answer the quiz: the server grades and returns your result with the review of this attempt, and your
@@ -1605,7 +1499,7 @@ export const knowiiApiClient = {
           'post',
           pagesPath(communityCuid, spaceCuid, pageCuid, COMMUNITY_SPACE_PAGE_QUIZ_ATTEMPTS_API_PATH),
           quizAttemptSchema,
-          'Failed to send your answers.',
+          couldNot('send your answers'),
           { answers },
         ),
     },
@@ -1621,7 +1515,7 @@ export const knowiiApiClient = {
           'get',
           materialsPath(communityCuid, spaceCuid),
           z.array(courseMaterialSchema),
-          'Failed to load the materials.',
+          couldNot('load the materials'),
           undefined,
           signal,
         ),
@@ -1631,7 +1525,7 @@ export const knowiiApiClient = {
         pageCuid: string | null,
         input: { title: string; url: string },
       ): Promise<ApiResult<CourseMaterial>> =>
-        apiRequest('post', materialsPath(communityCuid, spaceCuid), courseMaterialSchema, 'Failed to add the link.', {
+        apiRequest('post', materialsPath(communityCuid, spaceCuid), courseMaterialSchema, couldNot('add the link'), {
           kind: 'link',
           ...input,
           ...(pageCuid === null ? {} : { page: pageCuid }),
@@ -1639,13 +1533,12 @@ export const knowiiApiClient = {
       /**
        * Upload a file (multipart). The server reads the type from the content and stores the file on a private disk.
        */
-      addFile: async (
+      addFile: (
         communityCuid: string,
         spaceCuid: string,
         pageCuid: string | null,
         input: { title: string; file: File },
       ): Promise<ApiResult<CourseMaterial>> => {
-        const failure = 'Failed to add the file.';
         const body = new FormData();
         body.append('kind', 'file');
         body.append('title', input.title);
@@ -1653,24 +1546,7 @@ export const knowiiApiClient = {
         if (pageCuid !== null) {
           body.append('page', pageCuid);
         }
-        try {
-          // No Content-Type header: the browser sets the multipart boundary
-          const response = await fetch(materialsPath(communityCuid, spaceCuid), {
-            method: 'POST',
-            headers: { Accept: 'application/json' },
-            body,
-          });
-          const json: unknown = await response.json();
-          const envelope = typeof json === 'object' && json !== null ? (json as Record<string, unknown>) : {};
-          const message = typeof envelope['message'] === 'string' && envelope['message'] !== '' ? envelope['message'] : failure;
-          const parsed = courseMaterialSchema.safeParse(envelope['data']);
-          if (!response.ok || !parsed.success) {
-            return { ok: false, status: response.status, message, errors: fieldErrors(envelope['errors']) };
-          }
-          return { ok: true, message, data: parsed.data };
-        } catch {
-          return { ok: false, status: 0, message: failure, errors: {} };
-        }
+        return apiRequest('post', materialsPath(communityCuid, spaceCuid), courseMaterialSchema, couldNot('add the file'), body);
       },
       update: (
         communityCuid: string,
@@ -1682,7 +1558,7 @@ export const knowiiApiClient = {
           'patch',
           materialsPath(communityCuid, spaceCuid, COMMUNITY_SPACE_MATERIAL_API_PATH, materialCuid),
           courseMaterialSchema,
-          'Failed to save the material.',
+          couldNot('save the material'),
           input,
         ),
       delete: (communityCuid: string, spaceCuid: string, materialCuid: string): Promise<ApiResult<void>> =>
@@ -1690,7 +1566,7 @@ export const knowiiApiClient = {
           'delete',
           materialsPath(communityCuid, spaceCuid, COMMUNITY_SPACE_MATERIAL_API_PATH, materialCuid),
           null,
-          'Failed to delete the material.',
+          couldNot('delete the material'),
         ),
       /**
        * The new order of the materials of one target (the course: null, a section or a lesson). Returns every
@@ -1706,7 +1582,7 @@ export const knowiiApiClient = {
           'post',
           materialsPath(communityCuid, spaceCuid, COMMUNITY_SPACE_MATERIALS_ORDER_API_PATH),
           z.array(courseMaterialSchema),
-          'Failed to reorder the materials.',
+          couldNot('reorder the materials'),
           { materials: materialCuids, ...(pageCuid === null ? {} : { page: pageCuid }) },
         ),
       /**
@@ -1720,29 +1596,17 @@ export const knowiiApiClient = {
        * Upload an image with its alt text (multipart). The server re-encodes it and scales it down. A refusal holds its
        * `metadata`: `storageFullSchema` tells that the community has no room (#1909).
        */
-      image: async (communityCuid: string, file: File, alt: string): Promise<ApiMetadataResult<Upload>> => {
-        const failure = 'Failed to upload the image.';
+      image: (communityCuid: string, file: File, alt: string): Promise<ApiMetadataResult<Upload>> => {
         const body = new FormData();
         body.append('file', file);
         body.append('alt', alt);
-        try {
-          // No Content-Type header: the browser sets the multipart boundary
-          const response = await fetch(communityPath(COMMUNITY_UPLOADS_API_PATH, communityCuid), {
-            method: 'POST',
-            headers: { Accept: 'application/json' },
-            body,
-          });
-          const json: unknown = await response.json();
-          const envelope = typeof json === 'object' && json !== null ? (json as Record<string, unknown>) : {};
-          const message = typeof envelope['message'] === 'string' && envelope['message'] !== '' ? envelope['message'] : failure;
-          const parsed = uploadSchema.safeParse(envelope['data']);
-          if (!response.ok || !parsed.success) {
-            return { ok: false, status: response.status, message, errors: {}, metadata: envelope['metadata'] };
-          }
-          return { ok: true, message, data: parsed.data };
-        } catch {
-          return { ok: false, status: 0, message: failure, errors: {} };
-        }
+        return apiMetadataRequest(
+          'post',
+          communityPath(COMMUNITY_UPLOADS_API_PATH, communityCuid),
+          uploadSchema,
+          couldNot('upload the image'),
+          body,
+        );
       },
     },
     invitations: {
@@ -1754,7 +1618,7 @@ export const knowiiApiClient = {
         apiPageRequest(
           `${communityPath(COMMUNITY_INVITATIONS_API_PATH, communityCuid)}?limit=${limit}&offset=${offset}`,
           communityInvitationSchema,
-          'Failed to load the invitations.',
+          couldNot('load the invitations'),
         ),
       /**
        * Invite an email address with a role, and send the invitation email (#1242). Optional access groups and member
@@ -1765,7 +1629,7 @@ export const knowiiApiClient = {
           'post',
           communityPath(COMMUNITY_INVITATIONS_API_PATH, communityCuid),
           communityInvitationSchema,
-          'Failed to send the invitation.',
+          couldNot('send the invitation'),
           input,
         ),
       /**
@@ -1779,7 +1643,7 @@ export const knowiiApiClient = {
             [COMMUNITY_API_PARAM_INVITATION]: invitationCuid,
           }),
           null,
-          'Failed to cancel the invitation.',
+          couldNot('cancel the invitation'),
         ),
     },
     reports: {
@@ -1788,13 +1652,7 @@ export const knowiiApiClient = {
        * new report, or "You reported this already."
        */
       send: (communityCuid: string, input: ReportInput): Promise<ApiResult<Report>> =>
-        apiRequest(
-          'post',
-          communityPath(COMMUNITY_REPORTS_API_PATH, communityCuid),
-          reportSchema,
-          'Your report was not sent. Try again.',
-          input,
-        ),
+        apiRequest('post', communityPath(COMMUNITY_REPORTS_API_PATH, communityCuid), reportSchema, couldNot('send your report'), input),
       /**
        * Withdraw an own report while it is open
        */
@@ -1803,7 +1661,7 @@ export const knowiiApiClient = {
           'delete',
           apiPath(COMMUNITY_REPORT_API_PATH, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [COMMUNITY_API_PARAM_REPORT]: reportCuid }),
           null,
-          'Your report was not withdrawn. Try again.',
+          couldNot('withdraw your report'),
         ),
     },
     lessonComments: {
@@ -1818,20 +1676,20 @@ export const knowiiApiClient = {
         apiPageRequest(
           `${communityPath(COMMUNITY_LESSON_COMMENTS_API_PATH, communityCuid)}?view=${view}${space === null ? '' : `&space=${encodeURIComponent(space)}`}&limit=${limit}&offset=${offset}`,
           lessonQuestionSchema,
-          'The comments did not load.',
+          couldNot('load the comments'),
         ),
       /**
        * Say that a thread needs no answer. `lastRead` is its last comment that the person read: a newer one still waits
        */
       settle: (communityCuid: string, commentCuid: string, lastRead: string): Promise<ApiResult<LessonQuestion>> =>
-        apiRequest('put', lessonCommentPath(communityCuid, commentCuid), lessonQuestionSchema, 'The comment still waits. Try again.', {
+        apiRequest('put', lessonCommentPath(communityCuid, commentCuid), lessonQuestionSchema, couldNot('mark the comment'), {
           last_comment: lastRead,
         }),
       /**
        * Take "No answer needed" back
        */
       unsettle: (communityCuid: string, commentCuid: string): Promise<ApiResult<LessonQuestion>> =>
-        apiRequest('delete', lessonCommentPath(communityCuid, commentCuid), lessonQuestionSchema, 'The comment did not change. Try again.'),
+        apiRequest('delete', lessonCommentPath(communityCuid, commentCuid), lessonQuestionSchema, couldNot('change the comment')),
     },
     moderationCases: {
       /**
@@ -1847,7 +1705,7 @@ export const knowiiApiClient = {
         apiPageRequest(
           `${communityPath(COMMUNITY_MODERATION_CASES_API_PATH, communityCuid)}?status=${status}&limit=${limit}&offset=${offset}`,
           moderationCaseSchema,
-          'Failed to load the reports.',
+          couldNot('load the reports'),
         ),
       /**
        * The number of open cases that the person may decide on: the number of the community menu
@@ -1857,7 +1715,7 @@ export const knowiiApiClient = {
           'get',
           communityPath(COMMUNITY_MODERATION_CASES_COUNT_API_PATH, communityCuid),
           z.object({ count: z.number().int() }),
-          'Failed to count the reports.',
+          couldNot('count the reports'),
         ),
       /**
        * One case with its copy, the item as it is now, its reports and the earlier decisions on the item
@@ -1867,7 +1725,7 @@ export const knowiiApiClient = {
           'get',
           moderationCasePath(COMMUNITY_MODERATION_CASE_API_PATH, communityCuid, caseCuid),
           moderationCaseSchema,
-          'Failed to load the report.',
+          couldNot('load the report'),
         ),
       /**
        * The decision of the team on an open case. Returns the decided case. A 409 says who decided first, in its message.
@@ -1877,7 +1735,7 @@ export const knowiiApiClient = {
           'post',
           moderationCasePath(COMMUNITY_MODERATION_CASE_DECISION_API_PATH, communityCuid, caseCuid),
           moderationCaseSchema,
-          'Failed to save the decision.',
+          couldNot('save the decision'),
           input,
         ),
     },
@@ -1900,7 +1758,7 @@ export const knowiiApiClient = {
           'post',
           communityPath(COMMUNITY_INVITATION_IMPORTS_API_PATH, communityCuid),
           invitationImportSchema,
-          'Failed to read the file.',
+          couldNot('read the file'),
           body,
         );
       },
@@ -1911,7 +1769,7 @@ export const knowiiApiClient = {
         apiPageRequest(
           `${communityPath(COMMUNITY_INVITATION_IMPORTS_API_PATH, communityCuid)}?limit=${limit}&offset=${offset}`,
           invitationImportSchema,
-          'Failed to load the imports.',
+          couldNot('load the imports'),
         ),
       /**
        * One import with its counts.
@@ -1921,7 +1779,7 @@ export const knowiiApiClient = {
           'get',
           invitationImportPath(COMMUNITY_INVITATION_IMPORT_API_PATH, communityCuid, importCuid),
           invitationImportSchema,
-          'Failed to load the import.',
+          couldNot('load the import'),
         ),
       /**
        * A page of the rows of an import, by their number in the file, with only these outcomes.
@@ -1940,7 +1798,7 @@ export const knowiiApiClient = {
         return apiPageRequest(
           `${invitationImportPath(COMMUNITY_INVITATION_IMPORT_ROWS_API_PATH, communityCuid, importCuid)}?${query.toString()}`,
           invitationImportRowSchema,
-          'Failed to load the rows.',
+          couldNot('load the rows'),
         );
       },
       /**
@@ -1951,7 +1809,7 @@ export const knowiiApiClient = {
           'post',
           invitationImportPath(COMMUNITY_INVITATION_IMPORT_CONFIRM_API_PATH, communityCuid, importCuid),
           invitationImportSchema,
-          'Failed to send the invitations.',
+          couldNot('send the invitations'),
           {},
         ),
       /**
@@ -1962,7 +1820,7 @@ export const knowiiApiClient = {
           'post',
           invitationImportPath(COMMUNITY_INVITATION_IMPORT_RESEND_API_PATH, communityCuid, importCuid),
           invitationImportSchema,
-          'Failed to send the invitations again.',
+          couldNot('send the invitations again'),
           { rows },
         ),
       /**
@@ -1973,7 +1831,7 @@ export const knowiiApiClient = {
           'delete',
           invitationImportPath(COMMUNITY_INVITATION_IMPORT_API_PATH, communityCuid, importCuid),
           null,
-          'Failed to delete the import.',
+          couldNot('delete the import'),
         ),
     },
     members: {
@@ -1982,7 +1840,7 @@ export const knowiiApiClient = {
        * query keeps the members whose username or a word of their name starts with it. An optional sort gives another
        * order (#148): `name` or `newest`. Without it, the request holds no `sort` and the server keeps the order above.
        */
-      list: async (
+      list: (
         communityCuid: string,
         limit: number,
         offset: number,
@@ -1991,32 +1849,24 @@ export const knowiiApiClient = {
       ): Promise<ApiResult<Paginated<CommunityMember>>> => {
         const search = query === '' ? '' : `&query=${encodeURIComponent(query)}`;
         const order = sort === undefined ? '' : `&sort=${encodeURIComponent(sort)}`;
-        const url = `${communityPath(COMMUNITY_MEMBERS_API_PATH, communityCuid)}?limit=${limit}&offset=${offset}${search}${order}`;
-        try {
-          const response = await fetch(url, { headers: { Accept: 'application/json' } });
-          const json: unknown = await response.json();
-          const parsed = z
-            .object({ data: z.array(communityMemberSchema), metadata: z.object({ pagination: paginationSchema }) })
-            .safeParse(json);
-          if (!response.ok || !parsed.success) {
-            return { ok: false, status: response.status, message: 'Failed to load the members.', errors: {} };
-          }
-          return { ok: true, message: '', data: { items: parsed.data.data, pagination: parsed.data.metadata.pagination } };
-        } catch {
-          return { ok: false, status: 0, message: 'Failed to load the members.', errors: {} };
-        }
+
+        return apiPageRequest(
+          `${communityPath(COMMUNITY_MEMBERS_API_PATH, communityCuid)}?limit=${limit}&offset=${offset}${search}${order}`,
+          communityMemberSchema,
+          couldNot('load the members'),
+        );
       },
       /**
        * Change the role of a member, within the role hierarchy (#1242). Returns the member with the new role.
        */
       updateRole: (communityCuid: string, memberCuid: string, role: AssignableCommunityRole): Promise<ApiResult<CommunityMember>> =>
-        apiRequest('patch', memberPath(communityCuid, memberCuid), communityMemberSchema, 'Failed to change the role.', { role }),
+        apiRequest('patch', memberPath(communityCuid, memberCuid), communityMemberSchema, couldNot('change the role'), { role }),
       /**
        * Remove a member from the community, within the role hierarchy (#1242). `reason` goes with a removal because of what
        * they wrote or of their profile (#1394): the member reads the rule and the note.
        */
       remove: (communityCuid: string, memberCuid: string, reason: Partial<MemberRemovalInput> = {}): Promise<ApiResult<void>> =>
-        apiRequest('delete', memberPath(communityCuid, memberCuid), null, 'Failed to remove the member.', bodyOrNone(reason)),
+        apiRequest('delete', memberPath(communityCuid, memberCuid), null, couldNot('remove the member'), bodyOrNone(reason)),
       /**
        * The current person joins an open community by themselves, as a member (#1486). Every refusal is a 422 with its message.
        * `from` is the path of the page where the person pressed "Join". Returns the community as a member sees it, whether
@@ -2029,7 +1879,7 @@ export const knowiiApiClient = {
           communityPath(COMMUNITY_MEMBERSHIP_API_PATH, communityCuid),
           communitySchema,
           communityJoinMetadataSchema,
-          'We got no answer. Try again.',
+          couldNot('add you to the community'),
           from === undefined ? undefined : { from },
         );
         if (result.ok) {
@@ -2047,7 +1897,7 @@ export const knowiiApiClient = {
           'get',
           `${communityPath(COMMUNITY_JOIN_BLOCKS_API_PATH, communityCuid)}?limit=100`,
           z.array(communityJoinBlockSchema),
-          'Failed to load the removed members.',
+          couldNot('load the removed members'),
         ),
       /**
        * "May join again": the person can join the community by themselves again (#1486).
@@ -2057,13 +1907,13 @@ export const knowiiApiClient = {
           'delete',
           apiPath(COMMUNITY_JOIN_BLOCK_API_PATH, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [COMMUNITY_API_PARAM_MEMBER]: memberCuid }),
           null,
-          'Failed to let the member join again.',
+          couldNot('let the member join again'),
         ),
       /**
        * The current member leaves the community (#1338). The owner gets a 422: they transfer the ownership first.
        */
       leave: (communityCuid: string): Promise<ApiResult<void>> =>
-        apiRequest('delete', communityPath(COMMUNITY_MEMBERSHIP_API_PATH, communityCuid), null, 'Failed to leave the community.'),
+        apiRequest('delete', communityPath(COMMUNITY_MEMBERSHIP_API_PATH, communityCuid), null, couldNot('leave the community')),
       /**
        * Members whose username or name starts with the query (mention autocomplete). Returns an empty list on failure.
        */
@@ -2090,24 +1940,18 @@ export const knowiiApiClient = {
         apiPageRequest(
           `${communityPath(COMMUNITY_PROGRAMS_API_PATH, communityCuid)}?limit=${limit}&offset=${offset}`,
           programSchema,
-          'Failed to load the programs.',
+          couldNot('load the programs'),
         ),
       /**
        * The program with its path, as the current user gets it
        */
       get: (communityCuid: string, programCuid: string): Promise<ApiResult<Program>> =>
-        apiRequest('get', programPath(communityCuid, programCuid), programSchema, 'Failed to load the program.'),
+        apiRequest('get', programPath(communityCuid, programCuid), programSchema, couldNot('load the program')),
       /**
        * Create a draft at the end of the list
        */
       create: (communityCuid: string, input: ProgramInput): Promise<ApiResult<Program>> =>
-        apiRequest(
-          'post',
-          communityPath(COMMUNITY_PROGRAMS_API_PATH, communityCuid),
-          programSchema,
-          'Failed to create the program.',
-          input,
-        ),
+        apiRequest('post', communityPath(COMMUNITY_PROGRAMS_API_PATH, communityCuid), programSchema, couldNot('create the program'), input),
       /**
        * Make a draft from a course (#1865): a stage for each section, a step for each lesson
        */
@@ -2119,14 +1963,14 @@ export const knowiiApiClient = {
             [COMMUNITY_API_PARAM_COURSE]: courseCuid,
           }),
           programSchema,
-          'Failed to make a program from this course.',
+          couldNot('make a program from this course'),
         ),
       /**
        * Change the fields. With `expected_version`, a program that another person changed meanwhile is refused (409), and
        * `current` holds the program of now with its path
        */
       update: (communityCuid: string, programCuid: string, input: ProgramChanges): Promise<ApiReplaceResult<Program>> =>
-        apiReplaceRequest('patch', programPath(communityCuid, programCuid), programSchema, 'Failed to save the program.', input),
+        apiReplaceRequest('patch', programPath(communityCuid, programCuid), programSchema, couldNot('save the program'), input),
       /**
        * Replace the whole path. The refusal of a step keeps its place (`stages.0.steps.3.target`). `expected_version` as in
        * `update`
@@ -2136,7 +1980,7 @@ export const knowiiApiClient = {
           'put',
           programPath(communityCuid, programCuid, COMMUNITY_PROGRAM_PATH_API_PATH),
           programSchema,
-          'Failed to save the path of the program.',
+          couldNot('save the path of the program'),
           input,
         ),
       /**
@@ -2152,7 +1996,7 @@ export const knowiiApiClient = {
           'post',
           programPath(communityCuid, programCuid, COMMUNITY_PROGRAM_PUBLISH_API_PATH),
           programSchema,
-          'Failed to publish the program.',
+          couldNot('publish the program'),
           input,
         ),
       /**
@@ -2163,7 +2007,7 @@ export const knowiiApiClient = {
           'post',
           programPath(communityCuid, programCuid, COMMUNITY_PROGRAM_UNPUBLISH_API_PATH),
           programSchema,
-          'Failed to take the program back to draft.',
+          couldNot('take the program back to draft'),
         ),
       /**
        * Archive a published program (#1868): nobody new can start it, and the people who started it go on
@@ -2173,13 +2017,13 @@ export const knowiiApiClient = {
           'post',
           programPath(communityCuid, programCuid, COMMUNITY_PROGRAM_ARCHIVE_API_PATH),
           programSchema,
-          'Failed to archive the program.',
+          couldNot('archive the program'),
         ),
       /**
        * The order of the catalog (#1868): every program that is not archived, exactly once
        */
       reorder: (communityCuid: string, programs: string[]): Promise<ApiResult<void>> =>
-        apiRequest('post', communityPath(COMMUNITY_PROGRAMS_REORDER_API_PATH, communityCuid), null, 'Failed to change the order.', {
+        apiRequest('post', communityPath(COMMUNITY_PROGRAMS_REORDER_API_PATH, communityCuid), null, couldNot('change the order'), {
           programs,
         }),
       /**
@@ -2190,7 +2034,7 @@ export const knowiiApiClient = {
           'get',
           programPath(communityCuid, programCuid, COMMUNITY_PROGRAM_CHECK_API_PATH),
           z.array(programCheckLineSchema),
-          'Failed to check the program.',
+          couldNot('check the program'),
         ),
       /**
        * What a program can point at, among what the current user reads (#1863). An empty text gives the courses and the
@@ -2201,7 +2045,7 @@ export const knowiiApiClient = {
           'get',
           `${communityPath(COMMUNITY_PROGRAM_TARGETS_API_PATH, communityCuid)}?search=${encodeURIComponent(search)}`,
           programTargetsSchema,
-          'The search did not work.',
+          couldNot('search'),
           undefined,
           signal,
         ),
@@ -2214,7 +2058,7 @@ export const knowiiApiClient = {
           'get',
           `${communityPath(COMMUNITY_PROGRAM_TARGETS_AT_API_PATH, communityCuid)}?${new URLSearchParams(at).toString()}`,
           programTargetsSchema,
-          'The search did not work.',
+          couldNot('search'),
           undefined,
           signal,
         ),
@@ -2229,12 +2073,12 @@ export const knowiiApiClient = {
             [COMMUNITY_API_PARAM_COURSE]: courseCuid,
           }),
           programTargetCourseSchema,
-          'The lessons did not load.',
+          couldNot('load the lessons'),
           undefined,
           signal,
         ),
       remove: (communityCuid: string, programCuid: string): Promise<ApiResult<void>> =>
-        apiRequest('delete', programPath(communityCuid, programCuid), null, 'Failed to delete the program.'),
+        apiRequest('delete', programPath(communityCuid, programCuid), null, couldNot('delete the program')),
       /**
        * The next six are about the progress of the current user (#1864). Start the program: a second start changes nothing
        */
@@ -2243,7 +2087,7 @@ export const knowiiApiClient = {
           'put',
           programPath(communityCuid, programCuid, COMMUNITY_PROGRAM_ENROLMENT_API_PATH),
           programSchema,
-          'Failed to start the program.',
+          couldNot('start the program'),
         ),
       /**
        * Leave the program. With `forget`, the marks on its steps go too, not the lessons that are done
@@ -2253,17 +2097,17 @@ export const knowiiApiClient = {
           'delete',
           programPath(communityCuid, programCuid, COMMUNITY_PROGRAM_ENROLMENT_API_PATH),
           null,
-          'Failed to leave the program.',
+          couldNot('leave the program'),
           { forget },
         ),
       markStep: (communityCuid: string, programCuid: string, stepCuid: string): Promise<ApiResult<Program>> =>
-        apiRequest('put', programStepMarkPath(communityCuid, programCuid, stepCuid), programSchema, 'Failed to mark the step as done.'),
+        apiRequest('put', programStepMarkPath(communityCuid, programCuid, stepCuid), programSchema, couldNot('mark the step as done')),
       unmarkStep: (communityCuid: string, programCuid: string, stepCuid: string): Promise<ApiResult<Program>> =>
         apiRequest(
           'delete',
           programStepMarkPath(communityCuid, programCuid, stepCuid),
           programSchema,
-          'Failed to mark the step as not done.',
+          couldNot('mark the step as not done'),
         ),
       /**
        * "I know this already": mark every required step of the stage that is open. `metadata` holds the steps that this call marked, and
@@ -2279,7 +2123,7 @@ export const knowiiApiClient = {
           programStagePath(COMMUNITY_PROGRAM_STAGE_MARKS_API_PATH, communityCuid, programCuid, stageCuid),
           programSchema,
           z.object({ marked: z.array(z.string()), marked_lessons: z.array(z.string()) }),
-          'Failed to mark the steps as done.',
+          couldNot('mark the steps as done'),
         ),
       /**
        * Takes back what one call of `markStage` marked. Of a whole course, only these lessons
@@ -2294,7 +2138,7 @@ export const knowiiApiClient = {
           'delete',
           programStagePath(COMMUNITY_PROGRAM_STAGE_MARKS_API_PATH, communityCuid, programCuid, stageCuid),
           programSchema,
-          'Failed to mark the steps as not done.',
+          couldNot('mark the steps as not done'),
           { steps, lessons },
         ),
       /**
@@ -2305,14 +2149,14 @@ export const knowiiApiClient = {
           'put',
           programStagePath(COMMUNITY_PROGRAM_STAGE_RESULT_API_PATH, communityCuid, programCuid, stageCuid),
           programSchema,
-          'Failed to mark the result.',
+          couldNot('mark the result'),
         ),
       unmarkResult: (communityCuid: string, programCuid: string, stageCuid: string): Promise<ApiResult<Program>> =>
         apiRequest(
           'delete',
           programStagePath(COMMUNITY_PROGRAM_STAGE_RESULT_API_PATH, communityCuid, programCuid, stageCuid),
           programSchema,
-          'Failed to take back the mark of the result.',
+          couldNot('take the mark back'),
         ),
     },
     memberTags: {
@@ -2325,20 +2169,20 @@ export const knowiiApiClient = {
           'get',
           communityPath(COMMUNITY_MEMBER_TAGS_API_PATH, communityCuid),
           z.array(memberTagSchema),
-          'Failed to load the member tags.',
+          couldNot('load the member tags'),
         ),
       create: (communityCuid: string, input: MemberTagForm): Promise<ApiResult<MemberTag>> =>
         apiRequest(
           'post',
           communityPath(COMMUNITY_MEMBER_TAGS_API_PATH, communityCuid),
           memberTagSchema,
-          'Failed to create the tag.',
+          couldNot('create the tag'),
           input,
         ),
       update: (communityCuid: string, tagCuid: string, input: Partial<MemberTagForm>): Promise<ApiResult<MemberTag>> =>
-        apiRequest('patch', memberTagPath(communityCuid, tagCuid), memberTagSchema, 'Failed to save the tag.', input),
+        apiRequest('patch', memberTagPath(communityCuid, tagCuid), memberTagSchema, couldNot('save the tag'), input),
       remove: (communityCuid: string, tagCuid: string): Promise<ApiResult<void>> =>
-        apiRequest('delete', memberTagPath(communityCuid, tagCuid), null, 'Failed to delete the tag.'),
+        apiRequest('delete', memberTagPath(communityCuid, tagCuid), null, couldNot('delete the tag')),
       members: {
         /**
          * A page of the members who have the tag, by name (the people who manage the members only).
@@ -2347,7 +2191,7 @@ export const knowiiApiClient = {
           apiPageRequest(
             `${memberTagPath(communityCuid, tagCuid, COMMUNITY_MEMBER_TAG_MEMBERS_API_PATH)}?limit=${limit}&offset=${offset}`,
             authorSchema,
-            'Failed to load the members of the tag.',
+            couldNot('load the members of the tag'),
           ),
         /**
          * Put the tag on a member, named by cuid or username. Twice changes nothing.
@@ -2357,7 +2201,7 @@ export const knowiiApiClient = {
             'post',
             memberTagPath(communityCuid, tagCuid, COMMUNITY_MEMBER_TAG_MEMBERS_API_PATH),
             authorSchema,
-            'Failed to put the tag on the member.',
+            couldNot('add the tag to the member'),
             input,
           ),
         remove: (communityCuid: string, tagCuid: string, memberCuid: string): Promise<ApiResult<void>> =>
@@ -2365,7 +2209,7 @@ export const knowiiApiClient = {
             'delete',
             memberTagPath(communityCuid, tagCuid, COMMUNITY_MEMBER_TAG_MEMBER_API_PATH, memberCuid),
             null,
-            'Failed to take the tag off the member.',
+            couldNot('remove the tag from the member'),
           ),
       },
     },
@@ -2378,25 +2222,25 @@ export const knowiiApiClient = {
           'get',
           communityPath(COMMUNITY_INVITE_LINKS_API_PATH, communityCuid),
           z.array(inviteLinkSchema),
-          'Failed to load the invite links.',
+          couldNot('load the invite links'),
         ),
       create: (communityCuid: string, input: InviteLinkForm): Promise<ApiResult<InviteLink>> =>
         apiRequest(
           'post',
           communityPath(COMMUNITY_INVITE_LINKS_API_PATH, communityCuid),
           inviteLinkSchema,
-          'Failed to create the invite link.',
+          couldNot('create the invite link'),
           input,
         ),
       show: (communityCuid: string, linkCuid: string): Promise<ApiResult<InviteLink>> =>
-        apiRequest('get', inviteLinkPath(communityCuid, linkCuid), inviteLinkSchema, 'Failed to load the invite link.'),
+        apiRequest('get', inviteLinkPath(communityCuid, linkCuid), inviteLinkSchema, couldNot('load the invite link')),
       /**
        * Change the fields of the input only: the lists replace the old ones, null clears the end and the maximum
        */
       update: (communityCuid: string, linkCuid: string, input: InviteLinkUpdate): Promise<ApiResult<InviteLink>> =>
-        apiRequest('patch', inviteLinkPath(communityCuid, linkCuid), inviteLinkSchema, 'Failed to save the invite link.', input),
+        apiRequest('patch', inviteLinkPath(communityCuid, linkCuid), inviteLinkSchema, couldNot('save the invite link'), input),
       remove: (communityCuid: string, linkCuid: string): Promise<ApiResult<void>> =>
-        apiRequest('delete', inviteLinkPath(communityCuid, linkCuid), null, 'Failed to delete the invite link.'),
+        apiRequest('delete', inviteLinkPath(communityCuid, linkCuid), null, couldNot('delete the invite link')),
       /**
        * A page of who joined through the link, newest first
        */
@@ -2404,7 +2248,7 @@ export const knowiiApiClient = {
         apiPageRequest(
           `${inviteLinkPath(communityCuid, linkCuid, COMMUNITY_INVITE_LINK_USES_API_PATH)}?limit=${limit}&offset=${offset}`,
           inviteLinkUseSchema,
-          'Failed to load who joined through the invite link.',
+          couldNot('load the people of the link'),
         ),
     },
     accessGroups: {
@@ -2416,20 +2260,20 @@ export const knowiiApiClient = {
           'get',
           communityPath(COMMUNITY_ACCESS_GROUPS_API_PATH, communityCuid),
           z.array(accessGroupSchema),
-          'Failed to load the access groups.',
+          couldNot('load the access groups'),
         ),
       create: (communityCuid: string, input: AccessGroupForm): Promise<ApiResult<AccessGroup>> =>
         apiRequest(
           'post',
           communityPath(COMMUNITY_ACCESS_GROUPS_API_PATH, communityCuid),
           accessGroupSchema,
-          'Failed to create the access group.',
+          couldNot('create the access group'),
           input,
         ),
       update: (communityCuid: string, groupCuid: string, input: Partial<AccessGroupForm>): Promise<ApiResult<AccessGroup>> =>
-        apiRequest('patch', accessGroupPath(communityCuid, groupCuid), accessGroupSchema, 'Failed to save the access group.', input),
+        apiRequest('patch', accessGroupPath(communityCuid, groupCuid), accessGroupSchema, couldNot('save the access group'), input),
       delete: (communityCuid: string, groupCuid: string): Promise<ApiResult<void>> =>
-        apiRequest('delete', accessGroupPath(communityCuid, groupCuid), null, 'Failed to delete the access group.'),
+        apiRequest('delete', accessGroupPath(communityCuid, groupCuid), null, couldNot('delete the access group')),
       spaceGroups: {
         /**
          * The space groups that the group opens whole, in navigation order (#1422).
@@ -2439,7 +2283,7 @@ export const knowiiApiClient = {
             'get',
             accessGroupPath(communityCuid, groupCuid, COMMUNITY_ACCESS_GROUP_SPACE_GROUPS_API_PATH),
             z.array(accessGroupSpaceGroupSchema),
-            'Failed to load the space groups of the access group.',
+            couldNot('load the space groups'),
           ),
         /**
          * Replace the space groups that the group opens whole (#1422). An empty list removes them all.
@@ -2449,7 +2293,7 @@ export const knowiiApiClient = {
             'put',
             accessGroupPath(communityCuid, groupCuid, COMMUNITY_ACCESS_GROUP_SPACE_GROUPS_API_PATH),
             z.array(accessGroupSpaceGroupSchema),
-            'Failed to save the space groups of the access group.',
+            couldNot('save the space groups'),
             { space_groups: spaceGroupCuids },
           ),
       },
@@ -2462,7 +2306,7 @@ export const knowiiApiClient = {
             'put',
             accessGroupPath(communityCuid, groupCuid, COMMUNITY_ACCESS_GROUP_RULES_API_PATH),
             z.object({ entitlement_keys: z.array(z.string()) }),
-            'Failed to save the rules.',
+            couldNot('save the rules'),
             { entitlement_keys: entitlementKeys },
           ),
       },
@@ -2470,27 +2314,18 @@ export const knowiiApiClient = {
         /**
          * A page of the members of a group, by name, with the reasons of each one (#1241, #1452).
          */
-        list: async (
+        list: (
           communityCuid: string,
           groupCuid: string,
           limit: number,
           offset: number,
           endsBefore?: string | null,
-        ): Promise<ApiResult<Paginated<AccessGroupMember>>> => {
-          const url = `${accessGroupPath(communityCuid, groupCuid, COMMUNITY_ACCESS_GROUP_MEMBERS_API_PATH)}?limit=${limit}&offset=${offset}${endsBefore ? `&ends_before=${encodeURIComponent(endsBefore)}` : ''}`;
-          try {
-            const response = await fetch(url, { headers: { Accept: 'application/json' } });
-            const parsed = z
-              .object({ data: z.array(accessGroupMemberSchema), metadata: z.object({ pagination: paginationSchema }) })
-              .safeParse(await response.json());
-            if (!response.ok || !parsed.success) {
-              return { ok: false, status: response.status, message: 'Failed to load the members of the group.', errors: {} };
-            }
-            return { ok: true, message: '', data: { items: parsed.data.data, pagination: parsed.data.metadata.pagination } };
-          } catch {
-            return { ok: false, status: 0, message: 'Failed to load the members of the group.', errors: {} };
-          }
-        },
+        ): Promise<ApiResult<Paginated<AccessGroupMember>>> =>
+          apiPageRequest(
+            `${accessGroupPath(communityCuid, groupCuid, COMMUNITY_ACCESS_GROUP_MEMBERS_API_PATH)}?limit=${limit}&offset=${offset}${endsBefore ? `&ends_before=${encodeURIComponent(endsBefore)}` : ''}`,
+            accessGroupMemberSchema,
+            couldNot('load the members of the group'),
+          ),
         /**
          * Add a member of the community, named by cuid, username or email (#1241). Adding twice changes nothing. By cuid
          * or username the answer is the member. By email the answer holds no member (204), whether a member of the
@@ -2501,7 +2336,7 @@ export const knowiiApiClient = {
             'post',
             accessGroupPath(communityCuid, groupCuid, COMMUNITY_ACCESS_GROUP_MEMBERS_API_PATH),
             authorSchema.optional(),
-            'Failed to add the member.',
+            couldNot('add the member'),
             input,
           ),
         /**
@@ -2513,7 +2348,7 @@ export const knowiiApiClient = {
             'delete',
             accessGroupPath(communityCuid, groupCuid, COMMUNITY_ACCESS_GROUP_MEMBER_API_PATH, memberCuid),
             accessGroupMemberSchema.optional(),
-            'Failed to remove the member.',
+            couldNot('remove the member'),
           ),
       },
     },
@@ -2529,7 +2364,7 @@ export const knowiiApiClient = {
             [COMMUNITY_API_PARAM_ACCESS_GRANT]: grantCuid,
           }),
           accessGroupMemberSchema,
-          'The end did not change. Try again.',
+          couldNot('change the end of the access'),
           input,
         ),
     },
@@ -2538,9 +2373,9 @@ export const knowiiApiClient = {
        * Add the reaction of the member, or remove it. Returns the new summary.
        */
       toggle: (target: ReactionTarget, emoji: string): Promise<ApiResult<ReactionSummary>> =>
-        apiRequest('post', reactionsPath(target), reactionSummarySchema, 'Failed to save the reaction.', { emoji }),
+        apiRequest('post', reactionsPath(target), reactionSummarySchema, couldNot('save the reaction'), { emoji }),
       whoReacted: (target: ReactionTarget): Promise<ApiResult<WhoReacted>> =>
-        apiRequest('get', reactionsPath(target), whoReactedSchema, 'Failed to load the reactions.'),
+        apiRequest('get', reactionsPath(target), whoReactedSchema, couldNot('load the reactions')),
     },
   },
   inviteLinks: {
@@ -2549,7 +2384,7 @@ export const knowiiApiClient = {
      * not work gives one error (404).
      */
     open: (token: string): Promise<ApiResult<InviteLinkOpening>> =>
-      apiRequest('get', inviteLinkTokenPath(token), inviteLinkOpeningSchema, 'Failed to open the invite link.'),
+      apiRequest('get', inviteLinkTokenPath(token), inviteLinkOpeningSchema, couldNot('open the invite link')),
     /**
      * Join the community of the link, as a member. Answers the community as a member sees it, whether the join hid the
      * person from the member lists (#1396), and the path of the page to open after the join (#1398).
@@ -2560,7 +2395,7 @@ export const knowiiApiClient = {
         inviteLinkTokenPath(token, INVITE_LINK_MEMBERSHIP_API_PATH),
         communitySchema,
         communityJoinMetadataSchema,
-        'Failed to join the community.',
+        couldNot('join the community'),
       );
       return result.ok
         ? { ok: true, message: result.message, data: { community: result.data.data, metadata: result.data.metadata } }
@@ -2571,27 +2406,12 @@ export const knowiiApiClient = {
     /**
      * A page of resources of a resources space, newest first, with the pagination metadata of the guide (ADR 0011)
      */
-    list: async (
-      communityCuid: string,
-      spaceCuid: string,
-      limit: number,
-      offset: number,
-    ): Promise<ApiResult<Paginated<CommunityResource>>> => {
-      const url = `${resourcesPath(communityCuid, spaceCuid)}?limit=${limit}&offset=${offset}`;
-      try {
-        const response = await fetch(url, { headers: { Accept: 'application/json' } });
-        const json: unknown = await response.json();
-        const parsed = z
-          .object({ data: z.array(communityResourceSchema), metadata: z.object({ pagination: paginationSchema }) })
-          .safeParse(json);
-        if (!response.ok || !parsed.success) {
-          return { ok: false, status: response.status, message: 'Failed to load the resources.', errors: {} };
-        }
-        return { ok: true, message: '', data: { items: parsed.data.data, pagination: parsed.data.metadata.pagination } };
-      } catch {
-        return { ok: false, status: 0, message: 'Failed to load the resources.', errors: {} };
-      }
-    },
+    list: (communityCuid: string, spaceCuid: string, limit: number, offset: number): Promise<ApiResult<Paginated<CommunityResource>>> =>
+      apiPageRequest(
+        `${resourcesPath(communityCuid, spaceCuid)}?limit=${limit}&offset=${offset}`,
+        communityResourceSchema,
+        couldNot('load the resources'),
+      ),
     /**
      * One resource, with its captured Markdown (ADR 0018)
      */
@@ -2604,14 +2424,14 @@ export const knowiiApiClient = {
           [SPACE_API_PARAM_RESOURCE]: resourceCuid,
         }),
         communityResourceSchema,
-        'Failed to load the resource.',
+        couldNot('load the resource'),
       ),
     /**
      * Add a link to a resources space (ADR 0015). The answer comes at once, "pending": a queued job captures the page
      * (ADR 0018)
      */
     create: (communityCuid: string, spaceCuid: string, input: NewCommunityResource): Promise<ApiResult<CommunityResource>> =>
-      apiRequest('post', resourcesPath(communityCuid, spaceCuid), communityResourceSchema, 'Failed to add the resource.', input),
+      apiRequest('post', resourcesPath(communityCuid, spaceCuid), communityResourceSchema, couldNot('add the resource'), input),
     /**
      * Delete a resource with its comments, reactions and captured content (#324): the curator, or a moderator of
      * the space who ranks above the curator (#1394). A resource without a curator: a member who manages the spaces too
@@ -2630,7 +2450,7 @@ export const knowiiApiClient = {
           [SPACE_API_PARAM_RESOURCE]: resourceCuid,
         }),
         null,
-        'Failed to delete the resource.',
+        couldNot('delete the resource'),
         bodyOrNone(reason),
       ),
     /**
@@ -2650,7 +2470,7 @@ export const knowiiApiClient = {
           [SPACE_API_PARAM_RESOURCE]: resourceCuid,
         }),
         communityResourceSchema,
-        'Failed to save the resource.',
+        couldNot('save the resource'),
         input,
       ),
     /**
@@ -2665,7 +2485,7 @@ export const knowiiApiClient = {
           [SPACE_API_PARAM_RESOURCE]: resourceCuid,
         }),
         communityResourceSchema,
-        'Failed to start the capture.',
+        couldNot('start the capture'),
       ),
   },
   users: {
@@ -2673,28 +2493,15 @@ export const knowiiApiClient = {
      * Replace the avatar of the current user (multipart, #109). Returns the URL of the new avatar.
      */
     updateAvatar: async (file: File): Promise<ApiResult<string | null>> => {
-      const failure = 'Failed to save the picture.';
       const body = new FormData();
       body.append('file', file);
-      try {
-        // No Content-Type header: the browser sets the multipart boundary
-        const response = await fetch(USER_AVATAR_API_PATH, { method: 'POST', headers: { Accept: 'application/json' }, body });
-        const json: unknown = await response.json();
-        const envelope = typeof json === 'object' && json !== null ? (json as Record<string, unknown>) : {};
-        const message = typeof envelope['message'] === 'string' && envelope['message'] !== '' ? envelope['message'] : failure;
-        const parsed = avatarResponseSchema.safeParse(envelope['data']);
-        if (!response.ok || !parsed.success) {
-          return { ok: false, status: response.status, message, errors: fieldErrors(envelope['errors']) };
-        }
-        return { ok: true, message, data: parsed.data.avatar_url };
-      } catch {
-        return { ok: false, status: 0, message: failure, errors: {} };
-      }
+      const result = await apiRequest('post', USER_AVATAR_API_PATH, avatarResponseSchema, couldNot('save the picture'), body);
+      return result.ok ? { ok: true, message: result.message, data: result.data.avatar_url } : result;
     },
     /**
      * Remove the avatar of the current user (#109): the initials show again.
      */
-    deleteAvatar: (): Promise<ApiResult<unknown>> => apiRequest('delete', USER_AVATAR_API_PATH, null, 'Failed to remove the picture.'),
+    deleteAvatar: (): Promise<ApiResult<unknown>> => apiRequest('delete', USER_AVATAR_API_PATH, null, couldNot('remove the picture')),
     /**
      * Show or hide when the current user is online (#1187, ADR 0027)
      */
@@ -2702,23 +2509,23 @@ export const knowiiApiClient = {
      * The emoji that the current member reacts with most (#1204): the "Frequently used" row of the picker
      */
     frequentEmoji: (): Promise<ApiResult<string[]>> =>
-      apiRequest('get', USER_FREQUENT_EMOJI_API_PATH, z.array(reactionEmojiSchema), 'Failed to load your frequently used emoji.'),
+      apiRequest('get', USER_FREQUENT_EMOJI_API_PATH, z.array(reactionEmojiSchema), couldNot('load your frequently used emoji')),
     /**
      * The members the current user blocked (#1186): they cannot write to each other
      */
     blocks: {
       list: (): Promise<ApiResult<Author[]>> =>
-        apiRequest('get', USER_BLOCKS_API_PATH, z.array(authorSchema), 'Failed to load the blocked members.'),
+        apiRequest('get', USER_BLOCKS_API_PATH, z.array(authorSchema), couldNot('load the blocked members')),
       block: (userCuid: string): Promise<ApiResult<unknown>> =>
-        apiRequest('put', `${USER_BLOCKS_API_PATH}/${encodeURIComponent(userCuid)}`, null, 'Failed to block the member.'),
+        apiRequest('put', `${USER_BLOCKS_API_PATH}/${encodeURIComponent(userCuid)}`, null, couldNot('block the member')),
       unblock: (userCuid: string): Promise<ApiResult<unknown>> =>
-        apiRequest('delete', `${USER_BLOCKS_API_PATH}/${encodeURIComponent(userCuid)}`, null, 'Failed to unblock the member.'),
+        apiRequest('delete', `${USER_BLOCKS_API_PATH}/${encodeURIComponent(userCuid)}`, null, couldNot('unblock the member')),
     },
     /**
      * The open "Getting started" cards of the current member (#1398), the newest join first. Only the first one has its steps
      */
     gettingStarted: (): Promise<ApiResult<GettingStarted[]>> =>
-      apiRequest('get', USER_GETTING_STARTED_API_PATH, z.array(gettingStartedSchema), 'Failed to load the first steps.'),
+      apiRequest('get', USER_GETTING_STARTED_API_PATH, z.array(gettingStartedSchema), couldNot('load the first steps')),
     /**
      * "My events" of the current member (#1515): the events that they answered Yes or Replay only and the ones they host,
      * in all their communities. `upcoming`: their drafts first, then the next start first. `past`: the newest start
@@ -2729,7 +2536,7 @@ export const knowiiApiClient = {
         apiPageRequest(
           `${USER_EVENTS_API_PATH}?${new URLSearchParams({ scope, limit: String(limit), offset: String(offset) }).toString()}`,
           eventSchema,
-          'Failed to load your events.',
+          couldNot('load your events'),
         ),
     },
     /**
@@ -2738,14 +2545,14 @@ export const knowiiApiClient = {
      */
     programs: {
       list: (offset: number, limit: number = USER_PROGRAMS_PER_PAGE): Promise<ApiResult<Paginated<UserProgram>>> =>
-        apiPageRequest(`${USER_PROGRAMS_API_PATH}?limit=${limit}&offset=${offset}`, userProgramSchema, 'Failed to load your programs.'),
+        apiPageRequest(`${USER_PROGRAMS_API_PATH}?limit=${limit}&offset=${offset}`, userProgramSchema, couldNot('load your programs')),
     },
     /**
      * The reports that the current member sent, in all their communities, newest first (#1394)
      */
     reports: {
       list: (limit: number, offset: number): Promise<ApiResult<Paginated<Report>>> =>
-        apiPageRequest(`${USER_REPORTS_API_PATH}?limit=${limit}&offset=${offset}`, reportSchema, 'Failed to load your reports.'),
+        apiPageRequest(`${USER_REPORTS_API_PATH}?limit=${limit}&offset=${offset}`, reportSchema, couldNot('load your reports')),
     },
     /**
      * The decisions of the teams about the content or the membership of the current member, newest first (#1394)
@@ -2755,7 +2562,7 @@ export const knowiiApiClient = {
         apiPageRequest(
           `${USER_MODERATION_DECISIONS_API_PATH}?limit=${limit}&offset=${offset}`,
           moderationDecisionSchema,
-          'Failed to load the decisions.',
+          couldNot('load the decisions'),
         ),
     },
     /**
@@ -2763,50 +2570,34 @@ export const knowiiApiClient = {
      */
     identities: {
       remove: (identityCuid: string): Promise<ApiResult<unknown>> =>
-        apiRequest('delete', `${USER_IDENTITIES_API_PATH}/${encodeURIComponent(identityCuid)}`, null, 'Failed to disconnect the account.'),
+        apiRequest('delete', `${USER_IDENTITIES_API_PATH}/${encodeURIComponent(identityCuid)}`, null, couldNot('disconnect the account')),
     },
     /**
      * Set the time zone of the current member (#1476, ADR 0048): an IANA name like `Europe/Brussels`, or `UTC`. Only the member
      * sets it: the app calls this after a click, or one time when the account has no zone. Answers with the own account.
      */
     setTimeZone: (timeZone: string): Promise<ApiResult<OwnAccountSettings>> =>
-      apiRequest('put', USER_TIME_ZONE_API_PATH, ownAccountSettingsSchema, 'Failed to save your time zone.', { time_zone: timeZone }),
+      apiRequest('put', USER_TIME_ZONE_API_PATH, ownAccountSettingsSchema, couldNot('save your time zone'), { time_zone: timeZone }),
     /**
      * Show or hide the pop-ups of the app for the current member (#1476). Answers with the own account.
      */
     setNotificationPopups: (popups: boolean): Promise<ApiResult<OwnAccountSettings>> =>
-      apiRequest('put', USER_NOTIFICATION_SETTINGS_API_PATH, ownAccountSettingsSchema, 'Failed to save the pop-up choice.', { popups }),
+      apiRequest('put', USER_NOTIFICATION_SETTINGS_API_PATH, ownAccountSettingsSchema, couldNot('save the pop-up choice'), { popups }),
     updateOnlineStatus: (show: boolean): Promise<ApiResult<unknown>> =>
-      apiRequest('patch', USER_ONLINE_STATUS_API_PATH, null, 'Failed to change your online status.', { show_online_status: show }),
+      apiRequest('patch', USER_ONLINE_STATUS_API_PATH, null, couldNot('save this choice'), { show_online_status: show }),
     /**
      * Show or hide the current member in the member list of their communities (#1466). The team of a community is always
      * in its list, and the managers see everyone.
      */
     updateMemberListVisibility: (show: boolean): Promise<ApiResult<unknown>> =>
-      apiRequest('patch', USER_MEMBER_LIST_API_PATH, null, 'Failed to change your choice for the member list.', {
+      apiRequest('patch', USER_MEMBER_LIST_API_PATH, null, couldNot('save this choice'), {
         show_in_member_list: show,
       }),
-    isUsernameAvailable: async (input: IsUsernameAvailableRequest, signal?: AbortSignal): Promise<IsUsernameAvailableResponse> => {
-      try {
-        const response = await fetch(USERS_API_IS_USERNAME_AVAILABLE_PATH, {
-          signal: signal ?? null,
-          method: 'post',
-          headers: defaultHeaders,
-          body: JSON.stringify(input),
-        });
-
-        const responseAsJson = await response.json();
-
-        return isUsernameAvailableResponseSchema.parse(responseAsJson);
-      } catch {
-        return {
-          message: 'Failed to check if the username is available. Please try again later.',
-          errors: [],
-          type: 'internalError',
-          category: 'technical',
-        };
-      }
-    },
+    /**
+     * Whether the current user can take this username
+     */
+    isUsernameAvailable: (input: IsUsernameAvailableRequest, signal?: AbortSignal): Promise<ApiResult<{ isUsernameAvailable: boolean }>> =>
+      apiRequest('post', USERS_API_IS_USERNAME_AVAILABLE_PATH, usernameAvailabilitySchema, couldNot('check the username'), input, signal),
   },
   /**
    * The notifications of the current member, in every community (#1484, ADR 0042). The server holds the count: the client
@@ -2830,7 +2621,7 @@ export const knowiiApiClient = {
         'post',
         NOTIFICATIONS_CAUGHT_UP_API_PATH,
         z.object({ marked: z.number().int() }),
-        'Failed to clear Following.',
+        couldNot('clear the list'),
         communityCuid === undefined ? {} : { community: communityCuid },
       ),
     /**
@@ -2838,12 +2629,12 @@ export const knowiiApiClient = {
      * mail provider, why and since when, and the state of each notification email group
      */
     emailStatus: (signal?: AbortSignal): Promise<ApiResult<EmailStatus>> =>
-      apiRequest('get', NOTIFICATIONS_EMAIL_STATUS_API_PATH, emailStatusSchema, 'Failed to load your email status.', undefined, signal),
+      apiRequest('get', NOTIFICATIONS_EMAIL_STATUS_API_PATH, emailStatusSchema, couldNot('load your email status'), undefined, signal),
     /**
      * "Try this address again" (#1478): the notification emails go again. Once an hour: a second call answers 429
      */
     tryAddressAgain: (): Promise<ApiResult<EmailStatus>> =>
-      apiRequest('delete', NOTIFICATIONS_EMAIL_SUPPRESSION_API_PATH, emailStatusSchema, 'Failed to try your address again.'),
+      apiRequest('delete', NOTIFICATIONS_EMAIL_SUPPRESSION_API_PATH, emailStatusSchema, couldNot('check your address again')),
     /**
      * The settings of the notification email of the member (#1393), for every community
      */
@@ -2852,7 +2643,7 @@ export const knowiiApiClient = {
         'get',
         NOTIFICATIONS_EMAIL_SETTINGS_API_PATH,
         notificationEmailSettingsSchema,
-        'Failed to load your email settings.',
+        couldNot('load your email settings'),
         undefined,
         signal,
       ),
@@ -2864,19 +2655,19 @@ export const knowiiApiClient = {
         'patch',
         NOTIFICATIONS_EMAIL_SETTINGS_API_PATH,
         notificationEmailSettingsSchema,
-        'Failed to save your email settings.',
+        couldNot('save your email settings'),
         change,
       ),
     /**
      * "Pause all email" (#1393): from now, for two weeks or one month. The pause ends by itself
      */
     pauseEmail: (duration: NotificationEmailPause): Promise<ApiResult<NotificationEmailSettings>> =>
-      apiRequest('put', NOTIFICATIONS_EMAIL_PAUSE_API_PATH, notificationEmailSettingsSchema, 'Failed to pause your email.', { duration }),
+      apiRequest('put', NOTIFICATIONS_EMAIL_PAUSE_API_PATH, notificationEmailSettingsSchema, couldNot('pause your email'), { duration }),
     /**
      * "End the pause" (#1393)
      */
     endEmailPause: (): Promise<ApiResult<NotificationEmailSettings>> =>
-      apiRequest('delete', NOTIFICATIONS_EMAIL_PAUSE_API_PATH, notificationEmailSettingsSchema, 'Failed to end the pause of your email.'),
+      apiRequest('delete', NOTIFICATIONS_EMAIL_PAUSE_API_PATH, notificationEmailSettingsSchema, couldNot('end the pause of your email')),
     /**
      * "Stop all email from this community" (#1393), for the current member. Members of the community only
      */
@@ -2885,7 +2676,7 @@ export const knowiiApiClient = {
         'put',
         communityPath(COMMUNITY_EMAIL_STOP_API_PATH, communityCuid),
         notificationEmailSettingsSchema,
-        'Failed to stop the email of the community.',
+        couldNot('stop the email of the community'),
       ),
     /**
      * "Turn on again" (#1393): the email of a community that the member stopped
@@ -2895,7 +2686,7 @@ export const knowiiApiClient = {
         'delete',
         communityPath(COMMUNITY_EMAIL_STOP_API_PATH, communityCuid),
         notificationEmailSettingsSchema,
-        'Failed to turn on the email of the community.',
+        couldNot('turn on the email of the community'),
       ),
     /**
      * The number of the bell: the notifications that the member did not see, 14 days old at most
@@ -2906,7 +2697,7 @@ export const knowiiApiClient = {
         NOTIFICATIONS_COUNT_API_PATH,
         // `messages`: the conversations with new messages, in every community (#1476). The tab title adds it to the bell number
         z.object({ count: z.number().int(), messages: z.number().int().default(0) }),
-        'Failed to load the notification count.',
+        couldNot('load the notification count'),
       ),
     /**
      * What the member missed in a community since a date, for the "Catch up" card (#1476): at most 5 lines and whether more
@@ -2917,7 +2708,7 @@ export const knowiiApiClient = {
         'get',
         `${communityPath(COMMUNITY_CATCH_UP_API_PATH, communityCuid)}?${new URLSearchParams({ since }).toString()}`,
         catchUpSchema,
-        'Failed to load the catch-up.',
+        couldNot('load the catch-up'),
         undefined,
         signal,
       ),
@@ -2930,14 +2721,14 @@ export const knowiiApiClient = {
         'put',
         apiPath(COMMUNITY_SPACE_VISIT_API_PATH, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [SPACE_API_PARAM_SPACE]: spaceCuid }),
         null,
-        'Failed to save the visit.',
+        couldNot('save the visit'),
       ),
     /**
      * The lines were on screen. `asOf`: by cuid, the `updated_at` of the line that was on screen. A line that changed after it
      * (a new reply joined it) stays new
      */
     seen: (notificationCuids: string[], asOf?: Record<string, string>): Promise<ApiResult<undefined>> =>
-      apiRequest('post', NOTIFICATIONS_SEEN_API_PATH, null, 'Failed to save what you saw.', {
+      apiRequest('post', NOTIFICATIONS_SEEN_API_PATH, null, couldNot('save your place'), {
         notification_cuids: notificationCuids,
         as_of: asOf,
       }),
@@ -2949,7 +2740,7 @@ export const knowiiApiClient = {
         'put',
         apiPath(NOTIFICATION_READ_API_PATH, { [NOTIFICATION_API_PARAM_NOTIFICATION]: notificationCuid }),
         notificationSchema,
-        'Failed to mark the notification as done.',
+        couldNot('mark the notification as done'),
       ),
     /**
      * Undo "Done". A newer notification about the same thing makes it fail with status 422.
@@ -2959,7 +2750,7 @@ export const knowiiApiClient = {
         'post',
         apiPath(NOTIFICATION_UNREAD_API_PATH, { [NOTIFICATION_API_PARAM_NOTIFICATION]: notificationCuid }),
         notificationSchema,
-        'Failed to undo.',
+        couldNot('undo this'),
       ),
   },
   /**
@@ -3050,17 +2841,17 @@ export const knowiiApiClient = {
         'get',
         communityPath(COMMUNITY_NOTIFICATION_LEVELS_API_PATH, communityCuid),
         z.array(communitySpaceLevelSchema),
-        'Failed to load the notification levels.',
+        couldNot('load the notification levels'),
       ),
     get: (communityCuid: string, spaceCuid: string): Promise<ApiResult<SpaceLevel>> =>
-      apiRequest('get', spaceLevelPath(communityCuid, spaceCuid), spaceLevelSchema, 'Failed to load the notification level.'),
+      apiRequest('get', spaceLevelPath(communityCuid, spaceCuid), spaceLevelSchema, couldNot('load the notification level')),
     set: (communityCuid: string, spaceCuid: string, level: SpaceNotificationLevel): Promise<ApiResult<SpaceLevel>> =>
-      apiRequest('put', spaceLevelPath(communityCuid, spaceCuid), spaceLevelSchema, 'Failed to save the notification level.', { level }),
+      apiRequest('put', spaceLevelPath(communityCuid, spaceCuid), spaceLevelSchema, couldNot('save the notification level'), { level }),
     /**
      * Forget the choice: the default of the space applies again
      */
     reset: (communityCuid: string, spaceCuid: string): Promise<ApiResult<SpaceLevel>> =>
-      apiRequest('delete', spaceLevelPath(communityCuid, spaceCuid), spaceLevelSchema, 'Failed to reset the notification level.'),
+      apiRequest('delete', spaceLevelPath(communityCuid, spaceCuid), spaceLevelSchema, couldNot('reset the notification level')),
   },
   markdown: {
     /**
@@ -3100,27 +2891,6 @@ export const knowiiApiClient = {
      * The features of the instance (#1908): everybody can read them. A feature that is not in the list has no routes there
      */
     list: (): Promise<ApiResult<InstanceFeatures>> =>
-      apiRequest('get', FEATURES_API_PATH, instanceFeaturesSchema, 'Failed to load the features of this instance.'),
-  },
-  utils: {
-    ping: async (): Promise<PingResponse> => {
-      try {
-        const response = await fetch(PING_API_PATH, {
-          method: 'get',
-          headers: defaultHeaders,
-        });
-
-        const responseAsJson = await response.json();
-
-        return pingResponseSchema.parse(responseAsJson);
-      } catch {
-        return {
-          message: 'Failed to ping the server. Please try again later.',
-          errors: [],
-          type: 'internalError',
-          category: 'technical',
-        };
-      }
-    },
+      apiRequest('get', FEATURES_API_PATH, instanceFeaturesSchema, couldNot('load the features of this instance')),
   },
 };

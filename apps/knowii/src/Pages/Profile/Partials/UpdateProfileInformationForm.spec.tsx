@@ -360,7 +360,7 @@ describe('a change of the email address (#1706)', () => {
     act(() => options.onSuccess());
 
     expect(screen.getByText('We sent a link to the new address.')).toBeInTheDocument();
-    expect(screen.queryByText('Profile updated successfully.')).toBeNull();
+    expect(screen.queryByText('Profile saved')).toBeNull();
   });
 
   it('asks for no password for the same address in another case, and for an account without a password', async () => {

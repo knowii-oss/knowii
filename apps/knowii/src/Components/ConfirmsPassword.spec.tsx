@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactElement, ReactNode } from 'react';
+import { act, createEvent, fireEvent, render as renderOnly, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ActionProofState } from '@knowii/common';
+import { AppDataProvider } from '@knowii/common';
+import { Toaster } from '@/Components/ui';
 import ConfirmsPassword from './ConfirmsPassword';
 
 const axiosGet = vi.fn();
@@ -19,6 +22,14 @@ vi.mock('axios', () => ({
 }));
 
 const onConfirm = vi.fn();
+
+const withMessages = ({ children }: { children: ReactNode }) => (
+  <AppDataProvider>
+    {children}
+    <Toaster />
+  </AppDataProvider>
+);
+const render = (ui: ReactElement) => renderOnly(ui, { wrapper: withMessages });
 
 function renderDialog() {
   render(<ConfirmsPassword onConfirm={onConfirm}>{(start) => <button onClick={start}>Turn on</button>}</ConfirmsPassword>);
@@ -69,6 +80,34 @@ describe('ConfirmsPassword', () => {
 
     expect(await screen.findByText('This password does not match our records.')).toBeInTheDocument();
     expect(screen.getByLabelText('Password')).toHaveFocus();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [500, 'We could not check the password. Try again.'],
+    // Without an answer, there is no response
+    [undefined, 'We could not check the password. Try again.'],
+    [429, 'Too many tries. Wait a minute, then try again.'],
+  ])('says once that nobody looked at the password (%s), and keeps it', async (status, words) => {
+    axiosPost.mockRejectedValue(status === undefined ? {} : { response: { status, data: { message: 'Server Error' } } });
+    renderDialog();
+
+    await typeThePassword('the-password');
+
+    expect(await screen.findAllByText(words)).toHaveLength(1);
+    expect(screen.getByLabelText('Password')).toHaveValue('the-password');
+    expect(screen.getByLabelText('Password')).toHaveFocus();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('says that the action did not start when the server does not answer the first question', async () => {
+    axiosGet.mockRejectedValue({});
+    renderDialog();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+
+    expect(await screen.findByText('We could not ask for your password. Try again.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(onConfirm).not.toHaveBeenCalled();
   });
 

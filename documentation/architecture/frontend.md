@@ -93,8 +93,16 @@ The policy has no `'unsafe-inline'` for scripts or styles ([ADR 0007](../adr/000
 
 1. Zod schemas in `libs/common/src/lib/types` describe the entities (`community.schema.ts`) and in `libs/common/src/lib/api` the requests and responses (`create-space-request.schema.ts`).
 2. Forms use react-hook-form with the Zod resolver. The limits come from `libs/common/src/lib/constants.ts`, aligned with `App\Constants`.
-3. The Knowii API client (`libs/common/src/lib/api/knowii-api-client.ts`) is the only place that calls `fetch` for the API. API paths are constants in `constants.ts`. New methods use `apiRequest()` (`api-result.ts`): it parses `data` with a Zod schema and returns an `ApiResult` (`ok`, `data` or `message` and field `errors`), never throws.
+3. The Knowii API client (`libs/common/src/lib/api/knowii-api-client.ts`) is the only place that calls `fetch` for the API. API paths are constants in `constants.ts`. New methods use `apiRequest()` (`api-result.ts`): it parses `data` with a Zod schema and returns an `ApiResult` (`ok`, `data` or `message` and field `errors`), never throws. The words of a refusal come from there too: point 5.
 4. Zod parses without compiled code (`z.config({ jitless: true })` in `apps/knowii/src/zod-setup.ts`), so a page load gives no report of the Content Security Policy (#1777). Zod reads the setting when it creates a schema: `zod-setup.ts` is the first import of `main.tsx` (and of any other entry point), checked by `zod-setup.spec.ts`.
+5. The words of a refusal (#1595). `message` of an `ApiResult` is ready for the person, so a component shows it as it is and never reads the status to choose words, except when it knows more ("This step is not in the program any more."). The rule is in `callApi()`:
+   1. The words of the server, when it wrote them for the person: the answer has the category `business`, or the status 400, 409 or 422 without the category `technical`. A 400 gives the text of its first field. The result then has `isRule: true`.
+   2. Else the words of the application, for each action the same: `REFUSAL_WORDS` for no answer, 401, 403, 404, 419 and 429.
+   3. Else what did not work: `couldNot('save the post')`, which each function of the client names.
+
+   `refusals.spec.ts` calls every function of the client with every kind of answer, so a new function cannot show "Internal Server Error". `screen-words.spec.ts` reads every text of the source and refuses "Failed to", "Please", "successfully", "Try again later" and "Success".
+
+6. A form shows a refusal once. `refusalBesideFields()` (`refusal-words.ts`) puts each text at its field and gives back what no field shows, for a toast. The list of its fields names exactly the ones that render an `InputError`: a text for another field would else be lost. `InputError` is an alert, so a screen reader reads it without a toast.
 
 ## Real time
 

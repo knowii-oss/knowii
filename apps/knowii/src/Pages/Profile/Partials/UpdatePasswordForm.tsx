@@ -41,8 +41,8 @@ export default function UpdatePasswordForm() {
         const tokens = removed === 1 ? '1 API token was removed.' : `${removed} API tokens were removed.`;
         showToast({
           severity: 'success',
-          summary: 'Success',
-          detail: removed > 0 ? `Password updated successfully. ${tokens}` : 'Password updated successfully.',
+          summary: 'Password changed',
+          ...(removed > 0 ? { detail: tokens } : {}),
         });
       },
       onError: (errors) => {

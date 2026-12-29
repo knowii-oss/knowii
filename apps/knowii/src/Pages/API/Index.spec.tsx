@@ -6,7 +6,7 @@ import { AppDataProvider } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import ApiTokensPage from './Index';
 
-const FAILED = 'The token was not deleted. Try again later.';
+const FAILED = 'We could not delete the token. Try again.';
 
 const routerDelete = vi.fn();
 const post = vi.fn();

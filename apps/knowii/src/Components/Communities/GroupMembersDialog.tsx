@@ -22,7 +22,6 @@ import {
   useFocusOnRefusal,
   sentence,
 } from '@/Components/ui';
-import { LOST_CONNECTION } from '@/Components/LostConnection';
 import { AccessLengthField, ChangeEndDialog, endWords, lastDayError, NO_END, useZone } from './AccessEnd';
 import { EndedReasons, howItEnds, ReasonList, RemoveQuestion, whyTheyStay } from './AccessReasons';
 
@@ -261,8 +260,7 @@ export function GroupMembersDialog(props: { communityCuid: string; group: Access
     }
     const result = await knowiiApiClient.communities.accessGroups.members.remove(communityCuid, group.cuid, member.cuid);
     if (!result.ok) {
-      // Without an answer of the server, the status is 0
-      return result.status === 0 ? `${LOST_CONNECTION.summary}. ${LOST_CONNECTION.detail}` : result.message;
+      return result.message;
     }
     setRemoving(null);
     const stays = result.data;

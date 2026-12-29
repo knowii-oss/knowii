@@ -1,6 +1,16 @@
 import { z } from 'zod';
 import { afterEach, vi } from 'vitest';
-import { apiPageRequest, apiPageRequestWith, apiPath, apiRequest, apiRequestWith, readLiveSocketIdWith } from './api-result';
+import {
+  apiMetadataRequest,
+  apiPageRequest,
+  apiPageRequestWith,
+  apiPath,
+  apiRequest,
+  apiRequestWith,
+  couldNot,
+  readLiveSocketIdWith,
+  REFUSAL_WORDS,
+} from './api-result';
 
 function respond(status: number, body?: unknown) {
   vi.spyOn(globalThis, 'fetch').mockResolvedValue(
@@ -20,7 +30,50 @@ describe('apiRequest', () => {
   it('returns the message and the field errors of a failure', async () => {
     respond(400, { category: 'business', type: 'validationIssue', message: 'Invalid', errors: { name: ['Too short'] } });
     const result = await apiRequest('post', '/api', z.object({}), 'Failed', { name: 'a' });
-    expect(result).toEqual({ ok: false, status: 400, message: 'Invalid', errors: { name: ['Too short'] } });
+    expect(result).toEqual({ ok: false, status: 400, message: 'Too short', errors: { name: ['Too short'] }, isRule: true });
+  });
+
+  // Every function and every status: refusals.spec.ts
+  it('gives the words of the application for a refusal that the server did not write for the person (#1595)', async () => {
+    respond(403, { category: 'security', type: 'authorizationIssue', message: 'This action is unauthorized.' });
+    expect(await apiRequest('post', '/api', null, couldNot('save the post'))).toEqual({
+      ok: false,
+      status: 403,
+      message: 'You cannot do this any more. Reload the page.',
+      errors: {},
+    });
+
+    respond(500, { category: 'technical', type: 'internalError', message: 'Internal Server Error' });
+    expect(await apiRequest('post', '/api', null, couldNot('save the post'))).toMatchObject({
+      status: 500,
+      message: 'We could not save the post. Try again.',
+    });
+  });
+
+  it('keeps the metadata of a refusal with words, such as a limit of the plan', async () => {
+    const metadata = { reason: 'limit_reached' };
+    respond(403, {
+      category: 'business',
+      type: 'authorizationIssue',
+      message: 'This community has 3 spaces, the most of its plan.',
+      metadata,
+    });
+    expect(await apiMetadataRequest('post', '/api', z.object({}), couldNot('create the space'))).toEqual({
+      ok: false,
+      status: 403,
+      message: 'This community has 3 spaces, the most of its plan.',
+      errors: {},
+      isRule: true,
+      metadata,
+    });
+  });
+
+  it('a refusal without JSON keeps its status, and a success without JSON is a failure', async () => {
+    const page = (status: number) => vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('<html></html>', { status }));
+    page(502);
+    expect(await apiRequest('get', '/api', null, 'Failed')).toEqual({ ok: false, status: 502, message: 'Failed', errors: {} });
+    page(200);
+    expect(await apiRequest('get', '/api', null, 'Failed')).toEqual({ ok: false, status: 0, message: REFUSAL_WORDS.noAnswer, errors: {} });
   });
 
   it('sends the HTTP method in uppercase (fetch does not normalize PATCH)', async () => {
@@ -51,7 +104,7 @@ describe('apiRequest', () => {
     expect(await apiRequest('get', '/api', z.object({ name: z.string() }), 'Failed')).toMatchObject({ ok: false, message: 'Failed' });
 
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
-    expect(await apiRequest('get', '/api', null, 'Failed')).toEqual({ ok: false, status: 0, message: 'Failed', errors: {} });
+    expect(await apiRequest('get', '/api', null, 'Failed')).toEqual({ ok: false, status: 0, message: REFUSAL_WORDS.noAnswer, errors: {} });
   });
 });
 
@@ -83,6 +136,7 @@ describe('apiRequestWith (#1396)', () => {
       status: 422,
       message: 'This community is by invitation only. Ask the team for an invitation.',
       errors: {},
+      isRule: true,
     });
   });
 });
@@ -119,11 +173,11 @@ describe('apiPageRequest', () => {
     respond(200, { message: 'Answers', data: [], metadata: { pagination } });
     expect(await apiPageRequestWith('/api', item, counts, 'Failed')).toMatchObject({ ok: false, status: 200, message: 'Failed' });
 
-    respond(403, { message: 'This action is unauthorized.' });
+    respond(403, { category: 'business', message: 'Only the members of the community read the answers.' });
     expect(await apiPageRequestWith('/api', item, counts, 'Failed')).toMatchObject({
       ok: false,
       status: 403,
-      message: 'This action is unauthorized.',
+      message: 'Only the members of the community read the answers.',
     });
   });
 });

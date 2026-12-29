@@ -463,11 +463,11 @@ describe('JoinCommunity from a link to a program (#1883)', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Join Atlas Garden' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('We got no answer. Try again.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server. Check your connection, then try again.');
     const button = screen.getByRole('button', { name: 'Join Atlas Garden' });
     expect(button).toHaveFocus();
     expect(button).toHaveAttribute('aria-busy', 'false');
-    expect(button).toHaveAccessibleDescription(`${JOIN_NOTE} We got no answer. Try again.`);
+    expect(button).toHaveAccessibleDescription(`${JOIN_NOTE} Could not reach the server. Check your connection, then try again.`);
   });
 
   // The first press joined, and its answer got lost: the second one learns that the person is a member
@@ -475,13 +475,18 @@ describe('JoinCommunity from a link to a program (#1883)', () => {
     page.user = { cuid: 'u9' };
     window.history.replaceState({}, '', PROGRAM);
     vi.spyOn(knowiiApiClient.communities.members, 'join')
-      .mockResolvedValueOnce({ ok: false, status: 0, message: 'We got no answer. Try again.', errors: {} })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 0,
+        message: 'Could not reach the server. Check your connection, then try again.',
+        errors: {},
+      })
       .mockResolvedValueOnce({ ok: false, status: 422, message: 'You are already a member of this community', errors: {}, landing });
     renderJoin({ fromProgramLink: true });
     const button = screen.getByRole('button', { name: 'Join Atlas Garden' });
 
     await userEvent.click(button);
-    expect(await screen.findByRole('alert')).toHaveTextContent('We got no answer. Try again.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server. Check your connection, then try again.');
     expect(router.reload).not.toHaveBeenCalled();
     await userEvent.click(button);
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('You joined Atlas Garden'));

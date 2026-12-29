@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { router, useForm } from '@inertiajs/react';
 import { useRoute } from 'ziggy-js';
+import { couldNot } from '@knowii/common';
 import type { ActionProofState, ApiToken, ApiTokenExpiry, Permission } from '@knowii/common';
 import {
   API_TOKEN_DEFAULT_EXPIRY,
@@ -94,7 +95,7 @@ function proofErrorOf(errors: Partial<Record<string, string>>): string | undefin
   return errors['proof'];
 }
 
-const DELETE_FAILED = 'The token was not deleted. Try again later.';
+const DELETE_FAILED = couldNot('delete the token');
 
 const expiryOptions = API_TOKEN_EXPIRY_CHOICES.map((value) => ({ value, label: API_TOKEN_EXPIRY_LABELS[value] }));
 

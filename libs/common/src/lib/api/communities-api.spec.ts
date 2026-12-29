@@ -32,6 +32,7 @@ describe('the deletion of a community', () => {
       status: 422,
       message: 'Invalid',
       errors: { name: ['Give the name of the community to delete it'] },
+      isRule: true,
     });
   });
 
@@ -40,7 +41,7 @@ describe('the deletion of a community', () => {
 
     expect(await knowiiApiClient.communities.delete({ community: { cuid: 'c1' }, name: 'Knowledge Builders' })).toMatchObject({
       ok: false,
-      message: 'The community was not deleted. Try again later.',
+      message: 'Could not reach the server. Check your connection, then try again.',
     });
   });
 });

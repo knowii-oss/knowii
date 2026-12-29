@@ -122,7 +122,7 @@ function useProgramPages(first: Paginated<UserProgram>) {
     const result = await knowiiApiClient.users.programs.list(pages.nextOffset);
     setLoading(false);
     if (!result.ok) {
-      showToast({ severity: 'error', summary: PROGRAM_WORDS.didNotWork });
+      showToast({ severity: 'error', summary: result.message });
       return;
     }
     // A program can move between two pages when the person uses another tab

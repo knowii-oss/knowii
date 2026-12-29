@@ -167,7 +167,8 @@ describe('the errors of the server in the form "Update Password"', () => {
 
     await fillAndSave('my-password', 'A-new-password-of-2026!');
 
-    expect(await screen.findByText('Password updated successfully. 2 API tokens were removed.')).toBeInTheDocument();
+    expect(await screen.findByText('Password changed')).toBeInTheDocument();
+    expect(screen.getByText('2 API tokens were removed.')).toBeInTheDocument();
   });
 
   it('says under the new password that it needs at least 12 characters, and that it removes the API tokens', () => {

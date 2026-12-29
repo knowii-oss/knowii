@@ -433,7 +433,7 @@ The page without access has a third form, for `programs.show` of an open shared 
 
 1. The words come from the form of the address, never from a program.
 2. The server sends the cuid, the name, the slug and the setting of the community, and nothing else: no description, no picture, no count, no team. The description of a community without a public page stays for its members.
-3. "Join" is the button of today, with its states: busy, refused with the message at the button, offline with "We got no answer. Try again." When the join worked and its answer got lost, the next press goes on as after the join.
+3. "Join" is the button of today, with its states: busy, refused with the message at the button, offline with "Could not reach the server. Check your connection, then try again." When the join worked and its answer got lost, the next press goes on as after the join.
 4. The focus is on the title at the load, and after the join on the title of the program. At 360 px the button has the full width and is on the first screen.
 5. Nobody joins without a press, also after a sign-up.
 6. The path at the top names the community without a link. "We did not find the program of this link." stays on the screen until the person closes it.

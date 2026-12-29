@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { http, router } from '@inertiajs/react';
 import type * as Common from '@knowii/common';
 import type { CurrentUser } from '@knowii/common';
-import { AppDataProvider } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import UpdateProfileInformationForm from './UpdateProfileInformationForm';
 
 /*
@@ -209,6 +209,26 @@ describe('the errors of the server in the profile form (#1688)', () => {
     await userEvent.type(usernameField(), 'ada lovelace');
     expect(screen.getByRole('alert')).toHaveTextContent('Use only the letters a to z, numbers and dashes for the username.');
     expect(server.requests).toHaveLength(0);
+  });
+
+  it.each<[string, Awaited<ReturnType<typeof knowiiApiClient.users.isUsernameAvailable>>, string | null]>([
+    [
+      'says that a username is taken only when the server says it',
+      { ok: true, message: '', data: { isUsernameAvailable: false } },
+      'The username is already taken.',
+    ],
+    ['says nothing when the check does not work: the save checks it too', { ok: false, status: 500, message: 'No', errors: {} }, null],
+  ])('%s', async (_name, answer, words) => {
+    const check = vi.spyOn(knowiiApiClient.users, 'isUsernameAvailable').mockResolvedValue(answer);
+    renderForm();
+
+    await userEvent.type(usernameField(), '-lovelace');
+    await waitFor(() => expect(check).toHaveBeenCalled());
+    // "Save" waits for the check
+    await waitFor(() => expect(saveIsOff()).toBe(false), { timeout: 3000 });
+
+    expect(screen.queryAllByRole('alert').map((alert) => alert.textContent)).toEqual(words === null ? [] : [words]);
+    expect(usernameField()).toHaveValue('ada-lovelace');
   });
 
   it('removes the errors with "Reset", which puts the stored values back', async () => {

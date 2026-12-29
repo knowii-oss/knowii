@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { AccessGroup, AccessGroupMember, AccessReason, CommunityRole, OwnAccess } from '@knowii/common';
-import { AppDataProvider, isolate, knowiiApiClient, MAX_ENDED_ACCESS_REASONS } from '@knowii/common';
+import { AppDataProvider, isolate, knowiiApiClient, MAX_ENDED_ACCESS_REASONS, REFUSAL_WORDS } from '@knowii/common';
 import { AccountTimeZoneProvider, Toaster } from '@/Components/ui';
 import { accessReason } from '@/test-utils/access-reasons';
 import { sentenceText } from '@/test-utils/sentence-text';
@@ -238,7 +238,7 @@ describe('the reasons of a member of a group (#1452)', () => {
   });
 
   it('says in the question that the server did not answer', async () => {
-    vi.spyOn(members, 'remove').mockResolvedValue({ ok: false, status: 0, message: 'Failed to remove the member.', errors: {} });
+    vi.spyOn(members, 'remove').mockResolvedValue({ ok: false, status: 0, message: REFUSAL_WORDS.noAnswer, errors: {} });
     const dialog = await openWith(person('u1', 'Ada Lind', [accessReason('manual')]));
 
     await userEvent.click(dialog.getByRole('button', { name: 'Remove Ada Lind from the group' }));

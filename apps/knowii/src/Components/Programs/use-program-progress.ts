@@ -14,7 +14,6 @@ import {
   markRefusalToast,
   outdatedToast,
   programAction,
-  refusalText,
   refusalToast,
   showRefusal,
   triedToast,
@@ -431,7 +430,7 @@ export function useProgramProgress(
             readAgain();
             return { ...result, message: PROGRAM_WORDS.programChanged };
           }
-          return { ...result, message: (await showLeft(result)) ? PROGRAM_WORDS.youLeft : refusalText(result) };
+          return { ...result, message: (await showLeft(result)) ? PROGRAM_WORDS.youLeft : result.message };
         }
         show(result.data.data);
         return {
@@ -494,7 +493,7 @@ export function useProgramProgress(
       leave: async (forget) => {
         const result = await run(() => programs.leave(community.cuid, loaded.cuid, forget));
         if (!result.ok) {
-          return refusalText(result);
+          return result.message;
         }
         // What is left of the marks is the answer of the server. Without one, the page says at least that the person left
         const read = await programs.get(community.cuid, loaded.cuid);

@@ -129,11 +129,10 @@ describe('CreateCommunityDialog', () => {
     shared.legalPages = [];
     vi.spyOn(knowiiApiClient.communities, 'isNameAvailable').mockResolvedValue({ ok: true, message: '', data: { available: true } });
     const create = vi.spyOn(knowiiApiClient.communities, 'create').mockResolvedValue({
-      type: 'success',
-      category: 'business',
+      ok: true,
       message: 'Community created',
       data: { cuid: 'c1', name: 'Gardeners', slug: 'gardeners', description: '', visibility: 'private' } as Community,
-    } as Awaited<ReturnType<typeof knowiiApiClient.communities.create>>);
+    });
     vi.spyOn(router, 'visit').mockImplementation(() => undefined);
     renderDialog();
 
@@ -172,15 +171,14 @@ describe('CreateCommunityDialog', () => {
     expect(line).not.toContainElement(link);
   });
 
-  it('opens the new community after the create, and shows the toast there (#1576)', async () => {
+  it('opens the new community after the create (#1576), and no message covers its first question (#1595)', async () => {
     vi.spyOn(knowiiApiClient.communities, 'isNameAvailable').mockResolvedValue({ ok: true, message: '', data: { available: true } });
     const community = { cuid: 'c1', name: 'Gardeners', slug: 'gardeners', description: '', visibility: 'private' } as Community;
     const create = vi.spyOn(knowiiApiClient.communities, 'create').mockResolvedValue({
-      type: 'success',
-      category: 'business',
+      ok: true,
       message: 'Community created',
       data: community,
-    } as Awaited<ReturnType<typeof knowiiApiClient.communities.create>>);
+    });
     let finishVisit: () => void = () => undefined;
     const visit = vi.spyOn(router, 'visit').mockImplementation((_url, options) => {
       finishVisit = () => options?.onFinish?.({} as never);
@@ -206,12 +204,42 @@ describe('CreateCommunityDialog', () => {
     expect(submit).toHaveAttribute('aria-busy', 'true');
     expect(submit).toHaveFocus();
     expect(onHide).not.toHaveBeenCalled();
-    expect(screen.queryByText('Community created successfully')).not.toBeInTheDocument();
 
     finishVisit();
 
-    expect(await screen.findByText('Community created successfully')).toBeInTheDocument();
-    expect(onHide).toHaveBeenCalledOnce();
+    await waitFor(() => expect(onHide).toHaveBeenCalledOnce());
+    expect(screen.queryByText(/Community created/)).not.toBeInTheDocument();
+  });
+
+  describe('a create that is refused (#1595)', () => {
+    const refuse = async (answer: { status: number; message: string; errors?: Record<string, string[]> }) => {
+      vi.spyOn(knowiiApiClient.communities, 'isNameAvailable').mockResolvedValue({ ok: true, message: '', data: { available: true } });
+      const create = vi.spyOn(knowiiApiClient.communities, 'create').mockResolvedValue({ ok: false, errors: {}, ...answer });
+      const { onHide } = renderDialog();
+      await userEvent.type(screen.getByLabelText('Name'), 'Gardeners');
+      await userEvent.type(screen.getByLabelText('Description'), 'A place to grow');
+      const button = () => screen.getByRole('button', { name: 'Create the community' });
+      await waitFor(() => expect(button()).toBeEnabled());
+      await userEvent.click(button());
+      expect(await screen.findAllByText(answer.message)).toHaveLength(1);
+      expect(onHide).not.toHaveBeenCalled();
+      // The words stay, and the next try is one press away
+      expect(screen.getByLabelText('Name')).toHaveValue('Gardeners');
+      expect(screen.getByLabelText('Description')).toHaveValue('A place to grow');
+      await waitFor(() => expect(button()).toBeEnabled());
+      await userEvent.click(button());
+      await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(button()).toBeEnabled());
+    };
+
+    it('says it once at the field, keeps the words, and lets the person try again', async () => {
+      await refuse({ status: 400, message: 'Choose another name.', errors: { name: ['Choose another name.'] } });
+      expect(screen.getByLabelText('Name')).toHaveAttribute('aria-invalid', 'true');
+    });
+
+    it('says it once beside the form when no field shows it, and keeps the words', async () => {
+      await refuse({ status: 500, message: 'We could not create the community. Try again.' });
+    });
   });
 
   it('closes at once when only the visibility changed, and asks once there is text (#1563)', async () => {
@@ -262,11 +290,12 @@ describe('CreateCommunityDialog', () => {
     it('shows the words of the server in the dialog when the page was older than the limit', async () => {
       vi.spyOn(knowiiApiClient.communities, 'isNameAvailable').mockResolvedValue({ ok: true, message: '', data: { available: true } });
       vi.spyOn(knowiiApiClient.communities, 'create').mockResolvedValue({
-        type: 'validationIssue',
-        category: 'business',
+        ok: false,
+        status: 400,
         message: LIMIT,
         errors: { visibility: [LIMIT] },
-      } as Awaited<ReturnType<typeof knowiiApiClient.communities.create>>);
+        isRule: true,
+      });
       renderDialog();
 
       await userEvent.type(screen.getByLabelText('Name'), 'Gardeners');

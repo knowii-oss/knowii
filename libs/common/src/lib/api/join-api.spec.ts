@@ -80,9 +80,9 @@ describe('the joins and the page after a join (#1398)', () => {
     };
 
     const landing = '/community/atlas/program/first-steps';
-    expect(await joined({ landing })).toEqual({ ok: false, status: 422, ...refusal, landing });
+    expect(await joined({ landing })).toEqual({ ok: false, status: 422, ...refusal, isRule: true, landing });
     for (const metadata of [undefined, null, {}, { landing: '//elsewhere.example' }]) {
-      expect(await joined(metadata)).toEqual({ ok: false, status: 422, ...refusal });
+      expect(await joined(metadata)).toEqual({ ok: false, status: 422, ...refusal, isRule: true });
     }
   });
 

@@ -15,7 +15,7 @@ import type {
   ProgramStep,
   Space,
 } from '@knowii/common';
-import { AppDataProvider, isolate, knowiiApiClient } from '@knowii/common';
+import { AppDataProvider, isolate, knowiiApiClient, couldNot, refusalWords } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import EventPage from '@/Pages/Events/Show';
 import ResourcePage from '@/Pages/Resources/Show';
@@ -570,10 +570,10 @@ describe('a step that is a whole space (#1865)', () => {
   });
 
   it('stays, and says it, when the mark is refused', async () => {
-    markStep.mockResolvedValue({ ok: false, status: 500, message: 'This did not work', errors: {} });
+    markStep.mockResolvedValue({ ok: false, status: 500, message: 'We could not mark the step as done. Try again.', errors: {} });
     showSpace([FIRST, SPACE, LAST]);
     await userEvent.click(button('Mark as done'));
-    expect(await screen.findByText('This did not work. Try again in a moment.')).toBeInTheDocument();
+    expect(await screen.findByText('We could not mark the step as done. Try again.')).toBeInTheDocument();
     expect(button('Mark as done')).toBeInTheDocument();
   });
 
@@ -949,15 +949,14 @@ describe('a lesson of a whole course (#1865)', () => {
     [401, 'Lesson 1 is not marked as done: you are signed out.'],
     [403, 'You cannot open this lesson any more.'],
     [404, 'You cannot open this lesson any more.'],
-    [500, 'This did not work. Try again in a moment.'],
+    [500, 'We could not mark the lesson as done. Try again.'],
   ])('stays when the mark is refused with a %i, and says why', async (status, words) => {
     const ask = vi.fn().mockResolvedValue(new Response(''));
     vi.stubGlobal('fetch', ask);
-    complete.mockResolvedValue({ ok: false, status, message: 'The text of the server', errors: {} });
+    complete.mockResolvedValue({ ok: false, status, message: refusalWords(status, couldNot('mark the lesson as done')), errors: {} });
     showLesson([FIRST, courseStep(0), LAST], 1, []);
     await userEvent.click(nextLink());
     expect(await screen.findByText(words)).toBeInTheDocument();
-    expect(screen.queryByText('The text of the server')).toBeNull();
     expect(router.visit).not.toHaveBeenCalled();
     expect(button('Mark as done')).toBeInTheDocument();
     // The page is asked for once, so the sign-in comes back to it

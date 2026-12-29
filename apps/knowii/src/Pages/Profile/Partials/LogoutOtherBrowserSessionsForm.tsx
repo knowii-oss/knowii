@@ -43,7 +43,7 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
       preserveScroll: true,
       onSuccess: () => {
         closeModal();
-        showToast({ severity: 'success', summary: 'Success', detail: 'Your other browsers are signed out.' });
+        showToast({ severity: 'success', summary: 'Your other browsers are signed out' });
       },
       onError: () => refused(),
       onFinish: () => form.reset(),
@@ -54,7 +54,7 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
   const logoutWithProof = () => {
     router.delete(route(DESTROY_OTHER_BROWSER_SESSIONS_URL), {
       preserveScroll: true,
-      onSuccess: () => showToast({ severity: 'success', summary: 'Success', detail: 'Your other browsers are signed out.' }),
+      onSuccess: () => showToast({ severity: 'success', summary: 'Your other browsers are signed out' }),
       onError: (errors) =>
         showToast({ severity: 'error', summary: errors['proof'] ?? 'Your other browsers are not signed out. Try again.' }),
     });

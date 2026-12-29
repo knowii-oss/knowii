@@ -130,7 +130,7 @@ it.each([
   ],
   [refusal(422, 'You cannot open this page any more.', { 'pages.0': ['x'] }), 'You cannot open this page any more.', false],
   [refusal(0, ''), 'The free preview did not change: no connection. Try again.', false],
-  [refusal(500, 'Server Error'), 'The free preview did not change. Try again.', false],
+  [refusal(500, 'We could not change the free preview. Try again.'), 'We could not change the free preview. Try again.', false],
 ])('goes back to what it was when the server refuses, and says why', async (refused, text, isLimit) => {
   change.mockResolvedValue(refused);
   const { free, access, step } = open(programWith({ a: 'locked' }));

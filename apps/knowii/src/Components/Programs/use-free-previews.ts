@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import type { ApiResult, Community, FreePreviewChange, Program, ProgramPageAccess } from '@knowii/common';
-import { HttpStatus, knowiiApiClient, useSocket } from '@knowii/common';
+import { knowiiApiClient, useSocket } from '@knowii/common';
 import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
 import type { EditStep } from './path-editor';
 import { counts } from './path-editor';
@@ -126,11 +126,7 @@ const withNewer = (known: Known, newer: Marks): Known => ({
 });
 
 const refusalOf = ({ status, message }: Extract<ApiResult<never>, { ok: false }>): string =>
-  status === HttpStatus.UNPROCESSABLE_ENTITY
-    ? message
-    : status === 0
-      ? 'The free preview did not change: no connection. Try again.'
-      : FREE_PREVIEW_WORDS.didNotChange;
+  status === 0 ? 'The free preview did not change: no connection. Try again.' : message;
 
 /**
  * The page of a refusal: the server gives its place in the request, "pages.1"

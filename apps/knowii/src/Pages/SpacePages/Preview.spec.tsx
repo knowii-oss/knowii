@@ -3,8 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { ApiResult, Community, FreePreview, Program } from '@knowii/common';
-import { AppDataProvider, freePreviewSchema, knowiiApiClient } from '@knowii/common';
-import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
+import { AppDataProvider, freePreviewSchema, knowiiApiClient, REFUSAL_WORDS, couldNot, refusalWords } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import { followedOf, programOf, programStepOf } from '@/test-utils/programs';
 import FreePreviewPage from './Preview';
@@ -230,10 +229,10 @@ describe('The page of a free lesson', () => {
     for (const [status, words] of [
       [0, 'This lesson is not marked as done.'],
       [401, 'This lesson is not marked as done: you are signed out.'],
-      [429, PROGRAM_WORDS.tooMany],
-      [500, PROGRAM_WORDS.didNotWork],
+      [429, REFUSAL_WORDS.tooManyTries],
+      [500, 'We could not mark the lesson as done. Try again.'],
     ] as const) {
-      markDone.mockResolvedValueOnce(refused(status, 'The text of the server'));
+      markDone.mockResolvedValueOnce(refused(status, refusalWords(status, couldNot('mark the lesson as done'))));
       await userEvent.click(screen.getByRole('button', { name: 'Mark as done' }));
       expect(await screen.findByText(words)).toBeTruthy();
     }

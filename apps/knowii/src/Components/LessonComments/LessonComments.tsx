@@ -111,7 +111,7 @@ export function LessonComments({
     const result = await knowiiApiClient.communities.pages.setCommentsClosed(community.cuid, space.cuid, page.cuid, false);
     setSaving(false);
     if (!result.ok) {
-      showToast({ severity: 'error', summary: LESSON_COMMENTS_WORDS.didNotChange });
+      showToast({ severity: 'error', summary: result.message });
       return;
     }
     turnedOn.current = true;
