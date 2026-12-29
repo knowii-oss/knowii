@@ -5,7 +5,7 @@ import { FaVideo } from 'react-icons/fa6';
 import { canStillJoin, isOver } from '@/Components/Events/event-state';
 import { Button, cn, useAccountTimeZone } from '@/Components/ui';
 import type { MakesConnection } from './connection';
-import { PeopleThere } from './PeopleThere';
+import { PeopleThere, othersOf } from './PeopleThere';
 import type { RoomIds, RoomSessionState } from './room-session';
 import { RoomSession, hasSessionEnded } from './room-session';
 import { ROOM_WORDS, doorTime, roomTime } from './room-words';
@@ -121,7 +121,7 @@ function EventRoomBlock({ session, event, now, isHere }: EventRoomBlockProps) {
     setRefusal(await session.open());
   };
 
-  const people = room?.people ?? [];
+  const people = othersOf(room, user?.cuid ?? '');
   const host = event.host?.name ?? null;
   const opensAt = room ? toDate(room.opens_at) : new Date(toDate(event.starts_at).getTime() - OPENS_BEFORE_MS);
   const isEarly = now < opensAt;
