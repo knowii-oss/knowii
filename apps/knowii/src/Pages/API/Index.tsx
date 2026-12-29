@@ -21,6 +21,7 @@ import ActionSection from '@/Components/ActionSection';
 import FormSection from '@/Components/FormSection';
 import ActionProofNotice from '@/Components/ActionProofNotice';
 import { useConfirmsPassword } from '@/Components/ConfirmsPassword';
+import { EXPIRED_FORM_ERROR } from '@/Components/LostConnection';
 import type { BreadcrumbItem } from '@/Components/ui';
 import {
   Button,
@@ -211,7 +212,8 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
           setDeleting(null);
           showToast({ severity: 'success', summary: 'Token deleted' });
         },
-        onError: (errors) => resolve(Object.values(errors)[0] ?? DELETE_FAILED),
+        // The message of the application says that the page was open for too long (LostConnection)
+        onError: (errors) => resolve(EXPIRED_FORM_ERROR in errors ? undefined : (Object.values(errors)[0] ?? DELETE_FAILED)),
         // No answer, or an answer that is no page: the error shows in the question. False: the router shows nothing itself
         onNetworkError: () => {
           resolve(DELETE_FAILED);

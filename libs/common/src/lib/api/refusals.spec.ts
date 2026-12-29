@@ -67,6 +67,7 @@ const WORDS_OF_A_STATUS: Record<number, string> = {
   401: REFUSAL_WORDS.signedOut,
   403: REFUSAL_WORDS.notAllowed,
   404: REFUSAL_WORDS.gone,
+  413: REFUSAL_WORDS.tooLarge,
   419: REFUSAL_WORDS.pageExpired,
   429: REFUSAL_WORDS.tooManyTries,
 };

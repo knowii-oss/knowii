@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { ApiToken, Permission } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
+import { EXPIRED_FORM_ERROR } from '@/Components/LostConnection';
 import ApiTokensPage from './Index';
 
 const FAILED = 'We could not delete the token. Try again.';
@@ -362,6 +363,17 @@ describe('ApiTokensPage', () => {
       expect(await within(dialog).findByRole('alert')).toHaveTextContent(words);
       expect(button).not.toHaveAttribute('aria-busy', 'true');
       expect(screen.queryByText('Token deleted')).not.toBeInTheDocument();
+    });
+
+    it('leaves the words of a page that was open for too long to the message of the application', async () => {
+      const { dialog, button, options } = await deleteToken();
+      await act(async () => {
+        options.onError({ [EXPIRED_FORM_ERROR]: 'This page was open for too long.' });
+        options.onFinish();
+      });
+      await waitFor(() => expect(button).not.toHaveAttribute('aria-busy', 'true'));
+      expect(within(dialog).queryByText(/open for too long|could not delete/)).toBeNull();
+      expect(dialog).toBeInTheDocument();
     });
 
     it('is not busy any more when the request ends without an answer', async () => {

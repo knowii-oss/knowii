@@ -50,6 +50,23 @@ async function fillAndPublish(label = 'Publish') {
   await userEvent.click(within(dialog).getByRole('button', { name: label }));
 }
 
+it('takes no more words while the post is on its way, and takes them again after a refusal', async () => {
+  let answer: (result: Awaited<ReturnType<typeof knowiiApiClient.communities.posts.create>>) => void = () => undefined;
+  vi.spyOn(knowiiApiClient.communities.posts, 'create').mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+  renderComposer();
+  await fillAndPublish();
+  const dialog = screen.getByRole('dialog');
+  const [title, body] = [within(dialog).getByLabelText('Title'), dialog.querySelector('#post-body') as HTMLElement];
+  await waitFor(() => expect(title).toHaveAttribute('readonly'));
+  await userEvent.type(body, ' and more');
+  expect(body).toHaveValue('A first post');
+
+  answer({ ok: false, status: 500, message: 'We could not publish the post. Try again.', errors: {} });
+  await waitFor(() => expect(title).not.toHaveAttribute('readonly'));
+  await userEvent.type(body, ' and more');
+  expect(body).toHaveValue('A first post and more');
+});
+
 describe('"Notify now" in the post composer (#1497)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();

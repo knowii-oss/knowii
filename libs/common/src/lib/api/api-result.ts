@@ -83,6 +83,7 @@ export const REFUSAL_WORDS = {
   notAllowed: 'You cannot do this any more. Reload the page.',
   gone: 'This is not here any more. Reload the page.',
   pageExpired: 'This page was open for too long. Reload it, then try again.',
+  tooLarge: 'This is too large to send. Make it smaller, then try again.',
   tooManyTries: 'Too many tries. Wait a minute, then try again.',
 } as const;
 
@@ -125,6 +126,8 @@ export function refusalWords(status: number, failureMessage: string): string {
       return REFUSAL_WORDS.gone;
     case HttpStatus.PAGE_EXPIRED:
       return REFUSAL_WORDS.pageExpired;
+    case HttpStatus.PAYLOAD_TOO_LARGE:
+      return REFUSAL_WORDS.tooLarge;
     case HttpStatus.TOO_MANY_REQUESTS:
       return REFUSAL_WORDS.tooManyTries;
     default:
