@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
-import type { ApiResult, Author, EventFormPermissions, EventFormRooms, EventRoom, PlanNotice, SpaceEvent } from '@knowii/common';
+import type { ApiResult, Author, EventFormPermissions, EventFormRooms, EventRoom, PlanNotice, Space, SpaceEvent } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { AccountTimeZoneProvider, Toaster } from '@/Components/ui';
 import { EVENT_TEST_NOW, eventFixture, eventsCommunity, eventsRoute, eventsSpace } from '@/test-utils/events';
@@ -80,9 +80,17 @@ interface Options {
   accountZone?: string | null;
   rooms?: EventFormRooms | null;
   noRooms?: PlanNotice | undefined;
+  space?: Space;
 }
 
-function renderForm({ event = null, permissions = HOST, accountZone = 'Europe/Brussels', rooms = null, noRooms }: Options = {}) {
+function renderForm({
+  event = null,
+  permissions = HOST,
+  accountZone = 'Europe/Brussels',
+  rooms = null,
+  noRooms,
+  space = eventsSpace,
+}: Options = {}) {
   return render(
     <AppDataProvider>
       <AccountTimeZoneProvider value={accountZone}>
@@ -90,7 +98,7 @@ function renderForm({ event = null, permissions = HOST, accountZone = 'Europe/Br
           <h1 id="event-form-title">{event ? 'Edit the event' : 'New event'}</h1>
           <EventForm
             community={eventsCommunity}
-            space={eventsSpace}
+            space={space}
             event={event}
             timeZones={ZONES}
             rooms={rooms}
@@ -2648,5 +2656,29 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
 
       expect(results.violations.map((violation) => violation.id)).toEqual([]);
     });
+  });
+});
+
+describe('who reads the description (#1581)', () => {
+  const described = () => expect(screen.getByRole('textbox', { name: 'Description' }));
+  const open = { ...eventsSpace, visibility: 'public' } as Space;
+
+  it('is a promise for a new event and for a draft, and a fact once it is published', () => {
+    const { unmount } = renderForm();
+    described().toHaveAccessibleDescription('Once published, every member of Tests can read this.');
+    unmount();
+    const draft = renderForm({ event: eventFixture('e1', 'Office hour', { state: 'draft', host: ME }) });
+    described().toHaveAccessibleDescription('Once published, every member of Tests can read this.');
+    draft.unmount();
+    renderForm({ event: eventFixture('e1', 'Office hour', { host: ME }) });
+    described().toHaveAccessibleDescription('Every member of Tests can read this.');
+  });
+
+  it('names the person only where the page shows their name: it shows the host', () => {
+    const { unmount } = renderForm({ space: open });
+    described().toHaveAccessibleDescription('Once published, anyone on the internet can read this, with your name.');
+    unmount();
+    renderForm({ space: open, permissions: OWNER, event: eventFixture('e1', 'Office hour', { host: GRACE }) });
+    described().toHaveAccessibleDescription('Anyone on the internet can read this.');
   });
 });

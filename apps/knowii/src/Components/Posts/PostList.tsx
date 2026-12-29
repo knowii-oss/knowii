@@ -4,6 +4,7 @@ import { knowiiApiClient, POST_URL, POSTS_PER_PAGE, useAppData, useSocket } from
 import { FaArrowUp, FaPen } from 'react-icons/fa6';
 import { SignInPrompt, useIsVisitor } from '@/Components/Reader/Reader';
 import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
+import { readersOf } from '@/Components/Spaces/readers';
 import { Button, cn, EmptyState, ErrorBoundary, focusTargetClasses, LoadMoreButton, useFocusAfterEmptyBox } from '@/Components/ui';
 import { useListAfterDrop } from '@/Components/ShownAgain/use-list-after-drop';
 import { PostCard } from './PostCard';
@@ -243,6 +244,7 @@ export function PostList({ community, space, initialPosts, canContribute, canRea
         communityCuid={community.cuid}
         spaceCuid={space.cuid}
         spaceName={space.name}
+        readers={readersOf(community, space)}
         canModerate={canModerate}
         onClose={() => setComposerOpen(false)}
         onSaved={onPublished}

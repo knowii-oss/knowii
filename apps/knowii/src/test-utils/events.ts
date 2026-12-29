@@ -15,6 +15,7 @@ export const eventsCommunity = {
   slug: 'tests',
   description: '',
   visibility: 'private',
+  join_policy: 'invitation',
   is_member: true,
 } as Community;
 

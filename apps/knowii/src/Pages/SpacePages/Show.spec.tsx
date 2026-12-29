@@ -6,6 +6,7 @@ import { router } from '@inertiajs/react';
 import type { Community, LessonQuiz, Page, Space } from '@knowii/common';
 import { AppDataProvider, isolate, knowiiApiClient } from '@knowii/common';
 import { OUTLINE_COLUMN_QUERY } from '@/Components/SpacePages/CourseOutline';
+import type { Readers } from '@/Components/Spaces/readers';
 import { handleRefusedReload, reloadWorked } from '@/Components/Spaces/refused-reload';
 import { Toaster } from '@/Components/ui';
 import { emitSocketEvent } from '@/test-utils/fake-echo';
@@ -28,10 +29,18 @@ vi.mock('@inertiajs/react', () => ({
   }),
 }));
 // The editors have their own tests: here, what the page does after a save
-vi.mock('@/Components/SpacePages/PageEditor', () => ({
-  PageEditor: ({ open, onSaved }: { open: boolean; onSaved: () => void }) =>
-    open ? <button onClick={onSaved}>Save the lesson</button> : null,
-}));
+vi.mock('@/Components/SpacePages/PageEditor', async () => {
+  const { readersSentence } = await import('@/Components/Spaces/readers-words');
+  return {
+    PageEditor: ({ open, readers, onSaved }: { open: boolean; readers: Readers | null; onSaved: () => void }) =>
+      open ? (
+        <>
+          <p data-testid="readers-of-the-page">{readers && readersSentence(readers)}</p>
+          <button onClick={onSaved}>Save the lesson</button>
+        </>
+      ) : null,
+  };
+});
 vi.mock('@/Components/SpacePages/QuizEditor', () => ({
   QuizEditor: ({ open, onChanged }: { open: boolean; onChanged: () => void }) =>
     open ? <button onClick={onChanged}>Save the quiz</button> : null,
@@ -285,6 +294,40 @@ describe('SpacePage', () => {
     expect(write).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'p2', false);
     await waitFor(() => expect(router.reload).toHaveBeenCalledWith({ only: ['page', 'pages', 'comments', 'permissions'] }));
     write.mockRestore();
+  });
+
+  it('says who reads the text in its editor, also of a free page, and at a comment after a quiz with a grade (#1581)', async () => {
+    const page = (space: Partial<Space>, free: boolean, passMark: number | null) => (
+      <AppDataProvider>
+        <SpacePage
+          {...props}
+          community={{ ...props.community, join_policy: 'invitation' }}
+          space={{ ...props.space, ...space } as Space}
+          page={{ ...props.page, free_preview: free }}
+          quiz={
+            passMark === null ? null : ({ quiz: { cuid: 'z1', pass_mark: passMark, questions: [] }, result: null } as unknown as LessonQuiz)
+          }
+          comments={{ state: 'open', off_by: null, count: 0, items: [], pagination: null }}
+          permissions={{ canManagePages: true, canManageFreePreview: true, canComment: true, canModerateComments: true }}
+        />
+      </AppDataProvider>
+    );
+    const { rerender } = render(page({ visibility: 'groups' }, true, null));
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const text = () => screen.getByTestId('readers-of-the-page');
+    expect(text()).toHaveTextContent(/^Every member of Tests can read this page\.$/);
+    const comment = () => screen.getByRole('textbox', { name: 'Write a comment' });
+    expect(comment()).toHaveAccessibleDescription('Only members with access to this space can read this.');
+
+    rerender(page({ visibility: 'groups' }, false, null));
+    expect(text()).toHaveTextContent(/^Only members with access to this space can read this\.$/);
+    rerender(page({ visibility: 'public' }, true, null));
+    expect(text()).toHaveTextContent(/^Anyone on the internet can read this, with your name\.$/);
+    rerender(page({ visibility: 'groups', type: 'course' }, true, 80));
+    expect(text()).toHaveTextContent(/^Every member of Tests can read this lesson\.$/);
+    expect(comment()).toHaveAccessibleDescription('Only the team and members who answered the quiz can read this.');
+    rerender(page({ visibility: 'groups', type: 'course' }, true, 0));
+    expect(comment()).toHaveAccessibleDescription('Only members with access to this space can read this.');
   });
 
   it('gives the change of the free preview to the people who may, not to each person who writes the pages (#1881)', async () => {

@@ -3,6 +3,7 @@ import { knowiiApiClient, useAppData, useTypedPage } from '@knowii/common';
 import { useEffect, useRef, useState } from 'react';
 import { FaListCheck } from 'react-icons/fa6';
 import { CommentSection } from '@/Components/Comments/CommentSection';
+import { readersOf } from '@/Components/Spaces/readers';
 import { Button } from '@/Components/ui';
 import { LESSON_COMMENTS_WORDS, lessonKind } from './lesson-comments-words';
 
@@ -24,6 +25,11 @@ interface LessonCommentsProps {
   space: Space;
   page: Page;
   comments: LessonCommentsData;
+  /**
+   * The quiz of the lesson has a pass mark over 0: a member reads the comments after an answer. WARNING: aligned with
+   * LessonCommentAccess.php
+   */
+  hasGradedQuiz: boolean;
   // WARNING: aligned with PageController.php
   permissions: { canManagePages: boolean; canComment: boolean; canModerateComments: boolean };
   onGoToQuiz: () => void;
@@ -56,6 +62,7 @@ export function LessonComments({
   space,
   page,
   comments,
+  hasGradedQuiz,
   permissions,
   onGoToQuiz,
   isQuizFirstAgain = false,
@@ -133,6 +140,7 @@ export function LessonComments({
       initialPagination={comments.pagination ?? undefined}
       currentUserCuid={user?.cuid ?? null}
       canComment={permissions.canComment}
+      readers={readersOf(community, space, { afterQuiz: hasGradedQuiz })}
       closed={offBy !== null}
       canModerate={permissions.canModerateComments}
       emptyText={LESSON_COMMENTS_WORDS.empty(kind)}

@@ -13,9 +13,12 @@ import {
   useAppData,
 } from '@knowii/common';
 import ResourceIcon from '@/Components/Resources/ResourceIcon';
+import { AudienceNotice } from '@/Components/Spaces/AudienceNotice';
+import type { Readers } from '@/Components/Spaces/readers';
 import {
   Button,
   Checkbox,
+  cn,
   Dialog,
   DialogCloseButton,
   InputError,
@@ -41,6 +44,10 @@ interface CreateResourceDialogProps {
   communityCuid: string;
   // The resources space that receives the resource (ADR 0015)
   space: Space;
+  /**
+   * Who can read the text now (`readersOf`). Null: not known, and the form says nothing
+   */
+  readers?: Readers | null | undefined;
   onClose: () => void;
   onResourceCreated: (newResource: CommunityResource) => void;
 }
@@ -49,7 +56,7 @@ interface CreateResourceDialogProps {
  * Add a web article to a resources space. The server fetches the page (title, description, cover image, readable
  * content), which takes a few seconds (#1131). "Keep only the link" (#1294) adds it without any request to the site.
  */
-export function CreateResourceDialog({ open, communityCuid, space, onClose, onResourceCreated }: CreateResourceDialogProps) {
+export function CreateResourceDialog({ open, communityCuid, space, readers, onClose, onResourceCreated }: CreateResourceDialogProps) {
   const { showToast } = useAppData();
   const form = useForm<NewCommunityResource>({
     resolver: zodResolver(newCommunityResourceSchema),
@@ -233,6 +240,7 @@ export function CreateResourceDialog({ open, communityCuid, space, onClose, onRe
 
         <div>
           <InputLabel htmlFor="resource-description">Why it is useful (optional)</InputLabel>
+          <AudienceNotice id="resource-description-readers" readers={readers} />
           <Controller
             name="description"
             control={form.control}
@@ -245,7 +253,9 @@ export function CreateResourceDialog({ open, communityCuid, space, onClose, onRe
                 rows={DEFAULT_TEXTAREA_ROWS}
                 maxLength={MAX_LENGTH_COMMUNITY_RESOURCE_DESCRIPTION}
                 invalid={!!errors.description}
-                aria-describedby={errors.description ? 'resource-description-error' : undefined}
+                aria-describedby={
+                  cn(errors.description && 'resource-description-error', readers && 'resource-description-readers') || undefined
+                }
               />
             )}
           />

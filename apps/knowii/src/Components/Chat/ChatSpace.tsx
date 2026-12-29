@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react';
 import type { ChatMessage, Community, Space } from '@knowii/common';
 import { knowiiApiClient, spacePresenceChannel } from '@knowii/common';
 import type { FollowSpace } from '@/Components/Notifications/thread-follow-words';
+import { readersOf } from '@/Components/Spaces/readers';
 import { ChatRoom } from './ChatRoom';
 import { spaceChatBackend } from './chat-backend';
 
@@ -51,6 +52,7 @@ export function ChatSpace(props: ChatSpaceProps) {
       firstUnreadCuid={props.firstUnreadCuid}
       currentUserCuid={props.currentUserCuid}
       canWrite={props.canWrite}
+      readers={readersOf(community, space)}
       canReact={props.canReact}
       follow={props.follow}
       presence={{

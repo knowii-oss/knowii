@@ -35,6 +35,8 @@ import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
 import { contentMenuButton } from '@/Components/Content/ContentMenu';
 import { MemberIdentity, UNDER_NAME } from '@/Components/Members/MemberIdentity';
 import { useIsVisitor } from '@/Components/Reader/Reader';
+import type { Readers } from '@/Components/Spaces/readers';
+import { isReadOutside } from '@/Components/Spaces/readers';
 import type { TypedText } from '@/typed-texts';
 import { textsOf } from '@/typed-texts';
 import { cameFromHistory, onHistoryMove } from '../../history-moves';
@@ -54,6 +56,10 @@ export interface CommentSectionProps {
   initialPagination?: Pagination | undefined;
   currentUserCuid: string | null;
   canComment: boolean;
+  /**
+   * Who can read a comment now (`readersOf`). A reply and an edit say it only where people outside the community read
+   */
+  readers?: Readers | null | undefined;
   /**
    * Nobody adds a comment here, member or not: a person who is not a member then gets no way to comment either (#1578).
    * The comments of a post marker (#1344), and the ones of a lesson that are off (#1440): apart from them, the comment
@@ -260,6 +266,8 @@ export function CommentSection(props: CommentSectionProps) {
   };
   // The lines of the comments that the page shows count as seen, those of a later page do not (#1853)
   const notifications = useNotificationsOptional();
+  // The field "Write a comment" of the page says it for the members
+  const readersOfAnswer = isReadOutside(props.readers) ? props.readers : null;
   // The loaded comments (ADR 0073): the first pages, and after a hole the page of a comment that a link named
   const [ranges, setRanges] = useState<LoadedRange[]>(() => [
     { from: 0, to: props.initialPagination?.nextOffset ?? Infinity, threads: props.initialComments },
@@ -936,8 +944,10 @@ export function CommentSection(props: CommentSectionProps) {
   // The comments, and the place of the ones that are gone while the member writes about them
   const listed = withGoneComments(comments, lostThreads, { thread: replying?.thread ?? null, edited: editing?.cuid ?? null });
   const loadedCuids = new Set(allComments(comments).map((comment) => comment.cuid));
-  // What the member can do with the words of a reply or an edit whose place is gone
+  // What the member can do with the words of a reply or an edit whose place is gone. As a new comment, the readers of the comments read
+  // them; words that can only be copied have no reader
   const lostPlace = (what: string) => ({
+    readers: canComment ? props.readers : null,
     goneNote: `${what} ${canComment ? GONE_WORDS.sendOrCopy : GONE_WORDS.copyOnly}`,
     canCopy: true,
     copyOnly: !canComment,
@@ -968,6 +978,7 @@ export function CommentSection(props: CommentSectionProps) {
               label="Edit your comment"
               submitLabel="Save"
               initialBody={comment.body ?? ''}
+              readers={readersOfAnswer}
               text={texts.edit(comment.cuid) ?? undefined}
               autoFocus={!editing.isBack}
               onSubmit={(values) => (isDeleted ? create(values.body, null, () => endEdit(comment)) : save(comment, values.body))}
@@ -1122,6 +1133,7 @@ export function CommentSection(props: CommentSectionProps) {
                                 submitLabel="Reply"
                                 initialBody={replyStart(replying)}
                                 startsWithName={replyStart(replying) !== ''}
+                                readers={readersOfAnswer}
                                 text={texts.reply(replying.target.cuid) ?? undefined}
                                 autoFocus={!replying.isBack}
                                 onSubmit={(values) =>
@@ -1175,6 +1187,7 @@ export function CommentSection(props: CommentSectionProps) {
             communityCuid={subject.communityCuid}
             label="Write a comment"
             submitLabel="Comment"
+            readers={props.readers}
             text={texts.field(null)}
             onSubmit={(values) => create(values.body, null)}
             onDraft={onDraft}

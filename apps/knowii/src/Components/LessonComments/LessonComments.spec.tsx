@@ -58,7 +58,7 @@ const section = (props: Partial<Props>) => (
   <AppDataProvider>
     <main>
       <LessonComments
-        {...{ community, space: course, page: lesson, comments: one, permissions: member, onGoToQuiz, onChanged }}
+        {...{ community, space: course, page: lesson, comments: one, hasGradedQuiz: false, permissions: member, onGoToQuiz, onChanged }}
         {...props}
       />
     </main>
@@ -72,6 +72,24 @@ beforeEach(() => {
   setClosed.mockReset().mockResolvedValue(good);
   onGoToQuiz.mockReset();
   onChanged.mockReset();
+});
+
+describe('who reads the comments (#1581)', () => {
+  const described = (visibility: Space['visibility'], hasGradedQuiz: boolean) => {
+    render(section({ space: { ...course, visibility } as Space, page: { ...lesson, free_preview: true } as Page, hasGradedQuiz }));
+    return expect(screen.getByRole('textbox', { name: 'Write a comment' }));
+  };
+
+  it('is the space, also for a free lesson: only its text is for every member', () => {
+    described('groups', false).toHaveAccessibleDescription('Only members with access to this space can read this.');
+  });
+
+  it.each(['members', 'public'] as const)(
+    'is the people who answered a quiz that gives a grade, also in a public course: %s',
+    (visibility) => {
+      described(visibility, true).toHaveAccessibleDescription('Only the team and members who answered the quiz can read this.');
+    },
+  );
 });
 
 describe('open comments', () => {

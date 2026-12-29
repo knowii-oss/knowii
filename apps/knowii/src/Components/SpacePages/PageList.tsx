@@ -6,6 +6,7 @@ import { FaArrowDown, FaArrowRight, FaArrowUp, FaHeading, FaPen, FaPlus, FaTrash
 import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
 import { ProgramFromCourse } from '@/Components/Programs/ProgramFromCourse';
 import { useIsVisitor } from '@/Components/Reader/Reader';
+import { readersOf } from '@/Components/Spaces/readers';
 import {
   Button,
   buttonClasses,
@@ -300,6 +301,7 @@ export function PageList({
           communityCuid={community.cuid}
           spaceCuid={space.cuid}
           spaceName={space.name}
+          readers={readersOf(community, space, { free: editor?.page?.free_preview ? itemMode : null })}
           mode={editor?.mode ?? itemMode}
           page={editor?.page}
           onClose={() => setEditor(null)}

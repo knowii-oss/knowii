@@ -7,6 +7,7 @@ import { COMMENT_EDITOR_ROWS, commentFormSchema, knowiiApiClient, MAX_LENGTH_COM
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
 import {
   Button,
+  cn,
   InputError,
   isComposing,
   MarkdownEditor,
@@ -18,6 +19,8 @@ import {
   whatIsMissing,
 } from '@/Components/ui';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
+import { AudienceNotice } from '@/Components/Spaces/AudienceNotice';
+import type { Readers } from '@/Components/Spaces/readers';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
 import type { TypedText } from '@/typed-texts';
 import { joinedWords, typedText } from '@/typed-texts';
@@ -55,6 +58,10 @@ export interface CommentFormProps {
    */
   shownLabel?: ReactNode;
   submitLabel: string;
+  /**
+   * Who can read the text now (`readersOf`). Null: not known, and the form says nothing
+   */
+  readers?: Readers | null | undefined;
   initialBody?: string;
   /**
    * `initialBody` is only the name of the person who gets the answer ("@ada "): the member writes after it, and it is not a
@@ -109,6 +116,7 @@ export function CommentForm({
   label,
   shownLabel,
   submitLabel,
+  readers,
   initialBody = '',
   startsWithName = false,
   text,
@@ -297,6 +305,7 @@ export function CommentForm({
         <label htmlFor={`${id}-body`} className="font-bold wrap-anywhere">
           {shownLabel ?? label}
         </label>
+        <AudienceNotice id={`${id}-readers`} readers={readers} className="-mt-2" />
         {goneNote && (
           // An alert, so that a screen reader says it while the member writes: the focus stays in the field
           <p role="alert" className="rounded-lg border border-border bg-well px-3 py-2 text-sm">
@@ -321,7 +330,7 @@ export function CommentForm({
               // A reply or an edit goes away with the answer: words that the person adds meanwhile would go with it (#1595)
               readOnly={isSending && onCancel !== undefined}
               invalid={!!error}
-              aria-describedby={error ? `${id}-error` : undefined}
+              aria-describedby={cn(error && `${id}-error`, readers && `${id}-readers`) || undefined}
               onWaits={setWaits}
               row={{
                 ...(copyOnly ? { missing: null } : { missing: whatIsMissing(verb, waits), hint: sendKeyHint(verb) }),

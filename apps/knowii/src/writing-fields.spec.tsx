@@ -11,6 +11,7 @@ import { CommentForm } from '@/Components/Comments/CommentForm';
 import { NewConversationDialog } from '@/Components/Messages/NewConversationDialog';
 import { PostComposer } from '@/Components/Posts/PostComposer';
 import { PageEditor } from '@/Components/SpacePages/PageEditor';
+import type { Readers } from '@/Components/Spaces/readers';
 import { Toaster } from '@/Components/ui';
 import { typedText } from '@/typed-texts';
 
@@ -35,7 +36,9 @@ vi.mock('@inertiajs/react', () => ({
 
 const sent = vi.fn(() => Promise.resolve({ ok: false as const, status: 500, message: 'Not now', errors: {} }));
 const closed = vi.fn();
-const place = { communityCuid: 'c', spaceCuid: 's', spaceName: 'Talk', onSaved: vi.fn(), onClose: closed, open: true };
+// A public space: each form says it, also a reply and an edit
+const readers: Readers = { who: 'internet', community: 'Garden', anyoneCanJoin: false, free: null };
+const place = { communityCuid: 'c', spaceCuid: 's', spaceName: 'Talk', readers, onSaved: vi.fn(), onClose: closed, open: true };
 const post = { cuid: 'p1', title: 'Hello', body: 'Old', slug: 'hello' } as Post;
 const page = { cuid: 'g1', title: 'Hello', body: 'Old', slug: 'hello', updated_at: '2026-12-01T00:00:00Z' } as unknown as Page;
 
@@ -63,7 +66,15 @@ interface Row {
 const FORMS: Record<string, Row> = {
   'a comment': {
     file: 'Comments/CommentForm.tsx',
-    form: <CommentForm communityCuid="c" label="Write a comment" submitLabel="Comment" onSubmit={() => sent().then(() => 'Not now')} />,
+    form: (
+      <CommentForm
+        communityCuid="c"
+        readers={readers}
+        label="Write a comment"
+        submitLabel="Comment"
+        onSubmit={() => sent().then(() => 'Not now')}
+      />
+    ),
     button: 'Comment',
     verb: 'send',
     keyDoes: 'sends',
@@ -74,6 +85,7 @@ const FORMS: Record<string, Row> = {
     form: (
       <CommentForm
         communityCuid="c"
+        readers={readers}
         label="Reply to Ada"
         submitLabel="Reply"
         onSubmit={() => sent().then(() => 'Not now')}
@@ -92,6 +104,7 @@ const FORMS: Record<string, Row> = {
     form: (
       <CommentForm
         communityCuid="c"
+        readers={readers}
         label="Edit your comment"
         submitLabel="Save"
         initialBody="Old"
@@ -179,7 +192,15 @@ const FORMS: Record<string, Row> = {
   },
   'a chat message': {
     file: 'Chat/ChatComposer.tsx',
-    form: <ChatComposer id="m" communityCuid="c" label="Message General" onSend={() => sent().then(() => false)} />,
+    form: (
+      <ChatComposer
+        id="m"
+        communityCuid="c"
+        readers={{ ...readers, who: 'accounts' }}
+        label="Message General"
+        onSend={() => sent().then(() => false)}
+      />
+    ),
     button: 'Send',
     verb: 'send',
     inPage: true,
@@ -201,6 +222,7 @@ function EditOfMessage() {
     <ChatComposer
       id="m"
       communityCuid="c"
+      readers={{ ...readers, who: 'accounts' }}
       label="Edit your message"
       submitLabel="Save"
       text={text}
@@ -209,6 +231,15 @@ function EditOfMessage() {
     />
   );
 }
+
+const READS: Record<string, string> = {
+  'Chat/ChatComposer.tsx': 'Anyone with an account can read this, not only members.',
+  // The description of the dialog says it, for a direct message
+  'Messages/NewConversationDialog.tsx': '',
+};
+/** What a screen reader says at the field: who reads the text, then the words of this moment */
+const heard = ({ file }: Row, words = '') =>
+  [READS[file] ?? 'Anyone on the internet can read this, with your name.', words].filter(Boolean).join(' ');
 
 // Long forms with their own button and their own words: they have the look of the field only
 const WITHOUT_A_ROW = ['Events/EventForm.tsx', 'Spaces/LockScreenForm.tsx'];
@@ -284,6 +315,22 @@ describe.each(Object.entries(FORMS))('%s', (_name, row) => {
     }
   });
 
+  it('says who reads it above the field, and keeps the line while the person writes', async () => {
+    const { field } = await show(row);
+    const line = screen.queryByText(heard(row) || 'no line');
+    if (heard(row) === '') {
+      expect(line).toBeNull();
+      expect(screen.getByRole('dialog')).toHaveAccessibleDescription(/^Other members and the team do not see your messages here\./);
+      return;
+    }
+    expect(line).toBeVisible();
+    expect(line).not.toHaveClass('sr-only');
+    expect(field).toHaveAccessibleDescription(expect.stringContaining(heard(row)));
+    const label = field.labels?.[0] as HTMLElement;
+    expect(label.compareDocumentPosition(line as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect((line as HTMLElement).compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('does not go out while an image or a video waits, and says why', async () => {
     const { field, send } = await show(row);
     expect(send).toBeEnabled();
@@ -291,7 +338,7 @@ describe.each(Object.entries(FORMS))('%s', (_name, row) => {
 
     await addImage();
     expect(send).toBeDisabled();
-    expect(field).toHaveAccessibleDescription(`Insert the image or remove it, then ${row.verb}.`);
+    expect(field).toHaveAccessibleDescription(heard(row, `Insert the image or remove it, then ${row.verb}.`));
     expect(screen.getAllByRole('status').map((status) => status.textContent)).toContain(`Insert the image or remove it, then ${row.verb}.`);
     field.focus();
     await userEvent.keyboard('{Enter}{Control>}{Enter}{/Control}');
@@ -307,7 +354,7 @@ describe.each(Object.entries(FORMS))('%s', (_name, row) => {
     await userEvent.click(screen.getByRole('button', { name: 'Add a video' }));
     await userEvent.type(screen.getByRole('textbox', { name: /^Video address/ }), 'https://youtu.be/x');
     expect(send).toBeDisabled();
-    expect(field).toHaveAccessibleDescription(`Insert the video or remove it, then ${row.verb}.`);
+    expect(field).toHaveAccessibleDescription(heard(row, `Insert the video or remove it, then ${row.verb}.`));
   });
 
   it('keeps the words that the server refuses', async () => {
@@ -561,12 +608,12 @@ describe('a title and its text', () => {
     expect(document.body).not.toHaveTextContent(words);
     const field = document.querySelector('textarea') as HTMLTextAreaElement;
     await userEvent.click(field);
-    expect(field).toHaveAccessibleDescription(words);
+    expect(field).toHaveAccessibleDescription(heard(row, words));
     // Said once: the error at the field takes its place
     fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true });
-    await waitFor(() => expect(field).toHaveAccessibleDescription('Write something'));
+    await waitFor(() => expect(field).toHaveAccessibleDescription(`Write something ${heard(row)}`));
     await userEvent.type(field, 'x');
-    expect(field).not.toHaveAccessibleDescription(/text|something/);
+    expect(field).toHaveAccessibleDescription(heard(row));
     expect(screen.getByRole('button', { name: row.button })).toBeEnabled();
   });
 });
@@ -577,9 +624,9 @@ describe('a text without a title', () => {
     const { field, send } = await show(row);
     const words = `Add a title to ${row.verb}.`;
     expect(send).toBeDisabled();
-    expect(field).toHaveAccessibleDescription(words);
+    expect(field).toHaveAccessibleDescription(heard(row, words));
     await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), 'Hello');
-    expect(field).not.toHaveAccessibleDescription(words);
+    expect(field).toHaveAccessibleDescription(heard(row));
     expect(send).toBeEnabled();
   });
 });

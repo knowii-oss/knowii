@@ -12,9 +12,12 @@ import {
   sectionFormSchema,
   useAppData,
 } from '@knowii/common';
+import { AudienceNotice } from '@/Components/Spaces/AudienceNotice';
+import type { Readers } from '@/Components/Spaces/readers';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
 import {
   Button,
+  cn,
   Dialog,
   DialogCloseButton,
   InputError,
@@ -44,6 +47,10 @@ export interface PageEditorProps {
   communityCuid: string;
   spaceCuid: string;
   spaceName: string;
+  /**
+   * Who can read the text now (`readersOf`). Null: not known, and the form says nothing
+   */
+  readers?: Readers | null | undefined;
   mode?: PageEditorMode;
   /**
    * The page to edit (with its Markdown body). Absent: a new page at the end of the space.
@@ -69,7 +76,7 @@ function text(value: string | boolean | undefined): string {
 /**
  * Write or edit a page, a lesson or a section: a title, a Markdown text with images, a video for a lesson.
  */
-export function PageEditor({ open, communityCuid, spaceCuid, spaceName, mode = 'page', page, onClose, onSaved }: PageEditorProps) {
+export function PageEditor({ open, communityCuid, spaceCuid, spaceName, readers, mode = 'page', page, onClose, onSaved }: PageEditorProps) {
   const { showToast } = useAppData();
   const images = useImageUploader(communityCuid);
   // Pages have no mentions: the preview renders plain Markdown
@@ -276,6 +283,7 @@ export function PageEditor({ open, communityCuid, spaceCuid, spaceName, mode = '
         {mode !== 'section' && (
           <div>
             <InputLabel htmlFor="page-body">Text</InputLabel>
+            <AudienceNotice id="page-body-readers" readers={readers} />
             <div className="mt-1">
               <Controller
                 name="body"
@@ -298,7 +306,7 @@ export function PageEditor({ open, communityCuid, spaceCuid, spaceName, mode = '
                     maxLength={MAX_LENGTH_POST_BODY}
                     readOnly={isSending}
                     invalid={!!errors.body}
-                    aria-describedby={errors.body ? 'page-body-error' : undefined}
+                    aria-describedby={cn(errors.body && 'page-body-error', readers && 'page-body-readers') || undefined}
                   />
                 )}
               />

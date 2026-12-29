@@ -3,6 +3,9 @@ import type { KeyboardEvent } from 'react';
 import { actionWorked, chatMessageFormSchema, knowiiApiClient, MAX_LENGTH_CHAT_MESSAGE, useAppData } from '@knowii/common';
 import { FaCheck, FaPaperPlane } from 'react-icons/fa6';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
+import { AudienceNotice } from '@/Components/Spaces/AudienceNotice';
+import type { Readers } from '@/Components/Spaces/readers';
+import { isReadOutside } from '@/Components/Spaces/readers';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
 import {
@@ -38,6 +41,11 @@ export interface ChatComposerProps {
    * The label by default. Shorter where the label holds the name of the room: a long one takes several rows of a small field
    */
   placeholder?: string;
+  /**
+   * Who can read the message now (`readersOf`). A line above the field where people outside the community read it, else for a screen
+   * reader only: the words of the empty field say it. Null: not known, and nothing says it
+   */
+  readers?: Readers | null | undefined;
   /**
    * Send the text; resolve true when the message is saved (the field then empties)
    */
@@ -87,6 +95,7 @@ export function ChatComposer({
   communityCuid,
   label,
   placeholder = label,
+  readers,
   onSend,
   onEditLast,
   text,
@@ -250,12 +259,15 @@ export function ChatComposer({
       ref={container}
       className="@container -m-1 flex max-h-[70%] shrink-0 flex-col p-1"
       hidden={hidden}
+      // One composer, for `AudienceNotice`
+      data-composer
       // The messages of the application go higher (styles.css)
       data-edits-message={onCancel ? true : undefined}
     >
       <label htmlFor={id} className="sr-only">
         {label}
       </label>
+      <AudienceNotice id={`${id}-readers`} readers={readers} hidden={!isReadOutside(readers)} className="mb-1" />
       <div
         className={cn(
           'grid min-h-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2',
@@ -292,7 +304,7 @@ export function ChatComposer({
             rows={2}
             maxLength={MAX_LENGTH_CHAT_MESSAGE}
             placeholder={placeholder}
-            aria-describedby={`${id}-hint`}
+            aria-describedby={cn(readers && `${id}-readers`, `${id}-hint`)}
             onWaits={setWaits}
           />
         </div>

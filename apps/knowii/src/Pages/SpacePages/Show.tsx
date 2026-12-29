@@ -37,6 +37,7 @@ import { ProgramOutline } from '@/Components/Programs/ProgramOutline';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { useProgramBeside } from '@/Components/Programs/use-program-beside';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
+import { readersOf } from '@/Components/Spaces/readers';
 import { answersOfReload, leaveGonePage } from '@/Components/Spaces/refused-reload';
 import { VideoPlayer } from '@/Components/Video/VideoPlayer';
 import { CourseOutline, OUTLINE_COLUMN_QUERY } from '@/Components/SpacePages/CourseOutline';
@@ -586,6 +587,7 @@ export default function SpacePage(props: Props) {
                 space={space}
                 page={page}
                 comments={comments}
+                hasGradedQuiz={(props.quiz?.quiz.pass_mark ?? 0) > 0}
                 onDraft={(hasDraft) => setWritingIn(hasDraft ? { ...comments, off_by: 'lesson' } : null)}
                 // The number of "Lesson comments" in the navigation of the team
                 onCommented={() => {
@@ -613,6 +615,7 @@ export default function SpacePage(props: Props) {
           communityCuid={community.cuid}
           spaceCuid={space.cuid}
           spaceName={space.name}
+          readers={readersOf(community, space, { free: page.free_preview ? (isCourse ? 'lesson' : 'page') : null })}
           page={page}
           mode={isCourse ? 'lesson' : 'page'}
           onClose={() => setEditing(false)}

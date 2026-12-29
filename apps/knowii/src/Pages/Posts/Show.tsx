@@ -47,6 +47,7 @@ import { ReactionBar } from '@/Components/Reactions/ReactionBar';
 import { RemovalNote } from '@/Components/Reports/RemovalNote';
 import { followSpaceOf } from '@/Components/Notifications/thread-follow-words';
 import { ThreadFollowControl } from '@/Components/Notifications/ThreadFollowControl';
+import { readersOf } from '@/Components/Spaces/readers';
 import type { BreadcrumbItem } from '@/Components/ui';
 import { Checkbox, cn, ErrorBoundary, MarkdownContent, PageHeading, RelativeTime, useFocusAfterRender } from '@/Components/ui';
 
@@ -383,6 +384,7 @@ export default function PostPage(props: Props) {
           initialPagination={props.commentsPagination}
           currentUserCuid={currentUserCuid}
           canComment={permissions.canComment}
+          readers={readersOf(community, space)}
           // A marker keeps its comments and takes no new one: no way to comment for a person who is not a member (#1578)
           closed={isMarker}
           canModerate={permissions.canModerate}
@@ -399,6 +401,7 @@ export default function PostPage(props: Props) {
         communityCuid={community.cuid}
         spaceCuid={space.cuid}
         spaceName={space.name}
+        readers={readersOf(community, space)}
         post={post}
         onClose={() => setEditing(false)}
         onSaved={setPost}

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Author, Post } from '@knowii/common';
+import type { Author, Community, Post, Space } from '@knowii/common';
 import {
   MAX_LENGTH_POST_TITLE,
   AppDataProvider,
@@ -12,6 +12,7 @@ import {
   readKeptText,
   writeKeptText,
 } from '@knowii/common';
+import { readersOf } from '@/Components/Spaces/readers';
 import { PostComposer } from './PostComposer';
 
 // The signed-in account: its kept texts are keyed by its cuid (#1622)
@@ -65,6 +66,54 @@ it('takes no more words while the post is on its way, and takes them again after
   await waitFor(() => expect(title).not.toHaveAttribute('readonly'));
   await userEvent.type(body, ' and more');
   expect(body).toHaveValue('A first post and more');
+});
+
+describe('who reads a post (#1581)', () => {
+  // No kept text of an earlier test
+  beforeEach(() => window.localStorage.clear());
+
+  const garden = { name: 'Balcony Garden', visibility: 'private', join_policy: 'invitation' } as Community;
+  const composer = (visibility: Space['visibility'], post?: Post) => (
+    <AppDataProvider>
+      <PostComposer
+        open
+        communityCuid="c1"
+        spaceCuid="s1"
+        spaceName="Talk"
+        readers={readersOf(garden, { type: 'discussion', visibility })}
+        post={post}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />
+    </AppDataProvider>
+  );
+
+  it.each([
+    ['a new post', undefined],
+    ['an edit', saved],
+  ])('stands between the label and the field, and follows the space while the person writes: %s', async (_name, post) => {
+    const { rerender } = render(composer('members', post));
+    const dialog = await screen.findByRole('dialog');
+    const field = within(dialog).getByRole('textbox', { name: 'Post' });
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Title' }), 'Tomatoes');
+    await userEvent.type(field, 'A first post');
+    expect(field).toHaveAccessibleDescription('Every member of Balcony Garden can read this.');
+    expect(within(dialog).getByText('Post', { selector: 'label' }).nextElementSibling).toHaveTextContent(
+      'Every member of Balcony Garden can read this.',
+    );
+
+    // A manager opens the space to everybody meanwhile
+    rerender(composer('public', post));
+    const words = 'Anyone on the internet can read this, with your name.';
+    expect(field).toHaveAccessibleDescription(words);
+    expect(
+      within(dialog)
+        .getAllByRole('status')
+        .filter((region) => region.textContent === words),
+    ).toHaveLength(1);
+    expect(field).toHaveValue('A first post');
+    expect(field).toHaveFocus();
+  });
 });
 
 describe('"Notify now" in the post composer (#1497)', () => {

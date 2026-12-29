@@ -1,5 +1,6 @@
 import type { ChatMessage } from '@knowii/common';
 import { ChatComposer } from './ChatComposer';
+import type { Readers } from '@/Components/Spaces/readers';
 import type { TypedText } from '@/typed-texts';
 
 export interface ChatEditComposerProps {
@@ -9,6 +10,7 @@ export interface ChatEditComposerProps {
    */
   text: TypedText;
   communityCuid: string;
+  readers?: Readers | null | undefined;
   onSave: (message: ChatMessage, body: string) => Promise<boolean>;
   onCancel: (message: ChatMessage) => void;
   onFocusLost: () => void;
@@ -20,7 +22,7 @@ export interface ChatEditComposerProps {
  * the whole width, and the same place for the hands. The message in the list says "Editing". Give it the cuid of the
  * message as `key`: the edit of another message starts with the text of that message.
  */
-export function ChatEditComposer({ message, text, communityCuid, onSave, onCancel, onFocusLost, onHold }: ChatEditComposerProps) {
+export function ChatEditComposer({ message, text, communityCuid, readers, onSave, onCancel, onFocusLost, onHold }: ChatEditComposerProps) {
   return (
     <>
       {message.deleted_at && (
@@ -31,6 +33,8 @@ export function ChatEditComposer({ message, text, communityCuid, onSave, onCance
       <ChatComposer
         id={`edit-${message.cuid}`}
         communityCuid={communityCuid}
+        // The words of a deleted message can only be copied: nobody reads them there
+        readers={message.deleted_at ? null : readers}
         label="Edit your message"
         text={text}
         submitLabel="Save"

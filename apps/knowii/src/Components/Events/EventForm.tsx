@@ -45,6 +45,8 @@ import { planNoticeOf } from '@/Components/Communities/plan-refusal-words';
 import { PlanRefusal, SeePlans } from '@/Components/Communities/PlanRefusal';
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
 import { MemberPicker } from '@/Components/Messages/MemberPicker';
+import { AudienceNotice } from '@/Components/Spaces/AudienceNotice';
+import { readersOf } from '@/Components/Spaces/readers';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
 import {
   Button,
@@ -955,6 +957,13 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
 
       <div>
         <InputLabel htmlFor="event-body">{EVENT_WORDS.fieldDescription}</InputLabel>
+        <AudienceNotice
+          id="event-body-readers"
+          readers={readersOf(community, space)}
+          oncePublished={isDraft}
+          // The page of the event shows the host
+          underAnotherName={chosenHost?.cuid !== currentUser.cuid}
+        />
         <div className="mt-1">
           <Controller
             name="body"
@@ -969,7 +978,7 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
                 rows={POST_EDITOR_ROWS}
                 invalid={!!errors.body}
                 images={images}
-                aria-describedby={describedBy(errors.body && 'event-body-error')}
+                aria-describedby={describedBy(errors.body && 'event-body-error', 'event-body-readers')}
               />
             )}
           />
