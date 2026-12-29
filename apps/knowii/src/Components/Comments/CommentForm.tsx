@@ -3,7 +3,7 @@ import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useId, useImperativeHandle, useMemo, useRef } from 'react';
 import type { CommentForm as CommentFormValues } from '@knowii/common';
-import { COMMENT_EDITOR_ROWS, commentFormSchema, knowiiApiClient, MAX_LENGTH_COMMENT_BODY } from '@knowii/common';
+import { COMMENT_EDITOR_ROWS, commentFormSchema, knowiiApiClient, MAX_LENGTH_COMMENT_BODY, useAppData } from '@knowii/common';
 import { Button, InputError, MarkdownEditor, useAskBeforeReload } from '@/Components/ui';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
@@ -90,6 +90,7 @@ export function CommentForm({
   const canSend = useCanSend(form.control, commentFormSchema);
 
   const root = useRef<HTMLFormElement>(null);
+  const { showToast } = useAppData();
 
   useEffect(() => {
     if (autoFocus) {
@@ -134,7 +135,10 @@ export function CommentForm({
   const submit = form.handleSubmit(async (values) => {
     const sent = form.getValues('body');
     const error = await onSubmit(values);
-    if (error) {
+    if (error && root.current === null) {
+      // The person left the page before the answer: the field is gone, a message still says it (#1595)
+      showToast({ severity: 'error', summary: error });
+    } else if (error) {
       form.setError('body', { message: error });
     } else {
       // The form stays on the page: the focus goes back in the field, so that the member can write again (#1618).

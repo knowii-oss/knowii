@@ -1,5 +1,6 @@
 import type { ComponentType, FocusEvent, ReactNode } from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { FaCircleCheck, FaCircleInfo, FaCircleXmark, FaTriangleExclamation, FaXmark } from 'react-icons/fa6';
 import type { Toast, ToastSeverity } from '@knowii/common';
 import { DEFAULT_TOAST_LIFE, useToasts } from '@knowii/common';
@@ -116,6 +117,13 @@ export function Toaster() {
   const { toasts, dismissToast } = useToasts();
   const { linkComponent } = useToolkit();
   const region = useRef<HTMLElement>(null);
+  // A child of the body, beside the application: a dialog counts it as its own then. A press on a message does not close the
+  // dialog, which would lose the words of its form (#1595). It is before the page, for the order of Tab
+  const [place] = useState(() => document.createElement('div'));
+  useLayoutEffect(() => {
+    document.body.prepend(place);
+    return () => place.remove();
+  }, [place]);
   // The element that had the focus before it came to the toasts
   const focusBefore = useRef<HTMLElement | null>(null);
 
@@ -147,7 +155,7 @@ export function Toaster() {
   // covers its buttons (#1582). While a dialog is open on a phone, the messages are at the top: the dialog is at the bottom,
   // with the words and the actions of a question. A dialog that reaches the top keeps them above its actions. On a larger screen
   // they are at the left of an open dialog, whose actions are at the right (#1595)
-  return (
+  return createPortal(
     <section
       ref={region}
       aria-label="Status messages"
@@ -160,6 +168,7 @@ export function Toaster() {
           <ToastItem key={toast.id} toast={toast} onDismiss={dismiss} linkComponent={linkComponent} />
         ))}
       </ol>
-    </section>
+    </section>,
+    place,
   );
 }

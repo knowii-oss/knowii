@@ -41,9 +41,6 @@ const ARGUMENTS: Record<string, unknown[]> = {
 // They give no words: an address, or nothing instead of an answer
 const WITHOUT_WORDS = ['communities.events.calendarFileUrl', 'communities.materials.downloadUrl', 'markdown.preview'];
 
-// Later (#1972): the words of the live room come with its screen
-const LATER = 'communities.events.room.';
-
 const EVERY = functionsOf(knowiiApiClient);
 const WITH_WORDS = EVERY.filter(([name]) => !WITHOUT_WORDS.includes(name));
 
@@ -98,7 +95,7 @@ const json = (status: number, body: object) => () =>
 /**
  * The functions whose words are not the ones of the pattern, with what they say
  */
-const outsideThePattern = (words: [string, string][]) => words.filter(([name, text]) => !name.startsWith(LATER) && !COULD_NOT.test(text));
+const outsideThePattern = (words: [string, string][]) => words.filter(([, text]) => !COULD_NOT.test(text));
 
 describe('the words of a refusal, for every function of the client', () => {
   // The rule needs no line of the console for each call
@@ -114,7 +111,6 @@ describe('the words of a refusal, for every function of the client', () => {
     expect(names.length).toBeGreaterThan(230);
     // A line of a function that is gone goes too
     expect([...Object.keys(ARGUMENTS), ...WITHOUT_WORDS].filter((name) => !names.includes(name))).toEqual([]);
-    expect(names.some((name) => name.startsWith(LATER))).toBe(true);
   });
 
   it.each(STANDARD_TEXTS)('never shows the standard text of a %i (%s): "%s"', async (status, category, message) => {

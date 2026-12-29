@@ -92,7 +92,8 @@ function ToasterInTheApplication({ toasts }: StoryArgs) {
 }
 
 function region(canvasElement: HTMLElement): HTMLElement {
-  return within(canvasElement).getByRole('region', { name: 'Status messages' });
+  // The messages render outside the canvas (a child of the body)
+  return within(canvasElement.ownerDocument.body).getByRole('region', { name: 'Status messages' });
 }
 
 /**
