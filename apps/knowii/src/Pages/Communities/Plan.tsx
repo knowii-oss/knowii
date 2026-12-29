@@ -16,7 +16,7 @@ import {
 import { PlanChoices } from '@/Components/Communities/PlanChoices';
 import { PlanLimits } from '@/Components/Communities/PlanLimits';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { buttonClasses, Callout, Card, CardBody, CardHeader, PageHeading } from '@/Components/ui';
+import { buttonClasses, Callout, Card, CardBody, CardHeader, cn, PageHeading } from '@/Components/ui';
 
 /**
  * WARNING: aligned with CommunityPlanController.php
@@ -112,7 +112,7 @@ export default function CommunityPlanPage({ community, plan, isOwner }: Communit
               {isOwner && contactEmail !== '' && (
                 <a
                   href={`mailto:${contactEmail}?subject=${encodeURIComponent(`The plan of ${community.name}`)}`}
-                  className={buttonClasses({ variant: 'secondary' })}
+                  className={cn(buttonClasses({ variant: 'secondary' }), 'h-auto min-h-11 max-w-full py-2 whitespace-normal md:min-h-10')}
                 >
                   {PLAN_WORDS.write}
                 </a>
