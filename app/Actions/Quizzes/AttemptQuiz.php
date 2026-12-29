@@ -7,6 +7,7 @@ use App\Contracts\Pages\TracksLessonProgress;
 use App\Contracts\Quizzes\AttemptsQuizzes;
 use App\Enums\KnowiiQuizQuestionKind;
 use App\Exceptions\BusinessException;
+use App\Models\Page;
 use App\Models\Quiz;
 use App\Models\QuizChoice;
 use App\Models\QuizResult;
@@ -23,9 +24,18 @@ use Illuminate\Validation\ValidationException;
  * Answer the quiz of a lesson (#1335, ADR 0038): the members of the community who can read the course, like the
  * progress (`SpacePolicy::trackProgress`). The server grades. Knowii keeps one result per member and quiz: the best
  * score, the last score, the last answers, the number of attempts and the first pass. A pass marks the lesson as done.
+ *
+ * An attempt counts for the questions that it answers: it holds the lesson `for share` while it reads the questions, grades and
+ * writes, and SaveQuiz and DeleteQuiz hold the same row. The lesson comes before the result, as everywhere.
  */
 class AttemptQuiz implements AttemptsQuizzes
 {
+    /**
+     * The tries of the transaction when the database ends it with a deadlock: the deletion of a whole community takes its lessons after
+     * the community
+     */
+    private const int ATTEMPTS = 3;
+
     public function __construct(private readonly TracksLessonProgress $tracksLessonProgress) {}
 
     /**
@@ -46,12 +56,14 @@ class AttemptQuiz implements AttemptsQuizzes
             'answers.*.choices.*' => ['required', 'string'],
         ])->validate();
 
-        $quiz->loadMissing('questions.choices');
-        $answers = self::answers($quiz, $validated['answers']);
-        $grade = Quizzes::grade($quiz, $answers);
-        $passed = $grade['score'] >= $quiz->pass_mark;
+        [$result, $passed] = DB::transaction(static function () use ($user, $quiz, $validated): array {
+            Page::query()->whereKey($quiz->page_id)->sharedLock()->firstOrFail(['id']);
+            // The questions of now: a save can have ended since the request read them. A quiz that is deleted is not found (404)
+            $now = Quiz::query()->whereKey($quiz->id)->with('questions.choices')->firstOrFail();
+            $answers = self::answers($now, $validated['answers']);
+            $grade = Quizzes::grade($now, $answers);
+            $passed = $grade['score'] >= $now->pass_mark;
 
-        $result = DB::transaction(static function () use ($user, $quiz, $answers, $grade, $passed): QuizResult {
             $result = QuizResult::query()->where('user_id', $user->id)->where('quiz_id', $quiz->id)->lockForUpdate()->first();
             $values = [
                 'best_score' => max($grade['score'], $result === null ? 0 : $result->best_score),
@@ -63,12 +75,12 @@ class AttemptQuiz implements AttemptsQuizzes
             ];
 
             if ($result === null) {
-                return QuizResult::create(['user_id' => $user->id, 'quiz_id' => $quiz->id, 'community_id' => $quiz->community_id, ...$values]);
+                return [QuizResult::create(['user_id' => $user->id, 'quiz_id' => $quiz->id, 'community_id' => $quiz->community_id, ...$values]), $passed];
             }
             $result->update($values);
 
-            return $result;
-        });
+            return [$result, $passed];
+        }, self::ATTEMPTS);
 
         // Passing the quiz finishes the lesson (ADR 0034); a failed attempt changes nothing
         if ($passed) {
