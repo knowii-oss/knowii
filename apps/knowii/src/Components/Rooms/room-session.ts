@@ -411,7 +411,7 @@ export class RoomSession extends Watched<RoomSessionState> {
       void this.look();
       return;
     }
-    let text: string = ROOM_WORDS.cannotDo;
+    let text: string = error instanceof JoinRefused ? error.message : ROOM_WORDS.notJoined;
     let isFull = false;
     if (error instanceof JoinRefused && status === 422) {
       // Full, or not open any more: the page of a closed room says so
@@ -420,7 +420,6 @@ export class RoomSession extends Watched<RoomSessionState> {
       if (turn !== this.#join) {
         return;
       }
-      text = error.message;
       isFull = true;
     } else if (error instanceof CannotConnect && error.why === 'network') {
       text = ROOM_WORDS.networkBlocks;
@@ -505,7 +504,7 @@ export class RoomSession extends Watched<RoomSessionState> {
         if (!answer.ok) {
           if (isWanted()) {
             this.devices.turnOff('camera', { isChoice: false });
-            this.say(answer.status === 422 ? answer.message : ROOM_WORDS.cannotDo);
+            this.say(answer.message);
           }
           return;
         }
@@ -525,7 +524,7 @@ export class RoomSession extends Watched<RoomSessionState> {
     } catch {
       if (isWanted()) {
         this.devices.turnOff(kind, { keepsOpen: true, isChoice: false });
-        this.say(ROOM_WORDS.cannotDo);
+        this.say(ROOM_WORDS.notSwitched(kind, track !== null));
       }
     }
   }

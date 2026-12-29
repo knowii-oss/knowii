@@ -53,7 +53,7 @@ These rules keep the code structurally sound as it grows. Each rule has a reason
 The names of things are in [naming.md](naming.md). These rules are for every text that a person reads in the application, in an email or in an answer of the API.
 
 1. Plain English, short sentences, the active voice. Sentence case in titles, buttons and labels: "New community", not "New Community". American spelling.
-2. No "Please", no "successfully", no exclamation mark. `screen-words.spec.ts` (front-end) and `RefusalWordsTest` (server, its emails and its pages) read every text of the source, and refuse "Please", "successfully", "Failed to", "Something went wrong" and "try again later" without a time.
+2. No "Please", no "successfully", no exclamation mark. `screen-words.spec.ts` (front-end) and `RefusalWordsTest` (server, its emails and its pages) read every text of the source, and refuse "Please", "successfully", "Failed to", "Something went wrong" and "try again later" without a time. The front-end one also refuses "We could not do this", which does not name the action.
 3. A button names its action: "Add the space", never "OK" or "Submit". A person who cannot do the action gets no button (`EmptyState`, the page props `permissions`).
 4. An empty place says what will be here and what to do first (#1575, #1589). It names who sees it when the page does not show it. It never says "yet" about things that can exist and that this person does not see. It is always an `EmptyState`, `inline` in a card, a dialog or a form: `empty-places.spec.ts` refuses a plain sentence.
 5. A text says only what the product does today, and it is exact: who reads a message, what a deletion takes, what cannot change later.

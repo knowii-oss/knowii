@@ -1,5 +1,5 @@
 import type { DateInput, EventRoom } from '@knowii/common';
-import { browserTimeZone, formatEventStart, isKnownTimeZone, isolate, readsTheSameInZones, toDate } from '@knowii/common';
+import { browserTimeZone, couldNot, formatEventStart, isKnownTimeZone, isolate, readsTheSameInZones, toDate } from '@knowii/common';
 import type { DeviceProblem, RoomDeviceKind } from './room-devices';
 
 const list = (names: readonly string[]): string =>
@@ -78,7 +78,10 @@ export const ROOM_WORDS = {
   hasPlace: 'There is a place for you now. Press "Join" to go in.',
   placeWent: 'We kept a place for you for three minutes. It is free for others now.',
   againIn: (seconds: number) => `We try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`,
-  cannotDo: 'We could not do this. Try again.',
+  doorNotLoaded: couldNot('load the live room'),
+  // The words of our server and of the API client (`events.room.*`) are for the other failures
+  notJoined: couldNot('join the room'),
+  notSwitched: (kind: RoomDeviceKind, isOn: boolean) => couldNot(`turn your ${kind} ${isOn ? 'on' : 'off'}`),
   networkBlocks: 'Your network blocks the session. Try your phone with mobile data.',
   browserCannot: 'This browser cannot open a live room. Try a newer version, or another browser.',
 

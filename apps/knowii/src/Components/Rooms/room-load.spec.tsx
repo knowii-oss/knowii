@@ -69,7 +69,7 @@ describe('the files of a live room (#1933)', () => {
     comes.door = false;
     fireEvent.click(await screen.findByRole('button', { name: 'Join' }));
     await passes(100);
-    expect(await screen.findByRole('alert')).toHaveTextContent('We could not do this. Try again.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('We could not load the live room. Try again.');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(world.browser.asked).toEqual([]);
     comes.door = true;

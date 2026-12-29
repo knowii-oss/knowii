@@ -18,6 +18,10 @@ const RULES: Record<string, { pattern: RegExp; instead: string }> = {
     pattern: /\b([Ss]omething went wrong|[Aa]n (unexpected )?error (has )?occurred|[Uu]nable to|[Oo]ops)\b/,
     instead: 'say what did not work: "We could not save the post. Try again."',
   },
+  'a failure without its action': {
+    pattern: /\b(could|did) not do (this|that|it)\b/,
+    instead: 'name the action: couldNot("join the room") of @knowii/common',
+  },
   // Only with a capital: "success" is a value of the code, such as the severity of a message
   Success: { pattern: /^Success[.!]?$/, instead: 'say what is true now: "Password changed"' },
 };
@@ -73,7 +77,7 @@ function textsOf(source: string): Text[] {
 
 // Most files hold none of the words, not even in a comment: only the others are read as code, which takes time
 const MAY_BREAK =
-  /\b[Ff]ailed\s+to\b|\b[Pp]lease\b|\bsuccessfully\b|\bagain\s+later\b|\bSuccess\b|\bwent\s+wrong\b|\boccurred\b|\b[Uu]nable\s+to\b|\b[Oo]ops\b/;
+  /\b[Ff]ailed\s+to\b|\b[Pp]lease\b|\bsuccessfully\b|\bagain\s+later\b|\bSuccess\b|\bwent\s+wrong\b|\boccurred\b|\b[Uu]nable\s+to\b|\b[Oo]ops\b|\bnot\s+do\b/;
 
 const broken = (source: string): (Text & { rule: string })[] =>
   MAY_BREAK.test(source)
@@ -121,6 +125,7 @@ describe('the words of the screens', () => {
     ["const text = 'Something went wrong. Try again.';", 'a failure without its cause'],
     ["const text = 'Unable to save the post';", 'a failure without its cause'],
     ["const text = 'An error occurred';", 'a failure without its cause'],
+    ["const WORDS = { refused: 'We could not do this. Try again.' };", 'a failure without its action'],
   ])('are read in every place of the source: %s', (source, rule) => {
     expect(broken(source).map((item) => item.rule)).toEqual([rule]);
   });
