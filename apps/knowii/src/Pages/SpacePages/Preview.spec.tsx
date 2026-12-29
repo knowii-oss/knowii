@@ -235,8 +235,10 @@ describe('The page of a free lesson', () => {
       markDone.mockResolvedValueOnce(refused(status, refusalWords(status, couldNot('mark the lesson as done'))));
       await userEvent.click(screen.getByRole('button', { name: 'Mark as done' }));
       expect(await screen.findByText(words)).toBeTruthy();
+      if (status === 0) {
+        expect(screen.getByText('Could not reach the server. Check your connection, then try again.')).toBeTruthy();
+      }
     }
-    expect(screen.getByText('Could not reach the server. Check your connection, then try again.')).toBeTruthy();
     expect(screen.queryByText('The text of the server')).toBeNull();
     expect(screen.getByRole('button', { name: 'Mark as done' })).toBeTruthy();
   });

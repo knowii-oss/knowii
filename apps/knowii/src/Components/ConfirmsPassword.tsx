@@ -12,6 +12,7 @@ import {
   PASSWORD_CONFIRMATION_URL,
   TWO_FACTOR_CODE_CONFIRM_URL,
   TWO_FACTOR_CODE_STATUS_URL,
+  actionWorked,
   couldNot,
   fieldErrors,
   HttpStatus,
@@ -23,6 +24,11 @@ import { EXPIRED_FORM_ERROR } from '@/Components/LostConnection';
 import { Button, Dialog, FormField, InputError, PasswordInput, TextInput } from '@/Components/ui';
 import type { FailedRequest } from '@/refusal-words';
 import { wordsOfFailedRequest } from '@/refusal-words';
+import { inWords } from '@/visit-action';
+
+// The questions before an action, in the words of their failure
+const ASK_FOR_PASSWORD = 'ask for your password';
+const ASK_FOR_CODE = 'ask for a code of your second factor';
 
 const EMPTY_PROOF: ActionProofState = { kind: 'password', label: null, proved_until: null, error: null, status: null };
 
@@ -138,7 +144,7 @@ export function useConfirmsPassword({
   // The question before the action did not come: the action did not start, and no dialog says why. It is the second argument of
   // then(): an error of the action itself is not a failure of the question
   const notStarted = (question: string) => (reason: FailedRequest) =>
-    showToast({ severity: 'error', summary: wordsOfFailedRequest(reason, question) });
+    showToast({ severity: 'error', summary: wordsOfFailedRequest(reason, question), failedAction: question });
 
   const afterPassword = () => {
     if (!withSecondFactorCode) {
@@ -146,12 +152,13 @@ export function useConfirmsPassword({
       return;
     }
     void axios.get(route(TWO_FACTOR_CODE_STATUS_URL)).then((response) => {
+      actionWorked(ASK_FOR_CODE);
       if ((response.data as { confirmed?: boolean }).confirmed) {
         onConfirm();
       } else {
         setStep('code');
       }
-    }, notStarted('ask for a code of your second factor'));
+    }, notStarted(ASK_FOR_CODE));
   };
 
   // The state of the proof as the server has it: a sign-in link opened in another tab proves this session too
@@ -188,12 +195,13 @@ export function useConfirmsPassword({
       return;
     }
     void axios.get(route(PASSWORD_CONFIRMATION_URL)).then((response) => {
+      actionWorked(ASK_FOR_PASSWORD);
       if ((response.data as { confirmed?: boolean }).confirmed) {
         afterPassword();
       } else {
         setStep('password');
       }
-    }, notStarted('ask for your password'));
+    }, notStarted(ASK_FOR_PASSWORD));
   };
 
   const failed = (reason: FailedRequest, field: 'password' | 'code') => {
@@ -247,7 +255,11 @@ export function useConfirmsPassword({
     if (proof?.kind === 'sign_in') {
       setProcessing(true);
       // The server answers with the address of the provider, as a full page visit
-      router.post(route(OIDC_CONFIRM_URL), { return: returnTo }, { onFinish: () => setProcessing(false) });
+      router.post(
+        route(OIDC_CONFIRM_URL),
+        { return: returnTo },
+        { ...inWords('start the new sign-in'), onFinish: () => setProcessing(false) },
+      );
       return;
     }
     setProcessing(true);
@@ -255,6 +267,7 @@ export function useConfirmsPassword({
       route(LOGIN_LINK_CONFIRM_URL),
       { return: returnTo },
       {
+        ...inWords('send the link'),
         preserveScroll: true,
         // The words of the server: the link went, a link went a moment ago, or the account got all its links of the day
         onSuccess: (page) => {

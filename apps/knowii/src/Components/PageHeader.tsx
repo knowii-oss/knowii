@@ -5,6 +5,7 @@ import { FaSignOutAlt } from 'react-icons/fa';
 import ApplicationMark from '@/Components/ApplicationMark';
 import ApplicationName from '@/Components/ApplicationName';
 import { cn, LinkButton, ThemeToggle } from '@/Components/ui';
+import { visitInWords } from '@/visit-action';
 
 interface Props {
   compact: boolean;
@@ -88,6 +89,7 @@ export default function PageHeader(props: PropsWithChildren<Props>) {
             <LinkButton
               href={route(LOGOUT_URL)}
               method="post"
+              onStart={visitInWords('sign you out')}
               variant="secondary"
               size={props.compact ? 'md' : 'lg'}
               iconOnly

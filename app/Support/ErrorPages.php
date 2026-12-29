@@ -159,6 +159,9 @@ final class ErrorPages
                 'status' => $status,
                 'instanceName' => self::instanceName(),
                 'tryAgain' => self::tryAgainAddress($request, $status),
+                // Whether the form itself was refused. A form that the server took leads to a page, with GET, and that page can fail too:
+                // the application then never says that the form did not work (LostConnection.tsx)
+                'isOfForm' => ! $request->isMethodSafe(),
                 'communityOfReader' => $community(),
                 // The two values of the footer, also when the failure came before the shared props (maintenance mode, a
                 // middleware that failed): they read only the configuration and the folder of the legal texts

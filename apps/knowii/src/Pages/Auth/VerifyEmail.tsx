@@ -12,6 +12,7 @@ import {
 } from '@knowii/common';
 import Footer from '@/Components/Footer';
 import { Button } from '@/Components/ui';
+import { inWords, visitInWords } from '@/visit-action';
 
 interface Props {
   status: string;
@@ -27,7 +28,7 @@ export default function VerifyEmailPage(props: Props) {
 
   const submit: FormEventHandler = (e) => {
     e.preventDefault();
-    form.post(route(EMAIL_VERIFICATION_URL));
+    form.post(route(EMAIL_VERIFICATION_URL), inWords('send the verification email'));
   };
 
   return (
@@ -59,6 +60,7 @@ export default function VerifyEmailPage(props: Props) {
                 method="post"
                 className="simple-link touch-target"
                 as="button"
+                onStart={visitInWords('sign you out')}
                 // The texts that the account did not send leave the browser with it (#1622)
                 onClick={() => {
                   if (account) {

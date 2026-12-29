@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { CommunityResource } from '@knowii/common';
-import { resourceLevelSchemaOptions, resourceTypeSchemaOptions, safeHttpUrl, useAppData } from '@knowii/common';
+import { useCopyLink } from '@/use-copy';
+import { resourceLevelSchemaOptions, resourceTypeSchemaOptions, safeHttpUrl } from '@knowii/common';
 import { FaArrowUpRightFromSquare, FaLink, FaRotateRight } from 'react-icons/fa6';
 import { Button, buttonClasses, cn, MetaLine, RelativeTime } from '@/Components/ui';
 import { ContentMenu } from '@/Components/Content/ContentMenu';
@@ -47,7 +48,6 @@ export function ResourceDetails({
   captureStarting = false,
   program = null,
 }: ResourceDetailsProps) {
-  const { showToast } = useAppData();
   const page = resource.resource;
   const name = resource.name || page.name;
   const articleUrl = safeHttpUrl(page.url);
@@ -58,14 +58,7 @@ export function ResourceDetails({
   const readingTime = resource.capture?.reading_time ?? null;
   const curator = resource.curator;
 
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      showToast({ severity: 'success', summary: 'Link copied' });
-    } catch {
-      showToast({ severity: 'error', summary: 'Could not copy the link', detail: shareUrl });
-    }
-  };
+  const copyToClipboard = useCopyLink();
 
   return (
     <article className="flex flex-col gap-5">
@@ -190,7 +183,7 @@ export function ResourceDetails({
             Open the article
           </a>
         )}
-        <Button variant="secondary" onClick={copyLink}>
+        <Button variant="secondary" onClick={() => void copyToClipboard(shareUrl)}>
           <FaLink aria-hidden="true" />
           Copy the link
         </Button>

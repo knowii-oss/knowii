@@ -13,7 +13,8 @@ export interface ToastMessage {
    */
   detail?: ReactNode;
   /**
-   * Time in milliseconds before the toast is dismissed automatically. Defaults to DEFAULT_TOAST_LIFE.
+   * Time in milliseconds before the toast is dismissed automatically. Defaults to DEFAULT_TOAST_LIFE. Not for an `error`: a
+   * message about a failure stays until the user dismisses it, or until the same action works.
    */
   life?: number;
   /**
@@ -25,6 +26,12 @@ export interface ToastMessage {
    * user follows the link or dismisses the toast (WCAG 2.2.1): it never goes away by itself.
    */
   action?: ToastAction;
+  /**
+   * The action whose failure the toast is about (`actionKey()`): the toast goes when this action works. Without it, the
+   * provider finds the action that failed with the same words (`actionThatFailedWith()`): give it when the toast has words of
+   * its own.
+   */
+  failedAction?: string | undefined;
 }
 
 export interface ToastAction {
@@ -40,4 +47,8 @@ export interface ToastAction {
 
 export interface Toast extends ToastMessage {
   id: string;
+  /**
+   * The actions that failed with these words and did not work since
+   */
+  failedActions: readonly string[];
 }

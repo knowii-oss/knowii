@@ -8,10 +8,13 @@ export const BUILD_TIMESTAMP = Date.now();
  * UI/UX
  */
 export const MIN_ACTION_TIME = 250;
+// A message about a failure (`error`) has no time: it stays until the person closes it, or until the same action works
 export const DEFAULT_TOAST_LIFE = 3000;
-// A message that explains why the person is here, or why nothing was saved: they need the time to read it
+// A message that explains why the person is here: they need the time to read it
 export const LONG_TOAST_LIFE = 8000;
 export const MAX_VISIBLE_TOASTS = 5;
+// They stay, so they leave room for the page on a phone, and for the message of what worked
+export const MAX_VISIBLE_FAILURES = 3;
 
 /**
  * Themes

@@ -7,6 +7,7 @@ import { useRoute } from 'ziggy-js';
 import ActionSection from '@/Components/ActionSection';
 import ConfirmsPassword from '@/Components/ConfirmsPassword';
 import { Button } from '@/Components/ui';
+import { inWords } from '@/visit-action';
 
 interface Props {
   accounts: ConnectedAccount[];
@@ -30,7 +31,7 @@ export default function ConnectedAccountsForm({ accounts, hasPassword, proof }: 
   const page = useTypedPage();
   const route = useRoute();
   // The server answers with the address of the provider, as a full page visit
-  const connect = () => router.post(route(OIDC_CONNECT_URL));
+  const connect = () => router.post(route(OIDC_CONNECT_URL), {}, inWords('connect the account'));
   const { showToast } = useAppData();
   const [busy, setBusy] = useState<string | null>(null);
   const oidc = page.props.oidc;

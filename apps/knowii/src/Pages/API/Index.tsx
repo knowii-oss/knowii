@@ -40,6 +40,7 @@ import {
   TextInput,
   useFocusAfterRemoval,
 } from '@/Components/ui';
+import { inWords } from '@/visit-action';
 
 interface Props {
   tokens: ApiToken[];
@@ -148,6 +149,7 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
 
   const create = () => {
     createForm.post(route(API_TOKENS_STORE_URL), {
+      ...inWords('create the token'),
       preserveScroll: true,
       onError: (errors) => reopenProof(errors, create),
       onSuccess: (response) => {
@@ -171,6 +173,7 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
       return;
     }
     updateForm.put(route(API_TOKENS_UPDATE_URL, { token: managing.id }), {
+      ...inWords('save the permissions'),
       preserveScroll: true,
       preserveState: true,
       onError: (errors) => reopenProof(errors, update),
@@ -189,6 +192,7 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
         return;
       }
       router.delete(route(API_TOKENS_DESTROY_URL, { token: deleting.id }), {
+        ...inWords('delete the token'),
         preserveScroll: true,
         preserveState: true,
         onSuccess: (page) => {

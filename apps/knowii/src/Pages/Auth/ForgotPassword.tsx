@@ -6,6 +6,7 @@ import { useRoute } from 'ziggy-js';
 import { EMAIL_PASSWORD_URL } from '@knowii/common';
 import AuthenticationCard from '@/Components/AuthenticationCard';
 import { FaAt } from 'react-icons/fa';
+import { inWords } from '@/visit-action';
 
 interface Props {
   status?: string;
@@ -25,7 +26,7 @@ export default function ForgotPasswordPage(props: Props) {
 
   const submit: FormEventHandler = (e) => {
     e.preventDefault();
-    form.post(route(EMAIL_PASSWORD_URL), { onError: () => refused() });
+    form.post(route(EMAIL_PASSWORD_URL), { ...inWords('send the link'), onError: () => refused() });
   };
 
   return (

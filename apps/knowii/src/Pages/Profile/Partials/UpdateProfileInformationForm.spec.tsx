@@ -49,12 +49,12 @@ const server = vi.hoisted(() => ({ answers: true }));
 vi.mock('@inertiajs/react', async () => {
   const { useState } = await import('react');
   return {
-    Link: (props: { href: string; children: ReactNode; onStart?: () => void; onSuccess?: () => void }) => (
+    Link: (props: { href: string; children: ReactNode; onStart?: (visit: object) => void; onSuccess?: () => void }) => (
       <a
         href={props.href}
         onClick={(event) => {
           event.preventDefault();
-          props.onStart?.();
+          props.onStart?.({});
           if (server.answers) {
             props.onSuccess?.();
           }

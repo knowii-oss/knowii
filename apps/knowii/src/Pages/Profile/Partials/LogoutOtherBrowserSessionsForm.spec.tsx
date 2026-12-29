@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ActionProofState, Session } from '@knowii/common';
-import { AppDataProvider } from '@knowii/common';
+import { actionKey, actionWorked, AppDataProvider } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import LogoutOtherBrowserSessionsForm from './LogoutOtherBrowserSessionsForm';
 
@@ -116,5 +116,8 @@ describe('LogoutOtherBrowserSessionsForm (ADR 0078)', () => {
 
     await waitFor(() => expect(routerDelete).toHaveBeenCalled());
     expect(screen.queryAllByText('Your other browsers are not signed out. Try again.')).toHaveLength(count);
+    // The message goes when the same action works
+    act(() => actionWorked(actionKey('delete', '/route/other-browser-sessions.destroy')));
+    expect(screen.queryByText('Your other browsers are not signed out. Try again.')).toBeNull();
   });
 });

@@ -5,6 +5,7 @@ import type { FormEventHandler } from 'react';
 import FormSection from '@/Components/FormSection';
 import { FaLock } from 'react-icons/fa';
 import { Button, FormField, PasswordInput, useFocusOnRefusal } from '@/Components/ui';
+import { inWords } from '@/visit-action';
 
 interface UpdatePasswordFormData {
   current_password: string;
@@ -30,6 +31,7 @@ export default function UpdatePasswordForm() {
     e.preventDefault();
 
     form.put(route(USER_PROFILE_PASSWORD_UPDATE_URL), {
+      ...inWords('change your password'),
       // The server validates this form in its own error bag: with the name, each error shows under its field
       errorBag: 'updatePassword',
       preserveScroll: true,

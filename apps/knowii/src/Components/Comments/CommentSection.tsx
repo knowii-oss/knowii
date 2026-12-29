@@ -13,6 +13,7 @@ import type {
   UnseenLine,
 } from '@knowii/common';
 import { COMMENTS_PER_PAGE, HttpStatus, knowiiApiClient, useAppData, useSocket, useSocketHeardAgain } from '@knowii/common';
+import { useCopyLink } from '@/use-copy';
 import { FaChevronDown, FaChevronRight } from 'react-icons/fa6';
 import { Button, Checkbox, cn, LoadMoreButton, RelativeTime, sentence, useFocusAfterRender } from '@/Components/ui';
 import { SHELL_RELOAD_GAP_MS, useSpacedRun } from '@/Components/Spaces/use-spaced-run';
@@ -216,6 +217,7 @@ function showComment(cuid: string) {
 export function CommentSection(props: CommentSectionProps) {
   const { community, subject, currentUserCuid, canComment, closed = false, canModerate, onCountChange, onCommentsChange } = props;
   const { showToast } = useAppData();
+  const copyToClipboard = useCopyLink();
   const isVisitor = useIsVisitor();
   // The comments can close while a member writes (#1440): the field stays with its words, and the note says why nothing goes out
   const [hasDraft, setHasDraft] = useState(false);
@@ -451,12 +453,7 @@ export function CommentSection(props: CommentSectionProps) {
     link.searchParams.delete(COMMENT_QUERY_PARAM);
     link.hash = commentAnchor(comment.cuid);
     const url = link.href;
-    try {
-      await navigator.clipboard.writeText(url);
-      showToast({ severity: 'success', summary: 'Link copied' });
-    } catch {
-      showToast({ severity: 'error', summary: 'Could not copy the link', detail: url });
-    }
+    await copyToClipboard(url);
   };
 
   useSocket({

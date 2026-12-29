@@ -7,6 +7,7 @@ import { DEFAULT_TOAST_LIFE, useToasts } from '@knowii/common';
 import { cn } from './cn';
 import type { ToolkitLinkProps } from './ToolkitContext';
 import { useToolkit } from './ToolkitContext';
+import { useAwayFromControl } from './toaster-place';
 
 const severityIcons: Record<ToastSeverity, ReactNode> = {
   success: <FaCircleCheck className="text-success" />,
@@ -35,8 +36,10 @@ interface ToastItemProps {
 function ToastItem({ toast, onDismiss, linkComponent: Link }: ToastItemProps) {
   const [paused, setPaused] = useState(false);
   const remaining = useRef(toast.life ?? DEFAULT_TOAST_LIFE);
-  // A toast with a link waits for the user: a few seconds are not enough to reach it with the keyboard (WCAG 2.2.1)
-  const stays = toast.sticky === true || toast.action !== undefined;
+  // A toast with a link waits for the user: a few seconds are not enough to reach it with the keyboard (WCAG 2.2.1). A
+  // failure waits too: often nothing else on the page says it, and a person who looked away does not know. It goes when the
+  // person closes it, or when the same action works (AppDataProvider)
+  const stays = toast.severity === 'error' || toast.sticky === true || toast.action !== undefined;
   // Each toast is its own live region (#1651): an alert for an error, a status for the others. Its text shows at once,
   // next to the region, and moves into it after the delay: the region announces it once
   const [announced, setAnnounced] = useState(false);
@@ -116,7 +119,7 @@ function ToastItem({ toast, onDismiss, linkComponent: Link }: ToastItemProps) {
 export function Toaster() {
   const { toasts, dismissToast } = useToasts();
   const { linkComponent } = useToolkit();
-  const region = useRef<HTMLElement>(null);
+  const region = useAwayFromControl(toasts.length > 0, toasts);
   // A child of the body, beside the application: a dialog counts it as its own then. A press on a message does not close the
   // dialog, which would lose the words of its form (#1595). It is before the page, for the order of Tab
   const [place] = useState(() => document.createElement('div'));

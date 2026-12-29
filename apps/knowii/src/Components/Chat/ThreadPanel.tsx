@@ -2,7 +2,7 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { useEffect, useSyncExternalStore } from 'react';
 import { FaXmark } from 'react-icons/fa6';
 import type { ChatMessage, PresenceMember } from '@knowii/common';
-import { useAppData } from '@knowii/common';
+import { useCopy } from '@/use-copy';
 import { UNDER_NAME } from '@/Components/Members/MemberIdentity';
 import { TypingIndicator } from '@/Components/Presence/TypingIndicator';
 import type { FollowSpace } from '@/Components/Notifications/thread-follow-words';
@@ -103,20 +103,14 @@ export function ThreadPanel({ thread, ...props }: ThreadPanelProps) {
  * What the member typed for a thread where nobody can reply any more: it stays, to read and to copy
  */
 function UnsentReply({ text }: { text: TypedText }) {
-  const { showToast } = useAppData();
+  const copyText = useCopy();
   const value = useSyncExternalStore(text.subscribe, text.get);
   if (value.trim() === '') {
     return null;
   }
 
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      showToast({ severity: 'success', summary: 'Reply copied' });
-    } catch {
-      showToast({ severity: 'error', summary: 'Could not copy the reply', detail: 'Select the text, then copy it.' });
-    }
-  };
+  const copy = () =>
+    copyText(value, { copied: 'Reply copied', failed: 'Could not copy the reply', detail: 'Select the text, then copy it.' });
 
   return (
     <div className="flex shrink-0 flex-col gap-2">

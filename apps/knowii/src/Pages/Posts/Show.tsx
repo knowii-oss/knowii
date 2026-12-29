@@ -24,6 +24,7 @@ import {
   useSocketHeardAgain,
   useTypedPage,
 } from '@knowii/common';
+import { useCopyLink } from '@/use-copy';
 import { FaLink, FaPen, FaRegFaceSmile, FaThumbtack } from 'react-icons/fa6';
 import { cameFromHistory } from '@/history-moves';
 import AppLayout from '@/Layouts/AppLayout';
@@ -70,6 +71,7 @@ const withFollowOf = (post: Post, result: ApiResult<Post>): Post =>
 export default function PostPage(props: Props) {
   const { community, space } = props;
   const { showToast } = useAppData();
+  const copyToClipboard = useCopyLink();
   const page = useTypedPage();
   const [post, setPost] = useState<Post>(props.post);
   const [editing, setEditing] = useState(false);
@@ -186,12 +188,7 @@ export default function PostPage(props: Props) {
   const copyLink = async () => {
     // The address of the post itself: without the comment that a link named
     const url = `${window.location.origin}${window.location.pathname}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      showToast({ severity: 'success', summary: 'Link copied' });
-    } catch {
-      showToast({ severity: 'error', summary: 'Could not copy the link', detail: url });
-    }
+    await copyToClipboard(url);
   };
 
   // The member can have changed the notifications of the post, or the level of the space, since the tab kept this page

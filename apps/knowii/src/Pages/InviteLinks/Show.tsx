@@ -7,6 +7,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import { INVITE_LINK_WORDS } from '@/Components/InviteLinks/invite-link-words';
 import { Button, LinkButton, NoAccessPanel, PageHeading, Spinner } from '@/Components/ui';
+import { inWords } from '@/visit-action';
 
 // The links and the button of the next step: 44 px high on a phone (WCAG 2.5.8)
 const NEXT_STEP_TARGET = 'touch-target';
@@ -61,6 +62,7 @@ export default function InviteLinkPage({ community, state }: InviteLinkPageProps
       route(INVITE_LINK_JOIN_URL),
       { community: community.cuid },
       {
+        ...inWords('add you to the community'),
         preserveScroll: true,
         // The server sends the one message of the join with the page of the community (#1795): "Welcome to
         // <community>", or the welcome with the words of a join that hid the person

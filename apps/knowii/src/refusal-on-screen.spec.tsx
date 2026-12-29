@@ -591,14 +591,14 @@ describe.each(Object.entries(FORMS))('%s that the server refuses', (_name, { cal
     await press(button);
     await waitFor(() => expect(api.mock.calls).toHaveLength(2));
     await waitFor(() => expect(screen.getByRole('button', { name: button })).not.toHaveAttribute('aria-busy', 'true'));
-    // In the form, the text is there once. As a message, each press has its own: a screen reader hears that it did not work again
+    // In the form, the text is there once. As a message too: the one of the last press, which a screen reader hears again
     const messages = within(screen.getByRole('region', { name: 'Status messages', hidden: true })).queryAllByText(
       'Choose other words.',
     ).length;
     const inTheForm = screen.getAllByText('Choose other words.').length - messages;
     expect([
       [1, 0],
-      [0, 2],
+      [0, 1],
     ]).toContainEqual([inTheForm, messages]);
     if (refused.some((name) => name in answer.errors)) {
       expect(messages).toBe(0);

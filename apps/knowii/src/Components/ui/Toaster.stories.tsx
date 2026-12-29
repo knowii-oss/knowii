@@ -99,8 +99,10 @@ function region(canvasElement: HTMLElement): HTMLElement {
 /**
  * The short messages after an action ("Post published"), at the top of the screen. Call `showToast()` of `useAppData()`;
  * the `Toaster` is mounted once in `main.tsx`, so a toast stays during an Inertia visit. A toast goes away after its life;
- * a toast with `sticky` or with a link (`action`) stays until the member closes it or follows the link (WCAG 2.2.1). At
- * most five show at once. Do not use a toast for an error that the member must fix in a form: show it at the field.
+ * a toast with `sticky` or with a link (`action`) stays until the member closes it or follows the link (WCAG 2.2.1), and one
+ * about a failure (`error`) stays until the member closes it or the same action works. At most five show at once, and at
+ * most three failures. They move off the control that the member used last. Do not use a toast for an error that the member
+ * must fix in a form: show it at the field.
  *
  * Accessibility: a region named "Status messages" with a list of the toasts. Each toast is its own live region: a status,
  * or an alert for an error (inside its list item, so the list stays a list). The region is in the page before its text,

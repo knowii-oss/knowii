@@ -4,6 +4,7 @@ import { LOGIN_LINK_CONSUME_URL, LOGIN_URL } from '@knowii/common';
 import AuthenticationCard from '@/Components/AuthenticationCard';
 import Footer from '@/Components/Footer';
 import { Button } from '@/Components/ui';
+import { inWords } from '@/visit-action';
 
 interface Props {
   token: string;
@@ -45,7 +46,7 @@ export default function MagicLinkPage({ token, valid, email, purpose = 'sign_in'
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              form.post(route(LOGIN_LINK_CONSUME_URL, { token }));
+              form.post(route(LOGIN_LINK_CONSUME_URL, { token }), inWords(proof ? 'confirm that it is you' : 'sign you in'));
             }}
             className="flex flex-col gap-4"
           >
