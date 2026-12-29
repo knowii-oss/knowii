@@ -624,13 +624,18 @@ server {
         try_files $uri $uri/ /index.php?$query_string;
     }
 
-    location ~ \.php$ {
+    # Only the front page of the application runs as a program
+    location = /index.php {
         fastcgi_pass unix:/run/php/php8.5-fpm.sock;
-        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+        fastcgi_param SCRIPT_FILENAME $realpath_root/index.php;
         include fastcgi_params;
         # The headers of a page are longer than the 4 KB that nginx keeps room for by itself
         fastcgi_buffer_size 16k;
         fastcgi_buffers 8 16k;
+    }
+
+    location ~* \.php(/|$) {
+        return 404;
     }
 
     # The images of the members: a browser keeps an image for 30 days, a proxy for one day. The application answers for an image that
