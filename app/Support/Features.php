@@ -30,12 +30,21 @@ final class Features
     }
 
     /**
-     * Whether this community has the feature: today, what the instance has. The plans (#1910) answer for each community. An action
-     * that makes something new asks it (a stored film, a recording). What exists stays readable, so nothing that reads asks it
+     * Whether this community has the feature: the instance has it, and the plan of the community (#1910) holds it. Without plans, what
+     * the instance has. An action that makes something new asks it (an event in a live room, a stored film). What exists stays
+     * readable, so nothing that reads asks it
      */
     public static function allows(Community $community, KnowiiFeature $feature): bool
     {
-        return self::exists($feature);
+        return self::exists($feature) && (! $feature->canBeInAPlan() || ! self::exists(KnowiiFeature::Plans) || CommunityPlan::current($community)->has($feature));
+    }
+
+    /**
+     * Whether this community can become private or "by invitation" (#1910): the rule `private` of its plan. One that is private stays it
+     */
+    public static function canBePrivate(Community $community): bool
+    {
+        return ! self::exists(KnowiiFeature::Plans) || CommunityPlan::current($community)->private;
     }
 
     /**
@@ -77,19 +86,20 @@ final class Features
     }
 
     /**
-     * How much this community can have, or null: no limit. The storage is in bytes, and comes from the settings of the instance
-     * (`COMMUNITY_STORAGE_GB`, `PERSONAL_STORAGE_GB`); the personal communities of one account share theirs
+     * How much this community can have, or null: no limit. It is the number of the plan of the community (#1910). The storage is in
+     * bytes: without a number in the plan, and without plans, it is the one of the settings of the instance (`COMMUNITY_STORAGE_GB`).
+     * The personal communities of one account share theirs (`PERSONAL_STORAGE_GB`), and no plan limits them
      */
     public static function limit(Community $community, KnowiiLimit $limit): ?int
     {
-        $value = match ($limit) {
-            KnowiiLimit::Storage => $community->visibility === KnowiiCommunityVisibility::Personal
-                ? config('communities.personal_storage_bytes')
-                : config('communities.storage_bytes'),
-            default => null,
-        };
+        $isPersonal = $community->visibility === KnowiiCommunityVisibility::Personal;
+        $ofPlan = $isPersonal || ! self::exists(KnowiiFeature::Plans) ? null : CommunityPlan::current($community)->limit($limit);
+        if ($ofPlan !== null || $limit !== KnowiiLimit::Storage) {
+            return $ofPlan;
+        }
+        $setting = config($isPersonal ? 'communities.personal_storage_bytes' : 'communities.storage_bytes');
 
-        return is_int($value) ? $value : null;
+        return is_int($setting) ? $setting : null;
     }
 
     /**

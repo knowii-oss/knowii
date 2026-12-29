@@ -24,12 +24,37 @@ use Illuminate\Support\Facades\DB;
  * worked until now goes on. A smaller number alone is no loss, because a community that is over a number keeps what it has.
  *
  * A run that comes late, or twice, gives the same result. It takes the lock of the community, so two acts come one after the other.
+ * `current` is what counts: Features asks it, and nothing else decides with a plan.
  * It tells nobody, and `updated_at` stays. Without plans it reads and writes nothing: what is stored counts again when the file is
  * back. A personal community has no plan of its own.
  */
 final class CommunityPlan
 {
     private const int CHUNK = 200;
+
+    private const array COLUMNS = ['plan_key', 'kept_plan_key', 'plan_lost_on'];
+
+    /**
+     * What counts for this community now: the larger one of its plan and of the kept one. The order of the file makes the larger one
+     * hold at least what both hold. Ask only where there are plans.
+     *
+     * A plan that nobody settled yet, or that the file does not have, takes nothing away: the community has everything until the next
+     * run. A personal community has what the first plan has.
+     */
+    public static function current(Community $community): Plan
+    {
+        if ($community->visibility === KnowiiCommunityVisibility::Personal) {
+            return Plans::first();
+        }
+        if (! array_key_exists('plan_key', $community->getAttributes()) || ! array_key_exists('kept_plan_key', $community->getAttributes())) {
+            // It was read without these columns, or it was made in memory
+            $stored = Community::query()->whereKey($community->id)->first(self::COLUMNS);
+            $community->forceFill($stored?->getAttributes() ?? array_fill_keys(self::COLUMNS, null))->syncOriginalAttributes(self::COLUMNS);
+        }
+        $plan = Plans::find($community->plan_key) ?? Plan::everything();
+
+        return $community->kept_plan_key === null ? $plan : $plan->orLarger(Plans::find($community->kept_plan_key) ?? Plan::everything());
+    }
 
     /**
      * The plan that a new community starts with. It had nothing before, so it keeps nothing
