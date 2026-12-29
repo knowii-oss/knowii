@@ -14,6 +14,7 @@ use App\Models\Comment;
 use App\Models\Post;
 use App\Models\User;
 use App\Rules\MaxMarkdownImages;
+use App\Support\Search\SearchIndex;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
@@ -63,6 +64,7 @@ class CreateComment implements CreatesComments
             ]);
             $comment->update(['body_html' => $comment->renderBodyAndSyncMentions($validated['body'], $user)]);
             $comment->syncUploadUsages($validated['body']);
+            SearchIndex::put($comment);
             // Live updates (#1180): sent after the commit (ShouldDispatchAfterCommit)
             event(SpaceContentChanged::forComment(SpaceContentChanged::COMMENT_CREATED, $comment));
 

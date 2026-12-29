@@ -7,6 +7,7 @@ use App\Events\Spaces\SpaceContentChanged;
 use App\Models\Post;
 use App\Models\User;
 use App\Support\PlainText;
+use App\Support\Search\SearchIndex;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -38,7 +39,10 @@ class UpdatePost implements UpdatesPosts
         }
 
         if ($changes !== []) {
-            DB::transaction(fn () => $post->update([...$changes, 'edited_at' => now()]));
+            DB::transaction(static function () use ($post, $changes): void {
+                $post->update([...$changes, 'edited_at' => now()]);
+                SearchIndex::put($post);
+            });
             event(SpaceContentChanged::forPost(SpaceContentChanged::POST_UPDATED, $post));
         }
 

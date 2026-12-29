@@ -11,9 +11,11 @@ use App\Models\Post;
 use App\Models\QuizQuestion;
 use App\Models\SpaceLockScreen;
 use App\Support\Markdown;
+use App\Support\Search\SearchIndex;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Renders the stored HTML of member Markdown again (#1207, ADR 0040), in chunks, so that old content gets what the
@@ -114,8 +116,14 @@ final class RenderContentAgain implements RendersContentAgain
 
                 $counts['changed']++;
                 if (! $dryRun) {
-                    // The query builder: no model event, and `updated_at` stays as it is
-                    $model->newQuery()->whereKey($model->getKey())->toBase()->update($changes);
+                    DB::transaction(static function () use ($model, $changes): void {
+                        // The query builder: no model event, and `updated_at` stays as it is
+                        $model->newQuery()->whereKey($model->getKey())->toBase()->update($changes);
+                        // The words of the search are the ones of the HTML (#123)
+                        if ($model instanceof Post || $model instanceof Page || $model instanceof Comment) {
+                            SearchIndex::put($model);
+                        }
+                    });
                 }
             }
         });

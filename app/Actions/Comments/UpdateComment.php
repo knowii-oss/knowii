@@ -8,6 +8,7 @@ use App\Events\Spaces\SpaceContentChanged;
 use App\Models\Comment;
 use App\Models\User;
 use App\Rules\MaxMarkdownImages;
+use App\Support\Search\SearchIndex;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
@@ -34,6 +35,7 @@ class UpdateComment implements UpdatesComments
                 'edited_at' => now(),
             ]);
             $comment->syncUploadUsages($validated['body']);
+            SearchIndex::put($comment);
             event(SpaceContentChanged::forComment(SpaceContentChanged::COMMENT_UPDATED, $comment));
         });
 

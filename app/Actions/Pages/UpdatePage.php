@@ -8,6 +8,7 @@ use App\Models\Page;
 use App\Models\User;
 use App\Support\Markdown;
 use App\Support\PlainText;
+use App\Support\Search\SearchIndex;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -49,6 +50,9 @@ class UpdatePage implements UpdatesPages
 
             if (isset($changes['body'])) {
                 $page->syncUploadUsages($changes['body']);
+            }
+            if (isset($changes['title']) || isset($changes['body'])) {
+                SearchIndex::put($page);
             }
         });
 

@@ -17,6 +17,7 @@ use App\Rules\MaxMarkdownImages;
 use App\Support\Markdown;
 use App\Support\PlainText;
 use App\Support\Positions;
+use App\Support\Search\SearchIndex;
 use App\Support\VideoEmbed;
 use Closure;
 use Illuminate\Support\Facades\DB;
@@ -67,6 +68,7 @@ class CreatePage implements CreatesPages
             ]);
             // Uploaded images stay while the page shows them (#1201)
             $page->syncUploadUsages($body);
+            SearchIndex::put($page);
 
             return $page;
         });
