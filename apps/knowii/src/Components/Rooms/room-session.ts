@@ -205,12 +205,16 @@ export class RoomSession extends Watched<RoomSessionState> {
   #hears(answer: ApiResult<EventRoom>): void {
     if (answer.ok) {
       this.set({ room: answer.data, isKnown: true, noAnswer: answer.data.people === null });
-      if (this.getState().step === 'door' && !answer.data.open) {
-        // The room closed while this person stood at the door
-        this.toPage();
+      if (!answer.data.open) {
+        // The room closed while this person stood at the door, or was in it: our server says it, also when the media server is late
+        this.#end('over');
+        if (this.getState().step === 'door') {
+          this.toPage();
+        }
       }
     } else if (answer.status === 404) {
       this.set({ room: null, isKnown: true, noAnswer: false });
+      this.#end('out');
       if (this.getState().step === 'door') {
         this.toPage();
         this.set({ back: 'out' });
@@ -495,7 +499,18 @@ export class RoomSession extends Watched<RoomSessionState> {
     }
     // Also a connection that is closed: its place in the page goes
     void this.#letGo()?.close();
-    this.set({ step: 'page', back, connection: null, notice: null });
+    const { room } = this.getState();
+    this.set({
+      step: 'page',
+      back,
+      connection: null,
+      notice: null,
+      // What our server said before the end is not true any more, and its next answer comes in a moment
+      room:
+        back === 'over' && room?.open
+          ? { ...room, open: false, people: [], closes_at: null, closes_because: null, ended_at: new Date() }
+          : room,
+    });
     void this.look().then(() => {
       // A connection that only broke gives no reason. Our server knows it: the room is closed, or it is not for this person any more
       const { room, noAnswer, back: said, step } = this.getState();

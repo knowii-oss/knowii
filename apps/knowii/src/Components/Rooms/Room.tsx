@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { DialogTitle } from '@headlessui/react';
 import type { Author, DateInput } from '@knowii/common';
 import { toDate } from '@knowii/common';
-import { FaArrowRightFromBracket, FaArrowUpRightFromSquare, FaEllipsis, FaUsers } from 'react-icons/fa6';
+import { FaArrowRightFromBracket, FaArrowUpRightFromSquare, FaEllipsis, FaThumbtack, FaUsers } from 'react-icons/fa6';
 import { useNow } from '@/Components/Events/event-state';
 import { Avatar, Button, Dialog, Drawer, Switch, cn, useAccountTimeZone, useCoarsePointer, useMediaQuery } from '@/Components/ui';
 import type { ConnectedPerson, RoomConnection } from './connection';
@@ -231,7 +231,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
 
   return (
     <div className="flex h-full flex-col gap-2 overflow-y-auto px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-3">
-      <header className="flex items-center gap-2">
+      <div className="flex items-center gap-2">
         <div className="min-w-0 grow">
           <DialogTitle
             as="h2"
@@ -259,7 +259,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
         >
           {ROOM_WORDS.peopleCount(people.length)}
         </Button>
-      </header>
+      </div>
 
       {/* Never over a picture. Always in the page, so that a screen reader reads what comes */}
       <div role="status" aria-live="polite" className="flex flex-col gap-1 empty:sr-only">
@@ -355,17 +355,18 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
                 </span>
                 {others.length > 0 && (
                   <Button
-                    variant="ghost"
+                    variant={isPinned ? 'secondary' : 'ghost'}
                     size="sm"
                     className="max-sm:h-11"
                     aria-pressed={isPinned}
-                    aria-label={isPinned ? ROOM_WORDS.unpin(name) : ROOM_WORDS.pin(name)}
+                    aria-label={ROOM_WORDS.keepThisLarge(name)}
+                    leftIcon={isPinned ? <FaThumbtack aria-hidden="true" /> : null}
                     onClick={() => {
                       pin(isPinned ? null : one.cuid);
                       setPanel(null);
                     }}
                   >
-                    {isPinned ? ROOM_WORDS.pinned : ROOM_WORDS.keepLarge}
+                    {ROOM_WORDS.keepLarge}
                   </Button>
                 )}
               </li>

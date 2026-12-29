@@ -93,7 +93,6 @@ export function PersonPicture({ connection, person, author, size, isPinned, onPi
         <button
           type="button"
           onClick={onPin}
-          aria-pressed={isPinned}
           aria-label={isPinned ? ROOM_WORDS.unpin(whose) : ROOM_WORDS.pin(whose)}
           title={isPinned ? ROOM_WORDS.unpin(whose) : ROOM_WORDS.pin(whose)}
           className={cn(
