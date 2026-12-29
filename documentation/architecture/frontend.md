@@ -215,6 +215,21 @@ The screens of events are in `Components/Events` and `Pages/Events`. Their words
 8. `EventCard` has three optional props for the rows of "My events", and the list of a space does not pass them: `context` (one line of text above the title: "Example community, Office hours", or the space alone in one community), `actions` (a place under the host line, for "Add to calendar") and `cover` (false: no cover). `readerCuid` adds the label "You host" (`EventHostBadge`) after the labels of the state and before the answer of the reader.
 9. The release test of the design (11.6) is [`design/events/release-test.md`](../design/events/release-test.md): axe runs in the specs of the list, the page, the form, the answer group and the dialog "Answers", and the file holds the keyboard script and what a person still checks.
 
+## The live room of an event (#1933, [ADR 0092](../adr/0092-a-live-room-is-the-place-of-an-event.md), [design](../design/rooms/design.md) 3, 6 and 13)
+
+The code is in `Components/Rooms`. Each fact has one owner, and nothing copies it.
+
+1. `RoomDevices` owns the camera and the microphone of this person, from the door to the end: only it calls `getUserMedia`, and only it stops a track. A phone stops the first track when a page asks for the same device again. The room gets a copy of the microphone, so a person who is muted can read "You are muted".
+2. `RoomConnection` (`connection.ts`) is the connection to the media server: who is there, their microphones and cameras, and who speaks. It knows people by their cuid. `LiveKitConnection` is the real one, and the only file that imports `livekit-client`. `makesConnection` in `EventRoom.tsx` loads it with `import()` after "Join". `room-bundle.spec.ts` builds the application, and fails when another file brings that client with it.
+3. The names, the rights and the times come from our server (`GET /room`), never from the connection. A mark about a recording follows our server too, never `isRecording` of the client ([recorder.md](recorder.md)).
+4. `RoomSession` holds the three together: the steps `page`, `door`, `joining` and `in`, and why a person is back on the page. It is no component. `EventRoom` keeps one for the page of an event, and ends it when the page goes. The session sends what the devices hold. It asks our server for the right to send a camera for each new place and after each stop, and gives it back.
+5. `EventRoom` is the block on the page of the event. From one hour before the start it stands before the details, and the `key` in `Show.tsx` keeps its session when it moves. It asks for the room each 10 seconds from 10 minutes before the start until the room opens, then once a minute, with some seconds more that differ for each page (`nextLookIn`).
+6. `RoomFrame` covers the whole page with the door (`Door`), then the room (`Room`). It is a dialog, so the page behind it is inert. "Back" closes the door, and asks "Leave the session?" in the room (`use-way-back.ts`, over `history-moves.ts`).
+7. `view.ts` says who is large, with functions of the people and of the two choices of the person. `RoomStage` measures the place and draws it.
+8. Every word is in `room-words.ts`.
+9. The tests of the screens use `FalseConnection` and `FalseRoomApi` (`test-utils`). `room-contract.ts` says what a connection does. Vitest runs it with the false one, and `tools/test/room-browser.mjs` with the real one, a browser and a real media server (`tools/test/rooms.sh`, the job "Rooms"). Change a rule of the false one only with a case there.
+10. A change of the event from its room to an address ends an open session, so `EventForm` asks first.
+
 ## Member directory (#148, [ADR 0056](../adr/0056-the-member-directory-every-member-reads-the-member-list.md))
 
 1. The page (`Pages/Members/Index.tsx`, in `AppLayout` and `CommunityShell` with the default content width): the `h1` "Members", and "Manage members" (a link to the settings) for `canManageMembers`. Its words are in one object of the page, `MEMBER_DIRECTORY_WORDS`. Its props are `community`, `spaceGroups`, `members` (the first `COMMUNITY_MEMBERS_PAGE_SIZE`, 20, with the pagination), `sort` (`name` or `newest`), `query` and `canManageMembers`.

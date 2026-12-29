@@ -902,7 +902,7 @@ Every service of `compose.production.yaml` writes its log with the `local` drive
 
 Optional. The voices and the pictures of a live room go through a media server ([LiveKit](https://github.com/livekit/livekit)) that runs beside the application ([ADR 0092](documentation/adr/0092-a-live-room-is-the-place-of-an-event.md)). Without this section, your instance has no more containers, ports or routes than before.
 
-**This version has the live rooms in the form of an event and in its API.** The page to join a room comes in a later version. With the settings below, "Here, in a live room" is the first choice of the form. To prepare your server without it, keep `rooms` in `FEATURES_OFF`: nobody gets the choice. The health check asks the media server once you take it out.
+**This version has the live rooms on the page of an event.** With the settings below, "Here, in a live room" is the first choice of the form, and the people join on the page of the event, with a browser and nothing to install. A recording, a shared screen and a chat in the room come in later versions. To prepare your server without the rooms, keep `rooms` in `FEATURES_OFF`: nobody gets the choice. The health check asks the media server once you take it out.
 
 The steps are for an instance that runs with `compose.production.yaml`.
 
