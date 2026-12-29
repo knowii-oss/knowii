@@ -133,6 +133,13 @@ test('a word with a hyphen or an apostrophe is its parts, and also one word (#12
         ['obrien', '<p>Mr O´Brien</p>', true],
         ["aujourd'hui", '<p>aujourd’hui</p>', true],
         ['aujourdhui', '<p>aujourd’hui</p>', true],
+        ['obrien', '<p>Mr O`Brien</p>', true],
+        // The one word stands for its own parts only, never for the words beside it
+        ['e-mail.template', '<p>my e-mail</p>', false],
+        ['e-mail.template', '<p>my email</p>', false],
+        ['my.e-mail', '<p>an e-mail</p>', false],
+        ['e-mail.template', '<p>the e-mail template</p>', true],
+        ['e-mail:my-template', '<p>an e-mail</p>', false],
         // A dash between two words ties nothing
         ['weekend', '<p>a week - end of story</p>', false],
         // Up to five parts are one word too
@@ -338,6 +345,14 @@ test('a name: every word that a person types starts a word of the name or of the
         ['anne-marie', 'x', 'Anne Marie Petit', true],
         ['annemarie', 'x', 'Anne-Marie Petit', true],
         ['anne marie', 'x', 'Anne-Marie Petit', true],
+        // Every word counts, also beside a word with a hyphen or an apostrophe
+        ['jean-paul.sartre', 'x', 'Jean-Paul Belmondo', false],
+        ['jean-paul.sartre', 'x', 'Jean-Paul Sartre', true],
+        ["mia.o'brien", 'x', "Tom O'Brien", false],
+        ['soren-10--19', 'soren-10--85', 'Søren', false],
+        ['soren-10--19', 'soren-10--19', 'Søren', true],
+        ['田中-太郎', 'x', '田中太郎', true],
+        ["ka'iulani", 'x', 'Kaʻiulani', true],
         // Side by side inside one name, never from the username to the name
         ['anna-marie', 'anna', 'Marie Petit', false],
         ['anna marie', 'anna', 'Marie Petit', true],

@@ -47,7 +47,7 @@ final class SearchText
     /**
      * The other forms of the apostrophe. The accent of a keyboard goes first: Unicode takes it for a space with an accent
      */
-    private const array APOSTROPHES = ['´' => "'", '‘' => "'", '’' => "'", 'ʼ' => "'"];
+    private const array APOSTROPHES = ['´' => "'", '`' => "'", 'ʻ' => "'", '‘' => "'", '’' => "'", 'ʼ' => "'"];
 
     /**
      * The letters that have no separate accent in Unicode, and the hyphen of Unicode
@@ -200,7 +200,7 @@ final class SearchText
      * - `word`;
      * - `short`: a short word beside an apostrophe, which a question leaves out. A name has none: the "D" of "D'Angelo" is a part of
      *   the name;
-     * - `joined`: the parts of "e-mail" as one word, at the place of the first part and of the last one, so a phrase finds it on both
+     * - `joined`: the parts of "e-mail" as one word, at the first place and at the last place of them, so a phrase finds it on both
      *   sides;
      * - `end`: the last sign of a run without spaces, which starts no pair.
      *
@@ -224,15 +224,16 @@ final class SearchText
             if ($before === '') {
                 $chain = [];
             }
+            $start = $place + 1;
             foreach (self::signs($text) as [$word, $isEnd]) {
                 $words[] = self::word($word, ++$place, $isEnd ? 'end' : ($isShort ? 'short' : 'word'));
             }
             if (! $isShort) {
-                $chain[] = ['text' => $text, 'place' => $place];
+                $chain[] = ['text' => $text, 'start' => $start];
             }
             if ($after === '' && count($chain) > 1 && count($chain) <= self::MAX_JOINED_PARTS) {
                 $joined = mb_substr(implode('', array_column($chain, 'text')), 0, self::MAX_WORD);
-                $words[] = self::word($joined, $chain[0]['place'], 'joined');
+                $words[] = self::word($joined, $chain[0]['start'], 'joined');
                 $words[] = self::word($joined, $place, 'joined');
             }
             $before = $after;
@@ -354,7 +355,10 @@ final class SearchText
         if ($parts === []) {
             return null;
         }
-        $joined = $isPhrase ? null : ($as('joined')[0]['word'] ?? null);
+        // All the parts as one word, only when it holds each of them: in "jean-paul.sartre", "jeanpaul" says nothing of "sartre"
+        $joined = $isPhrase ? [] : $as('joined');
+        $holdsAll = $joined !== [] && $joined[0]['place'] <= $parts[0]['place'] && $joined[1]['place'] >= $parts[count($parts) - 1]['place'];
+        $joined = $holdsAll ? $joined[0]['word'] : null;
 
         return [
             'wide' => self::orJoined(self::sideBySide($parts, $last), $joined, $last),
