@@ -17,6 +17,7 @@ use App\Support\ArticleImages;
 use App\Support\CommunityResourceFiles;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Support\Facades\Storage;
+use Tests\StorageFiles;
 
 beforeEach(function () {
     Storage::fake('public');
@@ -65,7 +66,7 @@ test('the images of an article are stored by Knowii and the Markdown points to t
 
 test('an article that is captured again gets new addresses for its images, and the files of before go (#1945)', function () {
     [, , $resource] = articleResource();
-    $capture = fn (): string => ArticleImages::store($resource, '![A chart](https://cdn.example.com/chart.png)', fn (string $url) => articleImagePng());
+    $capture = fn (): string => StorageFiles::capture($resource, 1);
 
     $first = $capture();
     $second = $capture();
@@ -73,7 +74,7 @@ test('an article that is captured again gets new addresses for its images, and t
     $files = Storage::disk('public')->allFiles();
     expect($second)->not->toBe($first)
         ->and($files)->toHaveCount(1)
-        ->and($second)->toBe('![A chart]('.Storage::disk('public')->url($files[0]).')');
+        ->and($second)->toBe('Text 1 ![Chart 1]('.Storage::disk('public')->url($files[0]).')');
 });
 
 test('an image that cannot be stored becomes its alternative text', function () {

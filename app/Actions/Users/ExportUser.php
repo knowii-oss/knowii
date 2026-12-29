@@ -49,6 +49,7 @@ use App\Models\Upload;
 use App\Models\User;
 use App\Models\UserEntitlement;
 use App\Models\UserIdentity;
+use App\Support\Files\FilePlaces;
 use App\Support\ItemReaders;
 use App\Support\JsonExportFile;
 use App\Support\LegalPages;
@@ -1364,7 +1365,7 @@ final class ExportUser implements ExportsUsers
 
     /**
      * Copies a stored file to the work directory, to put it in the zip file under `files/<name>`. Returns its path in
-     * the zip file, null when the file is not on its disk any more.
+     * the zip file, null when the file is not on its disk any more, or when the configuration does not have the disk.
      */
     private function collectFile(string $name, ?string $disk, ?string $path): ?string
     {
@@ -1372,8 +1373,8 @@ final class ExportUser implements ExportsUsers
             return null;
         }
 
-        $storage = Storage::disk($disk);
-        $stream = $storage->exists($path) ? $storage->readStream($path) : null;
+        $storage = FilePlaces::open($disk);
+        $stream = $storage?->exists($path) === true ? $storage->readStream($path) : null;
         if ($stream === null) {
             return null;
         }

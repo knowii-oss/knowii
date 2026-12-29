@@ -31,17 +31,19 @@ final class ResourceImages
     public static function store(Resource $resource, ?string $coverBytes, ?string $faviconBytes): void
     {
         $disk = FilePlaces::diskOfNewImages();
-        $coverPath = self::put($resource, $disk, 'cover', $coverBytes, Constants::RESOURCE_COVER_MAX_DIMENSION);
-        $faviconPath = self::put($resource, $disk, 'favicon', $faviconBytes, Constants::RESOURCE_FAVICON_MAX_DIMENSION);
-        $changes = [
-            ...($coverPath === null ? [] : ['cover_image_path' => $coverPath, 'cover_image_disk' => $disk]),
-            ...($faviconPath === null ? [] : ['favicon_path' => $faviconPath, 'favicon_disk' => $disk]),
-        ];
-        if ($changes === []) {
-            return;
-        }
+        $coverPath = $faviconPath = null;
 
         try {
+            $coverPath = self::put($resource, $disk, 'cover', $coverBytes, Constants::RESOURCE_COVER_MAX_DIMENSION);
+            $faviconPath = self::put($resource, $disk, 'favicon', $faviconBytes, Constants::RESOURCE_FAVICON_MAX_DIMENSION);
+            $changes = [
+                ...($coverPath === null ? [] : ['cover_image_path' => $coverPath, 'cover_image_disk' => $disk]),
+                ...($faviconPath === null ? [] : ['favicon_path' => $faviconPath, 'favicon_disk' => $disk]),
+            ];
+            if ($changes === []) {
+                return;
+            }
+
             $previous = DB::transaction(static function () use ($resource, $changes): ?Resource {
                 // Asked after the files are written: when the page is deleted later than this, its deletion takes them
                 $stored = Resource::query()->whereKey($resource->id)->lock('for no key update')->first(['id', ...self::COLUMNS]);
@@ -66,22 +68,12 @@ final class ResourceImages
 
         DB::afterCommit(static function () use ($previous, $coverPath, $faviconPath): void {
             if ($coverPath !== null) {
-                self::delete($previous->cover_image_disk, $previous->cover_image_path);
+                FilePlaces::deleteFile($previous->cover_image_disk, $previous->cover_image_path);
             }
             if ($faviconPath !== null) {
-                self::delete($previous->favicon_disk, $previous->favicon_path);
+                FilePlaces::deleteFile($previous->favicon_disk, $previous->favicon_path);
             }
         });
-    }
-
-    /**
-     * The image that a new one replaced
-     */
-    private static function delete(?string $disk, ?string $path): void
-    {
-        if ($disk !== null && $path !== null) {
-            Storage::disk($disk)->delete($path);
-        }
     }
 
     /**
@@ -89,17 +81,7 @@ final class ResourceImages
      */
     public static function deleteAll(Resource $resource): void
     {
-        foreach (FilePlaces::disksOf($resource->cover_image_disk, $resource->favicon_disk) as $disk) {
-            Storage::disk($disk)->deleteDirectory('resources/'.$resource->cuid);
-        }
-    }
-
-    /**
-     * Public URL of a stored image, or null.
-     */
-    public static function url(?string $disk, ?string $path): ?string
-    {
-        return $disk === null || $path === null ? null : Storage::disk($disk)->url($path);
+        FilePlaces::deleteFolder('resources/'.$resource->cuid, $resource->cover_image_disk, $resource->favicon_disk);
     }
 
     private static function put(Resource $resource, string $disk, string $name, ?string $bytes, int $maxDimension): ?string

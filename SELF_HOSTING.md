@@ -200,6 +200,8 @@ Retention (ADR 0030): `config/retention.php` holds the retention periods of the 
 
 Members upload images for their posts and comments. By default the files go to the `public` disk (`storage/app/public`), served from `/storage`: run `php artisan storage:link` once after the installation. To use an S3-compatible bucket (Cloudflare R2, Hetzner object storage), configure an S3 disk in `config/filesystems.php`, set `UPLOADS_DISK` to its name and `UPLOADS_PUBLIC_URL` to its public URL (the Content Security Policy allows that origin). Include the upload storage in your backups.
 
+A change of `UPLOADS_DISK` is for new images only: each image stays on its disk. Keep the disk of before in `config/filesystems.php` as long as images are on it. `UPLOADS_PUBLIC_URL` holds one origin: when both disks have an address of their own, add the other one to `CSP_IMG_SRC`. The migrations stop with a clear message when `UPLOADS_DISK` names a disk that `config/filesystems.php` does not have.
+
 The Content Security Policy (`config/secure-headers.php`) lists every origin that the browser may load from or connect to. It never accepts a whole scheme such as `https:`. It allows the Reverb WebSocket origin from the `REVERB_*` values automatically. A form may send its data to the instance only, and to the origin of `OIDC_ISSUER` when it is set (the sign-in provider). These optional values add origins:
 
 | Key                  | Value                                                                                            |

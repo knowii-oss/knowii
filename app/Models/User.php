@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Http\Resources\UserResource;
 use App\Notifications\ResetPasswordLink;
 use App\Notifications\VerifyEmailAddress;
+use App\Support\Files\FilePlaces;
 use App\Support\Landing;
 use App\Support\Retention;
 use App\Traits\GeneratesCuid;
@@ -26,7 +27,6 @@ use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Notifications\DatabaseNotificationCollection;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Laravel\Sanctum\HasApiTokens;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -162,7 +162,7 @@ class User extends Authenticatable implements MustVerifyEmail
             $path = $this->attributes['avatar_path'] ?? null;
             $disk = $this->attributes['avatar_disk'] ?? null;
 
-            return is_string($path) && is_string($disk) ? Storage::disk($disk)->url($path) : null;
+            return is_string($path) && is_string($disk) ? FilePlaces::url($disk, $path) : null;
         });
     }
 
