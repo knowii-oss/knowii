@@ -6,6 +6,7 @@ use App\Constants;
 use App\Enums\KnowiiStorageKind;
 use App\Exceptions\BusinessException;
 use App\Models\CommunityResource;
+use App\Support\Files\FilePlaces;
 use Closure;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Log;
@@ -30,7 +31,7 @@ final class ArticleImages
     public static function store(CommunityResource $communityResource, string $markdown, Closure $download): string
     {
         /** @var FilesystemAdapter $disk */
-        $disk = Storage::disk(CommunityResourceFiles::disk());
+        $disk = Storage::disk(FilePlaces::diskOfNewImages());
         $folder = CommunityResourceFiles::imagesFolder($communityResource->cuid);
         // A new capture replaces the images of the previous one, and can use the room that they took also when the community is
         // full (#1909): a limit never takes the images of an article

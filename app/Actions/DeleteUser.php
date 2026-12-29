@@ -2,7 +2,6 @@
 
 namespace App\Actions;
 
-use App\Actions\Users\UpdateAvatar;
 use App\Contracts\Communities\DeletesCommunities;
 use App\Contracts\Conversations\LeavesConversations;
 use App\Contracts\Users\DeletesAccounts;
@@ -15,6 +14,7 @@ use App\Models\ModerationCase;
 use App\Models\Report;
 use App\Models\User;
 use App\Support\AccountDeletion;
+use App\Support\Files\FilePlaces;
 use App\Support\LiveConnections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -178,7 +178,7 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
      */
     private function afterRemoval(string $cuid): void
     {
-        Storage::disk(UpdateAvatar::disk())->deleteDirectory('avatars/'.$cuid);
+        Storage::disk(FilePlaces::diskOfNewImages())->deleteDirectory('avatars/'.$cuid);
         LiveConnections::endSignInOf($cuid);
 
         Log::info('User deleted', ['user' => $cuid]);

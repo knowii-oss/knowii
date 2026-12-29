@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Support\Files\FilePlaces;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -21,7 +22,7 @@ final class CommunityResourceFiles
      */
     public static function delete(array $communityResourceCuids): void
     {
-        $disk = Storage::disk(self::disk());
+        $disk = Storage::disk(FilePlaces::diskOfNewImages());
         foreach ($communityResourceCuids as $cuid) {
             $disk->deleteDirectory(self::folder($cuid));
         }
@@ -50,12 +51,5 @@ final class CommunityResourceFiles
     public static function addImagesBytes(int $communityResourceId, int $bytes): void
     {
         DB::update('UPDATE community_resources SET captured_images_bytes = greatest(coalesce(captured_images_bytes, 0) + ?, 0) WHERE id = ?', [$bytes, $communityResourceId]);
-    }
-
-    public static function disk(): string
-    {
-        $disk = config('filesystems.uploads_disk');
-
-        return is_string($disk) && $disk !== '' ? $disk : 'public';
     }
 }

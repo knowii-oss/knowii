@@ -2,10 +2,10 @@
 
 namespace App\Models;
 
-use App\Actions\Users\UpdateAvatar;
 use App\Http\Resources\UserResource;
 use App\Notifications\ResetPasswordLink;
 use App\Notifications\VerifyEmailAddress;
+use App\Support\Files\FilePlaces;
 use App\Support\Landing;
 use App\Support\Retention;
 use App\Traits\GeneratesCuid;
@@ -161,7 +161,7 @@ class User extends Authenticatable implements MustVerifyEmail
             // A query may select some columns only: no avatar then, instead of an error in strict mode
             $path = $this->attributes['avatar_path'] ?? null;
 
-            return is_string($path) && $path !== '' ? Storage::disk(UpdateAvatar::disk())->url($path) : null;
+            return is_string($path) && $path !== '' ? Storage::disk(FilePlaces::diskOfNewImages())->url($path) : null;
         });
     }
 

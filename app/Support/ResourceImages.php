@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Constants;
 use App\Exceptions\BusinessException;
 use App\Models\Resource;
+use App\Support\Files\FilePlaces;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
@@ -46,7 +47,7 @@ final class ResourceImages
      */
     public static function deleteAll(Resource $resource): void
     {
-        Storage::disk(self::disk())->deleteDirectory('resources/'.$resource->cuid);
+        Storage::disk(FilePlaces::diskOfNewImages())->deleteDirectory('resources/'.$resource->cuid);
     }
 
     /**
@@ -54,7 +55,7 @@ final class ResourceImages
      */
     public static function url(?string $path): ?string
     {
-        return $path === null || $path === '' ? null : Storage::disk(self::disk())->url($path);
+        return $path === null || $path === '' ? null : Storage::disk(FilePlaces::diskOfNewImages())->url($path);
     }
 
     private static function put(Resource $resource, string $name, ?string $bytes, int $maxDimension): ?string
@@ -72,7 +73,7 @@ final class ResourceImages
             file_put_contents($source, $bytes);
             $image = ImageProcessor::process($source, $maxDimension);
             $path = sprintf('resources/%s/%s.%s', $resource->cuid, $name, $image['extension']);
-            Storage::disk(self::disk())->put($path, $image['contents'], ['visibility' => 'public']);
+            Storage::disk(FilePlaces::diskOfNewImages())->put($path, $image['contents'], ['visibility' => 'public']);
 
             return $path;
         } catch (BusinessException $e) {
@@ -82,12 +83,5 @@ final class ResourceImages
         } finally {
             @unlink($source);
         }
-    }
-
-    private static function disk(): string
-    {
-        $disk = config('filesystems.uploads_disk');
-
-        return is_string($disk) && $disk !== '' ? $disk : 'public';
     }
 }
