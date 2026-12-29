@@ -784,13 +784,20 @@ The calendar file and "My events" (#1515, ADR 0053, "The calendar file and My ev
 
 ### The words of the search
 
-`App\Support\Search\SearchText` makes the words of a text and of a question, with the same rules for every language and without a dictionary of PostgreSQL (#123, [ADR 0099](../adr/0099-a-search-reads-only-what-its-reader-can-open.md), [design](../design/search/design.md), section 4). Today the lists of members use it; the search of the texts comes with the next slices.
+`App\Support\Search\SearchText` makes the words of a text and of a question, with the same rules for every language and without a dictionary of PostgreSQL (#123, [ADR 0099](../adr/0099-a-search-reads-only-what-its-reader-can-open.md), [design](../design/search/design.md), section 4). Today the lists of members use it. The words of the texts are kept too (below), and the search that reads them comes with the next slices.
 
 1. `users.name_words` is a `tsvector` with a GIN index: `SearchText::nameVector()` of the username and of the name. `CommunityMemberQuery` asks it with `SearchText::nameQuestion()`.
 2. The model `User` writes it in the same write as the name or the username, on every path: the sign-up, the profile form, the seeders. It reads the other value from the row and locks the row, so two changes at the same moment keep the words of both. A write that does not go through the model writes the two columns itself.
 3. `users.name_words_version` is the number of the rules (`SearchText::VERSION`). A change of the rules adds 1 to it.
-4. `search:build` (`App\Actions\Search\BuildSearch`, each hour) writes the words that are missing or that older rules made: 100 accounts in one transaction, from the newest one back, and one run at a time. It leaves out an account that is in use. A run can stop at any moment, and the next one goes on. When no account is left, it writes the version in `search_builds`.
+4. `search:build` (`App\Actions\Search\BuildSearch`, each hour) writes the words that are missing or that older rules made, of the accounts and then of the texts: 100 in one transaction (25 for the lessons and pages), from the newest one back, and one run at a time. It leaves out an account or a text that is in use. A run can stop at any moment, and the next one goes on. When none is left, it writes the version in `search_builds`, in one row for the accounts (`members`) and one for the texts (`texts`).
 5. Until then (`SearchBuilds::isComplete()`), the lists of members search as before: the start of the username or of a word of the name, with its accents. A new instance has no account of before, so it reads the words from the start.
+
+`search_entries` holds the words of the texts: one row for each post, lesson, page and comment, with its community, its space, its kind (`App\Enums\KnowiiSearchKind`) and its date. It is made from the content, so it is in no export, and it can be emptied and built again. No route reads it yet.
+
+1. `App\Support\Search\SearchIndex` is its one writer. An action that writes the title or the HTML of one of these items calls `SearchIndex::put($item)` in the same transaction, after its write. A marker calls `forget()`. A statement that changes many texts calls `outdate()`, and `search:build` makes their words again. A deleted row takes its entry with it, by the foreign key. `tests/Unit/SearchIndexWritersTest.php` finds a new writer that does not call it.
+2. The words are the ones that a reader sees (`SearchText::ofHtml()`): no address of a link, no mark of the HTML. A section of a course and a marker have no entry.
+3. A write never fails and never waits because of the index: see section 3.3 of the design.
+4. `search:build` takes its locks in the order of a delete: the communities, the spaces, the lessons, then the texts. A new comment and a reaction do not wait for it. An edit or a delete of a text waits while the part that holds this text is at work.
 
 ### Direct messages
 

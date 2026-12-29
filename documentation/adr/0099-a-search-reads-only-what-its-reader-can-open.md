@@ -1,6 +1,6 @@
 # 0099. A search reads only what its reader can open, from one table of words
 
-- Status: Accepted. The words and the search of the members are built
+- Status: Accepted. The words, the search of the members and the index of the texts are built
 - Date: 2026-12-29
 - Issue: #123
 - Design: [Search of a community](../design/search/design.md)
