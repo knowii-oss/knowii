@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from 'react';
+import type { ComponentProps, KeyboardEvent } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { Combobox, ComboboxInput, ComboboxOption, ComboboxOptions, Label } from '@headlessui/react';
 import type { Author } from '@knowii/common';
@@ -37,6 +37,11 @@ export interface MemberPickerProps {
 }
 
 const SUGGESTIONS = 8;
+
+// Headless UI sets `aria-describedby` of its field itself, over the one of the props
+const PickerField = ({ describedBy, ...props }: ComponentProps<'input'> & { describedBy: string }) => (
+  <input dir="auto" {...props} aria-describedby={describedBy} />
+);
 
 /**
  * Choose members of the community by name or username (#1186): a combobox. Type to search, Up and Down to move,
@@ -138,9 +143,9 @@ export function MemberPicker({
           </span>
         ))}
         <ComboboxInput
+          as={PickerField}
           ref={inputRef}
           id={id}
-          dir="auto"
           autoFocus={autoFocus}
           {...(autoFocus ? { 'data-autofocus': true } : {})}
           className="min-w-32 grow bg-transparent px-2 py-1.5 text-base outline-none"
@@ -157,7 +162,7 @@ export function MemberPicker({
             }
           }}
           aria-invalid={invalid || undefined}
-          aria-describedby={errorId ? `${id}-hint ${errorId}` : `${id}-hint`}
+          describedBy={errorId ? `${id}-hint ${errorId}` : `${id}-hint`}
         />
       </div>
       <InputError className="mt-1" message={searchError} />

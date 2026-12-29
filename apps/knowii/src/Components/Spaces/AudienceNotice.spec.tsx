@@ -60,6 +60,13 @@ describe('the sentence on who reads a text (#1581)', () => {
     render(<AudienceNotice id="line" readers={null} />);
     expect(document.getElementById('line')).toBeNull();
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    // The words are at the field already: not two times on the screen, and the globe is for the eyes
+    expect(screen.getByRole('status')).toHaveClass('sr-only');
+  });
+
+  it('has a globe for the eyes only', () => {
+    render(<AudienceNotice id="line" readers={readers('internet')} />);
+    expect(document.querySelector('#line svg')).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('is for a screen reader only in a chat whose empty field says it', () => {
@@ -143,6 +150,46 @@ describe('a space that gets other readers while a person writes', () => {
     rerender(page(readers('internet')));
     expect(said()).toEqual([]);
     expect(document.getElementById('comment')).toHaveTextContent(INTERNET);
+  });
+
+  it('says nothing when the form opens with the focus in it: the field says it', () => {
+    render(
+      <form>
+        <AudienceNotice id="line" readers={readers('internet')} />
+        <textarea aria-label="Text" autoFocus />
+      </form>,
+    );
+    expect(screen.getByRole('textbox')).toHaveFocus();
+    expect(said()).toEqual([]);
+  });
+
+  it('says each change for its whole time, also the change back', () => {
+    const { rerender } = render(page(readers('members')));
+    act(() => screen.getByRole('textbox', { name: 'Comment' }).focus());
+    rerender(page(readers('internet')));
+    act(() => vi.advanceTimersByTime(3_000));
+    rerender(page(readers('members')));
+    expect(said()).toEqual([MEMBERS]);
+    act(() => vi.advanceTimersByTime(4_900));
+    expect(said()).toEqual([MEMBERS]);
+    act(() => vi.advanceTimersByTime(200));
+    expect(said()).toEqual([]);
+  });
+
+  it('says nothing more to a person who left the form before the next change', () => {
+    const { rerender } = render(page(readers('members')));
+    act(() => screen.getByRole('textbox', { name: 'Comment' }).focus());
+    rerender(page(readers('internet')));
+    act(() => screen.getByRole('button', { name: 'Elsewhere' }).focus());
+    rerender(page(readers('access')));
+    expect(said()).toEqual([]);
+  });
+
+  it('says that a lesson is free now', () => {
+    const { rerender } = render(page(readers('members')));
+    act(() => screen.getByRole('textbox', { name: 'Comment' }).focus());
+    rerender(page(readers('members', { free: 'lesson' })));
+    expect(said()).toEqual(['Every member of Balcony Garden can read this lesson.']);
   });
 
   it('says that anyone can join now, and not that the community has a new name', () => {

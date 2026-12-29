@@ -77,6 +77,17 @@ describe('the readers of a space', () => {
     expect(readersOf(community, noSpace as Space)).toBeNull();
     expect(readersOf(noJoinPolicy as Community, space)).toBeNull();
     expect(readersOf(community, { ...space, visibility: 'later' } as unknown as Space)).toBeNull();
+    // Whether anyone can join says something about the members only
+    expect(readersOf(noJoinPolicy as Community, { ...space, visibility: 'groups' } as Space)?.who).toBe('access');
+    expect(readersOf(noJoinPolicy as Community, { ...space, visibility: 'public' } as Space)?.who).toBe('internet');
+  });
+
+  it('are more than the members of today in a private community that anyone can join', () => {
+    expect(readersOf(community, space)?.anyoneCanJoin).toBe(true);
+  });
+
+  it('are one person in a personal community, also at a quiz with a grade', () => {
+    expect(readersOf({ ...community, visibility: 'personal' }, { ...space, type: 'course' }, { afterQuiz: true })?.who).toBe('only_you');
   });
 
   it('are the same for a manager, who gets the names of the access groups, and for a member, who does not', () => {

@@ -28,7 +28,7 @@ const WITHOUT: Record<string, { reason: string; says?: RegExp }> = {
     reason: 'the same form chooses who reads the space, and warns for "Public"',
     says: /Who can read/,
   },
-  'Components/Reports/ReportDialog.tsx': { reason: 'the description of the dialog says it' },
+  'Components/Reports/ReportDialog.tsx': { reason: 'the description of the dialog says it', says: /description=\{whoSees\(/ },
   'Components/Moderation/RemovalRuleFields.tsx': { reason: 'the label of the field says it', says: /RULE_WORDS|noteLabel|note\(/ },
   'Components/Moderation/ModerationDecisionForm.tsx': { reason: 'its field is the one of `RemovalRuleFields`' },
   'Components/Moderation/DeleteContentDialog.tsx': { reason: 'its field is the one of `RemovalRuleFields`' },
@@ -46,11 +46,16 @@ const WITHOUT: Record<string, { reason: string; says?: RegExp }> = {
   'Pages/Profile/Partials/UpdateProfileInformationForm.tsx': { reason: 'each part of a profile has its own switch' },
 };
 
-const files = ['Components/', 'Layouts/', 'Pages/']
-  .flatMap((folder) => readdirSync(ROOT + folder, { recursive: true, encoding: 'utf8' }).map((file) => folder + file.replaceAll('\\', '/')))
-  .filter((file) => file.endsWith('.tsx') && !/^Components\/ui\/|\.(spec|stories)\.tsx$/.test(file));
+// The fields themselves: each form that shows one has its own row
+const PARTS = ['Components/ui/FormField.tsx', 'Components/ui/MarkdownEditor.tsx', 'Components/ui/Textarea.tsx'];
+
+const files = readdirSync(ROOT, { recursive: true, encoding: 'utf8' })
+  .map((file) => file.replaceAll('\\', '/'))
+  .filter((file) => file.endsWith('.tsx') && !/^test-utils\/|\.(spec|stories)\.tsx$/.test(file) && !PARTS.includes(file));
 const source = (file: string) => readFileSync(ROOT + file, 'utf8');
-const hasField = (file: string) => /<(MarkdownEditor|Textarea|textarea)\b/.test(source(file));
+const FIELD = /<(MarkdownEditor|Textarea|textarea)\b/;
+// Under another name, a field is still a field
+const hasField = (file: string) => FIELD.test(source(file)) || /\b(MarkdownEditor|Textarea) as \w/.test(source(file));
 
 it('is known at each field for a text, or a row says why not', () => {
   const rows = [...WITH_THE_SENTENCE, ...Object.keys(WITHOUT)];
@@ -69,8 +74,11 @@ it.each(WITH_THE_SENTENCE)('is said at the field, for a screen reader too: %s', 
   const name = id?.[1] ?? id?.[2] ?? 'none';
   // The line, and the description of the field
   expect(text.split(name)).toHaveLength(3);
-  expect(text.indexOf('<AudienceNotice')).toBeGreaterThan(text.search(/<(InputLabel|label)\b/));
-  expect(text.indexOf('<AudienceNotice')).toBeLessThan(text.search(/<(MarkdownEditor|Textarea)\b/));
+  // After the label of its field, and before the field
+  const [before = '', after = ''] = text.split('<AudienceNotice');
+  expect(before).toMatch(/<(InputLabel|label)\b/);
+  expect(before).not.toMatch(FIELD);
+  expect(after.slice(0, after.search(FIELD))).not.toMatch(/<(InputLabel|label)\b/);
 });
 
 it('is said by the words that a row names', () => {

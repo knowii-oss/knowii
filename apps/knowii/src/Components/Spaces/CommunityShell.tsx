@@ -34,6 +34,7 @@ import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
 import { ModerationRulesProvider } from '@/Components/Moderation/ModerationRules';
 import { ReportDialogProvider } from '@/Components/Reports/ReportDialogProvider';
+import { cameFromHistory } from '@/history-moves';
 import { forgetFreeLessons } from '@/history-spaces';
 import type { RefusedAnswer } from './refused-reload';
 import { handleRefusedReload, reloadWorked } from './refused-reload';
@@ -57,6 +58,9 @@ const SHELL_PROPS = [
   // The form of an event: what a gate closes and what it opens come together
   'rooms',
 ];
+
+// What `readersOf` reads: a page with the mark "Free preview" and a quiz with a pass mark have other readers than their space
+const DECIDE_WHO_READS = ['community', 'space', 'page', 'quiz'];
 
 const NO_PROPS: string[] = [];
 
@@ -182,6 +186,12 @@ export function CommunityShell({
     },
     [component, homeHref, showToast],
   );
+  // "Back" shows the page of before: who reads the space can be another now, and the field of a text says it (#1581)
+  useEffect(() => {
+    if (isMember && activeSpaceCuid && cameFromHistory()) {
+      reloadProps(DECIDE_WHO_READS);
+    }
+  }, [isMember, activeSpaceCuid, reloadProps]);
   // A direct message arrived or went: the unread count of the navigation follows (#1186). The messages page reloads it itself
   const userChannel = useMemo(() => ({ type: 'user' as const, userCuid: user?.cuid ?? '' }), [user?.cuid]);
   useSocket({

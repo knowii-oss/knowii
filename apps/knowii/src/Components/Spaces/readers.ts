@@ -56,7 +56,7 @@ export function readersOf(
   const members = (more: Partial<Readers> = {}) =>
     community.join_policy === undefined ? null : readers('members', { anyoneCanJoin: community.join_policy === 'open', ...more });
 
-  if (community.visibility === undefined || space.visibility === undefined) {
+  if (community.visibility === undefined) {
     return null;
   }
   // It has one person, whatever its spaces say

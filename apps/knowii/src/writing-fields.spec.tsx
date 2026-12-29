@@ -4,9 +4,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Page, Post } from '@knowii/common';
+import type { ChatMessage, Page, Post } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { ChatComposer } from '@/Components/Chat/ChatComposer';
+import { ChatEditComposer } from '@/Components/Chat/ChatEditComposer';
 import { CommentForm } from '@/Components/Comments/CommentForm';
 import { NewConversationDialog } from '@/Components/Messages/NewConversationDialog';
 import { PostComposer } from '@/Components/Posts/PostComposer';
@@ -219,15 +220,15 @@ const FORMS: Record<string, Row> = {
 function EditOfMessage() {
   const [text] = useState(() => typedText('Old'));
   return (
-    <ChatComposer
-      id="m"
+    <ChatEditComposer
+      message={{ cuid: 'm', body: 'Old' } as ChatMessage}
       communityCuid="c"
       readers={{ ...readers, who: 'accounts' }}
-      label="Edit your message"
-      submitLabel="Save"
       text={text}
-      onSend={() => sent().then(() => false)}
+      onSave={() => sent().then(() => false)}
       onCancel={closed}
+      onFocusLost={vi.fn()}
+      onHold={vi.fn()}
     />
   );
 }
@@ -259,6 +260,9 @@ const show = async ({ form, button, title }: Row) => {
   await userEvent.type(field, 'New words');
   return { field, send };
 };
+
+// A form checks its fields before it sends: a text that goes out by mistake goes out after the next turn
+const aMoment = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
 
 const addImage = () =>
   userEvent.upload(document.querySelector('input[type=file]') as HTMLInputElement, new File(['x'], 'a.png', { type: 'image/png' }));
@@ -403,7 +407,7 @@ describe.each(Object.entries(FORMS))('%s', (_name, row) => {
 and more`);
       press(field, { ctrlKey: true, altKey: true });
       press(field, { ctrlKey: true, shiftKey: true });
-      await Promise.resolve();
+      await aMoment();
       expect(sent).not.toHaveBeenCalled();
     });
 
@@ -424,7 +428,7 @@ and more`);
       await waitFor(() => expect(send).not.toHaveAttribute('aria-busy', 'true'));
       expect(field.readOnly).toBe(false);
       press(field, { ctrlKey: true, repeat: true });
-      await Promise.resolve();
+      await aMoment();
       expect(sent).toHaveBeenCalledOnce();
     });
 
@@ -432,7 +436,7 @@ and more`);
       const { field } = await show(row);
       press(field, { ctrlKey: true, isComposing: true });
       press(field, { ctrlKey: true, keyCode: 229 });
-      await Promise.resolve();
+      await aMoment();
       expect(sent).not.toHaveBeenCalled();
     });
 
@@ -459,7 +463,7 @@ and more`);
       await userEvent.click(help);
       press(field);
       expect(help).toHaveAttribute('aria-expanded', 'false');
-      await Promise.resolve();
+      await aMoment();
       expect(sent).not.toHaveBeenCalled();
       press(field);
       await waitFor(() => expect(sent).toHaveBeenCalledOnce());
@@ -473,7 +477,7 @@ and more`);
         expect(document.body).not.toHaveTextContent('+Enter');
       }
       press(preview);
-      await Promise.resolve();
+      await aMoment();
       expect(sent).not.toHaveBeenCalled();
     });
 
@@ -576,6 +580,9 @@ describe('a title and its text', () => {
     fireEvent.keyDown(title, { key: 'Enter', ctrlKey: true });
     await waitFor(() => expect(sent).toHaveBeenCalledOnce());
     expect(title).toHaveAttribute('readonly');
+    if (name === 'a lesson') {
+      expect(screen.getByRole('textbox', { name: /^Video/ })).toHaveAttribute('readonly');
+    }
     answer();
     await waitFor(() => expect(title).not.toHaveAttribute('readonly'));
   });
@@ -586,7 +593,7 @@ describe('a title and its text', () => {
     await userEvent.click(help);
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Title' }), { key: 'Enter', ctrlKey: true });
     expect(help).toHaveAttribute('aria-expanded', 'false');
-    await Promise.resolve();
+    await aMoment();
     expect(sent).not.toHaveBeenCalled();
   });
 

@@ -68,7 +68,7 @@ function ignoreRepeats(): void {
  * the button is off, the focus goes to what is missing.
  *
  * @param askForWords The button is off, and nothing waits in the box of the text: show the error of the empty field, and give it
- * the focus
+ * the focus (`refused` of `useFocusOnRefusal` after the check of the form, because the text can be behind "Preview" until then)
  */
 export function sendWithKey(event: KeyboardEvent<HTMLFormElement | HTMLInputElement>, askForWords: () => void): void {
   if (!isSendKey(event) || event.defaultPrevented || isComposing(event)) {
@@ -101,10 +101,20 @@ export function sendWithKey(event: KeyboardEvent<HTMLFormElement | HTMLInputElem
     return;
   }
   const box = form.querySelector<HTMLElement>('[data-waits]');
-  if (box) {
+  if (!box) {
+    askForWords();
+    return;
+  }
+  const goToBox = () => {
     const empty = Array.from(box.querySelectorAll('input')).find((input) => input.value.trim() === '');
     (empty ?? box.querySelector<HTMLElement>('[data-goes-on]'))?.focus();
+  };
+  // Behind "Preview" nothing can have the focus: "Write" opens first
+  const panel = box.closest<HTMLElement>('[role="tabpanel"][hidden]');
+  if (panel) {
+    document.getElementById(panel.getAttribute('aria-labelledby') ?? '')?.click();
+    setTimeout(goToBox);
   } else {
-    askForWords();
+    goToBox();
   }
 }
