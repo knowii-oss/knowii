@@ -165,7 +165,7 @@ export function MemberPicker({
           <ComboboxOption
             key={member.cuid}
             value={member}
-            className={({ focus }) => cn('flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm', focus && 'bg-overlay/15')}
+            className={({ focus }) => cn('flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm', focus && 'bg-overlay/10')}
           >
             <Avatar name={member.name} imageUrl={member.avatar_url} size="sm" />
             <span dir="auto" className="min-w-0 font-bold wrap-anywhere">

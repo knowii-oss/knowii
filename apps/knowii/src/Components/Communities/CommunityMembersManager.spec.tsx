@@ -235,7 +235,7 @@ describe('CommunityMembersManager', () => {
     expect(within(list).getByRole('button', { name: 'Remove Margaret' })).toBeInTheDocument();
     expect(within(list).getByRole('button', { name: 'Remove Ursula' })).toBeInTheDocument();
     expect(within(list).queryByRole('button', { name: /Role of Alan/ })).not.toBeInTheDocument();
-    expect(within(list).getByRole('button', { name: /Role of Ursula/ })).toBeInTheDocument();
+    expect(within(list).getByRole('button', { name: 'Role of Ursula: Member' })).toHaveTextContent('Member');
   });
 
   it('marks a member who hides from the member list, and no other member (#1466)', async () => {
