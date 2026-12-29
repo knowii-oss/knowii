@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {
   AccessGroup,
@@ -8,6 +8,7 @@ import type {
   Comment,
   Community,
   CommunityMember,
+  CourseMaterial,
   MemberTag,
   ModerationCase,
   Paginated,
@@ -21,6 +22,7 @@ import { CommunityMembersManager } from '@/Components/Communities/CommunityMembe
 import CreateCommunityDialog from '@/Components/Communities/CreateCommunityDialog';
 import { MemberTagsManager } from '@/Components/Communities/MemberTagsManager';
 import { UpdateCommunityForm } from '@/Components/Communities/UpdateCommunityForm';
+import { EventForm } from '@/Components/Events/EventForm';
 import { InviteLinkFormDialog } from '@/Components/InviteLinks/InviteLinkFormDialog';
 import { NewConversationDialog } from '@/Components/Messages/NewConversationDialog';
 import { ModerationDecisionForm } from '@/Components/Moderation/ModerationDecisionForm';
@@ -28,6 +30,7 @@ import { PostComposer } from '@/Components/Posts/PostComposer';
 import type { ReportDialogProps } from '@/Components/Reports/ReportDialog';
 import { ReportDialog } from '@/Components/Reports/ReportDialog';
 import { CreateResourceDialog } from '@/Components/Resources/CreateResourceDialog';
+import { CourseMaterials } from '@/Components/SpacePages/CourseMaterials';
 import { PageEditor } from '@/Components/SpacePages/PageEditor';
 import { QuizEditor } from '@/Components/SpacePages/QuizEditor';
 import { FirstSpaceDialog } from '@/Components/Spaces/FirstSpaceDialog';
@@ -497,6 +500,74 @@ const FORMS: Record<string, Form> = {
     label: /Note to Bruno Author/,
     words: 'Too many links',
   },
+  'a new event': {
+    call: () => vi.spyOn(communities.events, 'create'),
+    open: async () => {
+      show(
+        <EventForm
+          community={COMMUNITY}
+          space={{ cuid: 's', name: 'Office hours', slug: 'office-hours', type: 'events' } as Space}
+          event={null}
+          timeZones={['UTC']}
+          rooms={{ max_people: 12, longest_minutes: 220 }}
+          permissions={{ canNotifyNow: false, canManageAllEvents: false, canChooseHost: false }}
+          currentUser={{ cuid: 'ada1', name: 'Ada', username: 'ada', avatar_url: null }}
+        />,
+      );
+      await write('Title', 'Weekly review');
+      fireEvent.change(await field('Start date'), { target: { value: '2027-01-20' } });
+      fireEvent.change(await field('Start time'), { target: { value: '17:00' } });
+      fireEvent.change(await field('End time'), { target: { value: '18:00' } });
+    },
+    button: 'Publish',
+    refused: ['title', 'body', 'starts_at', 'ends_at', 'time_zone', 'place', 'capacity', 'cover_upload_cuid', 'cover_alt'],
+    // The event is in a live room, it is not over, and a member is its host
+    hidden: ['has_room', 'meeting_url', 'notes', 'host_cuid'],
+    label: 'Title',
+    words: 'Weekly review',
+  },
+  'a new material, a link': {
+    call: () => vi.spyOn(communities.materials, 'addLink'),
+    open: async () => {
+      show(<CourseMaterials communityCuid="c" spaceCuid="s" targets={[{ pageCuid: null }]} canManage />);
+      await press('Add a material');
+      await userEvent.click(await screen.findByRole('radio', { name: 'Link' }));
+      await write('Title', 'Reading list');
+      await write('Address', 'https://example.com/list');
+    },
+    button: 'Add',
+    refused: ['title', 'url'],
+    hidden: ['file'],
+    label: 'Title',
+    words: 'Reading list',
+  },
+  'a new material, a file': {
+    call: () => vi.spyOn(communities.materials, 'addFile'),
+    open: async () => {
+      show(<CourseMaterials communityCuid="c" spaceCuid="s" targets={[{ pageCuid: null }]} canManage />);
+      await press('Add a material');
+      await userEvent.upload(await field('File'), new File(['%PDF-1.4'], 'Workbook.pdf', { type: 'application/pdf' }));
+    },
+    button: 'Add',
+    refused: ['title', 'file'],
+    hidden: ['url'],
+    label: 'Title',
+    words: 'Workbook',
+  },
+  'a material that changes': {
+    call: () => vi.spyOn(communities.materials, 'update'),
+    open: async () => {
+      show(<CourseMaterials communityCuid="c" spaceCuid="s" targets={[{ pageCuid: null }]} canManage />);
+      await press('Edit "Cheat sheet"');
+      await write('Title', ' of 2026');
+    },
+    button: 'Save',
+    refused: ['title'],
+    // A file has no address to change
+    hidden: ['url'],
+    label: 'Title',
+    words: 'Cheat sheet of 2026',
+  },
   'a new comment': {
     call: () => vi.spyOn(communities.comments, 'create'),
     open: async () => {
@@ -545,6 +616,20 @@ const COMMUNITY = {
 } as Community;
 const TAG: MemberTag = { cuid: 't1', name: 'Founder', color: 'gray', visibility: 'managers', members_count: 0, created_at: '' };
 
+const MATERIAL: CourseMaterial = {
+  cuid: 'f1',
+  kind: 'file',
+  title: 'Cheat sheet',
+  position: 0,
+  page_cuid: null,
+  url: null,
+  file_name: 'cheat-sheet.pdf',
+  mime_type: 'application/pdf',
+  size_bytes: 1024,
+  created_at: now,
+  updated_at: now,
+};
+
 const GROUP_RIGHTS = {
   canManageAccessGroups: true,
   canManageAccessGroupMembers: true,
@@ -564,6 +649,7 @@ beforeEach(() => {
   vi.spyOn(communities.invitations, 'list').mockResolvedValue({ ok: true, message: '', data: page([]) });
   vi.spyOn(communities.accessGroups, 'list').mockResolvedValue({ ok: true, message: '', data: [group] });
   vi.spyOn(communities.memberTags, 'list').mockResolvedValue({ ok: true, message: '', data: [TAG] });
+  vi.spyOn(communities.materials, 'list').mockResolvedValue({ ok: true, message: '', data: [MATERIAL] });
 });
 
 const refusal = (answer: object) => ({ ok: false, message: 'Choose other words.', ...answer }) as never;
@@ -615,6 +701,7 @@ describe('a dialog whose form is on its way', () => {
     'a new member tag',
     'the details of a community',
     'a decision on a report',
+    'a new event',
     'a new comment',
     'a reply',
     'a comment that changes',

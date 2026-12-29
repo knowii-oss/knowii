@@ -13,7 +13,8 @@ import { EventForm } from './EventForm';
 // An address with a script scheme, in two parts: it must never become a link
 const NOT_AN_ADDRESS = ['java', 'script:alert(1)'].join('');
 
-const shared = vi.hoisted(() => ({ visit: vi.fn() }));
+type BeforeVisit = (event: { detail: { visit: object }; preventDefault: () => void }) => void;
+const shared = vi.hoisted(() => ({ visit: vi.fn(), guards: new Set<unknown>() }));
 
 vi.mock('@inertiajs/react', () => ({
   Link: ({
@@ -30,7 +31,13 @@ vi.mock('@inertiajs/react', () => ({
       {children}
     </a>
   ),
-  router: { visit: shared.visit },
+  router: {
+    visit: shared.visit,
+    on: (_name: string, guard: unknown) => {
+      shared.guards.add(guard);
+      return () => shared.guards.delete(guard);
+    },
+  },
   // Nobody is signed in for the editor: it keeps no text in the browser
   usePage: () => ({ props: { auth: { user: null } } }),
 }));
@@ -121,6 +128,29 @@ async function chooseZone(user: ReturnType<typeof userEvent.setup>, search: stri
   await user.clear(zoneField());
   await user.paste(search);
   await user.click(await screen.findByRole('option', { name: option }));
+}
+
+/**
+ * The browser is about to load the page again: true when it asks first
+ */
+function asksBeforeReload(): boolean {
+  const event = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
+/**
+ * The router is about to follow a link of the page: true when the page stops it
+ */
+function stopsLink(): boolean {
+  let isStopped = false;
+  const visit = { url: new URL('http://localhost/community/tests'), method: 'get', only: [], except: [] };
+  act(() => {
+    for (const guard of [...shared.guards]) {
+      (guard as BeforeVisit)({ detail: { visit }, preventDefault: () => (isStopped = true) });
+    }
+  });
+  return isStopped;
 }
 
 const summary = () => document.querySelector('[data-slot="event-when-summary"]')?.textContent ?? '';
@@ -1065,6 +1095,82 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
     });
   });
 
+  describe('changes that are not saved (#1589)', () => {
+    it('asks nothing for a form that nobody touched, new or not', () => {
+      const { unmount } = renderForm({ rooms: ROOMS, permissions: OWNER });
+      expect(asksBeforeReload()).toBe(false);
+      expect(stopsLink()).toBe(false);
+      unmount();
+      renderForm({ rooms: ROOMS, permissions: OWNER, event: eventFixture('e1', 'Office hour', { has_room: true, host: GRACE }) });
+      expect(asksBeforeReload()).toBe(false);
+      expect(stopsLink()).toBe(false);
+    });
+
+    it('asks before a reload and before a link of the page, and "Keep editing" keeps the words', async () => {
+      renderForm();
+      fill('Title', 'Weekly review');
+      expect(asksBeforeReload()).toBe(true);
+      expect(stopsLink()).toBe(true);
+
+      await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Keep editing' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(screen.getByLabelText('Title')).toHaveValue('Weekly review');
+      expect(shared.visit).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, () => Promise<void>]>([
+      ['a cover', async () => userEvent.click(screen.getByRole('button', { name: 'Remove the cover' }))],
+      ['a place in "Where"', async () => userEvent.click(screen.getByRole('radio', { name: EVENT_WORDS.whereAddress }))],
+      ['the host', async () => userEvent.click(screen.getByRole('button', { name: /^Remove Grace Hopper/ }))],
+    ])('asks after another change: %s', async (_what, change) => {
+      renderForm({
+        rooms: ROOMS,
+        permissions: OWNER,
+        event: eventFixture('e1', 'Office hour', {
+          has_room: true,
+          host: GRACE,
+          cover: { cuid: 'up1', url: '/uploads/cover.webp', width: 1200, height: 675 },
+        } as Partial<SpaceEvent>),
+      });
+      expect(asksBeforeReload()).toBe(false);
+      await change();
+      expect(asksBeforeReload()).toBe(true);
+    });
+
+    it('asks after a refusal, and never while a save is on its way or after it', async () => {
+      create.mockResolvedValueOnce({ ok: false, status: 500, message: 'We could not save the event. Try again.', errors: {} });
+      let answer: (value: ReturnType<typeof saved>) => void = () => undefined;
+      create.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      renderForm();
+      fillTimes();
+      await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+      await waitFor(() => expect(formError()).toHaveTextContent('We could not save the event. Try again.'));
+      expect(asksBeforeReload()).toBe(true);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+      await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+      expect(asksBeforeReload()).toBe(false);
+      await act(async () => answer(saved()));
+      await waitFor(() => expect(shared.visit).toHaveBeenCalled());
+      expect(asksBeforeReload()).toBe(false);
+      expect(stopsLink()).toBe(false);
+    });
+
+    it('does not ask for what the first request saved when the publication fails, and asks again after a new change', async () => {
+      update.mockResolvedValue(saved({ state: 'draft', title: 'A better title', host: ME }));
+      setState.mockResolvedValue({ ok: false, status: 422, message: 'An event that started cannot be published.', errors: {} });
+      renderForm({ event: eventFixture('e1', 'Office hour', { state: 'draft', host: ME }) });
+      fill('Title', 'A better title');
+      await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+      await waitFor(() => expect(formError()).toHaveTextContent('Your changes are saved.'));
+      expect(screen.getByLabelText('Title')).toHaveValue('A better title');
+      expect(asksBeforeReload()).toBe(false);
+
+      fill('Title', 'The best title');
+      expect(asksBeforeReload()).toBe(true);
+    });
+  });
+
   describe('the errors (rule 30)', () => {
     // The errors show first, and the focus moves after them (`useFocusOnRefusal`): a test waits for each of the two
     it('shows the errors of the form next to their fields, gives the focus to the first one, and sends nothing', async () => {
@@ -1098,6 +1204,36 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       );
       expect(create).not.toHaveBeenCalled();
     });
+
+    it('says above the buttons what no field shows, also when another field has an error (#1589)', async () => {
+      create.mockResolvedValue({
+        ok: false,
+        status: 400,
+        message: 'The title is too short. (and 1 more error)',
+        errors: { state: ['Members cannot publish an event here.'], title: ['The title is too short.'] },
+      });
+      renderForm();
+      fillTimes();
+      await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+      expect(await screen.findByText('The title is too short.')).toHaveAttribute('id', 'event-title-error');
+      expect(formError()?.textContent).toBe('Members cannot publish an event here.');
+      await waitFor(() => expect(screen.getByLabelText('Title')).toHaveFocus());
+    });
+
+    it.each(['meeting_url', 'notes', 'host_cuid'])(
+      'says above the buttons an error of a field that the form does not show: %s',
+      async (name) => {
+        create.mockResolvedValue({ ok: false, status: 400, message: 'Refused', errors: { [name]: ['Choose something else.'] } });
+        // In a live room, before its end, by a member
+        renderForm({ rooms: ROOMS });
+        fillTimes();
+        await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+        await waitFor(() => expect(formError()?.textContent).toBe('Choose something else.'));
+        expect(screen.getAllByText('Choose something else.')).toHaveLength(1);
+      },
+    );
 
     it('shows a field error of the server next to its field: the start under "Start time", the end under "End time"', async () => {
       create.mockResolvedValue({

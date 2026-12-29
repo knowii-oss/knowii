@@ -1,7 +1,7 @@
 import type { FormEventHandler } from 'react';
 import { useEffect, useId, useState } from 'react';
 import { FaArrowDown, FaArrowUp, FaFileArrowDown, FaPen, FaPlus, FaTrash } from 'react-icons/fa6';
-import type { CourseMaterial, CourseMaterialKind } from '@knowii/common';
+import type { ApiResult, CourseMaterial, CourseMaterialKind } from '@knowii/common';
 import {
   COURSE_MATERIAL_EXTENSIONS,
   courseMaterialLinkFormSchema,
@@ -22,6 +22,7 @@ import {
   CardHeader,
   ConfirmDialog,
   Dialog,
+  DialogCloseButton,
   EmptyState,
   focusTargetClasses,
   InputError,
@@ -32,6 +33,7 @@ import {
   sentence,
   LoadError,
 } from '@/Components/ui';
+import { wordsBesideFields } from '@/refusal-words';
 import { MaterialRow } from './LessonMaterials';
 
 /**
@@ -156,6 +158,21 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
     setErrors({});
   };
 
+  /**
+   * The words of the server at the field of the open dialog, or under the fields when the dialog does not show it
+   */
+  const showRefusal = (result: Extract<ApiResult<never>, { ok: false }>, fields: readonly string[]) => {
+    const next: Record<string, string> = {};
+    const beside = wordsBesideFields(result, (field, text) => {
+      if (!fields.includes(field)) {
+        return false;
+      }
+      next[field] = text;
+      return true;
+    });
+    setErrors(beside === null ? next : { ...next, form: beside });
+  };
+
   const add: FormEventHandler = async (event) => {
     event.preventDefault();
     if (adding === null || busy) {
@@ -173,7 +190,7 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
       const result = await knowiiApiClient.communities.materials.addLink(communityCuid, spaceCuid, pageCuid, parsed.data);
       setBusy(false);
       if (!result.ok) {
-        setErrors({ title: result.errors['title']?.[0], url: result.errors['url']?.[0], form: result.message });
+        showRefusal(result, ['title', 'url']);
         return;
       }
       setMaterials((current) => [...(current ?? []), result.data]);
@@ -198,7 +215,7 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
       });
       setBusy(false);
       if (!result.ok) {
-        setErrors({ title: result.errors['title']?.[0], file: result.errors['file']?.[0], form: result.message });
+        showRefusal(result, ['title', 'file']);
         return;
       }
       setMaterials((current) => [...(current ?? []), result.data]);
@@ -225,7 +242,7 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
     const result = await knowiiApiClient.communities.materials.update(communityCuid, spaceCuid, renaming.cuid, parsed.data);
     setBusy(false);
     if (!result.ok) {
-      setErrors({ title: result.errors['title']?.[0], url: result.errors['url']?.[0], form: result.message });
+      showRefusal(result, isLink ? ['title', 'url'] : ['title']);
       return;
     }
     setMaterials((current) => (current ?? []).map((material) => (material.cuid === result.data.cuid ? result.data : material)));
@@ -383,14 +400,14 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
 
       <Dialog
         open={adding !== null}
-        onClose={() => !busy && setAdding(null)}
+        onClose={() => setAdding(null)}
+        hasUnsavedChanges={(titleValue.trim() !== '' || urlValue.trim() !== '' || file !== null) && !busy}
+        sending={busy}
         size="sm"
         title={adding?.target.label === undefined ? 'Add a material' : sentence`Add a material to ${adding.target.label}`}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setAdding(null)} disabled={busy}>
-              Cancel
-            </Button>
+            <DialogCloseButton>Cancel</DialogCloseButton>
             <Button type="submit" form={`${formId}-add`} loading={busy}>
               Add
             </Button>
@@ -477,20 +494,20 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
               <InputError className="mt-2" message={errors['file']} />
             </div>
           )}
-          <InputError message={errors['title'] || errors['url'] || errors['file'] ? undefined : errors['form']} />
+          <InputError message={errors['form']} />
         </form>
       </Dialog>
 
       <Dialog
         open={renaming !== null}
-        onClose={() => !busy && setRenaming(null)}
+        onClose={() => setRenaming(null)}
+        hasUnsavedChanges={renaming !== null && (titleValue !== renaming.title || urlValue !== (renaming.url ?? '')) && !busy}
+        sending={busy}
         size="sm"
         title="Edit the material"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setRenaming(null)} disabled={busy}>
-              Cancel
-            </Button>
+            <DialogCloseButton>Cancel</DialogCloseButton>
             <Button type="submit" form={`${formId}-rename`} loading={busy}>
               Save
             </Button>
@@ -534,7 +551,7 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
               <InputError className="mt-2" message={errors['url']} />
             </div>
           )}
-          <InputError message={errors['title'] || errors['url'] ? undefined : errors['form']} />
+          <InputError message={errors['form']} />
         </form>
       </Dialog>
 

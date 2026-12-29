@@ -40,6 +40,7 @@ import {
   zonedDateTimeToIso,
 } from '@knowii/common';
 import { FaImage, FaTrash } from 'react-icons/fa6';
+import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
 import { MemberPicker } from '@/Components/Messages/MemberPicker';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
 import {
@@ -58,6 +59,7 @@ import {
   useFocusAfterRender,
   useFocusOnRefusal,
 } from '@/Components/ui';
+import { wordsBesideFields } from '@/refusal-words';
 import { EVENT_WORDS } from './event-words';
 import { useAfterPress } from './use-after-press';
 
@@ -175,6 +177,23 @@ const WHERE_LABELS: Record<Where, string> = {
   place: EVENT_WORDS.wherePlace,
 };
 
+// The fields of the server, with the ones of the form that show their errors. The server names the instants: the person typed them in
+// "Start time" and "End time"
+const FIELD_OF: Record<string, keyof EventFormValues> = {
+  title: 'title',
+  body: 'body',
+  cover_alt: 'cover_alt',
+  starts_at: 'start_time',
+  ends_at: 'end_time',
+  time_zone: 'time_zone',
+  meeting_url: 'meeting_url',
+  place: 'place',
+  location_visibility: 'location_visibility',
+  capacity: 'capacity',
+  replay_expected: 'replay_expected',
+  notes: 'notes',
+};
+
 const choiceKey = (date: string, time: string, zone: string) => `${date}T${time}@${zone}`;
 
 /**
@@ -264,6 +283,8 @@ function storedChoice(date: string, time: string, zone: string, offsetMinutes: n
  * "Where" (#1933, rooms design 3.1): the room says how many people it holds and how long an event in it lasts. The rooms are
  * booked: a publication that they refuse names the next free times, and each one is a button that moves the event there. A change
  * from the room to an address asks first when a session is open.
+ *
+ * With changes that are not saved, the page asks before a link leaves it, and the browser before a reload (`LeaveGuard`, #1589).
  *
  * After the event (#1516, design 2.4): the form of a published event that ended has the group "After the event" with
  * "Notes" (Markdown). They are sent only when they changed; an empty field clears the value. The replay is on the page of
@@ -368,6 +389,8 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
 
   const [notifyNow, setNotifyNow] = useState(false);
   const [busy, setBusy] = useState<Intent | null>(null);
+  // Everything is saved, and the page of the event comes
+  const [isSaved, setIsSaved] = useState(false);
   const busyRef = useRef(false);
   const [formError, setFormError] = useState<string | null>(null);
   // Whether these words are about the room: another choice in "Where" makes them untrue
@@ -540,56 +563,42 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
   };
 
   /**
-   * The errors of the server next to their fields. True when one field took an error.
+   * An error of the server next to its field. False when the form does not show that field now
    */
-  const showFieldErrors = (result: Extract<ApiMetadataResult<unknown>, { ok: false }>): boolean => {
-    const fields: Record<string, keyof EventFormValues> = {
-      title: 'title',
-      body: 'body',
-      cover_alt: 'cover_alt',
-      // The server names the instants: the person typed them in "Start time" and "End time"
-      starts_at: 'start_time',
-      ends_at: 'end_time',
-      time_zone: 'time_zone',
-      meeting_url: 'meeting_url',
-      place: 'place',
-      location_visibility: 'location_visibility',
-      capacity: 'capacity',
-      replay_expected: 'replay_expected',
-      notes: 'notes',
-    };
-    let shown = false;
-    for (const [name, field] of Object.entries(fields)) {
-      const message = result.errors[name]?.[0];
-      if (message) {
-        form.setError(field, { message });
-        shown = true;
+  const showAtField = (name: string, message: string): boolean => {
+    if (name === 'cover_upload_cuid') {
+      setCoverError(message);
+    } else if (name === 'host_cuid' && choosesHost) {
+      setHostError(message);
+    } else {
+      const field = FIELD_OF[name];
+      if (field === undefined || (field === 'meeting_url' && where !== 'address') || (field === 'notes' && !showsAfterEvent)) {
+        return false;
       }
+      form.setError(field, { message });
     }
-    const coverMessage = result.errors['cover_upload_cuid']?.[0];
-    if (coverMessage) {
-      setCoverError(coverMessage);
-      shown = true;
-    }
-    const hostMessage = result.errors['host_cuid']?.[0];
-    if (hostMessage) {
-      setHostError(hostMessage);
-      shown = true;
-    }
-    if (shown) {
-      refused();
-    }
-    return shown;
+    return true;
   };
 
   /**
    * A request failed. A refused rule (422), a missing right, a failure of the network: above the buttons, with the
-   * words of the server; a field error shows next to its field. `saved`: what the requests before this one saved.
+   * words of the server; a field error shows next to its field, or above the buttons when the form does not show the field.
+   * `saved`: what the requests before this one saved.
    */
   const fail = (result: Extract<ApiMetadataResult<unknown>, { ok: false }>, saved: string | null = null) => {
     // A refused rule can be one of the room. A missing right or a failure of the network never is
     isAboutRoom.current = inRoom && (result.status === 422 || result.errors['has_room'] !== undefined);
-    setFormError(showFieldErrors(result) ? null : result.message);
+    let isAtField = false;
+    setFormError(
+      wordsBesideFields(result, (name, message) => {
+        const isShown = showAtField(name, message);
+        isAtField ||= isShown;
+        return isShown;
+      }),
+    );
+    if (isAtField) {
+      refused();
+    }
     setSavedBefore(saved);
     setFreeStarts(freeStartsOf(result.metadata));
   };
@@ -625,11 +634,20 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
     saveButton.current?.focus();
   };
 
+  // Something that is not on the server. The choices about the clocks alone are not worth a question
+  const isChanged =
+    form.formState.isDirty ||
+    cover?.cuid !== current?.cover?.cuid ||
+    inRoom !== (current === null ? rooms !== null : current.has_room === true) ||
+    chosenHost?.cuid !== (current === null ? currentUser.cuid : current.host?.cuid);
+
   /**
-   * The event as the server answered it: the buttons, the next save and its toast follow its real state
+   * The event as the server answered it: the buttons, the next save and its toast follow its real state, and only what the person
+   * changes from now on is not saved
    */
-  const keep = (answer: SpaceEvent) => {
+  const keep = (answer: SpaceEvent, values: EventFormValues) => {
     setCurrent(answer);
+    form.reset(values, { keepValues: true, keepErrors: true });
     startChoiceAtStart.current = startChoice;
     endChoiceAtStart.current = endChoice;
   };
@@ -783,7 +801,7 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
         fail(updated);
         return;
       }
-      keep(updated.data);
+      keep(updated.data, values);
       saved = updated.data;
       if (intent === 'publish') {
         const published = await knowiiApiClient.communities.events.setState(...ids, 'published', tellNow);
@@ -792,7 +810,7 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
           return;
         }
         // From here the event is published: the form is the one of a published event
-        keep(published.data);
+        keep(published.data, values);
         saved = published.data;
       }
     }
@@ -801,6 +819,7 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
       severity: 'success',
       summary: intent === 'publish' ? EVENT_WORDS.eventPublished : intent === 'draft' ? EVENT_WORDS.draftSaved : EVENT_WORDS.changesSaved,
     });
+    setIsSaved(true);
     router.visit(route(EVENT_URL, { ...slugs, eventSlug: saved.slug }));
   };
 
@@ -1363,6 +1382,7 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
           </Link>
         </div>
       </div>
+      <LeaveGuard when={isChanged && busy === null && !isSaved} />
       <ConfirmDialog
         open={isAsking}
         onClose={() => roomQuestion?.answer(false)}
