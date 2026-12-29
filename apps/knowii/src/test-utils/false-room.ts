@@ -9,6 +9,8 @@ interface FalsePlace {
   isOurs: boolean;
 }
 
+const ASKED = ['camera', 'screen', 'screen-sound'] as const;
+
 const seconds = (): number => Math.floor(Date.now() / 1000);
 
 /**
@@ -17,7 +19,7 @@ const seconds = (): number => Math.floor(Date.now() / 1000);
 export class FalseMediaServer {
   readonly #rooms = new Set<string>();
   readonly #people = new Map<string, FalseConnection>();
-  readonly #rights = new Set<string>();
+  readonly #rights = new Map<string, readonly RoomSource[]>();
   readonly #goodFrom = new Map<string, number>();
   #count = 0;
 
@@ -32,14 +34,17 @@ export class FalseMediaServer {
     return { url: 'wss://rooms.test', token: JSON.stringify(place) };
   }
 
-  allowCamera(room: string, cuid: string, isAllowed: boolean): void {
+  /**
+   * The whole of what this person may send beside the microphone. What is not in it ends
+   */
+  allow(room: string, cuid: string, what: readonly ('camera' | 'screen')[]): void {
     const key = `${room}/${cuid}`;
-    if (isAllowed) {
-      this.#rights.add(key);
-    } else {
-      this.#rights.delete(key);
-      this.#people.get(key)?.stopSending('camera');
-    }
+    this.#rights.set(key, what);
+    ASKED.filter((source) => !this.maySend(room, cuid, source)).forEach((source) => this.#people.get(key)?.stopSending(source));
+  }
+
+  rights(room: string, cuid: string): readonly RoomSource[] {
+    return this.#rights.get(`${room}/${cuid}`) ?? [];
   }
 
   people(room: string): string[] {
@@ -69,7 +74,7 @@ export class FalseMediaServer {
       throw new CannotConnect('place');
     }
     this.#people.get(key)?.end('elsewhere');
-    // A place gives no camera
+    // A place gives a microphone only
     this.#rights.delete(key);
     this.#people.set(key, connection);
     return place;
@@ -83,7 +88,8 @@ export class FalseMediaServer {
   }
 
   maySend(room: string, cuid: string, source: RoomSource): boolean {
-    return source === 'microphone' || (source === 'camera' && this.#rights.has(`${room}/${cuid}`));
+    // The sound of a shared screen goes with it
+    return source === 'microphone' || this.rights(room, cuid).includes(source === 'screen-sound' ? 'screen' : source);
   }
 
   inRoom(room: string): FalseConnection[] {

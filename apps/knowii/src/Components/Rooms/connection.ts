@@ -11,9 +11,9 @@
 import { Watched } from './watched';
 
 /**
- * `screen` comes with the shared screen (R2b of the design)
+ * `screen-sound`: the sound of the browser tab that a person shares
  */
-export type RoomSource = 'microphone' | 'camera' | 'screen';
+export type RoomSource = 'microphone' | 'camera' | 'screen' | 'screen-sound';
 
 export interface ConnectionPlace {
   url: string;

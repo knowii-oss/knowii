@@ -1054,6 +1054,24 @@ export const knowiiApiClient = {
             { camera: isOn },
           ),
         /**
+         * The right to share a screen with its sound, for the reader, who is in the room (204). One person shares at a time: 409, with
+         * `metadata.shared_by` (cuid and name). With this cuid in `insteadOf`, their screen ends and the reader has the right
+         */
+        setScreen: (
+          communityCuid: string,
+          spaceCuid: string,
+          eventCuid: string,
+          isOn: boolean,
+          insteadOf?: string,
+        ): Promise<ApiMetadataResult<undefined>> =>
+          apiMetadataRequest(
+            'patch',
+            eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_PLACE_API_PATH),
+            null,
+            couldNot(isOn ? 'share your screen' : 'stop your shared screen'),
+            { screen: isOn, ...(insteadOf === undefined ? {} : { instead_of: insteadOf }) },
+          ),
+        /**
          * Takes the reader out on every device (204, also when they are not there)
          */
         leave: (communityCuid: string, spaceCuid: string, eventCuid: string): Promise<ApiResult<undefined>> =>
@@ -1080,7 +1098,7 @@ export const knowiiApiClient = {
             { expires_at },
           ),
         /**
-         * Turns the microphone or the shared screen of a person off. Nobody turns something of another person on
+         * Turns the microphone of a person off, or ends their shared screen. Nobody turns something of another person on
          */
         turnOff: (
           communityCuid: string,

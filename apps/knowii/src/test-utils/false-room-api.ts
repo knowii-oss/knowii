@@ -4,6 +4,7 @@ import { knowiiApiClient } from '@knowii/common';
 import type { MakesConnection } from '@/Components/Rooms/connection';
 import { FalseConnection, FalseMediaServer } from './false-room';
 import { EVENT_START } from './events';
+import { falseTrack } from './false-devices';
 
 export const ROOM_IDS = ['c1', 's1', 'e1'] as const;
 
@@ -21,8 +22,8 @@ export const roomPerson = (cuid: string, changes: Partial<RoomPerson> = {}): Roo
   };
 };
 
-export const refused = (status: number, message = 'No.'): Extract<ApiResult<never>, { ok: false }> =>
-  ({ ok: false, status, message, errors: {} }) as Extract<ApiResult<never>, { ok: false }>;
+export const refused = (status: number, message = 'No.', more = {}): Extract<ApiResult<never>, { ok: false }> =>
+  ({ ok: false, status, message, errors: {}, ...more }) as Extract<ApiResult<never>, { ok: false }>;
 const worked = <T>(data: T): ApiResult<T> => ({ ok: true, data }) as ApiResult<T>;
 
 /**
@@ -40,7 +41,13 @@ export class FalseRoomApi {
   /**
    * The next answers of these calls, before the real ones
    */
-  next: Partial<Record<'get' | 'open' | 'end' | 'join' | 'setCamera' | 'leave' | 'giveBack', ApiResult<never>[]>> = {};
+  next: Partial<
+    Record<'get' | 'open' | 'end' | 'join' | 'setCamera' | 'setScreen' | 'turnOff' | 'remove' | 'leave' | 'giveBack', ApiResult<never>[]>
+  > = {};
+  /**
+   * The people whom the reader can remove, when they can moderate
+   */
+  removable: string[] = [];
   isAnswering = true;
   /**
    * The accounts that hold a place and are not in the room with it
@@ -101,9 +108,34 @@ export class FalseRoomApi {
       can_join: true,
       can_run: false,
       can_moderate: false,
-      people: this.isAnswering ? there.map((one) => roomPerson(one.cuid, { microphone: one.microphone, camera: one.camera })) : null,
+      people: this.isAnswering
+        ? there.map((one) =>
+            roomPerson(one.cuid, {
+              microphone: one.microphone,
+              camera: one.camera,
+              screen: one.screen,
+              ...(this.room.can_moderate ? { can_remove: this.removable.includes(one.cuid) } : {}),
+            }),
+          )
+        : null,
       ...this.room,
     };
+  }
+
+  /**
+   * As RoomSources: one right changes, and the other one stays
+   */
+  #gives(cuid: string, what: 'camera' | 'screen', isOn: boolean): void {
+    const has = (one: 'camera' | 'screen') => (one === what ? isOn : this.media.rights(this.name, cuid).includes(one));
+    this.media.allow(this.name, cuid, (['camera', 'screen'] as const).filter(has));
+  }
+
+  /**
+   * Another person shares a screen, by the right of our server
+   */
+  async shares(cuid: string): Promise<void> {
+    this.#gives(cuid, 'screen', true);
+    await this.others.get(cuid)?.send('screen', falseTrack('camera'));
   }
 
   install(): this {
@@ -137,7 +169,37 @@ export class FalseRoomApi {
     );
     vi.spyOn(room, 'setCamera').mockImplementation((_community, _space, _event, isOn) =>
       first('setCamera', () => {
-        this.media.allowCamera(this.name, 'u1', isOn);
+        this.#gives('u1', 'camera', isOn);
+        return worked(undefined);
+      }),
+    );
+    vi.spyOn(room, 'setScreen').mockImplementation((_community, _space, _event, isOn, insteadOf) =>
+      first('setScreen', () => {
+        const holder = this.media.people(this.name).find((cuid) => cuid !== 'u1' && this.media.rights(this.name, cuid).includes('screen'));
+        if (isOn && holder !== undefined && holder !== insteadOf) {
+          const { name } = roomPerson(holder).author;
+          return refused(409, `${name} is sharing the screen.`, { isRule: true, metadata: { shared_by: { cuid: holder, name } } });
+        }
+        if (isOn && holder !== undefined) {
+          this.#gives(holder, 'screen', false);
+        }
+        this.#gives('u1', 'screen', isOn);
+        return worked(undefined);
+      }),
+    );
+    vi.spyOn(room, 'turnOff').mockImplementation((_community, _space, _event, cuid, what) =>
+      first('turnOff', () => {
+        if (what === 'screen') {
+          this.#gives(cuid, 'screen', false);
+        } else {
+          this.media.mute(this.name, cuid);
+        }
+        return worked(this.answer());
+      }),
+    );
+    vi.spyOn(room, 'remove').mockImplementation((_community, _space, _event, cuid) =>
+      first('remove', () => {
+        this.media.remove(this.name, cuid);
         return worked(undefined);
       }),
     );

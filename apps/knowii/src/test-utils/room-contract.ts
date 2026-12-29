@@ -1,4 +1,4 @@
-import type { ConnectedPerson, ConnectionPlace, ConnectionState, RoomConnection } from '@/Components/Rooms/connection';
+import type { ConnectedPerson, ConnectionPlace, ConnectionState, RoomConnection, RoomSource } from '@/Components/Rooms/connection';
 import { CannotConnect, NotAllowed } from '@/Components/Rooms/connection';
 
 /*
@@ -10,17 +10,17 @@ import { CannotConnect, NotAllowed } from '@/Components/Rooms/connection';
 export interface ContractWorld {
   connection: () => RoomConnection;
   /**
-   * Our server: it makes a room, signs places, gives the right to send a camera, turns a microphone off, says who is there, takes a
+   * Our server: it makes a room, signs places, says what a person may send beside the microphone, turns a microphone off, says who is there, takes a
    * person out and ends a room
    */
   openRoom: () => Promise<string>;
   sign: (room: string, cuid: string, options?: { isOld?: boolean; isOurs?: boolean }) => Promise<ConnectionPlace>;
-  allowCamera: (room: string, cuid: string, isAllowed: boolean) => Promise<void>;
+  allow: (room: string, cuid: string, what: readonly ('camera' | 'screen')[]) => Promise<void>;
   mute: (room: string, cuid: string) => Promise<void>;
   people: (room: string) => Promise<string[]>;
   remove: (room: string, cuid: string) => Promise<void>;
   endRoom: (room: string) => Promise<void>;
-  track: (kind: 'microphone' | 'camera') => MediaStreamTrack;
+  track: (kind: RoomSource) => MediaStreamTrack;
   /**
    * A video element that is in the page
    */
@@ -176,7 +176,7 @@ export const ROOM_CONTRACT: ContractCase[] = [
       const camera = world.track('camera');
       holds((await refusal(ada.send('camera', camera))) instanceof NotAllowed, 'no camera without the right');
       holds(person(ada, 'ada')?.camera === false, 'the camera is off');
-      await world.allowCamera(room, 'ada', true);
+      await world.allow(room, 'ada', ['camera']);
       await ada.send('camera', camera);
       await reaches(ben, 'Ben sees the camera of Ada', () => person(ben, 'ada')?.camera === true);
       const [mine, hers] = [world.element(), world.element()];
@@ -185,7 +185,7 @@ export const ROOM_CONTRACT: ContractCase[] = [
       stops.forEach((stop) => stop());
       holds(mine.srcObject === null && hers.srcObject === null, 'the pictures are gone after the stop');
 
-      await world.allowCamera(room, 'ada', false);
+      await world.allow(room, 'ada', []);
       await reaches(ada, 'Ada reads that her camera is off', () => person(ada, 'ada')?.camera === false);
       await reaches(ben, 'Ben does not see her', () => person(ben, 'ada')?.camera === false);
       holds(person(ben, 'ada')?.microphone === true && ada.getState().status === 'open', 'the microphone goes on');
@@ -300,11 +300,69 @@ export const ROOM_CONTRACT: ContractCase[] = [
       const ada = await goIn(world, room, 'ada');
       const ben = await goIn(world, room, 'ben');
       for (let turn = 0; turn < 2; turn += 1) {
-        await world.allowCamera(room, 'ada', true);
+        await world.allow(room, 'ada', ['camera']);
         await ada.send('camera', world.track('camera'));
         await reaches(ben, 'Ben sees Ada', () => person(ben, 'ada')?.camera === true);
         await ada.send('camera', null);
         await reaches(ben, 'Ben does not see Ada', () => person(ben, 'ada')?.camera === false);
+      }
+      await ada.close();
+      await ben.close();
+    },
+  },
+  {
+    name: 'a shared screen comes with its sound, beside the camera, and ends with its right',
+    run: async (world) => {
+      const room = await world.openRoom();
+      const ada = await goIn(world, room, 'ada');
+      const ben = await goIn(world, room, 'ben');
+      const [screen, sound] = [world.track('screen'), world.track('screen-sound')];
+      await world.allow(room, 'ada', ['camera']);
+      holds((await refusal(ada.send('screen', screen))) instanceof NotAllowed, 'no screen without the right');
+      await ada.send('camera', world.track('camera'));
+      await world.allow(room, 'ada', ['camera', 'screen']);
+      await ada.send('screen', screen);
+      await ada.send('screen-sound', sound);
+      await reaches(ben, 'Ben sees the screen and the camera of Ada', () => {
+        const seen = person(ben, 'ada');
+        return seen?.screen === true && seen.camera;
+      });
+      holds(person(ben, 'ada')?.microphone === false, 'the sound of a screen is no microphone');
+      const [face, shared] = [world.element(), world.element()];
+      const stops = [ben.show('ada', 'camera', face), ben.show('ada', 'screen', shared)];
+      await becomes('the two pictures show', () => face.srcObject !== null && shared.srcObject !== null);
+      stops.forEach((stop) => stop());
+
+      await world.allow(room, 'ada', ['camera']);
+      await reaches(ada, 'Ada reads that her screen is off', () => person(ada, 'ada')?.screen === false);
+      await reaches(ben, 'Ben does not see her screen', () => person(ben, 'ada')?.screen === false);
+      await becomes('no sound of it is left in the page', () => document.querySelectorAll('audio').length === 0);
+      holds(person(ben, 'ada')?.camera === true, 'the camera goes on');
+      holds(screen.readyState === 'live', 'the track is not stopped');
+      holds((await refusal(ada.send('screen', screen))) instanceof NotAllowed, 'the same screen does not come back');
+      await ada.close();
+      await ben.close();
+    },
+  },
+  {
+    name: 'a shared screen goes from one person to the next one, and the first one can have it back',
+    run: async (world) => {
+      const room = await world.openRoom();
+      const ada = await goIn(world, room, 'ada');
+      const ben = await goIn(world, room, 'ben');
+      const both = { ada, ben };
+      let was: 'ada' | 'ben' | null = null;
+      for (const now of ['ada', 'ben', 'ada'] as const) {
+        if (was !== null) {
+          await world.allow(room, was, []);
+        }
+        await world.allow(room, now, ['screen']);
+        await both[now].send('screen', world.track('screen'));
+        const other = now === 'ada' ? 'ben' : 'ada';
+        await reaches(both[other], `the screen of ${now} is there, and it is the only one`, ({ people }) =>
+          people.every((one) => one.screen === (one.cuid === now)),
+        );
+        was = now;
       }
       await ada.close();
       await ben.close();

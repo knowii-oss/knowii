@@ -298,7 +298,7 @@ describe('the calls of events (#1514, ADR 0053)', () => {
         can_join: true,
         can_run: true,
         can_moderate: true,
-        people: [{ author: event.host, runs_room: true, microphone: true, camera: false, screen: false }],
+        people: [{ author: event.host, runs_room: true, microphone: true, camera: false, screen: false, can_remove: false }],
       };
       const base = '/api/v1/communities/c1/spaces/s1/events/e1/room';
       const client = knowiiApiClient.communities.events.room;
@@ -306,6 +306,7 @@ describe('the calls of events (#1514, ADR 0053)', () => {
       let fetchMock = answer({ message: 'Room', data: room });
       const read = await client.get('c1', 's1', 'e1');
       expect(read.ok && read.data.opened_at).toBeInstanceOf(Date);
+      expect(read.ok && read.data.people?.[0]?.can_remove).toBe(false);
       expect(callOf(fetchMock)).toMatchObject({ url: base, options: { method: 'GET' } });
 
       fetchMock = answer({ message: 'Room', data: { ...room, people: null } }, 201);
@@ -346,6 +347,24 @@ describe('the calls of events (#1514, ADR 0053)', () => {
 
       answer({ message: '12 of 12 places are taken.' }, 422);
       expect(await client.join('c1', 's1', 'e1')).toMatchObject({ ok: false, status: 422, message: '12 of 12 places are taken.' });
+
+      // The shared screen: who has it, and the call that takes its place (#1934)
+      const shared_by = { cuid: 'u2', name: 'Ben Host' };
+      answer({ message: 'Ben Host is sharing the screen.', metadata: { shared_by } }, 409);
+      expect(await client.setScreen('c1', 's1', 'e1', true)).toMatchObject({
+        status: 409,
+        message: 'Ben Host is sharing the screen.',
+        metadata: { shared_by },
+      });
+      fetchMock = noContent();
+      expect((await client.setScreen('c1', 's1', 'e1', true, 'u2')).ok).toBe(true);
+      expect(callOf(fetchMock)).toMatchObject({
+        url: '/api/v1/communities/c1/spaces/s1/events/e1/room/place',
+        options: { method: 'PATCH', body: '{"screen":true,"instead_of":"u2"}' },
+      });
+      fetchMock = noContent();
+      await client.setScreen('c1', 's1', 'e1', false);
+      expect(callOf(fetchMock)).toMatchObject({ options: { body: '{"screen":false}' } });
 
       fetchMock = noContent();
       expect((await client.leave('c1', 's1', 'e1')).ok).toBe(true);

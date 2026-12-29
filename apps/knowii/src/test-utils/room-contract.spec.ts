@@ -10,12 +10,12 @@ function falseWorld(): ContractWorld {
     connection: () => new FalseConnection(server),
     openRoom: async () => server.openRoom(),
     sign: async (...place) => server.sign(...place),
-    allowCamera: async (...right) => server.allowCamera(...right),
+    allow: async (...right) => server.allow(...right),
     mute: async (...who) => server.mute(...who),
     people: async (room) => server.people(room),
     remove: async (...who) => server.remove(...who),
     endRoom: async (room) => server.endRoom(room),
-    track: (kind) => falseTrack(kind),
+    track: (kind) => falseTrack(kind === 'microphone' || kind === 'screen-sound' ? 'microphone' : 'camera'),
     element: () => document.createElement('video'),
   };
 }
