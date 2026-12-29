@@ -36,7 +36,8 @@ final class ArticleImages
     /**
      * Runs the part of a capture that stores the images and the text. Two captures of one article never run it at the same moment:
      * the second one stops here, before its first write, and the job tries again. The lock belongs to the connection, so it ends
-     * with a worker that is killed
+     * with a worker that is killed. It also ends when the connection is lost and Laravel opens a new one: this capture is over then
+     * (`assertAlone`), and it deletes nothing
      *
      * @param  Closure(): void  $capture
      */
@@ -52,10 +53,23 @@ final class ArticleImages
             try {
                 $capture();
             } finally {
-                self::keepNamed($communityResource);
+                if (self::isLocked($communityResource)) {
+                    self::keepNamed($communityResource);
+                }
             }
         } finally {
             self::unlock($communityResource);
+        }
+    }
+
+    /**
+     * Call it in the transaction that stores the text, before its first write: another capture can have deleted the new images
+     * when the lock ended in the middle. In a transaction, a lost connection is an error, so the answer holds until the commit
+     */
+    public static function assertAlone(CommunityResource $communityResource): void
+    {
+        if (! self::isLocked($communityResource)) {
+            throw new RuntimeException('The connection to the database changed during the capture');
         }
     }
 
@@ -119,6 +133,15 @@ final class ArticleImages
         $result = DB::selectOne('select pg_try_advisory_lock(?, ?) as locked', [AdvisoryLocks::ARTICLE_CAPTURE, $communityResource->id % 2147483647]);
 
         return is_object($result) && isset($result->locked) && $result->locked === true;
+    }
+
+    /**
+     * Whether this connection has the lock
+     */
+    private static function isLocked(CommunityResource $communityResource): bool
+    {
+        return DB::table('pg_locks')->where('locktype', 'advisory')->whereRaw('pid = pg_backend_pid()')
+            ->whereRaw('classid::bigint = ? and objid::bigint = ?', [AdvisoryLocks::ARTICLE_CAPTURE, $communityResource->id % 2147483647])->exists();
     }
 
     private static function unlock(CommunityResource $communityResource): void
