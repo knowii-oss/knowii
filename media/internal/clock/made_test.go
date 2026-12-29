@@ -119,7 +119,7 @@ func play(t *testing.T, till int64, sources ...*source) map[string]result {
 	last := make([]int64, len(sources))
 	results := map[string]result{}
 	for i, s := range sources {
-		lines[i] = NewTimeline(s.name, s.name == "sound", s.rate, person)
+		lines[i] = NewTimeline(s.name, s.rate == 48000, s.rate, person)
 	}
 	release := func(i int, now int64, end bool) {
 		if len(waiting[i]) == 0 || !lines[i].Known(now, end) {

@@ -8,8 +8,10 @@ const (
 	smallestHole  = 100 * Millisecond // between two packets of a sound
 	smallestShift = 60 * Millisecond  // below it, a pause was only a slow packet
 	usualLasts    = 10 * Second       // the usual delay is the smallest one of this time and the one before
+	smallestJump  = 200 * Millisecond // of the count, from one packet to the next, for a second hole. Packets in another order make smaller ones
 	early         = 80 * Millisecond  // a sound that comes so much before its time: its count jumped
 	smallestSlip  = 80 * Millisecond  // a sound that falls so much behind the pictures of the same person
+	besideLasts   = 3 * Second / 2    // so long, a sound is compared with the pictures. The person keeps 2 s of both
 	arrivalSlip   = 40 * Millisecond  // the same when nothing but the arrival is known
 )
 
@@ -37,7 +39,7 @@ type Timeline struct {
 	usual             [2]int64
 	usualAt           int64
 	pause, slip       *hole
-	heard             *hole // the packets since the last report
+	apart             int64 // how much later than the pictures the sound came, when a report was right
 }
 
 // NewTimeline is the time of one track of a connection. The rate says how many samples a second has.
@@ -67,13 +69,6 @@ func (t *Timeline) Packet(rtp, at int64, newest, empty bool) []Shift {
 	}
 	if newest {
 		t.lastRTP = rtp
-	}
-	if t.samples.known && t.sound && newest && !empty {
-		delay := at - t.Moment(rtp, at)
-		if t.heard == nil {
-			t.heard = &hole{rtp, at, delay}
-		}
-		t.heard.least = min(t.heard.least, delay)
 	}
 	t.lastAt = at
 	if t.samples.known && !t.arrival && !empty {
@@ -110,26 +105,32 @@ func (t *Timeline) Report(rtp, sent, at int64) {
 		t.samples, t.arrival = t.reported, false
 		t.usual, t.usualAt, t.pause, t.slip = [2]int64{}, at, nil, nil
 	} else {
-		changes := t.samples.changes
-		t.samples.proved = t.fits()
+		changes, apart := t.samples.changes, t.beside(at)
+		// The sound comes as much later than the pictures as before: its count is the same, whatever the reports say
+		t.samples.proved = apart != nil && near(*apart, t.apart, smallestShift)
 		if t.samples.report(rtp, sent) {
 			t.person.Report(sent, at)
+			if apart != nil && len(t.samples.offsets) >= settled {
+				t.apart = *apart
+			}
 		}
 		if t.samples.changes != changes { // what was usual belongs to the relation of before
 			t.usual, t.usualAt, t.pause, t.slip = [2]int64{}, at, nil, nil
 		}
 	}
-	t.reportAt, t.heard = at, nil
+	t.reportAt = at
 }
 
-// fits is true when the sounds since the last report came as late as the pictures of the same person. Without pictures it is never
+// beside is how much later than the pictures of the same person the sound came in the last moments. Without pictures it is never
 // known: a slower network looks the same.
-func (t *Timeline) fits() bool {
-	if t.heard == nil {
-		return false
+func (t *Timeline) beside(at int64) *int64 {
+	if !t.sound {
+		return nil
 	}
-	late, known := t.person.others(t.track, t.heard.at)
-	return known && near(t.heard.least, late, smallestShift)
+	if by, known := t.person.apart(t.track, at-besideLasts); known {
+		return &by
+	}
+	return nil
 }
 
 // Known tells whether Moment can answer. After a time without a report, or at the end of the track, the arrival of the first packet
@@ -168,8 +169,10 @@ func (t *Timeline) alone(at int64) bool {
 func (t *Timeline) watchPause(rtp, at int64) (shifts []Shift) {
 	delay := at - t.Moment(rtp, at)
 	found := (at-t.lastAt)-t.samples.duration(rtp-t.lastRTP) > smallestHole
-	// It comes earlier than ever: the count jumped. After a stop this is a second hole, not the end of the first one
-	if tooEarly := t.usually() - early; delay < tooEarly && (t.pause == nil || t.pause.least >= tooEarly) {
+	// It comes earlier than ever: the count jumped. After a stop this is a second hole, not the end of the first one, when the count
+	// jumped from one packet to the next. After a stall of the network the packets come at once, each a little earlier
+	jumped := t.samples.duration(rtp-t.lastRTP)-(at-t.lastAt) > smallestJump
+	if delay < t.usually()-early && (t.pause == nil || jumped) {
 		found = true
 	}
 	switch {

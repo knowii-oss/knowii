@@ -67,10 +67,11 @@ type Person struct {
 	movedAt int64
 	known   bool
 	packets map[string][]smallest // of each track, in the last 2 seconds
+	sounds  map[string]bool       // the tracks that are no pictures
 }
 
 // NewPerson is the clock of a new connection.
-func NewPerson() *Person { return &Person{packets: map[string][]smallest{}} }
+func NewPerson() *Person { return &Person{packets: map[string][]smallest{}, sounds: map[string]bool{}} }
 
 // Report notes that a report of the moment sent, on the clock of the person, came at the moment at.
 func (p *Person) Report(sent, at int64) {
@@ -128,10 +129,37 @@ func (p *Person) others(track string, since int64) (late int64, known bool) {
 	return late, known
 }
 
+// apart tells how much later than the pictures of the person a sound came since a moment. Pictures can always be later than the sound,
+// because their encoder takes longer. Another sound says nothing: both can stand still at once.
+func (p *Person) apart(sound string, since int64) (by int64, known bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.sounds[sound] = true
+	var least [2]*int64 // of the sound, and of the pictures
+	for id, parts := range p.packets {
+		which := 1
+		if id == sound {
+			which = 0
+		} else if p.sounds[id] {
+			continue
+		}
+		for _, s := range parts {
+			if s.part > since/tenth && (least[which] == nil || s.delay < *least[which]) {
+				least[which] = &s.delay
+			}
+		}
+	}
+	if least[0] == nil || least[1] == nil {
+		return 0, false
+	}
+	return *least[0] - *least[1], true
+}
+
 func (p *Person) forget(track string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	delete(p.packets, track)
+	delete(p.sounds, track)
 }
 
 // samples brings the count of a track to the clock of the person.
@@ -144,7 +172,8 @@ type samples struct {
 	movedAt int64
 	known   bool
 	changes int  // how often the relation became another one
-	proved  bool // the packets since the last report fit the relation, so reports that say another one are wrong
+	proved  bool // the packets fit the relation, so the next reports that say another one are wrong
+	strange int  // how many reports in a row did not fit, and agree with each other
 
 	guessed    bool  // the relation comes from a shift, and no report has told it yet
 	before     int64 // the relation before that shift
@@ -153,6 +182,8 @@ type samples struct {
 
 const (
 	reportsKept  = 9
+	settled      = 4 // so many reports that agree are a relation to compare with. Wrong ones come two or three in a row
+	mostRefused  = 4 // so many strange reports that agree, and the packets are no proof any more: the pictures can have become late
 	sameRelation = 30 * Millisecond
 	newRelation  = 60 * Millisecond
 )
@@ -160,7 +191,8 @@ const (
 func (s *samples) duration(count int64) int64 { return int64(float64(count) * 1e9 / float64(s.rate)) }
 
 // report takes one report: the sample count belongs to the moment sent. One strange report is noise, and the answer is false. Two
-// that agree are a new relation, for example after a pause, but not against the packets: Chromium can send wrong ones after two pauses.
+// that agree are a new relation, for example after a pause. Against the packets it takes more of them: Chromium can send wrong ones
+// after two pauses.
 func (s *samples) report(count, sent int64) bool {
 	offset := sent - s.duration(count)
 	if sent < s.beforeTill && near(offset, s.before, sameRelation) {
@@ -172,11 +204,15 @@ func (s *samples) report(count, sent int64) bool {
 	switch {
 	case len(s.offsets) == 0 || near(offset, s.target, newRelation+1):
 		s.odd = nil
-	case s.odd != nil && near(offset, *s.odd, sameRelation) && !s.proved:
-		s.offsets, s.odd = []int64{*s.odd}, nil
+	case s.odd != nil && near(offset, *s.odd, sameRelation) && (!s.proved || s.strange >= mostRefused):
+		s.offsets, s.odd, s.strange = []int64{*s.odd}, nil, 0
 		s.changes++
 	default:
+		if s.odd == nil || !near(offset, *s.odd, sameRelation) {
+			s.strange = 0
+		}
 		s.odd = &offset
+		s.strange++
 		return false
 	}
 	s.offsets = append(s.offsets, offset)
