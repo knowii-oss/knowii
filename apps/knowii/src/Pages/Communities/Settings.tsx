@@ -37,6 +37,9 @@ import { UpdateCommunityForm } from '@/Components/Communities/UpdateCommunityFor
 import { ModerationRulesProvider } from '@/Components/Moderation/ModerationRules';
 import { useCallback, useEffect, useState } from 'react';
 
+// What the server gives this page
+const EVERY_PROP = ['community', 'permissions', 'currentRole', 'spaceGroups'];
+
 interface Props {
   community: Community;
   spaceGroups: SpaceGroup[];
@@ -136,7 +139,7 @@ export default function CommunitySettingsPage(props: Props) {
     useSpacedRun((done) => {
       accessGroupsChanged();
       setMembersVersion((version) => version + 1);
-      router.reload({ only: ['community', 'permissions', 'currentRole', 'spaceGroups'], onFinish: done });
+      router.reload({ only: EVERY_PROP, onFinish: done });
     }, SHELL_RELOAD_GAP_MS),
   );
   const canSeeAccessGroups = props.permissions.canManageAccessGroups || props.permissions.canManageAccessGroupMembers;
@@ -305,7 +308,8 @@ export default function CommunitySettingsPage(props: Props) {
               communityCuid={props.community.cuid}
               communityName={props.community.name}
               refreshKey={membersVersion}
-              onTransferred={() => router.reload()}
+              // Not the whole page: a form with a change of the person stays, and nothing asks to discard it
+              onTransferred={() => router.reload({ only: EVERY_PROP })}
               twoFactor={secondFactorIsOn(page.props.auth.user)}
             />
           </>
