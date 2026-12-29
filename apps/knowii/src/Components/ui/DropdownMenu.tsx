@@ -44,7 +44,7 @@ export function DropdownMenu({ trigger, label, children, header, triggerClassNam
           anchor={{ to: align === 'end' ? 'bottom end' : 'bottom start', gap: 8 }}
           transition
           className={cn(
-            'z-50 min-w-64 rounded-xl border border-border bg-surface-elevated p-1 text-primary shadow-2xl focus:outline-none',
+            'z-50 min-w-[min(16rem,calc(100vw-1rem))] rounded-xl border border-border bg-surface-elevated p-1 text-primary shadow-2xl focus:outline-none',
             'origin-top transition duration-100 ease-out data-closed:scale-95 data-closed:opacity-0 motion-reduce:transition-none',
           )}
         >
@@ -69,10 +69,10 @@ export const dropdownMenuItemClasses =
   'flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 max-md:min-h-11 text-left text-sm font-medium text-primary data-focus:bg-overlay/10 forced-colors:data-focus:outline-2 forced-colors:data-focus:-outline-offset-2';
 
 /**
- * The line between two groups of entries
+ * The line between two groups of entries. A border: forced colors show no fill
  */
 export function DropdownMenuSeparator({ className }: { className?: string }) {
-  return <MenuSeparator className={cn('mx-1 my-1 h-px bg-border', className)} />;
+  return <MenuSeparator className={cn('mx-1 my-1 border-t border-border', className)} />;
 }
 
 export { MenuItem as DropdownMenuItem } from '@headlessui/react';

@@ -42,7 +42,8 @@ export default function CommunityBox({ community, link, isDescribed = false }: P
       >
         <div className="flex items-center gap-3">
           <h3 className="flex min-w-0 grow items-center gap-3 leading-tight font-extrabold md:gap-2 md:text-lg md:leading-tight">
-            <span className="shrink-0">
+            {/* In a row, no word says "public" or "private": the color of the icon does not say it alone */}
+            <span className="shrink-0 max-md:[&_svg]:text-muted">
               <CommunityIcon visibility={community.visibility} />
             </span>
             <span dir="auto" className="line-clamp-2 min-w-0 wrap-anywhere">

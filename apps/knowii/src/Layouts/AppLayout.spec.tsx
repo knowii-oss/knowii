@@ -39,8 +39,8 @@ function startVisit(method: string, path: string) {
 
 vi.mock('@inertiajs/react', () => ({
   // The mark tells a visit of the application from a full load of the page
-  Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
-    <a href={href} data-visit="" {...props}>
+  Link: ({ children, href, preserveState, ...props }: { children: React.ReactNode; href: string; preserveState?: boolean }) => (
+    <a href={href} data-visit={preserveState ? 'keeps the page' : ''} {...props}>
       {children}
     </a>
   ),
@@ -190,11 +190,14 @@ describe('the way home (#1580)', () => {
     const home = within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Knowii home' });
     expect(home).toHaveFocus();
     expect(home).toHaveAttribute('href', '/dashboard');
-    expect(home).toHaveAttribute('data-visit');
+    expect(home).toHaveAttribute('data-visit', '');
     expect(home).not.toHaveAttribute('aria-current');
     // The word on a phone, with a target of 44 px
     expect(within(home).getByText('Home')).toHaveClass('md:hidden');
     expect(home).toHaveClass('max-md:min-h-11', 'max-md:min-w-11');
+    // With large text, the word shows whole or not at all, and the controls stay whole and in one row
+    expect(within(home).getByText('Home').parentElement).toHaveClass('max-md:h-7', 'max-md:flex-wrap', 'max-md:overflow-hidden');
+    expect(home.nextElementSibling).toHaveClass('max-md:shrink-0', 'max-md:flex-nowrap');
     expect(screen.queryByRole('link', { name: 'Knowii home page' })).toBeNull();
   });
 
@@ -205,6 +208,8 @@ describe('the way home (#1580)', () => {
 
     const home = screen.getByRole('link', { name: 'Knowii home' });
     expect(home).toHaveAttribute('aria-current', 'page');
+    // The page stays, so the link keeps the focus
+    expect(home).toHaveAttribute('data-visit', 'keeps the page');
     // The title of the page says "Home": the mark has the name of the site beside it
     expect(within(home).queryByText('Home')).toBeNull();
   });
@@ -606,6 +611,10 @@ describe('AppLayout for a member (#1476)', () => {
 
     expect(within(menu).getByText('ada@example.com').closest('[data-slot="menu-header"]')).toHaveClass('[@media(height<30rem)]:hidden');
     expect(menu.querySelector('[role="separator"]')).toHaveClass('[@media(height<30rem)]:hidden');
+    // A border, not a fill: it shows with forced colors too
+    expect(menu.querySelector('[role="separator"]')).toHaveClass('border-t');
+    // With large text, the menu is never wider than the window
+    expect(menu).toHaveClass('min-w-[min(16rem,calc(100vw-1rem))]');
   });
 
   it('gives "My events" to every account, and marks it on its page and on its past list (#1515)', async () => {

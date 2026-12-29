@@ -57,6 +57,8 @@ describe('A community of the start page (#1580)', () => {
     }
     expect(screen.getByText('We swap seeds.')).toHaveClass('line-clamp-2');
     expect(screen.queryByText('Only you')).toBeNull();
+    // The color of the icon is not the only sign of it: in the row the icons have one color
+    expect(screen.getByRole('heading', { level: 3 }).querySelector('svg')?.parentElement).toHaveClass('max-md:[&_svg]:text-muted');
   });
 
   it('says in the row who sees the personal community', () => {

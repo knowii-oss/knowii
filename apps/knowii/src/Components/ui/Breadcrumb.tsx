@@ -63,6 +63,8 @@ export function Breadcrumb({ items, className, titleInContent = false, linkCompo
   const onPhone = items.filter((item) => !item.wideOnly).length;
   const hidesCurrent = titleInContent && onPhone > 1 && !expanded;
   const collapsible = onPhone - (hidesCurrent ? 1 : 0) > 2 && !expanded;
+  // Two steps before the open page share the line: the parent, which says where the page is, stays readable
+  const sharesLine = hidesCurrent && onPhone === 3;
   // The items before the parent of the open page
   const isCollapsed = (index: number) => collapsible && index < items.length - 2 && !items[index]?.wideOnly;
 
@@ -116,6 +118,8 @@ export function Breadcrumb({ items, className, titleInContent = false, linkCompo
                 (item.wideOnly || isCollapsed(index)) && 'max-md:hidden',
                 // The two names of the line share it: the parent takes 60 % at most, and the home stays complete
                 isParent && !expanded && !hidesCurrent && (items.length === 2 ? 'max-md:shrink-0' : 'max-md:max-w-[60%]'),
+                sharesLine && isParent && 'max-md:max-w-[60%] max-md:shrink-0',
+                sharesLine && !isParent && !isLast && !item.wideOnly && 'max-md:min-w-14',
                 isLast && (expanded ? 'max-md:min-h-11' : 'max-md:min-w-14 max-md:flex-1'),
                 isLast && hidesCurrent && 'max-md:sr-only',
               )}

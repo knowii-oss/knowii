@@ -99,6 +99,9 @@ describe('Breadcrumb', () => {
 
       expect(['Home', 'My community', 'General'].map(isHidden)).toEqual([true, false, false]);
       expect(screen.queryByRole('button', { name: 'Show the full path' })).toBeNull();
+      // A long name before it never takes the room of the parent, which says where the page is
+      expect(screen.getByText('General').closest('li')).toHaveClass('max-md:max-w-[60%]', 'max-md:shrink-0');
+      expect(screen.getByText('My community').closest('li')).toHaveClass('max-md:min-w-14');
       // From `md` the path is complete: the step is there, and it is not a part that the button shows
       expect(screen.getByRole('link', { name: 'Home' })).toBeInTheDocument();
       expect(isCollapsed('Home')).toBe(false);
@@ -107,6 +110,8 @@ describe('Breadcrumb', () => {
     it('keeps the button for a longer path, which gives the focus to the first step that shows', async () => {
       render(<Breadcrumb items={[home, ...path.slice(1, 3), { label: 'A lesson', href: '/lesson' }, path[3]!]} titleInContent />);
       expect(['Home', 'My community', 'General', 'A lesson'].map(isHidden)).toEqual([true, true, true, false]);
+      // Alone in the line: it has all the room
+      expect(screen.getByText('A lesson').closest('li')).not.toHaveClass('max-md:max-w-[60%]');
 
       await userEvent.click(screen.getByRole('button', { name: 'Show the full path' }));
 

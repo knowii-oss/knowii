@@ -11,7 +11,7 @@ import * as ReactDOM from 'react-dom/client';
 import { createInertiaApp } from '@inertiajs/react';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { AppDataProvider, removeExpiredKept } from '@knowii/common';
-import { ErrorBoundary, Toaster } from '@/Components/ui';
+import { ErrorBoundary, followSystemTheme, Toaster } from '@/Components/ui';
 import { ApplicationToolkitProvider } from '@/Components/ApplicationToolkit';
 import { LostConnection } from '@/Components/LostConnection';
 import { PageOfAddress } from '@/Components/PageOfAddress';
@@ -32,6 +32,9 @@ removeExpiredKept();
 // One page view per visit of a page, with the address that the server cleaned (#1316, ADR 0064): before the application
 // starts, so that the first load counts. Nothing is sent when the instance sets no statistics
 startPageViews();
+
+// Every page follows the theme of the device, also when the control of the theme is in a closed menu (#1580)
+followSystemTheme();
 
 // Before Inertia listens to the history: a page can then answer "Back" between its own addresses (#1582)
 startHistoryMoves();
