@@ -7,6 +7,7 @@ use App\Support\Files\TextAddresses;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 
 /**
@@ -52,6 +53,11 @@ final class ChangeFileAddresses implements ChangesFileAddresses
 
         $counts = [];
         foreach (self::COLUMNS as $table => $columns) {
+            // The migration also runs on a new database, before the migrations that add later columns
+            $columns = array_values(array_intersect($columns, Schema::getColumnListing($table)));
+            if ($columns === []) {
+                continue;
+            }
             $changed = $dryRun ? 0 : self::changeTable($table, $columns, $from, $to);
             $counts[$table] = ['changed' => $changed, 'left' => self::left($table, $columns, $from)];
         }

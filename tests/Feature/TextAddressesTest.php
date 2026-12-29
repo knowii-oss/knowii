@@ -42,6 +42,8 @@ dataset('forms of a text', [
     'a table' => ["| a | b |\n| - | - |\n| ![x](@1.webp) |@2.webp|"],
     'a list' => ["- @1.webp\n- [ ] ![x](@2.webp)\n\n> ![x](@3.webp)"],
     'an address at the start' => ['@1.webp'],
+    'an address as the words of a link' => ['[@1.webp](@1.webp) ![@2.webp](@2.webp)'],
+    'a comma after it' => ['@1.webp,@2.webp'],
     'letters of every language' => ['Été 🌻 ![été](@1.webp) 日本 ![x](@2.webp)'],
 ]);
 
@@ -81,26 +83,30 @@ test('every other address stays', function (string $text) {
 })->with([
     'another site' => ['![x](https://example.com/storage/uploads/a/2026/12/b.webp) https://example.com/storage/uploads/a/2026/12/b.webp'],
     'without a scheme' => ['![x](//example.com/storage/uploads/a/2026/12/b.webp)'],
-    'a longer host' => ['https://knowii.example.com.evil.test/storage/uploads/a.webp https://knowii.example.community/storage/uploads/a.webp'],
-    'a host with another sign' => ['https://knowii-example.com/storage/uploads/a.webp https://knowiiXexample.com/storage/uploads/a.webp'],
-    'another port' => ['https://knowii.example.com:8080/storage/uploads/a.webp'],
+    'a longer host' => ['https://knowii.example.com.evil.test/storage/uploads/a/2026/12/b.webp https://knowii.example.community/storage/uploads/a/2026/12/b.webp'],
+    'a host with another sign' => ['https://knowii-example.com/storage/uploads/a/2026/12/b.webp https://knowiiXexample.com/storage/uploads/a/2026/12/b.webp'],
+    'another port' => ['https://knowii.example.com:8080/storage/uploads/a/2026/12/b.webp'],
     'another folder' => ['[x](https://knowii.example.com/storage/legal/a.pdf) /storage/resources/a.webp /storage/avatars/a/b.webp /storage/uploads.webp'],
-    'inside a path' => ['my/storage/uploads/a.webp https://knowii.example.com/c/storage/uploads/a.webp'],
+    'inside a path' => ['my/storage/uploads/a/2026/12/b.webp https://knowii.example.com/c/storage/uploads/a/2026/12/b.webp'],
     'no address' => ['The storage of the uploads'],
+    'in the query of another site' => ['[x](https://example.com/view?file=/storage/uploads/a/2026/12/b.webp)'],
+    'words about a folder' => ['Put it in `/storage/uploads/`, then open `/storage/uploads/logo.png` or `/storage/uploads/2026/12/logo.png`'],
+    'words about a folder of the articles' => ['`/storage/community-resources/abc/1.webp`'],
+    'after a space of another language' => ["\u{3000}/storage/uploads/a/2026/12/b.webp \u{2003}/storage/uploads/a/2026/12/b.webp"],
 ]);
 
 test('an instance with a port has its own addresses only', function () {
     config()->set('app.url', 'http://localhost:4200/');
 
-    expect(TextAddresses::renew('http://localhost:4200/storage/uploads/a http://localhost/storage/uploads/a'))->toBe('http://localhost:4200/files/uploads/a http://localhost/storage/uploads/a')
-        ->and(TextAddresses::withHost('![x](/files/uploads/a.webp)'))->toBe('![x](http://localhost:4200/files/uploads/a.webp)');
+    expect(TextAddresses::renew('http://localhost:4200/storage/uploads/a/2026/12/b http://localhost/storage/uploads/a/2026/12/b'))->toBe('http://localhost:4200/files/uploads/a/2026/12/b http://localhost/storage/uploads/a/2026/12/b')
+        ->and(TextAddresses::withHost('![x](/files/uploads/a/2026/12/b.webp)'))->toBe('![x](http://localhost:4200/files/uploads/a/2026/12/b.webp)');
 });
 
 test('without an address of the instance, a path still changes and an address with a host stays', function () {
     config()->set('app.url', null);
 
-    expect(TextAddresses::renew('/storage/uploads/a https://example.com/storage/uploads/a'))->toBe('/files/uploads/a https://example.com/storage/uploads/a')
-        ->and(textInDatabase('/storage/uploads/a https:///storage/uploads/a', TextAddresses::BEFORE, TextAddresses::NOW))->toBe('/files/uploads/a https:///storage/uploads/a');
+    expect(TextAddresses::renew('/storage/uploads/a/2026/12/b https://example.com/storage/uploads/a/2026/12/b'))->toBe('/files/uploads/a/2026/12/b https://example.com/storage/uploads/a/2026/12/b')
+        ->and(textInDatabase('/storage/uploads/a/2026/12/b https:///storage/uploads/a/2026/12/b', TextAddresses::BEFORE, TextAddresses::NOW))->toBe('/files/uploads/a/2026/12/b https:///storage/uploads/a/2026/12/b');
 });
 
 test('outside the pages an address has its host', function (string $text, string $host) {
@@ -108,5 +114,5 @@ test('outside the pages an address has its host', function (string $text, string
 })->with('forms of a text')->with('hosts of an address');
 
 test('a text that is not UTF-8 changes too, and nothing is lost', function () {
-    expect(TextAddresses::renew("\xFF /storage/uploads/a"))->toBe("\xFF /files/uploads/a");
+    expect(TextAddresses::renew("\xFF /storage/uploads/a/2026/12/b"))->toBe("\xFF /files/uploads/a/2026/12/b");
 });

@@ -10,6 +10,7 @@ use App\Models\CommunityResource;
 use App\Models\Event;
 use App\Models\Post;
 use App\Models\User;
+use App\Support\Files\TextAddresses;
 use Carbon\Carbon;
 
 /**
@@ -80,7 +81,8 @@ final readonly class ReportableItem
             return $this->editedAt !== null && $this->editedAt->greaterThan($at);
         }
 
-        return $title !== $this->copyTitle() || $copy !== $this->copy;
+        // A copy can have the address of an image as it was before ADR 0098, or the text of a field that keeps it (a profile, a resource)
+        return $title !== $this->copyTitle() || $copy === null || TextAddresses::renew($copy) !== TextAddresses::renew($this->copy);
     }
 
     /**

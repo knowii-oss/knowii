@@ -135,6 +135,7 @@ The script records the digest that failed in `<state>/failed` and does not try i
 2. Fix the cause in the repository. A new merge brings a new image.
 3. To try the same image again (for example after you fixed a value of `.env`): `rm <state>/failed`. The next run tries it.
 4. A roll back keeps the migrations of the failed image in the database. A migration must stay compatible with the version before it (ADR 0046). When the image that failed ran a migration that the image of before cannot read, the database is ahead of the code: the image of before can pass `app:health` and still fail on some pages. Then either fix forward (a new merge with the fix, which the timer deploys), or stop the timer, restore the database from the backup taken before the update (`SELF_HOSTING.md`, "Backup"), and start the image of before.
+5. When the image of before is older than [ADR 0098](../adr/0098-a-file-has-one-address-and-its-row-says-where-it-is.md) and the image that failed ran its migrations, the images in the texts need the addresses of before. Give them back with the newer image, from `<folder>`: `KNOWII_IMAGE=ghcr.io/knowii-oss/knowii@sha256:<digest of the newer image> docker compose -f compose.production.yaml run --rm --no-deps --entrypoint php app artisan files:addresses --back`.
 
 ## When the script stops (exit code 4)
 
@@ -153,7 +154,8 @@ The script stops in three cases: a roll back failed, the record of a cut run can
 
 1. Stop the timer (above), so that it does not start the newer image again.
 2. Find the digest of the image to run: `<state>/deployed` holds the last image that passed its deep check, and `docker image ls --digests ghcr.io/knowii-oss/knowii` lists the images on the server. A `sha-<short>` tag of the registry works too.
-3. Start it and run the deep check, from `<folder>`:
+3. When that image is older than ADR 0098, run `docker compose -f compose.production.yaml exec -T app php artisan files:addresses --back` first, while the newer image still runs (`SELF_HOSTING.md`, step 8).
+4. Start it and run the deep check, from `<folder>`:
 
    ```bash
    KNOWII_IMAGE=ghcr.io/knowii-oss/knowii@sha256:<digest> docker compose -f compose.production.yaml up -d --wait --wait-timeout 300
@@ -162,7 +164,7 @@ The script stops in three cases: a roll back failed, the record of a cut run can
 
    Set `KNOWII_IMAGE` on every `docker compose` command that starts a container: without it, Compose uses the value of `.env` or the tag `main`. If you updated the Compose file for the newer image, put the file of before back first.
 
-4. When the timer starts again, it records the image that runs, and it deploys the followed tag when that tag points at another image. If the tag still points at the image that you left, write its digest (`sha256:...`) to `<state>/failed` before you start the timer: the script then skips it.
+5. When the timer starts again, it records the image that runs, and it deploys the followed tag when that tag points at another image. If the tag still points at the image that you left, write its digest (`sha256:...`) to `<state>/failed` before you start the timer: the script then skips it.
 
 ## The age of the logs
 
