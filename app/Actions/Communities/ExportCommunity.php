@@ -63,7 +63,8 @@ use ZipArchive;
  *   their participants.
  * - Never the lessons that the members marked as done nor their quiz results (#1860, ADR 0034 and ADR 0038): each
  *   member gets their own in the export of their account.
- * - The plan and the plans that were given by hand (#1910), without who gave them. An instance without plans has no word about one.
+ * - The plan and the plans that were given by hand (#1910), without who gave them. A community that never had a plan, on an
+ *   instance without plans, has no word about one.
  * - The file is a copy of personal data: `retention:prune` deletes it after `retention.exports_days`.
  *
  * @phpstan-import-type Row from JsonExportFile

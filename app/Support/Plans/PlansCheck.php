@@ -147,10 +147,14 @@ final class PlansCheck
      */
     private static function ofCommunities(array $cuids): array
     {
-        $known = $cuids === [] ? [] : Community::query()->whereIn('cuid', $cuids)->get(['cuid'])->map(static fn (Community $community): string => $community->cuid)->all();
+        $known = $cuids === [] ? [] : Community::query()->whereIn('cuid', $cuids)->get(['cuid', 'visibility'])->keyBy('cuid')->all();
         $warnings = [];
-        foreach (array_diff($cuids, $known) as $index => $cuid) {
-            $warnings[] = "exempt[{$index}]: this instance has no community {$cuid}";
+        foreach ($cuids as $index => $cuid) {
+            if (! isset($known[$cuid])) {
+                $warnings[] = "exempt[{$index}]: this instance has no community {$cuid}";
+            } elseif ($known[$cuid]->visibility === KnowiiCommunityVisibility::Personal) {
+                $warnings[] = "exempt[{$index}]: {$cuid} is a personal community, which has no plan of its own, so it gives nothing";
+            }
         }
 
         return $warnings;
@@ -166,7 +170,7 @@ final class PlansCheck
      */
     private static function ofPlans(array $plans): array
     {
-        $warnings = [];
+        $warnings = self::ofAnotherFirstPlan($plans);
         foreach (Plans::all() as $index => $now) {
             // A plan that communities need and that is not in the file is a mistake, and no warning
             $next = array_find($plans, static fn (Plan $plan): bool => $plan->key === $now->key) ?? (array_key_exists($now->key, CommunityPlan::keysInUse()) ? null : $plans[0]);
@@ -177,7 +181,7 @@ final class PlansCheck
             $lower = self::lowerLimits($now, $next);
             $communities = $lost === [] && $lower === [] ? 0 : Community::query()->where(static fn (Builder $one) => $one->where('plan_key', $now->key)->orWhere('kept_plan_key', $now->key))->count();
             // They have the features of the first plan, and no limit of a plan
-            $personal = $index > 0 || array_diff($now->features, $next->features) === [] ? 0 : Community::query()->where('visibility', KnowiiCommunityVisibility::Personal)->count();
+            $personal = $index > 0 || $next !== $plans[0] || array_diff($now->features, $next->features) === [] ? 0 : Community::query()->where('visibility', KnowiiCommunityVisibility::Personal)->count();
             $plan = "The plan \"{$now->key}\"".($next->key === $now->key ? '' : " is not in the file, and its communities get \"{$next->key}\". This");
             if ($lost !== [] && $communities + $personal > 0) {
                 $warnings[] = "{$plan} loses: ".implode(', ', $lost).'. It counts for '.self::number($communities + $personal).': nothing new with this from the next start';
@@ -188,6 +192,33 @@ final class PlansCheck
         }
 
         return $warnings;
+    }
+
+    /**
+     * The first plan of now is still in the file, and it is not the first one any more: the communities that have nothing else get
+     * another plan. A shared one that loses a feature keeps the plan of now. A personal one, and a lower number, change at once.
+     *
+     * @param  list<Plan>  $plans
+     * @return list<string>
+     */
+    private static function ofAnotherFirstPlan(array $plans): array
+    {
+        $now = Plans::all()[0] ?? null;
+        $first = $plans[0];
+        if ($now === null || $now->key === $first->key || ! in_array($now->key, self::keysOf($plans), true)) {
+            return [];
+        }
+        $lost = [...array_diff($now->features, $first->features), ...$now->private && ! $first->private ? ['private'] : []];
+        $lower = self::lowerLimits($now, $first);
+        $shared = Community::query()->where('plan_key', $now->key)->count();
+        $personal = array_diff($now->features, $first->features) === [] ? 0 : Community::query()->where('visibility', KnowiiCommunityVisibility::Personal)->count();
+        $text = "The first plan is \"{$first->key}\" in place of \"{$now->key}\", with less: ".implode(', ', [...$lost, ...$lower]).'. ';
+
+        return [
+            ...$lost !== [] && $shared > 0 ? [$text.self::number($shared).($shared === 1 ? ' keeps' : ' keep')." \"{$now->key}\" as the plan of before"] : [],
+            ...$lost === [] && $lower !== [] && $shared > 0 ? [$text.'It counts for '.self::number($shared).': who has more keeps it, and gets nothing new'] : [],
+            ...$personal > 0 ? [$text.'It counts for '.self::number($personal).' of one person: nothing new with this from the next start'] : [],
+        ];
     }
 
     /**
