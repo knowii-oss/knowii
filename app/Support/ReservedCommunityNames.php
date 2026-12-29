@@ -31,16 +31,11 @@ final class ReservedCommunityNames
     }
 
     /**
-     * Whether the user can give a reserved name to a community: an account of the instance's list, with a verified
-     * email address (an unverified account could claim any address).
+     * Whether the user can give a reserved name to a community: the administrators of the instance
      */
     public static function canBeUsedBy(?User $user): bool
     {
-        if ($user === null || ! $user->hasVerifiedEmail()) {
-            return false;
-        }
-
-        return in_array(mb_strtolower($user->email), self::owners(), true);
+        return InstanceAdministrators::has($user);
     }
 
     /**
@@ -49,14 +44,6 @@ final class ReservedCommunityNames
     public static function names(): array
     {
         return [...self::strings(config('communities.reserved_names')), ...self::strings(config('communities.extra_reserved_names'))];
-    }
-
-    /**
-     * @return list<string>
-     */
-    private static function owners(): array
-    {
-        return array_map(mb_strtolower(...), self::strings(config('communities.reserved_names_owners')));
     }
 
     private static function slug(string $name): string

@@ -35,9 +35,20 @@ function planFilesThatHold(string $expression): array
 test('only these files name the plan of a community', function () {
     // An allow list. A policy, a rule about who reads a space and a task that deletes data are never in it
     expect(planFilesThatHold('/\b(plan_key|kept_plan_key|plan_lost_on|CommunityPlanGrant|community_plan_grants)\b/'))->toBe([
+        'app/Actions/Plans/EndCommunityPlan.php',
+        'app/Actions/Plans/GiveCommunityPlan.php',
+        'app/Console/Commands/EndPlanCommand.php',
+        'app/Console/Commands/ShowPlansCommand.php',
+        'app/Contracts/Plans/EndsCommunityPlans.php',
+        'app/Contracts/Plans/GivesCommunityPlans.php',
+        'app/Mail/PlanNotice.php',
         'app/Models/Community.php',
         'app/Models/CommunityPlanGrant.php',
         'app/Support/CommunityPlan.php',
+        // Whether the instance stores personal data of the plans, for the legal texts
+        'app/Support/FeatureParts.php',
+        'app/Support/InstancePlans.php',
+        'app/Support/PlanMailWords.php',
         // How many communities have a plan that gets smaller (`plans:check`)
         'app/Support/Plans/PlansCheck.php',
     ]);
@@ -45,10 +56,16 @@ test('only these files name the plan of a community', function () {
 
 test('only one class writes the plan, and only the acts of an administrator write what they gave', function () {
     // The model only says that the day is a date
-    expect(planFilesThatHold('/(plan_key|kept_plan_key|plan_lost_on)[\'"]?\s*(=>(?! .date.)|=(?![=>]))/'))->toBe(['app/Support/CommunityPlan.php'])
-        ->and(planFilesThatHold('/CommunityPlanGrant::[^;]*->(create|insert|update|delete|save|upsert|forceDelete)\(/'))->toBe(['app/Support/CommunityPlan.php'])
+    expect(planFilesThatHold('/(plan_key|kept_plan_key|plan_lost_on)[\'"]?\s*(=>(?! .date.)|=(?![=>]))/'))->toBe([
+        // The plan of the row of `community_plan_grants`
+        'app/Actions/Plans/GiveCommunityPlan.php',
+        'app/Support/CommunityPlan.php',
+    ])
+        ->and(planFilesThatHold('/CommunityPlanGrant::[^;]*->(create|insert|update|delete|save|upsert|forceDelete)\(/'))->toBe(['app/Actions/Plans/GiveCommunityPlan.php', 'app/Support/CommunityPlan.php'])
         ->and(planFilesThatHold('/\bCommunityPlan::(settle|start|settleAll)\(/'))->toBe([
             'app/Actions/Communities/CreateCommunity.php',
+            'app/Actions/Plans/EndCommunityPlan.php',
+            'app/Actions/Plans/GiveCommunityPlan.php',
             'app/Console/Commands/SettlePlansCommand.php',
         ]);
 });

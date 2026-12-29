@@ -24,6 +24,7 @@ use App\Mail\ModerationMail;
 use App\Mail\NeedsYou;
 use App\Mail\NewReports;
 use App\Mail\NotificationMail;
+use App\Mail\PlanNotice;
 use App\Mail\ProofLink;
 use App\Mail\ReportHandled;
 use App\Mail\SecondFactorLocked;
@@ -31,6 +32,7 @@ use App\Mail\SignUpAccountExists;
 use App\Mail\StorageNotice;
 use App\Models\AccessGroup;
 use App\Models\Community;
+use App\Models\CommunityPlanGrant;
 use App\Models\ModerationCase;
 use App\Models\Notification;
 use App\Models\Report;
@@ -149,6 +151,12 @@ function mailQueuedCase(string $class): Closure
             $alert = StorageAlert::query()->create(['community_id' => $full->id, 'percent' => StorageAlert::FULL, 'used_bytes' => 1000, 'limit_bytes' => 1000]);
 
             return $queue((new StorageNotice($manager, $alert, $full))->recordDelivery($manager));
+        case PlanNotice::class:
+            $owner = $account();
+            plansConfigured();
+            $grant = CommunityPlanGrant::query()->create(['community_id' => Community::factory()->create(['owner_id' => $owner->id])->id, 'plan_key' => 'oak', 'reason' => 'Qxqueued', 'starts_on' => now()->toDateString()]);
+
+            return $queue((new PlanNotice($owner, $grant, false))->recordDelivery($owner));
         case ReportHandled::class:
             $reporter = $account();
             $case = ModerationCase::factory()->kept()->create();

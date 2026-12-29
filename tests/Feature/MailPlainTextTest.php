@@ -17,6 +17,7 @@ use App\Mail\MagicLink;
 use App\Mail\MailBudgetAlert;
 use App\Mail\NeedsYou;
 use App\Mail\NewReports;
+use App\Mail\PlanNotice;
 use App\Mail\ProofLink;
 use App\Mail\ReportHandled;
 use App\Mail\SecondFactorLocked;
@@ -24,6 +25,7 @@ use App\Mail\SignUpAccountExists;
 use App\Mail\StorageNotice;
 use App\Models\AccessGroup;
 use App\Models\Community;
+use App\Models\CommunityPlanGrant;
 use App\Models\ModerationCase;
 use App\Models\Notification;
 use App\Models\Post;
@@ -217,6 +219,19 @@ function mailPlainTextCase(string $class): array
                 'values' => 2,
                 'subject' => MAIL_PLAIN_TEXT_PRINTED.' has almost no room for new files',
                 'anchors' => [['See the files', 'https://knowii.test/community/notes/settings/storage', true]],
+            ];
+        case PlanNotice::class:
+            $owner = $person();
+            $community = Community::factory()->create(['name' => MAIL_PLAIN_TEXT_TYPED, 'slug' => 'notes', 'owner_id' => $owner->id]);
+            plansConfigured();
+            $grant = CommunityPlanGrant::query()->create(['community_id' => $community->id, 'plan_key' => 'oak', 'reason' => MAIL_PLAIN_TEXT_TYPED, 'starts_on' => now()->toDateString()]);
+
+            return [
+                'send' => $to(new PlanNotice($owner, $grant, false)),
+                // The first sentence, the reason and why the email came
+                'values' => 3,
+                'subject' => MAIL_PLAIN_TEXT_PRINTED.' has the plan Oak',
+                'anchors' => [['Open the community', 'https://knowii.test/community/notes', true]],
             ];
         case NeedsYou::class:
             $reader = User::factory()->withUserProfile()->create();

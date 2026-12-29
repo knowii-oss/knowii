@@ -12,6 +12,8 @@ use App\Contracts\Events\CreatesEvents;
 use App\Contracts\Events\UpdatesEvents;
 use App\Contracts\Pages\CreatesPages;
 use App\Contracts\Pages\UpdatesPages;
+use App\Contracts\Plans\EndsCommunityPlans;
+use App\Contracts\Plans\GivesCommunityPlans;
 use App\Contracts\Posts\CreatesPosts;
 use App\Contracts\Posts\UpdatesPosts;
 use App\Contracts\Programs\CreatesPrograms;
@@ -121,6 +123,11 @@ function plainTextStored(string $field, string $text): array
             $created = app(CreatesSpaces::class)->create($owner, $community, [...$space, $key => $text]);
 
             return ['created' => $created->{$key}, 'updated' => app(UpdatesSpaces::class)->update($owner, $created, [$key => $two])->{$key}];
+        case 'the reason of a plan by hand':
+            plansConfigured();
+            $given = app(GivesCommunityPlans::class)->giveFromTheServer($community, ['plan' => 'oak', 'reason' => $text]);
+
+            return ['created' => $given->reason, 'updated at the end' => app(EndsCommunityPlans::class)->endFromTheServer($given, ['reason' => $two])->end_reason];
         case 'the name of an access group':
         case 'the description of an access group':
             $key = str_contains($field, 'name') ? 'name' : 'description';
@@ -267,6 +274,7 @@ dataset('one-line fields', [
     'the result of a stage of a program',
     'the title of a step of a program',
     'the "only if" line of a step of a program',
+    'the reason of a plan by hand',
 ]);
 
 dataset('fields of several lines', [

@@ -4,9 +4,12 @@ namespace App\Support;
 
 use App\ApiRoutes;
 use App\Console\Commands\CheckPlansCommand;
+use App\Console\Commands\EndPlanCommand;
+use App\Console\Commands\GivePlanCommand;
 use App\Console\Commands\RoomsIdleCommand;
 use App\Console\Commands\RoomsSettleCommand;
 use App\Console\Commands\SettlePlansCommand;
+use App\Console\Commands\ShowPlansCommand;
 use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiMailKind;
 use App\Enums\KnowiiModeratorPermission;
@@ -14,6 +17,8 @@ use App\Enums\KnowiiNotificationKind;
 use App\Events\Programs\ProgramsChanged;
 use App\Jobs\CheckRoomPlaces;
 use App\Jobs\EndRooms;
+use App\Mail\PlanNotice;
+use App\Models\CommunityPlanGrant;
 use App\Models\ProgramEnrolment;
 use App\Models\ProgramMark;
 use App\Models\Replay;
@@ -117,8 +122,11 @@ final readonly class FeatureParts
             // The plans of the communities (#1910, ADR 0090)
             KnowiiFeature::Plans => new self(
                 commands: [SettlePlansCommand::class],
-                operatorCommands: [CheckPlansCommand::class],
+                operatorCommands: [CheckPlansCommand::class, EndPlanCommand::class, GivePlanCommand::class, ShowPlansCommand::class],
+                mails: [PlanNotice::class],
                 words: ['plan'],
+                // Which administrator gave a plan or ended it, and the reasons that they wrote
+                holdsPersonalData: static fn (): bool => CommunityPlanGrant::query()->exists(),
             ),
             KnowiiFeature::CommunityList, KnowiiFeature::CustomDomain, KnowiiFeature::Branding => new self,
         };

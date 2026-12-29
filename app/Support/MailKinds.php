@@ -19,6 +19,7 @@ use App\Mail\ModerationMail;
 use App\Mail\NeedsYou;
 use App\Mail\NewReports;
 use App\Mail\NotificationMail;
+use App\Mail\PlanNotice;
 use App\Mail\ProofLink;
 use App\Mail\ReportHandled;
 use App\Mail\SecondFactorLocked;
@@ -72,6 +73,8 @@ final class MailKinds
         ReportHandled::class => KnowiiMailKind::ReportResult,
         // The storage of a community is nearly full or full (#1909)
         StorageNotice::class => KnowiiMailKind::Storage,
+        // The team of the instance gave a plan to the community by hand, or ended it (#1910)
+        PlanNotice::class => KnowiiMailKind::Account,
         // To the operator, never to a member
         MailBudgetAlert::class => KnowiiMailKind::Operator,
         IllegalContentReported::class => KnowiiMailKind::Operator,
