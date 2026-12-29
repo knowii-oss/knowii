@@ -1,10 +1,5 @@
-import { Head } from '@inertiajs/react';
-
-import PageHeader from '@/Components/PageHeader';
-import PageContentWrapper from '@/Components/PageContentWrapper';
-import Footer from '@/Components/Footer';
-import PageWrapper from '@/Components/PageWrapper';
 import { MarkdownContent } from '@/Components/ui';
+import SiteLayout from '@/Layouts/SiteLayout';
 
 export interface LegalPageProps {
   title: string;
@@ -27,39 +22,23 @@ export interface LegalPageProps {
  */
 export default function LegalPage({ title, updated, draft, html }: LegalPageProps) {
   return (
-    <>
-      <Head title={title} />
-
-      <PageWrapper>
-        <PageHeader
-          compact={true}
-          addLinkOnLogo={true}
-          showDashboardButton={false}
-          showLogoutButton={false}
-          showLoginButton={false}
-          showRegisterButton={false}
+    <SiteLayout title={title}>
+      <article className="readable-width mx-auto mt-6 w-full rounded-xl border border-border bg-surface p-6 md:p-8">
+        {draft && (
+          <p role="note" className="mb-6 rounded-lg border border-warning bg-warning/10 p-3 text-sm text-primary">
+            Draft: this text is not final yet. It can change before it applies.
+          </p>
+        )}
+        {updated && (
+          <p className="mb-4 text-sm text-muted">
+            Last updated: <time dateTime={updated}>{updated}</time>
+          </p>
+        )}
+        <MarkdownContent
+          html={html}
+          className="prose-h1:text-2xl prose-h1:leading-7 prose-h1:font-extrabold prose-h1:tracking-tight sm:prose-h1:text-3xl sm:prose-h1:leading-9 prose-table:text-sm [&_table]:block [&_table]:overflow-x-auto"
         />
-
-        <PageContentWrapper>
-          <article className="readable-width mx-auto mt-6 w-full rounded-xl border border-border bg-surface p-6 md:p-8">
-            {draft && (
-              <p role="note" className="mb-6 rounded-lg border border-warning bg-warning/10 p-3 text-sm text-primary">
-                Draft: this text is not final yet. It can change before it applies.
-              </p>
-            )}
-            {updated && (
-              <p className="mb-4 text-sm text-muted">
-                Last updated: <time dateTime={updated}>{updated}</time>
-              </p>
-            )}
-            <MarkdownContent
-              html={html}
-              className="prose-h1:text-2xl prose-h1:leading-7 prose-h1:font-extrabold prose-h1:tracking-tight sm:prose-h1:text-3xl sm:prose-h1:leading-9 prose-table:text-sm [&_table]:block [&_table]:overflow-x-auto"
-            />
-          </article>
-          <Footer variant="compact" />
-        </PageContentWrapper>
-      </PageWrapper>
-    </>
+      </article>
+    </SiteLayout>
   );
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LEGAL_PAGE_SLUGS } from './constants';
 import type { LegalPageSlug } from './constants';
-import { buildFooterLinkGroups } from './footer-links';
+import { buildCompactFooterLinks, buildFooterLinkGroups } from './footer-links';
 import type { InstancePageProp } from './types/jetstream/jetstream-inertia.intf';
 import metadata from './metadata.json';
 
@@ -135,5 +135,36 @@ describe('buildFooterLinkGroups (#1653)', () => {
     // Without a content policy: the contact page, and nothing without an address
     expect(reportLink('contact@example.com', [], true)).toEqual({ label: 'Report content', path: '/contact' });
     expect(reportLink('', [], true)).toBeUndefined();
+  });
+});
+
+describe('buildCompactFooterLinks (#1580)', () => {
+  const blog = { label: 'Blog', href: 'https://blog.example.com' };
+  const labels = (...values: Parameters<typeof buildCompactFooterLinks>) => buildCompactFooterLinks(...values).map((link) => link.label);
+
+  it('holds the links of the instance, "Contact us", the legal pages, "Report content" for who needs it, and the source code', () => {
+    const instance = instanceValues({ footerLinks: [blog] });
+
+    expect(labels(instance, ['imprint', 'content-policy'])).toEqual(['Blog', 'Contact us', 'Content policy', 'Imprint', 'Source code']);
+    expect(labels(instance, ['imprint', 'content-policy'], true)).toEqual([
+      'Blog',
+      'Contact us',
+      'Content policy',
+      'Imprint',
+      'Report content',
+      'Source code',
+    ]);
+    expect(buildCompactFooterLinks(instance)[0]).toEqual(blog);
+  });
+
+  it('has "Contact us" only with a contact address', () => {
+    expect(labels(instanceValues())).toEqual(['Contact us', 'Source code']);
+    expect(labels(instanceValues({ contactEmail: '' }))).toEqual(['Source code']);
+  });
+
+  it('always has the source code, also when the instance sets nothing', () => {
+    for (const links of [buildCompactFooterLinks(), buildCompactFooterLinks(null, null), buildCompactFooterLinks(undefined, [])]) {
+      expect(links).toEqual([{ label: 'Source code', href: 'https://github.com/knowii-oss/knowii' }]);
+    }
   });
 });

@@ -26,6 +26,11 @@ export interface FooterLinkGroup {
 const repositoryFile = (file: string) => `${metadata.repositoryUrl}/blob/main/${file}`;
 
 /**
+ * The code of the program that the person uses: every page has it, as the licence (AGPL-3.0) asks
+ */
+const sourceCode: FooterLink = { label: 'Source code', href: metadata.repositoryUrl };
+
+/**
  * The links of the "Legal" column, in their order, each with the page that it opens
  */
 const legalLinks: readonly { page: LegalPageSlug; label: string; routeName: string }[] = [
@@ -82,7 +87,7 @@ export function buildFooterLinkGroups(
     {
       title: 'Open source',
       links: [
-        { label: 'Source code', href: metadata.repositoryUrl },
+        sourceCode,
         { label: 'Licence (AGPL-3.0)', href: repositoryFile('LICENSE') },
         { label: 'Contributing', href: repositoryFile('CONTRIBUTING.md') },
         { label: 'Source First', href: 'https://sourcefirst.com/' },
@@ -100,4 +105,15 @@ export function buildFooterLinkGroups(
   ];
 
   return groups.filter((group) => group.links.length > 0);
+}
+
+/**
+ * The links of the compact footer (#1580), in one row: the "Community" and "Legal" links of buildFooterLinkGroups, then
+ * the source code. An instance that sets nothing still has the source code, so the row is never empty.
+ */
+export function buildCompactFooterLinks(...values: Parameters<typeof buildFooterLinkGroups>): FooterLink[] {
+  const groups = buildFooterLinkGroups(...values);
+  const linksOf = (title: string) => groups.find((group) => group.title === title)?.links ?? [];
+
+  return [...linksOf('Community'), ...linksOf('Legal'), sourceCode];
 }

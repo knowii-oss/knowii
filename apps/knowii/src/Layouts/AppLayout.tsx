@@ -326,10 +326,10 @@ export default function AppLayout(props: Props) {
 
         {props.fillsScreen ? (
           <div className="max-md:hidden">
-            <Footer />
+            <Footer variant="compact" />
           </div>
         ) : (
-          <Footer />
+          <Footer variant="compact" />
         )}
       </PageWrapper>
     </>

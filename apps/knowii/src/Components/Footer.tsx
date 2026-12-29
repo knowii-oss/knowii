@@ -3,7 +3,14 @@ import { FaEnvelope } from 'react-icons/fa';
 import { FaGithub } from 'react-icons/fa6';
 import { useRoute } from 'ziggy-js';
 import type { FooterLink } from '@knowii/common';
-import { SOCIAL_MEDIA_LINK_ICONS, SOCIAL_MEDIA_LINK_NAMES, buildFooterLinkGroups, metadata, useTypedPage } from '@knowii/common';
+import {
+  SOCIAL_MEDIA_LINK_ICONS,
+  SOCIAL_MEDIA_LINK_NAMES,
+  buildCompactFooterLinks,
+  buildFooterLinkGroups,
+  metadata,
+  useTypedPage,
+} from '@knowii/common';
 import ApplicationName from '@/Components/ApplicationName';
 import NewsletterForm from '@/Components/NewsletterForm';
 import { buttonClasses, cn } from '@/Components/ui';
@@ -12,8 +19,8 @@ const footerLinkClasses = 'touch-target text-sm text-muted underline-offset-4 tr
 
 interface Props {
   /**
-   * full (default): the brand column, the newsletter form and the link columns. compact: the bottom line with the legal
-   * links, for the sign-in, legal and error pages.
+   * full (default): the brand column, the newsletter form and the link columns, on the home page of the site only. compact:
+   * one row of links and the bottom line, on every other page (#1580)
    */
   variant?: 'full' | 'compact';
 }
@@ -48,23 +55,23 @@ function slug(title: string): string {
 }
 
 /**
- * The footer of every page (#938): a brand column, the newsletter form when the instance configures a list, and the link
- * columns of buildFooterLinkGroups (libs/common). Each column is a navigation landmark with its own name.
+ * The footer of every page (#938). The full one is on the home page of the site: a brand column, the newsletter form when
+ * the instance configures a list, and the link columns of buildFooterLinkGroups (libs/common), each a navigation landmark
+ * with its own name. The compact one is on every other page (#1580): the links of buildCompactFooterLinks in one landmark.
  *
  * What names one instance comes from the shared prop `instance` (#1653): the publisher and the note of the bottom line,
  * the mail icon (the contact address), the social icons and the links of the "Community" column. Each one is hidden when
  * the instance does not set it, and all of them without the prop. The repository icon is the one of the project: it stays.
  *
- * The "Legal" column and the links of the compact variant hold only the legal pages that the instance has a text for (the
- * shared prop `legalPages`, #1653): none of them without a text, and none without the prop.
+ * Both hold only the legal pages that the instance has a text for (the shared prop `legalPages`, #1653): none of them
+ * without a text, and none without the prop.
  */
 export default function Footer({ variant = 'full' }: Props) {
   const page = useTypedPage();
   const newsletter = page.props.newsletter;
   const year = new Date().getFullYear();
   const instance = page.props.instance;
-  const linkGroups = buildFooterLinkGroups(instance, page.props.legalPages, readsAsNonMember(page.props));
-  const legal = linkGroups.find((group) => group.title === 'Legal');
+  const linkValues = [instance, page.props.legalPages, readsAsNonMember(page.props)] as const;
   const contactEmail = instance?.contactEmail ?? '';
 
   // "© <year> <publisher>." then the note of the instance: no line when the instance sets neither
@@ -74,25 +81,20 @@ export default function Footer({ variant = 'full' }: Props) {
   const bottomLine = bottomLineText !== '' ? <p className="text-xs text-muted">{bottomLineText}</p> : null;
 
   if (variant === 'compact') {
-    // Nothing to show: no line above nothing
-    if (!bottomLine && !legal) {
-      return null;
-    }
     return (
-      <footer className="page-container mt-auto py-6">
-        <div className="flex flex-col items-center gap-2 border-t border-border pt-4 sm:flex-row sm:justify-between">
+      <footer className="page-container mt-auto py-6 max-md:py-3">
+        <div className="flex flex-col items-center gap-2 border-t border-border pt-4 max-md:pt-2 md:flex-row md:justify-between md:gap-8">
+          <nav aria-label="About this site">
+            <ul className="flex flex-wrap gap-x-4 max-md:justify-center">
+              {buildCompactFooterLinks(...linkValues).map((link) => (
+                // The words of the instance can be the ones of a legal page
+                <li key={'href' in link ? `${link.label} ${link.href}` : link.label}>
+                  <FooterLinkItem link={link} />
+                </li>
+              ))}
+            </ul>
+          </nav>
           {bottomLine}
-          {legal && (
-            <nav aria-label="Legal">
-              <ul className="flex flex-wrap justify-center gap-x-4">
-                {legal.links.map((link) => (
-                  <li key={link.label}>
-                    <FooterLinkItem link={link} />
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          )}
         </div>
       </footer>
     );
@@ -140,7 +142,7 @@ export default function Footer({ variant = 'full' }: Props) {
           </div>
 
           <div className="grid grid-cols-2 gap-8 md:grid-cols-4">
-            {linkGroups.map((group) => {
+            {buildFooterLinkGroups(...linkValues).map((group) => {
               const titleId = `footer-${slug(group.title)}`;
               return (
                 <nav key={group.title} aria-labelledby={titleId} className="flex flex-col gap-2">
