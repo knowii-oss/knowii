@@ -265,6 +265,15 @@ test('a person who leaves and comes back without a camera does not hold one', fu
     expect(cameraCall('other'))->toBe(204)->and(cameraRights())->toBe(['other']);
 });
 
+test('a person who leaves takes no right of the others with them', function () {
+    cameraRoom('host', 'member', 'other', 'moderator');
+    expect(cameraCall('host'))->toBe(204)->and(cameraCall('member'))->toBe(204);
+    roomCall('DELETE', '/place', 'member')->assertNoContent();
+    expect(cameraCall('other'))->toBe(204)
+        ->and(cameraCall('moderator'))->toBe(422)
+        ->and(cameraRights())->toBe(['host', 'other']);
+});
+
 test('a person leaves also while the cameras of the session are busy', function () {
     Sleep::fake(syncWithCarbon: true);
     $session = cameraRoom('member', 'other');

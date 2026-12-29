@@ -368,6 +368,10 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
   const [busy, setBusy] = useState<Intent | null>(null);
   const busyRef = useRef(false);
   const [formError, setFormError] = useState<string | null>(null);
+  // Whether these words are about the room: another choice in "Where" makes them untrue
+  const isAboutRoom = useRef(false);
+  // What the requests before the refused one saved: true with every choice
+  const [savedBefore, setSavedBefore] = useState<string | null>(null);
   const [freeStarts, setFreeStarts] = useState<Date[]>([]);
   const [chosenStart, setChosenStart] = useState('');
   const saveBlock = useRef<HTMLDivElement>(null);
@@ -390,9 +394,19 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
       typedAddress.current = form.getValues('meeting_url');
     }
     setWhere(choice);
-    // What the server or the form said about the choice of before: also a room that is too small, or an event that is too long for it
-    form.clearErrors(['meeting_url', 'place', 'capacity']);
-    if (formError !== EVENT_WORDS.fixTheFields) {
+    // What the server or the form said about the choice of before goes. What is wrong with every choice stays
+    form.clearErrors(['meeting_url', 'place']);
+    if (errors.capacity) {
+      // Too many for the room, or no number at all
+      void form.trigger('capacity');
+    }
+    const isOnlyWhere =
+      Object.keys(errors).every((name) => name === 'meeting_url' || name === 'place') &&
+      hostError === null &&
+      when.startInstant !== null &&
+      when.endInstant !== null &&
+      when.order === null;
+    if (formError === EVENT_WORDS.fixTheFields ? isOnlyWhere : isAboutRoom.current) {
       setFormError(null);
     }
     setFreeStarts([]);
@@ -565,15 +579,14 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
 
   /**
    * A request failed. A refused rule (422), a missing right, a failure of the network: above the buttons, with the
-   * words of the server; a field error shows next to its field. `savedBefore`: what the requests before this one saved.
+   * words of the server; a field error shows next to its field. `saved`: what the requests before this one saved.
    */
-  const fail = (result: Extract<ApiMetadataResult<unknown>, { ok: false }>, savedBefore?: string) => {
-    const starts = freeStartsOf(result.metadata);
-    const words = [showFieldErrors(result) ? undefined : result.message, savedBefore].filter((message) => message !== undefined);
-    // The free times stand under the sentence that names them
-    const messages = starts.length > 0 ? words.reverse() : words;
-    setFormError(messages.length === 0 ? null : messages.join(' '));
-    setFreeStarts(starts);
+  const fail = (result: Extract<ApiMetadataResult<unknown>, { ok: false }>, saved: string | null = null) => {
+    // A refused rule can be one of the room. A missing right or a failure of the network never is
+    isAboutRoom.current = inRoom && (result.status === 422 || result.errors['has_room'] !== undefined);
+    setFormError(showFieldErrors(result) ? null : result.message);
+    setSavedBefore(saved);
+    setFreeStarts(freeStartsOf(result.metadata));
   };
 
   /**
@@ -601,6 +614,7 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
     setEndChoice(storedChoice(to.date, to.time, zone, to.offsetMinutes));
     setChecked(whenOf(form.getValues()));
     setFormError(null);
+    setSavedBefore(null);
     setFreeStarts([]);
     setChosenStart(EVENT_WORDS.freeStartChosen(formatEventRange(start, end, zone)));
     saveButton.current?.focus();
@@ -617,6 +631,7 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
 
   const save = async (intent: Intent, values: EventFormValues) => {
     setFormError(null);
+    setSavedBefore(null);
     setFreeStarts([]);
     setChosenStart('');
     setHostError(null);
@@ -788,6 +803,7 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
         setChoiceMissing(true);
         setFormError(EVENT_WORDS.fixTheFields);
         // No words of the last answer stay beside the ones of this one
+        setSavedBefore(null);
         setFreeStarts([]);
         setChosenStart('');
         refused();
@@ -1270,7 +1286,8 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
         {/* A refusal of the server (422), or what stops the save: always in the page and in the accessibility tree (empty,
             it takes no room, but it is never `display: none`), read when it comes */}
         <div role="alert" data-slot="event-form-error" className="text-sm font-bold text-danger-text empty:sr-only">
-          {formError}
+          {/* The free times stand under the sentence that names them */}
+          {(freeStarts.length > 0 ? [savedBefore, formError] : [formError, savedBefore]).filter((words) => words !== null).join(' ')}
         </div>
         {freeStarts.length > 0 && (
           <div role="group" aria-labelledby="event-free-starts" className="flex flex-wrap items-center gap-2">
