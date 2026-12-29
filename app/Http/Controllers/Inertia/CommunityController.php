@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Support\AccessReasonFor;
 use App\Support\AuthorLinks;
 use App\Support\CommunityMemberQuery;
+use App\Support\CommunityNextStep;
 use App\Support\CommunityRoles;
 use App\Support\EventAnswers;
 use App\Support\GettingStarted;
@@ -98,6 +99,8 @@ class CommunityController extends Controller
             // The answers of the member and the places load once for the list (#1515)
             'nextEvents' => EventAnswers::forList($nextEvents, $request->user(), $community, static fn (): array => $nextEvents->toResourceCollection()->resolve($request)),
             'spaceGroups' => SpaceTree::forNavigation($community, $request->user(), $request),
+            // What this person can do first here (#1575), or null
+            'nextStep' => static fn (): ?string => ($user = $request->user()) instanceof User ? CommunityNextStep::of($user, $community)?->value : null,
             // The open "Getting started" card of the member, or null (#1398). A closure: a reload of other props neither
             // reads the steps nor finishes the card
             'gettingStarted' => static fn (): ?GettingStartedResource => self::gettingStarted($request, static fn (User $user): ?GettingStartedCard => app(UpdatesGettingStarted::class)->showOnPage($user, $community)),

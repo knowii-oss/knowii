@@ -1,3 +1,5 @@
+import type { SpaceType } from '@knowii/common';
+
 /**
  * The words of the first minutes of a person and of a community (#1575)
  */
@@ -10,4 +12,47 @@ export const FIRST_STEPS_WORDS = {
     createText: 'A place where your members talk, learn and meet.',
     createButton: 'New community',
   },
+  noSpace: {
+    title: 'Start with a first space',
+    text: 'A space is where things happen: people talk, follow a course or find your guides. Add one now, and more when you need them.',
+    personalTitle: 'This place is yours',
+    personalText: 'Only you see it. Add a space for your notes, your links or a course that you prepare.',
+    button: 'Add your first space',
+    // True also when there are spaces that this person does not see: the words do not tell it
+    memberTitle: 'No space is open to you yet',
+    memberText: 'The owner and the admins open spaces for members. They then show in the list of spaces.',
+  },
+  firstSpace: {
+    title: 'Your first space',
+    type: 'What is it for?',
+    typeHelp: 'The type of a space cannot change later. The rest can.',
+    name: 'Name',
+    submit: 'Add the space',
+  },
+  spaces: {
+    title: 'Spaces',
+    others: (count: number) => `The list of spaces shows all ${count}.`,
+  },
 } as const;
+
+/**
+ * The types of a first space. A page outside Knowii is no first place
+ */
+export type FirstSpaceType = Exclude<SpaceType, 'link'>;
+
+/**
+ * The name that the dialog fills in: it follows the type until the person writes one
+ */
+export const FIRST_SPACE_NAMES: Record<FirstSpaceType, string> = {
+  discussion: 'General',
+  chat: 'Chat',
+  pages: 'Guides',
+  course: 'First course',
+  resources: 'Resources',
+  events: 'Events',
+};
+
+/**
+ * In a personal community, for one person
+ */
+export const PERSONAL_FIRST_SPACE_NAMES: Record<FirstSpaceType, string> = { ...FIRST_SPACE_NAMES, discussion: 'Journal', pages: 'Notes' };

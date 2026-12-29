@@ -17,6 +17,8 @@ import {
   sentence,
 } from '@/Components/ui';
 import type { ConfirmDialogProps } from '@/Components/ui';
+import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
+import { FirstSpaceDialog } from './FirstSpaceDialog';
 import { SpaceDialog } from './SpaceDialog';
 import { SpaceGroupDialog } from './SpaceGroupDialog';
 
@@ -28,9 +30,10 @@ export interface SpaceTreeEditorProps {
    */
   onChanged: () => void;
   /**
-   * The address of the page of a space, for the link of the toast after a create (#1576)
+   * The address of the page of a space: the first space opens (#1575), and the toast after the create of another one links to it
+   * (#1576)
    */
-  spaceHref?: ((space: Space) => string) | undefined;
+  spaceHref: (space: Space) => string;
   /**
    * The address of the lock screen editor of a space, for the link of the space form (#1421, design 6.3)
    */
@@ -82,6 +85,7 @@ export function SpaceTreeEditor({
   const [spaceDialog, setSpaceDialog] = useState<{ open: boolean; space?: Space | undefined; spaceGroupCuid?: string | undefined }>({
     open: false,
   });
+  const [addsFirstSpace, setAddsFirstSpace] = useState(false);
   const [pendingDeletion, setPendingDeletion] = useState<PendingDeletion | null>(null);
   const [busy, setBusy] = useState(false);
   // The move button to focus again after the tree reloads: React moves its DOM node, and the browser drops the focus
@@ -189,17 +193,26 @@ export function SpaceTreeEditor({
           </h2>
           <p className="text-sm text-muted">Space groups and spaces, in the order of the navigation.</p>
         </div>
-        <Button onClick={() => setGroupDialog({ open: true })}>
-          <FaPlus aria-hidden="true" />
-          Add a space group
-        </Button>
+        {/* The first space brings its group (#1575): groups are for a community that has several spaces */}
+        {spaceGroups.length > 0 && (
+          <Button onClick={() => setGroupDialog({ open: true })}>
+            <FaPlus aria-hidden="true" />
+            Add a space group
+          </Button>
+        )}
       </div>
 
       {spaceGroups.length === 0 && (
         <EmptyState
           icon="🗂️"
-          title="No space groups yet"
-          description="Create a space group (for example “Start Here”), then add spaces to it."
+          title="No spaces yet"
+          description="Add the first space. You can put spaces in groups when you have more of them."
+          action={
+            <Button className="min-h-11 md:min-h-10" onClick={() => setAddsFirstSpace(true)}>
+              <FaPlus aria-hidden="true" />
+              {FIRST_STEPS_WORDS.noSpace.button}
+            </Button>
+          }
         />
       )}
 
@@ -342,6 +355,14 @@ export function SpaceTreeEditor({
           </Card>
         );
       })}
+
+      <FirstSpaceDialog
+        open={addsFirstSpace}
+        communityCuid={communityCuid}
+        personal={personalCommunity === true}
+        spaceHref={spaceHref}
+        onClose={() => setAddsFirstSpace(false)}
+      />
 
       <SpaceGroupDialog
         open={groupDialog.open}

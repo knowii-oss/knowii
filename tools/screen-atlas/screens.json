@@ -529,6 +529,26 @@
     },
     {
       "area": "community",
+      "screen": "home",
+      "state": "no-space",
+      "name": "Community home without a space",
+      "path": "/community/{start}",
+      "roles": ["member", "owner"],
+      "component": "Pages/Communities/Show.tsx",
+      "note": "owner: the first space (#1575). member: who opens spaces, without a button."
+    },
+    {
+      "area": "community",
+      "screen": "first-space",
+      "state": "dialog",
+      "name": "First space dialog",
+      "path": "/community/{start}",
+      "roles": ["owner"],
+      "component": "Components/Spaces/FirstSpaceDialog.tsx",
+      "steps": [["click", "role=button[name=\"Add your first space\"]"], ["waitDialog"]]
+    },
+    {
+      "area": "community",
       "screen": "personal",
       "state": "empty",
       "name": "Personal community of a new member",

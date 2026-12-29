@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import type {
   Community,
+  CommunityNextStep,
   CommunityPermissions,
   CommunityResource,
   GettingStarted,
@@ -10,22 +11,33 @@ import type {
   SpaceEvent,
   NavigationSpaceGroup,
 } from '@knowii/common';
-import { COMMUNITY_ABOUT_URL, COMMUNITY_SETTINGS_URL, DASHBOARD_URL, RESOURCE_URL, useSocket } from '@knowii/common';
+import {
+  COMMUNITY_ABOUT_URL,
+  COMMUNITY_SETTINGS_URL,
+  DASHBOARD_URL,
+  isLockedSpace,
+  RESOURCE_URL,
+  SPACE_URL,
+  useSocket,
+} from '@knowii/common';
 import { breadcrumbHome } from '../../Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import ResourceIcon from '@/Components/Resources/ResourceIcon';
 import { ResourceCard } from '@/Components/Resources/ResourceCard';
 import CommunityMembersIcon from '@/Components/Communities/CommunityMembersIcon';
 import { GettingStartedCard } from '@/Components/Communities/GettingStartedCard';
+import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
 import { Link, router } from '@inertiajs/react';
-import { FaCircleInfo, FaGear } from 'react-icons/fa6';
+import { FaCircleInfo, FaGear, FaPlus } from 'react-icons/fa6';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { buttonClasses, Card, CardBody, CardHeader, PageHeading } from '@/Components/ui';
+import { Button, buttonClasses, Card, CardBody, CardHeader, cn, EmptyState, PageHeading } from '@/Components/ui';
 import { CatchUpCard } from '@/Components/Notifications/CatchUpCard';
 import { NextEvents } from '@/Components/Events/NextEvents';
 import { AfterProgramCard } from '@/Components/Programs/AfterProgramCard';
 import { UserProgramCard } from '@/Components/Programs/UserProgramCard';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
+import { FirstSpaceDialog } from '@/Components/Spaces/FirstSpaceDialog';
+import { SpacesCard } from '@/Components/Spaces/SpacesCard';
 import { cameFromHistory } from '@/history-moves';
 
 interface Props {
@@ -36,6 +48,8 @@ interface Props {
   // The next upcoming events of the events spaces that the member can see, 3 at most (#1514)
   nextEvents: SpaceEvent[];
   spaceGroups: NavigationSpaceGroup[];
+  // What this person can do first here, or null (#1575)
+  nextStep: CommunityNextStep | null;
   // The "Getting started" card of the member, open or finished by this page load, or null (#1398)
   gettingStarted: GettingStarted | null;
   // The program that the member goes on with, or null (#1864)
@@ -45,7 +59,9 @@ interface Props {
 }
 
 // What the spaces that the member can open give to the home, and the link to the settings: they follow the navigation
-const TREE_PROPS = ['permissions', 'recentResources', 'nextEvents', 'runningProgram', 'afterProgram'];
+const TREE_PROPS = ['permissions', 'recentResources', 'nextEvents', 'nextStep', 'runningProgram', 'afterProgram'];
+
+const WORDS = FIRST_STEPS_WORDS.noSpace;
 
 export default function CommunityPage(props: Props) {
   useSocket({
@@ -62,10 +78,10 @@ export default function CommunityPage(props: Props) {
     },
   });
 
-  // The member can have done a step, or a line of "Getting started", since the tab kept this page
+  // The person can have made the first space, done a step, or a line of "Getting started", since the tab kept this page
   useEffect(() => {
     if (cameFromHistory()) {
-      router.reload({ only: ['runningProgram', 'afterProgram', 'gettingStarted'] });
+      router.reload({ only: ['spaceGroups', 'gettingStarted', ...TREE_PROPS] });
     }
   }, [props.community.cuid]);
 
@@ -74,6 +90,13 @@ export default function CommunityPage(props: Props) {
   ];
 
   const recentResources = props.recentResources;
+  const isPersonal = props.community.visibility === 'personal';
+  const spaces = props.spaceGroups.flatMap((group) => group.spaces ?? []);
+  const hasResourcesSpace = spaces.some((space) => !isLockedSpace(space) && space.type === 'resources');
+  // The cards of the spaces come first when there is one. Without them, the home is the way to the spaces
+  const hasNothingToShow =
+    recentResources.length === 0 && props.nextEvents.length === 0 && !props.runningProgram && !props.afterProgram && !props.gettingStarted;
+  const [addsFirstSpace, setAddsFirstSpace] = useState(false);
 
   return (
     <AppLayout
@@ -111,7 +134,7 @@ export default function CommunityPage(props: Props) {
         </PageHeading>
         <div className="flex flex-col gap-6 lg:flex-row">
           {/* First Column */}
-          <div className="flex flex-col gap-6 lg:w-4/5">
+          <div className={cn('flex min-w-0 flex-col gap-6', isPersonal ? 'grow' : 'lg:w-4/5')}>
             {/* The program of the member (#1864): one press to the next step. It is first, because the member came back for it */}
             {props.runningProgram ? (
               <UserProgramCard
@@ -130,39 +153,60 @@ export default function CommunityPage(props: Props) {
             {/* "Catch up" (#1476): only after a week away and when the community has lines */}
             <CatchUpCard community={props.community} />
 
+            {/* The first space (#1575), for the people who can make it. Another member learns who opens spaces, without a button */}
+            {props.nextStep === 'first_space' ? (
+              <EmptyState
+                titleAs="h2"
+                icon={isPersonal ? '📝' : '🌱'}
+                title={isPersonal ? WORDS.personalTitle : WORDS.title}
+                description={isPersonal ? WORDS.personalText : WORDS.text}
+                action={
+                  <Button className="min-h-11 md:min-h-10" onClick={() => setAddsFirstSpace(true)}>
+                    <FaPlus aria-hidden="true" />
+                    {WORDS.button}
+                  </Button>
+                }
+              />
+            ) : (
+              spaces.length === 0 && <EmptyState titleAs="h2" icon="🌱" title={WORDS.memberTitle} description={WORDS.memberText} />
+            )}
+
+            {spaces.length > 0 && hasNothingToShow && <SpacesCard community={props.community} spaces={spaces} />}
+
             {/* "Next events" (#1514): only when an event is planned */}
             <NextEvents community={props.community} events={props.nextEvents} showSpace />
 
-            {/* Recent resources */}
-            <Card aria-labelledby="recent-resources-title" className="overflow-hidden">
-              <CardHeader title={<span id="recent-resources-title">Recent Resources</span>} icon={<ResourceIcon />} />
-              <CardBody>
-                {recentResources.length > 0 ? (
-                  <ul className="flex flex-col gap-3">
-                    {recentResources.map((recentResource) => (
-                      <li key={recentResource.cuid}>
-                        <ResourceCard
-                          resource={recentResource}
-                          href={route(RESOURCE_URL, {
-                            communitySlug: props.community.slug,
-                            spaceSlug: recentResource.space?.slug ?? '',
-                            resourceSlug: recentResource.slug,
-                          })}
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-sm text-muted">No resources yet.</p>
-                )}
-              </CardBody>
-            </Card>
+            {/* Recent resources: only where a resource can be */}
+            {hasResourcesSpace && (
+              <Card aria-labelledby="recent-resources-title" className="overflow-hidden">
+                <CardHeader title={<span id="recent-resources-title">Recent resources</span>} icon={<ResourceIcon />} />
+                <CardBody>
+                  {recentResources.length > 0 ? (
+                    <ul className="flex flex-col gap-3">
+                      {recentResources.map((recentResource) => (
+                        <li key={recentResource.cuid}>
+                          <ResourceCard
+                            resource={recentResource}
+                            href={route(RESOURCE_URL, {
+                              communitySlug: props.community.slug,
+                              spaceSlug: recentResource.space?.slug ?? '',
+                              resourceSlug: recentResource.slug,
+                            })}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <EmptyState size="inline" title="No resources yet." />
+                  )}
+                </CardBody>
+              </Card>
+            )}
           </div>
 
-          {/* Third Column */}
-          <div className="flex flex-col gap-6 lg:h-full lg:w-1/5">
-            {/* Members */}
-            {'personal' !== props.community.visibility && (
+          {/* Third Column. A personal community has one member */}
+          {!isPersonal && (
+            <div className="flex flex-col gap-6 lg:h-full lg:w-1/5">
               <Card aria-labelledby="members-title">
                 <CardHeader title={<span id="members-title">Members</span>} icon={<CommunityMembersIcon />} />
                 <CardBody className="flex flex-col gap-2">
@@ -180,9 +224,16 @@ export default function CommunityPage(props: Props) {
                   </Link>
                 </CardBody>
               </Card>
-            )}
-          </div>
+            </div>
+          )}
         </div>
+        <FirstSpaceDialog
+          open={addsFirstSpace}
+          communityCuid={props.community.cuid}
+          personal={isPersonal}
+          spaceHref={(space) => route(SPACE_URL, { communitySlug: props.community.slug, spaceSlug: space.slug })}
+          onClose={() => setAddsFirstSpace(false)}
+        />
       </CommunityShell>
     </AppLayout>
   );

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { AfterProgram, CatchUp, Community, CommunityPermissions, GettingStarted, SpaceEvent, UserProgram } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
@@ -7,6 +8,7 @@ import { eventFixture } from '@/test-utils/events';
 import { nextProgramOf, userProgramOf } from '@/test-utils/programs';
 import { gettingStartedFixture } from '@/test-utils/getting-started';
 import { spyOnNotificationApi } from '@/test-utils/notifications';
+import { lockedSpaceFixture, spaceFixture, spaceGroupFixture } from '@/test-utils/spaces';
 import { NotificationsProvider } from '@/Components/Notifications/NotificationsProvider';
 import * as history from '@/history-moves';
 import { router } from '@inertiajs/react';
@@ -37,10 +39,12 @@ vi.mock('@/Components/Spaces/CommunityShell', () => ({
 
 const community = { cuid: 'c1', slug: 'knowii', name: 'Knowii', visibility: 'private', member_count: 3 } as Community;
 const permissions = {} as CommunityPermissions;
+// A community at work: with a place for resources
+const spaceGroups = [spaceGroupFixture([spaceFixture('library', { name: 'Library', type: 'resources' })])];
 
 describe('the home of a community and the "Catch up" card (#1476)', () => {
   beforeEach(() => {
-    Object.defineProperty(globalThis, 'route', { value: (name: string) => `/${name}`, writable: true });
+    Object.defineProperty(globalThis, 'route', { value: (name: string) => `/${name}`, writable: true, configurable: true });
     spyOnNotificationApi();
   });
   afterEach(() => {
@@ -67,7 +71,8 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
           permissions={permissions}
           recentResources={[]}
           nextEvents={nextEvents}
-          spaceGroups={[]}
+          spaceGroups={spaceGroups}
+          nextStep={null}
           gettingStarted={gettingStarted}
           runningProgram={runningProgram}
           afterProgram={afterProgram}
@@ -134,7 +139,9 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
     vi.spyOn(history, 'cameFromHistory').mockReturnValue(true);
     const { rerender } = renderHome();
     expect(router.reload).toHaveBeenCalledTimes(1);
-    expect(router.reload).toHaveBeenCalledWith({ only: ['runningProgram', 'afterProgram', 'gettingStarted'] });
+    expect(router.reload).toHaveBeenCalledWith({
+      only: ['spaceGroups', 'gettingStarted', 'permissions', 'recentResources', 'nextEvents', 'nextStep', 'runningProgram', 'afterProgram'],
+    });
     rerender(homeOf(community));
     expect(router.reload).toHaveBeenCalledTimes(1);
     // The home of another community, on the same component
@@ -146,7 +153,7 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
     renderHome();
     expect(screen.getByTestId('shell')).toHaveAttribute(
       'data-tree-props',
-      'permissions,recentResources,nextEvents,runningProgram,afterProgram',
+      'permissions,recentResources,nextEvents,nextStep,runningProgram,afterProgram',
     );
   });
 
@@ -214,7 +221,7 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
     shared.props = { communityCount: 1, catchUp: { since: '2026-11-01' } };
     catchUp.mockResolvedValue({ ok: true, message: '', data: { lines: [], has_more: false } });
     renderHome();
-    await screen.findByRole('heading', { name: 'Recent Resources' });
+    await screen.findByRole('heading', { name: 'Recent resources' });
     expect(screen.queryByRole('region', { name: 'Catch up' })).toBeNull();
   });
 
@@ -252,18 +259,21 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
   it('drops the finished card of a community when the page shows another one (#1398)', () => {
     shared.props = { communityCount: 1, catchUp: null };
     const page = (shown: Community, gettingStarted: GettingStarted | null) => (
-      <NotificationsProvider userCuid="u1">
-        <CommunityPage
-          community={shown}
-          permissions={permissions}
-          recentResources={[]}
-          nextEvents={[]}
-          spaceGroups={[]}
-          gettingStarted={gettingStarted}
-          runningProgram={null}
-          afterProgram={null}
-        />
-      </NotificationsProvider>
+      <AppDataProvider>
+        <NotificationsProvider userCuid="u1">
+          <CommunityPage
+            community={shown}
+            permissions={permissions}
+            recentResources={[]}
+            nextEvents={[]}
+            spaceGroups={spaceGroups}
+            nextStep={null}
+            gettingStarted={gettingStarted}
+            runningProgram={null}
+            afterProgram={null}
+          />
+        </NotificationsProvider>
+      </AppDataProvider>
     );
     const { rerender } = render(page(community, gettingStartedFixture({}, { card: { state: 'done' } })));
     rerender(page(community, null));
@@ -274,12 +284,12 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
   });
 
   describe('"Next events" (#1514, design 6.7 point 1)', () => {
-    it('shows the block after the "Catch up" card and before "Recent Resources", with a line per event', async () => {
+    it('shows the block after the "Catch up" card and before "Recent resources", with a line per event', async () => {
       shared.props = { communityCount: 1, catchUp: null };
       renderHome([eventFixture('e1', 'Weekly review'), eventFixture('e2', 'Workshop', { state: 'cancelled' })]);
 
       const card = screen.getByRole('region', { name: 'Next events' });
-      const resources = screen.getByRole('region', { name: 'Recent Resources' });
+      const resources = screen.getByRole('region', { name: 'Recent resources' });
       expect(card.compareDocumentPosition(resources) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       const lines = within(card).getAllByRole('listitem');
       expect(lines).toHaveLength(2);
@@ -298,7 +308,119 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
       renderHome([]);
 
       expect(screen.queryByRole('region', { name: 'Next events' })).toBeNull();
-      expect(screen.getByRole('region', { name: 'Recent Resources' })).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Recent resources' })).toBeInTheDocument();
     });
+  });
+});
+
+describe('the first steps on the home (#1575)', () => {
+  type Home = React.ComponentProps<typeof CommunityPage>;
+
+  const homeWith = (props: Partial<Home>) => (
+    <AppDataProvider>
+      <NotificationsProvider userCuid="u1">
+        <CommunityPage
+          community={community}
+          permissions={permissions}
+          recentResources={[]}
+          nextEvents={[]}
+          spaceGroups={[]}
+          nextStep={null}
+          gettingStarted={null}
+          runningProgram={null}
+          afterProgram={null}
+          {...props}
+        />
+      </NotificationsProvider>
+    </AppDataProvider>
+  );
+  const personal: Community = { ...community, name: "Nina's place", visibility: 'personal', member_count: 1 };
+  const general = spaceGroupFixture([spaceFixture('general', { name: 'General' })]);
+  const titles = () => screen.getAllByRole('heading', { level: 2 }).map((title) => title.textContent);
+
+  beforeEach(() => {
+    Object.defineProperty(globalThis, 'route', { value: (name: string) => `/${name}`, writable: true, configurable: true });
+    shared.props = { communityCount: 1, catchUp: null };
+    spyOnNotificationApi();
+    vi.mocked(router.visit).mockReset();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    [
+      'the first space to a person who can make it',
+      { nextStep: 'first_space' as const },
+      ['Start with a first space', 'Members'],
+      'Add your first space',
+    ],
+    [
+      'what the place is to the person of a personal community',
+      { community: personal, nextStep: 'first_space' as const },
+      ['This place is yours'],
+      'Add your first space',
+    ],
+    ['who opens spaces to a member who sees none', {}, ['No space is open to you yet', 'Members'], null],
+    ['the spaces when there is nothing else', { spaceGroups: [general] }, ['Spaces', 'Members'], null],
+    ['the spaces in a personal community', { community: personal, spaceGroups: [general] }, ['Spaces'], null],
+    ['the spaces before an empty place for resources', { spaceGroups }, ['Spaces', 'Recent resources', 'Members'], null],
+    [
+      'a space that the member sees locked',
+      { spaceGroups: [spaceGroupFixture([lockedSpaceFixture('patrons')])] },
+      ['Spaces', 'Members'],
+      null,
+    ],
+    [
+      'the events, and no list of spaces',
+      { spaceGroups: [general], nextEvents: [eventFixture('e1', 'Weekly review')] },
+      ['Next events', 'Members'],
+      null,
+    ],
+    ['the program, and no list of spaces', { spaceGroups: [general], runningProgram: userProgramOf() }, null, null],
+    [
+      '"Getting started", and no list of spaces',
+      { spaceGroups: [general], gettingStarted: gettingStartedFixture() },
+      ['Getting started', 'Members'],
+      null,
+    ],
+  ])('shows %s', async (_what, props, expected, button) => {
+    const { container } = render(homeWith(props));
+
+    if (expected === null) {
+      expect(titles()).not.toContain('Spaces');
+      expect(titles().length).toBeGreaterThan(1);
+    } else {
+      expect(titles()).toEqual(expected);
+    }
+    // No button that the person cannot use
+    expect(screen.queryAllByRole('button', { name: 'Add your first space' })).toHaveLength(button === null ? 0 : 1);
+    expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+  });
+
+  it('says who sees a personal community', () => {
+    render(homeWith({ community: personal, nextStep: 'first_space' }));
+    expect(screen.getByText(/^Only you see it\./)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'See the team' })).toBeNull();
+  });
+
+  it('makes the first space and opens it', async () => {
+    const create = vi
+      .spyOn(knowiiApiClient.communities.spaces, 'create')
+      .mockResolvedValue({ ok: true, message: '', data: spaceFixture('general') });
+    render(homeWith({ nextStep: 'first_space' }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add your first space' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Your first space' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Add the space' }));
+
+    await waitFor(() => expect(router.visit).toHaveBeenCalledWith('/spaces.show', expect.anything()));
+    expect(create).toHaveBeenCalledWith('c1', expect.objectContaining({ name: 'General', type: 'discussion' }));
+  });
+
+  it('suggests notes in a personal community', async () => {
+    render(homeWith({ community: personal, nextStep: 'first_space' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add your first space' }));
+    expect(within(await screen.findByRole('dialog')).getByLabelText('Name')).toHaveValue('Notes');
   });
 });
