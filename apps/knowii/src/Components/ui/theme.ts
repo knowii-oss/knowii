@@ -68,8 +68,18 @@ export function followSystemTheme(): () => void {
       applyTheme(getSystemTheme(), false);
     }
   };
+  // Another tab changed the choice
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === THEME_STORAGE_KEY) {
+      applyTheme(getSavedTheme() ?? getSystemTheme(), false);
+    }
+  };
   media?.addEventListener('change', onSystemChange);
-  return () => media?.removeEventListener('change', onSystemChange);
+  window.addEventListener('storage', onStorage);
+  return () => {
+    media?.removeEventListener('change', onSystemChange);
+    window.removeEventListener('storage', onStorage);
+  };
 }
 
 /**

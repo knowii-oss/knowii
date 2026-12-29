@@ -698,6 +698,8 @@ describe('AppLayout for a member (#1476)', () => {
     expect(menu.querySelector('[role="separator"]')).toHaveClass('border-t');
     // With large text, the menu is never wider than the window
     expect(menu).toHaveClass('min-w-[min(16rem,calc(100vw-1rem))]');
+    // Nor is it as wide as a long name
+    expect(menu.querySelector('[data-slot="menu-header"]')).toHaveClass('max-w-72');
   });
 
   it('gives "My events" to every account, and marks it on its page and on its past list (#1515)', async () => {

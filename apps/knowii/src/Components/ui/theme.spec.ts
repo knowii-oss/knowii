@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { THEME_STORAGE_KEY } from '@knowii/common';
 import { applyTheme, followSystemTheme } from './theme';
 
 const device = { isLight: false, changed: new Set<() => void>() };
@@ -56,6 +57,17 @@ describe('The theme of every page (#1580)', () => {
     turnDevice(true);
 
     expect(theme()).toBe('dark');
+  });
+
+  it('follows the choice of another tab', () => {
+    stop = followSystemTheme();
+    window.localStorage.setItem(THEME_STORAGE_KEY, 'light');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'another-key' }));
+    expect(theme()).toBeNull();
+    window.dispatchEvent(new StorageEvent('storage', { key: THEME_STORAGE_KEY }));
+
+    expect(theme()).toBe('light');
+    expect(barOfBrowser()).toBe('#f5f7fa');
   });
 
   it('starts with the application', () => {
