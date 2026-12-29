@@ -126,6 +126,7 @@ export default function CommunityPage(props: Props) {
   // A box can go with the focus on its button: another manager adds a space, the plan ends, or the first member joins
   const content = useRef<HTMLDivElement>(null);
   useFocusAfterEmptyBox(content, props.nextStep === 'first_space' && noSpaceInThePlan === undefined);
+  useFocusAfterEmptyBox(content, noSpaceInThePlan !== undefined);
   useFocusAfterEmptyBox(content, props.nextStep === 'invite');
 
   return (
@@ -308,8 +309,9 @@ export default function CommunityPage(props: Props) {
           personal={isPersonal}
           spaceHref={(space) => route(SPACE_URL, { communitySlug: props.community.slug, spaceSlug: space.slug })}
           onClose={() => setAddsFirstSpace(false)}
+          // Another person can have made a space: the refusal then comes with a tree that this page does not have yet
           onRefusedByPlan={() =>
-            router.reload({ only: ['nextStep', 'closed_gates'], onHttpException: () => false, onNetworkError: () => false })
+            router.reload({ only: ['spaceGroups', ...TREE_PROPS], onHttpException: () => false, onNetworkError: () => false })
           }
         />
       </CommunityShell>

@@ -55,6 +55,7 @@ describe('the notice about what the plan does not give (#1910)', () => {
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent(notice.message);
     expect(alert.querySelector('a')).toHaveAttribute('target', '_blank');
+    expect(alert.firstElementChild).toHaveClass('border-warning');
     expect(await violations()).toEqual([]);
   });
 
