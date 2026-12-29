@@ -24,7 +24,7 @@ Schedule::command('mailing-lists:prune')->dailyAt('03:50')->withoutOverlapping()
 Schedule::command('storage:compare')->dailyAt('04:10')->withoutOverlapping()->onOneServer();
 
 // The words of the search (#123, ADR 0099): the ones that are missing or that older rules made, in small parts. A run with nothing
-// to do reads one table. The lock ends after an hour, so a killed run does not stop the build for a day, and the action lets one run
+// to do only reads. The lock ends after an hour, so a killed run does not stop the build for a day, and the action lets one run
 // at a time work
 Schedule::command('search:build')->hourly()->withoutOverlapping(60)->onOneServer();
 

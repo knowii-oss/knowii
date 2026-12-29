@@ -28,6 +28,8 @@ const SEARCH_WRITERS = [
  * The files that look like a writer, with the reason why they are none
  */
 const SEARCH_NO_WRITERS = [
+    'app/Actions/Chat/CreateChatMessage.php' => 'the chat messages',
+    'app/Actions/Chat/DeleteChatMessage.php' => 'the chat messages',
     'app/Actions/CourseMaterials/CreateCourseMaterial.php' => 'the materials of a lesson',
     'app/Actions/Notifications/BuildCatchUp.php' => 'reads only',
     'app/Actions/Notifications/FollowThreads.php' => 'who follows a thread',
@@ -36,12 +38,14 @@ const SEARCH_NO_WRITERS = [
     'app/Actions/Programs/CreateProgramFromCourse.php' => 'the stages of a program',
     'app/Actions/Programs/FollowProgram.php' => 'the progress in a program',
     'app/Actions/Programs/SaveProgramPath.php' => 'the stages and the steps of a program',
+    'app/Actions/Quizzes/AttemptQuiz.php' => 'the results of a quiz',
     'app/Actions/Quizzes/SaveQuiz.php' => 'the quiz of a lesson',
     'app/Actions/Reactions/ToggleReaction.php' => 'the reactions',
     'app/Actions/Reports/TeamRemovals.php' => 'the moderation cases',
     'app/Actions/Users/DeleteMemberContent.php' => 'its markers come from LeaveMarkers, and it marks the chat messages only',
     'app/Actions/Users/ExportUser.php' => 'reads only',
     'app/Http/Controllers/API/QuizApiController.php' => 'calls the action',
+    'app/Mail/NeedsYou.php' => 'reads only',
     'app/Support/PreviewAccess.php' => 'reads only',
     'app/Support/ProgramTargets.php' => 'reads only',
 ];
@@ -76,7 +80,9 @@ function searchWriterCode(): array
 function searchWrites(string $code): bool
 {
     $tables = implode('|', array_map(static fn (KnowiiSearchKind $kind): string => $kind->table(), KnowiiSearchKind::cases()));
-    $namesOne = "/App\\\\Models\\\\(Post|Page|Comment)\\b|App\\\\Models\\\\\\{|['\"]({$tables})['\"]|\\b(update|into|from) [\"`]?({$tables})\\b/i";
+    // The model, its table (also with a schema or a short name), a relation that gives these items, or a property that holds one of them
+    $namesOne = "/App\\\\Models\\\\(Post|Page|Comment)\\b|App\\\\Models\\\\\\{|\\bHoldsComments\\b|->({$tables}|replies)\\(\\)|->(post|page|comment)\\b(?!\\()"
+        ."|['\"](\\w+\\.)?({$tables})( as \\w+)?['\"]|\\b(update|into|from)( only)? [\"`]?(\\w+\\.)?[\"`]?({$tables})\\b/i";
     // The texts, what makes a marker or a section, and the place
     $column = '/\bbody_html\b|[\'"](title|deleted_at|kind|space_id|community_id)[\'"]\s*(=>|\]\s*=(?!=))|->(title|deleted_at|kind|space_id|community_id)\s*=(?![=>])|\bset [^;]*\b(title|deleted_at|kind|space_id) =/i';
     $write = '/(->|::)(create\w*|forceCreate\w*|make|insert\w*|upsert|update\w*|firstOrCreate|save\w*|push\w*|fill\w*|forceFill|setAttribute|setRawAttributes|statement|unprepared|affectingStatement)\(|\b(update|insert into|merge into) [a-z{"`]/i';
@@ -106,19 +112,47 @@ test('each of them calls the index (#123)', function () {
     expect($found)->toBe(SEARCH_WRITERS);
 });
 
+test('an event, a resource and a space stay where they were made (#123)', function () {
+    // An entry of a comment names the space of what the comment is about. Code that moves one of these writes the entries of its comments again
+    $files = array_keys(array_filter(
+        searchWriterCode(),
+        static fn (string $code, string $file): bool => preg_match('#^app/Actions/(Events|Resources|Spaces)/#', $file) === 1
+            && preg_match('/[\'"](space_id|community_id)[\'"]\s*(=>|\]\s*=(?!=))|->(space_id|community_id)\s*=(?![=>])/', $code) === 1,
+        ARRAY_FILTER_USE_BOTH,
+    ));
+
+    expect($files)->toBe([
+        // The answers to an event
+        'app/Actions/Events/AnswerEvent.php',
+        'app/Actions/Events/CreateEvent.php',
+        'app/Actions/Events/DuplicateEvent.php',
+        // The replay of an event
+        'app/Actions/Events/SaveReplay.php',
+        'app/Actions/Resources/CreateCommunityResource.php',
+        'app/Actions/Spaces/CreateSpace.php',
+        // A new lock screen
+        'app/Actions/Spaces/UpdateSpaceLockScreen.php',
+    ]);
+});
+
 test('the index has one writer (#123)', function () {
     $files = array_keys(array_filter(searchWriterCode(), static fn (string $code): bool => preg_match('/\bsearch_entries\b/', $code) === 1));
 
     expect($files)->toBe(['app/Actions/Files/ChangeFileAddresses.php', 'app/Actions/Search/BuildSearch.php', 'app/Support/Search/SearchIndex.php']);
 });
 
-test('the test finds a writer, whatever way it writes (#123)', function (string $code) {
+test('the test finds a writer, in each of these ways to write (#123)', function (string $code) {
     expect(searchWrites($code))->toBeTrue();
 })->with([
     'a model' => ["use App\\Models\\Post; Post::create(['title' => 'a']);"],
     'a property' => ['use App\\Models\\Page; $page->title = "a"; $page->save();'],
     'a list of models' => ['use App\\Models\\{Post, User}; $post->forceFill(["title" => "a"])->save();'],
     'a table' => ["DB::table('comments')->where('id', 1)->update(['body_html' => '']);"],
+    'a relation' => ['use App\\Models\\Space; $space->posts()->create(["title" => "a"]);'],
+    'a property that holds one' => ['use App\\Models\\Mention; $mention->post->update(["title" => "a"]);'],
+    'what holds comments' => ['use App\\Contracts\\Comments\\HoldsComments; $item->forceFill(["title" => "a"])->save();'],
+    'a table with a short name' => ["DB::table('posts as p')->update(['title' => 'a']);"],
+    'a statement with only' => ['DB::update("update only public.posts set title = ?", ["a"]);'],
     'a marker' => ["DB::table('posts')->update(['deleted_at' => now()]);"],
     'a statement' => ['DB::statement("update posts set title = \'a\'");'],
     'a statement with names in quotes' => ['DB::statement(\'UPDATE "pages" SET "title" = 1, title = 2\');'],

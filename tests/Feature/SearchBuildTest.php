@@ -106,11 +106,11 @@ test('it writes what is missing or old, takes away what is too much, and touches
         ->and(DB::table('search_entries')->whereRaw("words @@ 'wrong'::tsquery")->count())->toBe(0);
 
     // The build gives the entry that the write of a member gives
-    $made = (array) DB::table('search_entries')->where('comment_id', $comment->id)->first(['community_id', 'space_id', 'kind', 'post_id', 'page_id', 'written_at', 'version', 'words']);
+    $made = (array) DB::table('search_entries')->where('comment_id', $comment->id)->first(['community_id', 'space_id', 'kind', 'post_id', 'page_id', 'lesson_id', 'written_at', 'version', 'words']);
     DB::table('search_entries')->where('comment_id', $comment->id)->delete();
     SearchIndex::put($comment);
     expect((array) DB::table('search_entries')->where('comment_id', $comment->id)->first(array_keys($made)))->toBe($made)
-        ->and($made)->toMatchArray(['page_id' => $lesson->id, 'space_id' => $this->course->id]);
+        ->and($made)->toMatchArray(['page_id' => null, 'lesson_id' => $lesson->id, 'space_id' => $this->course->id]);
 
     // Nothing to do: no write, and no lock of a text
     DB::enableQueryLog();
@@ -119,7 +119,7 @@ test('it writes what is missing or old, takes away what is too much, and touches
 });
 
 test('a run that stops keeps its parts from the newest text back, and the next one goes on (#123)', function () {
-    $posts = searchBuildPosts(BuildSearch::PART * 2 + 5);
+    $posts = searchBuildPosts(BuildSearch::PART_TEXTS * 2 + 5);
     DB::table('search_builds')->delete();
 
     $parts = 0;
@@ -132,11 +132,11 @@ test('a run that stops keeps its parts from the newest text back, and the next o
     expect(fn () => app(BuildsSearch::class)->build())->toThrow(RuntimeException::class, 'stopped');
     $stops = false;
 
-    $newest = array_slice(array_column($posts, 'id'), -BuildSearch::PART);
+    $newest = array_slice(array_column($posts, 'id'), -BuildSearch::PART_TEXTS);
     expect(DB::table('search_entries')->orderBy('post_id')->pluck('post_id')->all())->toBe($newest)
         ->and(SearchBuilds::isComplete(SearchBuilds::MEMBERS))->toBeTrue()
         ->and(SearchBuilds::isComplete(SearchBuilds::TEXTS))->toBeFalse()
-        ->and(app(BuildsSearch::class)->build())->toMatchArray(['texts' => BuildSearch::PART + 5, 'isComplete' => true])
+        ->and(app(BuildsSearch::class)->build())->toMatchArray(['texts' => BuildSearch::PART_TEXTS + 5, 'isComplete' => true])
         ->and(SearchBuilds::isComplete(SearchBuilds::TEXTS))->toBeTrue()
         ->and(DB::table('search_entries')->count())->toBe(count($posts));
 });
@@ -204,7 +204,7 @@ test('a new comment and a reaction do not wait for a part of the build, and an e
     });
 });
 
-test('a part takes its locks in the order of a delete: the community, the space, the lesson, then the texts (#123)', function () {
+test('a part takes the locks of its texts only, and waits for nobody (#123)', function () {
     $lesson = Page::factory()->inSpace($this->course)->create();
     SearchIndex::put($lesson);
     Comment::factory()->onPage($lesson)->create();
@@ -214,47 +214,63 @@ test('a part takes its locks in the order of a delete: the community, the space,
     $locks = array_values(array_filter(array_column(DB::getQueryLog(), 'query'), static fn (string $sql): bool => preg_match('/ for (key share|share)/', $sql) === 1));
 
     expect(array_map(static fn (string $sql): string => (string) preg_replace('/^.* from (\w+)(?: t)? where .*? (order by \S+) (for [a-z ]+).*$/s', '$1 $2 $3', $sql), $locks))->toBe([
-        'communities order by id for key share', 'spaces order by id for key share', 'pages order by id for key share', 'comments order by t.id for share of t skip locked',
+        'comments order by t.id for share of t skip locked',
     ]);
 });
 
-test('a part holds fewer lessons than posts: they are the long texts (#123)', function () {
-    Page::factory()->inSpace($this->course)->count(BuildSearch::PART_PAGES + 1)->create(['author_id' => $this->author->id]);
-    searchBuildPosts(BuildSearch::PART_PAGES + 1);
+test('a part ends by its number of texts, and by the size of its texts (#123)', function () {
+    $limit = (new ReflectionClassConstant(SearchIndex::class, 'PART_BYTES'))->getValue();
+    $posts = array_reverse(array_column(searchBuildPosts(9), 'id'));
+    $sizes = [10, 20, $limit - 30, 1, $limit + 1, $limit * 5, 5, 5, 5];
+    foreach ($sizes as $number => $size) {
+        DB::table('posts')->where('id', $posts[$number])->update(['body_html' => str_repeat('a', $size)]);
+    }
 
+    $parts = SearchIndex::toFill(KnowiiSearchKind::Post, PHP_INT_MAX, 3)['parts'];
+    expect($parts)->toBe([
+        [$posts[0], $posts[1], $posts[2]],
+        [$posts[3]],
+        // A text that is longer than a part is a part of its own
+        [$posts[4]], [$posts[5]],
+        [$posts[6], $posts[7], $posts[8]],
+    ]);
+    // The size counts in bytes, and one more byte ends a part
+    DB::table('posts')->where('id', $posts[2])->update(['body_html' => str_repeat('a', $limit - 31).'é']);
+    expect(SearchIndex::toFill(KnowiiSearchKind::Post, PHP_INT_MAX, 3)['parts'][0])->toBe([$posts[0], $posts[1]]);
+
+    searchBuildPosts(BuildSearch::PART_TEXTS * 2);
     DB::enableQueryLog();
-    expect(app(BuildsSearch::class)->build())->toMatchArray(['texts' => 2 * (BuildSearch::PART_PAGES + 1)]);
-    // One part for the posts, and two for the lessons
-    expect(array_filter(array_column(DB::getQueryLog(), 'query'), static fn (string $sql): bool => str_starts_with($sql, 'insert into search_entries')))->toHaveCount(3);
+    expect(app(BuildsSearch::class)->build())->toMatchArray(['texts' => 9 + BuildSearch::PART_TEXTS * 2, 'isComplete' => true]);
+    // Two full parts, then the ones of the nine: 0 and 1, 2 with 3, 4, 5, and the last three
+    expect(array_filter(array_column(DB::getQueryLog(), 'query'), static fn (string $sql): bool => str_starts_with($sql, 'insert into search_entries')))->toHaveCount(7);
 });
 
-test('a part of the build and the delete of a space wait for each other, and both end (#123)', function () {
+test('a text that got long after its part was made is left out, and the next run takes it (#123)', function () {
+    $limit = (new ReflectionClassConstant(SearchIndex::class, 'PART_BYTES'))->getValue();
+    $ids = array_column(searchBuildPosts(3), 'id');
+    [$part] = SearchIndex::toFill(KnowiiSearchKind::Post, PHP_INT_MAX, BuildSearch::PART_TEXTS)['parts'];
+    DB::table('posts')->whereIn('id', [$ids[1], $ids[2]])->update(['body_html' => str_repeat('a', $limit - 100)]);
+
+    expect($part)->toHaveCount(3)
+        ->and(SearchIndex::fill(KnowiiSearchKind::Post, $part))->toBe(['written' => 2, 'removed' => 0, 'left' => 1])
+        ->and(searchBuildEntries())->toBe(["post {$ids[0]}" => SearchText::VERSION, "post {$ids[1]}" => SearchText::VERSION])
+        ->and(app(BuildsSearch::class)->build())->toMatchArray(['texts' => 1, 'isComplete' => true]);
+});
+
+test('a part of the build beside the delete of a space: both end, and no entry stays (#123)', function () {
     searchBuildForReal(function ($other) {
         [$post] = searchBuildPosts(1);
         Comment::factory()->onPost($post)->create(['author_id' => test()->author->id]);
-        // The delete holds the space and did not reach the post yet. The build asks for the space, and then the delete ends
+        // The delete holds the space and did not reach the post yet: the build does not wait for it
         $other->beginTransaction();
         $other->select('select id from spaces where id = ? for update', [$post->space_id]);
-        $isOver = false;
-        DB::statement("SET lock_timeout = '5s'");
-        DB::beforeExecuting(static function (string $query) use ($other, $post, &$isOver): void {
-            if (! $isOver && preg_match('/^select id from spaces .* for key share$/', $query) === 1) {
-                $isOver = true;
-                $other->delete('delete from spaces where id = ?', [$post->space_id]);
-                $other->commit();
-            }
-        });
+        DB::statement("SET lock_timeout = '300ms'");
 
-        expect(app(BuildsSearch::class)->build())->toMatchArray(['texts' => 0])->and($isOver)->toBeTrue()->and(DB::table('search_entries')->count())->toBe(0);
-    });
-});
+        expect(app(BuildsSearch::class)->build())->toMatchArray(['texts' => 2]);
+        $other->delete('delete from spaces where id = ?', [$post->space_id]);
+        $other->commit();
 
-test('a part runs again after a deadlock (#123)', function () {
-    searchBuildForReal(function () {
-        searchBuildPosts(3);
-        $ended = deadlockOnce('insert into search_entries');
-
-        expect(app(BuildsSearch::class)->build())->toMatchArray(['texts' => 3, 'isComplete' => true])->and($ended)->toHaveCount(1);
+        expect(DB::table('search_entries')->count())->toBe(0);
     });
 });
 
@@ -268,13 +284,30 @@ test('the build reads the texts in steps, and no step is left out (#123)', funct
 
     $found = [];
     $below = PHP_INT_MAX;
-    while (($next = SearchIndex::toFill(KnowiiSearchKind::Post, $below)) !== null) {
+    while (($next = SearchIndex::toFill(KnowiiSearchKind::Post, $below, 2)) !== null) {
         expect($next['below'])->toBeLessThan($below);
-        $found = [...$found, ...$next['ids']];
+        $found = [...$found, ...array_merge(...$next['parts'])];
         $below = $next['below'];
     }
 
     expect($found)->toBe(array_reverse($posts));
+});
+
+test('a run reads every step before it says that each text has its words (#123)', function () {
+    [$oldest] = searchBuildPosts(1);
+    // One step of newer texts that have their words, and the oldest text has none
+    $step = (new ReflectionClassConstant(SearchIndex::class, 'STEP'))->getValue();
+    DB::insert(
+        "insert into posts (cuid, community_id, space_id, author_id, title, slug, body, body_html, is_pinned, created_at, updated_at) select 'step' || number, community_id, space_id, author_id, title, 'step-' || number, body, body_html, false, created_at, updated_at from posts, generate_series(1, ?) number where id = ?",
+        [$step, $oldest->id],
+    );
+    DB::insert(
+        "insert into search_entries (community_id, space_id, kind, post_id, written_at, version, words) select community_id, space_id, 1, id, created_at, ?, '' from posts where id > ?",
+        [SearchText::VERSION, $oldest->id],
+    );
+
+    expect(app(BuildsSearch::class)->build())->toMatchArray(['texts' => 1, 'isComplete' => true])
+        ->and(DB::table('search_entries')->where('post_id', $oldest->id)->exists())->toBeTrue();
 });
 
 test('the migration of an instance with texts leaves the entries to the build, and it can go back (#123)', function () {

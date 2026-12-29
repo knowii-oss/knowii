@@ -33,6 +33,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Laravel\Jetstream\Contracts\DeletesUsers;
 
 /*
  * The index of the search (#123, ADR 0099): each write of a post, a lesson, a page or a comment writes its words in the same
@@ -98,6 +99,26 @@ function searchIndexEntry(Post|Page|Comment $item): ?array
     $row = DB::table('search_entries')->where('kind', $kind->value)->where($kind->column(), $item->id)->selectRaw('*, xmin')->first();
 
     return $row === null ? null : (array) $row;
+}
+
+/**
+ * The entries whose item is gone, or that name another community, space or lesson than their item does now
+ *
+ * @return list<int>
+ */
+function searchIndexStray(): array
+{
+    return array_column(DB::select(<<<'SQL'
+        select s.id from search_entries s
+        left join posts p on p.id = s.post_id left join pages g on g.id = s.page_id
+        left join comments c on c.id = s.comment_id left join posts cp on cp.id = c.post_id left join pages cg on cg.id = c.page_id
+        left join events e on e.id = c.event_id left join community_resources r on r.id = c.community_resource_id
+        where coalesce(p.id, g.id, c.id) is null
+        or s.community_id is distinct from coalesce(p.community_id, g.community_id, c.community_id)
+        or s.space_id is distinct from coalesce(p.space_id, g.space_id, cp.space_id, cg.space_id, e.space_id, r.space_id)
+        or s.lesson_id is distinct from c.page_id
+        or not exists (select 1 from spaces where id = s.space_id and community_id = s.community_id)
+        SQL), 'id');
 }
 
 function searchIndexPost(string $title, string $body, ?User $author = null, ?Space $space = null): Post
@@ -198,7 +219,7 @@ test('a comment is found, whatever it is about, by its own words only (#123)', f
         expect(searchIndexEntry($comment))->toMatchArray([
             'kind' => 3, 'comment_id' => $comment->id, 'post_id' => null, 'community_id' => $this->c['community']->id, 'space_id' => $this->spaces[$space]->id,
             // The lesson, for the rule of its quiz
-            'page_id' => $subject instanceof Page ? $subject->id : null,
+            'page_id' => null, 'lesson_id' => $subject instanceof Page ? $subject->id : null,
         ]);
     }
     expect(searchIndexFinds('kumquat'))->toBe($names)
@@ -282,8 +303,24 @@ test('the content that goes with an account leaves no word, and the content that
 
     app(DeletesMemberContent::class)->delete($member);
 
-    expect(searchIndexFinds('kumquat'))->toBe([searchIndexName($other), searchIndexName($answer)])->and(DB::table('search_entries')->count())->toBe(2);
+    expect(searchIndexFinds('kumquat'))->toBe([searchIndexName($other), searchIndexName($answer)])->and(DB::table('search_entries')->count())->toBe(2)
+        ->and(searchIndexStray())->toBe([]);
 });
+
+test('when an account goes, the texts that stay keep their words, and the ones that go leave none (#123)', function (bool $withContent) {
+    ['member' => $member, 'admin' => $admin] = $this->c;
+    $post = searchIndexPost('Alone kumquat', 'A', $member);
+    $answered = searchIndexPost('Answered kumquat', 'B', $member);
+    $answer = searchIndexComment($answered, 'This kumquat', $admin);
+    $thanks = searchIndexComment($answered, 'Thanks for the kumquat', $member);
+
+    app(DeletesUsers::class)->delete($member->fresh(), ['delete_content' => $withContent]);
+
+    expect($member->fresh())->toBeNull()
+        ->and(searchIndexFinds('kumquat'))->toBe(array_map(searchIndexName(...), $withContent ? [$answer] : [$post, $answered, $answer, $thanks]))
+        ->and(DB::table('search_entries')->count())->toBe($withContent ? 1 : 4)
+        ->and(searchIndexStray())->toBe([]);
+})->with(['with its content' => [true], 'without its content' => [false]]);
 
 test('the words go with the lesson, the event, the resource, the space and the community (#123)', function () {
     $lesson = searchIndexPage('Lesson kumquat', 'A');
@@ -295,7 +332,11 @@ test('the words go with the lesson, the event, the resource, the space and the c
     $post = searchIndexPost('Post kumquat', 'A');
     searchIndexComment($post, 'A kumquat');
     $page = searchIndexPage('Page kumquat', 'A', 'pages');
-    expect(searchIndexFinds('kumquat'))->toHaveCount(7);
+    // Another community keeps its words
+    $elsewhere = communityWithMembers();
+    $there = Post::factory()->inSpace(Space::factory()->create(['community_id' => $elsewhere['community']->id, 'type' => KnowiiSpaceType::Discussion]))->create(['title' => 'Kumquat']);
+    SearchIndex::put($there);
+    expect(searchIndexFinds('kumquat'))->toHaveCount(7)->and(searchIndexStray())->toBe([]);
 
     app(DeletesPages::class)->delete($this->c['admin'], $lesson->fresh());
     expect(searchIndexFinds('kumquat'))->toHaveCount(5);
@@ -304,9 +345,44 @@ test('the words go with the lesson, the event, the resource, the space and the c
     $resource->delete();
     expect(searchIndexFinds('kumquat'))->toHaveCount(3);
     app(DeletesSpaces::class)->delete($this->c['owner'], $this->spaces['discussion']->fresh());
-    expect(searchIndexFinds('kumquat'))->toBe([searchIndexName($page)]);
+    expect(searchIndexFinds('kumquat'))->toBe([searchIndexName($page)])->and(DB::table('search_entries')->count())->toBe(2);
     $this->c['community']->fresh()->purge();
-    expect(DB::table('search_entries')->count())->toBe(0);
+    expect(DB::table('search_entries')->pluck('post_id')->all())->toBe([$there->id])->and(searchIndexStray())->toBe([]);
+});
+
+test('an item goes with each thing that holds it, so its entry goes too (#123)', function () {
+    // The entries have no foreign key on these: they count on the keys of the items. `c`: the database deletes the row
+    $keys = DB::select(<<<'SQL'
+        select conrelid::regclass::text || '.' || attname as name, confdeltype::text as way, attnotnull as is_needed from pg_constraint
+        join pg_attribute on attrelid = conrelid and attnum = conkey[1]
+        where contype = 'f' and conrelid = any(array['posts', 'pages', 'comments', 'events', 'community_resources', 'spaces']::regclass[])
+        and confrelid = any(array['communities', 'spaces', 'posts', 'pages', 'events', 'community_resources']::regclass[]) order by 1
+        SQL);
+    $ways = array_map(static fn (object $key): array => [$key->way, $key->is_needed], array_column($keys, null, 'name'));
+
+    expect($ways)->toMatchArray([
+        'posts.community_id' => ['c', true], 'posts.space_id' => ['c', true], 'pages.community_id' => ['c', true], 'pages.space_id' => ['c', true],
+        'events.space_id' => ['c', true], 'community_resources.space_id' => ['c', true], 'spaces.community_id' => ['c', true], 'comments.community_id' => ['c', true],
+        // A comment is about one of these four
+        'comments.post_id' => ['c', false], 'comments.page_id' => ['c', false], 'comments.event_id' => ['c', false], 'comments.community_resource_id' => ['c', false],
+    ]);
+});
+
+test('an entry names the place of its item at the last write (#123)', function () {
+    $post = searchIndexPost('Weekly kumquat', 'A walk');
+    $comment = searchIndexComment($post, 'A kumquat');
+    $elsewhere = Space::factory()->create(['type' => KnowiiSpaceType::Discussion]);
+    // Nothing in the application moves a post today: SearchIndexWritersTest finds the code that would
+    DB::table('posts')->where('id', $post->id)->update(['space_id' => $elsewhere->id, 'community_id' => $elsewhere->community_id]);
+    DB::table('comments')->where('id', $comment->id)->update(['community_id' => $elsewhere->community_id]);
+    expect(searchIndexStray())->toHaveCount(2);
+
+    SearchIndex::put($post);
+    SearchIndex::put($comment);
+
+    expect(searchIndexStray())->toBe([])
+        ->and(searchIndexFinds('kumquat'))->toBe([])
+        ->and(searchIndexFinds('kumquat', in: $elsewhere->community))->toBe([searchIndexName($post), searchIndexName($comment)]);
 });
 
 test('a delete finds the entries by an index, for each thing that can go (#123)', function (string $column) {
@@ -316,7 +392,15 @@ test('a delete finds the entries by an index, for each thing that can go (#123)'
     DB::unprepared('deallocate going');
 
     expect($plan)->toContain('Index Cond: ')->not->toContain('Seq Scan')->not->toContain('Filter: ');
-})->with(['community_id', 'space_id', 'post_id', 'page_id', 'comment_id']);
+})->with(['post_id', 'page_id', 'comment_id']);
+
+test('the item is the only thing that takes an entry away (#123)', function () {
+    // With a foreign key on the community, the space or the lesson, a delete of one of them would hold the entry before it holds the item: a
+    // write at that moment would wait, or leave the words of before
+    $keys = DB::select("select conname from pg_constraint where conrelid = 'search_entries'::regclass and contype = 'f' order by 1");
+
+    expect(array_column($keys, 'conname'))->toBe(['search_entries_comment_id_foreign', 'search_entries_page_id_foreign', 'search_entries_post_id_foreign']);
+});
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The texts that change without a member
@@ -475,7 +559,30 @@ test('the title of one change and the text of another one at the same moment bot
     });
 });
 
-test('a write does not wait for a person who holds its place, and the build makes the entry that is missing (#123)', function (string $table) {
+test('a page that is saved without a change keeps the words of another change at the same moment (#123)', function () {
+    withoutTestTransaction(function () {
+        searchIndexSetUp();
+        $page = searchIndexPage('Title of before', 'A walk', 'pages');
+        $admin = test()->c['admin'];
+        $second = Page::query()->with('space.community')->findOrFail($page->id);
+
+        changesAtTheSameMoment(
+            static fn () => app(UpdatesPages::class)->update($admin, $page->fresh(), ['title' => 'Weekly kumquat']),
+            static function () use ($second, $admin) {
+                $again = clone $second;
+
+                // The same title and text: the database has nothing to write, so this save does not hold the page by itself
+                return app(UpdatesPages::class)->update($admin, $again->setConnection(DB::getDefaultConnection()), ['title' => 'Title of before', 'body' => 'A walk']);
+            },
+            '/ for no key update|^insert into search_entries/',
+        );
+
+        expect($page->fresh()->title)->toBe('Weekly kumquat')
+            ->and(searchIndexFinds('kumquat'))->toBe([searchIndexName($page)])->and(searchIndexFinds('before'))->toBe([]);
+    });
+});
+
+test('a write does not wait for a person who holds its community, its space or its lesson (#123)', function (string $table) {
     withoutTestTransaction(function () use ($table) {
         $built = DB::table('search_builds')->get()->map(static fn (object $row): array => (array) $row)->all();
         try {
@@ -493,14 +600,9 @@ test('a write does not wait for a person who holds its place, and the build make
                 SearchIndex::put($known);
                 SearchIndex::put($new);
             });
-            // The entry that exists has the new words at once
             expect(searchIndexFinds('sourdough'))->toBe([searchIndexName($known)])
                 ->and(searchIndexFinds('kumquat'))->toBe([])
-                ->and(searchIndexEntry($new))->toBeNull();
-
-            $other->rollBack();
-            app(BuildsSearch::class)->build();
-            expect(searchIndexFinds('quince'))->toBe([searchIndexName($new)]);
+                ->and(searchIndexFinds('quince'))->toBe([searchIndexName($new)]);
         } finally {
             DB::statement('RESET lock_timeout');
             DB::purge('second_change');
@@ -510,36 +612,6 @@ test('a write does not wait for a person who holds its place, and the build make
     });
 })->with(['the community' => ['communities'], 'the space' => ['spaces'], 'the lesson' => ['pages']]);
 
-test('an edit and a delete do not wait for a delete of the space that holds the entries already (#123)', function () {
-    withoutTestTransaction(function () {
-        try {
-            searchIndexSetUp();
-            ['member' => $member, 'admin' => $admin] = test()->c;
-            $edited = searchIndexPost('Weekly kumquat', 'A walk');
-            $marked = searchIndexPost('Monthly kumquat', 'A walk');
-            searchIndexComment($marked, 'An answer', $admin);
-            $other = searchIndexOther();
-            $other->beginTransaction();
-            // The locks of the delete of a space, when the database begins with the entries
-            $other->select('select id from spaces where id = ? for update', [$edited->space_id]);
-            $other->delete('delete from search_entries where space_id = ?', [$edited->space_id]);
-            DB::statement("SET lock_timeout = '300ms'");
-
-            app(UpdatesPosts::class)->update($member, $edited->fresh(), ['title' => 'Weekly sourdough']);
-            app(DeletesPosts::class)->delete($member, $marked->fresh());
-
-            expect($edited->fresh()->title)->toBe('Weekly sourdough')->and($marked->fresh()->isDeleted())->toBeTrue();
-            $other->rollBack();
-            // The entry of the marker is still there: the build takes it away
-            expect(searchIndexEntry($marked))->not->toBeNull();
-            expect(app(BuildsSearch::class)->build())->toMatchArray(['removed' => 1, 'isComplete' => true])->and(searchIndexEntry($marked))->toBeNull();
-        } finally {
-            DB::statement('RESET lock_timeout');
-            DB::purge('second_change');
-        }
-    });
-});
-
 test('an item that another person deleted at the same moment gets no entry (#123)', function () {
     $post = searchIndexPost('Weekly kumquat', 'A walk');
     DB::table('posts')->where('id', $post->id)->delete();
@@ -547,6 +619,15 @@ test('an item that another person deleted at the same moment gets no entry (#123
     SearchIndex::put($post);
 
     expect(DB::table('search_entries')->count())->toBe(0);
+});
+
+test('a text that became a marker loses its words at the next write (#123)', function () {
+    $post = searchIndexPost('Weekly kumquat', 'A walk');
+    DB::table('posts')->where('id', $post->id)->update(['deleted_at' => now(), 'title' => '', 'body' => '', 'body_html' => '']);
+
+    SearchIndex::put($post);
+
+    expect(searchIndexEntry($post))->toBeNull();
 });
 
 test('the words and the text are one transaction (#123)', function () {
@@ -564,6 +645,33 @@ test('the words and the text are one transaction (#123)', function () {
         expect(fn () => SearchIndex::put(new Post))->toThrow(LogicException::class)
             ->and(fn () => SearchIndex::forget(KnowiiSearchKind::Post, [1]))->toThrow(LogicException::class)
             ->and(fn () => SearchIndex::outdate(KnowiiSearchKind::Post, [1]))->toThrow(LogicException::class);
+    });
+});
+
+test('each writer brings its own transaction (#123)', function () {
+    // The other tests run inside the transaction of the test, so they do not see a writer without one
+    withoutTestTransaction(function () {
+        searchIndexSetUp();
+        ['member' => $member, 'admin' => $admin] = test()->c;
+        $post = searchIndexPost('Post', 'A kumquat');
+        $lesson = searchIndexPage('Lesson', 'A kumquat');
+        $question = searchIndexComment($post, 'A kumquat', $member);
+        searchIndexComment($post, 'An answer', $admin, $question);
+        DB::table('posts')->where('id', $post->id)->update(['body_html' => '<p>Old</p>']);
+
+        app(RendersContentAgain::class)->renderAgain();
+        app(UpdatesPages::class)->update($admin, $lesson->fresh(), ['body' => 'A quince']);
+        app(UpdatesComments::class)->update($member, $question->fresh(), ['body' => 'A quince']);
+        expect(searchIndexFinds('kumquat'))->toBe([searchIndexName($post)])
+            ->and(searchIndexFinds('quince'))->toBe([searchIndexName($lesson), searchIndexName($question)]);
+
+        DB::table('pages')->where('id', $lesson->id)->update(['body_html' => '<p>/storage/uploads/'.test()->c['community']->cuid.'/2026/12/photo.png</p>']);
+        app(ChangesFileAddresses::class)->change();
+        expect(searchIndexEntry($lesson)['version'])->toBe(SearchIndex::OUTDATED);
+
+        app(DeletesComments::class)->delete($member, $question->fresh());
+        app(DeletesMemberContent::class)->delete($member);
+        expect(searchIndexEntry($question))->toBeNull()->and(searchIndexEntry($post))->toBeNull();
     });
 });
 
