@@ -282,6 +282,7 @@ const SHELL_PROPS = [
   'canManageMembers',
   'freePreviews',
   'closed_gates',
+  'rooms',
 ];
 
 // A space group with a public space: the globe shows to a member only (#1579)
@@ -429,7 +430,7 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
 
     emitSocketEvent('community.c1', 'community.programs.changed', { community_cuid: 'c1' });
     expect(reload).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ only: ['community', 'programs', 'program', 'canManage', 'closed_gates'] }),
+      expect.objectContaining({ only: ['community', 'programs', 'program', 'canManage', 'closed_gates', 'rooms'] }),
     );
 
     // A step is open or closed with its space

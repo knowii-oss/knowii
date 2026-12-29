@@ -207,6 +207,8 @@ export const EVENT_WORDS = {
   placeToo: 'Also in a place (optional)',
   whoJoins: 'Who can join the room',
   capacityHintRoomGoing: (people: number) => `Leave empty for all the places of the room: ${people - 1}, and one for the host.`,
+  // The operator lowered the size of the rooms, and more members said Yes before than it takes now
+  capacityHintRoomLowered: (people: number) => `Leave empty: a new Yes is possible while fewer than ${people - 1} members said Yes.`,
   capacityHintRoomMembers: (people: number) => `Leave empty: every member can answer Yes. The first ${people} people get in.`,
   chooseFreeStart: 'Choose one of them:',
   freeStartChosen: (when: string) => `Now: ${when}. Nothing is saved yet.`,

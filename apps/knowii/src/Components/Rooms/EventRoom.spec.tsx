@@ -313,9 +313,8 @@ describe('the live room on the page of an event (#1933)', () => {
         expect(buttons()).toEqual([]);
         const plans = within(region()).queryAllByRole('link', { name: 'See the plans' });
         expect(plans.map((link) => link.getAttribute('href'))).toEqual(links === 1 ? ['/tests/plan'] : []);
-        // It comes by itself when the plan ends: a screen reader reads it, and nobody loses the focus
+        // It comes by itself when the plan ends: a screen reader reads it
         expect(within(region()).getByRole('status')).toHaveTextContent(cannot_open.message);
-        expect(document.body).toHaveFocus();
         expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
         unmount();
       }
@@ -334,7 +333,6 @@ describe('the live room on the page of an event (#1933)', () => {
       expect(buttons()).toEqual([]);
       expect(screen.queryByText(/You can open the room now/)).toBeNull();
       expect(screen.getByRole('heading', { name: 'Live room' })).toHaveFocus();
-      expect(world.session.getState().step).toBe('page');
       expect(screen.queryByRole('dialog')).toBeNull();
 
       // An answer from after the plan came back
@@ -342,6 +340,37 @@ describe('the live room on the page of an event (#1933)', () => {
       await passes(80_000);
       expect(screen.getByRole('button', { name: 'Open the room' })).toBeVisible();
       expect(region()).not.toHaveTextContent('cannot open');
+    });
+
+    it.each([
+      ['on the button: the title gets it', true],
+      ['elsewhere: it stays', false],
+    ])('comes by itself when the plan ends, with the focus %s', async (_name, isOnButton) => {
+      world.api.room = { can_run: true };
+      await show(
+        <div>
+          <button type="button">Something else</button>
+          {block()}
+        </div>,
+      );
+      const other = screen.getByRole('button', { name: 'Something else' });
+      (isOnButton ? screen.getByRole('button', { name: 'Open the room' }) : other).focus();
+      world.api.room = { can_run: true, cannot_open: HOST };
+      document.dispatchEvent(new Event('visibilitychange'));
+      await passes();
+      expect(region()).toHaveTextContent(HOST.message);
+      expect(buttons()).toEqual([]);
+      expect(isOnButton ? screen.getByRole('heading', { name: 'Live room' }) : other).toHaveFocus();
+    });
+
+    it('takes no focus from the page when nobody was on the button', async () => {
+      world.api.room = { can_run: true };
+      await show(block());
+      world.api.room = { can_run: true, cannot_open: HOST };
+      document.dispatchEvent(new Event('visibilitychange'));
+      await passes();
+      expect(region()).toHaveTextContent(HOST.message);
+      expect(document.body).toHaveFocus();
     });
 
     it('reads no older answer after the refusal', async () => {

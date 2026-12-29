@@ -41,6 +41,7 @@ import {
   zonedDateTimeToIso,
 } from '@knowii/common';
 import { FaImage, FaTrash } from 'react-icons/fa6';
+import { planNoticeOf } from '@/Components/Communities/plan-refusal-words';
 import { PlanRefusal, SeePlans } from '@/Components/Communities/PlanRefusal';
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
 import { MemberPicker } from '@/Components/Messages/MemberPicker';
@@ -403,8 +404,10 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
   // What the requests before the refused one saved: true with every choice
   const [savedBefore, setSavedBefore] = useState<string | null>(null);
   const [freeStarts, setFreeStarts] = useState<Date[]>([]);
-  // Where the plans are, when these words are about the plan of the community (#1910)
-  const [plansUrl, setPlansUrl] = useState<string | null>(null);
+  // The refusal above the buttons, when it is one of the plan of the community (#1910)
+  const [ofPlan, setOfPlan] = useState<PlanNotice | null>(null);
+  // The same words under "Where", for a page from before the end of the plan. The next answer of the server about the rooms counts more
+  const [learned, setLearned] = useState<{ notice: PlanNotice; rooms: EventFormRooms | null } | null>(null);
   const [chosenStart, setChosenStart] = useState('');
   // A question before a save goes on. Its words stay while it closes
   const [roomQuestion, setRoomQuestion] = useState<{ words: string; answer: (isYes: boolean) => void } | null>(null);
@@ -420,9 +423,11 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
   }, [formError, freeStarts]);
 
   const [where, setWhere] = useState<Where>(() => whereOf(event, rooms !== null));
+  // The rooms can come and go while the form is open, and the choice of the person stays
+  const [startedInRoom] = useState(where === 'room');
   const inRoom = where === 'room';
   // Nothing to say about the plan while the event goes elsewhere, and the choice "Here" is still open
-  const planNotice = rooms === null || inRoom ? noRooms : undefined;
+  const planNotice = rooms === null || inRoom ? (noRooms ?? (learned?.rooms === rooms ? learned?.notice : undefined)) : undefined;
   // The address that the person typed comes back with "At another address"
   const typedAddress = useRef(initial.meeting_url);
 
@@ -447,7 +452,10 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
       setFormError(null);
     }
     setFreeStarts([]);
-    setPlansUrl(null);
+    if (ofPlan !== null) {
+      setLearned({ notice: ofPlan, rooms });
+      setOfPlan(null);
+    }
     // A hidden field never stops a save
     form.setValue('meeting_url', choice === 'address' ? typedAddress.current : '', { shouldDirty: true });
   };
@@ -526,6 +534,8 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
     name: ['start_time', 'end_time', 'cover_alt', 'location_visibility'],
   });
   const forGoing = locationVisibility === 'going';
+  // A room for the members who said Yes can be larger than the ones of today
+  const roomPeople = (forGoing ? rooms?.own_people : null) ?? rooms?.max_people ?? 0;
   // "12 members answered Yes.", and what a limit under that number means. Nothing without a Yes answer
   const checkedLimit = limitOf(checkedCapacity);
   const yesLine =
@@ -603,10 +613,11 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
       return isShown;
     });
     // A refused rule can be one of the room. A missing right or a failure of the network never is
-    isAboutRoom.current = inRoom && (result.status === 422 || result.errors['has_room'] !== undefined);
+    isAboutRoom.current = result.errors['has_room'] !== undefined || (inRoom && result.status === 422);
     // The words about the plan say what the community does not have. What became of the text comes with them
-    setFormError(result.isOfPlan && saved === null ? `${EVENT_WORDS.notSaved} ${words ?? result.message}` : words);
-    setPlansUrl(result.planUrl ?? null);
+    const notice = planNoticeOf(result);
+    setFormError(notice !== null && saved === null ? `${EVENT_WORDS.notSaved} ${words ?? result.message}` : words);
+    setOfPlan(notice);
     if (isAtField) {
       refused();
     }
@@ -641,7 +652,7 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
     setFormError(null);
     setSavedBefore(null);
     setFreeStarts([]);
-    setPlansUrl(null);
+    setOfPlan(null);
     setChosenStart(EVENT_WORDS.freeStartChosen(formatEventRange(start, end, zone)));
     saveButton.current?.focus();
   };
@@ -650,7 +661,7 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
   const isChanged =
     form.formState.isDirty ||
     cover?.cuid !== current?.cover?.cuid ||
-    inRoom !== (current === null ? rooms !== null : current.has_room === true) ||
+    inRoom !== (current === null ? startedInRoom : current.has_room === true) ||
     chosenHost?.cuid !== (current === null ? currentUser.cuid : current.host?.cuid);
 
   /**
@@ -684,7 +695,7 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
     setFormError(null);
     setSavedBefore(null);
     setFreeStarts([]);
-    setPlansUrl(null);
+    setOfPlan(null);
     setChosenStart('');
     setHostError(null);
     setCoverError(null);
@@ -863,7 +874,7 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
         // No words of the last answer stay beside the ones of this one
         setSavedBefore(null);
         setFreeStarts([]);
-        setPlansUrl(null);
+        setOfPlan(null);
         setChosenStart('');
         refused();
       },
@@ -1157,9 +1168,7 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
         </div>
         {/* Always in the page and in the accessibility tree (empty, it takes no room): read when the choice is the room */}
         <p id="event-room-size" role="status" aria-live="polite" className="text-sm empty:sr-only">
-          {inRoom && rooms !== null
-            ? EVENT_WORDS.roomSize((forGoing ? rooms.own_people : null) ?? rooms.max_people, rooms.longest_minutes)
-            : ''}
+          {inRoom && rooms !== null ? EVENT_WORDS.roomSize(roomPeople, rooms.longest_minutes) : ''}
         </p>
         {where === 'address' && (
           <div>
@@ -1259,7 +1268,7 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
           {!inRoom || rooms === null
             ? EVENT_WORDS.capacityHint
             : forGoing
-              ? EVENT_WORDS.capacityHintRoomGoing(rooms.max_people)
+              ? (roomPeople > rooms.max_people ? EVENT_WORDS.capacityHintRoomLowered : EVENT_WORDS.capacityHintRoomGoing)(rooms.max_people)
               : EVENT_WORDS.capacityHintRoomMembers(rooms.max_people)}
         </p>
         {/* "12 members answered Yes.", and what a limit under that number means: a hint, never an error. Always in the
@@ -1361,7 +1370,7 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
           {/* The free times stand under the sentence that names them */}
           {(freeStarts.length > 0 ? [savedBefore, formError] : [formError, savedBefore]).filter((words) => words !== null).join(' ')}
         </div>
-        {plansUrl !== null && <SeePlans href={plansUrl} inForm className="self-start" />}
+        {ofPlan?.plan_url !== undefined && <SeePlans href={ofPlan.plan_url} inForm className="self-start" />}
         {freeStarts.length > 0 && (
           <div role="group" aria-labelledby="event-free-starts" className="flex flex-wrap items-center gap-2">
             <span id="event-free-starts" className="text-sm">

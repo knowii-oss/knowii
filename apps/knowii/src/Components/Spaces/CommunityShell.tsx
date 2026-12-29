@@ -54,6 +54,8 @@ const SHELL_PROPS = [
   'canManageMembers',
   'freePreviews',
   'closed_gates',
+  // The form of an event: what a gate closes and what it opens come together
+  'rooms',
 ];
 
 const NO_PROPS: string[] = [];
@@ -297,7 +299,7 @@ export function CommunityShell({
   useSocket({
     channel,
     event: 'community.programs.changed',
-    callback: () => reloadProps(['community', 'programs', 'program', 'canManage', 'closed_gates']),
+    callback: () => reloadProps(['community', 'programs', 'program', 'canManage', 'closed_gates', 'rooms']),
     enabled: !!user,
   });
 
