@@ -75,6 +75,9 @@ class Constants
 
     public const int MAX_LENGTH_SPACE_EMOJI = 16;
 
+    // The space group of a first space, when the request names none (#1575)
+    public const string FIRST_SPACE_GROUP_NAME = 'Spaces';
+
     // Limits the size of a community navigation
     public const int MAX_SPACE_GROUPS_PER_COMMUNITY = 50;
 

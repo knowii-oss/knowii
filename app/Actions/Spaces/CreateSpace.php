@@ -23,7 +23,8 @@ use Illuminate\Validation\ValidationException;
 class CreateSpace implements CreatesSpaces
 {
     /**
-     * Create a space at the end of a space group of the community.
+     * Create a space at the end of a space group of the community: the one of the request, else the first one of the
+     * navigation. A community without a space group gets one with its first space (#1575).
      */
     final public function create(User $user, Community $community, array $input): Space
     {
@@ -32,18 +33,19 @@ class CreateSpace implements CreatesSpaces
         Gate::forUser($user)->authorize('manageSpaces', $community);
 
         PlainText::clean($input, ['name', 'emoji'], ['description']);
-        /** @var array{name: string, description?: string|null, emoji?: string|null, type: string, visibility: string, posting_policy?: string, space_group_cuid: string, access_groups?: list<string>, url?: string, comments_enabled?: bool|int|string} $validated */
+        /** @var array{name: string, description?: string|null, emoji?: string|null, type: string, visibility: string, posting_policy?: string, space_group_cuid?: string, access_groups?: list<string>, url?: string, comments_enabled?: bool|int|string} $validated */
         $validated = Validator::make($input, SpaceInputRules::create())->validate();
         SpaceInputRules::refusePublicInPersonalCommunity($community, $validated['visibility']);
         SpaceInputRules::refuseCommentsOfOtherTypes(KnowiiSpaceType::from($validated['type']), $validated);
 
-        $spaceGroup = self::findSpaceGroup($community, $validated['space_group_cuid']);
+        $namedGroup = isset($validated['space_group_cuid']) ? self::findSpaceGroup($community, $validated['space_group_cuid']) : null;
 
         if ($community->spaces()->count() >= Constants::MAX_SPACES_PER_COMMUNITY) {
             throw new BusinessException('A community can have at most '.Constants::MAX_SPACES_PER_COMMUNITY.' spaces');
         }
 
-        $space = DB::transaction(function () use ($community, $spaceGroup, $validated) {
+        $space = DB::transaction(function () use ($community, $namedGroup, $validated) {
+            $spaceGroup = $namedGroup ?? self::firstSpaceGroup($community);
             $position = Positions::next($spaceGroup->spaces());
 
             $space = Space::create([
@@ -87,6 +89,18 @@ class CreateSpace implements CreatesSpaces
         }
 
         return $spaceGroup;
+    }
+
+    /**
+     * WARNING: call it in the transaction of the write. The row of the community is locked first, so that two first spaces at
+     * once make one group.
+     */
+    private static function firstSpaceGroup(Community $community): SpaceGroup
+    {
+        Community::query()->whereKey($community->id)->lockForUpdate()->first(['id']);
+
+        return $community->spaceGroups()->first()
+            ?? $community->spaceGroups()->create(['name' => Constants::FIRST_SPACE_GROUP_NAME, 'position' => 0]);
     }
 
     public static function blankToNull(?string $value): ?string

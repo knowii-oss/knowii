@@ -97,9 +97,15 @@ export const spaceFormSchema = z.object({
 export type SpaceForm = z.infer<typeof spaceFormSchema>;
 
 /**
- * What the API accepts to create a space: the URL only for a link space
+ * What the API accepts to create a space: the URL only for a link space. Without a space group, the space goes to the first one,
+ * or to a new one in a community that has none (#1575)
  */
-export type SpaceCreateInput = Omit<SpaceForm, 'url' | 'default_notification_level' | 'comments_enabled'> & {
+export type SpaceCreateInput = Omit<
+  SpaceForm,
+  'url' | 'default_notification_level' | 'comments_enabled' | 'space_group_cuid' | 'access_groups'
+> & {
+  space_group_cuid?: string;
+  access_groups?: string[];
   url?: string;
   comments_enabled?: boolean;
 };
