@@ -124,6 +124,8 @@ describe('what our server says about the room', () => {
     api.isAnswering = false;
     await session.look();
     expect(state()).toMatchObject({ noAnswer: true, room: { people: null } });
+    // Nobody becomes "Somebody new" because the media server is away for a moment
+    expect([...state().named.values()].map((one) => one.author.name)).toEqual(['Ben Host']);
     api.isAnswering = true;
     await session.look();
     expect(state().noAnswer).toBe(false);

@@ -172,7 +172,7 @@ export interface RoomProps {
  * come from our server, the microphones, the cameras and the speech from the connection. The two meet here
  */
 export function Room({ session, connection, title, endsAt, me, backPresses }: RoomProps) {
-  const { room, notice } = useSyncExternalStore(session.subscribe, session.getState);
+  const { room, named, notice } = useSyncExternalStore(session.subscribe, session.getState);
   const { status, people, soundWaits } = useSyncExternalStore(connection.subscribe, connection.getState);
   const devices = useDevices(session.devices);
   const isPhone = useMediaQuery('(max-width: 599px), (max-height: 479px)');
@@ -205,11 +205,8 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
     }
   }, [backPresses, setPanel]);
 
-  const authors = useMemo(
-    () => new Map([[me.cuid, me], ...(room?.people ?? []).map((one) => [one.author.cuid, one.author] as const)]),
-    [room, me],
-  );
-  const runners = useMemo(() => new Set((room?.people ?? []).filter((one) => one.runs_room).map((one) => one.author.cuid)), [room]);
+  const authors = useMemo(() => new Map([[me.cuid, me], ...[...named].map(([cuid, one]) => [cuid, one.author] as const)]), [named, me]);
+  const runners = useMemo(() => new Set([...named].filter(([, one]) => one.runs_room).map(([cuid]) => cuid)), [named]);
   const canRun = room?.can_run === true;
   const nameOf = (one: ConnectedPerson) => (one.isMe ? ROOM_WORDS.isYou(me.name) : (authors.get(one.cuid)?.name ?? ROOM_WORDS.someone));
   const others = people.filter((one) => !one.isMe);
