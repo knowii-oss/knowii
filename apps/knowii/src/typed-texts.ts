@@ -80,10 +80,10 @@ export interface PlaceTexts {
    */
   moveToField: (words: readonly TypedText[]) => void;
   /**
-   * The server saved a text after the person left its page. The page can be open again: it does not have the words then
+   * The server saved or refused a text after the person left its page. The page can be open again: it does not show the words then
    */
-  savedAway: () => void;
-  onSavedAway: (listener: () => void) => () => void;
+  answeredAway: () => void;
+  onAnsweredAway: (listener: () => void) => () => void;
 }
 
 /**
@@ -142,8 +142,8 @@ function placeTexts(): PlaceTexts {
         texts.all().forEach(([cuid, text]) => words.includes(text) && texts.end(cuid, text));
       }
     },
-    savedAway: () => listeners.forEach((listener) => listener()),
-    onSavedAway: (listener) => {
+    answeredAway: () => listeners.forEach((listener) => listener()),
+    onAnsweredAway: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },

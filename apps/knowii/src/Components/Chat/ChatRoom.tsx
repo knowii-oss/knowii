@@ -185,12 +185,16 @@ export function ChatRoom(props: ChatRoomProps) {
   const [asColumn, setAsColumn] = useState(hasPlaceForColumn);
   // A message in edit that left the log, after a very long time without a connection: its form stays
   const [editedOutsideFeed, setEditedOutsideFeed] = useState<ChatMessage | null>(null);
+  // An image or a video that waits in the reply field of the thread, or in the edit: it goes when the field goes away, and the text
+  // does not
+  const [held, setHeld] = useState({ reply: false, edit: false });
   // The form goes away when the message is deleted, when its thread closes, or when the member may no longer edit
   const editable =
     editing?.place === 'thread'
       ? [...(thread?.message ? [thread.message] : []), ...(thread?.replies ?? [])]
       : [...messages, ...(editedOutsideFeed ? [editedOutsideFeed] : [])];
-  const editedMessage = editing && editable.find((message) => message.cuid === editing.cuid && !message.deleted_at);
+  // Except while an image or a video waits in it, which would go with the form: its words stay after it (`lostEditIn`)
+  const editedMessage = editing && editable.find((message) => message.cuid === editing.cuid && (!message.deleted_at || held.edit));
   const editedText = editing && texts.edit(editing.cuid);
   const edited = editedMessage && editedText && props.canEditOwn !== false ? { message: editedMessage, text: editedText } : null;
   if (editing && !edited) {
@@ -198,9 +202,6 @@ export function ChatRoom(props: ChatRoomProps) {
   }
   const editedInRoom = editing?.place === 'room' ? edited : null;
   const editedInThread = editing?.place === 'thread' ? edited : null;
-  // An image or a video that waits in the reply field of the thread, or in the edit: it goes when the field goes away, and the text
-  // does not
-  const [held, setHeld] = useState({ reply: false, edit: false });
   const onHold = (field: 'reply' | 'edit', holds: boolean) => setHeld((now) => ({ ...now, [field]: holds }));
   const threadHolds = held.reply || (held.edit && editing?.place === 'thread');
   // The fields start again in the other place, a drawer or a column: the thread waits with it until no image does
@@ -757,7 +758,7 @@ export function ChatRoom(props: ChatRoomProps) {
   // The words of an edit stay when its message is deleted, also while the member is elsewhere: to read and to copy
   const lostEditIn = (place: Place) => {
     const list = place === 'thread' ? messagesOf('thread') : messages.filter((message) => message.cuid !== threadCuid);
-    const lost = list.find((message) => message.deleted_at && texts.edit(message.cuid)?.changed());
+    const lost = list.find((message) => message.deleted_at && message.cuid !== edited?.message.cuid && texts.edit(message.cuid)?.changed());
     const text = lost ? texts.edit(lost.cuid) : null;
     return lost && text ? { cuid: lost.cuid, text } : null;
   };

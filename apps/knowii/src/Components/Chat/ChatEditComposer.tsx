@@ -22,17 +22,24 @@ export interface ChatEditComposerProps {
  */
 export function ChatEditComposer({ message, text, communityCuid, onSave, onCancel, onFocusLost, onHold }: ChatEditComposerProps) {
   return (
-    <ChatComposer
-      id={`edit-${message.cuid}`}
-      communityCuid={communityCuid}
-      label="Edit your message"
-      text={text}
-      submitLabel="Save"
-      autoFocus
-      onSend={(body) => onSave(message, body)}
-      onCancel={() => onCancel(message)}
-      onFocusLost={onFocusLost}
-      onHold={onHold}
-    />
+    <>
+      {message.deleted_at && (
+        <p role="alert" className="text-sm">
+          Your message was deleted. Insert the image or the video in your words, then copy them.
+        </p>
+      )}
+      <ChatComposer
+        id={`edit-${message.cuid}`}
+        communityCuid={communityCuid}
+        label="Edit your message"
+        text={text}
+        submitLabel="Save"
+        autoFocus
+        onSend={(body) => onSave(message, body)}
+        onCancel={() => onCancel(message)}
+        onFocusLost={onFocusLost}
+        onHold={onHold}
+      />
+    </>
   );
 }

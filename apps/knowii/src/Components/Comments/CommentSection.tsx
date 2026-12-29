@@ -37,7 +37,7 @@ import { MemberIdentity, UNDER_NAME } from '@/Components/Members/MemberIdentity'
 import { useIsVisitor } from '@/Components/Reader/Reader';
 import type { TypedText } from '@/typed-texts';
 import { textsOf } from '@/typed-texts';
-import { onHistoryMove } from '../../history-moves';
+import { cameFromHistory, onHistoryMove } from '../../history-moves';
 import { CommentWayIn } from './CommentWayIn';
 
 export interface CommentSectionProps {
@@ -292,9 +292,11 @@ export function CommentSection(props: CommentSectionProps) {
       return comment ? kind === 'reply' || comment.deleted_at === null : isWhole ? false : null;
     });
   };
+  // "Back" shows the comments of that time: a comment that is not among them can be there
+  const isOfNow = useRef(!cameFromHistory());
   // They come in the field of a new comment, which says so
   const [hasMovedWords, setHasMovedWords] = useState(
-    () => canComment && wordsOfGone(props.initialComments, !props.initialPagination?.nextOffset).length > 0,
+    () => canComment && !cameFromHistory() && wordsOfGone(props.initialComments, !props.initialPagination?.nextOffset).length > 0,
   );
   // "Comment posted", for a screen reader: the focus stays in the field, and the new comment comes above it (#1585)
   const [postedText, setPostedText] = useState('');
@@ -510,20 +512,19 @@ export function CommentSection(props: CommentSectionProps) {
     return () => stops.forEach((stop) => stop?.());
   }, [comments, texts]);
   /**
-   * The words of the comments that are gone come in the field of a new comment. Only when the page opens or gets one more part: never
-   * while the member writes in that field
+   * The words of the comments that are gone come in the field of a new comment. Only when the page opens, or gets one more part or the
+   * comments of now: never at a live update, while the member writes in that field
    */
   const moveWordsOfGone = () => {
-    const words = canComment ? wordsOfGone(latest.current.comments, !hasHole(latest.current.ranges)) : [];
+    const { comments: loaded, ranges: parts, replying: reply, editing: edit } = latest.current;
+    // The words of an open field are in that field only
+    const open = [reply && texts.reply(reply.target.cuid), edit && texts.edit(edit.cuid)];
+    const words = canComment ? wordsOfGone(loaded, isOfNow.current && !hasHole(parts)).filter((text) => !open.includes(text)) : [];
     if (words.length > 0) {
       texts.moveToField(words);
     }
     return words.length > 0;
   };
-  const moveWordsOfGoneRef = useRef(moveWordsOfGone);
-  useEffect(() => {
-    moveWordsOfGoneRef.current();
-  }, []);
   const openThreadOfRef = useRef(openThreadOf);
   useEffect(() => {
     openTargetRef.current = openTarget;
@@ -616,6 +617,7 @@ export function CommentSection(props: CommentSectionProps) {
       total = result.data.pagination.totalCount;
       lines.push(...result.data.unseenNotifications);
     }
+    isOfNow.current = true;
     showRanges(loaded, total);
     notifications?.seeLines(lines);
   };
@@ -643,8 +645,35 @@ export function CommentSection(props: CommentSectionProps) {
   useEffect(() => {
     reloadRef.current = reload;
   });
+  /**
+   * The comments of now say where the words belong that no field shows: their form opens again, or they come in the field of a new
+   * comment
+   */
+  const bringWordsBack = async () => {
+    await reload();
+    if (!mounted.current) {
+      return;
+    }
+    bringBack(allComments(latest.current.comments));
+    if (moveWordsOfGone()) {
+      setHasMovedWords(true);
+    }
+  };
+  const openWords = () => {
+    if (isOfNow.current) {
+      moveWordsOfGone();
+    } else if (wordsOfGone(latest.current.comments, true).length > 0) {
+      void bringWordsBack();
+    }
+  };
+  const openWordsRef = useRef(openWords);
+  const bringWordsBackRef = useRef(bringWordsBack);
+  useEffect(() => {
+    bringWordsBackRef.current = bringWordsBack;
+  });
+  useEffect(() => openWordsRef.current(), []);
   // A comment or an edit was on its way when the person left, and the page is open again. No live update says it: the tab made the change
-  useEffect(() => texts.onSavedAway(() => void reloadRef.current()), [texts]);
+  useEffect(() => texts.onAnsweredAway(() => void bringWordsBackRef.current()), [texts]);
   const hasLaterPage = hasHole(ranges);
   const registerCommentPages = notifications?.registerCommentPages;
   useEffect(() => {
@@ -702,7 +731,9 @@ export function CommentSection(props: CommentSectionProps) {
     setPostedText('');
     const result = await knowiiApiClient.communities.comments.create(subject, { body, parent_cuid: parentCuid });
     if (!result.ok) {
-      if (result.errors['parent_cuid']) {
+      if (!mounted.current) {
+        texts.answeredAway();
+      } else if (result.errors['parent_cuid']) {
         // The comment is gone, and no live update said so
         void reload();
       }
@@ -710,7 +741,7 @@ export function CommentSection(props: CommentSectionProps) {
     }
     const created = result.data;
     if (!mounted.current) {
-      texts.savedAway();
+      texts.answeredAway();
     }
     props.onCommented?.();
     // The comments of now: a live update may have changed them during the request
@@ -778,13 +809,15 @@ export function CommentSection(props: CommentSectionProps) {
   const save = async (target: Comment, body: string): Promise<string | null> => {
     const result = await knowiiApiClient.communities.comments.update(subject, target.cuid, { body });
     if (!result.ok) {
-      if (result.status === HttpStatus.NOT_FOUND) {
+      if (!mounted.current) {
+        texts.answeredAway();
+      } else if (result.status === HttpStatus.NOT_FOUND) {
         void reload();
       }
       return notSaved(result);
     }
     if (!mounted.current) {
-      texts.savedAway();
+      texts.answeredAway();
     }
     const replace = (comment: Comment): Comment =>
       comment.cuid === target.cuid
