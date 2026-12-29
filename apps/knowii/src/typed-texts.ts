@@ -38,6 +38,11 @@ export function typedText(start = ''): TypedText {
 }
 
 /**
+ * Several texts as one, with an empty line between them
+ */
+export const joinedWords = (...texts: string[]) => texts.filter((text) => text.trim() !== '').join('\n\n');
+
+/**
  * The texts of one place that are not sent. In a chat: the message, one reply per thread, one edit per message. Under a post, an event, a
  * lesson or a resource (#1589): the comment, one reply per comment that it answers, one edit per comment
  */
@@ -61,6 +66,19 @@ export interface PlaceTexts {
   startReply: (commentCuid: string, start: string) => TypedText;
   reply: (commentCuid: string) => TypedText | null;
   endReply: (commentCuid: string, text: TypedText | null) => void;
+  /**
+   * The comment is gone while the member writes about it: their next visit finds the words, also when it does not load every comment
+   */
+  sayGone: (commentCuid: string) => void;
+  /**
+   * The words of the replies and the edits whose comment is gone. `isThere` says whether the page has a comment, or null when it does not
+   * know
+   */
+  wordsOfGone: (isThere: (commentCuid: string, kind: 'reply' | 'edit') => boolean | null) => TypedText[];
+  /**
+   * Puts these words after the ones of the field of a new comment, and forgets where they were
+   */
+  moveToField: (words: readonly TypedText[]) => void;
   /**
    * The server saved a text after the person left its page. The page can be open again: it does not have the words then
    */
@@ -86,6 +104,7 @@ function startedTexts() {
         texts.delete(cuid);
       }
     },
+    all: () => [...texts],
   };
 }
 
@@ -94,18 +113,35 @@ function placeTexts(): PlaceTexts {
   const edits = startedTexts();
   const replies = startedTexts();
   const listeners = new Set<() => void>();
+  const gone = new Set<string>();
+  const field = (threadCuid: string | null) => {
+    const text = fields.get(threadCuid) ?? typedText();
+    fields.set(threadCuid, text);
+    return text;
+  };
   return {
-    field: (threadCuid) => {
-      const text = fields.get(threadCuid) ?? typedText();
-      fields.set(threadCuid, text);
-      return text;
-    },
+    field,
     startEdit: edits.start,
     edit: edits.get,
     endEdit: edits.end,
     startReply: replies.start,
     reply: replies.get,
     endReply: replies.end,
+    sayGone: (commentCuid) => gone.add(commentCuid),
+    wordsOfGone: (isThere) =>
+      [['reply', replies] as const, ['edit', edits] as const].flatMap(([kind, texts]) =>
+        texts
+          .all()
+          .filter(([cuid, text]) => text.changed() && (isThere(cuid, kind) ?? !gone.has(cuid)) === false)
+          .map(([, text]) => text),
+      ),
+    moveToField: (words) => {
+      const target = field(null);
+      target.set(joinedWords(target.get(), ...words.map((text) => text.get())));
+      for (const texts of [replies, edits]) {
+        texts.all().forEach(([cuid, text]) => words.includes(text) && texts.end(cuid, text));
+      }
+    },
     savedAway: () => listeners.forEach((listener) => listener()),
     onSavedAway: (listener) => {
       listeners.add(listener);

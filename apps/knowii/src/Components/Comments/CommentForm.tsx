@@ -9,8 +9,10 @@ import { Button, InputError, isComposing, MarkdownEditor, useAskBeforeReload, us
 import { useMentionSource } from '@/Components/Members/use-mention-source';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
 import type { TypedText } from '@/typed-texts';
-import { typedText } from '@/typed-texts';
+import { joinedWords, typedText } from '@/typed-texts';
+import { useCopy } from '@/use-copy';
 import { useCanSend } from '../../use-can-send';
+import { COPY_WORDS } from './gone-words';
 
 export interface CommentFormHandle {
   /**
@@ -68,14 +70,24 @@ export interface CommentFormProps {
    * Whether the field holds words that are not sent, each time that this changes, and "no" when the form goes away
    */
   onDraft?: ((hasDraft: boolean) => void) | undefined;
+  /**
+   * The comment of the reply or of the edit is gone: what the member can do with their words
+   */
+  goneNote?: string | undefined;
+  /**
+   * The words cannot go where they were written for: the member can copy them
+   */
+  canCopy?: boolean;
+  /**
+   * No button that sends: the member may not send the words any more
+   */
+  copyOnly?: boolean;
 }
 
 /**
  * What the person wrote after the text that is saved now
  */
 const withoutSent = (now: string, sent: string) => (now.startsWith(sent) ? now.slice(sent.length).trimStart() : now);
-
-const joined = (...texts: string[]) => texts.filter((text) => text.trim() !== '').join('\n\n');
 
 /**
  * Comment, reply and edit form: a text field with its buttons in its box, so that they stay in the window with it (#1581).
@@ -93,6 +105,9 @@ export function CommentForm({
   onSubmit,
   onCancel,
   onDraft,
+  goneNote,
+  canCopy = false,
+  copyOnly = false,
 }: CommentFormProps) {
   const id = useId();
   const mentions = useMentionSource(communityCuid);
@@ -125,6 +140,7 @@ export function CommentForm({
 
   const root = useRef<HTMLFormElement>(null);
   const { showToast } = useAppData();
+  const copy = useCopy();
 
   useEffect(() => {
     if (autoFocus) {
@@ -200,7 +216,7 @@ export function CommentForm({
       // The person left the page before the answer: the field is gone. A message says a refusal (#1595), and the words are there when
       // the page opens again, before the ones that the person wrote since then (#1589)
       if (left.trim() !== '') {
-        typed.set(joined(left, kept));
+        typed.set(joinedWords(left, kept));
       }
       if (error) {
         showToast({ severity: 'error', summary: error });
@@ -213,7 +229,7 @@ export function CommentForm({
       form.setFocus('body');
     }
     // Words that the person wrote during the request stay (#1595)
-    const next = joined(kept, left);
+    const next = joinedWords(kept, left);
     if (next === '') {
       form.reset({ body: '' });
       typed.reset();
@@ -240,7 +256,7 @@ export function CommentForm({
         ref={root}
         onSubmit={(event) => {
           event.preventDefault();
-          if (waits === null) {
+          if (waits === null && !copyOnly) {
             void form.handleSubmit(submit)(event);
           }
         }}
@@ -259,6 +275,12 @@ export function CommentForm({
         <label htmlFor={`${id}-body`} className="font-bold wrap-anywhere">
           {shownLabel ?? label}
         </label>
+        {goneNote && (
+          // An alert, so that a screen reader says it while the member writes: the focus stays in the field
+          <p role="alert" className="rounded-lg border border-border bg-well px-3 py-2 text-sm">
+            {goneNote}
+          </p>
+        )}
         <Controller
           name="body"
           control={form.control}
@@ -280,7 +302,7 @@ export function CommentForm({
               aria-describedby={error ? `${id}-error` : undefined}
               onWaits={setWaits}
               row={{
-                missing: whatIsMissing(verb, waits),
+                missing: copyOnly ? null : whatIsMissing(verb, waits),
                 end: (
                   <>
                     {onCancel && (
@@ -288,15 +310,29 @@ export function CommentForm({
                         Cancel
                       </Button>
                     )}
-                    <Button
-                      size="sm"
-                      type="submit"
-                      disabled={!canSend || onlyName || waits !== null}
-                      loading={isSending}
-                      className="max-md:h-11"
-                    >
-                      {submitLabel}
-                    </Button>
+                    {canCopy && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        // An image that waits is no word to copy
+                        disabled={body.trim() === ''}
+                        onClick={() => void copy(form.getValues('body'), COPY_WORDS)}
+                        className="max-md:h-11"
+                      >
+                        {COPY_WORDS.button}
+                      </Button>
+                    )}
+                    {!copyOnly && (
+                      <Button
+                        size="sm"
+                        type="submit"
+                        disabled={!canSend || onlyName || waits !== null}
+                        loading={isSending}
+                        className="max-md:h-11"
+                      >
+                        {submitLabel}
+                      </Button>
+                    )}
                   </>
                 ),
               }}

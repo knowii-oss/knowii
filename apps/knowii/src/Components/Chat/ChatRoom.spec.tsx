@@ -357,6 +357,57 @@ describe('an image that waits in a thread or in an edit (#1581)', () => {
   });
 });
 
+describe('a message that is deleted while its author edits it', () => {
+  const LABEL = 'Your message was deleted. You can copy your words.';
+  const deletedMessage = (cuid: string, extra: Partial<ChatMessage> = {}) => message(cuid, '', 'me', { deleted_at: new Date(), ...extra });
+
+  it('keeps the words, to read and to copy, until the member discards them', async () => {
+    const user = userEvent.setup();
+    const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    render(room());
+    await userEvent.type(await startEdit('message-m1'), ', and more');
+
+    await comes(deletedMessage('m1'));
+
+    expect(screen.getByRole('textbox', { name: LABEL })).toHaveValue('Mine, and more');
+    expect(screen.getByRole('alert')).toHaveTextContent(LABEL);
+    expect(messageField()).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Copy the words' }));
+    expect(copy).toHaveBeenCalledExactlyOnceWith('Mine, and more');
+    await user.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.queryByRole('textbox', { name: LABEL })).toBeNull();
+    expect(messageField()).toHaveFocus();
+  });
+
+  it('says nothing about an edit without a change', async () => {
+    render(room());
+    await startEdit('message-m1');
+    await comes(deletedMessage('m1'));
+    expect(screen.queryByRole('textbox', { name: LABEL })).toBeNull();
+  });
+
+  it('keeps them for a member who was on another page', async () => {
+    const { unmount } = render(room());
+    await userEvent.type(await startEdit('message-m1'), ', and more');
+    unmount();
+
+    render(room({ initialMessages: [deletedMessage('m1'), message('m2', 'Mine too')] }));
+
+    expect(screen.getByRole('textbox', { name: LABEL })).toHaveValue('Mine, and more');
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+  });
+
+  it('keeps them in the thread of the message', async () => {
+    render(room(withThread));
+    const panel = await openThread([reply('r1', 'First')]);
+    await userEvent.type(await startEdit('thread-message-r1'), ' changed');
+
+    await comes(deletedMessage('r1', { parent_cuid: 'm1' }));
+
+    expect(within(panel).getByRole('textbox', { name: LABEL })).toHaveValue('First changed');
+  });
+});
+
 describe('the place in the messages (#1582)', () => {
   let layout: ListLayout;
   const perMessage = (height: number) => (list: HTMLElement) => height * list.querySelectorAll('article').length;

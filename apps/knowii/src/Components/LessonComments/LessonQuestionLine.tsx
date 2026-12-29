@@ -4,6 +4,7 @@ import type { Community, LessonQuestion } from '@knowii/common';
 import { knowiiApiClient, PAGE_URL, useAppData } from '@knowii/common';
 import { FaCheck, FaCircleCheck, FaReply } from 'react-icons/fa6';
 import { CommentForm } from '@/Components/Comments/CommentForm';
+import { GONE_WORDS } from '@/Components/Comments/gone-words';
 import { MemberIdentity, UNDER_NAME } from '@/Components/Members/MemberIdentity';
 import { commentHash } from '@/Components/Notifications/notification-link';
 import { Button, Card, cn, MarkdownContent, RelativeTime, sentence, useFocusAfterRender } from '@/Components/ui';
@@ -55,6 +56,9 @@ export function LessonQuestionLine({
   const card = useRef<HTMLDivElement>(null);
   const [saving, setSaving] = useState(false);
   const { question, end } = line;
+  // The server refused an answer: the comment is gone. In the list of every thread, a line leaves only with its comment
+  const [isRefused, setIsRefused] = useState(false);
+  const isDeleted = isRefused || (showsState && end === 'gone');
   const { comment, page, space, last_words: lastWords } = question;
   // The same text as the one of the comments under the lesson
   const texts = textsOf(currentUserCuid, {
@@ -110,13 +114,17 @@ export function LessonQuestionLine({
     onAct();
     const result = await knowiiApiClient.communities.comments.create(
       { communityCuid: community.cuid, spaceCuid: space.cuid, pageCuid: page.cuid },
-      { body, parent_cuid: comment.cuid },
+      { body, parent_cuid: isDeleted ? null : comment.cuid },
     );
     if (!result.ok) {
+      setIsRefused(isRefused || result.errors['parent_cuid'] !== undefined);
       return result.errors['body']?.[0] ?? result.message;
     }
     setReplying(null);
-    onChange({ end: 'answered' });
+    if (isDeleted) {
+      showToast({ severity: 'success', summary: 'Comment posted' });
+    }
+    onChange({ end: isDeleted ? 'gone' : 'answered' });
     focusAfterRender(inCard('[data-end]'));
     return null;
   };
@@ -201,7 +209,8 @@ export function LessonQuestionLine({
               communityCuid={community.cuid}
               label={`Reply to ${name}`}
               shownLabel={sentence`Reply to ${name}`}
-              submitLabel={WORDS.reply}
+              submitLabel={isDeleted ? GONE_WORDS.send : WORDS.reply}
+              {...(isDeleted && { goneNote: `${GONE_WORDS.answered} ${GONE_WORDS.sendOrCopy}`, canCopy: true })}
               text={texts.reply(comment.cuid) ?? undefined}
               autoFocus={replying === 'pressed'}
               onSubmit={(values) => reply(values.body)}

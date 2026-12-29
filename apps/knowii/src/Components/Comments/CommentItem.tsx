@@ -32,6 +32,10 @@ export interface CommentItemProps {
    * The form that is in the place of the text while the author edits the comment
    */
   editForm: ReactNode;
+  /**
+   * The comment is not on the server any more, and the page keeps its place while the member writes about it: nothing to do with it
+   */
+  isGone?: boolean;
   onReply: () => void;
   onCopyLink: () => void;
   onEdit: () => void;
@@ -44,7 +48,7 @@ export interface CommentItemProps {
  * "Reply" and the reactions. The marker of a deleted comment has no author and no reactions.
  */
 export function CommentItem(props: CommentItemProps) {
-  const { comment, isAuthor, canComment, editForm } = props;
+  const { comment, isAuthor, canComment, editForm, isGone = false } = props;
   const isVisitor = useIsVisitor();
   const reactionBar = useRef<ReactionBarHandle>(null);
   const authorName = comment.author ? comment.author.name : 'Deleted member';
@@ -52,7 +56,7 @@ export function CommentItem(props: CommentItemProps) {
   const isMarker = comment.deleted_at !== null;
   const isEditing = Boolean(editForm);
 
-  const reply = canComment && (
+  const reply = canComment && !isGone && (
     <Button
       size="sm"
       variant="ghost"
@@ -87,7 +91,7 @@ export function CommentItem(props: CommentItemProps) {
           className={cn('max-md:-me-2', props.hasToggle && 'ms-11 md:ms-8')}
           label={isMarker ? 'More actions for the deleted comment' : `More actions for the comment by ${authorName}`}
           actions={[
-            { label: 'Copy the link', icon: <FaLink />, onSelect: props.onCopyLink },
+            !isGone && { label: 'Copy the link', icon: <FaLink />, onSelect: props.onCopyLink },
             // A visitor sees the counts only (#1387)
             !isMarker &&
               !isEditing &&
@@ -100,19 +104,18 @@ export function CommentItem(props: CommentItemProps) {
             !isMarker && !isEditing && isAuthor && { label: 'Edit', icon: <FaPen />, onSelect: props.onEdit },
           ]}
           report={isMarker ? undefined : { kind: 'comment', cuid: comment.cuid, author: comment.author }}
-          onDelete={props.canDelete ? props.onDelete : undefined}
+          onDelete={props.canDelete && !isGone ? props.onDelete : undefined}
         />
       </div>
       <div data-slot="under-name" className={cn('flex flex-col', UNDER_NAME)}>
-        {isMarker ? (
-          <>
-            {comment.removal_case_cuid !== undefined && (
-              <RemovalNote communityName={props.community.name} caseCuid={comment.removal_case_cuid} />
-            )}
-            {reply && <div className="flex">{reply}</div>}
-          </>
-        ) : isEditing ? (
+        {isMarker && comment.removal_case_cuid !== undefined && (
+          <RemovalNote communityName={props.community.name} caseCuid={comment.removal_case_cuid} />
+        )}
+        {/* Before the marker: a comment that is deleted while its author edits it keeps the form, with its words */}
+        {isEditing ? (
           editForm
+        ) : isMarker ? (
+          reply && <div className="flex">{reply}</div>
         ) : (
           <ErrorBoundary variant="block" label={`the comment by ${authorName}`}>
             <MarkdownContent html={comment.body_html} className="text-sm" />

@@ -287,6 +287,46 @@ describe('the list of the lesson comments for the team (#1440)', () => {
     expect(screen.getByRole('textbox')).toHaveValue('You can');
   });
 
+  it('sends the words as a new comment of the lesson when the comment that they answer is gone', async () => {
+    const refusal = {
+      ok: false as const,
+      status: 422,
+      message: 'It does not exist here',
+      errors: { parent_cuid: ['It does not exist here'] },
+    };
+    const create = vi
+      .spyOn(knowiiApiClient.communities.comments, 'create')
+      .mockResolvedValueOnce(refusal)
+      .mockResolvedValue(ok(words('n1', 'Me', 'You can')));
+    render(page([question('q1', 'Ada')]));
+    await userEvent.click(screen.getByRole('button', { name: 'Reply to Ada' }));
+    await userEvent.type(screen.getByRole('textbox'), 'You can');
+    await userEvent.click(screen.getByRole('button', { name: 'Reply' }));
+
+    expect(
+      await screen.findByText('The comment that you answer is gone. You can send your words as a new comment, or copy them.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('textbox')).toHaveValue('You can');
+    expect(screen.getByRole('button', { name: 'Copy the words' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+
+    expect(create).toHaveBeenLastCalledWith(expect.objectContaining({ pageCuid: 'p-q1' }), { body: 'You can', parent_cuid: null });
+    await screen.findByText('Comment posted');
+    await waitFor(() => expect(within(row('q1')).getByText('Not in this list any more.').closest('[data-end]')).toHaveFocus());
+  });
+
+  it('knows in "All" that a line goes only with its comment', async () => {
+    vi.spyOn(api, 'list').mockResolvedValue(pageOf([]));
+    render(page([question('q1', 'Ada')], { view: 'all' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Reply to Ada' }));
+    await userEvent.type(screen.getByRole('textbox'), 'You can');
+
+    act(() => emitSocketEvent('user.u1', 'notifications.changed', { notification_cuid: 'n1', community_cuid: 'c1' }));
+
+    expect(await screen.findByText(/^The comment that you answer is gone\./)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  });
+
   it('has the words that were not sent when the person comes back, until "Cancel" (#1589)', async () => {
     const lines = () => page([question('q1', 'Ada'), question('q2', 'Ben')]);
     let view = render(lines());

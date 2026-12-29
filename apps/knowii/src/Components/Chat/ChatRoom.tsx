@@ -25,6 +25,7 @@ import { focusInView } from '@/Components/ui/use-focus-after-render';
 import { RETURN_DELAY_MS } from '@/Components/ui/use-return-focus';
 import { ChatComposer } from './ChatComposer';
 import { ChatEditComposer } from './ChatEditComposer';
+import { LostEdit } from './UnsentWords';
 import { ChatMessageItem } from './ChatMessageItem';
 import { ThreadPanel } from './ThreadPanel';
 import type { ChatBackend } from './chat-backend';
@@ -162,6 +163,8 @@ export function ChatRoom(props: ChatRoomProps) {
   if (props.canWrite && !hasField) {
     setHasField(true);
   }
+  // The texts are outside the state of the page: the room renders again when the member discards one
+  const [, setDiscarded] = useState(0);
   const [toDelete, setToDelete] = useState<ChatMessage | null>(null);
   // The author who reads why the team deletes their message (#1394). The name stays in the dialog while it closes
   const [toldAuthor, setToldAuthor] = useState<string | null>(null);
@@ -751,6 +754,21 @@ export function ChatRoom(props: ChatRoomProps) {
 
   const messagesOf = (place: Place) =>
     place === 'thread' ? [...(thread?.message ? [thread.message] : []), ...(thread?.replies ?? [])] : messages;
+  // The words of an edit stay when its message is deleted, also while the member is elsewhere: to read and to copy
+  const lostEditIn = (place: Place) => {
+    const list = place === 'thread' ? messagesOf('thread') : messages.filter((message) => message.cuid !== threadCuid);
+    const lost = list.find((message) => message.deleted_at && texts.edit(message.cuid)?.changed());
+    const text = lost ? texts.edit(lost.cuid) : null;
+    return lost && text ? { cuid: lost.cuid, text } : null;
+  };
+  const discardEdit = (cuid: string, text: TypedText, place: Place) => {
+    texts.endEdit(cuid, text);
+    setDiscarded((count) => count + 1);
+    focusAfterRender(() => fieldOrList(place));
+  };
+  const lostInRoom = lostEditIn('room');
+  const lostInThread = lostEditIn('thread');
+
   // Another person deleted the message of the question at the same moment: there is nothing to ask any more
   const deletedElsewhere =
     toDelete !== null && !deleting && messagesOf(deleteFrom).some((message) => message.cuid === toDelete.cuid && message.deleted_at);
@@ -963,6 +981,9 @@ export function ChatRoom(props: ChatRoomProps) {
         {!props.canWrite && props.readOnlyReason && (
           <p className="rounded-lg border border-border bg-well p-3 text-sm wrap-anywhere text-muted">{props.readOnlyReason}</p>
         )}
+        {lostInRoom && (
+          <LostEdit key={lostInRoom.cuid} {...lostInRoom} onDiscard={() => discardEdit(lostInRoom.cuid, lostInRoom.text, 'room')} />
+        )}
         {editedInRoom && (
           <ChatEditComposer
             key={editedInRoom.message.cuid}
@@ -1011,6 +1032,15 @@ export function ChatRoom(props: ChatRoomProps) {
           onDelete: (message) => askDeletion(message, 'thread'),
         }}
         edited={editedInThread}
+        lostEdit={
+          lostInThread && (
+            <LostEdit
+              key={lostInThread.cuid}
+              {...lostInThread}
+              onDiscard={() => discardEdit(lostInThread.cuid, lostInThread.text, 'thread')}
+            />
+          )
+        }
         onSaveEdit={save}
         onCancelEdit={(message) => stopEditing(message, false, texts.edit(message.cuid))}
         onFocusLost={onFocusLostInThread}

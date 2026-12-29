@@ -23,6 +23,9 @@ import { CommentItem } from './CommentItem';
 import type { LoadedRange } from './comment-pages';
 import { commentsOf, firstMissing, joinRanges, rangeOf } from './comment-pages';
 import { allComments, commentBecomesMarker, commentDeletionLine, commentsAfterDeletion } from './delete-rules';
+import type { GoneThread, WrittenAbout } from './gone-comments';
+import { goneThreads, withGoneComments } from './gone-comments';
+import { GONE_WORDS } from './gone-words';
 import { watchPerson } from './person-moves';
 import { COMMENT_QUERY_PARAM, commentInAddress } from '@/Components/Notifications/notification-link';
 import { useNotificationsOptional } from '@/Components/Notifications/NotificationsProvider';
@@ -32,6 +35,7 @@ import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
 import { contentMenuButton } from '@/Components/Content/ContentMenu';
 import { MemberIdentity, UNDER_NAME } from '@/Components/Members/MemberIdentity';
 import { useIsVisitor } from '@/Components/Reader/Reader';
+import type { TypedText } from '@/typed-texts';
 import { textsOf } from '@/typed-texts';
 import { onHistoryMove } from '../../history-moves';
 import { CommentWayIn } from './CommentWayIn';
@@ -277,6 +281,21 @@ export function CommentSection(props: CommentSectionProps) {
   const replyForm = useRef<CommentFormHandle>(null);
   const editForm = useRef<CommentFormHandle>(null);
   const [editing, setEditing] = useState<{ cuid: string; isBack?: boolean } | null>(() => keptEdit(allComments(props.initialComments)));
+  // The comments that went while the member writes about them: their place stays in the page, with the field and its words
+  const [lostThreads, setLostThreads] = useState<GoneThread[]>([]);
+  // The replies and the edits that are not sent, whose comment went while the member was elsewhere. While some comments are not loaded,
+  // only the ones that this page saw go
+  const wordsOfGone = (threads: Comment[], isWhole: boolean) => {
+    const there = new Map(allComments(threads).map((comment) => [comment.cuid, comment]));
+    return texts.wordsOfGone((cuid, kind) => {
+      const comment = there.get(cuid);
+      return comment ? kind === 'reply' || comment.deleted_at === null : isWhole ? false : null;
+    });
+  };
+  // They come in the field of a new comment, which says so
+  const [hasMovedWords, setHasMovedWords] = useState(
+    () => canComment && wordsOfGone(props.initialComments, !props.initialPagination?.nextOffset).length > 0,
+  );
   // "Comment posted", for a screen reader: the focus stays in the field, and the new comment comes above it (#1585)
   const [postedText, setPostedText] = useState('');
   const [pendingDeletion, setPendingDeletion] = useState<Comment | null>(null);
@@ -306,15 +325,46 @@ export function CommentSection(props: CommentSectionProps) {
   const totalOf = (next: Comment[], count: { total: number; loaded: number }) => count.total + countAll(next) - count.loaded;
 
   /**
+   * The comments of now lost some: a reply or an edit with words keeps its place, one without words closes
+   */
+  const keepWritten = (shown: Comment[]): GoneThread[] => {
+    const { replying: reply, editing: edit, comments: loaded, lostThreads: before } = latest.current;
+    // On their way, the words are in the field only
+    const hasWords = (field: string, text: TypedText | null) => drafts.current.has(field) || text?.changed() === true;
+    const answers = reply !== null && hasWords('reply', texts.reply(reply.target.cuid));
+    const edits = edit !== null && hasWords(edit.cuid, texts.edit(edit.cuid));
+    const about: WrittenAbout = { thread: answers ? reply.thread : null, edited: edits ? edit.cuid : null };
+    const lost = goneThreads(withGoneComments(loaded, before, about), shown, about);
+    setLostThreads(lost);
+    const there = new Map(allComments(shown).map((comment) => [comment.cuid, comment]));
+    const isGoneNow = (cuid: string) => {
+      const comment = there.get(cuid);
+      return comment === undefined || comment.deleted_at !== null;
+    };
+    if (answers && !there.has(reply.target.cuid)) {
+      texts.sayGone(reply.target.cuid);
+    } else if (reply !== null && !answers && !there.has(reply.thread)) {
+      setReplying(null);
+    }
+    if (edits && isGoneNow(edit.cuid)) {
+      texts.sayGone(edit.cuid);
+    } else if (edit !== null && !edits && isGoneNow(edit.cuid)) {
+      setEditing(null);
+    }
+    return lost;
+  };
+
+  /**
    * `total` is the number of every comment, when the server just gave it
    */
   const showRanges = (next: LoadedRange[], total?: number) => {
     const shown = commentsOf(next);
     const count = total === undefined ? latest.current.counted : { total, loaded: countAll(shown) };
+    const lost = keepWritten(shown);
     setRanges(next);
     setCounted(count);
     // The values of now for the next call before the render (a page that loads after another one)
-    latest.current = { ...latest.current, ranges: next, comments: shown, counted: count };
+    latest.current = { ...latest.current, ranges: next, comments: shown, counted: count, lostThreads: lost };
     onCountChange?.(totalOf(shown, count));
     onCommentsChange?.(shown, !hasHole(next), totalOf(shown, count));
   };
@@ -376,9 +426,9 @@ export function CommentSection(props: CommentSectionProps) {
   const awaited = linked !== null && threadOf(comments, linked) === null ? linked : null;
 
   // The latest values for the hashchange listener, which is registered once
-  const latest = useRef({ ranges, comments, collapsed, changeCollapsed, counted, editing });
+  const latest = useRef({ ranges, comments, collapsed, changeCollapsed, counted, replying, editing, lostThreads });
   useEffect(() => {
-    latest.current = { ranges, comments, collapsed, changeCollapsed, counted, editing };
+    latest.current = { ranges, comments, collapsed, changeCollapsed, counted, replying, editing, lostThreads };
   });
 
   /**
@@ -459,6 +509,21 @@ export function CommentSection(props: CommentSectionProps) {
     );
     return () => stops.forEach((stop) => stop?.());
   }, [comments, texts]);
+  /**
+   * The words of the comments that are gone come in the field of a new comment. Only when the page opens or gets one more part: never
+   * while the member writes in that field
+   */
+  const moveWordsOfGone = () => {
+    const words = canComment ? wordsOfGone(latest.current.comments, !hasHole(latest.current.ranges)) : [];
+    if (words.length > 0) {
+      texts.moveToField(words);
+    }
+    return words.length > 0;
+  };
+  const moveWordsOfGoneRef = useRef(moveWordsOfGone);
+  useEffect(() => {
+    moveWordsOfGoneRef.current();
+  }, []);
   const openThreadOfRef = useRef(openThreadOf);
   useEffect(() => {
     openTargetRef.current = openTarget;
@@ -616,6 +681,9 @@ export function CommentSection(props: CommentSectionProps) {
     const isNew = (comment: Comment) => !before.has(comment.cuid);
     const first = result.data.items.find(isNew) ?? allComments(result.data.items).find(isNew);
     bringBack(allComments(result.data.items).filter(isNew));
+    if (moveWordsOfGone()) {
+      setHasMovedWords(true);
+    }
     if (first && !personMoved) {
       focusAfterRender(() => commentElement(first.cuid) ?? commentOrThread(first.parent_cuid ?? ''));
     }
@@ -626,11 +694,18 @@ export function CommentSection(props: CommentSectionProps) {
    */
   const notSaved = (result: Extract<ApiResult<Comment>, { ok: false }>): string => result.errors['body']?.[0] ?? result.message;
 
-  const create = async (body: string, parentCuid: string | null): Promise<string | null> => {
+  /**
+   * `ends` closes the form of the words, when it is not the field of a new comment
+   */
+  const create = async (body: string, parentCuid: string | null, ends?: () => void): Promise<string | null> => {
     // Empty during the request: the same words again are then a change, which a screen reader says
     setPostedText('');
     const result = await knowiiApiClient.communities.comments.create(subject, { body, parent_cuid: parentCuid });
     if (!result.ok) {
+      if (result.errors['parent_cuid']) {
+        // The comment is gone, and no live update said so
+        void reload();
+      }
       return notSaved(result);
     }
     const created = result.data;
@@ -645,13 +720,12 @@ export function CommentSection(props: CommentSectionProps) {
         ? loaded.length - 1
         : loaded.findLastIndex((range) => range.threads.some((thread) => thread.cuid === created.parent_cuid));
     changeComments((threads, index) => (index === home ? withCreated(threads, created) : threads));
-    if (created.parent_cuid !== null) {
-      setReplying(null);
-    }
-    if (created.parent_cuid !== null) {
-      // The reply form goes away: the focus goes to the new reply (#1624). The top-level form stays and keeps it (#1618).
+    if (ends) {
+      // The form goes away: the focus goes to the new comment (#1624). The top-level form stays and keeps it (#1618).
+      ends();
       focusAfterRender(() => commentElement(created.cuid));
     } else {
+      setHasMovedWords(false);
       setPostedText('Comment posted');
     }
     return null;
@@ -673,7 +747,7 @@ export function CommentSection(props: CommentSectionProps) {
   const cancelReply = (target: Comment) => {
     texts.endReply(target.cuid, texts.reply(target.cuid));
     setReplying(null);
-    focusAfterRender(() => replyButton(target.cuid));
+    focusAfterRender(() => replyButton(target.cuid) ?? document.getElementById(COMMENTS_TITLE_ID));
   };
 
   /**
@@ -704,6 +778,9 @@ export function CommentSection(props: CommentSectionProps) {
   const save = async (target: Comment, body: string): Promise<string | null> => {
     const result = await knowiiApiClient.communities.comments.update(subject, target.cuid, { body });
     if (!result.ok) {
+      if (result.status === HttpStatus.NOT_FOUND) {
+        void reload();
+      }
       return notSaved(result);
     }
     if (!mounted.current) {
@@ -728,7 +805,7 @@ export function CommentSection(props: CommentSectionProps) {
     texts.endEdit(target.cuid, texts.edit(target.cuid));
     setEditing(null);
     // "Edit" is in the menu of the comment
-    focusAfterRender(() => contentMenuButton(commentElement(target.cuid)));
+    focusAfterRender(() => contentMenuButton(commentElement(target.cuid)) ?? document.getElementById(COMMENTS_TITLE_ID));
   };
 
   /**
@@ -807,12 +884,26 @@ export function CommentSection(props: CommentSectionProps) {
     }
   };
 
+  // The comments, and the place of the ones that are gone while the member writes about them
+  const listed = withGoneComments(comments, lostThreads, { thread: replying?.thread ?? null, edited: editing?.cuid ?? null });
+  const loadedCuids = new Set(allComments(comments).map((comment) => comment.cuid));
+  // What the member can do with the words of a reply or an edit whose place is gone
+  const lostPlace = (what: string) => ({
+    goneNote: `${what} ${canComment ? GONE_WORDS.sendOrCopy : GONE_WORDS.copyOnly}`,
+    canCopy: true,
+    copyOnly: !canComment,
+    submitLabel: GONE_WORDS.send,
+  });
+
   const renderComment = (comment: Comment, topLevel: Comment) => {
+    const isGoneNow = !loadedCuids.has(comment.cuid);
+    const isDeleted = isGoneNow || comment.deleted_at !== null;
     const isAuthor = currentUserCuid !== null && comment.author?.cuid === currentUserCuid;
     return (
       <CommentItem
         id={commentAnchor(comment.cuid)}
         comment={comment}
+        isGone={isGoneNow}
         community={community}
         subject={subject}
         isAuthor={isAuthor}
@@ -830,9 +921,10 @@ export function CommentSection(props: CommentSectionProps) {
               initialBody={comment.body ?? ''}
               text={texts.edit(comment.cuid) ?? undefined}
               autoFocus={!editing.isBack}
-              onSubmit={(values) => save(comment, values.body)}
+              onSubmit={(values) => (isDeleted ? create(values.body, null, () => setEditing(null)) : save(comment, values.body))}
               onCancel={() => cancelEdit(comment)}
               onDraft={(has) => sayDraft(comment.cuid, has)}
+              {...(isDeleted && lostPlace(GONE_WORDS.edited))}
             />
           )
         }
@@ -902,16 +994,18 @@ export function CommentSection(props: CommentSectionProps) {
         </p>
       )}
 
-      {comments.length === 0 && !(closed && props.closedNote) && (
+      {listed.length === 0 && !(closed && props.closedNote) && (
         <EmptyState size="inline" title="No comments yet" description={canComment && (props.emptyText ?? 'Write the first one.')} />
       )}
 
       <ol className="flex flex-col gap-3 md:gap-4">
-        {comments.map((comment) => {
+        {listed.map((comment) => {
+          const isThreadGone = !loadedCuids.has(comment.cuid);
           const authorName = comment.deleted_at !== null ? 'a deleted comment' : (comment.author?.name ?? 'a deleted member');
           const replyCount = comment.replies?.length ?? 0;
           const repliesText = replyCount === 0 ? 'no replies' : replyCount === 1 ? '1 reply' : `${replyCount} replies`;
-          const isCollapsed = collapsed.has(comment.cuid);
+          // A field with words is never out of view because its thread is gone
+          const isCollapsed = collapsed.has(comment.cuid) && !isThreadGone;
           const threadId = `thread-${comment.cuid}`;
           const hole = holes.get(comment.cuid);
           return (
@@ -981,9 +1075,14 @@ export function CommentSection(props: CommentSectionProps) {
                                 startsWithName={replyStart(replying) !== ''}
                                 text={texts.reply(replying.target.cuid) ?? undefined}
                                 autoFocus={!replying.isBack}
-                                onSubmit={(values) => create(values.body, replying.thread)}
+                                onSubmit={(values) => create(values.body, isThreadGone ? null : replying.thread, () => setReplying(null))}
                                 onCancel={() => cancelReply(replying.target)}
                                 onDraft={(has) => sayDraft('reply', has)}
+                                {...(isThreadGone
+                                  ? lostPlace(GONE_WORDS.answered)
+                                  : !loadedCuids.has(replying.target.cuid) && {
+                                      goneNote: `${GONE_WORDS.answered} ${GONE_WORDS.stillInThread}`,
+                                    })}
                               />
                             </li>
                           )}
@@ -1016,6 +1115,11 @@ export function CommentSection(props: CommentSectionProps) {
       {closed && props.closedNote}
       {canComment || (closed && hasDraft) ? (
         <div ref={composer}>
+          {hasMovedWords && (
+            <p role="status" className="mb-2 rounded-lg border border-border bg-well px-3 py-2 text-sm">
+              {GONE_WORDS.moved}
+            </p>
+          )}
           <CommentForm
             communityCuid={subject.communityCuid}
             label="Write a comment"
