@@ -1,0 +1,82 @@
+# The way home, the menus, the footer and the writing fields (2026-12-29)
+
+Status: Accepted (2026-12-29); slice S1 built. Tracking issues: #1580 (the menus, the names, the footer), #1581 (the writing fields).
+
+A member is one press away from their start page, on every page. A menu holds one kind of thing. A page has one name. A person who writes sees the text, the button and who reads it, also with the keyboard of a phone open.
+
+Every text between quotes is a word of the screen. "A phone" is a window under 960 px (`md`).
+
+## 1. The way home and the menus (#1580)
+
+1. **The way home.** For a member, the mark at the start of the header is the link to the start page, `/dashboard`, inside the application. On a phone it shows the mark with the word "Home", from 960 px the logo. It is the first link of the navigation "Main", directly after "Skip to content". A visitor keeps the logo to `/`.
+2. **The path under the header.** On a phone a member does not see its first step "Home": the header has it. Two other steps then fit in the line, and "Show the full path" stands for the ones before. A path that holds only the title of the page goes away there. From 960 px the path is complete, and the page actions stand together at the end of the bar.
+3. **The user menu** has everything about the person, in three groups. First "Notifications", "Your events", "Your programs" (for a person who started one) and "Your reports". Then "Account settings", "Notification settings", "Use the dark theme" and "Help". Then "Log out". A visitor keeps the button of the theme in the header.
+4. **The bars icon** opens the spaces of a community, and nothing else.
+5. **The header has room for one more control.** "Home" and at most three controls fit in one row at 320 px. "Search" of a community (#123) is the third one, before the bell.
+6. **The footer.** The full footer, with the newsletter form, is on `/` only. Every other page has a compact one: "Help", the links of the instance, "Contact us", the legal pages, "Report content" for who needs it, "Source code", and the line of the publisher.
+7. **The start page** is "Home" in the header, in the path, in the tab and in its title. "Your communities" stands above "Your programs". On a phone a community is a row of 56 px with its name, on a wide screen a card about 120 px high with its description. The search and the filter show from 12 communities.
+8. **"Help"** is a page of the application, `/help`, for everybody. For a member it names the team of each community. It needs no setting.
+9. **The names.** "Account settings" and "Notification settings" are two tabs. "API tokens" is the last part of the account page. The addresses stay.
+10. **The contact page and the legal pages** show the header of a member to a member.
+
+This changes three designs: "Your programs" is in the user menu, not in the main menu ([programs](../programs/design.md)); "Notifications" takes the place of "Catch up" in the user menu, and the card stays ([notifications](../notifications/design.md)); the start page says "Your communities" ([onboarding](../onboarding/design.md)).
+
+### The words
+
+| Place                 | Menu, path, tab and title                                      |
+| --------------------- | -------------------------------------------------------------- |
+| `/dashboard`          | Home                                                           |
+| `/user/profile`       | Account settings                                               |
+| `/user/notifications` | Notification settings                                          |
+| `/notifications`      | Notifications                                                  |
+| `/user/api-tokens`    | API tokens                                                     |
+| `/events`             | Your events                                                    |
+| `/programs`           | Your programs                                                  |
+| `/user/reports`       | Your reports                                                   |
+| `/contact`            | Contact us                                                     |
+| `/help`               | Help                                                           |
+| `/`                   | The tab has the name of the site alone; no menu names the page |
+
+## 2. The writing fields (#1581)
+
+1. The text of a field has the font and the size of the published text, at least 16 px.
+2. No line of code marks stands under a field. "Formatting help" opens a table: what you type, what people read.
+3. Every field has a visible label.
+4. In little room (a field under 36rem wide, or a window under 30rem high), the tabs and the tools fold behind one button. The text and its send button are both in the window while the keyboard of the phone is open.
+5. The buttons of a dialog stand in one row on a phone, when their words fit.
+6. One Enter is a new line for the readers. An older text changes when it is made again for another reason.
+7. Ctrl+Enter or Cmd+Enter presses the send button of a comment, a reply, an edit, a post, a page and a first direct message. The chat keeps its keys. The form of an event and the lock screen have no such key.
+8. A send button that is off says what is missing.
+9. "Cancel" asks before it loses a changed reply or edit.
+10. One sentence says who can read a new text, in each place that is not public. For a public space, point 16 of [ADR 0044](../../adr/0044-public-spaces-for-visitors.md) holds: its composers have no notice.
+
+## 3. Rules for later screens
+
+| #   | Rule                                                                                                                               | Test                                      |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| 1   | A page has one name: menu, path, tab and title use the same word                                                                   | S2: `page-names.spec.ts`                  |
+| 2   | The header has "Home" and at most three controls for a member. A new entry goes in the user menu or in the drawer of the community | `AppLayout.spec.tsx`                      |
+| 3   | The bars icon means "the spaces of this community"                                                                                 | `AppLayout.spec.tsx`                      |
+| 4   | The full footer is on `/` only                                                                                                     | `Footer.spec.tsx`                         |
+| 5   | The compact footer always has "Source code"; "Contact us" with a contact address                                                   | `footer-links.spec.ts`, `Footer.spec.tsx` |
+| 6   | From each page of a member, "Home" is the first control after "Skip to content"                                                    | `AppLayout.spec.tsx`                      |
+| 7   | A link never loses the words of a form in silence: the page asks, or the words are there when the person comes back                | `leave-with-words.spec.ts`                |
+
+## 4. The slices
+
+| Slice | What                                                            | State |
+| ----- | --------------------------------------------------------------- | ----- |
+| S1    | The way home, the user menu, the compact footer, the start page | Built |
+| W1    | The field: font, help, the fold on a phone, labels, one Enter   |       |
+| W2    | Ctrl+Enter                                                      |       |
+| S2    | "Help", the names of the pages of the account                   |       |
+| W3    | Who reads                                                       |       |
+
+Until S2, the user menu keeps "My events", "Edit profile" and "API tokens", and has no "Help".
+
+## 5. Not part of this design
+
+1. A list of all communities in the header: "Home" and one row are the same two presses.
+2. A number of unread items for each community: #1583 is about what is new.
+3. A bar at the bottom of a phone, or a header that stays while the page scrolls: they take room from the chat and from the keyboard.
+4. A setting for an own help page: an instance has the links of its footer.
