@@ -75,6 +75,7 @@ function renderSection(overrides: Partial<Parameters<typeof CommentSection>[0]> 
   view = render(
     <AppDataProvider>
       <CommentSection
+        readers={null}
         community={memberView}
         subject={{ communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' }}
         initialComments={initial}
@@ -1323,6 +1324,7 @@ function renderSectionWithUnmount() {
   return render(
     <AppDataProvider>
       <CommentSection
+        readers={null}
         community={memberView}
         subject={{ communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' }}
         initialComments={initial}

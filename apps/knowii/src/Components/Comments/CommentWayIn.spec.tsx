@@ -56,6 +56,7 @@ function renderSection(options: { visitor: boolean; community: Community; canCom
     <AppDataProvider>
       <VisitorProvider value={options.visitor}>
         <CommentSection
+          readers={null}
           community={options.community}
           subject={subject}
           initialComments={options.comments ?? []}
@@ -109,6 +110,7 @@ describe('the way to comment of a person who is not a member (#1578)', () => {
       <AppDataProvider>
         <VisitorProvider value={false}>
           <CommentSection
+            readers={null}
             community={community({ is_member: true })}
             subject={subject}
             initialComments={[]}

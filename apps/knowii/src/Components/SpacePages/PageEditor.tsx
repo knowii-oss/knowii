@@ -50,7 +50,7 @@ export interface PageEditorProps {
   /**
    * Who can read the text now (`readersOf`). Null: not known, and the form says nothing
    */
-  readers?: Readers | null | undefined;
+  readers: Readers | null;
   mode?: PageEditorMode;
   /**
    * The page to edit (with its Markdown body). Absent: a new page at the end of the space.

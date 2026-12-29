@@ -179,6 +179,28 @@ describe('PostList', () => {
   });
 });
 
+describe('who reads a new post (#1581)', () => {
+  it('is at the field, and follows the space', async () => {
+    const list = (visibility: Space['visibility']) => (
+      <AppDataProvider>
+        <PostList
+          community={{ ...community, visibility: 'private' }}
+          space={{ ...space, visibility }}
+          initialPosts={{ items: [post('p1', 'Pinned')], pagination: pagination(null, 1) }}
+          canContribute
+          canReact
+        />
+      </AppDataProvider>
+    );
+    const { rerender } = render(list('groups'));
+    await userEvent.click(screen.getByRole('button', { name: 'New post' }));
+    const text = await screen.findByRole('textbox', { name: 'Post' });
+    expect(text).toHaveAccessibleDescription('Only members with access to this space can read this.');
+    rerender(list('public'));
+    expect(text).toHaveAccessibleDescription('Anyone on the internet can read this, with your name.');
+  });
+});
+
 describe('PostList live updates (#1180)', () => {
   const channel = 'community.c1.space.s1';
 

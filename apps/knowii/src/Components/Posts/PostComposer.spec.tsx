@@ -29,6 +29,7 @@ function renderComposer(props: { canModerate?: boolean; post?: Post } = {}) {
   render(
     <AppDataProvider>
       <PostComposer
+        readers={null}
         open
         communityCuid="c1"
         spaceCuid="s1"
@@ -178,6 +179,7 @@ function ComposerHarness({ post, onClose }: { post?: Post; onClose: () => void }
   return (
     <AppDataProvider>
       <PostComposer
+        readers={null}
         open={open}
         communityCuid="c1"
         spaceCuid="s1"

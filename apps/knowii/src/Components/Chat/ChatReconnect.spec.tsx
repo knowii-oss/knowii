@@ -74,6 +74,7 @@ const deleted = { body: null, body_html: null, author: null, reactions: [], dele
 const room = (props: Partial<ChatRoomProps> = {}) => (
   <AppDataProvider>
     <ChatRoom
+      readers={null}
       communityCuid="c1"
       communitySlug="tests"
       label="Chat of General"

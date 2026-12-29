@@ -47,7 +47,7 @@ interface CreateResourceDialogProps {
   /**
    * Who can read the text now (`readersOf`). Null: not known, and the form says nothing
    */
-  readers?: Readers | null | undefined;
+  readers: Readers | null;
   onClose: () => void;
   onResourceCreated: (newResource: CommunityResource) => void;
 }

@@ -89,6 +89,7 @@ describe('the lines of the comments that the page shows are seen (#1853)', () =>
     const { rerender } = render(
       application(
         <CommentSection
+          readers={null}
           community={{ cuid: 'community', name: 'Tests', slug: 'tests', is_member: true } as Community}
           subject={{ communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' }}
           initialComments={[comment('c1')]}

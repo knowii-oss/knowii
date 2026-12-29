@@ -72,8 +72,8 @@ export interface ChatRoomProps {
   canReact: boolean;
   // False in a conversation where the member may no longer write: no "Edit" on their own messages. A chat space leaves it out
   canEditOwn?: boolean | undefined;
-  // Who can read the messages of a chat space now (`readersOf`). A conversation of direct messages leaves it out
-  readers?: Readers | null | undefined;
+  // Who can read the messages of a chat space now (`readersOf`). Null: the page says it (a conversation of direct messages)
+  readers: Readers | null;
   // The people of a conversation of direct messages, for the report of a message (#1394). Absent in a chat space
   participants?: Author[] | undefined;
   // A member of the community of a chat space can follow, mute or stop following a thread (#1497)

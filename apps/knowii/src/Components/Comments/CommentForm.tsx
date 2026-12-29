@@ -61,7 +61,7 @@ export interface CommentFormProps {
   /**
    * Who can read the text now (`readersOf`). Null: not known, and the form says nothing
    */
-  readers?: Readers | null | undefined;
+  readers: Readers | null;
   initialBody?: string;
   /**
    * `initialBody` is only the name of the person who gets the answer ("@ada "): the member writes after it, and it is not a

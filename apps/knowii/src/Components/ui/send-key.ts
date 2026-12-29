@@ -42,10 +42,10 @@ export function closeOpenHelp(root: HTMLElement | null): boolean {
  * Ctrl+Enter or Cmd+Enter in a field of a form does what a press on its button does, with each lock of the button (#1581): the
  * `onKeyDown` of the `<form>`, whose button has `SEND_KEYS`. What is open takes the key first: a list of names (it stops the key), the
  * help (it closes), a question that waits for an answer (`data-asks-first`). While the text is on its way, the key does nothing. When
- * the button is off, the focus goes to what misses.
+ * the button is off, the focus goes to what is missing.
  *
- * @param askForWords The button is off, and nothing waits in the box of the text: show the error of the field that misses its words,
- * and give it the focus
+ * @param askForWords The button is off, and nothing waits in the box of the text: show the error of the empty field, and give it
+ * the focus
  */
 export function sendWithKey(event: KeyboardEvent<HTMLFormElement>, askForWords: () => void): void {
   if (!isSendKey(event) || event.defaultPrevented || isComposing(event)) {

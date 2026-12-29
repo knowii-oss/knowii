@@ -46,6 +46,7 @@ const room = (props: Partial<ChatRoomProps> = {}) => (
   <AppDataProvider>
     <button type="button">Elsewhere</button>
     <ChatRoom
+      readers={null}
       communityCuid="c1"
       communitySlug="tests"
       label="The room"

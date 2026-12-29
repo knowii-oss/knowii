@@ -67,6 +67,7 @@ describe('the pages of a visitor (#1387)', () => {
   it('shows a link to the sign-in page in place of the comment composer', () => {
     asVisitor(
       <CommentSection
+        readers={null}
         community={community}
         subject={subject}
         initialComments={comments}
@@ -85,6 +86,7 @@ describe('the pages of a visitor (#1387)', () => {
     render(
       <AppDataProvider>
         <CommentSection
+          readers={null}
           community={memberView}
           subject={subject}
           initialComments={comments}
@@ -103,6 +105,7 @@ describe('the pages of a visitor (#1387)', () => {
     const list = vi.spyOn(knowiiApiClient.communities.comments, 'list');
     asVisitor(
       <CommentSection
+        readers={null}
         community={community}
         subject={subject}
         initialComments={comments}
@@ -189,8 +192,17 @@ describe('the composers of a public space (#1493)', () => {
   it('keep their normal button texts', () => {
     render(
       <AppDataProvider>
-        <PostComposer open={true} communityCuid="c" spaceCuid="s" spaceName="News" onClose={() => undefined} onSaved={() => undefined} />
+        <PostComposer
+          readers={null}
+          open={true}
+          communityCuid="c"
+          spaceCuid="s"
+          spaceName="News"
+          onClose={() => undefined}
+          onSaved={() => undefined}
+        />
         <CommentSection
+          readers={null}
           community={memberView}
           subject={subject}
           initialComments={comments}

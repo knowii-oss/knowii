@@ -496,7 +496,7 @@ and more`);
       expect(sent).not.toHaveBeenCalled();
     });
 
-    it('goes to the text that misses, and says so once', async () => {
+    it('goes to the text that is missing, and says so once', async () => {
       const { field, send } = await show(row);
       await userEvent.clear(field);
       const before = document.activeElement;
@@ -590,13 +590,25 @@ describe('a title and its text', () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
-  it.each(FORMS_WITH_TITLE)('Ctrl+Enter goes to the title that misses: %s', async (name) => {
+  it.each(FORMS_WITH_TITLE)('Ctrl+Enter goes to the title that is missing: %s', async (name) => {
     const { title: _title, ...row } = FORMS[name] as Row;
     const { field } = await show(row);
     fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true });
     const title = screen.getByRole('textbox', { name: 'Title' });
     await waitFor(() => expect(title).toHaveFocus());
     expect(title).toHaveAccessibleDescription(/^Use between 3 and/);
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it.each(FORMS_WITH_TITLE)('Ctrl+Enter in the title goes to the text that is missing: %s', async (name) => {
+    const row = FORMS[name] as Row;
+    render(<AppDataProvider>{row.form}</AppDataProvider>);
+    const title = await screen.findByRole('textbox', { name: 'Title' });
+    await userEvent.type(title, 'Hello');
+    fireEvent.keyDown(title, { key: 'Enter', ctrlKey: true });
+    const field = document.querySelector('textarea') as HTMLTextAreaElement;
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(field).toHaveAccessibleDescription(`Write something ${heard(row)}`);
     expect(sent).not.toHaveBeenCalled();
   });
 

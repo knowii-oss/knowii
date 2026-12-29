@@ -53,7 +53,7 @@ describe('the sentence on who reads a text (#1581)', () => {
     // The globe marks what people outside the community read, and nothing else
     expect(line.querySelector('svg') !== null).toBe(['internet', 'accounts'].includes(who.who));
     // The name of the community takes its direction from its own letters
-    expect(line.querySelector('[dir="auto"]')?.textContent ?? NAME).toBe(NAME);
+    expect(Array.from(line.querySelectorAll('[dir="auto"]'), (name) => name.textContent)).toEqual(words.includes(NAME) ? [NAME] : []);
   });
 
   it('has no line while the readers are not known, and keeps the region that says a later one', () => {

@@ -8,14 +8,16 @@ import { expect, it } from 'vitest';
 
 const ROOT = `${import.meta.dirname}/`;
 
-const WITH_THE_SENTENCE = [
-  'Components/Chat/ChatComposer.tsx',
-  'Components/Comments/CommentForm.tsx',
-  'Components/Events/EventForm.tsx',
-  'Components/Posts/PostComposer.tsx',
-  'Components/Resources/CreateResourceDialog.tsx',
-  'Components/SpacePages/PageEditor.tsx',
-];
+// The fields of the file. A second one needs its own words: the notes of an event say "Everyone who can read the event reads the notes."
+const FIELDS: Record<string, number> = {
+  'Components/Chat/ChatComposer.tsx': 1,
+  'Components/Comments/CommentForm.tsx': 1,
+  'Components/Events/EventForm.tsx': 2,
+  'Components/Posts/PostComposer.tsx': 1,
+  'Components/Resources/CreateResourceDialog.tsx': 1,
+  'Components/SpacePages/PageEditor.tsx': 1,
+};
+const WITH_THE_SENTENCE = Object.keys(FIELDS);
 
 // `says`: the words on the readers that the file has itself
 const WITHOUT: Record<string, { reason: string; says?: RegExp }> = {
@@ -62,6 +64,7 @@ it('is known at each field for a text, or a row says why not', () => {
 
 it.each(WITH_THE_SENTENCE)('is said at the field, for a screen reader too: %s', (file) => {
   const text = source(file);
+  expect(text.match(/<(MarkdownEditor|Textarea|textarea)\b/g)).toHaveLength(FIELDS[file] ?? 0);
   const id = /<AudienceNotice\s+id=(?:"([^"]+)"|\{`([^`]+)`\})/.exec(text);
   const name = id?.[1] ?? id?.[2] ?? 'none';
   // The line, and the description of the field
@@ -71,6 +74,7 @@ it.each(WITH_THE_SENTENCE)('is said at the field, for a screen reader too: %s', 
 });
 
 it('is said by the words that a row names', () => {
+  expect(source('Components/Events/EventForm.tsx')).toMatch(/id="event-notes-who"[^<]*>\s*\{EVENT_WORDS\.notesWho\}/);
   for (const [file, { says }] of Object.entries(WITHOUT)) {
     expect(says === undefined || says.test(source(file)), file).toBe(true);
   }

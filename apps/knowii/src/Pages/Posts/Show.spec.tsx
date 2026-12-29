@@ -7,6 +7,7 @@ import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import { ReportContext } from '@/Components/Reports/report-context';
 import { handleRefusedReload, reloadWorked } from '@/Components/Spaces/refused-reload';
+import type { Readers } from '@/Components/Spaces/readers';
 import PostPage from './Show';
 import { MODERATION_RULES, SPAM_RULE } from '@/test-utils/moderation-rules';
 import { dropAndReconnect, emitSocketEvent } from '@/test-utils/fake-echo';
@@ -45,7 +46,13 @@ vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }: { children: Reac
 vi.mock('@/Components/Spaces/CommunityShell', () => ({
   CommunityShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
-vi.mock('@/Components/Posts/PostComposer', () => ({ PostComposer: () => null }));
+vi.mock('@/Components/Posts/PostComposer', async () => {
+  const { readersSentence } = await import('@/Components/Spaces/readers-words');
+  return {
+    PostComposer: ({ open, readers }: { open: boolean; readers: Readers | null }) =>
+      open && <p data-testid="readers-of-the-post">{readers && readersSentence(readers)}</p>,
+  };
+});
 
 beforeAll(() => {
   Object.defineProperty(globalThis, 'route', {
@@ -118,12 +125,13 @@ function renderPage(
   shown: Post = post,
   pagination: Pagination = ONE_PAGE(comments),
   community: Community = { cuid: 'c1', slug: 'tests', name: 'Tests', visibility: 'private' } as Community,
+  visibility: Space['visibility'] = 'members',
 ) {
   return render(
     <AppDataProvider>
       <PostPage
         community={community}
-        space={{ cuid: 's1', slug: 'talk', name: 'Talk', type: 'discussion', emoji: '💬' } as Space}
+        space={{ cuid: 's1', slug: 'talk', name: 'Talk', type: 'discussion', emoji: '💬', visibility } as Space}
         spaceGroups={[]}
         post={shown}
         comments={comments}
@@ -142,6 +150,18 @@ describe('the post page on a phone (#1873)', () => {
     expect(screen.getByRole('heading', { level: 1 }).closest('header > *')).toHaveClass('max-md:order-first');
     expect(screen.getByText('Pinned').closest('header > *')).not.toHaveClass('max-md:order-first');
   });
+});
+
+it.each<[Space['visibility'], string]>([
+  ['groups', 'Only members with access to this space can read this.'],
+  ['public', 'Anyone on the internet can read this, with your name.'],
+])('says at a comment and at an edit of the post who reads them: a space of kind "%s" (#1581)', async (visibility, words) => {
+  renderPage([], author, { ...post, body: 'The plan' }, undefined, undefined, visibility);
+  expect(screen.getByRole('textbox', { name: 'Write a comment' })).toHaveAccessibleDescription(words);
+
+  await userEvent.click(screen.getByRole('button', { name: 'More actions for this post' }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+  expect(await screen.findByTestId('readers-of-the-post')).toHaveTextContent(words);
 });
 
 async function openDeleteDialog() {

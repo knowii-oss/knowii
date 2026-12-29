@@ -111,7 +111,16 @@ describe('Course spaces (#1188)', () => {
       .mockResolvedValue({ ok: true, message: '', data: row('new', 'Part one', 'section') });
     const { rerender } = render(
       <AppDataProvider>
-        <PageEditor open communityCuid="c1" spaceCuid="s1" spaceName="OSC" mode="lesson" onClose={vi.fn()} onSaved={vi.fn()} />
+        <PageEditor
+          readers={null}
+          open
+          communityCuid="c1"
+          spaceCuid="s1"
+          spaceName="OSC"
+          mode="lesson"
+          onClose={vi.fn()}
+          onSaved={vi.fn()}
+        />
       </AppDataProvider>,
     );
 
@@ -120,7 +129,16 @@ describe('Course spaces (#1188)', () => {
 
     rerender(
       <AppDataProvider>
-        <PageEditor open communityCuid="c1" spaceCuid="s1" spaceName="OSC" mode="section" onClose={vi.fn()} onSaved={vi.fn()} />
+        <PageEditor
+          readers={null}
+          open
+          communityCuid="c1"
+          spaceCuid="s1"
+          spaceName="OSC"
+          mode="section"
+          onClose={vi.fn()}
+          onSaved={vi.fn()}
+        />
       </AppDataProvider>,
     );
     const dialog = screen.getByRole('dialog', { name: 'New section in OSC' });
@@ -183,7 +201,16 @@ describe('the lesson editor asks before it loses the text (#1563)', () => {
   function renderLessonEditor(onClose: () => void) {
     render(
       <AppDataProvider>
-        <PageEditor open communityCuid="c1" spaceCuid="s1" spaceName="OSC" mode="lesson" onClose={onClose} onSaved={vi.fn()} />
+        <PageEditor
+          readers={null}
+          open
+          communityCuid="c1"
+          spaceCuid="s1"
+          spaceName="OSC"
+          mode="lesson"
+          onClose={onClose}
+          onSaved={vi.fn()}
+        />
       </AppDataProvider>,
     );
     return screen.getByRole('dialog', { name: 'New lesson in OSC' });

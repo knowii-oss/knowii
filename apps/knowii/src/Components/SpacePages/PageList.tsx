@@ -301,7 +301,7 @@ export function PageList({
           communityCuid={community.cuid}
           spaceCuid={space.cuid}
           spaceName={space.name}
-          readers={readersOf(community, space, { free: editor?.page?.free_preview ? itemMode : null })}
+          readers={readersOf(community, space)}
           mode={editor?.mode ?? itemMode}
           page={editor?.page}
           onClose={() => setEditor(null)}

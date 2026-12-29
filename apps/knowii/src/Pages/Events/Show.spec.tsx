@@ -298,7 +298,7 @@ describe('the page of an event (#1514, design 6.2)', () => {
       expect(article.contains(heading)).toBe(false);
       expect(article.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(screen.getByText('See you there')).toBeInTheDocument();
-      expect(screen.getByRole('textbox', { name: 'Write a comment' })).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Write a comment' })).toHaveAccessibleDescription('Every member of Tests can read this.');
       const results = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } });
       expect(results.violations).toEqual([]);
     });

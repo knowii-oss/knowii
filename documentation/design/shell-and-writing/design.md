@@ -45,7 +45,7 @@ This changes three designs: "Your programs" is in the user menu, not in the main
 4. In little room (a field under 36rem wide, or a window under 30rem high), the tabs and the tools fold behind one button. The text and its send button are both in the window while the keyboard of the phone is open.
 5. The buttons of a dialog stand in one row on a phone, when their words fit.
 6. One Enter is a new line for the readers. An older text changes when it is made again for another reason.
-7. Ctrl+Enter or Cmd+Enter presses the send button of a comment, a reply, an edit, a post, a page and a first direct message. The chat keeps its keys. The form of an event and the lock screen have no such key.
+7. Ctrl+Enter or Cmd+Enter presses the send button of a comment, a reply, an edit, a post, a page and a first direct message. The chat keeps its keys. The form of an event, the one of a resource and the lock screen have no such key.
 8. A send button that is off says what is missing, once the person wrote something. An image or a video that waits in the box is missing too.
 9. "Cancel" asks before it loses a changed reply or edit, and so does Escape. Escape closes one thing at a time.
 10. One sentence at the field says who can read a new text. It follows the space while a person writes, and a screen reader hears a change once. It names no access group. A reply and an edit of a comment have it only where people outside the community read. An empty message field of a chat says it with its own words, and only a public chat has the line too.

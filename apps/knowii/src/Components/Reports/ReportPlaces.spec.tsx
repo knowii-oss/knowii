@@ -101,6 +101,7 @@ const comment = (values: Partial<Comment> = {}): Comment => ({
 
 const comments = (items: Comment[]) => (
   <CommentSection
+    readers={null}
     community={{ cuid: 'c1', name: 'Atlas Garden', slug: 'atlas', is_member: true } as Community}
     subject={{ communityCuid: 'c1', spaceCuid: 's1', postCuid: 'p1' }}
     initialComments={items}

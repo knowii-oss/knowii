@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { router } from '@inertiajs/react';
 import type { Community, CommunityResource, Pagination, Space } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import type { Readers } from '@/Components/Spaces/readers';
 import ResourcePage from './Show';
 import { MODERATION_RULES, SPAM_RULE } from '@/test-utils/moderation-rules';
 import { sentenceText } from '@/test-utils/sentence-text';
@@ -18,7 +19,10 @@ vi.mock('@/Components/Spaces/CommunityShell', () => ({
 }));
 vi.mock('@/Components/Resources/ResourceDetails', () => ({ ResourceDetails: () => null }));
 vi.mock('@/Components/Resources/CapturedArticle', () => ({ CapturedArticle: () => null }));
-vi.mock('@/Components/Comments/CommentSection', () => ({ CommentSection: () => null }));
+vi.mock('@/Components/Comments/CommentSection', async () => {
+  const { readersSentence } = await import('@/Components/Spaces/readers-words');
+  return { CommentSection: ({ readers }: { readers: Readers | null }) => <p>{readers && readersSentence(readers)}</p> };
+});
 
 beforeAll(() => {
   Object.defineProperty(globalThis, 'route', { value: (name: string) => `/${name}`, writable: true });
@@ -29,12 +33,12 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 
-function renderPage(curator: CommunityResource['curator']) {
+function renderPage(curator: CommunityResource['curator'], visibility: Space['visibility'] = 'members') {
   render(
     <AppDataProvider>
       <ResourcePage
         community={{ cuid: 'c1', slug: 'tests', name: 'Tests', visibility: 'private', moderation_rules: MODERATION_RULES } as Community}
-        space={{ cuid: 's1', slug: 'links', name: 'Links', type: 'resources', emoji: null } as unknown as Space}
+        space={{ cuid: 's1', slug: 'links', name: 'Links', type: 'resources', emoji: null, visibility } as unknown as Space}
         spaceGroups={[]}
         resource={
           {
@@ -60,6 +64,14 @@ async function openDialog() {
   await userEvent.click(screen.getByRole('button', { name: 'Delete the resource' }));
   return screen.findByRole('dialog', { name: 'Delete this resource?' });
 }
+
+it.each<[Space['visibility'], string]>([
+  ['groups', 'Only members with access to this space can read this.'],
+  ['public', 'Anyone on the internet can read this, with your name.'],
+])('says at the comments who reads them: a space of kind "%s" (#1581)', (visibility, words) => {
+  renderPage(null, visibility);
+  expect(screen.getByText(words)).toBeInTheDocument();
+});
 
 describe('ResourcePage, the delete (#324, #1394)', () => {
   afterEach(() => {
