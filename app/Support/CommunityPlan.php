@@ -236,7 +236,8 @@ final class CommunityPlan
 
     /**
      * Whether a community from before the plans uses something that needs a plan. It then keeps everything that it had, from the day
-     * of its first plan
+     * of its first plan. Asked at this moment only: a community that has a plan already gets nothing for what it uses, or one copy
+     * of an old event with its room would give it everything
      */
     private static function usesMoreThanAPlanGives(Community $community): bool
     {
