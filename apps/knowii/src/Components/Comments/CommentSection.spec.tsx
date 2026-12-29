@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import type { Comment, CommentPage, Community } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient, MAX_LENGTH_COMMENT_BODY, REFUSAL_WORDS } from '@knowii/common';
 import { startHistoryMoves } from '../../history-moves';
+import { forgetTextsOfClosedSpaces, forgetTextsOfCommunity } from '@/typed-texts';
 import { CommentSection } from './CommentSection';
 import { Toaster } from '@/Components/ui';
 import { dropAndReconnect, emitSocketEvent } from '@/test-utils/fake-echo';
@@ -1613,6 +1614,14 @@ describe('the words that a member did not send (#1589)', () => {
     renderSection(overrides);
   };
   const box = (name: string) => screen.queryByRole('textbox', { name });
+  /** A field takes the focus in a timer, after the render */
+  const timersRun = () => act(() => new Promise<void>((done) => setTimeout(done, 0)));
+  const sendReply = async (cuid: string, words: string) => {
+    await userEvent.click(within(document.getElementById(`comment-${cuid}`) as HTMLElement).getByRole('button', { name: 'Reply to Bob' }));
+    await userEvent.type(box('Reply to Bob') as HTMLElement, words);
+    await userEvent.click(within(box('Reply to Bob')?.closest('form') as HTMLElement).getByRole('button', { name: 'Reply' }));
+  };
+  const REFUSED = { ok: false, status: 500, message: 'We could not publish the comment. Try again.', errors: {} };
   const own = [comment('c1', bob, 'First', null, [comment('r1', bob, 'A reply', 'c1'), comment('r2', ada, 'Mine', 'c1')])];
 
   it('are in the field of a new comment when they come back, under the same item only and for the same account only', async () => {
@@ -1640,6 +1649,7 @@ describe('the words that a member did not send (#1589)', () => {
     comeBack({ initialComments: own });
     expect(box('Reply to Bob')).toHaveValue('@bob Yes');
     expect(box('Edit your comment')).toHaveValue('Mine too');
+    await timersRun();
     expect(document.body).toHaveFocus();
     // Nobody changed the start of the text: the name alone is no reply
     await userEvent.clear(box('Reply to Bob') as HTMLElement);
@@ -1684,18 +1694,125 @@ describe('the words that a member did not send (#1589)', () => {
     }
   });
 
-  it('come back in a reply that the server refused when the member was away', async () => {
+  it.each([
+    ['away', false],
+    ['back on the page already', true],
+  ])('come back in a reply and in an edit that the server refused when the member was %s', async (_where, isBack) => {
+    const answers: ((value: never) => void)[] = [];
+    const request = () => new Promise<never>((resolve) => answers.push(resolve));
+    vi.spyOn(knowiiApiClient.communities.comments, 'create').mockImplementation(request);
+    vi.spyOn(knowiiApiClient.communities.comments, 'update').mockImplementation(request);
+    const refuse = () => act(async () => answers.forEach((answer) => answer(REFUSED as never)));
+    renderSection({ initialComments: own });
+    await sendReply('c1', 'Yes');
+    await chooseInMenu('the comment by Ada', 'Edit');
+    await userEvent.type(box('Edit your comment') as HTMLElement, ' too');
+    await userEvent.click(within(box('Edit your comment')?.closest('form') as HTMLElement).getByRole('button', { name: 'Save' }));
+    view.unmount();
+    if (!isBack) {
+      await refuse();
+    }
+
+    renderSection({ initialComments: own });
+    if (isBack) {
+      // On their way: they are not offered a second time
+      expect(box('Reply to Bob')).toBeNull();
+      expect(box('Edit your comment')).toBeNull();
+      await refuse();
+    }
+    expect(box('Reply to Bob')).toHaveValue('Yes');
+    expect(box('Edit your comment')).toHaveValue('Mine too');
+    await timersRun();
+    expect(document.body).toHaveFocus();
+  });
+
+  it('never take the place of another reply or edit that is open when a refusal comes', async () => {
+    const answers: ((value: never) => void)[] = [];
+    const request = () => new Promise<never>((resolve) => answers.push(resolve));
+    vi.spyOn(knowiiApiClient.communities.comments, 'create').mockImplementation(request);
+    vi.spyOn(knowiiApiClient.communities.comments, 'update').mockImplementation(request);
+    const both = [...own, comment('c2', ada, 'Two')];
+    const edit = async (cuid: string, words: string) => {
+      await chooseInMenu('the comment by Ada', 'Edit', within(document.getElementById(`comment-${cuid}`) as HTMLElement));
+      await userEvent.type(box('Edit your comment') as HTMLElement, words);
+    };
+    renderSection({ initialComments: both });
+    await sendReply('c1', 'Yes');
+    await edit('r2', ' too');
+    await userEvent.click(within(box('Edit your comment')?.closest('form') as HTMLElement).getByRole('button', { name: 'Save' }));
+
+    comeBack({ initialComments: both });
+    await userEvent.click(within(document.getElementById('comment-r1') as HTMLElement).getByRole('button', { name: 'Reply to Bob' }));
+    await userEvent.type(box('Reply to Bob') as HTMLElement, 'Another one');
+    await edit('c2', ' and three');
+    await act(async () => answers.forEach((answer) => answer(REFUSED as never)));
+    expect(answers).toHaveLength(2);
+    expect(box('Reply to Bob')).toHaveValue('@bob Another one');
+    expect(box('Edit your comment')).toHaveValue('Two and three');
+  });
+
+  it('stay when they are a second reply to the same comment, and the first one is saved', async () => {
     let answer: (value: never) => void = () => undefined;
     vi.spyOn(knowiiApiClient.communities.comments, 'create').mockReturnValue(new Promise((resolve) => (answer = resolve)));
     renderSection({ initialComments: own });
+    await sendReply('c1', 'Yes');
+    comeBack({ initialComments: own });
+    await userEvent.click(within(document.getElementById('comment-c1') as HTMLElement).getByRole('button', { name: 'Reply to Bob' }));
+    await userEvent.type(box('Reply to Bob') as HTMLElement, 'One more');
+    await act(async () => answer({ ok: true, message: '', data: comment('r3', ada, 'Yes', 'c1') } as never));
+    await userEvent.type(box('Reply to Bob') as HTMLElement, ' thing');
+
+    comeBack({ initialComments: own });
+    expect(box('Reply to Bob')).toHaveValue('One more thing');
+  });
+
+  it('are gone after a saved answer to a reply, which starts with a name', async () => {
+    vi.spyOn(knowiiApiClient.communities.comments, 'create').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: comment('r3', ada, '@bob Yes', 'c1'),
+    });
+    renderSection({ initialComments: own });
+    await sendReply('r1', 'Yes');
+    await waitFor(() => expect(box('Reply to Bob')).toBeNull());
+
+    comeBack({ initialComments: own });
+    expect(box('Reply to Bob')).toBeNull();
+  });
+
+  it('open again under a comment of a later page, when that page loads', async () => {
+    renderSection({ initialComments: own });
     await userEvent.click(within(document.getElementById('comment-c1') as HTMLElement).getByRole('button', { name: 'Reply to Bob' }));
     await userEvent.type(box('Reply to Bob') as HTMLElement, 'Yes');
-    await userEvent.click(within(box('Reply to Bob')?.closest('form') as HTMLElement).getByRole('button', { name: 'Reply' }));
-    view.unmount();
-    await act(async () => answer({ ok: false, status: 500, message: 'We could not publish the comment. Try again.', errors: {} } as never));
+    vi.spyOn(knowiiApiClient.communities.comments, 'list').mockResolvedValue({ ok: true, message: '', data: onePage(own, null, 4, 1) });
+    const first = [comment('c0', bob, 'Zero')];
+    comeBack({ initialComments: first, initialPagination: onePage(first, 1, 4).pagination });
+    expect(box('Reply to Bob')).toBeNull();
 
+    await userEvent.click(screen.getByRole('button', { name: 'Load more comments' }));
+    await waitFor(() => expect(box('Reply to Bob')).toHaveValue('Yes'));
+  });
+
+  it('are not in a reply of a person who can comment no more', async () => {
     renderSection({ initialComments: own });
-    expect(box('Reply to Bob')).toHaveValue('Yes');
+    await userEvent.click(within(document.getElementById('comment-c1') as HTMLElement).getByRole('button', { name: 'Reply to Bob' }));
+    await userEvent.type(box('Reply to Bob') as HTMLElement, 'Yes');
+
+    comeBack({ initialComments: own, canComment: false });
+    expect(box('Reply to Bob')).toBeNull();
+  });
+
+  it.each([
+    ['the space', () => forgetTextsOfClosedSpaces('community', new Set(['other']))],
+    ['the community', () => forgetTextsOfCommunity(memberView.slug)],
+  ])('go when the member can open %s no more', async (_what, forget) => {
+    renderSection();
+    await userEvent.type(box('Write a comment') as HTMLElement, 'I agree');
+    view.unmount();
+    forget();
+
+    renderSection();
+    expect(box('Write a comment')).toHaveValue('');
   });
 
   it('stay in the field, with the note, when the comments closed meanwhile', async () => {

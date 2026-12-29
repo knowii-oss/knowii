@@ -70,6 +70,8 @@ export interface CommentFormProps {
  */
 const withoutSent = (now: string, sent: string) => (now.startsWith(sent) ? now.slice(sent.length).trimStart() : now);
 
+const joined = (...texts: string[]) => texts.filter((text) => text.trim() !== '').join('\n\n');
+
 /**
  * Comment, reply and edit form: a compact Markdown editor with its buttons.
  */
@@ -175,31 +177,36 @@ export function CommentForm({
     const error = await onSubmit(values);
     isOnItsWay.current = false;
     const now = form.getValues('body');
+    const left = error ? now : withoutSent(now, sent);
+    // Words that came meanwhile: the person wrote in the page that opened again, or an older comment was refused
+    const kept = typed.changed() ? typed.get() : '';
     if (root.current === null) {
       // The person left the page before the answer: the field is gone. A message says a refusal (#1595), and the words are there when
       // the page opens again, before the ones that the person wrote since then (#1589)
-      const left = error ? now : withoutSent(now, sent);
       if (left.trim() !== '') {
-        typed.set(typed.changed() ? `${left}\n\n${typed.get()}` : left);
+        typed.set(joined(left, kept));
       }
       if (error) {
         showToast({ severity: 'error', summary: error });
       }
-    } else if (error) {
-      typed.set(now);
-      form.setError('body', { message: error });
-    } else {
+      return;
+    }
+    if (!error) {
       // The form stays on the page: the focus goes back in the field, so that the member can write again (#1618).
       // Before the reset: the reset removes the fields until the next render, and setFocus finds no field then.
       form.setFocus('body');
-      // Words that the person wrote during the request stay (#1595)
-      const left = withoutSent(now, sent);
-      if (left === '') {
-        form.reset({ body: '' });
-      } else {
-        form.setValue('body', left);
-      }
-      typed.set(left);
+    }
+    // Words that the person wrote during the request stay (#1595)
+    const next = joined(kept, left);
+    if (next === '') {
+      form.reset({ body: '' });
+      typed.reset();
+    } else {
+      form.setValue('body', next);
+      typed.set(next);
+    }
+    if (error) {
+      form.setError('body', { message: error });
     }
   };
 

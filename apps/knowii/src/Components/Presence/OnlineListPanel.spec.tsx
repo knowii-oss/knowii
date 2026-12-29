@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PresenceMember } from '@knowii/common';
 import { HereNowButton } from './HereNowButton';
+import { OnlineListPanel } from './OnlineListPanel';
 import { OnlineMembers } from './OnlineMembers';
 
 vi.mock('@inertiajs/react', () => ({
@@ -59,6 +60,12 @@ describe('Online lists in a side panel (#1299)', () => {
 
     expect(screen.getByRole('heading', { name: 'Online now' })).toBeInTheDocument();
     expect(screen.getByText('Nobody is online')).toBeInTheDocument();
+  });
+
+  it('shows no number in the open panel when the last member left (#1589)', async () => {
+    render(<OnlineListPanel open onClose={vi.fn()} title="Here now" communitySlug="tests" members={[]} />);
+
+    expect(await screen.findByRole('dialog', { name: 'Here now' })).toHaveTextContent('Nobody is online');
   });
 
   it('turns "and N more" under the navigation into a button that shows everybody', async () => {

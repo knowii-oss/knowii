@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from '@inertiajs/react';
 import type { Community, LessonQuestion } from '@knowii/common';
 import { knowiiApiClient, PAGE_URL, useAppData } from '@knowii/common';
@@ -67,6 +67,17 @@ export function LessonQuestionLine({
   const [replying, setReplying] = useState<'pressed' | 'back' | null>(() =>
     question.can_reply && texts.reply(comment.cuid)?.changed() ? 'back' : null,
   );
+  const kept = texts.reply(comment.cuid);
+  useEffect(
+    () =>
+      kept?.subscribe(() => {
+        // The refusal of an answer that the person sent before they left the page and came back
+        if (question.can_reply && kept.changed()) {
+          setReplying((open) => open ?? 'back');
+        }
+      }),
+    [kept, question.can_reply],
+  );
   const name = comment.author?.name ?? WORDS.deletedMember;
   const inCard = (query: string) => () => card.current?.querySelector<HTMLElement>(query) ?? null;
 
@@ -96,7 +107,6 @@ export function LessonQuestionLine({
   };
 
   const reply = async (body: string) => {
-    const text = texts.reply(comment.cuid);
     onAct();
     const result = await knowiiApiClient.communities.comments.create(
       { communityCuid: community.cuid, spaceCuid: space.cuid, pageCuid: page.cuid },
@@ -105,7 +115,6 @@ export function LessonQuestionLine({
     if (!result.ok) {
       return result.errors['body']?.[0] ?? result.message;
     }
-    texts.endReply(comment.cuid, text);
     setReplying(null);
     onChange({ end: 'answered' });
     focusAfterRender(inCard('[data-end]'));

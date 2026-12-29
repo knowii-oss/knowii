@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { AppDataProvider } from '@knowii/common';
-import { describe, expect, it } from 'vitest';
+import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { describe, expect, it, vi } from 'vitest';
 import { Toaster } from '@/Components/ui';
 import { typedText } from '@/typed-texts';
 import { CommentForm } from './CommentForm';
@@ -9,8 +9,8 @@ import { CommentForm } from './CommentForm';
 const REFUSAL = 'We could not publish the comment. Try again.';
 
 function renderForm() {
-  let answer: (error: string | null) => void = () => undefined;
-  const onSubmit = () => new Promise<string | null>((resolve) => (answer = resolve));
+  const answers: ((error: string | null) => void)[] = [];
+  const onSubmit = () => new Promise<string | null>((resolve) => answers.push(resolve));
   // The page of the comments keeps it, and gives it again
   const text = typedText();
   const page = (isOpen: boolean) => (
@@ -24,7 +24,8 @@ function renderForm() {
     text,
     leave: () => rerender(page(false)),
     comeBack: () => rerender(page(true)),
-    answer: (error: string | null) => act(async () => answer(error)),
+    /** The answer of the server to the last comment, or to the one of this number */
+    answer: (error: string | null, at = answers.length - 1) => act(async () => answers[at]?.(error)),
   };
 }
 
@@ -137,5 +138,76 @@ describe('the text of a comment, when the person leaves the page and comes back 
     }
     comeBack();
     expect(field()).toHaveValue('And one more');
+  });
+
+  it('is there again when the comment before it is saved: the next one is kept too', async () => {
+    const { leave, comeBack, answer } = renderForm();
+    await userEvent.type(field(), 'I agree');
+    await send();
+    await answer(null);
+    await userEvent.type(field(), 'A second one');
+    leave();
+    comeBack();
+
+    expect(field()).toHaveValue('A second one');
+  });
+
+  it('is only what the person wrote since then, when a comment is saved while the page is open again', async () => {
+    const { leave, comeBack, answer } = renderForm();
+    await userEvent.type(field(), 'I agree');
+    await send();
+    leave();
+    comeBack();
+    await userEvent.type(field(), 'One more thing');
+    await answer(null);
+
+    expect(field()).toHaveValue('One more thing');
+  });
+
+  it.each([
+    ['saved', null, 'First words'],
+    ['refused', 'Too many comments. Wait a moment.', 'First words\n\nSecond words'],
+  ])('holds a refused comment also when a second one is on its way, which is %s', async (_end, error, left) => {
+    const { leave, comeBack, answer } = renderForm();
+    await userEvent.type(field(), 'First words');
+    await send();
+    leave();
+    comeBack();
+    await userEvent.type(field(), 'Second words');
+    await send();
+    await answer(REFUSAL, 0);
+    await answer(error, 1);
+
+    expect(field()).toHaveValue(left);
+    leave();
+    comeBack();
+    expect(field()).toHaveValue(left);
+  });
+
+  it.each([
+    ['is in the words', null, 'Look:\n![A beach](/storage/uploads/a.webp)\n'],
+    ['never takes the place of what the person wrote since then', 'New words', 'New words'],
+  ])('an image that arrives after the person left %s', async (_case, since, left) => {
+    URL.createObjectURL = vi.fn(() => 'blob:a');
+    URL.revokeObjectURL = vi.fn();
+    let end: () => void = () => undefined;
+    vi.spyOn(knowiiApiClient.communities.uploads, 'image').mockReturnValue(
+      new Promise((resolve) => {
+        end = () => resolve({ ok: true, message: '', data: { url: '/storage/uploads/a.webp' } } as never);
+      }),
+    );
+    const { text, leave, comeBack } = renderForm();
+    await userEvent.type(field(), 'Look:');
+    await userEvent.upload(document.querySelector('input[type=file]') as HTMLInputElement, new File(['a'], 'a.png', { type: 'image/png' }));
+    await userEvent.type(screen.getByRole('textbox', { name: /describ|alt/i }), 'A beach');
+    await userEvent.click(screen.getByRole('button', { name: /^Insert/ }));
+    leave();
+    if (since) {
+      text.set(since);
+    }
+    await act(async () => end());
+    comeBack();
+
+    expect(field()).toHaveValue(left);
   });
 });
