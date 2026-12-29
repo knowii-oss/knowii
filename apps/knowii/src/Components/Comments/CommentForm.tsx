@@ -130,6 +130,7 @@ export function CommentForm({
   }, [hasDraft]);
 
   const submit = form.handleSubmit(async (values) => {
+    const sent = form.getValues('body');
     const error = await onSubmit(values);
     if (error) {
       form.setError('body', { message: error });
@@ -137,7 +138,10 @@ export function CommentForm({
       // The form stays on the page: the focus goes back in the field, so that the member can write again (#1618).
       // Before the reset: the reset removes the fields until the next render, and setFocus finds no field then.
       form.setFocus('body');
-      form.reset({ body: '' });
+      // Words that the person wrote during the request stay (#1595)
+      if (form.getValues('body') === sent) {
+        form.reset({ body: '' });
+      }
     }
   });
 

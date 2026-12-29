@@ -13,6 +13,7 @@ import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
 import { WHO_READS_MESSAGES } from '@/Components/Communities/first-steps-words';
 import { Button, Dialog, InputError, MarkdownEditor } from '@/Components/ui';
 import { MemberPicker } from './MemberPicker';
+import { wordsBesideFields } from '@/refusal-words';
 
 export interface NewConversationDialogProps {
   open: boolean;
@@ -63,8 +64,20 @@ export function NewConversationDialog({
     const result = await knowiiApiClient.communities.conversations.start(communityCuid, parsed.data);
     setSending(false);
     if (!result.ok) {
-      setErrors({ participants: result.errors['participant_cuids']?.[0], body: result.errors['body']?.[0] });
-      showToast({ severity: 'error', summary: result.message });
+      const atFields: typeof errors = {};
+      const beside = wordsBesideFields(result, (field, text) => {
+        // "participant_cuids.0" is one of the people
+        const place = /^participant_cuids(\.|$)/.test(field) ? 'participants' : field === 'body' ? 'body' : null;
+        if (place === null) {
+          return false;
+        }
+        atFields[place] ??= text;
+        return true;
+      });
+      setErrors(atFields);
+      if (beside !== null) {
+        showToast({ severity: 'error', summary: beside });
+      }
       return;
     }
     onStarted(result.data);

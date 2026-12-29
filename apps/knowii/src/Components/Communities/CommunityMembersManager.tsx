@@ -58,6 +58,7 @@ import type { InvitationGrants } from './InvitationGrantsPicker';
 import { InvitationGrantsPicker, NO_INVITATION_GRANTS } from './InvitationGrantsPicker';
 import { daysError, daysOf } from './AccessEnd';
 import { INVITATION_EMAIL_ID, INVITATION_WORDS } from './invitation-words';
+import { wordsBesideFields } from '@/refusal-words';
 
 export interface CommunityMembersManagerProps {
   communityCuid: string;
@@ -319,16 +320,20 @@ export function CommunityMembersManager({
       access_days: grants.accessGroups.length > 0 ? daysOf(grants.length) : null,
     });
     if (!result.ok) {
-      for (const [field, messages] of Object.entries(result.errors)) {
-        if ((field === 'email' || field === 'role') && messages[0]) {
-          form.setError(field, { message: messages[0] });
+      const beside = wordsBesideFields(result, (field, message) => {
+        if (field === 'email' || field === 'role') {
+          form.setError(field, { message });
+          return true;
         }
-        if ((field === 'access_groups' || field === 'access_days' || field === 'member_tags') && messages[0]) {
-          setGrantsError(messages[0]);
+        // "access_groups.0" is one of the groups
+        if (/^(access_groups|access_days|member_tags)(\.|$)/.test(field)) {
+          setGrantsError(message);
+          return true;
         }
-      }
-      if (Object.keys(result.errors).length === 0) {
-        showToast({ severity: 'error', summary: result.message });
+        return false;
+      });
+      if (beside !== null) {
+        showToast({ severity: 'error', summary: beside });
       }
       return;
     }

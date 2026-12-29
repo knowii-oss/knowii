@@ -27,6 +27,7 @@ import {
 import { KeptTextNotice } from '@/Components/KeptText/KeptTextNotice';
 import { useKeptText } from '@/Components/KeptText/use-kept-text';
 import { useCanSend } from '../../use-can-send';
+import { refusalBesideFields } from '@/refusal-words';
 
 /**
  * page: a page of a page space (#1179). lesson: a lesson of a course space, with an optional video (#1188). section:
@@ -50,6 +51,12 @@ export interface PageEditorProps {
 
 const NOUNS: Record<PageEditorMode, string> = { page: 'page', lesson: 'lesson', section: 'section' };
 const SCHEMAS = { page: pageFormSchema, lesson: lessonFormSchema, section: sectionFormSchema };
+// The fields of each kind that show an error: the text of another one shows beside the form
+const FIELDS_WITH_ERROR = {
+  page: ['title', 'body'],
+  lesson: ['title', 'body', 'video_url'],
+  section: ['title'],
+} as const satisfies Record<PageEditorMode, readonly (keyof LessonForm)[]>;
 
 function text(value: string | boolean | undefined): string {
   return typeof value === 'string' ? value : '';
@@ -159,14 +166,11 @@ export function PageEditor({ open, communityCuid, spaceCuid, spaceName, mode = '
       onClose();
       return;
     }
-    for (const field of ['title', 'body', 'video_url'] as const) {
-      const message = result.errors[field]?.[0];
-      if (message) {
-        form.setError(field, { message });
-      }
-    }
+    const beside = refusalBesideFields<keyof LessonForm>(result, FIELDS_WITH_ERROR[mode], form.setError);
     refused();
-    showToast({ severity: 'error', summary: result.message });
+    if (beside !== null) {
+      showToast({ severity: 'error', summary: beside });
+    }
   });
 
   const errors = form.formState.errors;

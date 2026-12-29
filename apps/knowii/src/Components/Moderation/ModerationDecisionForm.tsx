@@ -22,6 +22,7 @@ import {
   threatLine,
 } from './moderation-words';
 import { RemovalRuleFields } from './RemovalRuleFields';
+import { wordsBesideFields } from '@/refusal-words';
 
 export interface ModerationDecisionFormProps {
   /**
@@ -168,13 +169,15 @@ export function ModerationDecisionForm({
       return;
     }
     if (result.status === 400) {
-      for (const [field, messages] of Object.entries(result.errors)) {
+      const beside = wordsBesideFields(result, (field, message) => {
         const target = field === 'content_action' ? 'action' : field;
-        if (target in formSchema.shape && messages[0]) {
-          setError(target as keyof FormValues, { type: 'server', message: messages[0] });
+        if (!(target in formSchema.shape)) {
+          return false;
         }
-      }
-      setFailure(Object.keys(result.errors).length === 0 ? result.message : null);
+        setError(target as keyof FormValues, { type: 'server', message });
+        return true;
+      });
+      setFailure(beside);
       if (asking.current) {
         refusedMeanwhile.current = true;
       } else {

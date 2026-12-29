@@ -20,6 +20,7 @@ import {
 import { KeptTextNotice } from '@/Components/KeptText/KeptTextNotice';
 import { useKeptText } from '@/Components/KeptText/use-kept-text';
 import { useCanSend } from '../../use-can-send';
+import { refusalBesideFields } from '@/refusal-words';
 
 // A new post opens empty. An edit of a post opens with the post and keeps nothing in the browser (#1622).
 const EMPTY_POST: KeptTextFields = { title: '', body: '', notify_now: false };
@@ -142,14 +143,11 @@ export function PostComposer({
       close();
       return;
     }
-    for (const field of ['title', 'body'] as const) {
-      const message = result.errors[field]?.[0];
-      if (message) {
-        form.setError(field, { message });
-      }
-    }
+    const beside = refusalBesideFields(result, ['title', 'body'], form.setError);
     refused();
-    showToast({ severity: 'error', summary: result.message });
+    if (beside !== null) {
+      showToast({ severity: 'error', summary: beside });
+    }
   });
 
   const errors = form.formState.errors;

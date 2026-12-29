@@ -3,7 +3,7 @@ import axe from 'axe-core';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Comment, CommentPage, Community } from '@knowii/common';
-import { AppDataProvider, knowiiApiClient, MAX_LENGTH_COMMENT_BODY } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient, MAX_LENGTH_COMMENT_BODY, REFUSAL_WORDS } from '@knowii/common';
 import { startHistoryMoves } from '../../history-moves';
 import { CommentSection } from './CommentSection';
 import { Toaster } from '@/Components/ui';
@@ -322,6 +322,25 @@ describe('CommentSection', () => {
     expect(send).toHaveFocus();
     // jsdom does not always drop the focus of a disabled button, Chrome does: the button must not be disabled
     expect(send).not.toHaveAttribute('disabled');
+  });
+
+  it('keeps the words that the person wrote while the comment went out', async () => {
+    let answer: () => void = () => undefined;
+    vi.spyOn(knowiiApiClient.communities.comments, 'create').mockReturnValue(
+      new Promise((resolve) => {
+        answer = () => resolve({ ok: true, message: '', data: comment('c3', ada, 'One') });
+      }),
+    );
+    renderSection();
+    const editor = screen.getByRole('textbox', { name: 'Write a comment' });
+    await userEvent.type(editor, 'One');
+    await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+
+    await userEvent.type(editor, ' and two');
+    await act(async () => answer());
+
+    expect(await screen.findByText('One', { selector: 'p' })).toBeInTheDocument();
+    expect(editor).toHaveValue('One and two');
   });
 
   it('sends the same words again after a refusal, and says each refusal', async () => {
@@ -1373,7 +1392,7 @@ describe('CommentSection delete that keeps the replies of other people (#1565)',
     vi.spyOn(knowiiApiClient.communities.comments, 'create').mockResolvedValue({
       ok: false,
       status: 0,
-      message: 'Failed to publish the comment.',
+      message: REFUSAL_WORDS.noAnswer,
       errors: {},
     });
     renderSection();
@@ -1382,9 +1401,9 @@ describe('CommentSection delete that keeps the replies of other people (#1565)',
     await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
 
     expect(await screen.findByText('Could not reach the server. Check your connection, then try again.')).toBeInTheDocument();
-    // The message of the application says it too
-    expect(screen.getByText('Could not reach the server')).toBeInTheDocument();
-    expect(screen.queryByText('Failed to publish the comment.')).toBeNull();
+    // At the field only: a short message beside it would say it a second time (#1595)
+    expect(screen.queryByText('Could not reach the server')).toBeNull();
+    expect(screen.queryByText('We could not publish the comment. Try again.')).toBeNull();
     expect(field).toHaveValue('My words');
   });
 
@@ -1392,7 +1411,7 @@ describe('CommentSection delete that keeps the replies of other people (#1565)',
     vi.spyOn(knowiiApiClient.communities.comments, 'update').mockResolvedValue({
       ok: false,
       status: 0,
-      message: 'Failed to save the comment.',
+      message: REFUSAL_WORDS.noAnswer,
       errors: {},
     });
     renderSection();
@@ -1402,7 +1421,7 @@ describe('CommentSection delete that keeps the replies of other people (#1565)',
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByText('Could not reach the server. Check your connection, then try again.')).toBeInTheDocument();
-    expect(screen.queryByText('Failed to save the comment.')).toBeNull();
+    expect(screen.queryByText('We could not save the comment. Try again.')).toBeNull();
     expect(field).toHaveValue('First, edited');
   });
 

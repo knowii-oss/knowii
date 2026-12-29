@@ -1,0 +1,427 @@
+import type { ReactNode } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type {
+  AccessGroup,
+  Author,
+  Comment,
+  Community,
+  CommunityMember,
+  ModerationCase,
+  Paginated,
+  Space,
+  SpaceGroup,
+} from '@knowii/common';
+import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { CommentSection } from '@/Components/Comments/CommentSection';
+import { AccessGroupsManager } from '@/Components/Communities/AccessGroupsManager';
+import { CommunityMembersManager } from '@/Components/Communities/CommunityMembersManager';
+import CreateCommunityDialog from '@/Components/Communities/CreateCommunityDialog';
+import { NewConversationDialog } from '@/Components/Messages/NewConversationDialog';
+import { ModerationDecisionForm } from '@/Components/Moderation/ModerationDecisionForm';
+import { PostComposer } from '@/Components/Posts/PostComposer';
+import { CreateResourceDialog } from '@/Components/Resources/CreateResourceDialog';
+import { PageEditor } from '@/Components/SpacePages/PageEditor';
+import { QuizEditor } from '@/Components/SpacePages/QuizEditor';
+import { FirstSpaceDialog } from '@/Components/Spaces/FirstSpaceDialog';
+import { SpaceDialog } from '@/Components/Spaces/SpaceDialog';
+import { SpaceGroupDialog } from '@/Components/Spaces/SpaceGroupDialog';
+import { Toaster } from '@/Components/ui';
+import TransferOwnershipForm from '@/Pages/Communities/Partials/TransferOwnershipForm';
+import { chooseInMenu } from '@/test-utils/content-menu';
+import { WithModerationRules } from '@/test-utils/moderation-rules';
+
+/*
+ * Each form of the API client says a refusal ONCE, at its field or beside the form, keeps what the person wrote, and sends it again at
+ * the next press (#1595). A new form gets a row here.
+ */
+
+vi.mock('ziggy-js', () => ({ useRoute: () => (name: string) => `/${name}` }));
+vi.mock('@inertiajs/react', () => ({
+  router: { on: () => () => undefined, visit: vi.fn(), reload: vi.fn() },
+  usePage: () => ({ props: { auth: { user: { cuid: 'ada1' } }, legalPages: [], oidc: null }, url: '/' }),
+  Link: ({ children, href }: { children: ReactNode; href: string }) => <a href={href}>{children}</a>,
+}));
+
+const communities = knowiiApiClient.communities;
+const nothing = () => undefined;
+const now = new Date('2026-12-20T09:00:00Z');
+
+const SPACE_GROUPS = [{ cuid: 'sg1', name: 'Start', position: 1 }] as SpaceGroup[];
+const page = <T,>(items: T[]): Paginated<T> => ({
+  items,
+  pagination: { limit: 20, offset: 0, previousOffset: null, nextOffset: null, currentPage: 1, pageCount: 1, totalCount: items.length },
+});
+const group: AccessGroup = {
+  cuid: 'g1',
+  name: 'Paid members',
+  description: '',
+  members_count: 1,
+  spaces_count: 2,
+  for_new_members: false,
+  created_at: '',
+  space_groups: [],
+};
+const alan: CommunityMember = {
+  cuid: 'a',
+  name: 'Alan',
+  username: 'alan',
+  headline: '',
+  role: 'admin',
+  member_since: '2026-11-01T10:00:00.000000Z',
+  tags: [],
+  in_member_list: true,
+};
+const comment: Comment = {
+  cuid: 'c1',
+  body: 'First',
+  body_html: '<p>First</p>',
+  edited_at: null,
+  deleted_at: null,
+  author: { cuid: 'ada1', name: 'Ada', username: 'ada' },
+  parent_cuid: null,
+  replies: [],
+  created_at: now,
+  updated_at: now,
+};
+const moderationCase: ModerationCase = {
+  cuid: 'm1',
+  item_kind: 'post',
+  item_cuid: 'p1',
+  source: 'report',
+  status: 'open',
+  space: { cuid: 's1', slug: 'general', name: 'General' },
+  author: { cuid: 'u9', name: 'Bruno Author', username: 'bruno', avatar_url: null },
+  content_title: 'A loud post',
+  excerpt: 'Buy now',
+  reports_count: 1,
+  reasons: ['spam'],
+  result: 'Open',
+  content_action: null,
+  member_removed: false,
+  ground: null,
+  note: null,
+  decided_by: null,
+  decided_at: null,
+  closed_at: null,
+  created_at: now,
+  content_copy: 'Buy now',
+  content_copied_at: now,
+  current: { is_marker: false, title: 'A loud post', copy: 'Buy now', changed: false, url: '/post', replies_count: 0 },
+  reports: [],
+  earlier_decisions: [],
+  held: false,
+  can_remove_member: false,
+  next_case_cuid: null,
+};
+
+const show = (form: ReactNode) =>
+  render(
+    <AppDataProvider>
+      {form}
+      <Toaster />
+    </AppDataProvider>,
+    { wrapper: WithModerationRules },
+  );
+// The last one: the field of an open dialog comes after the page
+const field = async (label: string | RegExp) =>
+  (await screen.findAllByLabelText<HTMLInputElement>(label, { selector: 'input, textarea' })).at(-1) as HTMLInputElement;
+const write = async (label: string | RegExp, words: string) => userEvent.type(await field(label), words);
+const press = async (name: string) => userEvent.click(await screen.findByRole('button', { name }));
+
+const comments = (
+  <CommentSection
+    community={{ cuid: 'c', name: 'Tests', slug: 'tests', visibility: 'private', join_policy: 'open', is_member: true } as Community}
+    subject={{ communityCuid: 'c', spaceCuid: 's', postCuid: 'p' }}
+    initialComments={[comment]}
+    currentUserCuid="ada1"
+    canComment
+    canModerate={false}
+    onCountChange={nothing}
+  />
+);
+
+interface Form {
+  /** The call that the server refuses */
+  call: () => { mockResolvedValue: (value: never) => { mock: { calls: unknown[] } } };
+  /** Shows the form and writes in it */
+  open: () => Promise<void>;
+  button: string;
+  /** The field of the server whose error the form shows, and a control with the words that stay */
+  refused: string;
+  label: string | RegExp;
+  words: string;
+}
+
+const FORMS: Record<string, Form> = {
+  'a new post': {
+    call: () => vi.spyOn(communities.posts, 'create'),
+    open: async () => {
+      show(<PostComposer open communityCuid="c" spaceCuid="s" spaceName="Talk" canModerate={false} onClose={nothing} onSaved={nothing} />);
+      await write('Title', 'Field notes');
+      await userEvent.type(document.querySelector('#post-body') as HTMLElement, 'What I saw');
+    },
+    button: 'Publish',
+    refused: 'title',
+    label: 'Title',
+    words: 'Field notes',
+  },
+  'a new page': {
+    call: () => vi.spyOn(communities.pages, 'create'),
+    open: async () => {
+      show(<PageEditor open communityCuid="c" spaceCuid="s" spaceName="Guides" mode="page" onClose={nothing} onSaved={nothing} />);
+      await write('Title', 'Field notes');
+      await userEvent.type(document.querySelector('#page-body') as HTMLElement, 'What I saw');
+    },
+    button: 'Create',
+    refused: 'title',
+    label: 'Title',
+    words: 'Field notes',
+  },
+  'a quiz': {
+    call: () => vi.spyOn(communities.quizzes, 'save'),
+    open: async () => {
+      show(<QuizEditor open communityCuid="c" spaceCuid="s" pageCuid="p" quiz={null} onClose={nothing} onChanged={nothing} />);
+      await write('Question', 'What is 2 + 2?');
+      await write('Choice 1 of question 1', 'Three');
+      await write('Choice 2 of question 1', 'Four');
+      await userEvent.click(screen.getByRole('radio', { name: 'Choice 2 is correct' }));
+    },
+    button: 'Save',
+    refused: 'questions.0.prompt',
+    label: 'Question',
+    words: 'What is 2 + 2?',
+  },
+  'a new space': {
+    call: () => vi.spyOn(communities.spaces, 'create'),
+    open: async () => {
+      show(
+        <SpaceDialog open communityCuid="c" spaceGroups={SPACE_GROUPS} defaultSpaceGroupCuid="sg1" onClose={nothing} onSaved={nothing} />,
+      );
+      await write('Name', 'Lounge');
+    },
+    button: 'Create',
+    refused: 'name',
+    label: 'Name',
+    words: 'Lounge',
+  },
+  'a new space group': {
+    call: () => vi.spyOn(communities.spaceGroups, 'create'),
+    open: async () => {
+      show(<SpaceGroupDialog open communityCuid="c" onClose={nothing} onSaved={nothing} />);
+      await write('Name', 'Courses');
+    },
+    button: 'Create',
+    refused: 'name',
+    label: 'Name',
+    words: 'Courses',
+  },
+  'the first space': {
+    call: () => vi.spyOn(communities.spaces, 'create'),
+    open: async () => {
+      show(<FirstSpaceDialog open communityCuid="c" personal={false} spaceHref={(space) => space.slug} onClose={nothing} />);
+      await userEvent.clear(await field('Name'));
+      await write('Name', 'Lounge');
+    },
+    button: 'Add the space',
+    refused: 'name',
+    label: 'Name',
+    words: 'Lounge',
+  },
+  'a new resource': {
+    call: () => vi.spyOn(knowiiApiClient.resources, 'create'),
+    open: async () => {
+      const space = { cuid: 's', name: 'Links', slug: 'links', type: 'resources' } as Space;
+      show(<CreateResourceDialog open communityCuid="c" space={space} onClose={nothing} onResourceCreated={nothing} />);
+      await write('Link', 'https://example.com/article');
+    },
+    button: 'Add',
+    refused: 'url',
+    label: 'Link',
+    words: 'https://example.com/article',
+  },
+  'a new conversation': {
+    call: () => vi.spyOn(communities.conversations, 'start'),
+    open: async () => {
+      const bruno: Author = { cuid: 'u9', name: 'Bruno', username: 'bruno', avatar_url: null };
+      show(
+        <NewConversationDialog
+          open
+          communityCuid="c"
+          currentUserCuid="ada1"
+          initialMembers={[bruno]}
+          onClose={nothing}
+          onStarted={nothing}
+        />,
+      );
+      await write('Message', 'Hello Bruno');
+    },
+    button: 'Send',
+    refused: 'body',
+    label: 'Message',
+    words: 'Hello Bruno',
+  },
+  'a new community': {
+    call: () => vi.spyOn(communities, 'create'),
+    open: async () => {
+      show(<CreateCommunityDialog visible onHide={nothing} onCommunityCreated={nothing} />);
+      await write('Name', 'Gardeners');
+      await screen.findByText('This name is available.');
+    },
+    button: 'Create the community',
+    refused: 'name',
+    label: 'Name',
+    words: 'Gardeners',
+  },
+  'an invitation': {
+    call: () => vi.spyOn(communities.invitations, 'create'),
+    open: async () => {
+      const permissions = { canAddCommunityMembers: true, canUpdateCommunityMembers: true, canRemoveCommunityMembers: true };
+      show(
+        <CommunityMembersManager communityCuid="c" communitySlug="tests" currentRole="owner" permissions={permissions} refreshKey={0} />,
+      );
+      await write('Invite by email', 'grace@example.com');
+    },
+    button: 'Invite',
+    refused: 'email',
+    label: 'Invite by email',
+    words: 'grace@example.com',
+  },
+  'a new access group': {
+    call: () => vi.spyOn(communities.accessGroups, 'create'),
+    open: async () => {
+      show(<AccessGroupsManager communityCuid="c" permissions={GROUP_RIGHTS} />);
+      await userEvent.type(within(await screen.findByRole('form', { name: 'Create an access group' })).getByLabelText(/^Name/), 'Alumni');
+    },
+    button: 'Create',
+    refused: 'name',
+    label: /^Name/,
+    words: 'Alumni',
+  },
+  'an access group that changes': {
+    call: () => vi.spyOn(communities.accessGroups, 'update'),
+    open: async () => {
+      show(<AccessGroupsManager communityCuid="c" permissions={GROUP_RIGHTS} />);
+      await press('Edit Paid members');
+      const dialog = within(await screen.findByRole('dialog'));
+      await userEvent.type(dialog.getByLabelText(/^Name/), ' of 2026');
+    },
+    button: 'Save',
+    refused: 'name',
+    label: /^Name/,
+    words: 'Paid members of 2026',
+  },
+  'a new owner': {
+    call: () => vi.spyOn(communities, 'transferOwnership'),
+    open: async () => {
+      show(<TransferOwnershipForm communityCuid="c" communityName="Tests" onTransferred={nothing} twoFactor={false} />);
+      await press('Transfer the ownership');
+      await userEvent.click(await screen.findByRole('button', { name: /New owner/ }));
+      await userEvent.click(await screen.findByRole('option', { name: 'Alan (@alan)' }));
+      await write('Your password, to confirm', 'secret');
+    },
+    button: 'Transfer',
+    refused: 'password',
+    label: 'Your password, to confirm',
+    words: 'secret',
+  },
+  'a decision on a report': {
+    call: () => vi.spyOn(communities.moderationCases, 'decide'),
+    open: async () => {
+      show(
+        <ModerationDecisionForm
+          moderationCase={moderationCase}
+          communityCuid="c"
+          communityName="Tests"
+          contactEmail="help@example.com"
+          onDecided={nothing}
+          onStale={nothing}
+        />,
+      );
+      await userEvent.click(screen.getByRole('radio', { name: 'Remove the post' }));
+      await userEvent.click(screen.getByRole('button', { name: /Which rule does it break\?/ }));
+      await userEvent.click(await screen.findByRole('option', { name: 'Spam' }));
+      await write(/Note to Bruno Author/, 'Too many links');
+    },
+    button: 'Save decision',
+    refused: 'note',
+    label: /Note to Bruno Author/,
+    words: 'Too many links',
+  },
+  'a new comment': {
+    call: () => vi.spyOn(communities.comments, 'create'),
+    open: async () => {
+      show(comments);
+      await write('Write a comment', 'I agree');
+    },
+    button: 'Comment',
+    refused: 'body',
+    label: 'Write a comment',
+    words: 'I agree',
+  },
+  'a reply': {
+    call: () => vi.spyOn(communities.comments, 'create'),
+    open: async () => {
+      show(comments);
+      await press('Reply to Ada');
+      await userEvent.type(document.activeElement as HTMLElement, 'I agree');
+    },
+    button: 'Reply',
+    refused: 'body',
+    label: /^Reply to/,
+    words: 'I agree',
+  },
+  'a comment that changes': {
+    call: () => vi.spyOn(communities.comments, 'update'),
+    open: async () => {
+      show(comments);
+      await chooseInMenu('the comment by Ada', 'Edit');
+      await write('Edit your comment', ', and more');
+    },
+    button: 'Save',
+    refused: 'body',
+    label: 'Edit your comment',
+    words: 'First, and more',
+  },
+};
+
+const GROUP_RIGHTS = {
+  canManageAccessGroups: true,
+  canManageAccessGroupMembers: true,
+  canManageSpaces: false,
+  canManageEntitlementRules: false,
+};
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+  window.localStorage.clear();
+  Element.prototype.scrollIntoView = vi.fn();
+  Object.defineProperty(globalThis, 'route', { value: (name: string) => `/${name}`, writable: true });
+  vi.spyOn(communities, 'isNameAvailable').mockResolvedValue({ ok: true, message: '', data: { available: true } });
+  vi.spyOn(communities.members, 'list').mockResolvedValue({ ok: true, message: '', data: page([alan]) });
+  vi.spyOn(communities.members, 'joinBlocks').mockResolvedValue({ ok: true, message: '', data: [] });
+  vi.spyOn(communities.invitations, 'list').mockResolvedValue({ ok: true, message: '', data: page([]) });
+  vi.spyOn(communities.accessGroups, 'list').mockResolvedValue({ ok: true, message: '', data: [group] });
+});
+
+describe.each(Object.entries(FORMS))('%s that the server refuses', (_name, { call, open, button, refused, label, words }) => {
+  it.each([
+    ['at its field', { status: 400, errors: { [refused]: ['Choose other words.'] } }],
+    // A rule of the server about something that the form does not show
+    ['beside the form', { status: 400, errors: { somewhere_else: ['Choose other words.'] } }],
+    ['beside the form, without a field', { status: 500, errors: {} }],
+  ])('says it once, %s, keeps the words, and sends them again', async (_place, answer) => {
+    const api = call().mockResolvedValue({ ok: false, message: 'Choose other words.', ...answer } as never);
+    await open();
+
+    await press(button);
+
+    expect(await screen.findAllByText('Choose other words.')).toHaveLength(1);
+    expect(await field(label)).toHaveValue(words);
+    await press(button);
+    await waitFor(() => expect(api.mock.calls).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByText('Choose other words.').length).toBeGreaterThan(0));
+    expect(await field(label)).toHaveValue(words);
+  });
+});
