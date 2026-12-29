@@ -178,7 +178,8 @@ test('no ability of a token is about a plan, also for an administrator of the in
     expect($tokens['availablePermissions'])->toBe(array_values(array_filter(Jetstream::$permissions, static fn (string $ability): bool => ! str_starts_with($ability, 'instance:'))));
 })->with('no plans');
 
-test('the export of a community and the one of a person have no plan', function () {
+test('the export of a community and the one of a person have no plan', function (Closure $noPlans) {
+    $noPlans();
     Storage::fake('local');
     foreach ([['communities:export', ['slug' => $this->community->slug]], ['users:export', ['email' => $this->c['owner']->email]]] as [$command, $arguments]) {
         expect(Artisan::call($command, $arguments))->toBe(0);
@@ -190,4 +191,4 @@ test('the export of a community and the one of a person have no plan', function 
         }
         $zip->close();
     }
-});
+})->with('no plans');

@@ -2,6 +2,8 @@
 
 use App\Actions\Communities\ExportCommunity;
 use App\Contracts\Communities\ExportsCommunities;
+use App\Contracts\Plans\EndsCommunityPlans;
+use App\Contracts\Plans\GivesCommunityPlans;
 use App\Contracts\Spaces\UpdatesSpaceLockScreens;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiInvitationImportOutcome;
@@ -728,4 +730,39 @@ test('the export holds the programs with their whole path, a draft and a step wi
     foreach (runCommunityExport($f['community']) as $name => $content) {
         expect(str_contains($content, '2021-02-03'))->toBeFalse($name);
     }
+});
+
+test('the export holds the plan of the community and the plans that were given by hand, and never who gave them (#1910)', function () {
+    $f = communityExportFixture();
+    plansConfigured();
+    Community::query()->whereKey($f['community']->id)->update(['plan_key' => 'acorn']);
+    $administrator = User::factory()->create(['email' => 'ada-the-administrator@knowii.test', 'username' => 'ada-the-administrator']);
+    config()->set('communities.reserved_names_owners', [$administrator->email]);
+    CarbonImmutable::setTestNow('2027-03-01 10:00:00');
+    $oak = app(GivesCommunityPlans::class)->give($administrator, $f['community'], ['plan' => 'oak', 'reason' => 'A friend of the site']);
+    $birch = app(GivesCommunityPlans::class)->give($administrator, $f['community'], ['plan' => 'birch', 'reason' => 'A smaller one', 'until' => '2027-06-30']);
+    CarbonImmutable::setTestNow('2027-03-10 12:00:00');
+    app(EndsCommunityPlans::class)->end($administrator, $oak, ['reason' => 'The help is over']);
+    $files = runCommunityExport($f['community']->refresh());
+    $community = json_decode($files['community.json'], true);
+
+    expect(array_intersect_key($community['community'], array_flip(['plan', 'plan_of_before', 'plan_of_before_kept_since'])))->toBe([
+        'plan' => ['key' => 'birch', 'name' => 'Birch'],
+        'plan_of_before' => ['key' => 'oak', 'name' => 'Oak'],
+        'plan_of_before_kept_since' => '2027-03-10',
+    ])
+        ->and($community['plans_given'])->toBe([
+            ['cuid' => $oak->cuid, 'plan' => ['key' => 'oak', 'name' => 'Oak'], 'reason' => 'A friend of the site', 'starts_on' => '2027-03-01', 'ends_on' => null, 'ended_at' => '2027-03-10T12:00:00+00:00', 'end_kind' => 'by_hand', 'end_reason' => 'The help is over'],
+            ['cuid' => $birch->cuid, 'plan' => ['key' => 'birch', 'name' => 'Birch'], 'reason' => 'A smaller one', 'starts_on' => '2027-03-01', 'ends_on' => '2027-06-30', 'ended_at' => null, 'end_kind' => null, 'end_reason' => null],
+        ])
+        ->and($files['README.txt'])->toContain('the plans that the team of the site gave to it by hand');
+    foreach ($files as $name => $content) {
+        expect(str_contains($content, 'ada-the-administrator') || str_contains($content, $administrator->cuid))->toBeFalse($name);
+    }
+
+    // What was given stays in the export of an instance whose file is gone, without a name that nobody knows any more
+    config()->set('plans', null);
+    $community = json_decode(runCommunityExport($f['community']->refresh())['community.json'], true);
+    expect($community['community']['plan'])->toBe(['key' => 'birch', 'name' => null])
+        ->and(array_column($community['plans_given'], 'cuid'))->toBe([$oak->cuid, $birch->cuid]);
 });
