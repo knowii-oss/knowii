@@ -4,6 +4,7 @@ import { useTypedPage } from '@knowii/common';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import ActionSection from '@/Components/ActionSection';
+import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
 import { EMAIL_SETTINGS_WORDS } from '@/Components/Notifications/email-settings-words';
 import { EmailStatusBox } from '@/Components/Notifications/EmailStatusBox';
 import type { BreadcrumbItem } from '@/Components/ui';
@@ -51,6 +52,9 @@ export default function NotificationSettings({ communities }: Props) {
       setStatus('');
     }, STATUS_MS);
   };
+
+  // A person with only a personal community learns when the spaces come (#1589)
+  const belongsToShared = communities.some((community) => community.visibility !== 'personal');
 
   const breadcrumbItems: BreadcrumbItem[] = [{ label: 'Notifications', icon: <FaBell /> }];
 
@@ -107,7 +111,13 @@ export default function NotificationSettings({ communities }: Props) {
               title={communities.length > 1 ? sentence`Your spaces in ${community.name}` : 'Your spaces'}
               description="How close you want to be to each space. Your choice always wins over the default of the space."
             >
-              <SpaceLevelsForm communityCuid={community.cuid} onStatus={announce} />
+              <SpaceLevelsForm
+                communityCuid={community.cuid}
+                emptyText={
+                  belongsToShared ? sentence`${community.name} has no space with notifications yet.` : FIRST_STEPS_WORDS.notifications
+                }
+                onStatus={announce}
+              />
             </ActionSection>
           </div>
         ))

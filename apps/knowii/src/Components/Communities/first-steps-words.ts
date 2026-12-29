@@ -1,7 +1,13 @@
 import type { SpaceType } from '@knowii/common';
 
 /**
- * The words of the first minutes of a person and of a community (#1575)
+ * Who reads a direct message, exactly (ADR 0081). WARNING: the number is REPORT_MESSAGE_CONTEXT of Constants.php
+ */
+export const WHO_READS_MESSAGES =
+  'Other members and the team do not see your messages here. When someone reports a message, the team sees it and up to 5 messages before it.';
+
+/**
+ * The words of the first minutes of a person and of a community (#1575, #1589)
  */
 export const FIRST_STEPS_WORDS = {
   start: {
@@ -41,6 +47,14 @@ export const FIRST_STEPS_WORDS = {
     pages: 'Write the first page: a note, a plan, a list. Only you see it.',
     lessons: 'Add lessons, and sections to group them. Only you see them.',
   },
+  messages: {
+    title: 'Your direct messages',
+    text: `Write to one member or to a small group. ${WHO_READS_MESSAGES}`,
+    button: 'New message',
+    off: 'Direct messages are turned off in this community.',
+    choose: 'Choose a conversation',
+  },
+  notifications: 'When you join a community, its spaces show here.',
   spaces: {
     title: 'Spaces',
     others: (count: number) => `The list of spaces shows all ${count}.`,
