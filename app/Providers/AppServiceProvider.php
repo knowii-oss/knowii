@@ -26,6 +26,7 @@ use App\Actions\Chat\MarkChatAsRead;
 use App\Actions\Chat\UpdateChatMessage;
 use App\Actions\Comments\CreateComment;
 use App\Actions\Comments\DeleteComment;
+use App\Actions\Comments\SettleLessonQuestion;
 use App\Actions\Comments\UpdateComment;
 use App\Actions\Communities\CreateCommunity;
 use App\Actions\Communities\DeleteCommunity;
@@ -198,6 +199,7 @@ use App\Contracts\Chat\MarksChatAsRead;
 use App\Contracts\Chat\UpdatesChatMessages;
 use App\Contracts\Comments\CreatesComments;
 use App\Contracts\Comments\DeletesComments;
+use App\Contracts\Comments\SettlesLessonQuestions;
 use App\Contracts\Comments\UpdatesComments;
 use App\Contracts\Communities\CreatesCommunities;
 use App\Contracts\Communities\DeletesCommunities;
@@ -590,6 +592,7 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(TracksLessonProgress::class, TrackLessonProgress::class);
         app()->singleton(SetsFreePreviews::class, SetFreePreview::class);
         app()->singleton(SetsCommentsClosed::class, SetCommentsClosed::class);
+        app()->singleton(SettlesLessonQuestions::class, SettleLessonQuestion::class);
         // Events of events spaces (#1513, ADR 0053)
         app()->singleton(CreatesEvents::class, CreateEvent::class);
         app()->singleton(UpdatesEvents::class, UpdateEvent::class);

@@ -30,6 +30,7 @@ use App\Http\Controllers\API\InviteLinkApiController;
 use App\Http\Controllers\API\InviteLinkJoinApiController;
 use App\Http\Controllers\API\JoinPolicyApiController;
 use App\Http\Controllers\API\LessonProgressApiController;
+use App\Http\Controllers\API\LessonQuestionApiController;
 use App\Http\Controllers\API\LoginApiController;
 use App\Http\Controllers\API\MarkdownApiController;
 use App\Http\Controllers\API\MemberApiController;
@@ -418,6 +419,11 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
             // The decision of the team (slice R2b): the removal of the member also needs communities:write, checked in the action
             Route::post(ApiRoutes::COMMUNITY_MODERATION_CASE_DECISION, [ModerationCaseApiController::class, 'decide'])->middleware('ability:moderation:write');
         });
+
+        // The comments of the lessons and of the pages that the person manages (#1440, ADR 0097), and "No answer needed" on a thread
+        Route::get(ApiRoutes::COMMUNITY_LESSON_COMMENTS, [LessonQuestionApiController::class, 'index'])->middleware('ability:pages:read');
+        Route::put(ApiRoutes::COMMUNITY_LESSON_COMMENT_SETTLED, [LessonQuestionApiController::class, 'settle'])->middleware('ability:pages:write');
+        Route::delete(ApiRoutes::COMMUNITY_LESSON_COMMENT_SETTLED, [LessonQuestionApiController::class, 'unsettle'])->middleware('ability:pages:write');
 
         // Access groups (#1241, ADR 0025). scopeBindings: a group of another community gives a 404
         Route::scopeBindings()->group(function () {

@@ -1,0 +1,26 @@
+meta {
+  name: Lesson comments - No answer needed
+  type: http
+  seq: 324
+}
+
+put {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/lesson-comments/<comment cuid>/settled
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "last_comment": "tz4a98xxat96iws9zmbrgj3a"
+  }
+}
+
+docs {
+  Says that a thread of the list needs no answer: it waits again when the person who started it writes again. The comment does not change, and nobody is told. The comment is the first one of its thread, 404 else. last_comment (optional) is the last comment of the thread that you read: a newer one still waits. 400 when the thread does not hold it. Ability pages:write.
+}

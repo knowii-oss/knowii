@@ -416,6 +416,17 @@ test('the routes of the comments of a lesson are documented, with the quiz, the 
     }
 });
 
+test('the list of the lesson comments is documented with its views, its filter and the last comment that the person read (#1440)', function () {
+    $paths = openApiDocument()['paths'];
+    $base = '/v1/communities/{community}/lesson-comments';
+    $settled = $paths[$base.'/{comment}/settled'] ?? [];
+
+    expect($paths[$base]['get']['description'] ?? '')->toContain('whose author wrote again')
+        ->and(array_column($paths[$base]['get']['parameters'] ?? [], 'name'))->toContain('view', 'space', 'limit', 'offset')
+        ->and($settled)->toHaveKeys(['put', 'delete'])
+        ->and($settled['put']['requestBody']['content']['application/json']['schema']['properties'] ?? [])->toHaveKey('last_comment');
+});
+
 test('the calendar file of an event and "My events" are documented, the file as text/calendar with its refusals (#1515)', function () {
     $paths = openApiDocument()['paths'];
     $file = $paths['/v1/communities/{community}/spaces/{space}/events/{event}/calendar-file']['get'] ?? [];

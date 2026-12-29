@@ -1,0 +1,19 @@
+meta {
+  name: Lesson comments - List
+  type: http
+  seq: 323
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/lesson-comments?view=waiting&limit=20&offset=0
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  The comments of the lessons and of the pages that you manage (#1440, ADR 0097), one line for each thread that a person outside of the team started. view=waiting (the default): the threads that wait for an answer, the ones that nobody of the team ever answered first, then the ones whose author wrote again, the longest waiting first in both. view=all: every thread, the latest activity first. `space` keeps one course or pages space, by its cuid (404 for one that you do not manage). A line has comment, page, space, replies_count, last_words (the last comment, when the person who started the thread wrote it), answered_by_team, settled, waiting and can_reply. 403 for a member who manages no course and no pages space, 404 for a person who is not a member. Offset pagination. Ability pages:read.
+}

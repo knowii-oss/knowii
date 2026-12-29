@@ -29,6 +29,7 @@ test('only these classes read with a known role, and none of them changes a role
         'app/Support/EventAnswers.php',
         'app/Support/LargestFiles.php',
         'app/Support/LessonCommentAccess.php',
+        'app/Support/LessonQuestions.php',
         'app/Support/MyEvents.php',
         'app/Support/NotificationAccess.php',
         'app/Support/NotificationMailItems.php',

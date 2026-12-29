@@ -36,6 +36,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $body_html
  * @property ?Carbon $edited_at
  * @property ?Carbon $deleted_at
+ * @property ?Carbon $settled_at
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property-read Community $community
@@ -126,6 +127,7 @@ class Comment extends Model
         'page_id',
         'author_id',
         'parent_id',
+        'settled_at',
     ];
 
     /**
@@ -136,6 +138,8 @@ class Comment extends Model
         return [
             'edited_at' => 'datetime',
             'deleted_at' => 'datetime',
+            // When somebody of the team said that the thread needs no answer (#1440): only SettleLessonQuestion writes it
+            'settled_at' => 'datetime',
         ];
     }
 

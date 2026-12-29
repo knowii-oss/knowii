@@ -8,7 +8,9 @@ use App\Enums\KnowiiModeratorPermission;
 use App\Models\Community;
 use App\Models\User;
 use App\Support\CommunityRoles;
+use App\Support\LessonQuestions;
 use Illuminate\Auth\Access\HandlesAuthorization;
+use Illuminate\Auth\Access\Response;
 
 class CommunityPolicy
 {
@@ -228,6 +230,19 @@ class CommunityPolicy
     final public function viewStorage(User $user, Community $community): bool
     {
         return CommunityRoles::isOwnerOrAdmin($user, $community);
+    }
+
+    /**
+     * The list of the comments of the lessons and of the pages (#1440, ADR 0097): the people who manage the pages of at least one
+     * space (SpacePolicy::managePages). It holds the comments of these spaces only (LessonQuestions)
+     */
+    final public function viewLessonQuestions(User $user, Community $community): Response
+    {
+        if (! $user->belongsToCommunity($community)) {
+            return Response::denyAsNotFound();
+        }
+
+        return LessonQuestions::spaces($user, $community)->isNotEmpty() ? Response::allow() : Response::deny();
     }
 
     /**

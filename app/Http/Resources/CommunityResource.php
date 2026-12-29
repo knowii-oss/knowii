@@ -12,6 +12,7 @@ use App\Support\Conversations;
 use App\Support\Features;
 use App\Support\InstanceValues;
 use App\Support\InvitationGrants;
+use App\Support\LessonQuestions;
 use App\Support\ModerationCases;
 use App\Support\ProgramAccess;
 use Illuminate\Http\Request;
@@ -50,13 +51,15 @@ class CommunityResource extends AbstractKnowiiJsonResource
 
         // With one read of the role: whether the person reads the queue of the reports ("delete content" and, with a token,
         // `moderation:read`), and whether they see the entry "Programs" (null: the token has no `programs:read`, or the instance
-        // has no programs, #1908)
-        [$readsCases, $showsPrograms] = $this->serializeLargeFields
+        // has no programs, #1908). Then the lesson comments that wait for an answer (#1440): null for a person who manages no
+        // course or pages space with comments, for whom nothing is read, and for a token without `pages:read`
+        [$readsCases, $showsPrograms, $lessonComments] = $this->serializeLargeFields
             ? CommunityRoles::withKnownReader($user, $community, static fn (): array => [
                 InvitationGrants::tokenAllows($user, 'moderation:read') && Gate::forUser($user)->allows('viewAny', [ModerationCase::class, $community]),
                 Features::exists(KnowiiFeature::Programs) && InvitationGrants::tokenAllows($user, 'programs:read') ? ProgramAccess::showsPrograms($user, $community) : null,
+                InvitationGrants::tokenAllows($user, 'pages:read') ? LessonQuestions::waitingCount($user, $community) : null,
             ])
-            : [false, null];
+            : [false, null, null];
 
         return [
             'cuid' => $this->cuid,
@@ -93,6 +96,9 @@ class CommunityResource extends AbstractKnowiiJsonResource
                 $readsCases,
                 fn () => ModerationCases::openCount($user, $community),
             ),
+            // The entry "Lesson comments" of the navigation and its number (#1440, ADR 0097), with the large fields. Absent for a
+            // person who gets no entry
+            'lesson_comments_waiting' => $this->when($lessonComments !== null, $lessonComments),
             // What each rule of a removal forbids, by the value of the rule (#1480): the author reads the same sentence in the
             // statement. For the same people as the count above
             'moderation_rules' => $this->when(
