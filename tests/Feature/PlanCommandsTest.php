@@ -111,3 +111,9 @@ test('an operator reads one community: what it can use, how much it uses and eve
     expect($text)->toContain('What counts now: Acorn (acorn)')->toContain('Features: none that a plan holds')->toContain('Can be private or by invitation: no')
         ->toContain('Members: 4 of 40')->toContain('Storage: 0 GB of 512 MB');
 });
+
+test('an operator who writes the first file reads the cuid of a community, on an instance without plans', function () {
+    config()->set('plans', null);
+    expect(planCommand('plans:show', ['community' => 'garden-club']))->toBe([0, "This instance has no plans.\nGarden <b>Club</b>, garden-club ({$this->community->cuid})"])
+        ->and(planCommand('plans:show', ['community' => 'nobody'])[0])->toBe(1);
+});

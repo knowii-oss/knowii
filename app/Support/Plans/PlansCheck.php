@@ -42,7 +42,7 @@ final class PlansCheck
     {
         $problems = [];
         foreach (array_diff_key(CommunityPlan::keysInUse(), array_flip([...$keys, PlansFile::EVERYTHING])) as $key => $communities) {
-            $problems[] = "The plan \"{$key}\" is not there, and ".self::have($communities).' it. Put it back, or end it with `plans:end` first. A plan without prices is not for sale';
+            $problems[] = "The plan \"{$key}\" is not there, and ".self::have($communities).' it. Put it back: a plan without prices is not for sale, and a community keeps its plan also after the end of it';
         }
 
         return $problems;

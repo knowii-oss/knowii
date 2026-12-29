@@ -123,9 +123,9 @@ Copy `.env.example` to `.env`, then change the values below. The other values in
 | `ROBOTS_ALLOW_INDEXING`                                             | `true` lets search engines index the public pages (default in production). `false` on a test or private instance: `robots.txt` refuses every crawler and every page sends `noindex`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `SECURITY_TXT_EXPIRES`, `SECURITY_TXT_POLICY`                       | Optional: the date after which the file is stale (ISO 8601; empty: 180 days after the current day), and the page of your security policy (`https`; empty: the security page of the application when `storage/app/legal/security.md` exists, else no `Policy` line)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `SECURITY_TXT_ENCRYPTION`, `SECURITY_TXT_ACKNOWLEDGMENTS`           | Optional (`https`): your public key for encrypted reports, and the page that thanks the reporters. `SECURITY_TXT_PREFERRED_LANGUAGES`: the languages of a report that you read (default `en`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `COMMUNITY_RESERVED_NAMES_OWNERS`                                   | Optional: the email addresses of the accounts (verified accounts) that can use a reserved community name, separated by commas. The names (`COMMUNITY_RESERVED_NAMES`) are in "Instance values".                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `COMMUNITY_RESERVED_NAMES_OWNERS`                                   | Optional: the administrators of the instance: the email addresses of their accounts (verified accounts), separated by commas. They can use a reserved community name, and they give plans to the communities ([Plans](#plans)). The names (`COMMUNITY_RESERVED_NAMES`) are in "Instance values".                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `COMMUNITY_MAX_OWNED`                                               | Optional: the most shared communities that one account owns (default `10`; only `0` means no limit, and an empty or wrong value gives `10`, ADR 0077). Personal communities do not count, and the accounts of `COMMUNITY_RESERVED_NAMES_OWNERS` have no limit. A transfer of a community to an account at the limit is refused.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `COMMUNITY_STORAGE_GB`, `PERSONAL_STORAGE_GB`                       | Optional: how many gigabytes the files of one community take at most, and the files of all the personal communities of one account together (default: empty, no limit). A number above 0, for example `10` or `0.5`. See [Storage of a community](#storage-of-a-community)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `COMMUNITY_STORAGE_GB`, `PERSONAL_STORAGE_GB`                       | Optional: how many gigabytes the files of one community take at most, and the files of all the personal communities of one account together (default: empty, no limit). A number above 0, for example `10` or `0.5`. See [Storage of a community](#storage-of-a-community). `PLANS_FILE`: the path of the file of your [plans](#plans) (default: empty, `storage/app/instance/plans.json`)                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `COURSE_MATERIALS_DISK`, `COURSE_MATERIALS_MAX_MB`                  | Optional: the disk of the files that course managers attach to courses and lessons, and the maximum size of a file in megabytes (default `local` and `50`). The disk must be private: `local` (`storage/app`, never served by the web server) or an S3-compatible disk of `config/filesystems.php`, never `public`. Members download the files through the application, which checks their access (ADR 0037). Raise `upload_max_filesize` and `post_max_size` of PHP and `client_max_body_size` of nginx to the same size, and include the disk in your backups                                                                                                                                                                                                                                                                       |
 | `REPLAYS_SENT_BY`                                                   | Optional: `web-server` when nginx sends the stored films of replays, with the location `/_films/` of step 7. Not set: PHP sends them, in short parts. The production image needs nothing. See ["Films of replays"](#films-of-replays)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `LOG_STACK`, `LOG_DAILY_DAYS`                                       | `daily` and `14`: one log file per day in `storage/logs`, deleted after 14 days (the period of the privacy policy). With `stderr`, rotate the logs of your process manager the same way                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -354,17 +354,17 @@ In an entry of `INSTANCE_FOOTER_LINKS` or `INSTANCE_SOCIAL_LINKS`, an address ca
 
 An instance has every feature of its version. Switch off what you do not want (#1908, [ADR 0087](documentation/adr/0087-one-class-answers-which-features-an-instance-has.md)): name it in `FEATURES_OFF`, with commas between the names, for example `FEATURES_OFF=programs,payments`. Without a value, nothing is off.
 
-| Name             | What goes when it is off                                                                                                                                                                                                                       | Also off with it | In this version          |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | ------------------------ |
-| `programs`       | The programs of a community: their pages, their editor, their entry in the menu, the program beside a lesson, "Continue" on the home, the step in "Getting started", their part of the API. The spaces, the courses and the free previews stay | `cohorts`        | Yes                      |
-| `cohorts`        | The cohorts of a program                                                                                                                                                                                                                       | -                | Not yet                  |
-| `payments`       | The offers, the purchases and the sales of the communities                                                                                                                                                                                     | -                | Not yet                  |
-| `plans`          | The plans that a community can have on this instance                                                                                                                                                                                           | -                | Not yet                  |
-| `community_list` | The list of the communities that everybody can join                                                                                                                                                                                            | -                | Not yet                  |
-| `rooms`          | The live rooms of events: the part of the API that opens a room and gives a place in it, "live room" as the place of an event, and the room in the reminder and in the calendar file                                                           | -                | Yes, with a media server |
-| `recordings`     | The films of the replays that your server stores: a recording of a live room, or a film of another tool. The replays that exist stay readable                                                                                                  | -                | Not yet                  |
-| `custom_domain`  | An own domain for a community                                                                                                                                                                                                                  | -                | Not yet                  |
-| `branding`       | An own logo and own colors for a community                                                                                                                                                                                                     | -                | Not yet                  |
+| Name             | What goes when it is off                                                                                                                                                                                                                       | Also off with it | In this version           |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | ------------------------- |
+| `programs`       | The programs of a community: their pages, their editor, their entry in the menu, the program beside a lesson, "Continue" on the home, the step in "Getting started", their part of the API. The spaces, the courses and the free previews stay | `cohorts`        | Yes                       |
+| `cohorts`        | The cohorts of a program                                                                                                                                                                                                                       | -                | Not yet                   |
+| `payments`       | The offers, the purchases and the sales of the communities                                                                                                                                                                                     | -                | Not yet                   |
+| `plans`          | The [plans](#plans) that a community can have on this instance: every community has everything that is on. What is stored counts again when the plans are back                                                                                 | -                | Yes, with a file of plans |
+| `community_list` | The list of the communities that everybody can join                                                                                                                                                                                            | -                | Not yet                   |
+| `rooms`          | The live rooms of events: the part of the API that opens a room and gives a place in it, "live room" as the place of an event, and the room in the reminder and in the calendar file                                                           | -                | Yes, with a media server  |
+| `recordings`     | The films of the replays that your server stores: a recording of a live room, or a film of another tool. The replays that exist stay readable                                                                                                  | -                | Not yet                   |
+| `custom_domain`  | An own domain for a community                                                                                                                                                                                                                  | -                | Not yet                   |
+| `branding`       | An own logo and own colors for a community                                                                                                                                                                                                     | -                | Not yet                   |
 
 1. The addresses of a feature that is off answer 404, as an address that does not exist, for a visitor too. No menu, page, email or notification names the feature.
 2. Nothing is deleted. The data stays in the exports of a person and of a community. When the feature is on again, everything is as before. While programs are off, a person has no page to take back a program that they started: they can leave the community, or ask you.
@@ -395,6 +395,76 @@ What a limit does:
 4. The room of a course file or a saved article is back at once. The room of an image is back when `uploads:prune` deletes it.
 
 `storage:compare` checks each night that the numbers and the files are the same (see step 6).
+
+### Plans
+
+**Put no file of plans yet on an instance that people use.** This version reads the plans, gives them to communities and answers with them. But only two places ask for the plan of a community so far: the storage, and the live room of a new event. Programs, private communities, and the numbers of members, spaces and people in the team come with a later version (#1910). So does the page "Plan" in the settings of a community.
+
+An instance can offer plans to its communities: which features the managers can use, and how much ([ADR 0090](documentation/adr/0090-plans-are-configuration-and-open-tools-for-the-managers.md)). Without a file there are no plans: each community has every feature that is on, and nobody reads a word about a plan. A plan never decides who reads something, and a personal community has no plan of its own: it has the features of the first plan, and the storage of `PERSONAL_STORAGE_GB`.
+
+#### Write the file
+
+Start from `deploy/plans.example.json`. It is an example: no instance has its names or numbers by default. Your file is `storage/app/instance/plans.json`, or the one that `PLANS_FILE` names. With Docker, `storage/app` is the volume `storage`.
+
+| In the file | What you write                                                                                                                                                                                                                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `plans`     | From small to large. **The first one is the plan of every community that has nothing else**, and it has no price. Each plan has at least what the one before it has                                                                                                                        |
+| `key`       | Small letters, digits, `-` and `_`, at most 64. A community keeps the key of its plan, so do not change it later. `all` is no key: it means everything                                                                                                                                     |
+| `features`  | The names of [Features](#features) that a plan can hold: `programs`, `cohorts`, `payments`, `rooms`, `recordings`, `custom_domain`, `branding`. A feature that is off on your instance, or "Not yet" in your version, stays off for everybody                                              |
+| `private`   | `true`: a community can be private, or joined by invitation only                                                                                                                                                                                                                           |
+| `limits`    | `members` (with the owner), `team` (admins and moderators, without the owner), `spaces` (at most 200) and `storage_gb`. A line that you leave out is no limit. `COMMUNITY_STORAGE_GB` holds for every community, so no plan can have more, and a plan without `storage_gb` has this number |
+| `prices`    | `currency`, and the price of a month and of a year in cents, without tax. Nobody can buy a plan in this version. A plan without prices is one that you give by hand                                                                                                                        |
+| `packs`     | More spaces or more gigabytes for a price. This version checks them and does not use them                                                                                                                                                                                                  |
+| `exempt`    | The communities that have everything, for example your own ones: the cuid of the community (`php artisan plans:show <short name>` prints it), a reason, and the last day or `null`                                                                                                         |
+
+Check the file before your instance reads it:
+
+```bash
+php artisan plans:check <path of the file>
+```
+
+It prints every mistake with its place, and it changes nothing. It also says what the communities of a plan would lose. **A feature that you take out of a plan is gone at once for the communities of this plan**, without the days that the end of a plan gives.
+
+#### Turn it on, and after each change of the file
+
+The configuration holds the plans, so each process needs a restart. On a server without Docker:
+
+```bash
+php artisan optimize
+php artisan plans:settle
+php artisan queue:restart
+php artisan reverb:restart
+sudo systemctl reload php8.5-fpm
+```
+
+With Docker, `up -d` alone does not see a file that changed:
+
+```bash
+docker compose -f compose.production.yaml up -d --force-recreate --wait
+```
+
+1. `plans:settle` gives each community the plan of its reasons. The image runs it at each start, after the migrations, and the scheduler each night.
+2. A file with a mistake stops the start, with the text of `plans:check`. So does a `PLANS_FILE` that names no file.
+3. A file without a plan that a community got by hand, or that is kept for it, stops the start too. Put the plan back: without `prices` it is not for sale. In this version a plan that a community got cannot leave the file, because the community keeps it also after its end.
+4. With your first plans, each community that is private, joined by invitation, or has a program or a coming event in a live room keeps everything that it had. Until the end of a plan is built (#1911), what is kept has no last day.
+5. To stop, take the file away, or put `plans` in `FEATURES_OFF`. Every community then has everything that is on, and nothing is deleted.
+
+#### Give a plan by hand
+
+```bash
+php artisan plans:show                       # the communities that have more than the first plan
+php artisan plans:show <short name>          # what one community can use, how much it uses, and its history
+php artisan plans:give <short name> <plan> --reason="A friend of the site" --until=2027-06-30 --as=<address>
+php artisan plans:end <id> --reason="The help is over" --as=<address>
+```
+
+1. `<plan>` is a key of your file, or `all` for an exemption: everything that a plan can hold.
+2. `--until` is the last day, in UTC. It counts in full. Without it, the plan has no last day.
+3. `--as` names the administrator who does it: an account of `COMMUNITY_RESERVED_NAMES_OWNERS`, with a verified address. Without it, the record names nobody.
+4. **The owner gets an email with the reason**, for a plan that you give and for one that you end. So write the reason for them. They never read who did it: it says "the team of" your site.
+5. The largest plan counts. A plan that you give again takes the place of the first one, so nothing is lost on the way.
+6. When a plan ends, the community keeps what it could do. So a plan that you gave to the wrong community cannot be taken back at once: `plans:end` ends it, and what it gave stays as "of before" for this community.
+7. The record stays until the community is deleted: the plan, the dates, the reasons and the account. The block `{{#feature plans}}` of the template of the privacy policy says it. Add it to your own text, and change its `updated` date.
 
 ### Films of replays
 
@@ -486,7 +556,8 @@ The scheduled tasks:
 8. `access:settle`, every minute (#1452): ends the access of a member whose end passed, and opens the access whose start came. An access ends at most about a minute after its time. When the scheduler stopped for some time, the first run does the work of the runs that did not come. `php artisan app:health` names a scheduler that did not run for 5 minutes.
 9. `access:compare`, every day at 02:50 (#1452): compares the access of each member with its reasons. It repairs a difference and writes an error in the log. There is no difference when everything works.
 10. `access:remind`, every 5 minutes (#1452): the reminder before the end of an access, in the application and by email, at 08:00 in the time zone of the member. Each reminder goes once for each end, and none goes for an end that passed. The email needs the worker of the queue `mail`.
-11. `storage:compare`, every day at 04:10 (#1909): compares the files of the communities with their rows in the database, and logs how many files are missing, have no row or have another size, with the first 10 paths of each. It leaves out what is younger than one day, and it changes nothing. Run `php artisan storage:compare` to see the numbers.
+11. `plans:settle`, every day at 00:10 (#1910): ends the plans whose last day is over, and gives each community the plan of its reasons ([Plans](#plans)). Without plans it does nothing.
+12. `storage:compare`, every day at 04:10 (#1909): compares the files of the communities with their rows in the database, and logs how many files are missing, have no row or have another size, with the first 10 paths of each. It leaves out what is younger than one day, and it changes nothing. Run `php artisan storage:compare` to see the numbers.
 
 The periods come from `config/retention.php` (see step 4).
 
@@ -656,6 +727,7 @@ npm ci
 npm run build
 php artisan migrate --force
 php artisan optimize
+php artisan plans:settle     # only with a file of plans: without one it does nothing
 php artisan queue:restart    # the workers restart with the new code
 php artisan reverb:restart   # the WebSocket server restarts with the new code
 sudo systemctl reload php8.5-fpm
@@ -805,7 +877,7 @@ Every service of `compose.production.yaml` writes its log with the `local` drive
 
 ### Health checks
 
-`/up` answers without touching the database: Docker and the proxy use it. `php artisan app:health` is the deep check: it tests the database, the migrations, the cache, the queue connection, the mail worker (`mail-queue`, with the `database` queue only: it fails when a job of the mail queue waits for more than 10 minutes and the worker ended no job of that queue in the same time, so a long backlog behind the rate limit is not a failure) and Reverb, prints one line per check and exits with 1 when one fails. With [live rooms](#live-rooms), it also tests the media server: a problem there is a line `WARN` and leaves the exit code alone, because the application works without it (`--only=rooms` exits with 1). Without live rooms there is no such line, and `--only=rooms` says that they are not set. The line `media` warns in the same way, about what your instance has: the disk of the [films](#films-of-replays), when it stores one, and the [recorder](#recordings-of-live-rooms), when it is set. An instance with neither has no such line. `--json` prints one JSON object with the same results. It runs only on the command line, so it shows no detail to the internet.
+`/up` answers without touching the database: Docker and the proxy use it. `php artisan app:health` is the deep check: it tests the database, the migrations, the cache, the queue connection, the mail worker (`mail-queue`, with the `database` queue only: it fails when a job of the mail queue waits for more than 10 minutes and the worker ended no job of that queue in the same time, so a long backlog behind the rate limit is not a failure) and Reverb, prints one line per check and exits with 1 when one fails. With [live rooms](#live-rooms), it also tests the media server: a problem there is a line `WARN` and leaves the exit code alone, because the application works without it (`--only=rooms` exits with 1). Without live rooms there is no such line, and `--only=rooms` says that they are not set. The line `media` warns in the same way, about what your instance has: the disk of the [films](#films-of-replays), when it stores one, and the [recorder](#recordings-of-live-rooms), when it is set. An instance with neither has no such line. With [plans](#plans), the line `plans` warns when the file has no plan that a community needs, or when `plans:settle` did not end for 26 hours. `--json` prints one JSON object with the same results. It runs only on the command line, so it shows no detail to the internet.
 
 ### Live rooms
 
@@ -1015,6 +1087,7 @@ docker compose -f compose.production.yaml exec app php artisan about
 docker compose -f compose.production.yaml exec app php artisan uploads:build-sizes
 docker compose -f compose.production.yaml exec app php artisan uploads:measure
 docker compose -f compose.production.yaml exec app php artisan communities:export <community-slug>
+docker compose -f compose.production.yaml exec app php artisan plans:show
 ```
 
 The export commands write under `storage/app`, which is the `storage` volume.
@@ -1054,6 +1127,7 @@ npm run build
 if [ -f artisan ]; then
     $FORGE_PHP artisan migrate --force
     $FORGE_PHP artisan optimize
+    $FORGE_PHP artisan plans:settle
     $FORGE_PHP artisan queue:restart
     $FORGE_PHP artisan reverb:restart
 fi
