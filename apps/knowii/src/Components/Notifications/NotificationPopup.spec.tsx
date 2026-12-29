@@ -76,6 +76,22 @@ describe('the pop-up (#1476, design 5.3 and 9.4)', () => {
     expect(popup.querySelector('[aria-live], [role="status"], [role="alert"]')).toBeNull();
   });
 
+  it('is a landmark of its own, so no part of the page is outside the landmarks (axe)', async () => {
+    vi.useRealTimers();
+    render(
+      <>
+        <main>
+          <h1>The page</h1>
+        </main>
+        <NotificationPopup text={text} href="/posts/a" onOpen={vi.fn()} onClose={vi.fn()} />
+      </>,
+    );
+
+    expect(screen.getByRole('region', { name: 'New for you' })).toBe(screen.getByTestId('notification-popup'));
+    const { violations } = await axe.run(document.body, { runOnly: ['region', 'landmark-unique'] });
+    expect(violations).toEqual([]);
+  });
+
   it('never takes the focus', () => {
     renderPopup();
 
