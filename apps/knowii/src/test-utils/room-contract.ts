@@ -1,0 +1,262 @@
+import type { ConnectedPerson, ConnectionPlace, ConnectionState, RoomConnection } from '@/Components/Rooms/connection';
+import { CannotConnect, NotAllowed } from '@/Components/Rooms/connection';
+
+/*
+ * What a RoomConnection does, for the two that exist (#1933): Vitest runs it with FalseConnection (room-contract.spec.ts), and
+ * tools/test/rooms.sh with LiveKitConnection, a browser and a real media server (tools/test/room-browser.mjs). So the tests of the
+ * screens stand on what the media server does. It imports no library of tests, because it runs in a page too.
+ */
+
+export interface ContractWorld {
+  connection: () => RoomConnection;
+  /**
+   * Our server: it makes a room, signs places, gives the right to send a camera, turns a microphone off, takes a person out and ends a
+   * room
+   */
+  openRoom: () => Promise<string>;
+  sign: (room: string, cuid: string, options?: { lasts?: number; isOurs?: boolean }) => Promise<ConnectionPlace>;
+  allowCamera: (room: string, cuid: string, isAllowed: boolean) => Promise<void>;
+  mute: (room: string, cuid: string) => Promise<void>;
+  remove: (room: string, cuid: string) => Promise<void>;
+  endRoom: (room: string) => Promise<void>;
+  track: (kind: 'microphone' | 'camera') => MediaStreamTrack;
+  /**
+   * A video element that is in the page
+   */
+  element: () => HTMLVideoElement;
+}
+
+export interface ContractCase {
+  name: string;
+  run: (world: ContractWorld) => Promise<void>;
+}
+
+const WAITS_MS = 10_000;
+const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+
+function holds(isTrue: boolean, what: string): void {
+  if (!isTrue) {
+    throw new Error(`It does not hold: ${what}`);
+  }
+}
+
+async function becomes(what: string, isTrue: () => boolean): Promise<void> {
+  const end = Date.now() + WAITS_MS;
+  while (!isTrue()) {
+    if (Date.now() > end) {
+      throw new Error(`It did not happen: ${what}`);
+    }
+    await wait(20);
+  }
+}
+
+const reaches = (one: RoomConnection, what: string, isTrue: (state: ConnectionState) => boolean): Promise<void> =>
+  becomes(what, () => isTrue(one.getState()));
+
+const person = (one: RoomConnection, cuid: string): ConnectedPerson | undefined => one.getState().people.find((each) => each.cuid === cuid);
+
+async function refusal(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error('It was not refused');
+}
+
+async function goIn(world: ContractWorld, room: string, cuid: string): Promise<RoomConnection> {
+  const connection = world.connection();
+  await connection.connect(await world.sign(room, cuid));
+  return connection;
+}
+
+async function opensNothing(world: ContractWorld, place: ConnectionPlace): Promise<void> {
+  const connection = world.connection();
+  const error = await refusal(connection.connect(place));
+  holds(error instanceof CannotConnect && error.why === 'place', `the place opens nothing (${String(error)})`);
+  holds(connection.getState().status === 'new' && connection.getState().people.length === 0, 'the connection is new again');
+  await connection.close();
+}
+
+export const ROOM_CONTRACT: ContractCase[] = [
+  {
+    name: 'a place that is too old opens nothing',
+    run: async (world) => {
+      const room = await world.openRoom();
+      // The real one accepts a place for a minute more
+      await opensNothing(world, await world.sign(room, 'ada', { lasts: -300 }));
+    },
+  },
+  {
+    name: 'a place with another signature opens nothing',
+    run: async (world) => opensNothing(world, await world.sign(await world.openRoom(), 'ada', { isOurs: false })),
+  },
+  {
+    name: 'a place for a room that is not there opens nothing',
+    run: async (world) => {
+      await opensNothing(world, await world.sign('room-of-nobody', 'ada'));
+      const room = await world.openRoom();
+      const place = await world.sign(room, 'ada');
+      await world.endRoom(room);
+      await opensNothing(world, place);
+    },
+  },
+  {
+    name: 'the same connection takes another place after a refusal',
+    run: async (world) => {
+      const room = await world.openRoom();
+      const ada = world.connection();
+      await refusal(ada.connect(await world.sign(room, 'ada', { isOurs: false })));
+      await ada.connect(await world.sign(room, 'ada'));
+      await reaches(ada, 'Ada is in', (state) => state.status === 'open' && state.people.length === 1);
+      holds(ada.getState().closed === null, 'nothing says that it closed');
+      await ada.close();
+    },
+  },
+  {
+    name: 'two people see each other, and what they send',
+    run: async (world) => {
+      const room = await world.openRoom();
+      const ada = await goIn(world, room, 'ada');
+      const ben = await goIn(world, room, 'ben');
+      await reaches(ada, 'Ada sees Ben', () => person(ada, 'ben') !== undefined);
+      await reaches(ben, 'Ben sees Ada', () => person(ben, 'ada') !== undefined);
+      holds(ada.getState().people[0]?.isMe === true && person(ada, 'ben')?.isMe === false, 'the own person comes first');
+      holds(
+        ada.getState().people.every((one) => !one.microphone && !one.camera),
+        'nobody sends anything at first',
+      );
+      const track = world.track('microphone');
+      await ada.send('microphone', track);
+      holds(person(ada, 'ada')?.microphone === true, 'the own microphone is on');
+      await reaches(ben, 'Ben hears Ada', () => person(ben, 'ada')?.microphone === true);
+      await ada.send('microphone', null);
+      await reaches(ben, 'the microphone of Ada is off', () => person(ben, 'ada')?.microphone === false);
+      holds(track.readyState === 'live', 'the track is not stopped');
+      await ada.send('microphone', track);
+      await reaches(ben, 'Ben hears Ada again', () => person(ben, 'ada')?.microphone === true);
+      // Another microphone, in the place of the first
+      await ada.send('microphone', world.track('microphone'));
+      holds(track.readyState === 'live' && person(ada, 'ada')?.microphone === true, 'the first track is not stopped');
+      await ada.close();
+      await reaches(ben, 'Ada is gone', () => person(ben, 'ada') === undefined);
+      holds(ada.getState().status === 'closed' && ada.getState().closed === 'left', 'Ada left');
+      await ben.close();
+    },
+  },
+  {
+    name: 'a camera needs the right of our server, and ends with it',
+    run: async (world) => {
+      const room = await world.openRoom();
+      const ada = await goIn(world, room, 'ada');
+      const ben = await goIn(world, room, 'ben');
+      await ada.send('microphone', world.track('microphone'));
+      const camera = world.track('camera');
+      holds((await refusal(ada.send('camera', camera))) instanceof NotAllowed, 'no camera without the right');
+      holds(person(ada, 'ada')?.camera === false, 'the camera is off');
+      await world.allowCamera(room, 'ada', true);
+      await ada.send('camera', camera);
+      await reaches(ben, 'Ben sees the camera of Ada', () => person(ben, 'ada')?.camera === true);
+      const [mine, hers] = [world.element(), world.element()];
+      const stops = [ada.show('ada', 'camera', mine), ben.show('ada', 'camera', hers)];
+      await becomes('the two pictures show', () => mine.srcObject !== null && hers.srcObject !== null);
+      stops.forEach((stop) => stop());
+      holds(mine.srcObject === null && hers.srcObject === null, 'the pictures are gone after the stop');
+
+      await world.allowCamera(room, 'ada', false);
+      await reaches(ada, 'Ada reads that her camera is off', () => person(ada, 'ada')?.camera === false);
+      await reaches(ben, 'Ben does not see her', () => person(ben, 'ada')?.camera === false);
+      holds(person(ben, 'ada')?.microphone === true && ada.getState().status === 'open', 'the microphone goes on');
+      await ada.close();
+      await ben.close();
+    },
+  },
+  {
+    name: 'a camera that goes off and on again shows again',
+    run: async (world) => {
+      const room = await world.openRoom();
+      const ada = await goIn(world, room, 'ada');
+      const ben = await goIn(world, room, 'ben');
+      for (let turn = 0; turn < 2; turn += 1) {
+        await world.allowCamera(room, 'ada', true);
+        await ada.send('camera', world.track('camera'));
+        await reaches(ben, 'Ben sees Ada', () => person(ben, 'ada')?.camera === true);
+        await ada.send('camera', null);
+        await reaches(ben, 'Ben does not see Ada', () => person(ben, 'ada')?.camera === false);
+      }
+      await ada.close();
+      await ben.close();
+    },
+  },
+  {
+    name: 'our server turns a microphone off, and the person turns it on again',
+    run: async (world) => {
+      const room = await world.openRoom();
+      const ada = await goIn(world, room, 'ada');
+      const track = world.track('microphone');
+      await ada.send('microphone', track);
+      // The real one knows the track a moment later
+      await wait(300);
+      await world.mute(room, 'ada');
+      await reaches(ada, 'the microphone of Ada is off', () => person(ada, 'ada')?.microphone === false);
+      await ada.send('microphone', track);
+      holds(person(ada, 'ada')?.microphone === true, 'it is on again');
+      await ada.close();
+    },
+  },
+  {
+    name: 'the same person on a second device ends the first',
+    run: async (world) => {
+      const room = await world.openRoom();
+      const phone = await goIn(world, room, 'ada');
+      const laptop = await goIn(world, room, 'ada');
+      await reaches(phone, 'the phone is closed', (state) => state.status === 'closed');
+      holds(phone.getState().closed === 'elsewhere', `it says why (${phone.getState().closed})`);
+      await wait(1500);
+      holds(phone.getState().status === 'closed' && laptop.getState().status === 'open', 'the phone does not come back');
+      await laptop.close();
+    },
+  },
+  {
+    name: 'a person whom our server took out is out, and comes in again with a new place',
+    run: async (world) => {
+      const room = await world.openRoom();
+      const earlier = await world.sign(room, 'ada');
+      const ada = await goIn(world, room, 'ada');
+      await world.remove(room, 'ada');
+      await reaches(ada, 'Ada is out', (state) => state.status === 'closed');
+      holds(ada.getState().closed === 'out' && ada.getState().people.length === 0, `it says why (${ada.getState().closed})`);
+      await opensNothing(world, earlier);
+      await wait(1500);
+      const again = await goIn(world, room, 'ada');
+      holds(again.getState().status === 'open', 'Ada is in again');
+      await again.close();
+    },
+  },
+  {
+    name: 'the end of the room ends it for everybody',
+    run: async (world) => {
+      const room = await world.openRoom();
+      const all = [await goIn(world, room, 'ada'), await goIn(world, room, 'ben')];
+      await world.endRoom(room);
+      for (const one of all) {
+        await reaches(one, 'it is closed', (state) => state.status === 'closed');
+        holds(one.getState().closed === 'over', `it says why (${one.getState().closed})`);
+      }
+    },
+  },
+  {
+    name: 'before the start and after the end nothing is sent, without an error',
+    run: async (world) => {
+      const room = await world.openRoom();
+      const ada = world.connection();
+      await ada.send('microphone', world.track('microphone'));
+      await ada.connect(await world.sign(room, 'ada'));
+      holds(person(ada, 'ada')?.microphone === false, 'what came before the start is not sent');
+      await ada.close();
+      await ada.send('microphone', world.track('microphone'));
+      await ada.close();
+      holds(ada.getState().closed === 'left' && ada.getState().people.length === 0, 'it stays closed');
+    },
+  },
+];

@@ -1,0 +1,114 @@
+/*
+ * What a live room asks of the media server from a browser (#1933, rooms design 15). Two classes answer: LiveKitConnection, which
+ * loads when a person presses "Join", and the FalseConnection of the tests. One contract holds both (test-utils/room-contract.ts).
+ *
+ * Who owns what, and nothing is in two places:
+ * - RoomDevices: the camera and the microphone of this person, with the permission and the choice;
+ * - RoomConnection: who is connected, what they send, who speaks, and the sound of the others;
+ * - RoomSession: the step of this person, and what our server says (names, rights, times);
+ * - the view: the kept picture and "Show everybody".
+ */
+import { Watched } from './watched';
+
+/**
+ * `screen` comes with the shared screen (R2b of the design)
+ */
+export type RoomSource = 'microphone' | 'camera' | 'screen';
+
+export interface ConnectionPlace {
+  url: string;
+  token: string;
+}
+
+export interface ConnectedPerson {
+  /**
+   * The only name that the media server knows. The names of people come from our server
+   */
+  cuid: string;
+  isMe: boolean;
+  microphone: boolean;
+  camera: boolean;
+  screen: boolean;
+  speaking: boolean;
+  weak: boolean;
+}
+
+/**
+ * `left`: our own `close`. `over`: the room is gone. `out`: our server took this person out. `elsewhere`: the same person came in on
+ * another device. `lost`: the connection broke, and no reason came
+ */
+export type ClosedBecause = 'left' | 'over' | 'out' | 'elsewhere' | 'lost';
+
+/**
+ * `place`: the place opens nothing. It is too old, it was signed in the second of a "Leave", or the room is gone: the media server
+ * gives one answer for all of them, and our server knows which. `network`: nothing gets through. `browser`: it cannot do it
+ */
+export type NoWay = 'place' | 'network' | 'browser';
+
+export class CannotConnect extends Error {
+  constructor(readonly why: NoWay) {
+    super(why);
+    this.name = 'CannotConnect';
+  }
+}
+
+/**
+ * Our server did not give the right to send this source
+ */
+export class NotAllowed extends Error {
+  constructor(source: RoomSource) {
+    super(source);
+    this.name = 'NotAllowed';
+  }
+}
+
+export interface ConnectionState {
+  /**
+   * `again`: the connection broke, and the client tries again by itself
+   */
+  status: 'new' | 'connecting' | 'open' | 'again' | 'closed';
+  closed: ClosedBecause | null;
+  people: readonly ConnectedPerson[];
+  /**
+   * The browser holds the sound back until a press
+   */
+  soundWaits: boolean;
+}
+
+export const NEW_CONNECTION: ConnectionState = { status: 'new', closed: null, people: [], soundWaits: false };
+
+export interface RoomConnection {
+  getState: () => ConnectionState;
+  subscribe: (listener: () => void) => () => void;
+  /**
+   * Call it in a press: a phone gives sound to a press only
+   */
+  unlockSound: () => Promise<void>;
+  /**
+   * @throws {CannotConnect} The connection is new again then, and takes another place
+   */
+  connect: (place: ConnectionPlace) => Promise<void>;
+  /**
+   * Sends a track, another one in its place, or nothing (null). The track stays the one of the caller: it is never stopped here.
+   * Before `connect` and after the end, nothing is sent
+   *
+   * @throws {NotAllowed}
+   */
+  send: (source: RoomSource, track: MediaStreamTrack | null) => Promise<void>;
+  /**
+   * Shows the picture of a person in this element, also when a new one takes its place, until the returned stop
+   */
+  show: (cuid: string, source: 'camera' | 'screen', element: HTMLVideoElement) => () => void;
+  close: () => Promise<void>;
+}
+
+export type MakesConnection = () => Promise<RoomConnection>;
+
+/**
+ * The state of a connection, for the two classes
+ */
+export abstract class WatchedConnection extends Watched<ConnectionState> {
+  constructor() {
+    super(NEW_CONNECTION);
+  }
+}
