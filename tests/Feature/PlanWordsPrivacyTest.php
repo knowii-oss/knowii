@@ -56,6 +56,19 @@ function planWordsAnswer(?string $role, string $address): string
     return $response->status().' '.json_encode($body);
 }
 
+const PLAN_WORDS = '/(?<![a-z])plans?(?![a-z])|[a-z]Plans?(?![a-z])|plan_|\b(acorn|birch|oak|forest)\b|zebra/i';
+
+test('the words that the scan looks for are the ones of the stored plans', function () {
+    foreach (DB::table('community_plan_grants')->get(['plan_key', 'reason', 'end_reason']) as $row) {
+        foreach (array_filter((array) $row) as $value) {
+            expect(preg_match(PLAN_WORDS, json_encode(['value' => $value])))->toBe(1, $value);
+        }
+    }
+    foreach (['canViewPlan', 'plan_key', 'plans:read', 'Your plan'] as $word) {
+        expect(preg_match(PLAN_WORDS, $word))->toBe(1, $word);
+    }
+});
+
 test('a member, a moderator and a visitor never read a word about a plan', function (?string $role) {
     $api = '/'.ApiRoutes::BASE_PATH;
     $slug = ['communitySlug' => $this->community->slug];
@@ -69,7 +82,7 @@ test('a member, a moderator and a visitor never read a word about a plan', funct
     foreach ($addresses as $address) {
         $answer = planWordsAnswer($role, $address);
         $read += (int) str_starts_with($answer, '200');
-        expect(preg_match('/(?<![a-z])plans?(?![a-z])|[a-z]Plans?(?![a-z])|plan_|\b(acorn|birch|oak|forest)\b|zebra/i', $answer, $found))->toBe(0, "{$address} for ".($role ?? 'a visitor').': '.($found[0] ?? ''));
+        expect(preg_match(PLAN_WORDS, $answer, $found))->toBe(0, "{$address} for ".($role ?? 'a visitor').': '.($found[0] ?? ''));
     }
     expect($read)->toBeGreaterThanOrEqual($role === null ? 2 : 8);
 })->with(['member', 'moderator', 'a visitor' => null]);

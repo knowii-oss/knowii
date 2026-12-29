@@ -34,9 +34,9 @@ class GivePlanCommand extends Command
 
             return self::FAILURE;
         }
-        $as = (string) $this->option('as');
-        $administrator = $as === '' ? null : InstancePlans::administrator($as);
-        if ($as !== '' && $administrator === null) {
+        $as = $this->option('as');
+        $administrator = is_string($as) ? InstancePlans::administrator($as) : null;
+        if ($as !== null && $administrator === null) {
             $this->error('This is not the address of an administrator of the instance. They are the accounts of COMMUNITY_RESERVED_NAMES_OWNERS, with a verified address.');
 
             return self::FAILURE;
@@ -59,6 +59,7 @@ class GivePlanCommand extends Command
 
         $this->line(OutputFormatter::escape("{$community->name} got ".InstancePlans::line($grant)));
         $this->line(OutputFormatter::escape('What counts now: '.InstancePlans::inWords($community->refresh()).'.'));
+        $this->line(InstancePlans::mail($community));
 
         return self::SUCCESS;
     }

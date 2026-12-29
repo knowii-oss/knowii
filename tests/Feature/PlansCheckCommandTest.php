@@ -35,7 +35,8 @@ function plansFileWith(Closure $change): string
 }
 
 test('a right file is right, before the instance has plans', function () {
-    expect(plansCheck(base_path('deploy/plans.example.json')))->toBe([0, "The file is right. Plans: Free, Standard, Plus. Packs: 2. Exemptions: 0.\n"])
+    $names = implode(', ', array_column(json_decode((string) file_get_contents(base_path('deploy/plans.example.json')), true)['plans'], 'name'));
+    expect(plansCheck(base_path('deploy/plans.example.json')))->toBe([0, "The file is right. Plans: {$names}. Packs: 2. Exemptions: 0.\n"])
         ->and(plansCheck(null))->toBe([0, "This instance has no plans.\n"]);
 });
 
@@ -100,4 +101,12 @@ test('a plan that gets smaller is no warning while no community has it', functio
     });
 
     expect(plansCheck($file))->toBe([0, "The file is right. Plans: Acorn, Oak, Forest. Packs: 1. Exemptions: 0.\n"]);
+});
+
+test('the check of now says that the file of the instance is gone', function () {
+    plansConfigured();
+    config()->set('plans.file', '/etc/not/there.json');
+
+    [$code, $text] = plansCheck(null);
+    expect($code)->toBe(1)->and($text)->toContain('The file of this instance is gone: /etc/not/there.json.');
 });

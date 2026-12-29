@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Contracts\Mail\ChecksMailBudgets;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiPlanEndKind;
 use App\Models\Community;
@@ -18,7 +19,8 @@ final class InstancePlans
 {
     public static function community(string $name): ?Community
     {
-        return Community::query()->where('slug', $name)->first() ?? Community::query()->where('cuid', $name)->first();
+        // The cuid first: it is the name of one community for ever, and a short name can change
+        return Community::query()->where('cuid', $name)->first() ?? Community::query()->where('slug', $name)->first();
     }
 
     public static function administrator(string $address): ?User
@@ -26,6 +28,18 @@ final class InstancePlans
         $user = User::query()->whereRaw('lower(email) = ?', [mb_strtolower(trim($address))])->first();
 
         return InstanceAdministrators::has($user) ? $user : null;
+    }
+
+    /**
+     * Whether the owner gets the email about an act, so that the operator can tell the owner in another way
+     */
+    public static function mail(Community $community): string
+    {
+        return match (true) {
+            ModerationNotices::mailRefusal($community->owner) !== null => 'The owner gets no email: the address is not verified, or it refuses emails. Tell the owner yourself.',
+            app(ChecksMailBudgets::class)->isHeld() => 'The owner gets no email while the budget of the emails is used up. Tell the owner yourself.',
+            default => 'The owner gets an email with the reason.',
+        };
     }
 
     /**

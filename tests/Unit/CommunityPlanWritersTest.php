@@ -57,6 +57,39 @@ test('only these files name the plan of a community', function () {
     ]);
 });
 
+test('only these files ask for a plan: a rule about who reads never does', function () {
+    // An allow list. Everything else asks Features, which answers with a feature or a number
+    expect(planFilesThatHold('/\b(CommunityPlan|Plans|Plan|PlansCheck|PlansFile)::|\buse App.Support.(CommunityPlan|Plans.\w+);/'))->toBe([
+        'app/Actions/Communities/CreateCommunity.php',
+        'app/Actions/Communities/ExportCommunity.php',
+        'app/Actions/Plans/EndCommunityPlan.php',
+        'app/Actions/Plans/GiveCommunityPlan.php',
+        'app/Console/Commands/CheckPlansCommand.php',
+        'app/Console/Commands/HealthCheckCommand.php',
+        'app/Console/Commands/SettlePlansCommand.php',
+        'app/Console/Commands/ShowPlansCommand.php',
+        'app/Support/CommunityPlan.php',
+        'app/Support/Features.php',
+        'app/Support/InstancePlans.php',
+        'app/Support/PlanMailWords.php',
+        'app/Support/Plans/Plan.php',
+        'app/Support/Plans/Plans.php',
+        'app/Support/Plans/PlansCheck.php',
+    ]);
+});
+
+test('only the commands of the server act without a person', function () {
+    // A request always has one: a controller calls give() and end(), which ask who it is
+    expect(planFilesThatHold('/\b(give|end)FromTheServer\(/'))->toBe([
+        'app/Actions/Plans/EndCommunityPlan.php',
+        'app/Actions/Plans/GiveCommunityPlan.php',
+        'app/Console/Commands/EndPlanCommand.php',
+        'app/Console/Commands/GivePlanCommand.php',
+        'app/Contracts/Plans/EndsCommunityPlans.php',
+        'app/Contracts/Plans/GivesCommunityPlans.php',
+    ]);
+});
+
 test('only one class writes the plan, and only the acts of an administrator write what they gave', function () {
     // The model only says that the day is a date
     expect(planFilesThatHold('/(plan_key|kept_plan_key|plan_lost_on)[\'"]?\s*(=>(?! .date.)|=(?![=>]))/'))->toBe([
@@ -64,7 +97,14 @@ test('only one class writes the plan, and only the acts of an administrator writ
         'app/Actions/Plans/GiveCommunityPlan.php',
         'app/Support/CommunityPlan.php',
     ])
-        ->and(planFilesThatHold('/CommunityPlanGrant::[^;]*->(create|insert|update|delete|save|upsert|forceDelete)\(/'))->toBe(['app/Actions/Plans/GiveCommunityPlan.php', 'app/Support/CommunityPlan.php'])
+        // What was kept, and since when, is of the one class
+        ->and(planFilesThatHold('/(kept_plan_key|plan_lost_on)[\'"]?\s*(=>(?! .date.)|=(?![=>]))/'))->toBe(['app/Support/CommunityPlan.php'])
+        // Also a write through a row that was read before
+        ->and(array_values(array_intersect(planFilesThatHold('/\b(CommunityPlanGrant|community_plan_grants)\b/'), planFilesThatHold('/->(create|insert|insertGetId|update|updateOrCreate|firstOrCreate|delete|save|saveQuietly|upsert|forceDelete|forceFill)\(/'))))->toBe([
+            'app/Actions/Plans/EndCommunityPlan.php',
+            'app/Actions/Plans/GiveCommunityPlan.php',
+            'app/Support/CommunityPlan.php',
+        ])
         ->and(planFilesThatHold('/\bCommunityPlan::(settle|start|settleAll)\(/'))->toBe([
             'app/Actions/Communities/CreateCommunity.php',
             'app/Actions/Plans/EndCommunityPlan.php',
@@ -75,5 +115,5 @@ test('only one class writes the plan, and only the acts of an administrator writ
 
 test('one class reads the file of the plans', function () {
     expect(planFilesThatHold('/config\([^)]*[\'"]plans\b/'))->toBe(['app/Support/Plans/Plans.php'])
-        ->and(planFilesThatHold('/config\(\)->\w+\([\'"]plans\b/'))->toBe([]);
+        ->and(planFilesThatHold('/(config\(\)->|\bConfig::)\w+\([\'"]plans\b/'))->toBe([]);
 });

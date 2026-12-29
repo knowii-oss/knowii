@@ -283,7 +283,8 @@ function changesAtTheSameMoment(Closure $first, Closure $second, string $waitsAt
         } catch (QueryException $e) {
             $isStopped = $e->getCode() === '55P03';
         }
-        $other->statement('SET lock_timeout = 0');
+        // A change that never asks for the row fails here, with the name of its test
+        $other->statement("SET lock_timeout = '5s'");
         $other->beforeExecuting(static function (string $query) use ($default, $waitsAt, &$isOver): void {
             if (! $isOver && preg_match($waitsAt, $query) === 1) {
                 $isOver = true;

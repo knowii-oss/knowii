@@ -63,7 +63,7 @@ class CommunityPlanGrant extends Model
     /**
      * @var list<string>
      */
-    protected $hidden = ['id', 'community_id', 'given_by_id', 'ended_by_id'];
+    protected $hidden = ['id', 'community_id', 'given_by_id', 'ended_by_id', 'givenBy', 'endedBy'];
 
     /**
      * @return array<string, string>

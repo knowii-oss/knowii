@@ -30,6 +30,11 @@ class CheckPlansCommand extends Command
     {
         $given = $this->argument('file');
         $file = is_string($given) && $given !== '' ? $given : Plans::file();
+        if ($file !== null && $given === null && Plans::exist() && ! file_exists($file)) {
+            $this->error(OutputFormatter::escape("The file of this instance is gone: {$file}. With PLANS_FILE, the next start stops. Without it, the instance has no plans from the next start."));
+
+            return self::FAILURE;
+        }
         if ($file === null || ($given === null && ! file_exists($file))) {
             $this->line('This instance has no plans'.($file === null ? '.' : ": {$file} is not there."));
 
@@ -49,7 +54,7 @@ class CheckPlansCommand extends Command
 
         $this->line(OutputFormatter::escape('The file is right. Plans: '.implode(', ', array_column($read['plans'], 'name')).'. Packs: '.count($read['packs']).'. Exemptions: '.count($read['exempt']).'.'));
         if (Features::isSwitchedOff(KnowiiFeature::Plans)) {
-            $this->warn('- This instance has no plans, because FEATURES_OFF names them. Nothing else reads the file.');
+            $this->warn('- This instance has no plans, because FEATURES_OFF names them. The start still reads the file, so a mistake in it still stops the start.');
         }
         foreach (PlansCheck::warnings($read) as $warning) {
             $this->warn(OutputFormatter::escape('- '.$warning));
@@ -74,7 +79,7 @@ class CheckPlansCommand extends Command
             return false;
         }
         foreach ($missing as $problem) {
-            $this->error(OutputFormatter::escape($problem.'. The instance does not start without it.'));
+            $this->error(OutputFormatter::escape($problem.'. `plans:settle` refuses the file without it, and with Docker the instance does not start.'));
         }
 
         return $missing !== [];

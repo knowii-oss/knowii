@@ -6,8 +6,8 @@ use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 
 /**
- * The administrators of the instance (ADR 0036, ADR 0090): the accounts of `COMMUNITY_RESERVED_NAMES_OWNERS`, with a verified address
- * (an account without one could claim any address). They give a reserved name to a community, own as many communities as they want
+ * The administrators of the instance (ADR 0036, ADR 0090): the accounts of `COMMUNITY_RESERVED_NAMES_OWNERS`, with a verified
+ * address. They give a reserved name to a community, own as many communities as they want
  * (ADR 0077), and give a plan by hand (#1910).
  */
 final class InstanceAdministrators

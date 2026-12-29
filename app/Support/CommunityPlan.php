@@ -23,8 +23,9 @@ use Illuminate\Support\Facades\DB;
  * without a reason it is the first plan of the file. When the plan gets smaller, the one of before is kept with the day of it: what
  * worked until now goes on. A smaller number alone is no loss, because a community that is over a number keeps what it has.
  *
- * A run that comes late, or twice, gives the same result. It takes the lock of the community, so two acts come one after the other.
- * `current` is what counts: Features asks it, and nothing else decides with a plan.
+ * A second run changes nothing. A run that comes late gives the same plans, and the day of a loss is the day of the run that found
+ * it: the time of the community starts when somebody can tell it. It takes the lock of the community, so two acts come one after
+ * the other. `current` is what counts: Features asks it, and nothing else decides with a plan.
  * It tells nobody, and `updated_at` stays. Without plans it reads and writes nothing: what is stored counts again when the file is
  * back. A personal community has no plan of its own.
  */

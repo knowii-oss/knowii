@@ -14,10 +14,12 @@ use App\Models\Program;
 use App\Models\Space;
 use App\Models\User;
 use App\Support\CommunityPlan;
+use App\Support\Features;
 use App\Support\Plans\Plans;
 use App\Support\SchedulerActivity;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -119,6 +121,15 @@ test('a smaller number alone is no loss', function () {
     planByHand($community, 'oak');
 
     expect(planSettled($community))->toBe(['oak', null, null]);
+});
+
+test('a plan with the same features and without the rule for a private community is a loss', function () {
+    config()->set('plans.plans.1.features', config('plans.plans.2.features'));
+    $community = plainCommunity();
+    DB::table('communities')->where('id', $community->id)->update(['plan_key' => 'oak']);
+    planByHand($community, 'birch');
+
+    expect(planSettled($community))->toBe(['birch', 'oak', '2027-03-10'])->and(Features::canBePrivate($community->refresh()))->toBeTrue();
 });
 
 test('a series of acts never takes away what worked, and a second run changes nothing', function (int $seed) {
@@ -371,10 +382,61 @@ test('the check of a new file counts who loses something, and refuses a file wit
     };
 
     $this->artisan('plans:check', ['file' => $write(static fn (array $file): array => array_replace($file, ['plans' => array_map(static fn (array $plan): array => $plan['key'] === 'oak' ? [...$plan, 'features' => ['programs']] : $plan, $file['plans'])]))])
-        ->expectsOutput('- The plan "oak" loses: rooms. 1 community has it, and can make nothing new with this from the next start')->assertSuccessful();
+        ->expectsOutput('- The plan "oak" loses: rooms. It counts for 1 community: nothing new with this from the next start')->assertSuccessful();
     $this->artisan('plans:check', ['file' => $write(static fn (array $file): array => array_replace($file, ['plans' => array_values(array_filter($file['plans'], static fn (array $plan): bool => $plan['key'] !== 'oak'))]))])
         ->expectsOutputToContain('The plan "oak" is not there, and 1 community has it.')->assertFailed();
 });
+
+test('the check of a new file names each loss, for the communities that have the plan, keep it or are on the first one', function (array $plan, ?string $kept, Closure $change, array $warnings) {
+    [$key, $visibility] = $plan;
+    $community = plainCommunity(['visibility' => $visibility]);
+    DB::table('communities')->where('id', $community->id)->update(['plan_key' => $key, 'kept_plan_key' => $kept, 'plan_lost_on' => $kept === null ? null : '2027-03-01']);
+    // The first plan of now has a feature
+    config()->set('plans.plans.0.features', ['programs']);
+    $new = ['plans' => array_map(static fn (array $plan): array => [
+        'key' => $plan['key'], 'name' => $plan['name'], 'features' => $plan['features'], 'private' => $plan['private'],
+        'limits' => array_filter(['members' => $plan['limits']['members'], 'team' => $plan['limits']['team'], 'spaces' => $plan['limits']['spaces'], 'storage_gb' => $plan['limits']['storage'] / 1024 ** 3], static fn (int|float|null $number): bool => $number !== null),
+    ], config('plans.plans'))];
+    $file = (string) tempnam(sys_get_temp_dir(), 'plans');
+    file_put_contents($file, json_encode($change($new)));
+
+    expect(Artisan::call('plans:check', ['file' => $file]))->toBe(0)->and(array_slice(explode("\n", trim(Artisan::output())), 1))->toBe($warnings);
+    unlink($file);
+})->with([
+    'nothing changes' => [['oak', KnowiiCommunityVisibility::Public], null, fn (array $file): array => $file, []],
+    'a community that only keeps the plan' => [['acorn', KnowiiCommunityVisibility::Public], 'oak', fn (array $file): array => array_replace_recursive($file, ['plans' => [2 => ['features' => [1 => 'programs']]]]),
+        ['- The plan "oak" loses: rooms. It counts for 1 community: nothing new with this from the next start']],
+    'the rule private' => [['oak', KnowiiCommunityVisibility::Public], null, fn (array $file): array => array_replace_recursive($file, ['plans' => [2 => ['private' => false]]]),
+        ['- The plan "oak" loses: private. It counts for 1 community: nothing new with this from the next start']],
+    'a personal community has the features of the first plan' => [[null, KnowiiCommunityVisibility::Personal], null, function (array $file): array {
+        $file['plans'][0]['features'] = [];
+
+        return $file;
+    }, ['- The plan "acorn" loses: programs. It counts for 1 community: nothing new with this from the next start']],
+    'another key for the first plan, with less' => [['acorn', KnowiiCommunityVisibility::Public], null, function (array $file): array {
+        $file['plans'][0] = [...$file['plans'][0], 'key' => 'seed', 'features' => []];
+
+        return $file;
+    }, ['- The plan "acorn" is not in the file, and its communities get "seed". This loses: programs. It counts for 1 community: nothing new with this from the next start']],
+    'lower numbers' => [['oak', KnowiiCommunityVisibility::Public], null, fn (array $file): array => array_replace_recursive($file, ['plans' => [2 => ['limits' => ['members' => 90, 'storage_gb' => 2]]]]),
+        ['- The plan "oak" has lower limits: members from no limit to 90, storage from 3 GB to 2 GB. It counts for 1 community: who has more keeps it, and gets nothing new']],
+    'a plan that no community has' => [['acorn', KnowiiCommunityVisibility::Public], null, fn (array $file): array => array_replace_recursive($file, ['plans' => [2 => ['private' => false]]]), []],
+]);
+
+test('the database refuses a plan by hand that cannot be', function (array $values) {
+    $community = plainCommunity();
+    planByHand($community, 'oak');
+    $row = ['cuid' => 'abcdefghij', 'community_id' => $community->id, 'plan_key' => 'birch', 'reason' => 'A test', 'starts_on' => '2027-03-10'];
+    expect(static fn () => DB::transaction(static fn () => DB::table('community_plan_grants')->insert([...$row, ...$values])))->toThrow(QueryException::class, 'community_plan_grants_');
+})->with([
+    'the same plan runs already' => [['plan_key' => 'oak']],
+    'it ends before it starts' => [['ends_on' => '2027-03-09']],
+    'an end without its kind' => [['ended_at' => '2027-03-11 00:00:00']],
+    'a kind without an end' => [['end_kind' => 'last_day']],
+    'an unknown kind' => [['ended_at' => '2027-03-11 00:00:00', 'end_kind' => 'soon']],
+    'an end by hand without a reason' => [['ended_at' => '2027-03-11 00:00:00', 'end_kind' => 'by_hand']],
+    'a reason for an end by itself' => [['ended_at' => '2027-03-11 00:00:00', 'end_kind' => 'last_day', 'end_reason' => 'A test']],
+]);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The lock, and who writes
