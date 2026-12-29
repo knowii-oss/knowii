@@ -1,5 +1,6 @@
 import type { ApiResult, DateInput, EventRoom, RoomPlace } from '@knowii/common';
 import { knowiiApiClient, toDate } from '@knowii/common';
+import { planNoticeOf } from '@/Components/Communities/plan-refusal-words';
 import type { ClosedBecause, MakesConnection, RoomConnection } from './connection';
 import { CannotConnect } from './connection';
 import type { RoomDeviceKind } from './room-devices';
@@ -348,7 +349,15 @@ export class RoomSession extends Watched<RoomSessionState> {
     const answer = await knowiiApiClient.communities.events.room.open(...this.#ids);
     this.set({ opening: false });
     if (!answer.ok) {
-      return answer.message;
+      const { room } = this.getState();
+      const notice = planNoticeOf(answer);
+      if (notice === null || room === null) {
+        return answer.message;
+      }
+      // The plan of the community has no live rooms (#1910): the page says it in the place of the button
+      this.#answered = this.#asked;
+      this.set({ room: { ...room, cannot_open: notice } });
+      return null;
     }
     // Every answer to an earlier question is older than this one
     this.#answered = this.#asked;

@@ -1438,6 +1438,46 @@ describe('the page of an event (#1514, design 6.2)', () => {
       expect(shared.reload).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['the owner', { planUrl: '/tests/plan' }, 1],
+      ['the host', {}, 0],
+    ])(
+      'shows the words of the plan when a publication is refused, with the way to the plans for the owner only: %s',
+      async (_who, more, links) => {
+        const message = 'The words of the server about the live rooms.';
+        const setState = vi
+          .spyOn(knowiiApiClient.communities.events, 'setState')
+          .mockResolvedValueOnce({
+            ok: false,
+            status: 403,
+            message,
+            errors: { has_room: [message] },
+            isRule: true,
+            isOfPlan: true,
+            ...more,
+          })
+          .mockResolvedValueOnce({ ok: false, status: 422, message: 'Something else.', errors: {} });
+        const { container } = renderPage(withBody({ state: 'draft', has_room: true }), { permissions: ALL });
+        const alert = document.querySelector<HTMLElement>('[data-slot="event-actions-error"]') as HTMLElement;
+        expect(alert).toBeEmptyDOMElement();
+
+        await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+        expect(await screen.findAllByText(message)).toHaveLength(1);
+        expect(alert).toHaveTextContent(message);
+        expect(alert).toHaveAttribute('role', 'alert');
+        const plans = within(alert).queryAllByRole('link', { name: 'See the plans' });
+        expect(plans.map((link) => link.getAttribute('href'))).toEqual(links === 1 ? ['/tests/plan'] : []);
+        expect(screen.getByRole('button', { name: 'Publish' })).toHaveFocus();
+        expect(shared.reload).not.toHaveBeenCalled();
+        expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+
+        // The next words take their place
+        await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+        await waitFor(() => expect(alert.textContent).toBe('Something else.'));
+        expect(setState).toHaveBeenCalledTimes(2);
+      },
+    );
+
     it('keeps the focus on "Publish" while it works, and sends one request for two clicks', async () => {
       let answer: (value: { ok: true; message: string; data: SpaceEvent }) => void = () => undefined;
       const setState = vi.spyOn(knowiiApiClient.communities.events, 'setState').mockImplementation(

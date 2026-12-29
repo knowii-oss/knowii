@@ -24,6 +24,15 @@ export const roomPerson = (cuid: string, changes: Partial<RoomPerson> = {}): Roo
 
 export const refused = (status: number, message = 'No.', more = {}): Extract<ApiResult<never>, { ok: false }> =>
   ({ ok: false, status, message, errors: {}, ...more }) as Extract<ApiResult<never>, { ok: false }>;
+/**
+ * What the plan of the community does not give (#1910). The way to the plans is for the owner and the admins
+ */
+export const refusedByPlan = (message: string, planUrl?: string): Extract<ApiResult<never>, { ok: false }> => ({
+  ...refused(403, message),
+  isRule: true,
+  isOfPlan: true,
+  ...(planUrl === undefined ? {} : { planUrl }),
+});
 const worked = <T>(data: T): ApiResult<T> => ({ ok: true, data }) as ApiResult<T>;
 
 /**

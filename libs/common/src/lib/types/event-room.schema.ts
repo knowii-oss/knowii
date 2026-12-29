@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { planNoticeSchema } from './plan-refusal.schema';
 import { authorSchema } from './post.schema';
 
 /**
@@ -40,6 +41,8 @@ export const eventRoomSchema = z.object({
   can_moderate: z.boolean(),
   // Null: the rooms do not answer at the moment
   people: z.array(roomPersonSchema).nullable(),
+  // Only when the plan of the community has no live rooms (#1910): why the room cannot open, in the words for the reader
+  cannot_open: planNoticeSchema.optional(),
 });
 export type EventRoom = z.infer<typeof eventRoomSchema>;
 

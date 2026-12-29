@@ -6,7 +6,7 @@ import type { SpaceEvent } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import { startHistoryMoves } from '@/history-moves';
 import { EVENT_START } from '@/test-utils/events';
-import { ROOM_IDS, refused } from '@/test-utils/false-room-api';
+import { ROOM_IDS, refused, refusedByPlan } from '@/test-utils/false-room-api';
 import type { RoomWorld } from '@/test-utils/room-page';
 import { endRoomWorld, passes, roomEvent, show, startRoomWorld } from '@/test-utils/room-page';
 import { EventRoom } from './EventRoom';
@@ -14,6 +14,7 @@ import { isRoomFirst } from './live-room';
 import { ROOM_DEVICES_KEY } from './room-devices';
 
 vi.mock('@inertiajs/react', () => ({
+  Link: ({ children, ...props }: React.ComponentProps<'a'>) => <a {...props}>{children}</a>,
   usePage: () => ({ props: { auth: { user: { cuid: 'u1', name: 'Ada Lovelace', username: 'ada', avatar_url: null } } } }),
   router: { on: vi.fn() },
 }));
@@ -275,6 +276,129 @@ describe('the live room on the page of an event (#1933)', () => {
     expect(world.browser.live('microphone')).toEqual([]);
     expect(world.api.connection.getState().status).toBe('closed');
     expect(calls.leave).toHaveBeenCalledOnce();
+  });
+
+  describe('a plan without live rooms (#1910)', () => {
+    const OWNER = {
+      message:
+        'The room of this event cannot open: live rooms are in the plan Oak. Choose an address or a place, so that people know where to go.',
+      plan_url: '/tests/plan',
+    };
+    const HOST = {
+      message:
+        'The room of this event cannot open: this community has no live rooms at the moment. Choose an address or a place, or ask the owner or an admin.',
+    };
+    const MEMBER = { message: 'The room cannot open at the moment. The host can choose another place for this event.' };
+    const buttons = () => within(region()).queryAllByRole('button');
+
+    it.each([
+      ['two hours before the start', -120],
+      ['ten minutes before it', -10],
+      ['during the event', 20],
+    ])('says to each reader why the room cannot open, and offers no button: %s', async (_name, minutes) => {
+      vi.setSystemTime(START + minutes * MINUTE);
+      for (const [cannot_open, can_run, links] of [
+        [OWNER, true, 1],
+        [HOST, true, 0],
+        [MEMBER, false, 0],
+      ] as const) {
+        world.api.room = { can_run, cannot_open };
+        const { unmount, container } = await show(block());
+        // The words of the server and nothing beside them: no time at which it opens, and no "The first 12 people get in."
+        expect(
+          region()
+            .textContent.replace(/See the plans\s*$/, '')
+            .trim(),
+        ).toBe(`Live room${cannot_open.message}`);
+        expect(buttons()).toEqual([]);
+        const plans = within(region()).queryAllByRole('link', { name: 'See the plans' });
+        expect(plans.map((link) => link.getAttribute('href'))).toEqual(links === 1 ? ['/tests/plan'] : []);
+        // It comes by itself when the plan ends: a screen reader reads it, and nobody loses the focus
+        expect(within(region()).getByRole('status')).toHaveTextContent(cannot_open.message);
+        expect(document.body).toHaveFocus();
+        expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+        unmount();
+      }
+    });
+
+    it('puts the notice in the place of "Open the room" on a page from before, with the focus on the title', async () => {
+      world.api.room = { can_run: true };
+      await show(block());
+      world.api.next.open = [refusedByPlan(OWNER.message, OWNER.plan_url)];
+      const button = screen.getByRole('button', { name: 'Open the room' });
+      button.focus();
+      await press('Open the room');
+
+      expect(region()).toHaveTextContent(OWNER.message);
+      expect(within(region()).getByRole('link', { name: 'See the plans' })).toHaveAttribute('href', '/tests/plan');
+      expect(buttons()).toEqual([]);
+      expect(screen.queryByText(/You can open the room now/)).toBeNull();
+      expect(screen.getByRole('heading', { name: 'Live room' })).toHaveFocus();
+      expect(world.session.getState().step).toBe('page');
+      expect(screen.queryByRole('dialog')).toBeNull();
+
+      // An answer from after the plan came back
+      world.api.room = { can_run: true };
+      await passes(80_000);
+      expect(screen.getByRole('button', { name: 'Open the room' })).toBeVisible();
+      expect(region()).not.toHaveTextContent('cannot open');
+    });
+
+    it('reads no older answer after the refusal', async () => {
+      world.api.room = { can_run: true };
+      await show(block());
+      // A question that was on its way before the press: its answer comes after the refusal
+      let late: (answer: unknown) => void = () => undefined;
+      const before = { ok: true, data: world.api.answer() };
+      vi.mocked(calls.get).mockImplementationOnce(() => new Promise((resolve) => (late = resolve as typeof late)));
+      document.dispatchEvent(new Event('visibilitychange'));
+      world.api.next.open = [refusedByPlan(HOST.message)];
+      await press('Open the room');
+      late(before);
+      await passes(50);
+      expect(region()).toHaveTextContent(HOST.message);
+      expect(buttons()).toEqual([]);
+    });
+
+    it('goes on with a session that is open, and says it after the session only', async () => {
+      world.api.openRoom();
+      await show(block());
+      expect(screen.getByRole('button', { name: 'Join' })).toBeVisible();
+      await press('Join');
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Join' }));
+      await passes(100);
+      // The plan ended meanwhile, and the host ends the session before the planned start
+      vi.setSystemTime(START - 20 * MINUTE);
+      world.api.room = { can_run: false, cannot_open: MEMBER };
+      world.api.closeRoom('host');
+      await passes(100);
+      expect(region()).toHaveTextContent('This session is over.');
+      expect(region().textContent.match(/This session is over/g)).toHaveLength(1);
+      expect(region()).toHaveTextContent(MEMBER.message);
+      expect(region()).not.toHaveTextContent('when the room opens');
+    });
+
+    it('says to a member that the session is over, and to the people who run it also why it does not open again', async () => {
+      vi.setSystemTime(START + 40 * MINUTE);
+      const over = { ended_at: new Date(START + 30 * MINUTE), ended_because: 'host' } as const;
+      world.api.room = { ...over, cannot_open: MEMBER };
+      const { unmount } = await show(block());
+      expect(region().textContent.trim()).toBe('Live roomThis session is over.');
+      unmount();
+
+      world.api.room = { ...over, can_run: true, cannot_open: OWNER };
+      await show(block());
+      expect(region()).toHaveTextContent('This session is over.');
+      expect(region()).toHaveTextContent(OWNER.message);
+      expect(buttons()).toEqual([]);
+    });
+
+    it('says nothing about it when the room does not open any more', async () => {
+      vi.setSystemTime(START + 300 * MINUTE);
+      world.api.room = { can_run: true, cannot_open: OWNER };
+      await show(block());
+      expect(region().textContent.trim()).toBe('Live roomThis session is over.');
+    });
   });
 
   describe('"Back" of the browser', () => {

@@ -3,8 +3,9 @@ import { flushSync } from 'react-dom';
 import type { Author, SpaceEvent } from '@knowii/common';
 import { toDate, useTypedPage } from '@knowii/common';
 import { FaVideo } from 'react-icons/fa6';
+import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
 import { canStillJoin, isOver } from '@/Components/Events/event-state';
-import { Button, cn, useAccountTimeZone } from '@/Components/ui';
+import { Button, cn, useAccountTimeZone, useFocusAfterRender } from '@/Components/ui';
 import type { MakesConnection } from './connection';
 import { OPENS_BEFORE_MS, isInLiveRoom } from './live-room';
 import { PeopleThere, othersOf } from './PeopleThere';
@@ -88,6 +89,7 @@ function EventRoomBlock({ session, event, now, isHere, takesFocus }: EventRoomBl
   const [Frame, setFrame] = useState<typeof RoomFrame | null>(null);
   const [isComing, setIsComing] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const focusAfterRender = useFocusAfterRender();
 
   useEffect(() => {
     if (takesFocus && hasNoFocus()) {
@@ -152,12 +154,18 @@ function EventRoomBlock({ session, event, now, isHere, takesFocus }: EventRoomBl
   // The room can open again: the page says that this session is over, and what comes
   const isOverEarly = !hasEnded && isHere && room !== null && hasEndedBeforeStart(room, event);
   const canEnter = isOpen && (room.can_join || room.can_run);
-  const canOpen = isHere && room !== null && !room.open && room.can_run && !isEarly && canStillJoin(event, now);
+  // The plan of the community has no live rooms (#1910): the server says it for this person. A member of an event that is over needs no word
+  const closed = isHere && !isOpen && canStillJoin(event, now) && (room?.can_run || !hasEnded) ? room?.cannot_open : undefined;
+  const canOpen = isHere && room !== null && !room.open && room.can_run && !isEarly && canStillJoin(event, now) && closed === undefined;
   const backWords = outWords ?? (back === null ? null : BACK_WORDS[back]);
   const why = hasEnded && room?.ended_because && hasSessionEnded(room, event) ? ROOM_WORDS.overBecause[room.ended_because] : undefined;
 
   // One sentence says what is true now
   const sentence = (): string => {
+    if (closed !== undefined && !hasEnded) {
+      // The people who run the room read the notice
+      return room?.can_run ? '' : closed.message;
+    }
     if (noAnswer) {
       return ROOM_WORDS.noAnswer;
     }
@@ -186,6 +194,15 @@ function EventRoomBlock({ session, event, now, isHere, takesFocus }: EventRoomBl
       return ROOM_WORDS.youOpen;
     }
     return host !== null && now >= toDate(event.starts_at) ? ROOM_WORDS.hostNotHere(host) : ROOM_WORDS.notOpen;
+  };
+  /**
+   * The notice of a plan can take the place of this button: the title then gets its focus
+   */
+  const openRoom = async () => {
+    await withFrame(session.open);
+    if (session.getState().room?.cannot_open !== undefined) {
+      focusAfterRender(() => (hasNoFocus() ? heading.current : null));
+    }
   };
   const text = sentence();
   const closes =
@@ -221,7 +238,9 @@ function EventRoomBlock({ session, event, now, isHere, takesFocus }: EventRoomBl
       {/* Polite, and never the focus: the page changes by itself when the room opens */}
       <div role="status" aria-live="polite" className="flex flex-col gap-1">
         {isOpen && <span className="sr-only">{ROOM_WORDS.open}.</span>}
-        {backWords !== null && backWords !== text && !(isOverEarly && back === 'over') && <p className="font-bold">{backWords}</p>}
+        {backWords !== null && backWords !== text && !(isOverEarly && closed === undefined && back === 'over') && (
+          <p className="font-bold">{backWords}</p>
+        )}
         {text !== '' && (
           <p>
             {text} {why}
@@ -233,11 +252,16 @@ function EventRoomBlock({ session, event, now, isHere, takesFocus }: EventRoomBl
           </p>
         )}
         {closes !== null && <p>{closes}</p>}
+        {closed !== undefined && room?.can_run && <PlanRefusal notice={closed} />}
       </div>
       {isOpen && <PeopleThere people={people} form="pictures" />}
-      {room && !room.open && !room.can_run && !hasEnded && !isOverEarly && event.location_visibility === 'members' && (
-        <p className="text-sm text-muted">{ROOM_WORDS.firstIn(room.max_people)}</p>
-      )}
+      {room &&
+        !room.open &&
+        !room.can_run &&
+        !hasEnded &&
+        !isOverEarly &&
+        closed === undefined &&
+        event.location_visibility === 'members' && <p className="text-sm text-muted">{ROOM_WORDS.firstIn(room.max_people)}</p>}
       {canEnter && (
         <Button size="lg" className="max-sm:w-full" loading={isComing} onClick={() => void withFrame(session.toDoor)}>
           {back === null ? ROOM_WORDS.join : ROOM_WORDS.joinAgain}
@@ -249,7 +273,7 @@ function EventRoomBlock({ session, event, now, isHere, takesFocus }: EventRoomBl
           className="max-sm:w-full"
           variant={hasEnded ? 'secondary' : 'primary'}
           loading={opening || isComing}
-          onClick={() => void withFrame(session.open)}
+          onClick={() => void openRoom()}
         >
           {hasEnded ? ROOM_WORDS.openAgain : ROOM_WORDS.openRoom}
         </Button>
