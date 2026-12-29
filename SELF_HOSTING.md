@@ -399,7 +399,7 @@ What a limit does:
 
 ### Plans
 
-**Put no file of plans yet on an instance that people use.** This version reads the plans, gives them to communities and answers with them. But only three places ask for the plan of a community so far: the storage, the programs, and an event that gets a live room. Private communities, and the numbers of members, spaces and people in the team come with a later version (#1910). The page "Plan" in the settings of a community already names these numbers.
+**Put no file of plans yet on an instance that people use.** This version reads the plans, gives them to communities and answers with them. But only four places ask for the plan of a community so far: the storage, the programs, a new space, and an event that gets a live room. Private communities, and the numbers of members and of people in the team come with a later version (#1910). The page "Plan" in the settings of a community already names these numbers.
 
 An instance can offer plans to its communities: which features the managers can use, and how much ([ADR 0090](documentation/adr/0090-plans-are-configuration-and-open-tools-for-the-managers.md)). Without a file there are no plans: each community has every feature that is on, and nobody reads a word about a plan. A plan never decides who reads something, and a personal community has no plan of its own: it has the features of the first plan, and the storage of `PERSONAL_STORAGE_GB`.
 
@@ -438,6 +438,14 @@ docker compose -f compose.production.yaml exec app mv storage/app/instance/plans
 ```
 
 `plans:check` prints every mistake with its place, and it changes nothing. It also says what the communities of a plan would lose: a feature, the rule `private` or a part of a limit. **What you take out of a plan is gone at once**, for the communities that have the plan and for the ones that keep it from before. No email tells them, and the days that the end of a plan gives do not count here. So write to their owners first.
+
+Then it names the communities, by their short name and their cuid:
+
+1. Before your first plans, it says how many shared communities are exempt, how many keep everything, and how many get each plan. It names the ones that are at a number of their plan already, or over it: `writers-club (<cuid>): 14 of 10 spaces, 2.4 GB of 2 GB`. They keep what they have, and get nothing new of it. It also names a community that had a plan before, when the plans were off, and that uses something which its plan does not give.
+2. When you have plans, it names only the communities for which the new file closes something that is open today.
+3. It counts the personal communities and never names them, because their short names can hold the name of a person.
+
+It prints 50 names. `--all` prints every name.
 
 #### Turn it on, and after each change of the file
 

@@ -1,6 +1,6 @@
 # 0090. Plans are configuration and open tools for the managers
 
-- Status: Accepted. Built in part (#1910): the file, the plan of a community, the plan by hand with its commands and its routes, the page "Plan", the answers of `Features`, and the gate with the programs (slice P2a-1). The other gates of slice P2 and the end of a plan (#1911) are not built
+- Status: Accepted. Built in part (#1910): the file, the plan of a community, the plan by hand with its commands and its routes, the page "Plan", the answers of `Features`, the gate with the programs (slice P2a-1), and the numbers of the spaces and of the storage with the list of `plans:check` (slice P2b-1). The other gates of slice P2 and the end of a plan (#1911) are not built
 - Date: 2026-12-27
 - Issue: #1910, #1911
 - Design: [Access, plans and sales](../design/access-plans-sales/design.md), sections 5.2 to 5.6
@@ -19,7 +19,7 @@ An operator can offer plans to the communities of an instance: a free one and pa
 6. The whole end of a plan is computed from this date and two settings (14 and 60 days). First only reminders, and the kept plan works. Then nobody new joins a private community, the sales stop, and the managers make nothing that needs the plan. Then the subscriptions of the members end, each on its paid date.
 7. The platform never opens a private community, deletes nothing, and demotes nobody. A smaller plan with too much in it is possible: what is new waits. Every plan has every kind of space.
 8. A plan has a price for a month and for a year, and the platform takes no share of a sale.
-9. `plans:settle` refuses a file without a plan that communities have, and changes nothing then. The image runs it after the migrations, so there the start stops. A feature that the operator takes out of a plan is gone at once for its communities, because their key does not change. `plans:check` says so before. A community from before the plans keeps everything that it had when it gets its first plan, one time. Later, what it uses gives it nothing: it keeps what exists, and makes nothing new of it.
+9. `plans:settle` refuses a file without a plan that communities have, and changes nothing then. The image runs it after the migrations, so there the start stops. A feature that the operator takes out of a plan is gone at once for its communities, because their key does not change. `plans:check` says so before, and it names the communities for which a file closes something, by their short name and their cuid. No other text of the plans has a short name, and a personal community is counted, never named. A community from before the plans keeps everything that it had when it gets its first plan, one time. Later, what it uses gives it nothing: it keeps what exists, and makes nothing new of it.
 10. The owner and the admins of a community read its plan on the page "Plan" and with the API. For a moderator, a member and an outsider, this page and this address do not exist (404), because no word about a plan is for them. The routes of the administrators of the instance are under `/api/v1/instance/`. They check the person before the ability of the token, and everybody else gets the 404 of an address that does not exist.
 
 ## Consequences
