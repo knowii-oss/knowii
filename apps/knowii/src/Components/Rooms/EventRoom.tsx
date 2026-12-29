@@ -119,7 +119,7 @@ function EventRoomBlock({ session, event, now, isHere }: EventRoomBlockProps) {
         // It is there closed, and opens after it: so "Back" of the browser gets its entry one time (use-way-back.ts)
         flushSync(() => setFrame(() => RoomFrame));
       } catch {
-        setRefusal(ROOM_WORDS.cannotDo);
+        setRefusal(ROOM_WORDS.doorNotLoaded);
         return;
       } finally {
         setIsComing(false);

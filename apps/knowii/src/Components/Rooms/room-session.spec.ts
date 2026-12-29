@@ -230,11 +230,12 @@ describe('going in', () => {
   });
 
   it('says after four tries that it did not work', async () => {
-    api.next.join = [refused(409), refused(409), refused(409), refused(409)];
+    const changed = refused(409, 'The room changed meanwhile. Try again.');
+    api.next.join = [changed, changed, changed, changed];
     session.toDoor();
     void session.join();
     await settle(5000);
-    expect(state()).toMatchObject({ step: 'door', refusal: { text: 'We could not do this. Try again.', againAt: null } });
+    expect(state()).toMatchObject({ step: 'door', refusal: { text: 'The room changed meanwhile. Try again.', againAt: null } });
     await session.join();
     expect(state()).toMatchObject({ step: 'in', refusal: null });
   });
@@ -450,7 +451,7 @@ describe('going in', () => {
     session = new RoomSession(ROOM_IDS, () => Promise.reject(new TypeError('Failed to fetch')));
     session.toDoor();
     await session.join();
-    expect(state()).toMatchObject({ step: 'door', refusal: { text: 'We could not do this. Try again.' } });
+    expect(state()).toMatchObject({ step: 'door', refusal: { text: 'We could not join the room. Try again.' } });
   });
 
   it('ends a connection that comes after the way back', async () => {
@@ -497,13 +498,14 @@ describe('the camera in the room', () => {
   });
 
   it('says that it did not work when our server or the media server refuses', async () => {
-    api.next.setCamera = [refused(503)];
+    api.next.setCamera = [refused(503, 'We could not turn the camera on or off. Try again.')];
     await goIn(['camera']);
-    expect(state().notice).toBe('We could not do this. Try again.');
+    expect(state().notice).toBe('We could not turn the camera on or off. Try again.');
     vi.mocked(calls.setCamera).mockResolvedValueOnce({ ok: true, data: undefined } as never);
     await session.devices.turnOn('camera');
     await settle();
     expect(session.devices.getState().camera.on).toBe(false);
+    expect(state().notice).toBe('We could not turn your camera on. Try again.');
     // The right that was given is free again
     expect(vi.mocked(calls.setCamera).mock.calls.at(-1)?.[3]).toBe(false);
   });
