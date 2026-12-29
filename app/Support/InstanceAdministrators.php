@@ -32,8 +32,9 @@ final class InstanceAdministrators
      */
     private static function addresses(): array
     {
+        /** @var list<string>|null $addresses */
         $addresses = config('communities.reserved_names_owners');
 
-        return is_array($addresses) ? array_values(array_map(mb_strtolower(...), array_filter($addresses, static fn (mixed $address): bool => is_string($address) && trim($address) !== ''))) : [];
+        return array_values(array_map(mb_strtolower(...), array_filter($addresses ?? [], static fn (string $address): bool => trim($address) !== '')));
     }
 }

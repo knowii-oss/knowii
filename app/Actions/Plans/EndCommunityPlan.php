@@ -53,7 +53,7 @@ class EndCommunityPlan implements EndsCommunityPlans
     }
 
     /**
-     * @param  array<string, mixed>  $input
+     * @param  array<mixed>  $input
      */
     private function write(?User $administrator, CommunityPlanGrant $grant, array $input): CommunityPlanGrant
     {

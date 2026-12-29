@@ -10,14 +10,14 @@ interface EndsCommunityPlans
     /**
      * An administrator of the instance ends a plan, or an exemption, that was given by hand
      *
-     * @param  array<string, mixed>  $input  `reason`
+     * @param  array<mixed>  $input  `reason`
      */
     public function end(User $administrator, CommunityPlanGrant $grant, array $input): CommunityPlanGrant;
 
     /**
      * The same from the command line of the server, where no account acts. Never for a request
      *
-     * @param  array<string, mixed>  $input
+     * @param  array<mixed>  $input
      */
     public function endFromTheServer(CommunityPlanGrant $grant, array $input): CommunityPlanGrant;
 }

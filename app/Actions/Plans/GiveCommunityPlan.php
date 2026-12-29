@@ -54,7 +54,7 @@ class GiveCommunityPlan implements GivesCommunityPlans
     }
 
     /**
-     * @param  array<string, mixed>  $input
+     * @param  array<mixed>  $input
      */
     private function write(?User $administrator, Community $community, array $input): CommunityPlanGrant
     {
@@ -94,7 +94,7 @@ class GiveCommunityPlan implements GivesCommunityPlans
     }
 
     /**
-     * @param  array<string, mixed>  $input
+     * @param  array<mixed>  $input
      * @return array{plan: string, reason: string, until: string|null}
      */
     private function validated(array $input): array

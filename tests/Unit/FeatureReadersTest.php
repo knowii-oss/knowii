@@ -103,6 +103,8 @@ test('a limit is asked where the room is given and where the managers read it, a
         // How much a community uses of each one (#1910)
         'app/Support/CommunityUse.php',
         'app/Support/Features.php',
+        // Which numbers of a new file are lower, for the operator (#1910)
+        'app/Support/Plans/PlansCheck.php',
         // The file of the plans (#1910): which numbers it can name
         'app/Support/Plans/PlansFile.php',
         // The messages to the managers: none without a limit

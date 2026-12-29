@@ -368,7 +368,7 @@ final class PlansFile
                 continue;
             }
             $community = $one['community'] ?? null;
-            if (! is_string($community) || preg_match('/^[a-z0-9]{10,64}$/D', $community) !== 1) {
+            if (! is_string($community) || preg_match(Constants::CUID_PATTERN, $community) !== 1) {
                 $this->problems[] = "{$at}.community: write the cuid of the community. `php artisan plans:show <slug>` prints it";
                 $community = '';
             } elseif (in_array($community, array_column($exempt, 'community'), true)) {
