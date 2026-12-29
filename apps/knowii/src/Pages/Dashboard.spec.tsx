@@ -232,6 +232,16 @@ describe('The start page', () => {
       expect(dialog.getByRole('radio', { name: 'Personal' })).toBeInTheDocument();
     });
 
+    it('says on a phone too what the personal community is for, and only then (#1580)', () => {
+      const description = 'Only you. A place for your own notes and resources.';
+      const { unmount } = renderDashboard([personal()]);
+      expect(screen.getByText(description)).not.toHaveClass('max-md:hidden');
+      unmount();
+
+      renderDashboard([community('c1', 'Garden Club'), personal()]);
+      expect(screen.getByText(description)).toHaveClass('max-md:hidden');
+    });
+
     it('says who sees a personal community until the person writes a description', () => {
       renderDashboard([personal()]);
       expect(screen.getByText('Only you. A place for your own notes and resources.')).toBeInTheDocument();
@@ -245,20 +255,22 @@ describe('The start page', () => {
   });
 
   describe('the search and the filter (#1575)', () => {
-    const four = ['Garden Club', 'Evening Choir', 'Book Circle', 'Chess Friends'].map((name, at) => community(`c${at}`, name));
+    const NAMES = ['Garden Club', 'Evening Choir', 'Book Circle', 'Chess Friends', 'Bread Bakers', 'City Walks'];
+    const MORE = ['Film Night', 'Old Maps', 'Paper Craft', 'River Swim', 'Star Gazers', 'Tea Table'];
+    const twelve = [...NAMES, ...MORE].map((name, at) => community(`c${at}`, name));
 
-    it('show from four communities', () => {
-      const { unmount } = renderDashboard(four.slice(0, 3));
+    it('show from twelve communities: fewer are all in the window (#1580)', () => {
+      const { unmount } = renderDashboard(twelve.slice(0, 11));
       expect(screen.queryByRole('searchbox', { name: 'Search communities' })).toBeNull();
       expect(screen.queryByRole('button', { name: /Filter by visibility/ })).toBeNull();
       unmount();
 
-      renderDashboard(four);
+      renderDashboard(twelve);
       expect(screen.getByRole('searchbox', { name: 'Search communities' })).toBeInTheDocument();
     });
 
     it('find a personal community by the words that its card shows', async () => {
-      renderDashboard([...four, personal()]);
+      renderDashboard([...twelve, personal()]);
 
       await userEvent.type(screen.getByRole('searchbox', { name: 'Search communities' }), 'your own notes');
 
@@ -267,7 +279,7 @@ describe('The start page', () => {
     });
 
     it('have "Clear filters" only when there is something to clear', async () => {
-      renderDashboard(four);
+      renderDashboard(twelve);
       expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
 
       await userEvent.type(screen.getByRole('searchbox', { name: 'Search communities' }), 'choir');
@@ -278,18 +290,18 @@ describe('The start page', () => {
     });
 
     it('have "Clear filters" for the visibility alone, which shows every community again', async () => {
-      renderDashboard([...four.slice(0, 3), { ...community('c9', 'Quiet Readers'), visibility: 'private' }]);
+      renderDashboard([...twelve.slice(0, 11), { ...community('c12', 'Quiet Readers'), visibility: 'private' }]);
 
       await userEvent.click(screen.getByRole('button', { name: /Filter by visibility/ }));
       await userEvent.click(await screen.findByRole('option', { name: 'Private' }));
       expect(screen.getAllByRole('article')).toHaveLength(1);
 
       await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
-      expect(screen.getAllByRole('article')).toHaveLength(4);
+      expect(screen.getAllByRole('article')).toHaveLength(12);
     });
 
     it('say that nothing matches, and "Clear filters" shows every community and gives the focus to the search', async () => {
-      renderDashboard(four);
+      renderDashboard(twelve);
       const search = screen.getByRole('searchbox', { name: 'Search communities' });
 
       await userEvent.type(search, 'zzzz');
@@ -302,7 +314,7 @@ describe('The start page', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
 
-      expect(screen.getAllByRole('article')).toHaveLength(4);
+      expect(screen.getAllByRole('article')).toHaveLength(12);
       expect(screen.getByRole('status')).toBeEmptyDOMElement();
       expect(search).toHaveValue('');
       await waitFor(() => expect(search).toHaveFocus());

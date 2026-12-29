@@ -28,7 +28,7 @@ function Way({ icon, title, text, action }: WayProps) {
 }
 
 /**
- * The dashboard of a person who has no shared community yet: how to join one, and how to start one (#1575)
+ * The start page of a person who has no shared community yet: how to join one, and how to start one (#1575)
  */
 export function StartCard({ onCreate }: { onCreate: () => void }) {
   return (

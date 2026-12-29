@@ -6,7 +6,7 @@ export interface CardGroupProps {
 }
 
 /**
- * The grid of a list of cards (the communities of the dashboard): one column on a phone, then as many columns of
+ * The grid of a list of cards (the communities of the start page): one column on a phone, then as many columns of
  * 20 rem or more as the width holds.
  *
  * Not a `Card`, and not for a list of rows.

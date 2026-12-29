@@ -1,7 +1,7 @@
 import AppLayout from '@/Layouts/AppLayout';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
-import CommunityBox from '@/Components/Communities/CommunityBox';
+import CommunityBox, { NewCommunityBox } from '@/Components/Communities/CommunityBox';
 import type { Community, CommunityVisibility, GettingStarted, UserProgram } from '@knowii/common';
 import { MY_PROGRAMS_URL, COMMUNITY_URL, communityDescription, communityVisibilityOptions } from '@knowii/common';
 import { useImmer } from 'use-immer';
@@ -21,8 +21,8 @@ import { Button, CardGroup, EmptyState, PageHeading, Select, TextInput } from '@
 // The one name of the page (#1580): the header, the path of the pages under it, the tab and the title
 const TITLE = 'Home';
 
-// With fewer communities, the search and the filter are longer than the list
-const MIN_COMMUNITIES_TO_SEARCH = 4;
+// With fewer communities, a person sees all of them in the window: the search and the filter only take room
+const MIN_COMMUNITIES_TO_SEARCH = 12;
 const NO_MATCH = 'No community matches';
 
 const visibilityFilterOptions = communityVisibilityOptions.map((option) => ({
@@ -173,21 +173,21 @@ export default function DashboardPage(props: Props) {
             }
           />
         )}
-        <CardGroup className="mt-4">
+        <CardGroup className="gap-2 md:gap-4">
           {matching.map((item) => (
             <li key={item.cuid}>
               <CommunityBox
                 community={item}
-                creationMode={false}
                 link={route(COMMUNITY_URL, {
                   communitySlug: item.slug,
                 })}
+                isDescribed={isStarting}
               />
             </li>
           ))}
           {!isStarting && !hasNoMatch && (
             <li>
-              <CommunityBox creationMode={true} clickHandler={openCreateCommunityModal} />
+              <NewCommunityBox onClick={openCreateCommunityModal} />
             </li>
           )}
         </CardGroup>
