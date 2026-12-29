@@ -27,9 +27,12 @@ const RULES: Record<string, { pattern: RegExp; instead: string }> = {
   // The address and the name of its route stay "dashboard" (#1580)
   dashboard: { pattern: /\bDashboards?\b|\sdashboards?\b|^dashboards?\s/, instead: 'the start page is "Home"' },
   // The marks are in the table of "Formatting help" (FormattingHelp.tsx), and nowhere else (#1581)
-  'the name of a format': { pattern: /\bMarkdown\b/, instead: 'say "a text", or what the person can do with it' },
+  'the name of a format': {
+    pattern: /\bMarkdown\b|\smarkdown\b|^markdown\s/,
+    instead: 'say "a text", or what the person can do with it',
+  },
   'the marks of a text': {
-    pattern: /\*\*\w|(?:^|\s)_[a-z ]+_(?=$|[\s.,])|\]\(https?:/,
+    pattern: /\*\*\w|(?:^|\s)_[a-z ]+_(?=$|[\s.,])|\]\(https?:|(?:^|\s)(?:`[a-z ]+`|[#>-] (?:for |a )*(?:title|heading|quote|list|item)\b)/,
     instead: '"Formatting help" of the editor has them',
   },
 };
@@ -49,7 +52,7 @@ const ALLOWED: Record<string, { texts: string[]; reason: string }> = {
     reason: 'the wait is one hour, and the sentence before it says so',
   },
   'apps/knowii/src/Components/ui/FormattingHelp.tsx': {
-    texts: ['**strong words**', '_soft words_', '[our site](https://…)'],
+    texts: ['**strong words**', '_soft words_', '`a command`', '[our site](https://…)'],
     reason: 'the help of the editor: what a person types',
   },
   'apps/knowii/src/Components/SpacePages/QuizEditor.tsx': {
@@ -97,7 +100,7 @@ function textsOf(source: string): Text[] {
 
 // Most files hold none of the words, not even in a comment: only the others are read as code, which takes time
 const MAY_BREAK =
-  /\b[Ff]ailed\s+to\b|\b[Pp]lease\b|\bsuccessfully\b|\bagain\s+later\b|\bSuccess\b|\bwent\s+wrong\b|\boccurred\b|\b[Uu]nable\s+to\b|\b[Oo]ops\b|\bnot\s+do\b|\b[Dd]ashboards?\b|\bMarkdown\b|\*\*\w|_[a-z ]+_|\]\(https?:/;
+  /\b[Ff]ailed\s+to\b|\b[Pp]lease\b|\bsuccessfully\b|\bagain\s+later\b|\bSuccess\b|\bwent\s+wrong\b|\boccurred\b|\b[Uu]nable\s+to\b|\b[Oo]ops\b|\bnot\s+do\b|\b[Dd]ashboards?\b|\b[Mm]arkdown\b|\*\*\w|_[a-z ]+_|`[a-z ]+`|[#>-] (?:for |a )*(?:title|heading|quote|list|item)\b|\]\(https?:/;
 
 const broken = (source: string): (Text & { rule: string })[] =>
   MAY_BREAK.test(source)
@@ -150,7 +153,9 @@ describe('the words of the screens', () => {
     ["const text = 'Create one from the dashboard.';", 'dashboard'],
     ["const text = 'Back to dashboard';", 'dashboard'],
     ['const view = <p>You can write in Markdown.</p>;', 'the name of a format'],
+    ['const view = <p>You can use markdown.</p>;', 'the name of a format'],
     ["const hint = 'Write **bold** words';", 'the marks of a text'],
+    ["const hint = 'Write # for a title';", 'the marks of a text'],
     ['const view = <p>Write _italic_ words</p>;', 'the marks of a text'],
     ["const hint = '[link](https://…)';", 'the marks of a text'],
   ])('are read in every place of the source: %s', (source, rule) => {

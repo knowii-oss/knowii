@@ -687,7 +687,7 @@ describe('CommentSection focus after a reply or an edit (#1624)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await discardText();
     await waitFor(() => expect(screen.queryByRole('form', { name: 'Reply to Bob' })).not.toBeInTheDocument());
-    expect(within(thread).getByRole('button', { name: 'Reply to Bob' })).toHaveFocus();
+    await waitFor(() => expect(within(thread).getByRole('button', { name: 'Reply to Bob' })).toHaveFocus());
 
     // Escape closes a form whose text is not changed
     await userEvent.click(screen.getByRole('button', { name: 'Reply to Ada' }));
@@ -719,7 +719,7 @@ describe('CommentSection focus after a reply or an edit (#1624)', () => {
     await userEvent.keyboard('{Escape}');
     await discardText();
     await waitFor(() => expect(field).not.toBeInTheDocument());
-    expect(screen.getByRole('button', { name: 'Reply to Ada' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Reply to Ada' })).toHaveFocus());
     // The next one starts empty
     await userEvent.click(screen.getByRole('button', { name: 'Reply to Ada' }));
     expect(screen.getByRole('textbox', { name: 'Reply to Ada' })).toHaveValue('');
@@ -1900,6 +1900,8 @@ describe('an image that waits in a reply or in an edit (#1581)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Reply to Ada' }));
     const field = screen.getByRole('textbox', { name: 'Reply to Ada' });
     await addImage(screen.getByRole('form', { name: 'Reply to Ada' }));
+    // The editor gives the focus to the description a moment after the file is chosen
+    await waitFor(() => expect(screen.getByRole('textbox', { name: /^Image description/ })).toHaveFocus());
 
     for (const name of ['Reply to Bob', 'Collapse the thread of Ada', 'Collapse all']) {
       field.blur();

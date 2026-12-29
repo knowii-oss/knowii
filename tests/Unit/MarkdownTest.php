@@ -89,6 +89,10 @@ it('makes a new line of a single Enter, and of nothing else', function (string $
     ],
     // An image has its own line already
     'a line under an image' => ["![bee](/a.png)\nTwo of them", "<p><img src=\"/a.png\" alt=\"bee\" />\nTwo of them</p>"],
+    'a line under an image with a space after it' => [
+        "![bee](/a.png) \nTwo of them",
+        "<p><img src=\"/a.png\" alt=\"bee\" />\nTwo of them</p>",
+    ],
     'a line under an image that is a link' => [
         "[![bee](/a.png)](/c)\nTwo of them",
         "<p><a href=\"/c\"><img src=\"/a.png\" alt=\"bee\" /></a>\nTwo of them</p>",
@@ -119,7 +123,11 @@ it('gives the rule of the lines back after a text that has another one (#1581)',
 it('joins the lines of a captured article and of a legal page, and of no other text (#1581)', function () {
     $files = array_filter(
         array_map(static fn (SplFileInfo $file): string => $file->getPathname(), File::allFiles(app_path())),
-        static fn (string $file): bool => str_contains((string) file_get_contents($file), 'newLines: '),
+        // With its name, or as the fifth argument
+        static fn (string $file): bool => preg_match(
+            '/newLines: |Markdown::render\([^;]*?(?:,\s*(?:true|false)){4}/',
+            (string) file_get_contents($file),
+        ) === 1,
     );
 
     expect(array_values(array_map(basename(...), $files)))->toEqualCanonicalizing(['CommunityResourceController.php', 'LegalPages.php']);

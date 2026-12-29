@@ -210,7 +210,7 @@ describe('Dialog', () => {
     );
     await screen.findByRole('dialog');
     const footer = document.querySelector('[data-slot="dialog-footer"]');
-    expect(footer).toHaveClass('flex', 'flex-wrap-reverse', 'max-sm:*:grow', 'sm:flex-nowrap');
+    expect(footer).toHaveClass('flex', 'flex-wrap-reverse', 'justify-end', 'max-sm:*:grow', 'sm:flex-nowrap');
     expect(footer?.className).not.toMatch(/flex-col/);
   });
 

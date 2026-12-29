@@ -178,7 +178,8 @@ export function ChatRoom(props: ChatRoomProps) {
     react: reactInThread,
   } = useOpenThread(backend.thread, findMessage, threadInAddress);
   const threadCuid = thread?.cuid ?? null;
-  const asColumn = useMediaQuery(THREAD_COLUMN_QUERY);
+  const hasPlaceForColumn = useMediaQuery(THREAD_COLUMN_QUERY);
+  const [asColumn, setAsColumn] = useState(hasPlaceForColumn);
   // A message in edit that left the log, after a very long time without a connection: its form stays
   const [editedOutsideFeed, setEditedOutsideFeed] = useState<ChatMessage | null>(null);
   // The form goes away when the message is deleted, when its thread closes, or when the member may no longer edit
@@ -199,6 +200,10 @@ export function ChatRoom(props: ChatRoomProps) {
   const [held, setHeld] = useState({ reply: false, edit: false });
   const onHold = (field: 'reply' | 'edit', holds: boolean) => setHeld((now) => ({ ...now, [field]: holds }));
   const threadHolds = held.reply || (held.edit && editing?.place === 'thread');
+  // The fields start again in the other place, a drawer or a column: the thread waits with it until no image does
+  if (asColumn !== hasPlaceForColumn && !threadHolds) {
+    setAsColumn(hasPlaceForColumn);
+  }
   // The newest message at the bottom: the log goes there on load and when a message comes, and stays there when its height
   // changes, unless the member reads older ones (#1582)
   const {
@@ -705,7 +710,7 @@ export function ChatRoom(props: ChatRoomProps) {
 
   const startEditing = (message: ChatMessage, place: Place) => {
     // The text of the edit that is open comes back, an image that waits in it does not. After the menu gave the focus back
-    if (held.edit && editing && editing.cuid !== message.cuid) {
+    if (held.edit && editing && (editing.cuid !== message.cuid || editing.place !== place)) {
       focusAfterRender(() => document.getElementById(`edit-${editing.cuid}`));
       return;
     }

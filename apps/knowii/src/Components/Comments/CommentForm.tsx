@@ -128,13 +128,13 @@ export function CommentForm({
 
   useEffect(() => {
     if (autoFocus) {
+      // After the text that is there: the browser scrolls to the caret for the focus
+      const field = root.current?.querySelector('textarea');
+      field?.setSelectionRange(field.value.length, field.value.length);
       form.setFocus('body');
-      if (startsWithName) {
-        const field = root.current?.querySelector('textarea');
-        field?.setSelectionRange(field.value.length, field.value.length);
-      }
+      [root.current, field].forEach((part) => part?.scrollIntoView({ block: 'nearest', behavior: 'instant' }));
     }
-  }, [autoFocus, startsWithName, form]);
+  }, [autoFocus, form]);
 
   // An image or a video that waits in the box: words that are not sent, and that only this field has
   const [waits, setWaits] = useState<string | null>(null);

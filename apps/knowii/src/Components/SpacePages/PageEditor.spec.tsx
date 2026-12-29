@@ -117,6 +117,23 @@ describe('the page editor keeps the text that was not saved (#1622)', () => {
     await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
   });
 
+  it('keeps the text in the browser when the server refuses it', async () => {
+    keepPageText({ title: 'Install Obsidian', body: 'My new text', video_url: '' }, UPDATED_AT);
+    const update = vi.spyOn(knowiiApiClient.communities.pages, 'update').mockResolvedValue({
+      ok: false,
+      status: 503,
+      message: 'The server is busy',
+      errors: {},
+    });
+    render(<EditorHarness page={existingPage()} onClose={vi.fn()} />);
+    const dialog = await screen.findByRole('dialog', { name: 'Edit the page' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(update).toHaveBeenCalledOnce());
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Save' })).toBeEnabled());
+    expect(within(dialog).getByLabelText('Text')).toHaveValue('My new text');
+    expect(readKeptText(onThePage)?.fields['body']).toBe('My new text');
+  });
+
   it('never saves a page without a title', async () => {
     const update = vi.spyOn(knowiiApiClient.communities.pages, 'update');
     render(<EditorHarness page={existingPage()} onClose={vi.fn()} />);
