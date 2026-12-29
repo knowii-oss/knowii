@@ -51,6 +51,8 @@ test('only these files name the plan of a community', function () {
         'app/Models/Community.php',
         'app/Models/CommunityPlanGrant.php',
         'app/Support/CommunityPlan.php',
+        // What the managers read about their plan
+        'app/Support/CommunityPlanPage.php',
         // Whether the instance stores personal data of the plans, for the legal texts
         'app/Support/FeatureParts.php',
         'app/Support/GivenPlans.php',
@@ -73,6 +75,7 @@ test('only these files ask for a plan: a rule about who reads never does', funct
         'app/Console/Commands/SettlePlansCommand.php',
         'app/Console/Commands/ShowPlansCommand.php',
         'app/Support/CommunityPlan.php',
+        'app/Support/CommunityPlanPage.php',
         'app/Support/Features.php',
         'app/Support/GivenPlans.php',
         'app/Support/InstancePlans.php',

@@ -8,6 +8,7 @@ import * as history from '@/history-moves';
 import { MODERATION_RULES, SPAM_RULE } from '@/test-utils/moderation-rules';
 import { sentenceText } from '@/test-utils/sentence-text';
 import CommunitySettingsPage from './Settings';
+import { planOf } from '@/Components/Communities/plan-fixtures';
 import { storageOf } from '@/Components/Communities/storage-fixtures';
 
 // The live events that the page listens to, and the visits that a guard can stop
@@ -390,5 +391,24 @@ describe('the settings of a personal community (#1575)', () => {
   it('have the switch in a shared community', () => {
     renderAs('private');
     expect(screen.getByText('Direct messages')).toBeInTheDocument();
+  });
+});
+
+describe('the plan in the community settings (#1910)', () => {
+  it('has the card above the storage for the people who read the plan, and no word and no request without the key', async () => {
+    const read = vi.spyOn(knowiiApiClient.communities, 'plan').mockResolvedValue({ ok: true, message: '', data: planOf() });
+    vi.spyOn(knowiiApiClient.communities, 'storage').mockResolvedValue({ ok: true, message: '', data: storageOf() });
+    const { unmount } = renderPage({ canViewPlan: true, canViewStorage: true });
+    const plan = await screen.findByRole('region', { name: 'Plan' });
+    expect(await within(plan).findByText('Free')).toBeInTheDocument();
+    expect(plan.compareDocumentPosition(screen.getByRole('region', { name: 'Storage' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    unmount();
+    read.mockClear();
+
+    // An instance without plans, and a moderator
+    const { container } = renderPage({ canViewStorage: true });
+    expect(await screen.findByRole('region', { name: 'Storage' })).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/\bplans?\b/i);
+    expect(read).not.toHaveBeenCalled();
   });
 });

@@ -140,8 +140,9 @@ test('each route with a sign-in has the rule of storage around the other middlew
 });
 
 test('the browser stores no JSON answer for a person who is signed in, on any route that they read', function (bool $withToken) {
-    // The routes of the live rooms are there too (#1931)
+    // The routes of the live rooms (#1931) and of the plans (#1910) are there too
     roomsConfigured();
+    plansConfigured();
     $member = communityWithMembers();
     $token = $withToken ? $member['member']->createToken('storage', ['*'])->plainTextToken : null;
     $values = [ApiRoutes::PARAM_COMMUNITY => $member['community']->cuid, 'communitySlug' => $member['community']->slug];

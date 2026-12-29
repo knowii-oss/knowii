@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Inertia;
 
 use App\Contracts\Communities\UpdatesGettingStarted;
 use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiNoAccessKind;
 use App\Enums\KnowiiSpaceType;
 use App\Http\Resources\GettingStartedResource;
@@ -22,6 +23,7 @@ use App\Support\CommunityMemberQuery;
 use App\Support\CommunityNextStep;
 use App\Support\CommunityRoles;
 use App\Support\EventAnswers;
+use App\Support\Features;
 use App\Support\GettingStarted;
 use App\Support\GettingStartedCard;
 use App\Support\MemberTagsOfMembers;
@@ -296,6 +298,8 @@ class CommunityController extends Controller
             'canViewMemberTags' => $shared && Gate::check('viewMemberTags', $community),
             // The entitlement keys that give an access group (#1386, ADR 0047): a listed community, and the people who manage the groups
             'canManageEntitlementRules' => $shared && OidcEntitlements::allows($community) && Gate::check('manageAccessGroups', $community),
+            // Owner and admins, on an instance with plans (#1910). For everybody else the key is not there: it would say that there are some
+            ...Features::exists(KnowiiFeature::Plans) && Gate::check('viewPlan', $community) ? ['canViewPlan' => true] : [],
         ];
     }
 }

@@ -6,6 +6,7 @@ use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiLimit;
 use App\Models\Community;
+use App\Support\Plans\Plan;
 use App\Support\Plans\Plans;
 use App\Support\Rooms\RoomsSettings;
 use InvalidArgumentException;
@@ -93,11 +94,27 @@ final class Features
     public static function limit(Community $community, KnowiiLimit $limit): ?int
     {
         $isPersonal = $community->visibility === KnowiiCommunityVisibility::Personal;
-        $ofPlan = $isPersonal || ! self::exists(KnowiiFeature::Plans) ? null : CommunityPlan::current($community)->limit($limit);
-        if ($ofPlan !== null || $limit !== KnowiiLimit::Storage) {
-            return $ofPlan;
+        if (! $isPersonal && self::exists(KnowiiFeature::Plans)) {
+            return self::limitOfPlan(CommunityPlan::current($community), $limit);
         }
-        $setting = config($isPersonal ? 'communities.personal_storage_bytes' : 'communities.storage_bytes');
+
+        return $limit === KnowiiLimit::Storage ? self::storageSetting($isPersonal ? 'personal_storage_bytes' : 'storage_bytes') : null;
+    }
+
+    /**
+     * How much a community on this plan can have, or null: no limit. For what a manager reads about the plans of the instance (#1910)
+     */
+    public static function limitOfPlan(Plan $plan, KnowiiLimit $limit): ?int
+    {
+        return $plan->limit($limit) ?? ($limit === KnowiiLimit::Storage ? self::storageSetting('storage_bytes') : null);
+    }
+
+    /**
+     * @param  'storage_bytes'|'personal_storage_bytes'  $name
+     */
+    private static function storageSetting(string $name): ?int
+    {
+        $setting = config('communities.'.$name);
 
         return is_int($setting) ? $setting : null;
     }

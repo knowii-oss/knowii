@@ -55,8 +55,8 @@ final class PlanNotice extends AccountNotice
             subject: $words[0],
             // The text of the email says alone what it is about
             sentences: [$words[0].'.', ...array_slice($words, 1)],
-            button: __('Open the community'),
-            url: route('communities.show', ['communitySlug' => $community->slug]),
+            button: __('See the plan'),
+            url: route('communities.plan', ['communitySlug' => $community->slug]),
             reason: "You got this email because you are the owner of {$community->name}. ".__('You cannot turn it off. It comes when the team of this site changes your plan.'),
         );
     }

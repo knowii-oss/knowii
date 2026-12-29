@@ -1,8 +1,10 @@
 <?php
 
 use App\Enums\KnowiiFeature;
+use App\Enums\KnowiiLimit;
 use App\Models\Community;
 use App\Support\Features;
+use App\Support\Plans\PlansFile;
 use Tests\TestCase;
 
 /*
@@ -122,4 +124,14 @@ test('the front-end, the operator guide and the example files know the same name
     foreach (['.env.example', '.env.production.example'] as $example) {
         expect((string) file_get_contents($root.'/'.$example))->toMatch('/^FEATURES_OFF=$/m');
     }
+});
+
+test('the front-end knows the features and the limits that a plan can have (#1910)', function () {
+    $schema = (string) file_get_contents(dirname(__DIR__, 2).'/libs/common/src/lib/types/community-plan.schema.ts');
+    foreach (['PLAN_FEATURES' => PlansFile::features(), 'PLAN_LIMITS' => array_column(KnowiiLimit::cases(), 'value')] as $list => $names) {
+        preg_match("/{$list} = \\[(.*?)\\]/s", $schema, $found);
+        preg_match_all("/'([a-z_]+)'/", $found[1] ?? '', $inTheFrontEnd);
+        expect($inTheFrontEnd[1])->toBe(array_values($names), $list);
+    }
+    expect($schema)->toContain("EVERYTHING_PLAN_KEY = '".PlansFile::EVERYTHING."'");
 });

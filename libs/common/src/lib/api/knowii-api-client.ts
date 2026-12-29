@@ -58,6 +58,7 @@ import {
   COMMUNITY_JOIN_POLICY_API_PATH,
   COMMUNITY_GETTING_STARTED_API_PATH,
   COMMUNITY_ONBOARDING_API_PATH,
+  COMMUNITY_PLAN_API_PATH,
   COMMUNITY_STORAGE_API_PATH,
   COMMUNITY_INDEXING_API_PATH,
   COMMUNITY_JOIN_BLOCKS_API_PATH,
@@ -220,6 +221,8 @@ import type { InstanceFeatures } from '../types/instance-feature.schema';
 import { instanceFeaturesSchema } from '../types/instance-feature.schema';
 import type { Onboarding, OnboardingInput } from '../types/onboarding.schema';
 import { onboardingSchema } from '../types/onboarding.schema';
+import type { CommunityPlan } from '../types/community-plan.schema';
+import { communityPlanSchema } from '../types/community-plan.schema';
 import type { CommunityStorage } from '../types/community-storage.schema';
 import { communityStorageSchema } from '../types/community-storage.schema';
 import type { MemberTag, MemberTagForm, MemberTagMemberInput } from '../types/member-tag.schema';
@@ -591,6 +594,16 @@ export const knowiiApiClient = {
      */
     storage: (communityCuid: string): Promise<ApiResult<CommunityStorage>> =>
       apiRequest('get', communityPath(COMMUNITY_STORAGE_API_PATH, communityCuid), communityStorageSchema, couldNot('load the storage')),
+    /**
+     * The plan of a shared community, and how much it uses (#1910), for its owner and its admins. 404 for everybody else
+     */
+    plan: (communityCuid: string): Promise<ApiResult<CommunityPlan>> =>
+      apiRequest(
+        'get',
+        communityPath(COMMUNITY_PLAN_API_PATH, communityCuid),
+        communityPlanSchema,
+        'We could not load the plan. Try again.',
+      ),
     /**
      * The "Getting started" card of the current member in the community (#1398, ADR 0083). A read writes nothing
      */

@@ -34,7 +34,7 @@ test('a switch never decides who reads: only these files ask for one', function 
     // An allow list. A policy, a rule about who reads a space, an export and a task that ends an access or deletes data are
     // never in it: a file that is new here needs a look
     $asks = array_filter(
-        featureFilesThatHold('/\bKnowiiFeature\b|\bFeatures::(?!limit\()|\bFeatureParts\b|\bApp.Support.Features\b/'),
+        featureFilesThatHold('/\bKnowiiFeature\b|\bFeatures::(?!limit(OfPlan)?\()|\bFeatureParts\b|\bApp.Support.Features\b/'),
         // The features of the sign-in package have a class with the same short name
         static fn (string $file): bool => preg_match('/Laravel.(Fortify|Jetstream).Features\b/', (string) file_get_contents(dirname(__DIR__, 2).'/'.$file)) !== 1,
     );
@@ -59,6 +59,8 @@ test('a switch never decides who reads: only these files ask for one', function 
         'app/Http/Controllers/API/AccessGroupApiController.php',
         'app/Http/Controllers/API/FeatureApiController.php',
         'app/Http/Controllers/ApiTokenController.php',
+        // Whether the settings show the card "Plan" (#1910)
+        'app/Http/Controllers/Inertia/CommunityController.php',
         // Which choices of "Where" the form of an event offers to a person who may edit it (#1933)
         'app/Http/Controllers/Inertia/EventController.php',
         // The name of the application for its media server (#1931)
@@ -74,6 +76,8 @@ test('a switch never decides who reads: only these files ask for one', function 
         'app/Support/AccountPlaces.php',
         // It writes the plan of a community, only where there are plans (#1910)
         'app/Support/CommunityPlan.php',
+        // What the managers read about their plan (#1910)
+        'app/Support/CommunityPlanPage.php',
         'app/Support/FeatureParts.php',
         'app/Support/Features.php',
         // The two parts of the check `media`, for the operator (#1937, #1938)
@@ -96,9 +100,11 @@ test('a switch never decides who reads: only these files ask for one', function 
 
 test('a limit is asked where the room is given and where the managers read it, and nowhere else', function () {
     // #1909: how much a community can have never decides who reads or what is deleted
-    expect(featureFilesThatHold('/\bFeatures::limit\(|\bKnowiiLimit::/'))->toBe([
+    expect(featureFilesThatHold('/\bFeatures::limit(OfPlan)?\(|\bKnowiiLimit::/'))->toBe([
         // What an operator reads about one community (#1910)
         'app/Console/Commands/ShowPlansCommand.php',
+        // What the managers read about their plan (#1910)
+        'app/Support/CommunityPlanPage.php',
         'app/Support/CommunityStorage.php',
         // How much a community uses of each one (#1910)
         'app/Support/CommunityUse.php',

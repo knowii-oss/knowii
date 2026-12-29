@@ -195,6 +195,9 @@ final class ApiRoutes
     // How much the files of the community take (#1909, ADR 0089): the owner and the admins
     public const COMMUNITY_STORAGE = self::COMMUNITY.'/storage';
 
+    // The plan of the community, and how much it uses (#1910, ADR 0090): the owner and the admins
+    public const COMMUNITY_PLAN = self::COMMUNITY.'/plan';
+
     // The "Getting started" card of the current member in the community (#1398, ADR 0083)
     public const COMMUNITY_GETTING_STARTED = self::COMMUNITY.'/getting-started';
 

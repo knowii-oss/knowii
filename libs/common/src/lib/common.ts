@@ -49,6 +49,7 @@ export * from './types/reaction.schema';
 export * from './types/member.schema';
 export * from './types/access-group.schema';
 export * from './types/onboarding.schema';
+export * from './types/community-plan.schema';
 export * from './types/community-storage.schema';
 export * from './types/getting-started.schema';
 export * from './types/member-tag.schema';

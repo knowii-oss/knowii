@@ -31,6 +31,7 @@ import { ModeratorPermissionsForm } from '@/Components/Communities/ModeratorPerm
 import { CommunityMembersManager } from '@/Components/Communities/CommunityMembersManager';
 import { InviteLinksManager } from '@/Components/Communities/InviteLinksManager';
 import { MemberTagsManager } from '@/Components/Communities/MemberTagsManager';
+import { PlanCard } from '@/Components/Communities/PlanCard';
 import { StorageCard } from '@/Components/Communities/StorageCard';
 import { UpdateCommunityForm } from '@/Components/Communities/UpdateCommunityForm';
 import { ModerationRulesProvider } from '@/Components/Moderation/ModerationRules';
@@ -200,6 +201,14 @@ export default function CommunitySettingsPage(props: Props) {
         {props.permissions.canManageIndexing === true && props.community.visibility !== 'personal' && (
           <>
             <IndexingSetting community={props.community} onSaved={() => router.reload({ only: ['community'] })} />
+            <Divider className="my-10" />
+          </>
+        )}
+
+        {/* Owner and admins, on an instance with plans (#1910) */}
+        {props.permissions.canViewPlan === true && (
+          <>
+            <PlanCard community={props.community} />
             <Divider className="my-10" />
           </>
         )}

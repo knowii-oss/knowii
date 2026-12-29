@@ -124,7 +124,8 @@ final readonly class FeatureParts
                 commands: [SettlePlansCommand::class],
                 operatorCommands: [CheckPlansCommand::class, EndPlanCommand::class, GivePlanCommand::class, ShowPlansCommand::class],
                 mails: [PlanNotice::class],
-                apiPaths: [ApiRoutes::INSTANCE_COMMUNITY_PLAN_GRANTS, ApiRoutes::INSTANCE_COMMUNITY_PLAN_GRANT],
+                pages: ['communities.plan'],
+                apiPaths: [ApiRoutes::COMMUNITY_PLAN, ApiRoutes::INSTANCE_COMMUNITY_PLAN_GRANTS, ApiRoutes::INSTANCE_COMMUNITY_PLAN_GRANT],
                 // The routes of the administrators of the instance: all of them are about the plans so far
                 abilities: InstanceAdministrators::ABILITIES,
                 words: ['plan', 'instance:'],

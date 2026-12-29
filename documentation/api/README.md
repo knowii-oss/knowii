@@ -329,6 +329,16 @@ The owner and the admins get the notification `storage` (level 0) when the stora
 
 An upload (`POST /v1/communities/{community}/uploads`) and a course file (`POST /v1/communities/{community}/spaces/{space}/materials`) that find no room answer 409 with `metadata.reason` set to `storage_full`. The owner and the admins also get `used_bytes`, `limit_bytes` and `storage_url` (the page "Storage") in `metadata`. The same request goes through when somebody made room. Text, links and every other request go on.
 
+## The plan of a community
+
+An operator can give an instance plans ([ADR 0090](../adr/0090-plans-are-configuration-and-open-tools-for-the-managers.md), #1910). The owner and the admins of a shared community read its plan; for everybody else, for a personal community and on an instance without plans, the address does not exist (404).
+
+| Route | What it does |
+| ----- | ------------ |
+| `GET /v1/communities/{community}/plan` | `plan` (`key` and `name`; the key `all` is an exemption and has no name), `source` (`first`, `given` or `exemption`), `reason` and `ends_on` (the last day, in UTC). `kept_plan`: a larger plan of before that still counts, with what the plan of now does not have. `can_be_private` and `features`: what the community can use, of the features that the instance has. `limits`: `used`, `most` (null without a limit), `of_the_plan` and `state` (`room`, `nearly_full`, `full`) of `members`, `team`, `spaces` and `storage` (in bytes). `plans`: the plans of the instance, from small to large, with `prices` in hundredths, without tax. `acts`: what the administrators of the instance did, with the reasons and without a name. Ability `communities:read` |
+
+No route buys or changes a plan for a manager. An administrator of the instance gives one (see "The plans that an administrator gives").
+
 ## Getting started
 
 A person who joins a community gets the card "Getting started", with two or three first steps ([ADR 0083](../adr/0083-new-members-get-marked-access-groups-and-a-landing-space.md), #1398). A member reads and changes their own card only; no manager reads it. The state is `open`, `hidden` or `done`.
