@@ -9,6 +9,7 @@ use App\Http\Controllers\Inertia\OpenIdConnectController;
 use App\Http\Controllers\OtherBrowserSessionsController;
 use App\Http\Controllers\ProfilePhotoController;
 use App\Http\Controllers\UserProfileController;
+use App\Http\Middleware\HideInstanceRoutes;
 use App\Http\Middleware\ShareJetstreamData;
 use App\Models\User;
 use App\Models\UserEntitlement;
@@ -25,6 +26,8 @@ use Laravel\Jetstream\Http\Controllers\Inertia\ProfilePhotoController as Jetstre
 use Laravel\Jetstream\Http\Controllers\Inertia\UserProfileController as JetstreamUserProfileController;
 use Laravel\Jetstream\Http\Middleware\ShareInertiaData;
 use Laravel\Jetstream\Jetstream;
+use Laravel\Sanctum\PersonalAccessToken;
+use Laravel\Sanctum\Sanctum;
 
 class JetstreamServiceProvider extends ServiceProvider
 {
@@ -53,6 +56,10 @@ class JetstreamServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configurePermissions();
+
+        // On an address of the administrators of the instance (#1910), the token of another person is no token: it counts as not used
+        Sanctum::authenticateAccessTokensUsing(static fn (PersonalAccessToken $token, bool $isValid): bool => $isValid
+            && (! HideInstanceRoutes::isInstanceAddress(request()) || InstanceAdministrators::has($token->tokenable instanceof User ? $token->tokenable : null)));
 
         Jetstream::deleteUsersUsing(DeleteUser::class);
 

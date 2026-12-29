@@ -103,6 +103,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // The addresses of the administrators of the instance (#1910, ADR 0090) answer everybody else as an address that matches no
         // route: right before the routes, so that nothing of the route is in the answer
         $middleware->append(HideInstanceRoutes::class);
+        // There, an empty text stays an empty text: `"until": ""` is a mistake, and not "no last day"
+        $middleware->convertEmptyStringsToNull(except: [HideInstanceRoutes::isInstanceAddress(...)]);
 
         $middleware->web(prepend: [
             // The browser stores no page and no JSON answer of a person who is signed in: before the session and the check of

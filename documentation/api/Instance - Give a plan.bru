@@ -28,5 +28,5 @@ docs {
 
   `reason` is for the owner of the community, who gets an email with it. `until` is the last day, in UTC, and counts in full; leave it out for a plan without a last day. The largest plan counts. The same plan again takes the place of the one that runs. `message` says when no email goes.
 
-  Token ability: `instance:write`, for an administrator. Answers 201 with what the `GET` gives, after the change. Errors: 400 for a plan that the file does not have, the first plan of the file, a reason that is missing or has more than one line, a last day in the past, and a personal community; 422 while the file does not have a plan that communities have.
+  Token ability: `instance:write`, for an administrator. Answers 201 with what the `GET` gives, after the change. Errors: 400 for a plan that the file does not have, the first plan of the file, a reason that is missing or has more than 500 characters, a last day in the past or without a day, and a personal community; 422 while the file does not have a plan that communities have.
 }

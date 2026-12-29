@@ -5,6 +5,7 @@ use App\Contracts\Plans\GivesCommunityPlans;
 use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Http\Middleware\EnsureFeatureExists;
+use App\Http\Middleware\HideInstanceRoutes;
 use App\Http\Middleware\RequireInstanceAdministrator;
 use App\Http\Middleware\RequireTokenAbility;
 use App\Mail\PlanNotice;
@@ -15,6 +16,7 @@ use App\Support\CommunityPlan;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\Middleware\ThrottleRequests;
@@ -125,6 +127,8 @@ test('for everybody else each address of the operator answers as one that does n
         ['DELETE', planGrants(null, $grant), '{"reason":"Mine"}'], ['GET', planGrants(null, $grant), null],
     ];
     [$server, $cookies] = $way($user);
+    // Also what the person sees on the page of the tokens: the token was not used
+    $tokens = DB::table('personal_access_tokens')->get()->all();
     foreach ($calls as [$method, $address, $body]) {
         browserWith($cookies);
         $expected = planAnswer(planCall($method, '/api/v1/no-such-thing', $server, $body));
@@ -140,8 +144,32 @@ test('for everybody else each address of the operator answers as one that does n
             ->and(preg_grep('/community_plan_grants|"communities"/', $reads))->toBe([], "{$method} {$address}");
     }
 
-    expect([DB::table('community_plan_grants')->get()->all(), DB::table('communities')->orderBy('id')->get()->all()])->toEqual($before);
+    expect([DB::table('community_plan_grants')->get()->all(), DB::table('communities')->orderBy('id')->get()->all()])->toEqual($before)
+        ->and(DB::table('personal_access_tokens')->get()->all())->toEqual($tokens);
 })->with(['the owner', 'a member', 'an outsider', 'an administrator without a verified address'])->with('ways');
+
+test('a session without the token of a form gets the same answer, and gives nothing, also for an administrator', function (string $who) {
+    [$server, $cookies] = planSession($who === 'an administrator' ? $this->administrator : $this->c['member']);
+    // The framework does not ask for this token in tests
+    app()->bind(PreventRequestForgery::class, static fn (): PreventRequestForgery => new class(app(), app('encrypter')) extends PreventRequestForgery
+    {
+        protected function runningUnitTests(): bool
+        {
+            return false;
+        }
+    });
+    $post = static function (string $address, array $server) use ($cookies): TestResponse {
+        browserWith($cookies);
+
+        return planCall('POST', $address, $server, '{"plan":"oak","reason":"Pilot"}');
+    };
+    $withoutToken = array_diff_key($server, ['HTTP_X_CSRF_TOKEN' => 1]);
+
+    expect(planAnswer($post(planGrants(), $withoutToken)))->toBe(planAnswer($post('/api/v1/no-such-thing', $withoutToken)))
+        ->and($post(planGrants(), $withoutToken)->status())->toBe(404)
+        ->and(CommunityPlanGrant::query()->count())->toBe(0)
+        ->and($post(planGrants(), $server)->status())->toBe($who === 'an administrator' ? 201 : 404);
+})->with(['an administrator', 'a member']);
 
 test('another type of request gets the same answer: no JSON, and no word about JSON', function (string $accept) {
     $server = ['HTTP_ACCEPT' => $accept, 'CONTENT_TYPE' => 'application/x-www-form-urlencoded', 'HTTP_AUTHORIZATION' => 'Bearer '.$this->c['owner']->createToken('All', ['*'])->plainTextToken];
@@ -150,9 +178,29 @@ test('another type of request gets the same answer: no JSON, and no word about J
     expect(planAnswer(planCall('POST', planGrants(), $server, 'plan=oak')))->toBe($expected)->and($expected[0])->toBe(404);
 })->with(['*/*', 'text/html']);
 
+test('with two slashes at the start, the address is another one', function () {
+    $answers = [];
+    foreach (['/instance/communities/x/plan-grants', '/no-such-thing'] as $path) {
+        $answer = planCall('GET', 'http://localhost//api/v1'.$path);
+        // Each answer starts its own session
+        $answer->headers->remove('set-cookie');
+        $answers[] = planAnswer($answer);
+    }
+
+    expect($answers[0])->toBe($answers[1])->and($answers[0][0])->toBe(404);
+});
+
+test('an administrator who sends a form reads that the API takes JSON', function () {
+    $token = ['CONTENT_TYPE' => 'application/x-www-form-urlencoded', 'HTTP_AUTHORIZATION' => 'Bearer '.$this->administrator->createToken('All', ['*'])->plainTextToken];
+
+    planCall('POST', planGrants(), $token, 'plan=oak&reason=Pilot')->assertStatus(415);
+    expect(CommunityPlanGrant::query()->count())->toBe(0);
+});
+
 test('an administrator whose address leaves the setting, or changes, loses the routes at once', function () {
     $token = ['HTTP_AUTHORIZATION' => 'Bearer '.$this->administrator->createToken('All', ['*'])->plainTextToken];
     planCall('GET', planGrants(), $token)->assertOk();
+    expect($this->administrator->tokens()->sole()->last_used_at)->not->toBeNull();
 
     config()->set('communities.reserved_names_owners', ['somebody@example.com']);
     newBrowser();
@@ -213,7 +261,8 @@ test('an address of the operator that nobody guards answers 404, also for an adm
 
     $this->actingAs($this->administrator)->getJson('/api/v1/instance/forgotten')->assertNotFound();
     $this->getJson('/api/v1/instances')->assertOk();
-    expect(Request::create('/api/v1/instance/forgotten')->is(ApiRoutes::BASE_PATH.'/'.ApiRoutes::INSTANCE.'/*'))->toBeTrue();
+    expect(HideInstanceRoutes::isInstanceAddress(Request::create('/api/v1/instance/forgotten')))->toBeTrue()
+        ->and(HideInstanceRoutes::isInstanceAddress(Request::create('/api/v1/instances')))->toBeFalse();
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -280,6 +329,11 @@ test('the refusals of a plan by hand are the ones of the command', function () {
     $post(['plan' => 'acorn', 'reason' => 'Why not'])->assertStatus(400)->assertJsonPath('errors.plan.0', 'Every community has the plan "acorn" already');
     $post(['plan' => 'oak', 'reason' => 'Why not', 'until' => '2027-03-09'])->assertStatus(400)->assertJsonPath('errors.until.0', 'The last day is today or later, in UTC');
     $post(['plan' => ['oak'], 'reason' => ['x']])->assertStatus(400);
+    // An empty text is no way to say "no last day", also when only spaces are in it
+    foreach (['', '  '] as $empty) {
+        $post(['plan' => 'oak', 'reason' => 'Why not', 'until' => $empty])->assertStatus(400)->assertJsonPath('errors', ['until' => ['Write the last day as 2027-06-30']]);
+        $post(['plan' => $empty, 'reason' => $empty])->assertStatus(400)->assertJsonPath('errors.reason.0', 'Write a reason. The owner of the community reads it');
+    }
     $personal = communityWithMembers(KnowiiCommunityVisibility::Personal)['community'];
     $post(['plan' => 'oak', 'reason' => 'Why not'], $personal)->assertStatus(400)->assertJsonPath('errors.community.0', 'A personal community has no plan of its own');
     $this->getJson(planGrants($personal))->assertOk()->assertJsonPath('data', ['plan' => null, 'kept_plan' => null, 'exemption' => null, 'grants' => []]);
@@ -304,7 +358,9 @@ test('the refusals of a plan by hand are the ones of the command', function () {
 });
 
 test('an administrator reads an exemption of the file, the newest act first, and says nobody where nobody is named', function () {
-    plansConfigured([['community' => $this->community->cuid, 'reason' => 'Run by the operator', 'until' => '2027-12-31']]);
+    // Another community has its own reasons, and a last day that is over is no reason any more
+    $other = communityWithMembers(KnowiiCommunityVisibility::Public)['community'];
+    plansConfigured([['community' => $other->cuid, 'reason' => 'A friend of before', 'until' => '2027-03-09'], ['community' => $this->community->cuid, 'reason' => 'Run by the operator', 'until' => '2027-12-31']]);
     CommunityPlan::settle($this->community);
     foreach (['birch' => 'One', 'oak' => 'Two'] as $plan => $reason) {
         app(GivesCommunityPlans::class)->giveFromTheServer($this->community, ['plan' => $plan, 'reason' => $reason]);
@@ -315,7 +371,12 @@ test('an administrator reads an exemption of the file, the newest act first, and
         ->and($data['exemption'])->toBe(['reason' => 'Run by the operator', 'until' => '2027-12-31'])
         ->and(array_column($data['grants'], 'reason'))->toBe(['Two', 'One'])
         ->and(array_column($data['grants'], 'given_by'))->toBe([null, null]);
+    $this->getJson(planGrants($other))->assertOk()->assertJsonPath('data.exemption', null)->assertJsonPath('data.grants', []);
 });
+
+test('a plan without a last day has none, with null and without the field', function (array $until) {
+    $this->actingAs($this->administrator)->postJson(planGrants(), ['plan' => 'oak', 'reason' => 'Pilot', ...$until])->assertCreated()->assertJsonPath('data.grants.0.ends_on', null);
+})->with(['null' => [['until' => null]], 'left out' => [[]]]);
 
 test('the answer says when the owner gets no email', function () {
     $this->c['owner']->forceFill(['email_verified_at' => null])->save();
