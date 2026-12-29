@@ -248,15 +248,97 @@ describe('going in', () => {
     expect(vi.mocked(calls.join).mock.calls.length).toBeGreaterThan(1);
   });
 
-  it('waits before a full room, asks again after 30 seconds, and goes in', async () => {
+  it('waits before a full room, asks again after 30 seconds, and goes in with a press only', async () => {
     api.next.join = [refused(422, '12 of 12 people are in the room.')];
     session.toDoor();
     await session.join();
     expect(state()).toMatchObject({ step: 'door', refusal: { text: '12 of 12 people are in the room.', againAt: Date.now() + 30_000 } });
-    await settle(29_000);
+    api.next.join = [refused(422, '11 of 12 people are in the room.'), refused(503, 'No answer.')];
+    await settle(30_000);
+    expect(state()).toMatchObject({ step: 'door', refusal: { text: '11 of 12 people are in the room.' } });
+    // No answer is no other reason
+    await settle(30_000);
+    expect(state()).toMatchObject({ step: 'door', refusal: { text: '11 of 12 people are in the room.' } });
+    await settle(30_000);
+    expect(state()).toMatchObject({ step: 'door', refusal: { hasPlace: true, againAt: null } });
+    const asked = vi.mocked(calls.join).mock.calls.length;
+    await settle(MINUTE);
     expect(state().step).toBe('door');
-    await settle(1000);
-    expect(state().step).toBe('in');
+    expect(calls.join).toHaveBeenCalledTimes(asked);
+    await session.join();
+    expect(state()).toMatchObject({ step: 'in', refusal: null });
+  });
+
+  it('keeps a place for two minutes, and says when it went', async () => {
+    api.next.join = [refused(422, 'Full.')];
+    session.toDoor();
+    await session.join();
+    await settle(30_000);
+    await settle(2 * MINUTE);
+    expect(state()).toMatchObject({
+      step: 'door',
+      refusal: { text: 'We kept a place for you for two minutes. It is free for others now.' },
+    });
+    expect(state().refusal?.hasPlace).toBeUndefined();
+  });
+
+  it('asks for a place only while the page is visible', async () => {
+    const stop = session.start(TIMES);
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    api.next.join = [refused(422, 'Full.')];
+    session.toDoor();
+    await session.join();
+    visibility.mockReturnValue('hidden');
+    await settle(5 * MINUTE);
+    expect(calls.join).toHaveBeenCalledOnce();
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle(0);
+    expect(calls.join).toHaveBeenCalledTimes(2);
+    expect(state()).toMatchObject({ step: 'door', refusal: { hasPlace: true } });
+    stop();
+  });
+
+  it('ends the connection that is on its way with "Back"', async () => {
+    let arrives = (): void => undefined;
+    session = new RoomSession(ROOM_IDS, async () => {
+      const connection = await api.makes();
+      const { connect } = connection;
+      return Object.assign(connection, {
+        connect: async (place: Parameters<typeof connect>[0]) => {
+          await new Promise<void>((done) => (arrives = done));
+          await connect(place);
+        },
+      });
+    });
+    session.toDoor();
+    const going = session.join();
+    await settle(0);
+    session.toPage();
+    expect(api.connection.getState().status).toBe('closed');
+    // The media server can know this person already: our server takes them out at once
+    expect(calls.leave).toHaveBeenCalledOnce();
+    arrives();
+    await going;
+    await settle(MINUTE);
+    expect(state()).toMatchObject({ step: 'page', connection: null });
+    expect(api.media.people(api.name)).not.toContain('u1');
+  });
+
+  it('takes nobody out with "Back" from the door: another device can be in the room', async () => {
+    api.next.join = [refused(422, 'Full.')];
+    session.toDoor();
+    await session.join();
+    await settle(30_000);
+    expect(state().refusal?.hasPlace).toBe(true);
+    session.toPage();
+    expect(calls.leave).not.toHaveBeenCalled();
+  });
+
+  it('opens no door on a page that is gone', async () => {
+    session.start(TIMES)();
+    session.toDoor();
+    expect(state().step).toBe('page');
   });
 
   it('does not go in by itself after the way back to the page', async () => {

@@ -71,8 +71,12 @@ describe('a live room (#1933)', () => {
 
   it('turns the microphone and the camera on and off, each with one press', async () => {
     await goIn();
-    expect(controls().getByRole('button', { name: 'Microphone off' })).toHaveAttribute('aria-pressed', 'false');
+    // The name says the state, so "pressed" does not say it a second time
+    expect(controls().getByRole('button', { name: 'Microphone off' })).not.toHaveAttribute('aria-pressed');
+    const said = (words: string) => screen.getAllByRole('status').filter((one) => one.textContent === words);
+    expect(said('Microphone off')).toHaveLength(1);
     await press('Microphone off');
+    expect(said('Microphone on')).toHaveLength(1);
     expect(world.api.connection.sent('microphone')).toBeDefined();
     await press('Microphone on');
     expect(world.api.connection.sent('microphone')).toBeUndefined();

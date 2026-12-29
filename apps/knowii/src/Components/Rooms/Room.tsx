@@ -7,7 +7,7 @@ import { FaArrowRightFromBracket, FaArrowUpRightFromSquare, FaEllipsis, FaThumbt
 import { useNow } from '@/Components/Events/event-state';
 import { Avatar, Button, Dialog, Drawer, Switch, cn, useAccountTimeZone, useCoarsePointer, useMediaQuery } from '@/Components/ui';
 import type { ConnectedPerson, RoomConnection } from './connection';
-import { DeviceControls, DeviceIcon, useDevices } from './DeviceControls';
+import { DeviceControls, DeviceIcon, DeviceStates, useDevices } from './DeviceControls';
 import { LeaveRoomDialog } from './LeaveRoomDialog';
 import type { RoomDeviceKind, RoomDevices } from './room-devices';
 import { ROOM_DEVICE_KINDS } from './room-devices';
@@ -16,6 +16,9 @@ import { ROOM_WORDS, problemWords, roomBrowser, roomTime } from './room-words';
 import { RoomStage } from './RoomStage';
 import { useRoomKeys } from './use-room-keys';
 import type { RoomChoices } from './view';
+
+// For a finger, also on a phone that is turned
+const TALL = 'max-sm:h-11 [@media(height<30rem)]:h-11';
 
 interface BarButtonProps extends ComponentProps<'button'> {
   label: string;
@@ -183,7 +186,8 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
   const [panel, setPanel] = usePanel();
   const [hasKeys, setHasKeys] = useState(true);
   const toggle = async (kind: RoomDeviceKind) => {
-    if (session.devices.getState()[kind].on) {
+    const { on, asking } = session.devices.getState()[kind];
+    if (on || asking) {
       session.devices.turnOff(kind, { keepsOpen: true });
       return;
     }
@@ -242,14 +246,14 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
           <p className="mt-0.5 text-xs text-muted">{ROOM_WORDS.ends(roomTime(endsAt, zone))}</p>
         </div>
         {canShowEverybody && !isPhone && (
-          <Button variant="ghost" size="sm" onClick={toggleEverybody}>
+          <Button variant="ghost" size="sm" className={TALL} onClick={toggleEverybody}>
             {everybodyLabel}
           </Button>
         )}
         <Button
           variant="secondary"
           size="sm"
-          className="max-sm:h-11"
+          className={TALL}
           leftIcon={<FaUsers aria-hidden="true" />}
           aria-haspopup="dialog"
           onClick={() => setPanel('people')}
@@ -258,6 +262,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
         </Button>
       </div>
 
+      <DeviceStates devices={session.devices} />
       {/* Never over a picture. Always in the page, so that a screen reader reads what comes */}
       <div role="status" aria-live="polite" className="flex flex-col gap-1 empty:sr-only">
         {status === 'again' && <Banner tone="warning">{ROOM_WORDS.again}</Banner>}
@@ -268,7 +273,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
             key={kind}
             tone="warning"
             action={
-              <Button size="sm" variant="secondary" className="max-sm:h-11" onClick={() => setPanel('more')}>
+              <Button size="sm" variant="secondary" className={TALL} onClick={() => setPanel('more')}>
                 {ROOM_WORDS.devices}
               </Button>
             }
@@ -288,7 +293,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
         <Banner
           tone="warning"
           action={
-            <Button size="sm" className="max-sm:h-11" onClick={() => void connection.unlockSound()}>
+            <Button size="sm" className={TALL} onClick={() => void connection.unlockSound()}>
               {ROOM_WORDS.hearOthers}
             </Button>
           }
@@ -306,7 +311,6 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
             <BarButton
               key={kind}
               label={ROOM_WORDS[kind](on)}
-              aria-pressed={on}
               aria-busy={asking || undefined}
               look={on ? 'plain' : 'off'}
               icon={<DeviceIcon kind={kind} on={on} />}
@@ -354,7 +358,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
                   <Button
                     variant={isPinned ? 'secondary' : 'ghost'}
                     size="sm"
-                    className="max-sm:h-11"
+                    className={TALL}
                     aria-pressed={isPinned}
                     aria-label={ROOM_WORDS.keepThisLarge(name)}
                     leftIcon={isPinned ? <FaThumbtack aria-hidden="true" /> : null}

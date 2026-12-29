@@ -67,7 +67,7 @@ describe('the door of a live room (#1933)', () => {
     await stand();
     await press('Use my camera');
     expect(screen.getByLabelText('Your picture')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Camera on' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Camera on' })).not.toHaveAttribute('aria-pressed');
     expect(screen.getByText('You go in with the microphone off.')).toBeVisible();
     await press('Use my microphone');
     expect(screen.queryByText(/You go in with/)).toBeNull();
@@ -138,7 +138,7 @@ describe('the door of a live room (#1933)', () => {
     expect(screen.getByRole('button', { name: 'Microphone on' })).toBeVisible();
   });
 
-  it('says the words of our server when the room is full, counts down out of the way of a screen reader, and tries again', async () => {
+  it('says the words of our server when the room is full, counts down out of the way of a screen reader, and waits for a press when there is a place', async () => {
     await stand();
     world.api.next.join = [refused(422, 'The room is full. 12 people are there.')];
     await press('Join');
@@ -146,6 +146,11 @@ describe('the door of a live room (#1933)', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('The room is full. 12 people are there.');
     expect(screen.getByText(/We try again in \d+ seconds\./).closest('[aria-hidden]')).not.toBeNull();
     await passes(31_000);
+    expect(world.session.getState().step).toBe('door');
+    expect(screen.getByRole('alert')).toHaveTextContent('There is a place for you now. Press "Join" to go in.');
+    expect(screen.queryByText(/We try again in/)).toBeNull();
+    await press('Join');
+    await passes(100);
     expect(world.session.getState().step).toBe('in');
   });
 

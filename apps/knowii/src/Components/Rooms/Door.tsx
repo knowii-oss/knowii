@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Author } from '@knowii/common';
 import { FaVideoSlash } from 'react-icons/fa6';
-import { Avatar, Button, Callout } from '@/Components/ui';
+import { Avatar, Button, Callout, cn } from '@/Components/ui';
 import { DeviceControls, OwnPicture, useDevices } from './DeviceControls';
 import { PeopleThere, othersOf } from './PeopleThere';
 import { ROOM_WORDS } from './room-words';
@@ -61,10 +61,12 @@ export function Door({ session, me, hostName }: DoorProps) {
       </div>
 
       <div className="flex min-w-0 flex-col gap-4">
-        <section aria-labelledby="door-people" className="flex flex-col gap-2">
-          <h3 id="door-people" className="text-lg font-extrabold wrap-anywhere">
-            {people.length === 0 && !noAnswer ? ROOM_WORDS.nobodyThere : <PeopleThere people={people} form="words" />}
-          </h3>
+        <section aria-label={ROOM_WORDS.peopleTitle} className="flex flex-col gap-2">
+          {(people.length > 0 || !noAnswer) && (
+            <h3 className="text-lg font-extrabold wrap-anywhere">
+              {people.length === 0 ? ROOM_WORDS.nobodyThere : <PeopleThere people={people} form="words" />}
+            </h3>
+          )}
           <PeopleThere people={people} form="pictures" />
           {hostName !== null && <p className="text-sm text-muted">{ROOM_WORDS.hosts(hostName)}</p>}
           {noAnswer && <Callout tone="warning">{ROOM_WORDS.noAnswer}</Callout>}
@@ -73,7 +75,10 @@ export function Door({ session, me, hostName }: DoorProps) {
         {/* The button stays in reach on a phone, and not in a window that is too low for it (a large zoom) */}
         <div className="flex flex-col gap-3 max-md:-mx-4 max-md:border-t max-md:border-border max-md:bg-background max-md:px-4 max-md:py-3 max-md:[@media(height>=24rem)]:sticky max-md:[@media(height>=24rem)]:bottom-0">
           {refusal && (
-            <div role="alert" className="rounded-lg border border-warning bg-warning/10 p-3">
+            <div
+              role="alert"
+              className={cn('rounded-lg border p-3', refusal.hasPlace ? 'border-success bg-success/10' : 'border-warning bg-warning/10')}
+            >
               <p className="font-bold">{refusal.text}</p>
               {refusal.againAt !== null && (
                 // Not read each second
@@ -91,7 +96,7 @@ export function Door({ session, me, hostName }: DoorProps) {
                 : ROOM_WORDS.joinWith[joinsWith]}
           </p>
           <Button size="lg" fullWidth loading={isJoining} onClick={() => void session.join()}>
-            {isJoining ? ROOM_WORDS.joining : refusal ? ROOM_WORDS.tryAgain : ROOM_WORDS.join}
+            {isJoining ? ROOM_WORDS.joining : refusal && !refusal.hasPlace ? ROOM_WORDS.tryAgain : ROOM_WORDS.join}
           </Button>
           {/* With the button, so that nobody goes in without a look at it */}
           <p className="text-sm text-muted">

@@ -52,7 +52,7 @@ export function useRoomKeys(devices: RoomDevices, isOn: boolean, onToggle: (kind
         clearTimeout(timer);
         timer = setTimeout(() => {
           isSpeaking = true;
-          void devices.turnOn('microphone');
+          void devices.turnOn('microphone', undefined, { isChoice: false });
         }, HOLD_MS);
       }
     };
