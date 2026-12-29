@@ -1,6 +1,6 @@
 # 0090. Plans are configuration and open tools for the managers
 
-- Status: Accepted. Built in part (#1910): the file, the plan of a community, the plan by hand with its commands and its routes, the page "Plan", the answers of `Features`, the gate with the programs (slice P2a-1), and the numbers of the spaces and of the storage with the list of `plans:check` (slice P2b-1). The other gates of slice P2 and the end of a plan (#1911) are not built
+- Status: Accepted. Built in part (#1910): the file, the plan of a community, the plan by hand with its commands and its routes, the page "Plan", the answers of `Features`, the gate with the programs (slice P2a-1), the numbers of the spaces and of the storage with the list of `plans:check` (slice P2b-1), and the live rooms (slice P2a-2). The other gates of slice P2 and the end of a plan (#1911) are not built
 - Date: 2026-12-27
 - Issue: #1910, #1911
 - Design: [Access, plans and sales](../design/access-plans-sales/design.md), sections 5.2 to 5.6
