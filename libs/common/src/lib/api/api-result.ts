@@ -8,12 +8,12 @@ import { planRefusalSchema } from '../types/plan-refusal.schema';
 /**
  * Result of an API call: the parsed data, or a message and the field errors. Never throws. The message of a refusal is always for the
  * person, so a screen shows it as it is (`refusalWords()`). `isRule`: the server wrote it (a field, a rule, a limit). A screen that has
- * words of its own for a status shows the ones of the server first. `planUrl`: the plan of the community does not give it, and this
- * person can see the plans there (#1910).
+ * words of its own for a status shows the ones of the server first. `isOfPlan`: the plan of the community does not
+ * give it (#1910), and with `planUrl` this person can see the plans there.
  */
 export type ApiResult<T> =
   | { ok: true; message: string; data: T }
-  | { ok: false; status: number; message: string; errors: Record<string, string[]>; isRule?: true; planUrl?: string };
+  | { ok: false; status: number; message: string; errors: Record<string, string[]>; isRule?: true; isOfPlan?: true; planUrl?: string };
 
 /**
  * Result of a change that names the state it replaces: a 409 also holds the state of now, when the server sent it
@@ -231,8 +231,12 @@ async function send(
  * The refusal that a caller gets: without the envelope
  */
 function refusalOf({ envelope, ...refusal }: Extract<ApiAnswer, { ok: false }>): Extract<ApiResult<never>, { ok: false }> {
-  const planUrl = planRefusalSchema.safeParse(envelope?.['metadata']).data?.plan_url;
-  return planUrl === undefined ? refusal : { ...refusal, planUrl };
+  const ofPlan = planRefusalSchema.safeParse(envelope?.['metadata']);
+  if (!ofPlan.success) {
+    return refusal;
+  }
+  const planUrl = ofPlan.data.plan_url;
+  return { ...refusal, isOfPlan: true, ...(planUrl === undefined ? {} : { planUrl }) };
 }
 
 /**

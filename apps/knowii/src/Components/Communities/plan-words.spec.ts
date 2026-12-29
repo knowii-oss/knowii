@@ -111,6 +111,14 @@ describe('the words of the plan of a community (#1910)', () => {
     );
   });
 
+  it('names a larger plan only when it has a place for one more', () => {
+    const plans = PLANS.map((one) => ({ ...one, limits: { ...one.limits, spaces: 12 } }));
+    const over = (used: number) => limitHelp(limitOf('spaces', used, 10, { state: 'full' }), planOf({ plans }), true);
+
+    expect(over(11)).toBe('They stay as they are. For one more, you need a larger plan.');
+    expect(over(12)).toBe('They stay as they are. For one more, write to the team of this site.');
+  });
+
   it('names each limit of a plan', () => {
     expect([limitLine('members', 1500), limitLine('team', 1), limitLine('spaces', 1), limitLine('storage', 200 * GB)]).toEqual([
       '1,500 members',

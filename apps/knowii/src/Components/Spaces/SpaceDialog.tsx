@@ -1,7 +1,7 @@
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { FaTriangleExclamation } from 'react-icons/fa6';
 import { zodResolver } from '@hookform/resolvers/zod';
-import type { AccessGroup, Space, SpaceForm, SpaceGroup, SpacePostingPolicy, SpaceType, SpaceVisibility } from '@knowii/common';
+import type { AccessGroup, PlanNotice, Space, SpaceForm, SpaceGroup, SpacePostingPolicy, SpaceType, SpaceVisibility } from '@knowii/common';
 import {
   ACCESS_SOURCE_LABELS,
   accessChangeOnMove,
@@ -23,6 +23,8 @@ import {
 } from '@knowii/common';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NO_ACCESS_GROUPS } from '@/Components/Communities/access-group-words';
+import { planNoticeOf } from '@/Components/Communities/plan-refusal-words';
+import { PlanRefusalAlert } from '@/Components/Communities/PlanRefusal';
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
 import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
 import { canHoldLessonComments, LESSON_COMMENTS_WORDS, lessonKind } from '@/Components/LessonComments/lesson-comments-words';
@@ -70,6 +72,10 @@ export interface SpaceDialogProps {
   defaultSpaceGroupCuid?: string | undefined;
   onClose: () => void;
   onSaved: (space: Space) => void;
+  /**
+   * The plan of the community gives no more spaces (#1910): the page behind the dialog is older than that
+   */
+  onRefusedByPlan?: (() => void) | undefined;
   /**
    * The address of the page of a space. Given: the toast after a create offers "Open the space" (#1576).
    */
@@ -140,6 +146,7 @@ export function SpaceDialog({
   defaultSpaceGroupCuid,
   onClose,
   onSaved,
+  onRefusedByPlan,
   spaceHref,
   personalCommunity = false,
   lockScreenHref,
@@ -163,6 +170,7 @@ export function SpaceDialog({
   });
   const canSend = useCanSend(form.control, schema);
 
+  const [closed, setClosed] = useState<PlanNotice | null>(null);
   // The manager confirms a move that changes who can read the space (#1422): the key of the move that was confirmed
   const [confirmedMove, setConfirmedMove] = useState<string | null>(null);
   useEffect(() => {
@@ -224,6 +232,7 @@ export function SpaceDialog({
 
   const close = () => {
     setConfirmedMove(null);
+    setClosed(null);
     // The failure of this time is not the one of the next: the dialog loads the groups again when it opens
     setGroupsFailed(false);
     setGroupTries(0);
@@ -236,6 +245,7 @@ export function SpaceDialog({
     if (moveBlocked) {
       return;
     }
+    setClosed(null);
     const { url, default_notification_level: defaultLevel, comments_enabled, access_groups, ...fields } = data;
     const groups = data.visibility === 'groups' ? { access_groups } : {};
     const link = data.type === 'link';
@@ -270,6 +280,12 @@ export function SpaceDialog({
       onSaved(result.data);
       close();
     } else {
+      const ofPlan = planNoticeOf(result);
+      if (ofPlan !== null) {
+        setClosed(ofPlan);
+        onRefusedByPlan?.();
+        return;
+      }
       const beside = refusalBesideFields(result, fieldsWithError(data), form.setError);
       refused();
       if (beside !== null) {
@@ -708,6 +724,8 @@ export function SpaceDialog({
               </p>
             </div>
           )}
+
+          <PlanRefusalAlert notice={closed} className="sm:col-span-6" />
         </form>
       </>
     </Dialog>

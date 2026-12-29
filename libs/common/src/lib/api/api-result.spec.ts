@@ -77,6 +77,7 @@ describe('apiRequest', () => {
       message: 'This community has 3 spaces, the most of its plan.',
       errors: {},
       isRule: true,
+      isOfPlan: true,
       metadata,
     });
   });
@@ -92,18 +93,32 @@ describe('apiRequest', () => {
       message: 'Programs are in the plan Oak.',
       errors: {},
       isRule: true,
+      isOfPlan: true,
       planUrl: 'https://knowii.test/plan',
     });
-    // No plan has it, a person who reads no plan, an answer without metadata, and one about something else
+    expect(
+      await refuse({ reason: 'limit_reached', limit: 'spaces', used: 14, most: 10, plan: 'oak', plan_url: 'https://knowii.test/plan' }),
+    ).toMatchObject({ isOfPlan: true, planUrl: 'https://knowii.test/plan' });
+    // No plan has it, and a person who reads no plan
     for (const metadata of [
       { reason: 'plan_required', feature: 'programs', plan: null },
       { reason: 'not_available' },
+      { reason: 'limit_reached' },
+    ]) {
+      const refusal = await refuse(metadata);
+      expect(refusal).toHaveProperty('isOfPlan', true);
+      expect(refusal).not.toHaveProperty('planUrl');
+    }
+    // An answer without metadata, and one about something else
+    for (const metadata of [
       undefined,
       null,
       { reason: 'storage_full', plan_url: 'https://knowii.test/plan' },
       { reason: 'plan_required', plan_url: 7 },
     ]) {
-      expect(await refuse(metadata)).not.toHaveProperty('planUrl');
+      const refusal = await refuse(metadata);
+      expect(refusal).not.toHaveProperty('planUrl');
+      expect(refusal).not.toHaveProperty('isOfPlan');
     }
   });
 
