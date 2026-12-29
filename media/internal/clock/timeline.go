@@ -37,6 +37,7 @@ type Timeline struct {
 	usual             [2]int64
 	usualAt           int64
 	pause, slip       *hole
+	heard             *hole // the packets since the last report
 }
 
 // NewTimeline is the time of one track of a connection. The rate says how many samples a second has.
@@ -66,6 +67,13 @@ func (t *Timeline) Packet(rtp, at int64, newest, empty bool) []Shift {
 	}
 	if newest {
 		t.lastRTP = rtp
+	}
+	if t.samples.known && t.sound && newest && !empty {
+		delay := at - t.Moment(rtp, at)
+		if t.heard == nil {
+			t.heard = &hole{rtp, at, delay}
+		}
+		t.heard.least = min(t.heard.least, delay)
 	}
 	t.lastAt = at
 	if t.samples.known && !t.arrival && !empty {
@@ -103,6 +111,7 @@ func (t *Timeline) Report(rtp, sent, at int64) {
 		t.usual, t.usualAt, t.pause, t.slip = [2]int64{}, at, nil, nil
 	} else {
 		changes := t.samples.changes
+		t.samples.proved = t.fits()
 		if t.samples.report(rtp, sent) {
 			t.person.Report(sent, at)
 		}
@@ -110,7 +119,17 @@ func (t *Timeline) Report(rtp, sent, at int64) {
 			t.usual, t.usualAt, t.pause, t.slip = [2]int64{}, at, nil, nil
 		}
 	}
-	t.reportAt = at
+	t.reportAt, t.heard = at, nil
+}
+
+// fits is true when the sounds since the last report came as late as the pictures of the same person. Without pictures it is never
+// known: a slower network looks the same.
+func (t *Timeline) fits() bool {
+	if t.heard == nil {
+		return false
+	}
+	late, known := t.person.others(t.track, t.heard.at)
+	return known && near(t.heard.least, late, smallestShift)
 }
 
 // Known tells whether Moment can answer. After a time without a report, or at the end of the track, the arrival of the first packet

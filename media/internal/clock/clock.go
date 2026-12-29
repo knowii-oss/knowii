@@ -144,6 +144,7 @@ type samples struct {
 	movedAt int64
 	known   bool
 	changes int // how often the relation became another one
+	proved  bool // the packets since the last report fit the relation, so reports that say another one are wrong
 
 	guessed    bool  // the relation comes from a shift, and no report has told it yet
 	before     int64 // the relation before that shift
@@ -159,7 +160,7 @@ const (
 func (s *samples) duration(count int64) int64 { return int64(float64(count) * 1e9 / float64(s.rate)) }
 
 // report takes one report: the sample count belongs to the moment sent. One strange report is noise, and the answer is false. Two
-// that agree are a new relation, for example after a pause.
+// that agree are a new relation, for example after a pause, but not against the packets: Chromium can send wrong ones after two pauses.
 func (s *samples) report(count, sent int64) bool {
 	offset := sent - s.duration(count)
 	if sent < s.beforeTill && near(offset, s.before, sameRelation) {
@@ -171,7 +172,7 @@ func (s *samples) report(count, sent int64) bool {
 	switch {
 	case len(s.offsets) == 0 || near(offset, s.target, newRelation+1):
 		s.odd = nil
-	case s.odd != nil && near(offset, *s.odd, sameRelation):
+	case s.odd != nil && near(offset, *s.odd, sameRelation) && !s.proved:
 		s.offsets, s.odd = []int64{*s.odd}, nil
 		s.changes++
 	default:
