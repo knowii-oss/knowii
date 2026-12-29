@@ -18,7 +18,7 @@ describe('openAtTitle', () => {
   beforeEach(() => {
     isLow = true;
     vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: query === '(height < 20rem)' && isLow,
+      matches: query === '(height < 17rem)' && isLow,
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
     }));

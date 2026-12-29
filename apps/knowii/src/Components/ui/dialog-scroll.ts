@@ -123,7 +123,7 @@ export function revealNewErrors(panel: HTMLElement): () => void {
 /**
  * The windows where the actions are not sticky (Dialog.tsx)
  */
-const LOW_WINDOW = '(height < 20rem)';
+const LOW_WINDOW = '(height < 17rem)';
 
 /**
  * In a very low window, a dialog opens at its title: the person reads what it is about before its fields and its actions. The
