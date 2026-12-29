@@ -177,5 +177,5 @@ test('a film that its disk does not delete is an error in the log, and the repla
     app(RemovesReplays::class)->remove($this->c['owner'], $film->event);
 
     expect($film->fresh())->toBeNull();
-    Log::shouldHaveReceived('error')->with('Files of a row that is gone are still on their disk', ['disk' => 'replays', 'path' => $film->path, 'reason' => 'The disk refused']);
+    Log::shouldHaveReceived('error')->with('Files that a delete could not take are still on their disk', ['disk' => 'replays', 'path' => $film->path, 'reason' => 'The disk refused']);
 });
