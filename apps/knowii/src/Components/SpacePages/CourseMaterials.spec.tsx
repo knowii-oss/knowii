@@ -165,7 +165,9 @@ describe('CourseMaterials', () => {
     answer(refused);
     expect(await within(dialog).findByText('We do not accept this address')).toBeInTheDocument();
     expect(addLink).toHaveBeenCalledOnce();
+    // The dialog holds words that are nowhere else (#1589)
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     await userEvent.click(screen.getByRole('button', { name: 'Edit "Template vault"' }));
@@ -227,6 +229,45 @@ describe('CourseMaterials', () => {
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(message);
     expect(within(dialog).getByLabelText('Title')).toHaveValue('Workbook');
+  });
+
+  it('says what no field shows, also when another field has an error (#1589)', async () => {
+    vi.spyOn(knowiiApiClient.communities.materials, 'update').mockResolvedValue({
+      ok: false,
+      status: 400,
+      message: 'The title is too long. (and 1 more error)',
+      errors: { title: ['The title is too long.'], position: ['The order changed.'] },
+    });
+    renderMaterials(true);
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit "Template vault"' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit the material' }));
+    await userEvent.type(dialog.getByLabelText('Title'), ' 2');
+    await userEvent.click(dialog.getByRole('button', { name: 'Save' }));
+
+    expect(await dialog.findByText('The title is too long.')).toBeInTheDocument();
+    expect(dialog.getByText('The order changed.')).toBeInTheDocument();
+  });
+
+  it('asks before the words of a dialog go, and never without a change (#1589)', async () => {
+    renderMaterials(true);
+    for (const [open, name] of [
+      ['Add a material to Basics', 'Add a material to Basics'],
+      ['Edit "Template vault"', 'Edit the material'],
+    ] as const) {
+      await userEvent.click(await screen.findByRole('button', { name: open }));
+      await screen.findByRole('dialog', { name });
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+      await userEvent.click(screen.getByRole('button', { name: open }));
+      await userEvent.type(within(await screen.findByRole('dialog', { name })).getByLabelText('Title'), ' 2');
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    }
   });
 
   it('moves, edits and deletes a material (#1336)', async () => {
