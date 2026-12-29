@@ -4,6 +4,8 @@ namespace App\Support\MarkdownNewLines;
 
 use App\Support\Markdown;
 use League\CommonMark\Environment\EnvironmentBuilderInterface;
+use League\CommonMark\Extension\CommonMark\Node\Inline\Image;
+use League\CommonMark\Extension\CommonMark\Node\Inline\Link;
 use League\CommonMark\Extension\ExtensionInterface;
 use League\CommonMark\Node\Inline\Newline;
 use League\CommonMark\Node\Node;
@@ -15,7 +17,8 @@ use League\CommonMark\Renderer\NodeRendererInterface;
  * such lines, and nobody who writes in a field expects it.
  *
  * Only the output changes: the parser still sees a plain line end, so the images on lines that follow each other are a gallery. A
- * code block, a table and a heading have no such line end.
+ * code block and a table have no such line end, and neither has a block that starts with a tag. An image has its own line for the
+ * readers: a new line after it would be an empty one.
  */
 final class NewLinesExtension implements ExtensionInterface, NodeRendererInterface
 {
@@ -29,6 +32,14 @@ final class NewLinesExtension implements ExtensionInterface, NodeRendererInterfa
     {
         Newline::assertInstanceOf($node);
 
-        return Markdown::newLinesStay() ? "<br />\n" : null;
+        return Markdown::newLinesStay() && ! $this->isImage($node->previous()) ? "<br />\n" : null;
+    }
+
+    /**
+     * An image, also one that is a link
+     */
+    private function isImage(?Node $node): bool
+    {
+        return $node instanceof Image || ($node instanceof Link && $node->lastChild() instanceof Image);
     }
 }
