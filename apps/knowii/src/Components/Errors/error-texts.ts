@@ -43,10 +43,10 @@ export function errorTexts(status: number, instanceName: string): ErrorTexts {
 export const ERROR_TRY_AGAIN = 'Try again';
 
 /**
- * The button for a signed-in person: the dashboard, where they see their communities (the same target as the page without
+ * The button for a signed-in person: the start page, where they see their communities (the same target as the page without
  * access, #1561)
  */
-export const ERROR_MEMBER_LINK = 'Go to my communities';
+export const ERROR_MEMBER_LINK = 'Go to your communities';
 
 /**
  * The button for a visitor

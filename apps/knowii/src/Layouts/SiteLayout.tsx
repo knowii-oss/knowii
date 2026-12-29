@@ -48,14 +48,7 @@ export default function SiteLayout({ title, contentWidth, children }: Props) {
       <Head title={title} />
 
       <PageWrapper>
-        <PageHeader
-          compact={true}
-          addLinkOnLogo={true}
-          showDashboardButton={false}
-          showLogoutButton={false}
-          showLoginButton={false}
-          showRegisterButton={false}
-        />
+        <PageHeader compact={true} addLinkOnLogo={true} showLogoutButton={false} showLoginButton={false} showRegisterButton={false} />
         <PageContentWrapper width={contentWidth}>{children}</PageContentWrapper>
         <Footer variant="compact" />
       </PageWrapper>

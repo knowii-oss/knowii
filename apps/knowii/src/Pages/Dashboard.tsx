@@ -10,14 +10,16 @@ import { cameFromHistory } from '@/history-moves';
 import { GettingStartedCard } from '@/Components/Communities/GettingStartedCard';
 import CreateCommunityDialog from '@/Components/Communities/CreateCommunityDialog';
 import { StartCard } from '@/Components/Communities/StartCard';
-import { FaHome, FaSearch } from 'react-icons/fa';
+import { FaSearch } from 'react-icons/fa';
 import { Link } from '@inertiajs/react';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { useReloadAtFocus } from '@/Components/ShownAgain/use-reload-at-focus';
 import { UserProgramCard } from '@/Components/Programs/UserProgramCard';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
-import type { BreadcrumbItem } from '@/Components/ui';
 import { Button, CardGroup, EmptyState, PageHeading, Select, TextInput } from '@/Components/ui';
+
+// The one name of the page (#1580): the header, the path of the pages under it, the tab and the title
+const TITLE = 'Home';
 
 // With fewer communities, the search and the filter are longer than the list
 const MIN_COMMUNITIES_TO_SEARCH = 4;
@@ -48,7 +50,7 @@ interface Props {
 }
 
 /**
- * The communities of the person. The list comes from the server; a community that the person creates in the dialog joins
+ * The start page of a person: the way in for a new one, their communities, then the programs that they started (#1580). The list comes from the server; a community that the person creates in the dialog joins
  * it. No live channel adds the communities of others.
  */
 export default function DashboardPage(props: Props) {
@@ -72,8 +74,6 @@ export default function DashboardPage(props: Props) {
 
   // The managers can take a program back while this page is open: it has no live updates
   useReloadAtFocus(useCallback(() => router.reload({ only: ['programs'], onHttpException: () => false, onNetworkError: () => false }), []));
-
-  const breadcrumbItems: BreadcrumbItem[] = [{ label: 'Home', icon: <FaHome /> }];
 
   const [creatingCommunity, setCreatingCommunity] = useState(false);
   const [communities, setCommunities] = useImmer<Community[]>(props.communities);
@@ -117,40 +117,15 @@ export default function DashboardPage(props: Props) {
 
   return (
     <>
-      <AppLayout browserPageTitle="Dashboard" breadcrumbItems={breadcrumbItems}>
-        <PageHeading className="mb-4 md:mb-6">Dashboard</PageHeading>
-        {props.programs.length > 0 && (
-          <section aria-labelledby="your-programs" className="mb-8 flex flex-col gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
-              <h2 id="your-programs" className="text-lg font-extrabold md:text-xl">
-                {PROGRAM_WORDS.yourPrograms}
-              </h2>
-              <Link href={route(MY_PROGRAMS_URL)} className="touch-target text-sm underline underline-offset-2">
-                {PROGRAM_WORDS.allYourPrograms}
-              </Link>
-            </div>
-            <ul className="grid grid-cols-1 gap-4 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
-              {props.programs.map((program, at) => (
-                <li key={program.cuid} className="grid min-w-0">
-                  <UserProgramCard
-                    program={program}
-                    reloads={['programs']}
-                    showCommunity={props.showCommunity}
-                    isFirst={at === 0}
-                    level={3}
-                  />
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+      <AppLayout browserPageTitle={TITLE}>
+        <PageHeading className="mb-4 md:mb-6">{TITLE}</PageHeading>
         <div className="mb-8 empty:hidden">
           <GettingStartedCard card={props.gettingStarted} />
           {isStarting && <StartCard onCreate={openCreateCommunityModal} />}
         </div>
         {communities.length > 0 && (
           <h2 className="mb-4 text-lg font-extrabold md:text-xl">
-            {isStarting && communities.length === 1 ? 'Your personal community' : 'My communities'}
+            {isStarting && communities.length === 1 ? 'Your personal community' : 'Your communities'}
           </h2>
         )}
         {communities.length >= MIN_COMMUNITIES_TO_SEARCH && (
@@ -216,6 +191,31 @@ export default function DashboardPage(props: Props) {
             </li>
           )}
         </CardGroup>
+        {props.programs.length > 0 && (
+          <section aria-labelledby="your-programs" className="mt-8 flex flex-col gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
+              <h2 id="your-programs" className="text-lg font-extrabold md:text-xl">
+                {PROGRAM_WORDS.yourPrograms}
+              </h2>
+              <Link href={route(MY_PROGRAMS_URL)} className="touch-target text-sm underline underline-offset-2">
+                {PROGRAM_WORDS.allYourPrograms}
+              </Link>
+            </div>
+            <ul className="grid grid-cols-1 gap-4 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
+              {props.programs.map((program, at) => (
+                <li key={program.cuid} className="grid min-w-0">
+                  <UserProgramCard
+                    program={program}
+                    reloads={['programs']}
+                    showCommunity={props.showCommunity}
+                    isFirst={at === 0}
+                    level={3}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </AppLayout>
       <CreateCommunityDialog
         visible={creatingCommunity}

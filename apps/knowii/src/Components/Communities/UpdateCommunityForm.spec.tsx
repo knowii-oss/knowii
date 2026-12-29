@@ -194,9 +194,7 @@ describe('UpdateCommunityForm', () => {
 
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
     expect(
-      screen.getByText(
-        'Only you. A place for your own notes and resources. It cannot become a shared community: create one from the dashboard.',
-      ),
+      screen.getByText('Only you. A place for your own notes and resources. It cannot become a shared community: create one from Home.'),
     ).toBeInTheDocument();
   });
 

@@ -9,7 +9,7 @@ import { LinkButton } from '@/Components/ui';
 import {
   HOME_HEADING,
   HOME_LINES,
-  HOME_OPEN_DASHBOARD,
+  HOME_MEMBER_LINK,
   HOME_SIGN_IN,
   HOME_SIGN_UP,
   HOME_SIGN_UP_CLOSED,
@@ -26,7 +26,7 @@ interface Props {
 
 /**
  * The home page (#1574): what Knowii is, what a person can do, and the way in. A visitor gets "Sign up" and "Sign in", a
- * signed-in person gets the dashboard.
+ * signed-in person gets their start page.
  */
 export default function WelcomePage({ canLogin, canRegister }: Props) {
   const page = useTypedPage();
@@ -41,7 +41,6 @@ export default function WelcomePage({ canLogin, canRegister }: Props) {
         <PageHeader
           compact={false}
           addLinkOnLogo={false}
-          showDashboardButton={false}
           showLogoutButton={signedIn}
           accountCuid={page.props.auth.user?.cuid}
           showLoginButton={false}
@@ -61,7 +60,7 @@ export default function WelcomePage({ canLogin, canRegister }: Props) {
 
             {signedIn ? (
               <LinkButton href={route(DASHBOARD_URL)} size="lg" className="mt-2">
-                {HOME_OPEN_DASHBOARD}
+                {HOME_MEMBER_LINK}
               </LinkButton>
             ) : (
               <div className="mt-2 flex flex-col items-center gap-4">

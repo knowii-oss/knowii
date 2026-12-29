@@ -26,14 +26,17 @@ interface Props {
 }
 
 function FooterLinkItem({ link }: { link: FooterLink }) {
+  return 'href' in link ? (
+    <a className={footerLinkClasses} href={link.href}>
+      {link.label}
+    </a>
+  ) : (
+    <FooterPageLink link={link} />
+  );
+}
+
+function FooterPageLink({ link }: { link: Exclude<FooterLink, { href: string }> }) {
   const route = useRoute();
-  if ('href' in link) {
-    return (
-      <a className={footerLinkClasses} href={link.href}>
-        {link.label}
-      </a>
-    );
-  }
   return (
     <Link className={footerLinkClasses} href={'path' in link ? link.path : `${route(link.routeName)}${link.hash ? `#${link.hash}` : ''}`}>
       {link.label}

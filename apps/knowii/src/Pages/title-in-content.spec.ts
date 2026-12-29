@@ -14,8 +14,6 @@ const PAGES: Record<string, boolean> = {
   'Communities/Public': true,
   'Communities/Settings': true,
   'Communities/Show': true,
-  // The path is the one word "Home"
-  Dashboard: false,
   'Events/Form': true,
   'Communities/Storage': true,
   'Events/Index': true,
