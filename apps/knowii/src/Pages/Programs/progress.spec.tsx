@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { router } from '@inertiajs/react';
 import type { ApiResult, Program, ProgramStep } from '@knowii/common';
-import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient, REFUSAL_WORDS, refusalWords } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import { closedStepOf, followedOf, programOf, PROGRAM_COMMUNITY, programStepOf } from '@/test-utils/programs';
 import * as history from '@/history-moves';
@@ -50,7 +50,9 @@ const steps = [
 ];
 const doneOf = (all: ProgramStep[], cuids: string[]) => all.map((step) => ({ ...step, done: cuids.includes(step.cuid) }));
 const good = <T,>(data: T): ApiResult<T> => ({ ok: true, message: 'Done', data });
-const refusal = (status: number) => ({ ok: false as const, status, message: 'The text of the server', errors: {} });
+// What the client gives for each refusal: its own words, never the text of the server (#1595)
+const refusal = (status: number) => ({ ok: false as const, status, message: refusalWords(status, NOT_DONE), errors: {} });
+const NOT_DONE = 'We could not do this. Try again.';
 const LOST = 'Could not reach the server. Check your connection, then try again.';
 const bad = { ok: false as const, status: 422, message: 'This program is not published', errors: {} };
 
@@ -99,13 +101,13 @@ describe('before the start (#1864)', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true });
     try {
       fireEvent.click(screen.getByRole('button', { name: 'Start this program' }));
-      expect(await screen.findByText('You cannot do this any more.')).toBeInTheDocument();
+      expect(await screen.findByText(REFUSAL_WORDS.notAllowed)).toBeInTheDocument();
       // The message starts its own clock in an effect: that comes first
       await act(() => Promise.resolve());
       act(() => vi.advanceTimersByTime(7000));
-      expect(screen.getByText('You cannot do this any more.')).toBeInTheDocument();
+      expect(screen.getByText(REFUSAL_WORDS.notAllowed)).toBeInTheDocument();
       act(() => vi.advanceTimersByTime(2000));
-      expect(screen.queryByText('You cannot do this any more.')).toBeNull();
+      expect(screen.queryByText(REFUSAL_WORDS.notAllowed)).toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -896,8 +898,8 @@ describe('to leave a program (#1864)', () => {
   it.each([
     [0, LOST],
     [401, 'You are signed out. Sign in, then try again.'],
-    [403, 'You cannot do this any more.'],
-    [404, 'This program is not here now.'],
+    [403, REFUSAL_WORDS.notAllowed],
+    [404, REFUSAL_WORDS.gone],
   ])('says why it did not work in the words of the application: %i', async (status, words) => {
     vi.spyOn(programs, 'leave').mockResolvedValue(refusal(status));
     show(followedOf(programOf(steps)));

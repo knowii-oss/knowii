@@ -63,14 +63,14 @@ describe('the member list of a community (#1242, #148)', () => {
     expect(Object.fromEntries(urlOf(fetchMock).searchParams)).toEqual({ limit: '20', offset: '0', sort: 'newest' });
   });
 
-  it('gives the message of the client when the server refuses or the answer has another shape', async () => {
+  it('gives the words of the application when the server refuses or the answer has another shape', async () => {
     answer({ message: 'Too Many Attempts.' }, 429);
     const refused = await knowiiApiClient.communities.members.list('c1', 20, 20, '', 'name');
-    expect(refused).toMatchObject({ ok: false, status: 429, message: 'Failed to load the members.' });
+    expect(refused).toMatchObject({ ok: false, status: 429, message: 'Too many tries. Wait a minute, then try again.' });
 
     answer({ data: [{ cuid: 'u1' }], metadata: { pagination } });
     const wrong = await knowiiApiClient.communities.members.list('c1', 20, 20, '', 'name');
-    expect(wrong).toMatchObject({ ok: false, message: 'Failed to load the members.' });
+    expect(wrong).toMatchObject({ ok: false, message: 'We could not load the members. Try again.' });
   });
 });
 

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type * as Common from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
 import axios from 'axios';
+import { Toaster } from '@/Components/ui';
 import TwoFactorAuthenticationForm from './TwoFactorAuthenticationForm';
 
 const routerPost = vi.fn();
@@ -41,6 +42,7 @@ function renderForm() {
   render(
     <AppDataProvider>
       <TwoFactorAuthenticationForm requiresConfirmation={true} />
+      <Toaster />
     </AppDataProvider>,
   );
 }
@@ -133,5 +135,23 @@ describe('TwoFactorAuthenticationForm', () => {
     expect(screen.getByLabelText('Code')).toBeInTheDocument();
     expect(routerDelete).not.toHaveBeenCalled();
     expect(axios.get).toHaveBeenCalledWith('/two-factor.code.status');
+  });
+
+  it.each([
+    [null, 'Show the QR code', '/two-factor.qr-code', 'We could not load the code to scan. Try again.'],
+    ['2026-11-09T10:00:00Z', 'Show the recovery codes', '/two-factor.recovery-codes', 'We could not load the recovery codes. Try again.'],
+  ])('says it when a part does not load, and the button stays (confirmed: %s)', async (confirmedAt, button, broken, words) => {
+    user = { two_factor_enabled: true, two_factor_confirmed_at: confirmedAt };
+    vi.mocked(axios.get).mockImplementation((url: string) =>
+      url === broken
+        ? Promise.reject(new Error('Network Error'))
+        : Promise.resolve({ data: { confirmed: true, svg: '', secretKey: 'KEY' } }),
+    );
+    renderForm();
+
+    await userEvent.click(screen.getByRole('button', { name: button }));
+
+    expect(await screen.findByText(words)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: button })).toBeInTheDocument();
   });
 });

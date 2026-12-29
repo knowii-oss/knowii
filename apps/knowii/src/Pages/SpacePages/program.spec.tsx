@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { router } from '@inertiajs/react';
 import type { ApiResult, Community, LessonQuiz, NavigationSpaceGroup, Page, Program, ProgramStep, Space } from '@knowii/common';
-import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient, REFUSAL_WORDS, couldNot, refusalWords } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import { closedStepOf, followedOf, nextProgramOf, programOf, programStageOf, programStepOf, stagedOf } from '@/test-utils/programs';
 import SpacePage from './Show';
@@ -1279,16 +1279,22 @@ describe('a lesson with a quiz', () => {
 });
 
 describe('why a mark did not work, in the words of the application', () => {
-  const refusal = (status: number) => ({ ok: false as const, status, message: 'The text of the server', errors: {} });
+  // What the client gives for each refusal: its own words, never the text of the server (#1595)
+  const refusal = (status: number) => ({
+    ok: false as const,
+    status,
+    message: refusalWords(status, couldNot('mark the step as done')),
+    errors: {},
+  });
 
   it.each([
     [401, 'Step 1 is not marked as done: you are signed out.'],
     [403, 'This step is not open for you any more.'],
     [404, 'This step is not in the program any more.'],
-    [419, 'This page is too old. Load it again, then try again.'],
-    [429, 'Too many changes at once. Wait a minute, then try again.'],
-    [500, 'This did not work. Try again in a moment.'],
-    [503, 'This did not work. Try again in a moment.'],
+    [419, REFUSAL_WORDS.pageExpired],
+    [429, REFUSAL_WORDS.tooManyTries],
+    [500, 'We could not mark the step as done. Try again.'],
+    [503, 'We could not mark the step as done. Try again.'],
   ])('for a %i', async (status, words) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('')));
     vi.spyOn(programs, 'markStep').mockResolvedValue(refusal(status));
@@ -1299,7 +1305,6 @@ describe('why a mark did not work, in the words of the application', () => {
 
     expect((await screen.findAllByText(words)).length).toBeGreaterThan(0);
     expect(fetch).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
-    expect(screen.queryByText('The text of the server')).toBeNull();
   });
 
   it('leads to the sign-in, which comes back to this step, and marks nothing by itself', async () => {
@@ -1339,7 +1344,7 @@ describe('why a mark did not work, in the words of the application', () => {
 
   it('keeps the text of the server for a rule that the server alone knows', async () => {
     vi.spyOn(programs, 'get').mockResolvedValue(good(withDone([A, B])));
-    vi.spyOn(programs, 'markStep').mockResolvedValue(refusal(422));
+    vi.spyOn(programs, 'markStep').mockResolvedValue({ ...refusal(422), message: 'The text of the server', isRule: true });
     show([A, B], 'a');
     await userEvent.click(nextLink());
     expect(await screen.findAllByText('The text of the server')).not.toHaveLength(0);
@@ -1357,7 +1362,6 @@ describe('why a mark did not work, in the words of the application', () => {
     expect(screen.getByRole('link', { name: 'Open the program' })).toHaveAttribute('href', '/programs.show/notes-that-work');
     expect(screen.queryByRole('navigation', { name: 'Steps of the program' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Go on' })).toBeNull();
-    expect(screen.queryByText('The text of the server')).toBeNull();
     expect(screen.queryByText('This page is not a step of your program any more.')).toBeNull();
     expect(screen.getByText(/Lesson 2 of 3/)).toBeInTheDocument();
     expect(router.reload).toHaveBeenCalledWith(expect.objectContaining({ only: ['progress', 'done', 'inProgram'] }));

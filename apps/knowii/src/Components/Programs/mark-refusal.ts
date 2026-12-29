@@ -1,45 +1,15 @@
 import type { ApiResult, Community, Program, ProgramStep, ToastMessage } from '@knowii/common';
-import { HttpStatus, knowiiApiClient, LOGIN_URL, LONG_TOAST_LIFE, PROGRAM_URL, PROGRAMS_URL } from '@knowii/common';
-import { LOST_CONNECTION } from '@/Components/LostConnection';
+import { HttpStatus, knowiiApiClient, LOGIN_URL, LONG_TOAST_LIFE, PROGRAM_URL, PROGRAMS_URL, REFUSAL_WORDS } from '@knowii/common';
 import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
 import { isTried } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 
 export type Refusal = Extract<ApiResult<never>, { ok: false }>;
 
-// An expired page (Laravel)
-const PAGE_EXPIRED = 419;
-
 /**
  * Whether the page is older than the program: a manager took the step out, or closed it for this person (#1864)
  */
 export const isOutdated = ({ status }: Refusal): boolean => status === HttpStatus.NOT_FOUND || status === HttpStatus.FORBIDDEN;
-
-/**
- * What happened, in the words of the application. The text of the server stays only for what the server alone knows: a rule of
- * the program that refuses the change
- */
-export function refusalText({ status, message }: Refusal): string {
-  if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
-    return PROGRAM_WORDS.didNotWork;
-  }
-  switch (status) {
-    case 0:
-      return `${LOST_CONNECTION.summary}. ${LOST_CONNECTION.detail}`;
-    case HttpStatus.UNAUTHORIZED:
-      return PROGRAM_WORDS.signInFirst;
-    case HttpStatus.FORBIDDEN:
-      return PROGRAM_WORDS.notAllowed;
-    case HttpStatus.NOT_FOUND:
-      return PROGRAM_WORDS.programGone;
-    case PAGE_EXPIRED:
-      return PROGRAM_WORDS.pageTooOld;
-    case HttpStatus.TOO_MANY_REQUESTS:
-      return PROGRAM_WORDS.tooMany;
-    default:
-      return message;
-  }
-}
 
 const signIn = () => ({ label: PROGRAM_WORDS.signIn, href: route(LOGIN_URL) });
 
@@ -51,7 +21,12 @@ const signIn = () => ({ label: PROGRAM_WORDS.signIn, href: route(LOGIN_URL) });
 export function refusalToast(refusal: Refusal, what: string): ToastMessage {
   switch (refusal.status) {
     case 0:
-      return { severity: 'error', summary: what, detail: refusalText(refusal), life: LONG_TOAST_LIFE };
+      return {
+        severity: 'error',
+        summary: what,
+        detail: REFUSAL_WORDS.noAnswer,
+        life: LONG_TOAST_LIFE,
+      };
     case HttpStatus.UNAUTHORIZED:
       return {
         severity: 'error',
@@ -60,7 +35,7 @@ export function refusalToast(refusal: Refusal, what: string): ToastMessage {
         life: LONG_TOAST_LIFE,
       };
     default:
-      return { severity: 'error', summary: refusalText(refusal), life: LONG_TOAST_LIFE };
+      return { severity: 'error', summary: refusal.message, life: LONG_TOAST_LIFE };
   }
 }
 
@@ -183,6 +158,6 @@ export async function showWhyGone(
     await showRefusal(showToast, now, { severity: 'warn', summary: PROGRAM_WORDS.youAreSignedOut, action: signIn() });
   } else {
     // Without an answer, nobody knows why
-    showToast(isOutdated(now) ? closedToast(community) : { severity: 'warn', summary: refusalText(now) });
+    showToast(isOutdated(now) ? closedToast(community) : { severity: 'warn', summary: now.message });
   }
 }

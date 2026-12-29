@@ -91,19 +91,19 @@ describe('the calls of events (#1514, ADR 0053)', () => {
     expect(result.ok && result.data.items).toEqual([]);
   });
 
-  it('keeps the message of the server when a list is refused, and fails without throwing on a broken answer', async () => {
-    answer({ message: 'Too many requests. Wait a minute.' }, 429);
+  it('gives the words of a limit when a list is refused, and fails without throwing on a broken answer', async () => {
+    answer({ message: 'Too Many Requests' }, 429);
     expect(await knowiiApiClient.communities.events.list('c1', 's1', 'upcoming')).toEqual({
       ok: false,
       status: 429,
-      message: 'Too many requests. Wait a minute.',
+      message: 'Too many tries. Wait a minute, then try again.',
       errors: {},
     });
 
     answer({ data: [{ ...event, state: 'unknown' }], metadata: { pagination } });
     expect(await knowiiApiClient.communities.events.list('c1', 's1', 'upcoming')).toMatchObject({
       ok: false,
-      message: 'Failed to load the events.',
+      message: 'We could not load the events. Try again.',
     });
 
     answer({ data: [event] });
@@ -263,13 +263,13 @@ describe('the calls of events (#1514, ADR 0053)', () => {
       });
     });
 
-    it('says "Failed to save your answer." when the request fails', async () => {
+    it('says that the answer is not saved when the request fails', async () => {
       vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
 
       expect(await knowiiApiClient.communities.events.answer.set('c1', 's1', 'e1', 'yes')).toEqual({
         ok: false,
         status: 0,
-        message: 'Failed to save your answer.',
+        message: 'Could not reach the server. Check your connection, then try again.',
         errors: {},
       });
     });
@@ -423,7 +423,7 @@ describe('the calls of events (#1514, ADR 0053)', () => {
       const result = await knowiiApiClient.communities.events.answers.list('c1', 's1', 'e1');
 
       expect(callOf(fetchMock).url).toBe('/api/v1/communities/c1/spaces/s1/events/e1/answers?answer=yes&limit=20&offset=0');
-      expect(result).toMatchObject({ ok: false, message: 'Failed to load the answers.' });
+      expect(result).toMatchObject({ ok: false, message: 'We could not load the answers. Try again.' });
     });
 
     it('keeps the status of a refused list: the page closes it for a 403', async () => {
@@ -551,7 +551,7 @@ describe('the live rooms (#1933)', () => {
 
   it('keeps the next free times of a refusal, for the three calls that book the rooms', async () => {
     const metadata = { free_starts: ['2026-11-18T16:30:00Z'] };
-    const refusal = { ok: false, status: 422, message: 'The rooms are not free at this time.', errors: {}, metadata };
+    const refusal = { ok: false, status: 422, message: 'The rooms are not free at this time.', errors: {}, isRule: true, metadata };
     for (const call of [
       () => knowiiApiClient.communities.events.create('c1', 's1', input),
       () => knowiiApiClient.communities.events.update('c1', 's1', 'e1', { has_room: true }),

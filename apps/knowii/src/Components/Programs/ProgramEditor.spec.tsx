@@ -449,11 +449,16 @@ describe('a first program', () => {
     await waitFor(() => expect(calls.update).toHaveBeenCalledExactlyOnceWith('c1', 'p1', { outcome: 'ten notes', expected_version: 1 }));
   });
 
-  it('stays a draft with everything in it when the publication fails', async () => {
+  it.each([
+    [refusal(0, ''), 'Saved as a draft. Not published: no connection.'],
+    [refusal(500, 'We could not publish the program. Try again.'), 'Saved as a draft. We could not publish the program. Try again.'],
+    // A rule of the server, with any status
+    [{ ...refusal(403, 'Your plan has 3 programs.'), isRule: true as const }, 'Saved as a draft. Not published: Your plan has 3 programs.'],
+  ])('stays a draft with everything in it when the publication fails: %o', async (answer, words) => {
     const { user } = open(three());
-    calls.publish.mockResolvedValueOnce(refusal(0, ''));
+    calls.publish.mockResolvedValueOnce(answer);
     await user.click(button('Publish'));
-    await waitFor(() => expect(status()).toHaveTextContent('Saved as a draft. Not published: no connection.'));
+    await waitFor(() => expect(status()).toHaveTextContent(words));
     expect(button('Publish')).toBeInTheDocument();
   });
 });
@@ -695,7 +700,9 @@ describe('a save that is refused', () => {
     [refusal(401, 'Unauthenticated.'), 'Not saved: you are signed out. Sign in again in another tab, then save here.'],
     [refusal(403, 'Forbidden'), 'Not saved: you can no longer change the programs of this community. Your changes are still here.'],
     [refusal(404, 'Not found'), 'Not saved: this program is not here now. Your changes are still here.'],
-    [refusal(500, 'Server Error'), 'Not saved: Server Error'],
+    [refusal(500, 'We could not save the program. Try again.'), 'We could not save the program. Try again. Your changes are still here.'],
+    // A rule of the server, with any status: for example a limit of the plan
+    [{ ...refusal(403, 'Your plan has 3 programs.'), isRule: true as const }, 'Not saved: Your plan has 3 programs.'],
   ])('keeps the work: %o', async (answer, words) => {
     const { user } = open(three());
     await user.type(title(), '!');

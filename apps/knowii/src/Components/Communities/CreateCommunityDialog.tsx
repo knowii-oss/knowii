@@ -22,6 +22,8 @@ import CommunityIcon from './CommunityIcon';
 import { CommunityNameStatus } from './CommunityNameStatus';
 import { useCommunityNameAvailability } from './use-community-name-availability';
 import { Button, Dialog, DialogCloseButton, InputError, InputLabel, SegmentedControl, Spinner, Textarea, TextInput } from '@/Components/ui';
+import { refusalBesideFields } from '@/refusal-words';
+import { useCanSend } from '@/use-can-send';
 
 interface CreateCommunityDialogProps {
   visible: boolean;
@@ -36,17 +38,6 @@ interface CreateCommunityDialogProps {
    * No choice "Personal": "Start your own community" (#1575) is for a person who has a personal one already
    */
   sharedOnly?: boolean;
-}
-
-/**
- * The message of the server for the field `visibility`: the refusal of a shared community at the limit (ADR 0077)
- */
-function visibilityErrorOf(errors: unknown): string | null {
-  if (typeof errors !== 'object' || errors === null || !('visibility' in errors)) {
-    return null;
-  }
-  const messages: unknown = errors.visibility;
-  return Array.isArray(messages) && typeof messages[0] === 'string' ? messages[0] : null;
 }
 
 const visibilityOptions = communityVisibilityOptions.map((option) => ({
@@ -76,6 +67,7 @@ export default function CreateCommunityDialog(props: CreateCommunityDialogProps)
     reValidateMode: 'onChange',
   });
 
+  const canSend = useCanSend(form.control, newCommunitySchema);
   const name = useWatch({ control: form.control, name: 'name' });
   const description = useWatch({ control: form.control, name: 'description' });
   const visibility = useWatch({ control: form.control, name: 'visibility' });
@@ -98,45 +90,33 @@ export default function CreateCommunityDialog(props: CreateCommunityDialogProps)
 
     await sleep(MIN_ACTION_TIME);
 
-    const response = await knowiiApiClient.communities.create(data);
+    const result = await knowiiApiClient.communities.create(data);
 
-    if ('success' === response.type && !response.errors) {
-      const done = () => {
-        showToast({
-          severity: 'success',
-          summary: 'Community created successfully',
-        });
-        form.reset();
-        setLoading(false);
-        props.onHide();
-      };
-
-      if (!response.data) {
-        done();
-        return;
-      }
-
-      const createdCommunity = response.data;
-      props.onCommunityCreated(createdCommunity);
-      // The next step is in the new community (#1576). The dialog stays busy until the page is there: the focus stays on
-      // the busy button, and the toast shows on the new page (the Toaster lives outside the pages)
-      router.visit(route(COMMUNITY_URL, { communitySlug: createdCommunity.slug }), { onFinish: done });
+    if (result.ok) {
+      props.onCommunityCreated(result.data);
+      // The next step is in the new community (#1576), and its page says that it is there: a message would cover the question
+      // of the first space on a phone (#1595). The dialog stays busy until the page is there
+      router.visit(route(COMMUNITY_URL, { communitySlug: result.data.slug }), {
+        onFinish: () => {
+          form.reset();
+          setLoading(false);
+          props.onHide();
+        },
+      });
       return;
     }
 
-    const limit = visibilityErrorOf(response.errors);
-    if (limit !== null) {
-      setRefusedLimit(limit);
-      setLoading(false);
-      return;
-    }
-
-    showToast({
-      severity: 'error',
-      summary: response.message ? response.message : 'Failed to create the community',
-      detail: response.message ? response.message : 'Please try again later.',
-    });
     setLoading(false);
+    // The refusal of a shared community at the limit (ADR 0077)
+    const limit = result.errors['visibility']?.[0];
+    if (limit !== undefined) {
+      setRefusedLimit(limit);
+      return;
+    }
+    const beside = refusalBesideFields(result, ['name', 'description'], form.setError);
+    if (beside !== null) {
+      showToast({ severity: 'error', summary: beside });
+    }
   });
 
   return (
@@ -161,7 +141,7 @@ export default function CreateCommunityDialog(props: CreateCommunityDialogProps)
             ref={submitRef}
             type="submit"
             form="create-community-form"
-            disabled={!form.formState.isValid || nameBlocked || limitBlocks}
+            disabled={!canSend || nameBlocked || limitBlocks}
             loading={loading}
           >
             Create the community

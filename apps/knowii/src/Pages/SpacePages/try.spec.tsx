@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { router } from '@inertiajs/react';
 import type { ApiResult, Community, Page, Program, ProgramStep, Space } from '@knowii/common';
-import { AppDataProvider, freePreviewSchema, knowiiApiClient } from '@knowii/common';
+import { AppDataProvider, freePreviewSchema, knowiiApiClient, couldNot, refusalWords } from '@knowii/common';
 import { StepEnd } from '@/Components/Programs/StepEnd';
 import { reloadWorked } from '@/Components/Spaces/refused-reload';
 import { Toaster } from '@/Components/ui';
@@ -135,7 +135,13 @@ const pageOf = (program: Program | null, cuid = 'a') =>
   );
 
 const good = (data: Program): ApiResult<Program> => ({ ok: true, message: 'Done', data });
-const refused = (status: number) => ({ ok: false as const, status, message: 'The text of the server', errors: {} });
+// What the client gives for each refusal: its own words, never the text of the server (#1595)
+const refused = (status: number) => ({
+  ok: false as const,
+  status,
+  message: refusalWords(status, couldNot('load the program')),
+  errors: {},
+});
 const outline = () => screen.getByRole('navigation', { name: 'Steps of the program' });
 
 describe('the program beside a free lesson, for a person who tries it (#1881)', () => {

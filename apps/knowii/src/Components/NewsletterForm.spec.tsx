@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import NewsletterForm from './NewsletterForm';
@@ -37,11 +37,9 @@ describe('NewsletterForm', () => {
 
   it('subscribes the address and shows the answer of the server', async () => {
     subscribe.mockResolvedValue({
-      type: 'success',
-      category: 'success',
+      ok: true,
       message: 'Almost there! Check your inbox.',
       data: null,
-      errors: [],
     });
     render(<NewsletterForm turnstileSiteKey="site-key" defaultEmail="ada@example.com" />);
 
@@ -50,6 +48,19 @@ describe('NewsletterForm', () => {
 
     expect(subscribe).toHaveBeenCalledWith(expect.objectContaining({ email: 'ada@example.com', turnstileToken: 'token-1', website: '' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Check your inbox');
+  });
+
+  it('says a refusal once, keeps the address, and sends it again (#1595)', async () => {
+    subscribe.mockResolvedValue({ ok: false, status: 500, message: 'We could not subscribe you. Try again.', errors: {} });
+    render(<NewsletterForm turnstileSiteKey="site-key" defaultEmail="ada@example.com" />);
+
+    await userEvent.click(screen.getByRole('textbox', { name: 'Email address' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Subscribe' }));
+
+    expect(await screen.findAllByText('We could not subscribe you. Try again.')).toHaveLength(1);
+    expect(screen.getByRole('textbox', { name: 'Email address' })).toHaveValue('ada@example.com');
+    await userEvent.click(screen.getByRole('button', { name: 'Subscribe' }));
+    await waitFor(() => expect(subscribe).toHaveBeenCalledTimes(2));
   });
 
   it('says what the person agrees to, with a link to the privacy policy (#1346)', () => {

@@ -196,11 +196,11 @@ describe('comments that are off', () => {
   });
 
   it('stay off after a refusal, which is said', async () => {
-    setClosed.mockResolvedValue({ ok: false, status: 500, message: 'x', errors: {} });
+    setClosed.mockResolvedValue({ ok: false, status: 500, message: 'We could not change the comments. Try again.', errors: {} });
     render(section({ comments: off('lesson'), permissions: closed(team) }));
     await userEvent.click(screen.getByRole('button', { name: 'Turn the comments on' }));
 
-    expect(await screen.findByText('The comments did not change. Try again.')).toBeInTheDocument();
+    expect(await screen.findByText('We could not change the comments. Try again.')).toBeInTheDocument();
     expect(onChanged).not.toHaveBeenCalled();
   });
 

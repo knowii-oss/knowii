@@ -49,14 +49,14 @@ export default function NewsletterForm({ turnstileSiteKey, defaultEmail }: Newsl
   const submit = form.handleSubmit(async (data) => {
     if (!turnstileToken) {
       setBotCheckStarted(true);
-      setErrorMessage('Please wait for the bot check to finish.');
+      setErrorMessage('Wait for the bot check to finish, then try again.');
       return;
     }
 
     setSubmitting(true);
     setErrorMessage(null);
 
-    const response = await knowiiApiClient.newsletter.subscribe({
+    const result = await knowiiApiClient.newsletter.subscribe({
       email: data.email,
       turnstileToken,
       [WAITLIST_HONEYPOT_FIELD]: honeypot,
@@ -66,18 +66,13 @@ export default function NewsletterForm({ turnstileSiteKey, defaultEmail }: Newsl
     setTurnstileToken(null);
     setTurnstileKey((current) => current + 1);
 
-    if (response.type === 'success') {
-      setSuccessMessage(response.message);
+    if (result.ok) {
+      setSuccessMessage(result.message);
       form.reset({ email: '' });
       return;
     }
 
-    if (response.type === 'tooManyRequests') {
-      setErrorMessage('Too many attempts. Please wait a minute and try again.');
-      return;
-    }
-
-    setErrorMessage(response.message || 'Failed to subscribe to the newsletter. Please try again later.');
+    setErrorMessage(result.message);
   });
 
   if (successMessage) {

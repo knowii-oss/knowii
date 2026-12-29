@@ -38,6 +38,8 @@ export enum HttpStatus {
   REQUESTED_RANGE_NOT_SATISFIABLE = 416,
   EXPECTATION_FAILED = 417,
   I_AM_A_TEAPOT = 418,
+  // Laravel: the page was open for longer than the session
+  PAGE_EXPIRED = 419,
   UNPROCESSABLE_ENTITY = 422,
   FAILED_DEPENDENCY = 424,
   TOO_MANY_REQUESTS = 429,

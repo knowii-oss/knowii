@@ -296,6 +296,8 @@ The words of the errors that a person meets on the sign-in, sign-up and password
 4. A message in `validation.custom` is for an attribute that means the same thing in every form (`email`, `terms`). When it depends on the form (`name`), the action gives the message to its validator.
 5. Every web address that a person writes (a link space, a way in, a course link, a meeting or replay address, a resource, a social link) takes one rule, `Constants::RULE_WEB_ADDRESS`, with one message (`validation.url`): the pages show only http and https addresses as links.
 6. The code reads a message with its key (`__('auth.password')`), and a test compares it with the text that a person reads. `tests/Feature/AccountTextsTest.php` holds the texts.
+7. An error of the API has the category `business` when the application wrote its words for the person, with any status, and only then ([ADR 0011](../adr/0011-rest-api-design-guide.md), deviation 1). A screen shows these words, and its own words for all others. So a new refusal with words needs an exception or an answer with its message, and nothing in the client. `tests/Feature/RefusalWordsTest.php` holds each status.
+8. The page of an invitation shows the start of the address only, so that the right person knows which account to use.
 
 ## API
 

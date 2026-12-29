@@ -12,12 +12,14 @@ import {
   PASSWORD_CONFIRMATION_URL,
   TWO_FACTOR_CODE_CONFIRM_URL,
   TWO_FACTOR_CODE_STATUS_URL,
+  couldNot,
+  HttpStatus,
+  REFUSAL_WORDS,
+  useAppData,
 } from '@knowii/common';
 import type { ActionProofState } from '@knowii/common';
 import { FaKey, FaLock } from 'react-icons/fa';
 import { Button, Dialog, FormField, InputError, PasswordInput, TextInput } from '@/Components/ui';
-
-const HTTP_UNAUTHORIZED = 401;
 
 const EMPTY_PROOF: ActionProofState = { kind: 'password', label: null, proved_until: null, error: null, status: null };
 
@@ -89,6 +91,7 @@ export function useConfirmsPassword({
   returnTo = 'profile',
   withSecondFactorCode = false,
 }: ConfirmationOptions): { start: (action: () => void) => void; dialog: ReactNode } {
+  const { showToast } = useAppData();
   const pending = useRef<() => void>(() => undefined);
   const onConfirm = () => pending.current();
   const route = useRoute();
@@ -133,18 +136,24 @@ export function useConfirmsPassword({
     onConfirm();
   };
 
+  // The question before the action did not come: the action did not start, and no dialog says why
+  const notStarted = () => showToast({ severity: 'error', summary: couldNot('ask for your password') });
+
   const afterPassword = () => {
     if (!withSecondFactorCode) {
       onConfirm();
       return;
     }
-    void axios.get(route(TWO_FACTOR_CODE_STATUS_URL)).then((response) => {
-      if ((response.data as { confirmed?: boolean }).confirmed) {
-        onConfirm();
-      } else {
-        setStep('code');
-      }
-    });
+    axios
+      .get(route(TWO_FACTOR_CODE_STATUS_URL))
+      .then((response) => {
+        if ((response.data as { confirmed?: boolean }).confirmed) {
+          onConfirm();
+        } else {
+          setStep('code');
+        }
+      })
+      .catch(notStarted);
   };
 
   // The state of the proof as the server has it: a sign-in link opened in another tab proves this session too
@@ -180,24 +189,31 @@ export function useConfirmsPassword({
       });
       return;
     }
-    void axios.get(route(PASSWORD_CONFIRMATION_URL)).then((response) => {
-      if ((response.data as { confirmed?: boolean }).confirmed) {
-        afterPassword();
-      } else {
-        setStep('password');
-      }
-    });
+    axios
+      .get(route(PASSWORD_CONFIRMATION_URL))
+      .then((response) => {
+        if ((response.data as { confirmed?: boolean }).confirmed) {
+          afterPassword();
+        } else {
+          setStep('password');
+        }
+      })
+      .catch(notStarted);
   };
 
-  const failed = (reason: FailedRequest, field: 'password' | 'code', fallback: string) => {
+  const failed = (reason: FailedRequest, field: 'password' | 'code') => {
     setProcessing(false);
     // The server ends the session at its fifth wrong password in 15 minutes (401): the sign-in page says why
-    if (reason.response?.status === HTTP_UNAUTHORIZED) {
+    if (reason.response?.status === HttpStatus.UNAUTHORIZED) {
       close();
       router.get(route(LOGIN_URL));
       return;
     }
-    setError(reason.response?.data?.errors?.[field]?.[0] ?? fallback);
+    // Without an error of the field, the server did not look at it: nobody knows whether it is right
+    setError(
+      reason.response?.data?.errors?.[field]?.[0] ??
+        (reason.response?.status === HttpStatus.TOO_MANY_REQUESTS ? REFUSAL_WORDS.tooManyTries : couldNot(`check the ${field}`)),
+    );
     input.current?.focus();
   };
 
@@ -215,7 +231,7 @@ export function useConfirmsPassword({
           close();
           onConfirm();
         })
-        .catch((reason: FailedRequest) => failed(reason, 'code', 'The code is not correct.'));
+        .catch((reason: FailedRequest) => failed(reason, 'code'));
       return;
     }
     axios
@@ -225,7 +241,7 @@ export function useConfirmsPassword({
         close();
         afterPassword();
       })
-      .catch((reason: FailedRequest) => failed(reason, 'password', 'The password is not correct.'));
+      .catch((reason: FailedRequest) => failed(reason, 'password'));
   };
 
   const signInAgain = () => {
@@ -252,7 +268,7 @@ export function useConfirmsPassword({
           setLinkStatus(answer?.status ?? null);
           setError(answer?.error ?? undefined);
         },
-        onError: (errors) => setError(errors['proof'] ?? 'The link could not be sent. Please try again.'),
+        onError: (errors) => setError(errors['proof'] ?? couldNot('send the link')),
         onFinish: () => setProcessing(false),
       },
     );

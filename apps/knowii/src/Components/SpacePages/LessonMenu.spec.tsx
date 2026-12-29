@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { ApiResult, Community, Page, Space } from '@knowii/common';
-import { AppDataProvider, isolate, knowiiApiClient } from '@knowii/common';
+import { AppDataProvider, isolate, knowiiApiClient, REFUSAL_WORDS } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import { LessonMenu } from './LessonMenu';
 
@@ -133,14 +133,14 @@ describe('the question', () => {
 
   it('stays open with the reason of the server for a rule, and with one text for each other failure', async () => {
     const limit = 'A space has at most 20 free previews. Take one away first.';
-    write.mockResolvedValueOnce(refused(422, limit)).mockResolvedValueOnce(refused(0, 'Failed to fetch'));
+    write.mockResolvedValueOnce(refused(422, limit)).mockResolvedValueOnce(refused(0, 'We could not change the free preview. Try again.'));
     render(menuOf());
     await makeFree();
     const dialog = screen.getByRole('dialog');
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(limit);
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Make it free' }));
-    await waitFor(() => expect(within(dialog).getByRole('alert')).toHaveTextContent('The free preview did not change. Try again.'));
+    await waitFor(() => expect(within(dialog).getByRole('alert')).toHaveTextContent('We could not change the free preview. Try again.'));
     expect(onChanged).not.toHaveBeenCalled();
   });
 });
@@ -204,9 +204,9 @@ describe('after the press', () => {
     await userEvent.click(undo);
     expect(undo).toHaveAttribute('aria-busy', 'true');
     expect(write).toHaveBeenCalledOnce();
-    answer(refused(500, 'Server Error'));
+    answer(refused(500, 'We could not change the free preview. Try again.'));
 
-    expect(await screen.findByText('The free preview did not change. Try again.')).toBeInTheDocument();
+    expect(await screen.findByText('We could not change the free preview. Try again.')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('This lesson is not free any more.');
     expect(undo).toHaveFocus();
   });
@@ -260,11 +260,11 @@ describe('the comments (#1440)', () => {
   });
 
   it('of a page say "page", and a refusal changes nothing', async () => {
-    writeComments.mockResolvedValue(refused(403, 'x'));
+    writeComments.mockResolvedValue(refused(403, REFUSAL_WORDS.notAllowed));
     render(menuOf({ space: { ...withComments, type: 'pages' } }));
     await pick('Turn the comments off');
 
-    expect(await screen.findByText('The comments did not change. Try again.')).toBeInTheDocument();
+    expect(await screen.findByText(REFUSAL_WORDS.notAllowed)).toBeInTheDocument();
     expect(onChanged).not.toHaveBeenCalled();
 
     writeComments.mockResolvedValue(good);

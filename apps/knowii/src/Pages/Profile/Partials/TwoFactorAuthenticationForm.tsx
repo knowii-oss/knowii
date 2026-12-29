@@ -12,6 +12,7 @@ import {
   TWO_FACTOR_SECRET_KEY_URL,
   useAppData,
   useTypedPage,
+  couldNot,
 } from '@knowii/common';
 import { FaKey } from 'react-icons/fa';
 import ActionSection from '@/Components/ActionSection';
@@ -60,6 +61,9 @@ export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Pr
   const showRecoveryCodes = () =>
     axios.get<string[]>(route(TWO_FACTOR_RECOVERY_CODES_URL)).then((response) => setRecoveryCodes(response.data));
 
+  const notDone = (action: string) => () => showToast({ severity: 'error', summary: couldNot(action) });
+  const loadSetUp = () => Promise.all([showQrCode(), showSetupKey(), showRecoveryCodes()]).catch(notDone('load the code to scan'));
+
   const enable = () => {
     setEnabling(true);
     // A new set-up starts with an empty field, also after "Cancel" or "Turn off". Not reset(): after a success, the form of
@@ -71,7 +75,7 @@ export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Pr
       {},
       {
         preserveScroll: true,
-        onSuccess: () => void Promise.all([showQrCode(), showSetupKey(), showRecoveryCodes()]),
+        onSuccess: () => void loadSetUp(),
         onFinish: () => {
           setEnabling(false);
           setConfirming(requiresConfirmation);
@@ -100,7 +104,10 @@ export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Pr
   };
 
   const regenerateRecoveryCodes = () => {
-    void axios.post(route(TWO_FACTOR_REGENERATE_RECOVERY_CODES_URL)).then(() => showRecoveryCodes());
+    axios
+      .post(route(TWO_FACTOR_REGENERATE_RECOVERY_CODES_URL))
+      .then(() => showRecoveryCodes())
+      .catch(notDone('make new recovery codes'));
   };
 
   const disable = () => {
@@ -204,7 +211,7 @@ export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Pr
         ) : (
           <>
             {confirming && !qrCode && (
-              <ConfirmsPassword onConfirm={() => void Promise.all([showQrCode(), showSetupKey(), showRecoveryCodes()])}>
+              <ConfirmsPassword onConfirm={() => void loadSetUp()}>
                 {(start) => <Button onClick={start}>Show the QR code</Button>}
               </ConfirmsPassword>
             )}
@@ -227,7 +234,7 @@ export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Pr
               </ConfirmsPassword>
             )}
             {recoveryCodes.length === 0 && !confirming && (
-              <ConfirmsPassword withSecondFactorCode onConfirm={() => void showRecoveryCodes()}>
+              <ConfirmsPassword withSecondFactorCode onConfirm={() => void showRecoveryCodes().catch(notDone('load the recovery codes'))}>
                 {(start) => (
                   <Button variant="secondary" onClick={start}>
                     Show the recovery codes

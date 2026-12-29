@@ -234,7 +234,7 @@ function DialogWithServerError(args: DialogProps) {
         {Array.from({ length: 8 }, (_, index) => (
           <p key={index}>A long text of the form. It takes more room than a small screen has, so the dialog scrolls.</p>
         ))}
-        <InputError message={failed ? 'The space was not saved. Try again later.' : undefined} />
+        <InputError message={failed ? 'We could not save the space. Try again.' : undefined} />
       </div>
     </DialogWithTrigger>
   );
@@ -245,7 +245,7 @@ export const ErrorAtTheEnd: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Edit the space' });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await expect(await within(dialog).findByRole('alert')).toHaveTextContent('The space was not saved. Try again later.');
+    await expect(await within(dialog).findByRole('alert')).toHaveTextContent('We could not save the space. Try again.');
   },
 };
 

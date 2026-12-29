@@ -114,7 +114,7 @@ export default function ModerationIndexPage({ community, spaceGroups, status, ca
     );
     setLoadingMore(false);
     if (!result.ok) {
-      setList((current) => ({ ...current, error: result.message || MODERATION_WORDS.loadFailed }));
+      setList((current) => ({ ...current, error: result.message }));
       return;
     }
     setList((current) => {

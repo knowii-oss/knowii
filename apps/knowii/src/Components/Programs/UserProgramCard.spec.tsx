@@ -171,12 +171,17 @@ describe('the card of a program that the person started (#1864, #1868)', () => {
 
     it('stays, and says so in the question, when the server does not answer', async () => {
       vi.mocked(router.reload).mockReset();
-      vi.spyOn(programs, 'leave').mockResolvedValue({ ok: false, status: 0, message: 'x', errors: {} });
+      vi.spyOn(programs, 'leave').mockResolvedValue({
+        ok: false,
+        status: 0,
+        message: 'We could not leave the program. Try again.',
+        errors: {},
+      });
       render(cardOf(gone));
       await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
       await userEvent.click(screen.getByRole('button', { name: 'Leave the program' }));
 
-      expect(await within(await screen.findByRole('dialog')).findByText('This did not work. Try again in a moment.')).toBeInTheDocument();
+      expect(await within(await screen.findByRole('dialog')).findByText('We could not leave the program. Try again.')).toBeInTheDocument();
       expect(router.reload).not.toHaveBeenCalled();
     });
   });

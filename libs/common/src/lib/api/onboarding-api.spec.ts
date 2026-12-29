@@ -54,7 +54,7 @@ describe('the calls of the setting "New members" (#1398, ADR 0083)', () => {
     const result = await knowiiApiClient.communities.onboarding.update('c1', input);
 
     expect(JSON.parse(callOf(fetchMock).options.body ?? '')).toEqual(input);
-    expect(result).toEqual({ ok: false, status: 409, message: refusal.message, errors: {}, current: setting });
+    expect(result).toEqual({ ok: false, status: 409, message: refusal.message, errors: {}, isRule: true, current: setting });
 
     // Only a 409 holds it
     answer(refusal, 422);

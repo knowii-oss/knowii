@@ -4,10 +4,12 @@ import type { Paginated } from '../types/post.schema';
 import { paginationSchema } from '../types/post.schema';
 
 /**
- * Result of an API call: the parsed data, or a message and the field errors. Never throws.
+ * Result of an API call: the parsed data, or a message and the field errors. Never throws. The message of a refusal is always for the
+ * person, so a screen shows it as it is (`refusalWords()`). `isRule`: the server wrote it (a field, a rule, a limit). A screen that has
+ * words of its own for a status shows the ones of the server first.
  */
 export type ApiResult<T> =
-  { ok: true; message: string; data: T } | { ok: false; status: number; message: string; errors: Record<string, string[]> };
+  { ok: true; message: string; data: T } | { ok: false; status: number; message: string; errors: Record<string, string[]>; isRule?: true };
 
 /**
  * Result of a change that names the state it replaces: a 409 also holds the state of now, when the server sent it
@@ -69,11 +71,69 @@ export function fieldErrors(value: unknown): Record<string, string[]> {
 }
 
 /**
+ * What a person reads after a refusal that is not about what they wrote or did: the same words for every action
+ */
+export const REFUSAL_WORDS = {
+  noAnswer: 'Could not reach the server. Check your connection, then try again.',
+  signedOut: 'You are signed out. Sign in, then try again.',
+  notAllowed: 'You cannot do this any more. Reload the page.',
+  gone: 'This is not here any more. Reload the page.',
+  pageExpired: 'This page was open for too long. Reload it, then try again.',
+  tooManyTries: 'Too many tries. Wait a minute, then try again.',
+} as const;
+
+/**
+ * What a person reads when an action did not work, and nobody knows more
+ *
+ * @param action The verb and the thing: "save the post"
+ */
+export const couldNot = (action: string): string => `We could not ${action}. Try again.`;
+
+// The words of the server are about a field or a rule, or about what another person changed first
+const STATUSES_WITH_WORDS: readonly number[] = [HttpStatus.BAD_REQUEST, HttpStatus.CONFLICT, HttpStatus.UNPROCESSABLE_ENTITY];
+
+/**
+ * The words of the server for the person, or null when it wrote none
+ */
+function wordsOfServer(status: number, { category, message }: Record<string, unknown>, errors: Record<string, string[]>): string | null {
+  const isForThePerson = category === 'business' || (category !== 'technical' && STATUSES_WITH_WORDS.includes(status));
+  if (!isForThePerson || typeof message !== 'string' || message === '') {
+    return null;
+  }
+  // The message of a validation is the first text and the number of the others: "Enter a name. (and 1 more error)"
+  return (status === HttpStatus.BAD_REQUEST ? Object.values(errors)[0]?.[0] : undefined) ?? message;
+}
+
+/**
+ * The words of a refusal that the server did not explain (#1595). Its text is then for a program ("Forbidden"): the person reads the
+ * words of the application, which say what happened and what to do.
+ */
+export function refusalWords(status: number, failureMessage: string): string {
+  switch (status) {
+    // Without an answer of the server, the status of a result is 0
+    case 0:
+      return REFUSAL_WORDS.noAnswer;
+    case HttpStatus.UNAUTHORIZED:
+      return REFUSAL_WORDS.signedOut;
+    case HttpStatus.FORBIDDEN:
+      return REFUSAL_WORDS.notAllowed;
+    case HttpStatus.NOT_FOUND:
+      return REFUSAL_WORDS.gone;
+    case HttpStatus.PAGE_EXPIRED:
+      return REFUSAL_WORDS.pageExpired;
+    case HttpStatus.TOO_MANY_REQUESTS:
+      return REFUSAL_WORDS.tooManyTries;
+    default:
+      return failureMessage;
+  }
+}
+
+/**
  * What the server answered, before the `data` is parsed: nothing (204), or the envelope with its message
  */
 type ApiAnswer =
   | { ok: true; status: number; message: string; envelope: Record<string, unknown> | null }
-  | { ok: false; status: number; message: string; errors: Record<string, string[]>; envelope: Record<string, unknown> | null };
+  | (Extract<ApiResult<never>, { ok: false }> & { envelope: Record<string, unknown> | null });
 
 /**
  * Send one request to the Knowii API (session cookie, JSON or a FormData) and read the envelope of the answer. Never throws.
@@ -93,25 +153,35 @@ async function callApi(method: ApiMethod, url: string, failureMessage: string, b
       return { ok: true, status: response.status, message: '', envelope: null };
     }
 
-    const json: unknown = await response.json();
+    // A refusal without JSON (the page of a proxy) is a refusal with its status, not a lost connection
+    const json: unknown = await (response.ok ? response.json() : response.json().catch(() => null));
     const envelope = typeof json === 'object' && json !== null ? (json as Record<string, unknown>) : {};
-    const message = typeof envelope['message'] === 'string' && envelope['message'] !== '' ? envelope['message'] : failureMessage;
 
     if (!response.ok) {
-      return { ok: false, status: response.status, message, errors: fieldErrors(envelope['errors']), envelope };
+      const errors = fieldErrors(envelope['errors']);
+      const words = wordsOfServer(response.status, envelope, errors);
+      return {
+        ok: false,
+        status: response.status,
+        message: words ?? refusalWords(response.status, failureMessage),
+        errors,
+        envelope,
+        ...(words === null ? {} : { isRule: true }),
+      };
     }
 
+    const message = typeof envelope['message'] === 'string' && envelope['message'] !== '' ? envelope['message'] : failureMessage;
     return { ok: true, status: response.status, message, envelope };
   } catch {
-    return { ok: false, status: 0, message: failureMessage, errors: {}, envelope: null };
+    return { ok: false, status: 0, message: refusalWords(0, failureMessage), errors: {}, envelope: null };
   }
 }
 
 /**
  * The refusal that a caller gets: without the envelope
  */
-function refusalOf({ status, message, errors }: Extract<ApiAnswer, { ok: false }>): Extract<ApiResult<never>, { ok: false }> {
-  return { ok: false, status, message, errors };
+function refusalOf({ envelope: _envelope, ...refusal }: Extract<ApiAnswer, { ok: false }>): Extract<ApiResult<never>, { ok: false }> {
+  return refusal;
 }
 
 /**

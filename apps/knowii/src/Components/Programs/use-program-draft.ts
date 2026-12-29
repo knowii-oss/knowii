@@ -71,7 +71,11 @@ interface Base {
 /**
  * The words that say why a save did not work. What the person wrote is still in the page in each case
  */
-function saveRefusalText({ status, message }: Extract<ApiResult<never>, { ok: false }>, isNew: boolean): string {
+function saveRefusalText({ status, message, isRule }: Extract<ApiResult<never>, { ok: false }>, isNew: boolean): string {
+  // What the server alone knows comes first, with any status: a field, a rule of the programs, a limit
+  if (isRule) {
+    return `Not saved: ${message}`;
+  }
   switch (status) {
     case 0:
       return 'Not saved: no connection. Your changes are still here.';
@@ -84,7 +88,7 @@ function saveRefusalText({ status, message }: Extract<ApiResult<never>, { ok: fa
         ? 'Not saved: you can no longer open this community. Your changes are still here.'
         : 'Not saved: this program is not here now. Your changes are still here.';
     default:
-      return `Not saved: ${message}`;
+      return `${message} Your changes are still here.`;
   }
 }
 
@@ -463,10 +467,8 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
         fail(`${saidSaved} Not published: this program was changed in another place.`);
         return CONFLICT;
       }
-      const [line] = Object.values(published.errors).flat();
-      fail(
-        published.status === 0 ? `${saidSaved} Not published: no connection.` : `${saidSaved} Not published: ${line ?? published.message}`,
-      );
+      const why = published.status === 0 ? 'Not published: no connection.' : published.message;
+      fail(`${saidSaved} ${published.isRule ? `Not published: ${why}` : why}`);
       return;
     }
     const shown: Program = {
