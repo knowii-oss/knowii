@@ -39,9 +39,15 @@ export default function PageHeader(props: PropsWithChildren<Props>) {
   const Controls = props.compact ? 'div' : 'nav';
 
   const compactLogoAndMark = (
-    <div className="flex h-full flex-row items-center gap-2">
+    <div
+      className={cn(
+        'flex h-full min-w-0 flex-row items-center gap-2',
+        // With large text, a word that has no room beside the mark goes to a second line, which does not show: whole, or not at all
+        memberHome && 'max-md:h-7 max-md:flex-wrap max-md:overflow-hidden',
+      )}
+    >
       {/* The mark matches the height of the letters of the name */}
-      <ApplicationMark className="w-7 md:w-8" />
+      <ApplicationMark className="w-7 shrink-0 md:w-8" />
       {/* A member reads where the mark goes (#1580). The start page itself keeps the name of the site */}
       {memberHome && !memberHome.isOpen && <span className="text-base font-bold md:hidden">Home</span>}
       {/* Hide the name when the screen is too small in compact mode.
@@ -82,6 +88,8 @@ export default function PageHeader(props: PropsWithChildren<Props>) {
         {memberHome ? (
           <Link
             href={route(DASHBOARD_URL)}
+            // On the start page itself, the link keeps the focus
+            preserveState={memberHome.isOpen}
             // Both words that can show, "Home" and the name of the logo, are in the name
             aria-label="Knowii home"
             aria-current={memberHome.isOpen ? 'page' : undefined}
@@ -99,7 +107,12 @@ export default function PageHeader(props: PropsWithChildren<Props>) {
 
         <Controls
           aria-label={props.compact ? undefined : 'Main'}
-          className={cn('flex flex-row flex-wrap items-center justify-center gap-3', props.compact ? 'max-md:gap-2' : 'mt-6 md:mt-0')}
+          className={cn(
+            'flex flex-row flex-wrap items-center justify-center gap-3',
+            props.compact ? 'max-md:gap-2' : 'mt-6 md:mt-0',
+            // With large text, the controls stay in one row, and the word beside the mark makes room
+            memberHome && 'max-md:shrink-0 max-md:flex-nowrap',
+          )}
         >
           {!memberHome && <ThemeToggle className={cn(props.compact && 'max-md:size-11')} />}
           {props.showLogoutButton && (

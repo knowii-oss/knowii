@@ -86,7 +86,7 @@ export default function Footer({ variant = 'full' }: Props) {
   if (variant === 'compact') {
     return (
       <footer className="page-container mt-auto py-6 max-md:py-3">
-        <div className="flex flex-col items-center gap-2 border-t border-border pt-4 max-md:pt-2 md:flex-row md:justify-between md:gap-8">
+        <div className="flex flex-col items-center gap-2 border-t border-border pt-4 max-md:pt-2 max-md:text-center md:flex-row md:justify-between md:gap-8">
           <nav aria-label="About this site">
             <ul className="flex flex-wrap gap-x-4 max-md:justify-center">
               {buildCompactFooterLinks(...linkValues).map((link) => (

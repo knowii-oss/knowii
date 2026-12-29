@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import { THEME_BACKGROUND_COLORS, THEME_STORAGE_KEY } from '@knowii/common';
 
 export type Theme = 'light' | 'dark';
@@ -55,26 +55,28 @@ function subscribe(onChange: () => void): () => void {
 }
 
 /**
- * Current theme and a function to switch it. Follows the system preference while the user has not chosen a theme.
+ * Every page follows the theme of the device while the person has not chosen one, and the bar of the browser has the color of the
+ * theme. Once, at the start of the application (main.tsx): the control of the theme can be in a closed menu (#1580). Returns the
+ * function that stops it.
+ */
+export function followSystemTheme(): () => void {
+  syncThemeColorMeta(getActiveTheme());
+
+  const media = window.matchMedia?.(LIGHT_SCHEME_QUERY);
+  const onSystemChange = () => {
+    if (getSavedTheme() === null) {
+      applyTheme(getSystemTheme(), false);
+    }
+  };
+  media?.addEventListener('change', onSystemChange);
+  return () => media?.removeEventListener('change', onSystemChange);
+}
+
+/**
+ * Current theme and a function to switch it
  */
 export function useTheme(): { theme: Theme; setTheme: (theme: Theme) => void; toggleTheme: () => void } {
   const theme = useSyncExternalStore<Theme>(subscribe, getActiveTheme, () => 'dark');
-
-  useEffect(() => {
-    syncThemeColorMeta(getActiveTheme());
-
-    const media = window.matchMedia?.(LIGHT_SCHEME_QUERY);
-    if (!media) {
-      return;
-    }
-    const onSystemChange = () => {
-      if (getSavedTheme() === null) {
-        applyTheme(getSystemTheme(), false);
-      }
-    };
-    media.addEventListener('change', onSystemChange);
-    return () => media.removeEventListener('change', onSystemChange);
-  }, []);
 
   const setTheme = useCallback((newTheme: Theme) => applyTheme(newTheme), []);
   const toggleTheme = useCallback(() => applyTheme(getActiveTheme() === 'dark' ? 'light' : 'dark'), []);
