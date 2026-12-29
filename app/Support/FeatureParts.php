@@ -103,6 +103,7 @@ final readonly class FeatureParts
                     ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_SESSIONS,
                     ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_END,
                     ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PLACE,
+                    ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_UNUSED_PLACE,
                     ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PERSON,
                 ],
                 jobs: [CheckRoomPlaces::class],

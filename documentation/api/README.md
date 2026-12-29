@@ -225,6 +225,7 @@ The live room (#1931, [ADR 0092](../adr/0092-a-live-room-is-the-place-of-an-even
 | `POST .../room/end` | End it for everyone, 204. Ability `rooms:run` |
 | `POST .../room/place` | A place for yourself: `url`, `token` and `expires_at` (two minutes). It counts as a person for three minutes at most: the media server takes a place for one minute after its end. 422 while the room is not open or is full. 409 when your sign-in or the room changed at the same moment: ask again. 10 a minute. Ability `rooms:join` |
 | `DELETE .../room/place` | Leave on every device, 204. Ability `rooms:join` |
+| `DELETE .../room/place/unused` | Give back a place that you did not use, `{expires_at}` (the one that came with the place), 204. It opens nothing any more and is free for others at once. Nothing changes for a person who is in the room, on any device, or who got a newer place since. Ability `rooms:join` |
 | `PATCH .../room/people/{user}` | `microphone` or `screen` false: turn it off. The same people, and the moderators of the space who can join. Ability `rooms:run` |
 | `DELETE .../room/people/{user}` | Remove a person with a lower role until the session ends, 204. Only the owner and the admins remove the host. Ability `rooms:run` |
 

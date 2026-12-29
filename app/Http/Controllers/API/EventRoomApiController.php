@@ -106,7 +106,7 @@ class EventRoomApiController extends Controller
      * @throws AuthenticationException
      */
     #[OpenApiResponse(409, 'Your sign-in or the room changed at the same moment. Ask again', type: 'array{message: string}')]
-    #[OpenApiResponse(422, 'The room is not open yet, or it is full: "12 of 12 people are in the room."', type: 'array{message: string}')]
+    #[OpenApiResponse(422, 'The room is not open yet, or it is full: "12 of 12 places are taken."', type: 'array{message: string}')]
     #[OpenApiResponse(503, 'The media server does not answer. Try again', type: 'array{message: string}')]
     final public function join(Request $request, Community $community, Space $space, Event $event): JsonResponse
     {
@@ -151,6 +151,28 @@ class EventRoomApiController extends Controller
 
         return self::ask(static function () use ($user, $event): Response {
             app(JoinsRooms::class)->leave($user, $event);
+
+            return self::deleted();
+        });
+    }
+
+    /**
+     * Give back a place that you did not use, so that it is free for others before its time is over. It opens nothing any more.
+     * `expires_at` says which place: the one of the answer that gave it. 204, also when you have none. When you are in the room, on
+     * this device or another one, or got a newer place since, nothing changes.
+     *
+     * @throws AuthenticationException
+     */
+    #[BodyParameter('expires_at', description: 'The `expires_at` that came with the place', required: true, type: 'string', format: 'date-time', example: '2026-11-18T17:02:00.000000Z')]
+    #[OpenApiResponse(503, 'The media server does not answer. The place ends by itself', type: 'array{message: string}')]
+    final public function giveBack(Request $request, Community $community, Space $space, Event $event): JsonResponse|Response
+    {
+        $user = $request->user() ?? throw new AuthenticationException;
+
+        $input = $request->only(['expires_at']);
+
+        return self::ask(static function () use ($user, $event, $input): Response {
+            app(JoinsRooms::class)->giveBack($user, $event, $input);
 
             return self::deleted();
         });

@@ -7,6 +7,8 @@ use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiMediaSource;
 use App\Exceptions\MediaServerException;
 use App\Exceptions\MediaServerRejectedException;
+use App\Exceptions\MediaServerUnavailableException;
+use App\Exceptions\PersonWithoutAnswerException;
 use App\Exceptions\RoomChangedException;
 use App\Exceptions\RoomRefusedException;
 use App\Jobs\CheckRoomPlaces;
@@ -14,6 +16,8 @@ use App\Models\Event;
 use App\Models\RoomSession;
 use App\Models\User;
 use App\Support\Features;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -36,6 +40,11 @@ use Laravel\Sanctum\PersonalAccessToken;
 final class RoomPlaces
 {
     public const string NOT_OPEN_MESSAGE = 'The room is not open yet.';
+
+    /**
+     * After so many calls without an answer, one run asks no more: each of them waits some seconds
+     */
+    private const int NO_ANSWERS = 3;
 
     public const string TRY_AGAIN_MESSAGE = 'Your sign-in changed meanwhile. Try again.';
 
@@ -112,12 +121,45 @@ final class RoomPlaces
     }
 
     /**
+     * A person got a place and does not go in with it: it opens nothing any more, and it is free for others at once. Somebody who is in
+     * the room stays there, on this device or another one. A newer place of the same person, for another device, stays as it is
+     *
+     * @param  CarbonImmutable  $expiresAt  Which place: the end that give() said
+     *
+     * @throws ModelNotFoundException<Event>
+     * @throws MediaServerException|LockTimeoutException
+     */
+    public static function giveBack(User $user, Event $event, CarbonImmutable $expiresAt): void
+    {
+        RoomRights::assertJoins($user, $event);
+        $session = RoomSessions::openOf($event);
+        $given = $session === null ? null : RoomNote::read($session)[$user->cuid]['given'] ?? null;
+        if ($session === null || $given === null || ! self::canOpen($given)) {
+            return;
+        }
+        // Asked for after the signature of the one that comes back
+        if ($given > self::secondsOf($expiresAt) - MediaPlace::SECONDS) {
+            return;
+        }
+        // The last question before the removal, which would close a connection
+        if (in_array($user->cuid, array_column(app(MediaServer::class)->people($session->room_name), 'identity'), true)) {
+            return;
+        }
+        app(MediaServer::class)->removePerson($session->room_name, $user->cuid);
+        RoomNote::taken($session, [$user->cuid => $given]);
+    }
+
+    /**
      * Take out everybody who may not be in this session any more: the people who are there, and the ones who got a place in the
-     * last minutes
+     * last minutes.
+     *
+     * The media server can give no answer about one person and answer about the others: they get their check all the same. A person who
+     * is there is asked for again until there is an answer. One who is not there is gone when their place opens nothing any more
      *
      * @return list<MediaPerson> The people who stay
      *
-     * @throws MediaServerException|LockTimeoutException No answer: the note stays, so nobody is forgotten, and the run stops at the first call
+     * @throws PersonWithoutAnswerException No answer about somebody: the others are checked, and the note keeps this one
+     * @throws MediaServerException|LockTimeoutException No answer at all: the note stays, so nobody is forgotten
      */
     public static function check(RoomSession $session, bool $looksAgain = true): array
     {
@@ -133,10 +175,28 @@ final class RoomPlaces
         // Only the places that can be in use: somebody who is not there and holds none is nobody to take out
         $entries = array_filter($entries, static fn (array $entry, string $cuid): bool => isset($there[$cuid]) || $entry['given'] !== null, ARRAY_FILTER_USE_BOTH);
         $lost = self::withoutRight($session, $entries);
+        // The people who are there first, and of them the ones who came first: a wait for the others never keeps one of them in the room
+        $cameAt = static fn (string $cuid): int => isset($there[$cuid]) ? $people[$there[$cuid]]->joinedAt->getTimestamp() : PHP_INT_MAX;
+        usort($lost, static fn (string $a, string $b): int => $cameAt($a) <=> $cameAt($b));
         $taken = [];
+        $noAnswers = 0;
+        $isOpen = false;
         try {
             foreach ($lost as $cuid) {
-                app(MediaServer::class)->removePerson($session->room_name, $cuid);
+                if ($noAnswers === self::NO_ANSWERS) {
+                    $isOpen = true;
+                    break;
+                }
+                try {
+                    app(MediaServer::class)->removePerson($session->room_name, $cuid);
+                } catch (MediaServerUnavailableException) {
+                    $noAnswers++;
+                    if (isset($there[$cuid]) || self::canOpen((float) $entries[$cuid]['given'])) {
+                        $isOpen = true;
+
+                        continue;
+                    }
+                }
                 $taken[$cuid] = $entries[$cuid]['given'];
             }
         } catch (MediaServerRejectedException) {
@@ -146,6 +206,10 @@ final class RoomPlaces
             return [];
         } finally {
             RoomNote::taken($session, $taken);
+        }
+
+        if ($isOpen) {
+            throw new PersonWithoutAnswerException;
         }
 
         // Somebody who came in at the same moment as the removal is seen by one more look, also a person who was not there before
@@ -261,6 +325,14 @@ final class RoomPlaces
     }
 
     /**
+     * Whether a place that was given at this moment can still open the room
+     */
+    private static function canOpen(float $given): bool
+    {
+        return $given > self::now() - MediaPlace::OPENS_SECONDS;
+    }
+
+    /**
      * Whether an API token still opens a room
      */
     private static function opens(?PersonalAccessToken $token): bool
@@ -294,6 +366,11 @@ final class RoomPlaces
 
     private static function now(): float
     {
-        return now()->getPreciseTimestamp(6) / 1_000_000;
+        return self::secondsOf(now());
+    }
+
+    private static function secondsOf(CarbonInterface $moment): float
+    {
+        return $moment->getPreciseTimestamp(6) / 1_000_000;
     }
 }

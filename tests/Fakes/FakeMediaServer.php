@@ -42,6 +42,20 @@ final class FakeMediaServer implements MediaServer
     private array $goodFrom = [];
 
     /**
+     * Whose connection broke off on the way in
+     *
+     * @var array<string, array<string, true>>
+     */
+    private array $brokenOff = [];
+
+    /**
+     * Whose removal gets no answer
+     *
+     * @var array<string, array<string, true>>
+     */
+    private array $withoutAnswer = [];
+
+    /**
      * The names of the calls that arrived, in their order, also the ones that got no answer. signPlace() is no call
      *
      * @var list<string>
@@ -91,6 +105,22 @@ final class FakeMediaServer implements MediaServer
     }
 
     /**
+     * The connection of this person breaks off on the way in: their name stays in the room for a moment
+     */
+    public function breakOff(string $room, string $identity): void
+    {
+        $this->brokenOff[$room][$identity] = true;
+    }
+
+    /**
+     * From now on, a removal of this person gets no answer, until they come in again
+     */
+    public function giveNoAnswerAbout(string $room, string $identity): void
+    {
+        $this->withoutAnswer[$room][$identity] = true;
+    }
+
+    /**
      * How many participants this room takes
      */
     public function sizeOf(string $room): int
@@ -127,7 +157,10 @@ final class FakeMediaServer implements MediaServer
         MediaRoom::checkName($room);
         $this->answer('people');
 
-        return array_values($this->rooms[$room]['people'] ?? []);
+        return array_values(array_filter(
+            $this->rooms[$room]['people'] ?? [],
+            fn (MediaPerson $person): bool => ! isset($this->brokenOff[$room][$person->identity]) || $person->joinedAt->gte(now()->subSeconds(MediaPerson::COMES_IN_SECONDS)),
+        ));
     }
 
     public function removePerson(string $room, string $identity): void
@@ -136,8 +169,11 @@ final class FakeMediaServer implements MediaServer
         MediaPerson::checkIdentity($identity);
         $this->answer('removePerson');
 
+        if (isset($this->withoutAnswer[$room][$identity])) {
+            throw new MediaServerUnavailableException('no connection to ROOMS_API_URL');
+        }
         $this->goodFrom[$room][$identity] = now()->getTimestamp() + 1;
-        unset($this->rooms[$room]['people'][$identity]);
+        unset($this->rooms[$room]['people'][$identity], $this->brokenOff[$room][$identity]);
     }
 
     public function mute(string $room, string $identity, KnowiiMediaSource $source): bool
@@ -258,7 +294,7 @@ final class FakeMediaServer implements MediaServer
             return 404;
         }
         // The second connection of a person takes the place of the first
-        unset($this->rooms[$room]['people'][$claims->sub]);
+        unset($this->rooms[$room]['people'][$claims->sub], $this->brokenOff[$room][$claims->sub], $this->withoutAnswer[$room][$claims->sub]);
         // The recorder does not count for the size of the room. It is the only one that nobody sees
         $isRecorder = ($claims->video->recorder ?? false) === true;
         if (! $isRecorder && count(MediaPerson::counted(array_values($this->rooms[$room]['people']))) >= $this->rooms[$room]['max']) {

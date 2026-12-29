@@ -154,8 +154,15 @@ type ApiAnswer =
 /**
  * Call the Knowii API, and say what failed and what worked: a message about a failure goes when the same action works
  */
-async function callApi(method: ApiMethod, url: string, failureMessage: string, body?: unknown, signal?: AbortSignal): Promise<ApiAnswer> {
-  const answer = await send(method, url, failureMessage, body, signal);
+async function callApi(
+  method: ApiMethod,
+  url: string,
+  failureMessage: string,
+  body?: unknown,
+  signal?: AbortSignal,
+  keepalive = false,
+): Promise<ApiAnswer> {
+  const answer = await send(method, url, failureMessage, body, signal, keepalive);
   // Nobody reads about a request that the page itself stopped
   if (signal?.aborted !== true) {
     const action = actionKey(method, url);
@@ -171,7 +178,14 @@ async function callApi(method: ApiMethod, url: string, failureMessage: string, b
 /**
  * Send one request to the Knowii API (session cookie, JSON or a FormData) and read the envelope of the answer. Never throws.
  */
-async function send(method: ApiMethod, url: string, failureMessage: string, body?: unknown, signal?: AbortSignal): Promise<ApiAnswer> {
+async function send(
+  method: ApiMethod,
+  url: string,
+  failureMessage: string,
+  body?: unknown,
+  signal?: AbortSignal,
+  keepalive = false,
+): Promise<ApiAnswer> {
   try {
     const response = await fetch(url, {
       // fetch() uppercases GET, POST, DELETE... but not PATCH: servers reject a lowercase "patch" method
@@ -180,6 +194,7 @@ async function send(method: ApiMethod, url: string, failureMessage: string, body
       headers: { ...(body instanceof FormData ? { Accept: 'application/json' } : jsonHeaders), ...socketHeaders() },
       ...(body === undefined ? {} : { body: body instanceof FormData ? body : JSON.stringify(body) }),
       ...(signal === undefined ? {} : { signal }),
+      ...(keepalive ? { keepalive } : {}),
     });
 
     if (response.status === HttpStatus.NO_CONTENT) {
@@ -233,6 +248,18 @@ export async function apiRequest<T>(
   signal?: AbortSignal,
 ): Promise<ApiResult<T>> {
   return resultOf(await callApi(method, url, failureMessage, body, signal), schema, failureMessage);
+}
+
+/**
+ * `apiRequest()` for a call without an answer to read (204) that reaches the server also when the page closes at the same moment
+ */
+export async function apiLastRequest(
+  method: ApiMethod,
+  url: string,
+  failureMessage: string,
+  body?: unknown,
+): Promise<ApiResult<undefined>> {
+  return resultOf<undefined>(await callApi(method, url, failureMessage, body, undefined, true), null, failureMessage);
 }
 
 /**

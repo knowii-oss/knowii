@@ -270,6 +270,8 @@ final class ApiRoutes
 
     public const COMMUNITY_SPACE_EVENT_ROOM_PLACE = self::COMMUNITY_SPACE_EVENT_ROOM.'/place';
 
+    public const COMMUNITY_SPACE_EVENT_ROOM_UNUSED_PLACE = self::COMMUNITY_SPACE_EVENT_ROOM_PLACE.'/unused';
+
     public const COMMUNITY_SPACE_EVENT_ROOM_PERSON = self::COMMUNITY_SPACE_EVENT_ROOM.'/people/{'.self::PARAM_USER_CUID.'}';
 
     // The calendar file of an event, for a member (#1515, ADR 0053): one iCalendar file, built at each request

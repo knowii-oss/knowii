@@ -6,6 +6,7 @@ use App\Constants;
 use App\Enums\KnowiiFeature;
 use App\Exceptions\MediaServerException;
 use App\Exceptions\MediaServerUnavailableException;
+use App\Exceptions\PersonWithoutAnswerException;
 use App\Models\RoomSession;
 use App\Support\Features;
 use App\Support\Rooms\MediaServerPause;
@@ -79,7 +80,7 @@ class CheckRoomPlaces implements ShouldBeUniqueUntilProcessing, ShouldQueue
         try {
             RoomSessions::settle($session, looksAgain: ! $this->isSecondLook);
         } catch (MediaServerException|LockTimeoutException $exception) {
-            if ($exception instanceof MediaServerUnavailableException) {
+            if ($exception instanceof MediaServerUnavailableException || $exception instanceof PersonWithoutAnswerException) {
                 MediaServerPause::start();
             }
             self::tryAgain($this, $this->attempts(), $session->cuid);

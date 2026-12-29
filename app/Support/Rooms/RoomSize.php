@@ -100,9 +100,9 @@ final class RoomSize
     {
         $most = self::peopleOf($event, $others);
         $count = count($others);
-        $people = "{$count} of {$most} people are in the room.";
+        $taken = "{$count} of {$most} places are taken.";
         if ($count >= $most) {
-            throw new RoomRefusedException($people);
+            throw new RoomRefusedException($taken);
         }
         if (self::isForYes($event)) {
             // The members who said Yes and are not there yet keep their places
@@ -114,7 +114,7 @@ final class RoomSize
         }
         // Without a person who runs it the session ends after some minutes
         if ($count === $most - 1 && ! Gate::forUser($user)->allows('runRoom', $event) && ! RoomPlaces::holdSomebodyWhoRuns($others, $event)) {
-            throw new RoomRefusedException($people.' The last place is for a person who runs it.');
+            throw new RoomRefusedException($taken.' The last place is for a person who runs the room.');
         }
     }
 

@@ -157,6 +157,7 @@ import {
   COMMUNITY_SPACE_EVENT_ROOM_END_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_PERSON_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_PLACE_API_PATH,
+  COMMUNITY_SPACE_EVENT_ROOM_UNUSED_PLACE_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_SESSIONS_API_PATH,
   COMMUNITY_SPACE_EVENT_CALENDAR_FILE_API_PATH,
   EVENT_ANSWERS_PER_PAGE,
@@ -250,6 +251,7 @@ import {
 } from '../types/program.schema';
 import type { ApiMetadataResult, ApiRemovalResult, ApiReplaceResult, ApiResult } from './api-result';
 import {
+  apiLastRequest,
   apiMetadataRequest,
   apiPageRequest,
   apiPageRequestWith,
@@ -1060,6 +1062,22 @@ export const knowiiApiClient = {
             eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_PLACE_API_PATH),
             null,
             couldNot('leave the room'),
+          ),
+        /**
+         * Gives back a place that the reader did not use (204, also without one). Somebody who is in the room, on any device, stays there,
+         * and so does a newer place of the reader
+         */
+        giveBack: (
+          communityCuid: string,
+          spaceCuid: string,
+          eventCuid: string,
+          { expires_at }: Pick<RoomPlace, 'expires_at'>,
+        ): Promise<ApiResult<undefined>> =>
+          apiLastRequest(
+            'delete',
+            eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_UNUSED_PLACE_API_PATH),
+            couldNot('give the place back'),
+            { expires_at },
           ),
         /**
          * Turns the microphone or the shared screen of a person off. Nobody turns something of another person on
