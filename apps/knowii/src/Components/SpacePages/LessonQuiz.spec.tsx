@@ -153,7 +153,7 @@ describe('LessonQuiz', () => {
     expect(screen.getByRole('radio', { name: 'Three' })).toHaveFocus();
     expect(screen.getByRole('radio', { name: 'Four' })).not.toBeChecked();
     // The last result stays in view, and the member can go back to its review
-    expect(screen.getByRole('status')).toHaveTextContent('Best score: 50%');
+    expect(screen.getByText(/^Best score: 50%/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Back to my last result' }));
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
@@ -197,6 +197,61 @@ describe('LessonQuiz', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Too many attempts.');
     expect(screen.getByRole('radio', { name: 'Four' })).toBeChecked();
+  });
+
+  it('says when the member starts to answer, takes the last answer away, and sends', async () => {
+    vi.spyOn(knowiiApiClient.communities.quizzes, 'attempt').mockResolvedValue({ ok: true, message: '', data: attempt(result(100, true)) });
+    const onStarted = vi.fn();
+    const { unmount } = render(
+      <LessonQuiz communityCuid="c1" spaceCuid="s1" pageCuid="p1" quiz={quiz()} canAnswer onStarted={onStarted} />,
+    );
+    expect(onStarted).not.toHaveBeenCalledWith(true);
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Two' }));
+    expect(onStarted).toHaveBeenLastCalledWith(true);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Two' }));
+    expect(onStarted).toHaveBeenLastCalledWith(false);
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Four' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Two' }));
+    expect(onStarted).toHaveBeenLastCalledWith(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Check my answers' }));
+    expect(await screen.findByText('You passed with 100%.')).toBeInTheDocument();
+    expect(onStarted).toHaveBeenLastCalledWith(false);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Four' }));
+    expect(onStarted).toHaveBeenLastCalledWith(true);
+    unmount();
+    expect(onStarted).toHaveBeenLastCalledWith(false);
+  });
+
+  it.each([
+    ['changed' as const, 'The quiz changed. Your answers are for the old questions.', 'Show the new questions'],
+    ['removed' as const, 'The quiz was removed. Your answers cannot be checked any more.', 'Close the quiz'],
+  ])('a quiz that is %s keeps the answers, says it once, and sends nothing', async (outdated, words, label) => {
+    const send = vi.spyOn(knowiiApiClient.communities.quizzes, 'attempt');
+    const onLeave = vi.fn();
+    const props = { communityCuid: 'c1', spaceCuid: 's1', pageCuid: 'p1', quiz: quiz(), canAnswer: true, onLeaveOutdated: onLeave };
+    const { rerender } = render(<LessonQuiz {...props} />);
+    // In the page before its words, else a screen reader does not say them
+    const status = screen.getByRole('status');
+    expect(status).toBeEmptyDOMElement();
+    await userEvent.click(screen.getByRole('radio', { name: 'Four' }));
+
+    rerender(<LessonQuiz {...props} outdated={outdated} />);
+    expect(status).toHaveTextContent(words);
+    expect(screen.getByRole('radio', { name: 'Four' })).toBeChecked();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Check my answers' }));
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    const leave = screen.getByRole('button', { name: label });
+    expect(leave).toHaveFocus();
+    expect(leave).toHaveAccessibleDescription(words);
+    expect(onLeave).not.toHaveBeenCalled();
+    await userEvent.click(leave);
+    expect(onLeave).toHaveBeenCalledOnce();
   });
 
   it('shows the questions to a reader who is not a member, without a way to answer (#1335)', () => {

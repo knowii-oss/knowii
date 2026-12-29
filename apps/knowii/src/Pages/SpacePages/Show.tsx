@@ -84,6 +84,8 @@ const MARKED_PROPS = ['page', 'pages'];
 const NO_PROPS: string[] = [];
 // The switch, the quiz and the right to comment change together (#1440)
 const COMMENTS_PROPS = ['comments', 'permissions'];
+// The questions of a quiz: new questions have new identifiers, and a new pass mark keeps them
+const questionsOf = (quiz: LessonQuizData | null) => quiz?.quiz.questions.map((question) => question.cuid).join() ?? null;
 // What follows the space beside the space itself. The switch of the comments of the whole space changes with it (#1440)
 const MANAGER_TREE_PROPS = [...MARKED_PROPS, ...COMMENTS_PROPS];
 
@@ -118,7 +120,19 @@ export default function SpacePage(props: Props) {
   const editQuizButton = useRef<HTMLButtonElement>(null);
   const quizChanged = useRef(false);
   const quizCard = useRef<HTMLDivElement>(null);
-  // A saved quiz starts again: its card is a new one
+  const title = useRef<HTMLHeadingElement>(null);
+  const focusInQuiz = useRef(false);
+  // The quiz follows the lesson, unless the reader has started to answer: then the questions and the answers stay
+  const [quizStarted, setQuizStarted] = useState(false);
+  const [followed, setFollowed] = useState({ page: page.cuid, quiz: props.quiz });
+  const isQuizOutdated = quizStarted && followed.page === page.cuid && questionsOf(followed.quiz) !== questionsOf(props.quiz);
+  if (!isQuizOutdated && (followed.page !== page.cuid || followed.quiz !== props.quiz)) {
+    setFollowed({ page: page.cuid, quiz: props.quiz });
+  }
+  const shownQuiz = isQuizOutdated ? followed.quiz : props.quiz;
+  // New questions start the quiz again: its card is a new one
+  const cardKey = questionsOf(shownQuiz);
+  // A saved quiz has another key
   const quizKey = props.quiz ? `${props.quiz.quiz.cuid}:${String(props.quiz.quiz.updated_at)}` : null;
   // The answer of the last attempt on this page, newer than the props
   const [answered, setAnswered] = useState<{ key: string | null; result: QuizResult | null; hadToDo: boolean } | null>(null);
@@ -137,6 +151,14 @@ export default function SpacePage(props: Props) {
       (quizKey === null ? addQuizButton : editQuizButton).current?.focus();
     }
   }, [quizKey]);
+
+  // The focus was in a card that is gone: it goes to the new one, else to the title of the lesson, never to nothing
+  useEffect(() => {
+    if (focusInQuiz.current && (document.activeElement === null || document.activeElement === document.body)) {
+      (quizCard.current ?? title.current)?.focus({ preventScroll: true });
+    }
+    focusInQuiz.current = quizCard.current?.contains(document.activeElement) ?? false;
+  }, [cardKey]);
 
   // New props (another lesson, a reload) replace the progress
   if (progressSource !== props.progress) {
@@ -308,8 +330,10 @@ export default function SpacePage(props: Props) {
                   </span>
                 </p>
                 <h1
+                  ref={title}
+                  tabIndex={-1}
                   dir="auto"
-                  className="text-2xl leading-7 font-extrabold tracking-tight wrap-anywhere max-md:order-first sm:text-3xl sm:leading-9"
+                  className="rounded text-2xl leading-7 font-extrabold tracking-tight wrap-anywhere outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-md:order-first sm:text-3xl sm:leading-9"
                 >
                   {page.title}
                 </h1>
@@ -383,20 +407,32 @@ export default function SpacePage(props: Props) {
               )}
 
               {/* The quiz of the lesson (#1335): a new quiz or new questions start it again */}
-              {isCourse && props.quiz && (
+              {isCourse && shownQuiz && (
                 // "Go to the quiz" of the comments brings the focus here
                 <div
                   ref={quizCard}
                   tabIndex={-1}
+                  onFocus={() => {
+                    focusInQuiz.current = true;
+                  }}
+                  onBlur={(event) => {
+                    focusInQuiz.current = event.currentTarget.contains(event.relatedTarget);
+                  }}
                   className="scroll-mt-24 rounded-xl outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <LessonQuiz
-                    key={quizKey}
+                    key={cardKey}
                     communityCuid={community.cuid}
                     spaceCuid={space.cuid}
                     pageCuid={page.cuid}
-                    quiz={props.quiz}
+                    quiz={shownQuiz}
                     canAnswer={progress !== null || beside !== null}
+                    onStarted={setQuizStarted}
+                    outdated={isQuizOutdated ? (props.quiz ? 'changed' : 'removed') : null}
+                    onLeaveOutdated={() => {
+                      focusInQuiz.current = true;
+                      setQuizStarted(false);
+                    }}
                     onAnswered={(attempt) => {
                       setAnswered((before) => ({
                         key: quizKey,
@@ -422,7 +458,8 @@ export default function SpacePage(props: Props) {
                       openLeft(beside.program).length === 0 && <EndLink program={beside.program} />
                     }
                     actions={
-                      props.permissions.canManagePages && (
+                      props.permissions.canManagePages &&
+                      props.quiz && (
                         <Button
                           ref={editQuizButton}
                           variant="secondary"
@@ -580,6 +617,8 @@ export default function SpacePage(props: Props) {
           onClose={() => setEditingQuiz(false)}
           onChanged={() => {
             quizChanged.current = true;
+            // The manager knows of the own change
+            setQuizStarted(false);
             router.reload({ only: ['page', 'pages', 'quiz', ...COMMENTS_PROPS] });
           }}
         />

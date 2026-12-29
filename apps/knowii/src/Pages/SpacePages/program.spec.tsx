@@ -1003,7 +1003,7 @@ describe('the last mark, wherever its step is in the path', () => {
 
   it('shows after a passed quiz too, when the page reads the program again', async () => {
     const steps = [A, B, F];
-    const quiz = { quiz: { cuid: 'q', updated_at: now }, result: null } as unknown as LessonQuiz;
+    const quiz = { quiz: { cuid: 'q', updated_at: now, questions: [] }, result: null } as unknown as LessonQuiz;
     const { rerender } = show(steps, 'b', ['a', 'f'], { quiz });
     await userEvent.click(screen.getByRole('button', { name: 'Pass the quiz' }));
     rerender(pageOf(withDone(steps, ['a', 'b', 'f']), 'b', { quiz }));
@@ -1013,7 +1013,7 @@ describe('the last mark, wherever its step is in the path', () => {
   });
 
   describe('in the result of the quiz that ended it', () => {
-    const quiz = { quiz: { cuid: 'q', updated_at: now }, result: null } as unknown as LessonQuiz;
+    const quiz = { quiz: { cuid: 'q', updated_at: now, questions: [] }, result: null } as unknown as LessonQuiz;
     const line = () => screen.getByTestId('after-result');
     const pass = () => userEvent.click(screen.getByRole('button', { name: 'Pass the quiz' }));
 
@@ -1216,7 +1216,7 @@ describe('the last mark, wherever its step is in the path', () => {
 
 describe('a lesson with a quiz', () => {
   const quizOf = (result: { passed: boolean } | null) =>
-    ({ quiz: { quiz: { cuid: 'q', updated_at: now }, result } }) as unknown as { quiz: LessonQuiz };
+    ({ quiz: { quiz: { cuid: 'q', updated_at: now, questions: [] }, result } }) as unknown as { quiz: LessonQuiz };
 
   it('has a quiet "Next" that says it and marks nothing, until the quiz is passed', async () => {
     const { mark } = server([A, B, F]);
@@ -1367,7 +1367,7 @@ describe('why a mark did not work, in the words of the application', () => {
 
 describe('what stays on the page (#1866)', () => {
   it('reads the program again after a passed quiz, and stays at its address', async () => {
-    show([A, B, F], 'b', ['a'], { quiz: { quiz: { cuid: 'q', updated_at: now } } as unknown as LessonQuiz });
+    show([A, B, F], 'b', ['a'], { quiz: { quiz: { cuid: 'q', updated_at: now, questions: [] } } as unknown as LessonQuiz });
 
     await userEvent.click(screen.getByRole('button', { name: 'Pass the quiz' }));
 
@@ -1641,7 +1641,7 @@ describe('the page of a step in a program with stages (#1865)', () => {
   });
 
   it('says it before and after the quiz that ends the stage, and the result of the quiz has a line for the program only', async () => {
-    const quiz = { quiz: { cuid: 'q', updated_at: now }, result: null } as unknown as LessonQuiz;
+    const quiz = { quiz: { cuid: 'q', updated_at: now, questions: [] }, result: null } as unknown as LessonQuiz;
     const { rerender, unmount } = render(pageOf(inStages(['a']), 'b', { quiz }));
     expect(stageEnd(1)).not.toBeNull();
     expect(screen.getByRole('link', { name: /^You did not do the quiz\. Next: Use a template/ })).toBeInTheDocument();

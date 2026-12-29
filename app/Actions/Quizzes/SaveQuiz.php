@@ -5,6 +5,7 @@ namespace App\Actions\Quizzes;
 use App\Constants;
 use App\Contracts\Quizzes\SavesQuizzes;
 use App\Enums\KnowiiQuizQuestionKind;
+use App\Events\Spaces\SpaceContentChanged;
 use App\Exceptions\BusinessException;
 use App\Models\Page;
 use App\Models\Quiz;
@@ -25,7 +26,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Create the quiz of a lesson, or replace it as a whole (#1335, ADR 0038): the managers of the course. One request
  * carries the pass mark and every question, so the positions stay consistent. When the questions change, the results
- * of the members go: the old scores are about other questions. A new pass mark alone keeps them.
+ * of the members go: the old scores are about other questions. A new pass mark alone keeps them. The open pages of the
+ * lesson hear each change.
  */
 class SaveQuiz implements SavesQuizzes
 {
@@ -55,6 +57,10 @@ class SaveQuiz implements SavesQuizzes
             } else {
                 $quiz->update(['pass_mark' => $passMark]);
                 if (self::stored($quiz) === $questions) {
+                    if ($quiz->wasChanged('pass_mark')) {
+                        event(SpaceContentChanged::forPage(SpaceContentChanged::PAGE_UPDATED, $page));
+                    }
+
                     return $quiz;
                 }
                 // Other questions: the scores of the members mean nothing any more
@@ -83,6 +89,7 @@ class SaveQuiz implements SavesQuizzes
                 }
             }
             $quiz->touch();
+            event(SpaceContentChanged::forPage(SpaceContentChanged::PAGE_UPDATED, $page));
 
             return $quiz;
         });

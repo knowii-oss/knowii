@@ -22,6 +22,18 @@ interface Props {
    */
   onAnswered?: (attempt: QuizAttempt) => void;
   /**
+   * The member has answers that are not sent, or has none any more. The page passes a function that stays the same
+   */
+  onStarted?: (started: boolean) => void;
+  /**
+   * The lesson has other questions now, or no quiz any more, and the member keeps this one with the answers
+   */
+  outdated?: 'changed' | 'removed' | null;
+  /**
+   * The member leaves the old questions and their answers
+   */
+  onLeaveOutdated?: () => void;
+  /**
    * One line under the result: what a passed quiz ended
    */
   afterResult?: ReactNode;
@@ -31,14 +43,32 @@ interface Props {
   actions?: ReactNode;
 }
 
+const OUTDATED_WORDS = {
+  changed: { note: 'The quiz changed. Your answers are for the old questions.', leave: 'Show the new questions' },
+  removed: { note: 'The quiz was removed. Your answers cannot be checked any more.', leave: 'Close the quiz' },
+};
+
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
 /**
  * The quiz of a lesson (#1335, ADR 0038): a form with one group of choices per question. The server grades the
  * answers, and only then the member sees which choices were correct, with the explanations. They can try again at
- * once. Passing marks the lesson as done; the quiz never blocks the next lesson.
+ * once. Passing marks the lesson as done; the quiz never blocks the next lesson. When the questions change under started
+ * answers, the answers stay with a note, and the member chooses when the new questions come.
  */
-export function LessonQuiz({ communityCuid, spaceCuid, pageCuid, quiz: lessonQuiz, canAnswer, onAnswered, afterResult, actions }: Props) {
+export function LessonQuiz({
+  communityCuid,
+  spaceCuid,
+  pageCuid,
+  quiz: lessonQuiz,
+  canAnswer,
+  onAnswered,
+  onStarted,
+  outdated = null,
+  onLeaveOutdated,
+  afterResult,
+  actions,
+}: Props) {
   const headingId = useId();
   const formId = useId();
   const { quiz } = lessonQuiz;
@@ -52,6 +82,14 @@ export function LessonQuiz({ communityCuid, spaceCuid, pageCuid, quiz: lessonQui
   const pendingFocus = useRef<'summary' | 'form' | null>(null);
   const summary = useRef<HTMLDivElement>(null);
   const form = useRef<HTMLFormElement>(null);
+  const leaveButton = useRef<HTMLButtonElement>(null);
+  const outdatedId = useId();
+  const started = Object.values(answers).some((chosen) => chosen.length > 0);
+
+  useEffect(() => {
+    onStarted?.(started);
+    return () => onStarted?.(false);
+  }, [started, onStarted]);
 
   const showResult = result !== null && !retrying;
 
@@ -78,6 +116,11 @@ export function LessonQuiz({ communityCuid, spaceCuid, pageCuid, quiz: lessonQui
   const submit: FormEventHandler = async (event) => {
     event.preventDefault();
     if (busy) {
+      return;
+    }
+    // The server knows the new questions only: the way on is the button of the note
+    if (outdated) {
+      leaveButton.current?.focus();
       return;
     }
     const missing = quiz.questions.findIndex((question) => (answers[question.cuid] ?? []).length === 0);
@@ -208,6 +251,25 @@ export function LessonQuiz({ communityCuid, spaceCuid, pageCuid, quiz: lessonQui
               })}
             </ol>
             <InputError message={error?.question === undefined ? error?.message : undefined} />
+            {canAnswer && (
+              <div className={outdated ? 'flex flex-col items-start gap-3 rounded-lg border border-border-strong bg-well p-4' : 'contents'}>
+                {/* In the page before its words, else a screen reader does not say them */}
+                <p id={outdatedId} role="status" className={outdated ? 'font-bold' : 'sr-only'}>
+                  {outdated && OUTDATED_WORDS[outdated].note}
+                </p>
+                {outdated && (
+                  <Button
+                    ref={leaveButton}
+                    variant="secondary"
+                    className="touch-target"
+                    aria-describedby={outdatedId}
+                    onClick={onLeaveOutdated}
+                  >
+                    {OUTDATED_WORDS[outdated].leave}
+                  </Button>
+                )}
+              </div>
+            )}
             {canAnswer ? (
               <div className="flex flex-wrap gap-2">
                 {/* A busy button keeps the focus (#1564) */}

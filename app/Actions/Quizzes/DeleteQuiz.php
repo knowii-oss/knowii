@@ -3,6 +3,7 @@
 namespace App\Actions\Quizzes;
 
 use App\Contracts\Quizzes\DeletesQuizzes;
+use App\Events\Spaces\SpaceContentChanged;
 use App\Models\Quiz;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -20,9 +21,11 @@ class DeleteQuiz implements DeletesQuizzes
      */
     final public function delete(User $user, Quiz $quiz): void
     {
-        Gate::forUser($user)->authorize('managePages', $quiz->page->space);
+        $page = $quiz->page;
+        Gate::forUser($user)->authorize('managePages', $page->space);
 
         $quiz->delete();
+        event(SpaceContentChanged::forPage(SpaceContentChanged::PAGE_UPDATED, $page));
 
         Log::info('Quiz deleted', ['quiz' => $quiz->cuid]);
     }
