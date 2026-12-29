@@ -14,10 +14,13 @@ final class JsonMistake
 
     /**
      * "line 12, column 5"
+     *
+     * @param  int  $mistake  The code of PHP: a sign that is no UTF-8 is a mistake of its own
      */
-    public static function place(string $json): string
+    public static function place(string $json, int $mistake = JSON_ERROR_SYNTAX): string
     {
-        $before = substr($json, 0, self::offset($json));
+        // Where the text and the one without its wrong signs are not the same any more
+        $before = substr($json, 0, $mistake === JSON_ERROR_UTF8 ? strspn($json ^ mb_scrub($json, 'UTF-8'), "\0") : self::offset($json));
         $line = substr_count($before, "\n") + 1;
         $start = strrpos($before, "\n");
 

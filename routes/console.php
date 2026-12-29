@@ -59,5 +59,5 @@ Schedule::command('access:remind')->everyFiveMinutes()->withoutOverlapping(4)->o
 Schedule::command('access:compare')->dailyAt('02:50')->withoutOverlapping(60)->onOneServer();
 
 // The plans of the communities (#1910, ADR 0090): a plan whose last day is over ends, a little after midnight in UTC. A run that
-// comes late gives the same result. `app:health` says when it did not run
+// comes late does the same work. `app:health` says when it did not run
 Schedule::command('plans:settle')->dailyAt('00:10')->withoutOverlapping(60)->onOneServer();

@@ -2,9 +2,14 @@
 
 namespace App\Support\Plans;
 
+use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiLimit;
+use App\Exceptions\BusinessException;
 use App\Models\Community;
+use App\Support\ByteSizes;
 use App\Support\CommunityPlan;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 
@@ -46,6 +51,19 @@ final class PlansCheck
         }
 
         return $problems;
+    }
+
+    /**
+     * No act while the file of the instance does not have a plan that communities need: nobody could say what counts after it
+     *
+     * @throws BusinessException
+     */
+    public static function refuseWhenMissing(): void
+    {
+        $missing = self::missing(self::keysOf(Plans::all()));
+        if ($missing !== []) {
+            throw new BusinessException($missing[0]);
+        }
     }
 
     /**
@@ -135,7 +153,9 @@ final class PlansCheck
     }
 
     /**
-     * What the plans of now lose with the file. A plan that stays under its key takes the feature away at once, and nothing is kept
+     * What the plans of now lose with the file. A plan that stays under its key takes the feature away at once, and nothing is kept.
+     * It counts for the communities that have the plan and for the ones that keep it from before. Another key for the first plan is
+     * the same case: its communities get the first plan of the file.
      *
      * @param  list<Plan>  $plans
      * @return list<string>
@@ -143,20 +163,54 @@ final class PlansCheck
     private static function ofPlans(array $plans): array
     {
         $warnings = [];
-        foreach (Plans::all() as $now) {
-            $next = array_find($plans, static fn (Plan $plan): bool => $plan->key === $now->key);
-            $lost = $next === null ? [] : [...array_diff($now->features, $next->features), ...$now->private && ! $next->private ? ['private'] : []];
-            $communities = $lost === [] ? 0 : Community::query()->where('plan_key', $now->key)->count();
-            if ($communities > 0) {
-                $warnings[] = "The plan \"{$now->key}\" loses: ".implode(', ', $lost).'. '.self::have($communities).' it, and can make nothing new with this from the next start';
+        $needed = CommunityPlan::keysInUse();
+        foreach (Plans::all() as $index => $now) {
+            // A plan that communities need and that is not in the file is a mistake, and no warning
+            $next = array_find($plans, static fn (Plan $plan): bool => $plan->key === $now->key) ?? (array_key_exists($now->key, $needed) ? null : $plans[0]);
+            if ($next === null) {
+                continue;
+            }
+            $lost = [...array_diff($now->features, $next->features), ...$now->private && ! $next->private ? ['private'] : []];
+            $lower = self::lowerLimits($now, $next);
+            $communities = $lost === [] && $lower === [] ? 0 : Community::query()->where(static fn (Builder $one) => $one->where('plan_key', $now->key)->orWhere('kept_plan_key', $now->key))->count();
+            // They have the features of the first plan, and no limit of a plan
+            $personal = $index > 0 || array_diff($now->features, $next->features) === [] ? 0 : Community::query()->where('visibility', KnowiiCommunityVisibility::Personal)->count();
+            $plan = "The plan \"{$now->key}\"".($next->key === $now->key ? '' : " is not in the file, and its communities get \"{$next->key}\". This");
+            if ($lost !== [] && $communities + $personal > 0) {
+                $warnings[] = "{$plan} loses: ".implode(', ', $lost).'. It counts for '.self::number($communities + $personal).': nothing new with this from the next start';
+            }
+            if ($lower !== [] && $communities > 0) {
+                $warnings[] = "{$plan} has lower limits: ".implode(', ', $lower).'. It counts for '.self::number($communities).': who has more keeps it, and gets nothing new';
             }
         }
 
         return $warnings;
     }
 
+    /**
+     * @return list<string>
+     */
+    private static function lowerLimits(Plan $now, Plan $next): array
+    {
+        $lower = [];
+        foreach (KnowiiLimit::cases() as $limit) {
+            [$before, $after] = [$now->limit($limit), $next->limit($limit)];
+            if ($after !== null && ($before === null || $after < $before)) {
+                $words = static fn (?int $number): string => $number === null ? 'no limit' : ($limit === KnowiiLimit::Storage ? ByteSizes::limitInWords($number) : (string) $number);
+                $lower[] = "{$limit->value} from {$words($before)} to {$words($after)}";
+            }
+        }
+
+        return $lower;
+    }
+
+    private static function number(int $communities): string
+    {
+        return $communities === 1 ? '1 community' : "{$communities} communities";
+    }
+
     private static function have(int $communities): string
     {
-        return $communities === 1 ? '1 community has' : "{$communities} communities have";
+        return self::number($communities).($communities === 1 ? ' has' : ' have');
     }
 }

@@ -65,6 +65,7 @@ class GiveCommunityPlan implements GivesCommunityPlans
             throw ValidationException::withMessages(['community' => 'A personal community has no plan of its own']);
         }
         ['plan' => $plan, 'reason' => $reason, 'until' => $until] = $this->validated($input);
+        PlansCheck::refuseWhenMissing();
 
         $grant = DB::transaction(static function () use ($administrator, $community, $plan, $reason, $until): CommunityPlanGrant {
             // The lock first: two acts for one community come one after the other. A community that is gone is a 404
@@ -99,6 +100,11 @@ class GiveCommunityPlan implements GivesCommunityPlans
     private function validated(array $input): array
     {
         PlainText::clean($input, ['reason']);
+        $until = $input['until'] ?? null;
+        if (is_string($until) && trim($until) === '') {
+            // The rules below do not read an empty text, and it is no way to say "no last day"
+            throw ValidationException::withMessages(['until' => 'Write the last day as 2027-06-30']);
+        }
         $keys = [...array_slice(PlansCheck::keysOf(Plans::all()), 1), PlansFile::EVERYTHING];
         $first = Plans::first();
         Validator::make($input, [

@@ -115,7 +115,7 @@ final class PlansFile
             /** @var Json4 $data */
             $data = json_decode($json, true, self::MAX_DEPTH + 1, JSON_THROW_ON_ERROR);
         } catch (\JsonException $e) {
-            throw new PlansFileRefused($file, [$e->getMessage().', '.JsonMistake::place($json)]);
+            throw new PlansFileRefused($file, [$e->getMessage().($e->getCode() === JSON_ERROR_DEPTH ? ': there is a list or an object in the place of a number or a text' : ', '.JsonMistake::place($json, $e->getCode()))]);
         }
 
         $reader = new self($storageCeiling);
@@ -281,8 +281,9 @@ final class PlansFile
         // The owner is one of the members
         $least = $limit === KnowiiLimit::Members ? 1 : 0;
         $isStorage = $limit === KnowiiLimit::Storage;
-        if ((! is_int($value) && ! ($isStorage && is_float($value))) || $value < $least || $value > $most) {
-            $this->problems[] = "{$at}: write a number from {$least} to {$most}".($isStorage ? ', also with a decimal point,' : '').' or leave the line out for no limit';
+        // A storage of 0 is refused, as in COMMUNITY_STORAGE_GB: every community can have a file
+        if ((! is_int($value) && ! ($isStorage && is_float($value))) || $value < $least || $value > $most || ($isStorage && (int) round($value * ByteSizes::GB) < 1)) {
+            $this->problems[] = "{$at}: write a number ".($isStorage ? 'above 0, at most '.$most.', also with a decimal point,' : "from {$least} to {$most}").' or leave the line out for no limit';
 
             return null;
         }

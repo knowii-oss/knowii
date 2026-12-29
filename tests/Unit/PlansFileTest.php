@@ -109,10 +109,13 @@ test('a mistake in the file is refused, with its place', function (Closure $chan
     'a limit in words' => [static fn (array $file): array => array_replace_recursive($file, ['plans' => [0 => ['limits' => ['members' => '40']]]]), 'plans[0].limits.members: write a number from 1 to 1000000000 or leave the line out for no limit'],
     'no place for the owner' => [static fn (array $file): array => array_replace_recursive($file, ['plans' => [0 => ['limits' => ['members' => 0]]]]), 'plans[0].limits.members: write a number from 1 to 1000000000 or leave the line out for no limit'],
     'half a person' => [static fn (array $file): array => array_replace_recursive($file, ['plans' => [0 => ['limits' => ['team' => 1.5]]]]), 'plans[0].limits.team: write a number from 0 to 1000000 or leave the line out for no limit'],
-    'less than nothing' => [static fn (array $file): array => array_replace_recursive($file, ['plans' => [0 => ['limits' => ['storage_gb' => -1]]]]), 'plans[0].limits.storage_gb: write a number from 0 to 1000000, also with a decimal point, or leave the line out for no limit'],
+    'less than nothing' => [static fn (array $file): array => array_replace_recursive($file, ['plans' => [0 => ['limits' => ['storage_gb' => -1]]]]), 'plans[0].limits.storage_gb: write a number above 0, at most 1000000, also with a decimal point, or leave the line out for no limit'],
+    'no storage at all' => [static fn (array $file): array => array_replace_recursive($file, ['plans' => [0 => ['limits' => ['storage_gb' => 0]]]]), 'plans[0].limits.storage_gb: write a number above 0, at most 1000000, also with a decimal point, or leave the line out for no limit'],
+    'less than one byte' => [static fn (array $file): array => array_replace_recursive($file, ['plans' => [0 => ['limits' => ['storage_gb' => 0.0000000001]]]]), 'plans[0].limits.storage_gb: write a number above 0, at most 1000000, also with a decimal point, or leave the line out for no limit'],
     'more spaces than the platform holds' => [static fn (array $file): array => array_replace_recursive($file, ['plans' => [1 => ['limits' => ['spaces' => 100_000]]]]), 'plans[1].limits.spaces: write a number from 0 to '.Constants::MAX_SPACES_PER_COMMUNITY.' or leave the line out for no limit'],
     'a price of the first plan' => [static fn (array $file): array => array_replace_recursive($file, ['plans' => [0 => ['prices' => ['currency' => 'EUR', 'month' => 1, 'year' => 1]]]]), 'plans[0].prices: the first plan has no price. Every community that has nothing else is on it'],
     'a price with a comma' => [static fn (array $file): array => array_replace_recursive($file, ['plans' => [1 => ['prices' => ['month' => 13.5]]]]), 'plans[1].prices.month: write the price in cents, without tax: 5900 for 59.00'],
+    'a price of nothing' => [static fn (array $file): array => array_replace_recursive($file, ['plans' => [1 => ['prices' => ['month' => 0]]]]), 'plans[1].prices.month: write the price in cents, without tax: 5900 for 59.00'],
     'a currency in words' => [static fn (array $file): array => array_replace_recursive($file, ['plans' => [1 => ['prices' => ['currency' => 'euro']]]]), 'plans[1].prices.currency: write its three capital letters, for example "EUR"'],
     'a later plan has a lower number' => [static fn (array $file): array => array_replace_recursive($file, ['plans' => [1 => ['limits' => ['spaces' => 5]]]]), 'plans[1].limits.spaces: it is lower than in the plan "Acorn". The plans go from small to large, and each one has at least what the one before it has'],
     'a pack of members' => [static fn (array $file): array => array_replace_recursive($file, ['packs' => [0 => ['limit' => 'members']]]), 'packs[0].limit: a pack gives more "spaces" or more "storage"'],
@@ -301,4 +304,40 @@ test('the code names no plan of the example: a plan is only configuration', func
     }
 
     expect($read)->toBeGreaterThan(500)->and($named)->toBe([]);
+});
+
+test('a text that is no UTF-8, or too deep, is refused with what helps', function () {
+    $json = "{\n  \"plans\": [{ \"name\": \"Acad\xE9mie\" }]\n}";
+    expect(plansProblems($json)[0])->toContain('UTF-8')->toEndWith('line 2, column 28')
+        ->and(plansProblems(plansJson(static fn (array $file): array => array_replace_recursive($file, ['plans' => [0 => ['limits' => ['members' => [500]]]]])))[0])->toEndWith('there is a list or an object in the place of a number or a text');
+});
+
+test('the start reads the file that PLANS_FILE names, and COMMUNITY_STORAGE_GB is above every plan', function () {
+    $read = static function (array $values): array {
+        $before = array_map(static fn (string $name): array => [$_SERVER[$name] ?? null, $_ENV[$name] ?? null, getenv($name)], array_combine(array_keys($values), array_keys($values)));
+        try {
+            foreach ($values as $name => $value) {
+                $_SERVER[$name] = $_ENV[$name] = $value;
+                putenv("{$name}={$value}");
+            }
+
+            return require config_path('plans.php');
+        } finally {
+            foreach ($before as $name => [$server, $env, $put]) {
+                unset($_SERVER[$name], $_ENV[$name]);
+                if ($server !== null) {
+                    $_SERVER[$name] = $server;
+                }
+                if ($env !== null) {
+                    $_ENV[$name] = $env;
+                }
+                putenv($put === false ? $name : "{$name}={$put}");
+            }
+        }
+    };
+
+    $file = $read(['PLANS_FILE' => 'tests/Fixtures/plans/plans.json', 'COMMUNITY_STORAGE_GB' => '8']);
+    expect(array_column($file['plans'], 'key'))->toBe(['acorn', 'birch', 'oak', 'forest'])->and($file['file'])->toBe(base_path('tests/Fixtures/plans/plans.json'))
+        ->and(static fn () => $read(['PLANS_FILE' => 'tests/Fixtures/plans/plans.json', 'COMMUNITY_STORAGE_GB' => '7']))->toThrow(PlansFileRefused::class, 'plans[3].limits.storage_gb: it is more than COMMUNITY_STORAGE_GB, which is 7 GB here')
+        ->and(static fn () => $read(['PLANS_FILE' => 'not/there.json', 'COMMUNITY_STORAGE_GB' => '']))->toThrow(PlansFileRefused::class);
 });

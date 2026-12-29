@@ -11,8 +11,8 @@ use Illuminate\Mail\SendQueuedMailable;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 /**
- * The hold of the emails about a decision on a report (#1480, ADR 0054, ADR 0081) and about the storage of a community (#1909).
- * It works as HoldNotificationMail: these
+ * The hold of the emails about a decision on a report (#1480, ADR 0054, ADR 0081), about the storage of a community (#1909) and
+ * about its plan (#1910). It works as HoldNotificationMail: these
  * mails are account mail, but a clean-up can cause many of them, and the last part of the monthly quota is for the sign-in
  * links.
  *

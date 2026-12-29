@@ -37,8 +37,8 @@ final class PlanNotice extends AccountNotice
      */
     public static function tell(Community $community, CommunityPlanGrant $grant): void
     {
-        $owner = User::query()->findOrFail($community->owner_id);
-        if (ModerationNotices::mailRefusal($owner) === null) {
+        $owner = User::query()->whereIn('id', Community::query()->whereKey($community->id)->select('owner_id'))->first();
+        if ($owner !== null && ModerationNotices::mailRefusal($owner) === null) {
             Mail::queue((new self($owner, $grant, $grant->ended_at !== null))->recordDelivery($owner));
         }
     }

@@ -16,6 +16,7 @@ use App\Support\CommunityPlan;
 use App\Support\Features;
 use App\Support\InstanceAdministrators;
 use App\Support\PlainText;
+use App\Support\Plans\PlansCheck;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -62,6 +63,7 @@ class EndCommunityPlan implements EndsCommunityPlans
         PlainText::clean($input, ['reason']);
         /** @var array{reason: string} $validated */
         $validated = Validator::make($input, ['reason' => ['required', 'string', 'max:'.Constants::MAX_LENGTH_PLAN_REASON]], ['reason.required' => 'Write a reason. The owner of the community reads it'])->validate();
+        PlansCheck::refuseWhenMissing();
 
         $community = $grant->community;
         $ended = DB::transaction(static function () use ($administrator, $grant, $community, $validated): CommunityPlanGrant {

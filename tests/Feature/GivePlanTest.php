@@ -17,6 +17,7 @@ use App\Support\CommunityPlan;
 use App\Support\InstanceAdministrators;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -136,6 +137,16 @@ test('the same plan again takes the place of the one that runs, without a loss f
     expect($mail->grant->refresh() && $mail->refusal($this->c['owner']) === PlanNotice::OVER)->toBeTrue();
 });
 
+test('the same plan again keeps the day of a loss that came before', function () {
+    endPlan(givePlan('forest'));
+    givePlan('oak');
+    expect(givenPlanStored())->toBe(['oak', 'forest', '2027-03-10']);
+    $this->travel(3)->days();
+    givePlan('oak');
+
+    expect(givenPlanStored())->toBe(['oak', 'forest', '2027-03-10']);
+});
+
 test('the same plan again after its last day, before the run of the night: the old one ended by itself', function () {
     $first = givePlan('oak', ['until' => '2027-03-10']);
     $this->travelTo(CarbonImmutable::parse('2027-03-11T00:05:00Z'));
@@ -156,6 +167,7 @@ test('nobody but an administrator of the instance gives or ends a plan, and noth
     // Also with an input that is wrong: the answer says nothing about it
     expect(static fn () => givePlan('nothing', ['reason' => ''], $by))->toThrow(AuthorizationException::class);
     expect(static fn () => endPlan($grant, by: $by))->toThrow(AuthorizationException::class);
+    expect(static fn () => endPlan($grant, '', $by))->toThrow(AuthorizationException::class);
 
     expect(givenPlanStored())->toBe(['birch', null, null])->and(CommunityPlanGrant::query()->get()->toArray())->toBe($rows);
     Mail::assertNothingQueued();
@@ -199,6 +211,8 @@ test('what cannot be given is refused, with a text that says why, and nothing ch
     'a last day that is over' => [['until' => '2027-03-09'], 'until', 'The last day is today or later, in UTC'],
     'a last day in another form' => [['until' => '30/06/2027'], 'until', 'Write the last day as 2027-06-30'],
     'a day that is not there' => [['until' => '2027-02-30'], 'until', 'Write the last day as 2027-06-30'],
+    'an empty last day' => [['until' => ''], 'until', 'Write the last day as 2027-06-30'],
+    'a last day of one space' => [['until' => ' '], 'until', 'Write the last day as 2027-06-30'],
 ]);
 
 test('a personal community and an instance without plans get none', function () {
@@ -262,23 +276,65 @@ test('a plan that ended already is a conflict: nothing is written and nobody is 
 test('an end needs a reason', function () {
     $grant = givePlan('oak');
     expect(static fn () => endPlan($grant, ' '))->toThrow(ValidationException::class, 'Write a reason. The owner of the community reads it')
+        ->and(static fn () => endPlan($grant, str_repeat('a', 501)))->toThrow(ValidationException::class, 'Use at most 500 characters for the reason.')
         ->and($grant->refresh()->ended_at)->toBeNull();
+});
+
+test('no act while the file does not have a plan that communities need: nothing is stored and nobody is told', function () {
+    $grant = givePlan('forest');
+    givePlan('oak');
+    Mail::fake();
+    config()->set('plans.plans', array_values(array_filter(config('plans.plans'), static fn (array $plan): bool => $plan['key'] !== 'oak')));
+
+    expect(static fn () => endPlan($grant))->toThrow(BusinessException::class, 'The plan "oak" is not there')
+        ->and(static fn () => givePlan('birch'))->toThrow(BusinessException::class, 'The plan "oak" is not there')
+        ->and($grant->refresh()->ended_at)->toBeNull()->and(CommunityPlanGrant::query()->count())->toBe(2);
+    Mail::assertNothingQueued();
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The email
 // ---------------------------------------------------------------------------------------------------------------------
 
-test('no email goes when the act is not stored', function () {
-    DB::beforeExecuting(static function (string $query): void {
-        if (str_starts_with($query, 'update "communities"')) {
+test('the email comes after the transaction of the act: none goes when the act is not stored', function (Closure $act) {
+    $birch = givePlan('birch');
+    Mail::fake();
+    $rows = [CommunityPlanGrant::query()->get()->toArray(), MailDelivery::query()->count()];
+    $isStopped = true;
+    DB::beforeExecuting(static function (string $query) use (&$isStopped): void {
+        if ($isStopped && str_starts_with($query, 'update "communities"')) {
             throw new RuntimeException('The database stopped');
         }
     });
+    // The test has a transaction of its own around the act
+    $level = DB::transactionLevel();
+    $queued = null;
+    DB::listen(static function (QueryExecuted $query) use (&$queued, $level): void {
+        if (str_contains($query->sql, 'mail_deliveries')) {
+            $queued = DB::transactionLevel() - $level;
+        }
+    });
 
-    expect(static fn () => givePlan('oak'))->toThrow(RuntimeException::class);
+    expect(static fn () => $act($birch))->toThrow(RuntimeException::class, 'The database stopped');
     Mail::assertNothingQueued();
-    expect(CommunityPlanGrant::query()->count())->toBe(0)->and(MailDelivery::query()->count())->toBe(0);
+    expect([CommunityPlanGrant::query()->get()->toArray(), MailDelivery::query()->count()])->toBe($rows);
+
+    // And with a database that works, no transaction of the act is open any more when the email is written
+    $isStopped = false;
+    $act($birch);
+    Mail::assertQueuedCount(1);
+    expect($queued)->toBe(0);
+})->with([
+    'a plan that is given' => [fn () => givePlan('oak')],
+    'a plan that ends' => [fn (CommunityPlanGrant $grant) => endPlan($grant)],
+]);
+
+test('the email about a given plan promises time when something of before is kept', function () {
+    endPlan(givePlan('oak'));
+    givePlan('birch');
+
+    expect(givenPlanStored())->toBe(['birch', 'oak', '2027-03-10'])
+        ->and(planMailText())->toContain('What it has stays as it is, and you can go on with it. Before anything stops, you get an email, at least 14 days before.');
 });
 
 test('the email goes to the owner of the moment, and to nobody without a verified address', function () {
@@ -287,6 +343,7 @@ test('the email goes to the owner of the moment, and to nobody without a verifie
     Mail::assertNothingQueued();
 
     $owner = $this->c['owner']->refresh();
+    expect((new PlanNotice($owner, $grant->fresh(), false))->refusal($owner))->not->toBeNull();
     $owner->forceFill(['email_verified_at' => now()])->save();
     $mail = new PlanNotice($owner, $grant->fresh(), false);
     expect($mail->refusal($owner))->toBeNull();
@@ -295,6 +352,14 @@ test('the email goes to the owner of the moment, and to nobody without a verifie
     $this->community->update(['owner_id' => $owner->id]);
     config()->set('features.off', ['plans']);
     expect((new PlanNotice($owner, $grant->fresh(), false))->refusal($owner))->toBe(PlanNotice::NOT_FOR_THEM);
+});
+
+test('the owner of after the act gets the email, also when the caller read the community before a transfer', function () {
+    $before = Community::query()->findOrFail($this->community->id);
+    $this->community->update(['owner_id' => $this->c['admin']->id]);
+    givePlan('oak', community: $before);
+
+    Mail::assertQueued(PlanNotice::class, fn (PlanNotice $mail): bool => $mail->reader->is($this->c['admin']));
 });
 
 test('the account of an administrator goes, and the act stays without a name', function () {

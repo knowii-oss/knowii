@@ -30,7 +30,7 @@ use Throwable;
  * It goes at once, it has no stop link, and no choice of the member, no quiet hours and no budget of the notification emails
  * applies to it (ADR 0054). The queue is the one of the notification mail, with its hold and its rate limit: many mails at once
  * never take the queue, the rate or the quota that the sign-in links need. A mail that is not sent leaves the line in the
- * application, with the same words. It goes out at most once (ClaimsDeliveryRow).
+ * application, with the same words. A plan has no line: its commands say when no email goes. It goes out at most once (ClaimsDeliveryRow).
  *
  * The job holds models, never an address or a text: the words, the address and the right to get the mail are read at the send.
  * Encrypted in the queue, as every mail (ADR 0064).

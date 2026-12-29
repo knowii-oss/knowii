@@ -736,7 +736,7 @@ test('the export holds the plan of the community and the plans that were given b
     $f = communityExportFixture();
     plansConfigured();
     Community::query()->whereKey($f['community']->id)->update(['plan_key' => 'acorn']);
-    $administrator = User::factory()->create(['email' => 'ada-the-administrator@knowii.test', 'username' => 'ada-the-administrator']);
+    $administrator = User::factory()->create(['email' => 'ada-the-administrator@knowii.test', 'username' => 'ada-the-administrator', 'name' => 'Ada of the instance']);
     config()->set('communities.reserved_names_owners', [$administrator->email]);
     CarbonImmutable::setTestNow('2027-03-01 10:00:00');
     $oak = app(GivesCommunityPlans::class)->give($administrator, $f['community'], ['plan' => 'oak', 'reason' => 'A friend of the site']);
@@ -757,7 +757,7 @@ test('the export holds the plan of the community and the plans that were given b
         ])
         ->and($files['README.txt'])->toContain('the plans that the team of the site gave to it by hand');
     foreach ($files as $name => $content) {
-        expect(str_contains($content, 'ada-the-administrator') || str_contains($content, $administrator->cuid))->toBeFalse($name);
+        expect(str_contains($content, 'ada-the-administrator') || str_contains($content, 'Ada of the instance') || str_contains($content, $administrator->cuid))->toBeFalse($name);
     }
 
     // What was given stays in the export of an instance whose file is gone, without a name that nobody knows any more
@@ -765,4 +765,13 @@ test('the export holds the plan of the community and the plans that were given b
     $community = json_decode(runCommunityExport($f['community']->refresh())['community.json'], true);
     expect($community['community']['plan'])->toBe(['key' => 'birch', 'name' => null])
         ->and(array_column($community['plans_given'], 'cuid'))->toBe([$oak->cuid, $birch->cuid]);
+});
+
+test('the export of a community that never got a plan by hand holds the plan of everybody (#1910)', function () {
+    $f = communityExportFixture();
+    plansConfigured();
+    Community::query()->whereKey($f['community']->id)->update(['plan_key' => 'acorn']);
+    $community = json_decode(runCommunityExport($f['community']->refresh())['community.json'], true);
+
+    expect($community['community']['plan'])->toBe(['key' => 'acorn', 'name' => 'Acorn'])->and($community['community']['plan_of_before'])->toBeNull()->and($community['plans_given'])->toBe([]);
 });
