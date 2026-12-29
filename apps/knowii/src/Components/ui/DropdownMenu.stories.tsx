@@ -41,7 +41,7 @@ function AccountMenu({ onProfile, onLogOut, children: _children, ...args }: Stor
             Settings
           </a>
         </DropdownMenuItem>
-        <DropdownMenuSeparator className="mx-1 my-1 h-px bg-border" />
+        <DropdownMenuSeparator />
         <DropdownMenuItem>
           <button type="button" className={dropdownMenuItemClasses} onClick={onLogOut}>
             <FaArrowRightFromBracket aria-hidden="true" />

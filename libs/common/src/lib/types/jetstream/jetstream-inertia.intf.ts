@@ -41,7 +41,7 @@ export type InertiaSharedProps<T = NonNullable<unknown>> = T & {
    */
   communityCount?: number;
   /**
-   * The person started a program (#1868): the main menu has "Your programs"
+   * The person started a program (#1868): the user menu has "Your programs"
    */
   hasPrograms?: boolean;
   /**

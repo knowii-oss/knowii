@@ -464,19 +464,6 @@
     },
     {
       "area": "dashboard",
-      "screen": "main-menu",
-      "state": "open",
-      "name": "Main menu open",
-      "path": "/dashboard",
-      "roles": ["member"],
-      "component": "Pages/Dashboard.tsx",
-      "steps": [
-        ["click", "role=button[name=\"Open the main menu\"]"],
-        ["wait", 500]
-      ]
-    },
-    {
-      "area": "dashboard",
       "screen": "user-menu",
       "state": "open",
       "name": "User menu open",

@@ -86,7 +86,7 @@ export function ContentMenu({ label = REPORT_WORDS.menuLabel, actions = [], repo
             </button>
           </DropdownMenuItem>
         )}
-        {onDelete && (shown.length > 0 || reported) && <DropdownMenuSeparator className="mx-1 my-1 h-px bg-border" />}
+        {onDelete && (shown.length > 0 || reported) && <DropdownMenuSeparator />}
         {onDelete && (
           <DropdownMenuItem>
             <button type="button" className={cn(dropdownMenuItemClasses, 'text-danger-text')} onClick={onDelete}>

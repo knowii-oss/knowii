@@ -77,6 +77,15 @@ try {
       await tabs(Number(arg('n', '45')));
       break;
     }
+    // "Home" is the first control after "Skip to content" (#1580)
+    case 'way-home': {
+      await signIn(page, 'member');
+      await goto(page, g + '/space/garden-talk');
+      await tabs(2);
+      await page.keyboard.press('Enter');
+      await page.waitForURL('**/dashboard');
+      break;
+    }
     case 'dialogs': {
       await signIn(page, 'member');
       // 1 New post dialog by keyboard
@@ -99,16 +108,7 @@ try {
       await page.keyboard.press('Escape');
       await page.waitForTimeout(400);
       await f('menu after Escape');
-      // 3 main menu drawer
-      await focusOn('role=button[name="Open the main menu"]');
-      await page.keyboard.press('Enter');
-      await page.waitForTimeout(600);
-      await f('drawer open');
-      await tabs(4, 'drw');
-      await page.keyboard.press('Escape');
-      await page.waitForTimeout(800);
-      await f('drawer after Escape');
-      // 4 bell panel
+      // 3 bell panel
       await focusOn('role=button[name=/^Notifications/]');
       await page.keyboard.press('Enter');
       await page.waitForTimeout(1500);
@@ -117,7 +117,7 @@ try {
       await page.keyboard.press('Escape');
       await page.waitForTimeout(600);
       await f('bell after Escape');
-      // 5 space notification level menu
+      // 4 space notification level menu
       await focusOn('role=button[name=/^Notifications: /]');
       await page.keyboard.press('Enter');
       await page.waitForTimeout(600);

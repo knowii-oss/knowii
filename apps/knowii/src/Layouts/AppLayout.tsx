@@ -21,17 +21,15 @@ import {
 } from '@knowii/common';
 import type { ToastMessage } from '@knowii/common';
 import { useRoute } from 'ziggy-js';
-import { FaBars, FaBell, FaHome, FaKey, FaRegCalendar, FaRegFlag, FaRegClock, FaSignOutAlt, FaUser } from 'react-icons/fa';
-import { FaRoute } from 'react-icons/fa6';
+import { FaBell, FaKey, FaRegCalendar, FaRegFlag, FaSignOutAlt, FaUser } from 'react-icons/fa';
+import { FaRoute, FaSliders } from 'react-icons/fa6';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import PageHeader from '@/Components/PageHeader';
-import ApplicationMark from '@/Components/ApplicationMark';
 import Footer from '@/Components/Footer';
-import MainMenu from '@/Components/MainMenu';
-import { useActiveCatchUp } from '@/Components/Notifications/catch-up-state';
 import { NotificationBell } from '@/Components/Notifications/NotificationBell';
 import { NotificationsProvider } from '@/Components/Notifications/NotificationsProvider';
 import { TabTitle } from '@/Components/Notifications/TabTitle';
+import { ThemeMenuItem } from '@/Components/ThemeMenuItem';
 import { TimeZoneAsk } from '@/Components/TimeZone/TimeZoneAsk';
 import PageContentWrapper, { type PageContentWidth } from '@/Components/PageContentWrapper';
 import PageWrapper from '@/Components/PageWrapper';
@@ -41,11 +39,10 @@ import type { BreadcrumbItem } from '@/Components/ui';
 import {
   AccountTimeZoneProvider,
   Avatar,
-  Button,
   cn,
-  Drawer,
   DropdownMenu,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   dropdownMenuItemClasses,
   ErrorBoundary,
   getInitials,
@@ -90,13 +87,10 @@ export default function AppLayout(props: Props) {
   const breadcrumbHome = props.breadcrumbHome && { ...props.breadcrumbHome, ...(isVisitor ? { href: HOME_URL } : { wideOnly: true }) };
   const steps = props.breadcrumbItems ?? [];
 
-  const [mainMenuVisible, setMainMenuVisible] = useState(false);
   // React renders again with the element before the browser paints: the bar never shows without the button of its end
   const [titleBarEnd, setTitleBarEnd] = useState<HTMLElement | null>(null);
   const pageActions = props.pageActions ?? null;
   const titleBar = useMemo(() => ({ end: titleBarEnd, actions: pageActions }), [titleBarEnd, pageActions]);
-  // The "Catch up" entry of the user menu shows while the card has a date, until the member clears it (#1476)
-  const catchUpSince = useActiveCatchUp(page.props.catchUp?.since);
 
   // The texts that the account did not send (#1622) and its places in films (#1937) leave the browser with it, when the log out starts: a log out that a
   // page stops before it starts (the question of LeaveGuard, #1421) keeps them, and the same log out sent again after
@@ -176,40 +170,7 @@ export default function AppLayout(props: Props) {
               {/* The bell of the notifications: members only, so a visitor opens no connection (#1484) */}
               <NotificationBell />
 
-              {/* MAIN menu */}
-              <Button
-                variant="secondary"
-                iconOnly
-                className="max-md:size-11"
-                aria-label="Open the main menu"
-                aria-expanded={mainMenuVisible}
-                onClick={() => setMainMenuVisible(true)}
-              >
-                <FaBars aria-hidden="true" />
-              </Button>
-              <Drawer
-                open={mainMenuVisible}
-                onClose={() => setMainMenuVisible(false)}
-                title={
-                  <>
-                    <ApplicationMark className="w-8" />
-                    Menu
-                  </>
-                }
-              >
-                <MainMenu
-                  entries={[
-                    { label: 'Dashboard', href: route(DASHBOARD_URL), icon: <FaHome /> },
-                    ...(page.props.hasPrograms
-                      ? [{ label: PROGRAM_WORDS.yourPrograms, href: route(MY_PROGRAMS_URL), icon: <FaRoute /> }]
-                      : []),
-                  ]}
-                  currentUrl={page.url}
-                  onNavigate={() => setMainMenuVisible(false)}
-                />
-              </Drawer>
-
-              {/* USER menu */}
+              {/* Everything about the person (#1580): their pages, their settings, "Log out" */}
               <DropdownMenu
                 // The button shows the initials without a picture, and when the picture cannot load: its name holds them.
                 // Not in parentheses: axe and WCAG 2.5.3 do not count such a part of a name
@@ -228,19 +189,18 @@ export default function AppLayout(props: Props) {
                   </div>
                 }
               >
-                {catchUpSince && (
-                  <DropdownMenuItem>
-                    <NavItem
-                      href={route(NOTIFICATIONS_URL)}
-                      preserveState={true}
-                      current={isCurrentUrl(route(NOTIFICATIONS_URL), page.url)}
-                      icon={<FaRegClock />}
-                      className={dropdownMenuItemClasses}
-                    >
-                      Catch up
-                    </NavItem>
-                  </DropdownMenuItem>
-                )}
+                {/* The bell shows the last ones, this is the page */}
+                <DropdownMenuItem>
+                  <NavItem
+                    href={route(NOTIFICATIONS_URL)}
+                    preserveState={true}
+                    current={isCurrentUrl(route(NOTIFICATIONS_URL), page.url)}
+                    icon={<FaBell />}
+                    className={dropdownMenuItemClasses}
+                  >
+                    Notifications
+                  </NavItem>
+                </DropdownMenuItem>
                 {/* "My events" (#1515): the events that the member answered and the ones they host, in all their communities */}
                 <DropdownMenuItem>
                   <NavItem
@@ -253,6 +213,19 @@ export default function AppLayout(props: Props) {
                     My events
                   </NavItem>
                 </DropdownMenuItem>
+                {page.props.hasPrograms && (
+                  <DropdownMenuItem>
+                    <NavItem
+                      href={route(MY_PROGRAMS_URL)}
+                      preserveState={true}
+                      current={isCurrentUrl(route(MY_PROGRAMS_URL), page.url)}
+                      icon={<FaRoute />}
+                      className={dropdownMenuItemClasses}
+                    >
+                      {PROGRAM_WORDS.yourPrograms}
+                    </NavItem>
+                  </DropdownMenuItem>
+                )}
                 {/* "Your reports" (#1394): the reports that the member sent, and the decisions about their content */}
                 <DropdownMenuItem>
                   <NavItem
@@ -265,6 +238,7 @@ export default function AppLayout(props: Props) {
                     Your reports
                   </NavItem>
                 </DropdownMenuItem>
+                <DropdownMenuSeparator />
                 <DropdownMenuItem>
                   <NavItem
                     href={route(USER_PROFILE_URL)}
@@ -281,7 +255,7 @@ export default function AppLayout(props: Props) {
                     href={route(USER_NOTIFICATIONS_URL)}
                     preserveState={true}
                     current={isCurrentUrl(route(USER_NOTIFICATIONS_URL), page.url)}
-                    icon={<FaBell />}
+                    icon={<FaSliders />}
                     className={dropdownMenuItemClasses}
                   >
                     Notification settings
@@ -300,6 +274,8 @@ export default function AppLayout(props: Props) {
                     </NavItem>
                   </DropdownMenuItem>
                 )}
+                <ThemeMenuItem />
+                <DropdownMenuSeparator />
                 <DropdownMenuItem>
                   <NavItem
                     href={route(LOGOUT_URL)}
