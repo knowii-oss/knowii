@@ -7,7 +7,7 @@ use Carbon\CarbonImmutable;
 /**
  * Why a row of an import of invitations is refused (#1390, ADR 0061). A row has one reason: the first of the cases, in
  * this order. `text()` gives the words of the API (`reason_text`).
- * WARNING: aligned with INVITATION_IMPORT_REFUSALS (invitation-import.schema.ts) and the check of the migration
+ * WARNING: aligned with INVITATION_IMPORT_REFUSALS (invitation-import.schema.ts) and the check of the newest migration of the rows
  */
 enum KnowiiInvitationImportRefusal: string
 {
@@ -32,6 +32,9 @@ enum KnowiiInvitationImportRefusal: string
     case RemovedByManager = 'removed_by_manager';
     // A pending invitation of this community that is not expired: `detail` holds the time of its end (ISO 8601)
     case PendingInvitation = 'pending_invitation';
+    // The row gives a role of the team, and the plan of the community has no free place in it (#1910). No row gets it yet: the
+    // database and the client know the value one version before the code that writes it, so a way back to that version reads it
+    case TeamFull = 'team_full';
 
     /**
      * The words of the reason, with the detail of the row
@@ -54,6 +57,7 @@ enum KnowiiInvitationImportRefusal: string
             self::AlreadyMember => 'This person is already a member',
             self::RemovedByManager => 'A manager removed this person. Invite them one at a time if they may come back.',
             self::PendingInvitation => 'This address has a pending invitation. It is valid until '.self::date($detail).'.',
+            self::TeamFull => 'The team has no free place. Take the role out of this row to invite the person as a member.',
         };
     }
 

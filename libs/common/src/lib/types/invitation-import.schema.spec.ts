@@ -11,9 +11,9 @@ describe('the schemas of the invitations from a file (#1390)', () => {
   it('knows the states, the outcomes and the reasons of the server', () => {
     expect(INVITATION_IMPORT_STATES).toEqual(['preview', 'sending', 'done']);
     expect(INVITATION_IMPORT_OUTCOMES).toEqual(['valid', 'refused', 'queued', 'sent', 'held', 'failed', 'skipped']);
-    expect(INVITATION_IMPORT_REFUSALS).toHaveLength(15);
+    expect(INVITATION_IMPORT_REFUSALS).toHaveLength(16);
     expect(INVITATION_IMPORT_REFUSALS[0]).toBe('extra_cells');
-    expect(INVITATION_IMPORT_REFUSALS[14]).toBe('pending_invitation');
+    expect(INVITATION_IMPORT_REFUSALS[15]).toBe('team_full');
   });
 
   it('reads an import with a deleted uploader, and refuses another state', () => {

@@ -31,6 +31,7 @@ export const INVITATION_IMPORT_REFUSALS = [
   'already_member',
   'removed_by_manager',
   'pending_invitation',
+  'team_full',
 ] as const;
 export const invitationImportRefusalSchema = z.enum(INVITATION_IMPORT_REFUSALS);
 export type InvitationImportRefusal = z.infer<typeof invitationImportRefusalSchema>;
