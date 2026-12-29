@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { router } from '@inertiajs/react';
 import type { ClosedGates, Community, CourseForProgram, NavigationSpaceGroup, Program } from '@knowii/common';
 import { COMMUNITY_URL, isolate, PROGRAM_URL, PROGRAMS_URL, useTypedPage } from '@knowii/common';
 import { FaRoute } from 'react-icons/fa6';
@@ -79,6 +80,12 @@ export default function EditProgramPage({ community, spaceGroups, program, cours
               program={program}
               course={course}
               canPublishAgain={notice === undefined}
+              // Nothing is left to write: an empty editor could save nothing
+              onThrownAway={
+                program === null && notice !== undefined
+                  ? () => router.visit(route(PROGRAMS_URL, { communitySlug: community.slug }))
+                  : undefined
+              }
             />
           </>
         ) : (

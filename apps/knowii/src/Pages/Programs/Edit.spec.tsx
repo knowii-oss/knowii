@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import type { ClosedGates, Program } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
 import { programOf, PROGRAM_COMMUNITY, programStepOf } from '@/test-utils/programs';
+import { router } from '@inertiajs/react';
 import EditProgramPage from './Edit';
 
 vi.mock('@inertiajs/react', () => ({
@@ -107,6 +108,27 @@ describe('the page of the editor when the plan of the community has no programs 
     expect(screen.getByText('Programs are in the plan Oak.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Take them back' }));
     expect(title()).toHaveValue('Letters');
+  });
+
+  it('goes back to the programs when the person throws the kept program away and the plan has none', async () => {
+    const { unmount } = render(viewOf(null, null));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), 'Letters');
+    unmount();
+    const again = render(viewOf(null, noPrograms));
+    await userEvent.click(screen.getByRole('button', { name: 'Throw them away' }));
+    expect(vi.mocked(router.visit).mock.calls).toEqual([[expect.stringContaining(PROGRAM_COMMUNITY.slug)]]);
+    again.unmount();
+
+    // Nothing is offered a second time, and with a plan that has programs the empty editor stays
+    vi.mocked(router.visit).mockClear();
+    const other = render(viewOf(null, null));
+    expect(screen.queryByRole('button', { name: 'Throw them away' })).toBeNull();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), 'Letters');
+    other.unmount();
+    render(viewOf(null, null));
+    await userEvent.click(screen.getByRole('button', { name: 'Throw them away' }));
+    expect(title()).toHaveValue('');
+    expect(router.visit).not.toHaveBeenCalled();
   });
 
   it('keeps the editor of a program of before, and says at the top what does not work', async () => {

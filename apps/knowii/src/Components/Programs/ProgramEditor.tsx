@@ -79,13 +79,17 @@ export interface ProgramEditorProps {
    * False: the plan of the community has no programs, so a program that is not published stays so (#1910)
    */
   canPublishAgain?: boolean;
+  /**
+   * The person threw away what the tab kept
+   */
+  onThrownAway?: (() => void) | undefined;
 }
 
 /**
  * The editor of a program (#1863, design 6.5): the page that the members see, with its words and its steps in place. One save
  * for everything, and "Undo" in the place of questions.
  */
-export function ProgramEditor({ account, community, program, course, canPublishAgain = true }: ProgramEditorProps) {
+export function ProgramEditor({ account, community, program, course, canPublishAgain = true, onThrownAway }: ProgramEditorProps) {
   const id = useId();
   const [view, setView] = useState<'edit' | 'member' | 'outside'>('edit');
   // The page that made it says so one time: the address loses it at the first save
@@ -234,6 +238,9 @@ export function ProgramEditor({ account, community, program, course, canPublishA
     if (takesBack) {
       // The tab kept the steps that are not saved with the marks of that moment
       void free.refresh();
+    } else if (onThrownAway) {
+      onThrownAway();
+      return;
     }
     if (view === 'edit') {
       focusOn(`${id}-title`);

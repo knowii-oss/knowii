@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { router } from '@inertiajs/react';
 import type { Community, Space } from '@knowii/common';
-import { EDIT_PROGRAM_URL, knowiiApiClient, useAppData } from '@knowii/common';
+import { EDIT_PROGRAM_URL, HttpStatus, knowiiApiClient, useAppData } from '@knowii/common';
 import { FaRoute } from 'react-icons/fa6';
 import { Button } from '@/Components/ui';
 import { refusalToast, showRefusal } from './mark-refusal';
@@ -19,6 +19,10 @@ export function ProgramFromCourse({ community, course }: { community: Pick<Commu
     const result = await knowiiApiClient.communities.programs.fromCourse(community.cuid, course.cuid);
     if (!result.ok) {
       setBusy(false);
+      if (result.status === HttpStatus.FORBIDDEN && result.isRule === true) {
+        // The plan of the community changed after the page loaded: the page follows, and the button goes
+        router.reload({ only: ['closed_gates'], onHttpException: () => false, onNetworkError: () => false });
+      }
       void showRefusal(showToast, result, refusalToast(result, PROGRAM_WORDS.notMade));
       return;
     }
