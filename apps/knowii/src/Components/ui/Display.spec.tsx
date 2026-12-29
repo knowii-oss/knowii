@@ -98,6 +98,8 @@ describe('Breadcrumb', () => {
       render(<Breadcrumb items={[home, ...path.slice(1)]} titleInContent />);
 
       expect(['Home', 'My community', 'General'].map(isHidden)).toEqual([true, false, false]);
+      // The line ends with a name, not with an arrow
+      expect(screen.getByText('General').closest('li')?.querySelector(':scope > svg')).toHaveClass('max-md:hidden');
       expect(screen.queryByRole('button', { name: 'Show the full path' })).toBeNull();
       // A long name before it never takes the room of the parent, which says where the page is
       expect(screen.getByText('General').closest('li')).toHaveClass('max-md:max-w-[60%]', 'max-md:shrink-0');

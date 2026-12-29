@@ -325,6 +325,26 @@ describe('the decision of the team on a report (#1394, design 6.4 point 6)', () 
     expect(note).toHaveFocus();
   });
 
+  it('asks before the words of a decision are lost, and not once it is saved (#1580)', async () => {
+    const reload = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    decideReturns({ ok: true, message: '', data: decided });
+    const { onDecided } = renderForm();
+    expect(reload()).toBe(false);
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Remove the post' }));
+    await chooseRule('Spam');
+    await userEvent.type(screen.getByRole('textbox', { name: /Note to Bruno Author/ }), 'Please read the rules');
+    expect(reload()).toBe(true);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
+    await waitFor(() => expect(onDecided).toHaveBeenCalled());
+    expect(reload()).toBe(false);
+  });
+
   it('gives the page the message of a refusal, and shows it next to "Save decision", in view, with the fields as they were', async () => {
     const inView = vi.fn();
     Element.prototype.scrollIntoView = inView;

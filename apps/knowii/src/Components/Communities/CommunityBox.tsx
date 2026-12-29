@@ -40,8 +40,9 @@ export default function CommunityBox({ community, link, isDescribed = false }: P
           'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
         )}
       >
-        <div className="flex items-center gap-3">
-          <h3 className="flex min-w-0 grow items-center gap-3 leading-tight font-extrabold md:gap-2 md:text-lg md:leading-tight">
+        {/* With large text on a phone, "Only you" goes under the name, which keeps its room */}
+        <div className="flex items-center gap-x-3 max-md:flex-wrap">
+          <h3 className="flex min-w-0 grow items-center gap-3 leading-tight font-extrabold max-md:basis-40 md:gap-2 md:text-lg md:leading-tight">
             {/* In a row, no word says "public" or "private": the color of the icon does not say it alone */}
             <span className="shrink-0 max-md:[&_svg]:text-muted">
               <CommunityIcon visibility={community.visibility} />
@@ -50,7 +51,7 @@ export default function CommunityBox({ community, link, isDescribed = false }: P
               {community.name}
             </span>
           </h3>
-          {isMarkedInRow && <span className="shrink-0 text-sm text-muted md:hidden">Only you</span>}
+          {isMarkedInRow && <span className="ms-auto shrink-0 text-sm text-muted md:hidden">Only you</span>}
           <span className="shrink-0 rounded-lg bg-overlay/10 px-2 py-0.5 text-xs font-medium max-md:hidden">{visibilityLabel}</span>
         </div>
         {description !== '' && (

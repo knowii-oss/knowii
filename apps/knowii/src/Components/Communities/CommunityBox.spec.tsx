@@ -67,6 +67,9 @@ describe('A community of the start page (#1580)', () => {
     expect(inRow('Only you')).toBe(true);
     // The card has the word "Personal"
     expect(inCard('Only you')).toBe(false);
+    // With large text it goes under the name, which keeps its room
+    expect(screen.getByText('Only you').parentElement).toHaveClass('max-md:flex-wrap');
+    expect(screen.getByRole('heading', { level: 3 })).toHaveClass('max-md:basis-40');
     expect(inCard('Personal')).toBe(true);
   });
 

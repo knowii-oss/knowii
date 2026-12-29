@@ -74,7 +74,7 @@ function renders(from: string, component: string, seen = new Set<string>()): boo
     .some((file) => !seen.has(file) && existsSync(join(ROOT, file)) && renders(file, component, seen));
 }
 
-const WITH_WORDS = ['Components/', 'Pages/']
+const WITH_WORDS = ['Components/', 'Layouts/', 'Pages/']
   .flatMap((folder) => readdirSync(ROOT + folder, { recursive: true, encoding: 'utf8' }).map((file) => folder + file.replaceAll('\\', '/')))
   .filter(
     (file) => file.endsWith('.tsx') && !/\.(spec|stories)\.tsx$/.test(file) && /<(MarkdownEditor|Textarea|textarea)\b/.test(source(file)),
@@ -86,6 +86,29 @@ describe('the words of a form when a link of the page is pressed', () => {
   it('have a way to stay in each form with room for a text', () => {
     expect(WITH_WORDS.filter((file) => !(file in FORMS))).toEqual([]);
   });
+
+  it('are typed in one of three fields: a new field of the toolkit with room for a text needs its name above', () => {
+    const fields = readdirSync(`${ROOT}Components/ui/`).filter(
+      (file) =>
+        file.endsWith('.tsx') &&
+        !/\.(spec|stories)\.tsx$/.test(file) &&
+        /<(MarkdownEditor|Textarea|textarea)\b/.test(source(`Components/ui/${file}`)),
+    );
+    expect(fields.sort()).toEqual(['MarkdownEditor.tsx', 'Textarea.tsx']);
+  });
+
+  it.each(Object.entries(FORMS).flatMap(([file, form]) => ('forms' in form ? [[file, form.forms] as const] : [])))(
+    'reach no page outside a form with a row: %s',
+    (part, forms) => {
+      const pages = ['Layouts/', 'Pages/']
+        .flatMap((folder) =>
+          readdirSync(ROOT + folder, { recursive: true, encoding: 'utf8' }).map((file) => folder + file.replaceAll('\\', '/')),
+        )
+        .filter((file) => file.endsWith('.tsx') && !/\.(spec|stories)\.tsx$/.test(file));
+      // The way through a form with a row is closed: no other way is left
+      expect(pages.filter((page) => renders(page, part, new Set(forms)))).toEqual([]);
+    },
+  );
 
   it.each(Object.entries(FORMS))('stay in %s', (file, form) => {
     if ('later' in form) {
