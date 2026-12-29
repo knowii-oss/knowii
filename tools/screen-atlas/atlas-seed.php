@@ -396,7 +396,7 @@ require_once __DIR__.'/atlas-shared.php';
 
     $garden = $community($owner, 'Atlas Garden', 'A community for people who grow food and flowers in small places. Seed data of the screen atlas.', 'public');
     $empty = $community($owner, 'Atlas Empty', 'One space of each type and no content: the empty states of the screen atlas.', 'private');
-    // No space at all (#1575): its home offers the first one. With it, the member has the four communities of the search
+    // No space at all (#1575): its home offers the first one. With it, the member has four communities
     $start = $community($owner, 'Atlas Start', 'A new community without a space.', 'private');
 
     foreach ([$garden, $empty, $start] as $shared) {

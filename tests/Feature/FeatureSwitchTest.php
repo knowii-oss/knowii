@@ -390,7 +390,7 @@ test('the menu, the home and "Getting started" have no program while the switch 
         ->and($again['runningProgram'])->toBe($on['runningProgram'])
         ->and($again['gettingStarted'])->toBe($on['gettingStarted']);
 
-    // The dashboard and the entry of the main menu (#1868), and what comes after a program
+    // The start page and the entry of the user menu (#1868), and what comes after a program
     app(MarksProgramSteps::class)->mark($this->c['member'], $this->program, $this->step->cuid);
     $next = Program::factory()->published()->create(['community_id' => $this->community->id, 'title' => 'Letters']);
     ProgramStep::factory()->inStage(ProgramStage::factory()->ofProgram($next)->create())->toPage($this->lesson)->create();

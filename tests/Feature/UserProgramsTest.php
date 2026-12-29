@@ -26,8 +26,8 @@ use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 
 /*
- * What a person started, in every community (#1868, design 6.4): "Your programs", the dashboard, the home of a community and the
- * main menu. Each one gives a person their own programs only.
+ * What a person started, in every community (#1868, design 6.4): "Your programs", the start page, the home of a community and the
+ * user menu. Each one gives a person their own programs only.
  */
 
 const MINE_SECRET = 'QUOKKA';

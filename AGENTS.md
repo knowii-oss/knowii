@@ -217,7 +217,7 @@ A label on an issue of the tracker gives its state:
   colors.
 - Two themes: dark (default) and light, selected with `data-theme` on
   `<html>` (inline script in `app.blade.php`, `useTheme()` and
-  `<ThemeToggle>`). Tokens change with the theme, so never hardcode
+  `<ThemeToggle>`, for a member `<ThemeMenuItem>`). Tokens change with the theme, so never hardcode
   `white`/`black`: use `bg-overlay/10` for subtle fills and hovers,
   `text-primary` for text, `outline-primary` for focus. `text-white` is only
   for text on `secondary` or `danger` fills. Check every screen in both

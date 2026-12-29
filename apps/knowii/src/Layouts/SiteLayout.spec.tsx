@@ -15,7 +15,13 @@ vi.mock('./AppLayout', () => ({
     return <main data-testid="app-layout">{children}</main>;
   },
 }));
-vi.mock('@/Components/PageHeader', () => ({ default: () => <header data-testid="site-header" /> }));
+const header = vi.hoisted(() => ({ props: {} as Record<string, unknown> }));
+vi.mock('@/Components/PageHeader', () => ({
+  default: (props: Record<string, unknown>) => {
+    header.props = props;
+    return <header data-testid="site-header" />;
+  },
+}));
 vi.mock('@/Components/Footer', () => ({ default: ({ variant }: { variant?: string }) => <footer data-variant={variant} /> }));
 
 const show = () =>
@@ -63,6 +69,14 @@ describe('The layout of the pages of the site (#1580)', () => {
 
     expect(screen.queryByTestId('app-layout')).toBeNull();
     expect(screen.getByTestId('site-header')).toBeInTheDocument();
+    // The logo is the link to the home page of the site, and nothing else is in the bar but the theme
+    expect(header.props).toEqual({
+      compact: true,
+      addLinkOnLogo: true,
+      showLogoutButton: false,
+      showLoginButton: false,
+      showRegisterButton: false,
+    });
     expect(document.title).toBe('Imprint');
     expect(screen.getByRole('main')).toContainElement(screen.getByRole('heading', { name: 'Imprint' }));
     // A footer in the main part is no landmark

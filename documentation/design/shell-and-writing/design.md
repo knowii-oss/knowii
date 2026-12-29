@@ -8,12 +8,12 @@ Every text between quotes is a word of the screen. "A phone" is a window under 9
 
 ## 1. The way home and the menus (#1580)
 
-1. **The way home.** For a member, the mark at the start of the header is the link to the start page, `/dashboard`, inside the application. On a phone it shows the mark with the word "Home", from 960 px the logo. It is the first link of the navigation "Main", directly after "Skip to content". A visitor keeps the logo to `/`.
-2. **The path under the header.** On a phone a member does not see its first step "Home": the header has it. Two other steps then fit in the line, and "Show the full path" stands for the ones before. A path that holds only the title of the page goes away there. From 960 px the path is complete, and the page actions stand together at the end of the bar.
+1. **The way home.** For a member, the mark at the start of the header is the link to the start page, `/dashboard`, inside the application. On a phone it shows the mark with the word "Home", and on the start page itself with the name of the site. From 960 px it shows the logo. It is the first link of the navigation "Main", directly after "Skip to content". A visitor keeps the logo to `/`.
+2. **The path under the header.** On a phone a member does not see its first step "Home": the header has it. Two other steps then fit in the line. A longer path shows its last step, after "Show the full path", which stands for the ones before. A path that holds only the title of the page goes away there. From 960 px the path is complete, and the page actions stand together at the end of the bar.
 3. **The user menu** has everything about the person, in three groups. First "Notifications", "Your events", "Your programs" (for a person who started one) and "Your reports". Then "Account settings", "Notification settings", "Use the dark theme" and "Help". Then "Log out". A visitor keeps the button of the theme in the header.
 4. **The bars icon** opens the spaces of a community, and nothing else.
 5. **The header has room for one more control.** "Home" and at most three controls fit in one row at 320 px. "Search" of a community (#123) is the third one, before the bell.
-6. **The footer.** The full footer, with the newsletter form, is on `/` only. Every other page has a compact one: "Help", the links of the instance, "Contact us", the legal pages, "Report content" for who needs it, "Source code", and the line of the publisher.
+6. **The footer.** The full footer, with the newsletter form, is on `/` only. Every other page has a compact one: "Help", the links of the instance, "Contact us", the legal pages, "Report content" for who needs it, "Source code", and the line of the publisher. A chat space on a phone has it behind "About this space"; an open conversation on a phone has none, the page of all conversations has it.
 7. **The start page** is "Home" in the header, in the path, in the tab and in its title. "Your communities" stands above "Your programs". On a phone a community is a row of 56 px with its name, on a wide screen a card about 110 px high with two lines of its description. The search and the filter show from 12 communities.
 8. **"Help"** is a page of the application, `/help`, for everybody. For a member it names the team of each community. It needs no setting.
 9. **The names.** "Account settings" and "Notification settings" are two tabs. "API tokens" is the last part of the account page. The addresses stay.
@@ -23,19 +23,19 @@ This changes three designs: "Your programs" is in the user menu, not in the main
 
 ### The words
 
-| Place                 | Menu, path, tab and title                                      |
-| --------------------- | -------------------------------------------------------------- |
-| `/dashboard`          | Home                                                           |
-| `/user/profile`       | Account settings                                               |
-| `/user/notifications` | Notification settings                                          |
-| `/notifications`      | Notifications                                                  |
-| `/user/api-tokens`    | API tokens                                                     |
-| `/events`             | Your events                                                    |
-| `/programs`           | Your programs                                                  |
-| `/user/reports`       | Your reports                                                   |
-| `/contact`            | Contact us                                                     |
-| `/help`               | Help                                                           |
-| `/`                   | The tab has the name of the site alone; no menu names the page |
+| Place                 | Menu, path, tab and title                                                        |
+| --------------------- | -------------------------------------------------------------------------------- |
+| `/dashboard`          | Home                                                                             |
+| `/user/profile`       | Account settings                                                                 |
+| `/user/notifications` | Notification settings                                                            |
+| `/notifications`      | Notifications                                                                    |
+| `/user/api-tokens`    | API tokens                                                                       |
+| `/events`             | Your events                                                                      |
+| `/programs`           | Your programs                                                                    |
+| `/user/reports`       | Your reports                                                                     |
+| `/contact`            | Contact us                                                                       |
+| `/help`               | Help                                                                             |
+| `/`                   | The tab has the name of the site alone; the path of a visitor starts with "Home" |
 
 ## 2. The writing fields (#1581)
 
@@ -52,15 +52,15 @@ This changes three designs: "Your programs" is in the user menu, not in the main
 
 ## 3. Rules for later screens
 
-| #   | Rule                                                                                                                               | Test                                      |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| 1   | A page has one name: menu, path, tab and title use the same word                                                                   | S2: `page-names.spec.ts`                  |
-| 2   | The header has "Home" and at most three controls for a member. A new entry goes in the user menu or in the drawer of the community | `AppLayout.spec.tsx`                      |
-| 3   | The bars icon means "the spaces of this community"                                                                                 | `AppLayout.spec.tsx`                      |
-| 4   | The full footer is on `/` only                                                                                                     | `Footer.spec.tsx`                         |
-| 5   | The compact footer always has "Source code"; "Contact us" with a contact address                                                   | `footer-links.spec.ts`, `Footer.spec.tsx` |
-| 6   | From each page of a member, "Home" is the first control after "Skip to content"                                                    | `AppLayout.spec.tsx`                      |
-| 7   | A link never loses the words of a form in silence: the page asks, or the words are there when the person comes back                | `leave-with-words.spec.ts`                |
+| #   | Rule                                                                                                                                     | Test                                      |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| 1   | A page has one name: menu, path, tab and title use the same word                                                                         | S2: `page-names.spec.ts`                  |
+| 2   | The header has "Home" and at most three controls for a member. A new entry goes in the user menu or in the drawer of the community       | `AppLayout.spec.tsx`                      |
+| 3   | The bars icon means "the spaces of this community"                                                                                       | `AppLayout.spec.tsx`                      |
+| 4   | The full footer is on `/` only                                                                                                           | `Footer.spec.tsx`                         |
+| 5   | The compact footer always has "Source code"; "Contact us" with a contact address                                                         | `footer-links.spec.ts`, `Footer.spec.tsx` |
+| 6   | From each page of a member, "Home" is the first control after "Skip to content"                                                          | `AppLayout.spec.tsx`                      |
+| 7   | A link never loses the words of a form with room for a text in silence: the page asks, or the words are there when the person comes back | `leave-with-words.spec.ts`                |
 
 ## 4. The slices
 
