@@ -171,9 +171,10 @@ test('the images of an article go to the disk of new images when it is captured 
         ->and(StorageUse::of($this->c['community']))->toBe(StorageFiles::bytesOnDisk());
 });
 
-test('an article of a full community keeps the room of its images when they change the disk', function () {
+test('an article of a community over its limit keeps the room of its images when they change the disk', function () {
     $article = placesBefore(fn () => StorageFiles::article($this->library, 2));
-    config()->set('communities.storage_bytes', StorageUse::of($this->c['community']));
+    // The community is over its limit: only the room of its own images is there for the new ones
+    config()->set('communities.storage_bytes', intdiv(StorageUse::of($this->c['community']), 2));
 
     expect(substr_count(StorageFiles::capture($article, 3), '!['))->toBe(2);
 });
@@ -246,6 +247,11 @@ test('storage:compare asks each disk for the images of the articles that name it
 
     CommunityResourceFiles::deleteImages($there->cuid, 'archive');
     expect($compare())->toBe([1, 0, 0]);
+
+    // A row that names no disk has no image: one on the disk of new images is a difference of its size
+    CommunityResourceFiles::forgetImages($there->id);
+    CommunityResourceFiles::forgetImages($here->id);
+    expect($compare())->toBe([0, 0, 1]);
 });
 
 test('uploads:measure reads the images of an article on the disk of its row', function () {
