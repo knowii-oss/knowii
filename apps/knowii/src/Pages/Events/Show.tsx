@@ -42,6 +42,7 @@ import { programCrumb } from '@/Components/Programs/program-crumb';
 import { StepEnd } from '@/Components/Programs/StepEnd';
 import { useProgramBeside } from '@/Components/Programs/use-program-beside';
 import { WithProgram } from '@/Components/Programs/WithProgram';
+import { EventRoom, isInLiveRoom, isRoomFirst } from '@/Components/Rooms/EventRoom';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import { answersOfReload } from '@/Components/Spaces/refused-reload';
 import { SHELL_RELOAD_GAP_MS, useSpacedRun } from '@/Components/Spaces/use-spaced-run';
@@ -83,7 +84,8 @@ interface Props {
  * the answer of the reader, where it happens, the description, the replay and the notes after the event (#1516), and
  * after the article the comments (#1516). A published replay and the notes stand directly after the date (#1937). A visitor and
  * a person who is not a member read it in a public space, without the meeting address: the server cuts it. A visitor
- * reads the comments with the prompt to sign in.
+ * reads the comments with the prompt to sign in. The live room of the event (#1933) stands where the meeting is, and from one hour
+ * before the start directly after the date.
  *
  * Live (never for a visitor): when the space channel says that this event was published, changed or went away, the
  * page loads again, and the server decides what the reader then sees. The changes that the reader makes here load the
@@ -260,6 +262,10 @@ export default function EventPage({
     />
   );
 
+  // The key keeps the session of the reader when the block moves
+  const room = isMember && <EventRoom key="room" event={event} ids={[community.cuid, space.cuid, event.cuid]} now={now} />;
+  const isRoomBeforeDetails = isRoomFirst(event, now);
+
   return (
     <AppLayout
       browserPageTitle={`${event.title} - ${space.name} - ${community.name}`}
@@ -317,6 +323,7 @@ export default function EventPage({
                 <EventWhen start={event.starts_at} end={event.ends_at} timeZone={event.time_zone} />
 
                 {isReplayFirst && after}
+                {isRoomBeforeDetails && room}
 
                 {/* The calendar file (#1515): for a member, never for a draft nor after the end. Its name is its words: the title is the heading */}
                 <AddToCalendar communityCuid={community.cuid} spaceCuid={space.cuid} event={event} isMember={isMember} now={now} />
@@ -340,7 +347,8 @@ export default function EventPage({
                   onGone={reloadPage}
                 />
 
-                <EventMeeting event={event} isMember={isMember} now={now} />
+                {!isRoomBeforeDetails && room}
+                <EventMeeting event={event} isMember={isMember} now={now} hasRoomBlock={isMember && isInLiveRoom(event)} />
 
                 {event.body_html && (
                   <section aria-labelledby="event-description-title" className="flex flex-col gap-2">

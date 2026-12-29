@@ -5,10 +5,11 @@ import axe from 'axe-core';
 import type { Comment, Community, EventPermissions, Pagination, SpaceEvent } from '@knowii/common';
 import { AppDataProvider, keepFilmPlace, knowiiApiClient } from '@knowii/common';
 import { dropAndReconnect, emitSocketEvent } from '@/test-utils/fake-echo';
-import { EVENT_TEST_NOW, eventFixture, eventsCommunity, eventsRoute, eventsSpace, replayFixture } from '@/test-utils/events';
+import { EVENT_START, EVENT_TEST_NOW, eventFixture, eventsCommunity, eventsRoute, eventsSpace, replayFixture } from '@/test-utils/events';
 import { stubFilm } from '@/test-utils/film';
 import { reloadWorked } from '@/Components/Spaces/refused-reload';
 import { Toaster } from '@/Components/ui';
+import { FalseRoomApi } from '@/test-utils/false-room-api';
 import EventPage from './Show';
 
 // The comments of the page fit in one page (ADR 0073)
@@ -187,6 +188,38 @@ describe('the page of an event (#1514, design 6.2)', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  describe('the live room of the event (#1933)', () => {
+    const inRoom = (changes: Record<string, unknown> = {}) => withBody({ has_room: true, meeting_url: null, place: 'Library', ...changes });
+    const comesAfter = (one: HTMLElement, other: HTMLElement) =>
+      (one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+    it('stands where the meeting is, and from one hour before the start before the host and the text, with the same session', async () => {
+      vi.useFakeTimers({ now: new Date(EVENT_START).getTime() - 61 * 60_000, shouldAdvanceTime: true });
+      new FalseRoomApi().install();
+      renderPage(inRoom());
+      const block = await screen.findByRole('region', { name: 'Live room' });
+      expect(comesAfter(screen.getByRole('heading', { level: 2, name: 'Host' }), block)).toBe(true);
+      // The place alone is left of the meeting, and the room is named once
+      expect(screen.getByText('Library')).toBeVisible();
+      expect(screen.getAllByText(/This event is here, in a live room\./)).toHaveLength(1);
+      expect(knowiiApiClient.communities.events.room.get).toHaveBeenCalledOnce();
+
+      await act(async () => void (await vi.advanceTimersByTimeAsync(2 * 60_000)));
+      expect(comesAfter(block, screen.getByRole('heading', { level: 2, name: 'Host' }))).toBe(true);
+      expect(screen.getByRole('region', { name: 'Live room' })).toBe(block);
+    });
+
+    it.each(['outsider', 'visitor'] as const)(
+      'says nothing of the room to a person who is no member (%s), and asks for nothing',
+      (reader) => {
+        new FalseRoomApi().install();
+        renderPage(inRoom({ has_room: null, can_view_location: false, place: null }), { reader });
+        expect(screen.queryByRole('region', { name: 'Live room' })).toBeNull();
+        expect(knowiiApiClient.communities.events.room.get).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('the content, in its order (rule 19)', () => {

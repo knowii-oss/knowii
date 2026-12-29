@@ -13,6 +13,10 @@ export interface EventMeetingProps {
    */
   isMember: boolean;
   now: Date;
+  /**
+   * The live room has a block of its own on this page (EventRoom): only the place is left here
+   */
+  hasRoomBlock?: boolean;
 }
 
 /**
@@ -22,12 +26,12 @@ export interface EventMeetingProps {
  * With them: "Join the meeting" (only an absolute http or https address becomes a link; it opens in a new tab and says
  * so), the place as text, or "Meeting address to come" when both are empty. The link stays for a cancelled event, in
  * the quiet look, and until 2 hours after the end of every event, because a session can run late (#1937). Then only the place is left,
- * and without a place the block goes. An event in a live room says so while it can happen (#1933). Without them: a visitor reads who the address is for and gets "Sign in"; a
+ * and without a place the block goes. An event in a live room says so while it can happen, where no block of the room does (#1933). Without them: a visitor reads who the address is for and gets "Sign in"; a
  * signed-in person who is not a member reads the sentence alone; a member reads that it is for the members who answer
  * Yes (#1515), or who answered Yes when the event takes no answers any more. A member who answers Yes gets the address
  * with the next event that the page receives: nothing is computed here.
  */
-export function EventMeeting({ event, isMember, now }: EventMeetingProps) {
+export function EventMeeting({ event, isMember, now, hasRoomBlock = false }: EventMeetingProps) {
   const isVisitor = useIsVisitor();
   const canJoin = canStillJoin(event, now);
   const url = canJoin ? safeHttpUrl(event.meeting_url) : null;
@@ -40,7 +44,8 @@ export function EventMeeting({ event, isMember, now }: EventMeetingProps) {
     : event.can_answer
       ? EVENT_WORDS.meetingForYes
       : EVENT_WORDS.meetingForYesClosed;
-  if (event.can_view_location && place === '' && !(event.has_room ? canHappen : canJoin)) {
+  const saysRoom = event.has_room === true && canHappen && !hasRoomBlock;
+  if (event.can_view_location && place === '' && !(event.has_room ? saysRoom : canJoin)) {
     return null;
   }
 
@@ -65,7 +70,7 @@ export function EventMeeting({ event, isMember, now }: EventMeetingProps) {
               {EVENT_WORDS.joinMeeting} <span className="sr-only">({EVENT_WORDS.opensInNewTab})</span>
             </a>
           )}
-          {event.has_room && canHappen && <p>{EVENT_WORDS.meetingInRoom}</p>}
+          {saysRoom && <p>{EVENT_WORDS.meetingInRoom}</p>}
           {place !== '' && (
             <p className="flex items-start gap-2 wrap-anywhere">
               <FaLocationDot aria-hidden="true" className="mt-1 shrink-0 text-muted" />
