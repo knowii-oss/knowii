@@ -1,4 +1,5 @@
 import type { PropsWithChildren } from 'react';
+import { Link } from '@inertiajs/react';
 import { useRoute } from 'ziggy-js';
 import { DASHBOARD_URL, HOME_URL, LOGIN_URL, LOGOUT_URL, REGISTER_URL, removeWhatIsKeptOfAccount } from '@knowii/common';
 import { FaSignOutAlt } from 'react-icons/fa';
@@ -9,7 +10,15 @@ import { visitInWords } from '@/visit-action';
 
 interface Props {
   compact: boolean;
+  /**
+   * The logo is the link to the home page of the site
+   */
   addLinkOnLogo: boolean;
+  /**
+   * The way home of a signed-in person (#1580): the logo is the link to their start page, in the place of the one to the home page
+   * of the site. `isOpen`: the start page is the open page
+   */
+  memberHome?: { isOpen: boolean } | undefined;
   showDashboardButton: boolean;
   showLoginButton: boolean;
   showLogoutButton: boolean;
@@ -20,16 +29,32 @@ interface Props {
   showRegisterButton: boolean;
 }
 
+// The mark stays in line with the content: the room of the target around it goes over the edge
+const markTarget = 'max-md:-mx-2 max-md:flex max-md:min-h-11 max-md:min-w-11 max-md:items-center max-md:px-2';
+
 export default function PageHeader(props: PropsWithChildren<Props>) {
   const route = useRoute();
+  const { memberHome } = props;
+  // The way home is a part of the navigation: in the bar of a page, the logo and the controls are one landmark
+  const Bar = props.compact ? 'nav' : 'div';
+  const Controls = props.compact ? 'div' : 'nav';
 
   const compactLogoAndMark = (
     <div className="flex h-full flex-row items-center gap-2">
       {/* The mark matches the height of the letters of the name */}
       <ApplicationMark className="w-7 md:w-8" />
+      {/* A member reads where the mark goes (#1580). The start page itself keeps the name of the site */}
+      {memberHome && !memberHome.isOpen && <span className="text-base font-bold md:hidden">Home</span>}
       {/* Hide the name when the screen is too small in compact mode.
           The viewBox is cropped to the letters (y 143 to 405 of 512): centering the boxes then centers the letters on the mark */}
-      <ApplicationName viewBox="0 140 1132 268" className="hidden sm:block sm:w-32 md:w-36" />
+      <ApplicationName
+        viewBox="0 140 1132 268"
+        className={cn(
+          'md:block md:w-36',
+          !memberHome && 'hidden sm:block sm:w-32',
+          memberHome && (memberHome.isOpen ? 'w-24 sm:w-32' : 'hidden'),
+        )}
+      />
     </div>
   );
 
@@ -47,31 +72,34 @@ export default function PageHeader(props: PropsWithChildren<Props>) {
   return (
     <header className="border-b border-border bg-well">
       {/* The same frame as the content (page-container, #1264): the logo lines up with the page on wide screens */}
-      <div
+      <Bar
+        aria-label={props.compact ? 'Main' : undefined}
         className={cn(
           'page-container flex flex-col flex-wrap items-center sm:justify-center md:flex-row md:justify-between',
           // On a phone, a bar of 52 px around targets of 44 px (#1873)
           props.compact ? 'flex-row justify-between gap-3 py-3 max-md:flex-nowrap max-md:py-1 sm:justify-between' : 'py-4 md:py-6',
         )}
       >
-        {props.addLinkOnLogo ? (
-          <a
-            href={HOME_URL}
-            aria-label="Knowii home page"
-            // The mark stays in line with the content: the room of the target around it goes over the edge
-            className={cn(
-              'rounded-lg',
-              props.compact && 'max-md:-mx-2 max-md:flex max-md:min-h-11 max-md:min-w-11 max-md:items-center max-md:px-2',
-            )}
+        {memberHome ? (
+          <Link
+            href={route(DASHBOARD_URL)}
+            // Both words that can show, "Home" and the name of the logo, are in the name
+            aria-label="Knowii home"
+            aria-current={memberHome.isOpen ? 'page' : undefined}
+            className={cn('rounded-lg', markTarget)}
           >
+            {logoAndMark}
+          </Link>
+        ) : props.addLinkOnLogo ? (
+          <a href={HOME_URL} aria-label="Knowii home page" className={cn('rounded-lg', props.compact && markTarget)}>
             {logoAndMark}
           </a>
         ) : (
           logoAndMark
         )}
 
-        <nav
-          aria-label="Main"
+        <Controls
+          aria-label={props.compact ? undefined : 'Main'}
           className={cn('flex flex-row flex-wrap items-center justify-center gap-3', props.compact ? 'max-md:gap-2' : 'mt-6 md:mt-0')}
         >
           <ThemeToggle className={cn(props.compact && 'max-md:size-11')} />
@@ -120,8 +148,8 @@ export default function PageHeader(props: PropsWithChildren<Props>) {
           )}
 
           {props.children}
-        </nav>
-      </div>
+        </Controls>
+      </Bar>
     </header>
   );
 }

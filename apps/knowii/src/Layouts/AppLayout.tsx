@@ -42,6 +42,7 @@ import {
   AccountTimeZoneProvider,
   Avatar,
   Button,
+  cn,
   Drawer,
   DropdownMenu,
   DropdownMenuItem,
@@ -84,8 +85,10 @@ export default function AppLayout(props: Props) {
   const user = page.props.auth.user;
   // Nobody is signed in: a visitor reads the public spaces (#1387)
   const isVisitor = !user;
-  // A visitor has no dashboard: "Home" goes to the home page of the site (#1485)
-  const breadcrumbHome = isVisitor && props.breadcrumbHome ? { ...props.breadcrumbHome, href: HOME_URL } : props.breadcrumbHome;
+  // A visitor has no start page: "Home" goes to the home page of the site (#1485). A member has "Home" in the header: on a phone, the
+  // path does not repeat it (#1580)
+  const breadcrumbHome = props.breadcrumbHome && { ...props.breadcrumbHome, ...(isVisitor ? { href: HOME_URL } : { wideOnly: true }) };
+  const steps = props.breadcrumbItems ?? [];
 
   const [mainMenuVisible, setMainMenuVisible] = useState(false);
   // React renders again with the element before the browser paints: the bar never shows without the button of its end
@@ -156,6 +159,7 @@ export default function AppLayout(props: Props) {
           showLoginButton={false}
           showDashboardButton={false}
           showLogoutButton={false}
+          memberHome={isVisitor ? undefined : { isOpen: isCurrentUrl(route(DASHBOARD_URL), page.url) }}
         >
           {isVisitor ? (
             // A visitor has no menu and no dashboard: the way in, and the theme switch of the header
@@ -316,17 +320,26 @@ export default function AppLayout(props: Props) {
         {/* The question about the time zone (#1476): members only, a plain region, never a dialog */}
         {!isVisitor && <TimeZoneAsk />}
 
-        <div className="border-b border-border bg-surface">
-          <div className="page-container py-3 max-md:py-0">
-            <PageTitle
-              breadcrumbItems={props.breadcrumbItems}
-              home={breadcrumbHome}
-              pageActions={props.pageActions}
-              titleInContent={props.titleInContent}
-              endRef={setTitleBarEnd}
-            />
+        {(breadcrumbHome || steps.length > 0 || pageActions) && (
+          <div
+            data-slot="title-bar"
+            className={cn(
+              'border-b border-border bg-surface',
+              // Only the title of the page, which its content shows too: on a phone the bar stays for a control at its end ("Spaces")
+              !isVisitor && steps.length < 2 && !pageActions && 'max-md:not-has-[[data-slot=title-bar-end]>*]:hidden',
+            )}
+          >
+            <div className="page-container py-3 max-md:py-0">
+              <PageTitle
+                breadcrumbItems={steps}
+                home={breadcrumbHome}
+                pageActions={pageActions}
+                titleInContent={props.titleInContent}
+                endRef={setTitleBarEnd}
+              />
+            </div>
           </div>
-        </div>
+        )}
 
         <PageContentWrapper width={props.contentWidth} fillsScreen={props.fillsScreen}>
           {/* A failing page keeps the header, the navigation and the footer; a visit to another URL clears the error */}

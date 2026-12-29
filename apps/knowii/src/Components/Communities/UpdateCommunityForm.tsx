@@ -21,9 +21,9 @@ import {
   SegmentedControl,
   Textarea,
   TextInput,
-  useAskBeforeReload,
   useFocusOnRefusal,
 } from '@/Components/ui';
+import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
 import CommunityIcon from './CommunityIcon';
 import { CommunityNameStatus } from './CommunityNameStatus';
 import { useCommunityNameAvailability } from './use-community-name-availability';
@@ -49,7 +49,6 @@ export function UpdateCommunityForm({ community, onSaved }: UpdateCommunityFormP
   const values = { name: community.name, description: community.description, visibility: community.visibility };
   const form = useForm<NewCommunity>({ resolver: zodResolver(newCommunitySchema), defaultValues: values });
   const { errors } = form.formState;
-  useAskBeforeReload(form.formState.isDirty && !form.formState.isSubmitting);
 
   // A personal community never takes a name, and the current name stays available to its community (ADR 0033)
   const name = form.watch('name');
@@ -89,6 +88,7 @@ export function UpdateCommunityForm({ community, onSaved }: UpdateCommunityFormP
     <Card aria-labelledby="community-details-title">
       <CardHeader title={<span id="community-details-title">Community details</span>} icon={<FaCircleInfo aria-hidden="true" />} />
       <CardBody>
+        <LeaveGuard when={form.formState.isDirty && !form.formState.isSubmitting} />
         <form ref={fields} onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
           <div>
             <InputLabel htmlFor="community-name">Name</InputLabel>

@@ -38,8 +38,9 @@ function startVisit(method: string, path: string) {
 }
 
 vi.mock('@inertiajs/react', () => ({
+  // The mark tells a visit of the application from a full load of the page
   Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
-    <a href={href} {...props}>
+    <a href={href} data-visit="" {...props}>
       {children}
     </a>
   ),
@@ -170,6 +171,96 @@ describe('AppLayout for a visitor (#1387)', () => {
 
     expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/dashboard');
     expect(screen.getByRole('link', { name: 'Tests' })).toHaveAttribute('href', '/community/tests');
+  });
+});
+
+const ada = { cuid: 'u1', name: 'Ada', email: 'ada@example.com', avatar_url: null };
+
+describe('the way home (#1580)', () => {
+  afterEach(() => {
+    page.url = '/community/tests';
+  });
+
+  it('is the first control after "Skip to content" for a member, in the navigation "Main", inside the application', async () => {
+    page.user = ada;
+    renderLayout();
+
+    await userEvent.tab();
+    expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveFocus();
+    await userEvent.tab();
+
+    const home = within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Knowii home' });
+    expect(home).toHaveFocus();
+    expect(home).toHaveAttribute('href', '/dashboard');
+    expect(home).toHaveAttribute('data-visit');
+    expect(home).not.toHaveAttribute('aria-current');
+    // The word on a phone, with a target of 44 px
+    expect(within(home).getByText('Home')).toHaveClass('md:hidden');
+    expect(home).toHaveClass('max-md:min-h-11', 'max-md:min-w-11');
+    expect(screen.queryByRole('link', { name: 'Knowii home page' })).toBeNull();
+  });
+
+  it('says on the start page that it is open', () => {
+    page.user = ada;
+    page.url = '/dashboard';
+    renderLayout();
+
+    expect(screen.getByRole('link', { name: 'Knowii home' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('is the home page of the site for a visitor', () => {
+    page.user = null;
+    renderLayout();
+
+    expect(screen.queryByRole('link', { name: 'Knowii home' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Knowii home page' })).toHaveAttribute('href', '/');
+  });
+
+  const bar = () => screen.getByRole('navigation', { name: 'Breadcrumb' }).closest('[data-slot="title-bar"]');
+  const layoutOf = (labels: string[], pageActions: ReactElement | null = null) => (
+    <AppDataProvider>
+      <AppLayout
+        browserPageTitle="A page"
+        breadcrumbHome={{ label: 'Home', href: '/dashboard' }}
+        breadcrumbItems={labels.map((label) => ({ label, href: `/${label}` }))}
+        pageActions={pageActions}
+        titleInContent
+      >
+        <p>Content</p>
+      </AppLayout>
+    </AppDataProvider>
+  );
+  // The bar stays when a control of the content is at its end ("Spaces")
+  const GOES = 'max-md:not-has-[[data-slot=title-bar-end]>*]:hidden';
+
+  it.each([
+    ['only the title of the page, for a member', ada, ['Your programs'], null, true],
+    ['another step', ada, ['Tests', 'A space'], null, false],
+    ['page actions', ada, ['Tests'], <a href="/about">About</a>, false],
+    ['only the title of the page, for a visitor, whose header has no "Home"', null, ['Tests'], null, false],
+  ])('leaves the bar of the path on a phone with %s: %#', (_what, user, labels, actions, goes) => {
+    page.user = user;
+    render(layoutOf(labels, actions));
+
+    expect(bar()?.classList.contains(GOES)).toBe(goes);
+    expect(
+      screen.getByText('Home', { selector: 'nav[aria-label="Breadcrumb"] span' }).closest('li')?.classList.contains('max-md:hidden'),
+    ).toBe(user !== null);
+  });
+
+  it('has no bar on a page without a path', () => {
+    page.user = ada;
+    renderLayout();
+
+    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
+    expect(document.querySelector('[data-slot="title-bar"]')).toBeNull();
+  });
+
+  it('puts every page action at the end of the bar', () => {
+    page.user = ada;
+    render(layoutOf(['Tests'], <a href="/about">About</a>));
+
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveClass('md:mr-auto');
   });
 });
 

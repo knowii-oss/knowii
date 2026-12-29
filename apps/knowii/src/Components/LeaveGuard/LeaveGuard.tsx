@@ -80,7 +80,7 @@ export function visitLeavesPage(visit: { only: string[]; except: string[] }): bo
 let passes = false;
 
 /**
- * Leave a page whose subject is gone (a deleted community): there is nothing to keep, so no guard asks
+ * Leave a page whose subject is gone (a deleted community), or that the person chose to leave: no guard of the page asks
  */
 export function leaveWithoutQuestion(...visit: Parameters<typeof router.visit>): void {
   passes = true;
@@ -97,7 +97,8 @@ export function leaveWithoutQuestion(...visit: Parameters<typeof router.visit>):
  * of the navigation or of the header, "Log out") stops before it starts, and the question "Discard your changes?" opens.
  * "Keep editing" has the focus and keeps the page: nothing of the visit ran ("Log out" did not start, the session stays).
  * "Discard" sends the same visit again, with its method, its data and its options, and the page then leaves with no
- * second question: the full load that follows "Log out" gets no question of the browser. A reload, a closed tab and an
+ * second question: the full load that follows "Log out" gets no question of the browser. A page with two forms (the
+ * settings of a community) asks once for both. A reload, a closed tab and an
  * address typed in the browser get the standard question of the browser (`beforeunload`), whose words a page cannot
  * choose. Without changes, nothing asks.
  *
@@ -118,7 +119,8 @@ export function LeaveGuard({ when, onDiscard }: LeaveGuardProps) {
     }
     return router.on('before', (event) => {
       const { visit } = event.detail;
-      if (passes || leaving.current || !visitLeavesPage(visit)) {
+      // Another guard of the page asks already
+      if (passes || leaving.current || event.defaultPrevented || !visitLeavesPage(visit)) {
         return;
       }
       event.preventDefault();
@@ -136,7 +138,7 @@ export function LeaveGuard({ when, onDiscard }: LeaveGuardProps) {
       // question. A visit that ends without leaving (cancelled, or without an answer) keeps the page and its changes: the question
       // of the browser comes back. Not at its end: the full load that follows "Log out" starts after it
       const stays = letThePageGo();
-      router.visit(visit.href, {
+      leaveWithoutQuestion(visit.href, {
         ...visit.options,
         onCancel: stays,
         onNetworkError: stays,
