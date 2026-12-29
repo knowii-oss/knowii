@@ -11,6 +11,7 @@ use App\Exceptions\BusinessException;
 use App\Models\Community;
 use App\Models\Program;
 use App\Models\User;
+use App\Support\PlanGate;
 use App\Support\ProgramAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -24,7 +25,7 @@ class CreateProgram implements CreatesPrograms
     /**
      * Create a program (#1861, ADR 0085), a draft at the end of the list: the people who manage the spaces of the community.
      * The title is enough. With `stages`, the program comes with its path (SaveProgramPath), and with `start_here_for` it takes a
-     * place in "Start here". Without `door`, every member can start it (#1867). A person who is not a member gets the answer of a community that does not exist.
+     * place in "Start here". Without `door`, every member can start it (#1867). The plan of the community has to have programs (#1910). A person who is not a member gets the answer of a community that does not exist.
      */
     final public function create(User $user, Community $community, array $input): Program
     {
@@ -43,10 +44,11 @@ class CreateProgram implements CreatesPrograms
 
         $program = DB::transaction(static function () use ($user, $community, $validated, $stages): Program {
             // Two creates at once cannot pass the limit, take one slug or take one place
-            Community::query()->whereKey($community->id)->lockForUpdate()->firstOrFail(['id']);
+            $gate = PlanGate::lockForPlan($community, isAlone: true);
             if ($community->programs()->count() >= Constants::MAX_PROGRAMS_PER_COMMUNITY) {
                 throw new BusinessException('A community can have at most '.Constants::MAX_PROGRAMS_PER_COMMUNITY.' programs');
             }
+            $gate->programs($user);
             if (($validated['start_here_for'] ?? null) !== null) {
                 ProgramInputRules::ensureRoomToStartHere($community->id);
             }
@@ -73,7 +75,7 @@ class CreateProgram implements CreatesPrograms
             ProgramDoor::writeGroups($created, $validated['access_groups'] ?? null);
             ProgramNext::write($created, $validated['next_programs'] ?? null);
             if ($stages !== null) {
-                SaveProgramPath::write($user, $created, $stages);
+                SaveProgramPath::write($user, $created, $stages, $gate);
             }
 
             return $created;

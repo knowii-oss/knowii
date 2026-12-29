@@ -21,5 +21,5 @@ body:json {
 }
 
 docs {
-  Shows the program to the members (#1861). It needs an outcome, a step, a required step, no step that lost its target, and with the door groups an access group (#1867). With several stages, each of them needs a title, a result and a required step (#1865). The 422 has a line for each thing that is missing, by its place. A second publish changes nothing. With expected_version, a program that another person changed meanwhile gives a 409 with the program of now in data, and nothing is published. Owner, admins, moderators with the manage spaces right. Token ability: programs:write.
+  Shows the program to the members (#1861). It needs an outcome, a step, a required step, no step that lost its target, and with the door groups an access group (#1867). With several stages, each of them needs a title, a result and a required step (#1865). The 422 has a line for each thing that is missing, by its place. A second publish changes nothing. With expected_version, a program that another person changed meanwhile gives a 409 with the program of now in data, and nothing is published. Owner, admins, moderators with the manage spaces right. On an instance with plans, a plan without programs refuses it, also for a program that was public before: a 403 with metadata.reason (#1910). Token ability: programs:write.
 }

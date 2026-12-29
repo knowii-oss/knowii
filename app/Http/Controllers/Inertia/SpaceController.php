@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Inertia;
 
 use App\Constants;
 use App\Contracts\Notifications\TracksSpaceVisits;
+use App\Enums\KnowiiPlanGate;
 use App\Enums\KnowiiSpaceType;
 use App\Models\ChatMessage;
 use App\Models\ChatRead;
@@ -14,6 +15,7 @@ use App\Support\CourseProgress;
 use App\Support\EventAnswers;
 use App\Support\ItemDeleteRights;
 use App\Support\Pagination;
+use App\Support\PlanGate;
 use App\Support\ProgramContext;
 use App\Support\SpaceAccess;
 use App\Support\SpaceTree;
@@ -121,6 +123,8 @@ class SpaceController extends Controller
             'progress' => $progress,
             'chat' => $chat,
             ...$beside->toProps(),
+            // "Make a program from this course" is not there when the plan has no programs (#1910)
+            ...($space->type === KnowiiSpaceType::Course ? PlanGate::closed($community, $user, KnowiiPlanGate::Programs) : []),
             'community' => $community->toResource()->withLargeFields(),
             'space' => $space->toResource()->withLargeFields(),
             'spaceGroups' => SpaceTree::forNavigation($community, $request->user(), $request),
