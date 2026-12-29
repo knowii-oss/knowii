@@ -16,6 +16,7 @@ use App\Models\Community;
 use App\Models\CommunityInvitation;
 use App\Models\CommunityJoinBlock;
 use App\Models\CommunityMember;
+use App\Models\CommunityPlanGrant;
 use App\Models\CommunityResource;
 use App\Models\EmailSuppression;
 use App\Models\Event;
@@ -106,6 +107,8 @@ final class ExportUser implements ExportsUsers
 
     private string $workDirectory = '';
 
+    private bool $withPlans = false;
+
     final public function export(User $user): string
     {
         $disk = Storage::disk(self::DISK);
@@ -116,6 +119,7 @@ final class ExportUser implements ExportsUsers
         $this->workDirectory = sys_get_temp_dir().'/knowii-export-'.Str::random(16);
         $this->files = [];
         $this->communities = [];
+        $this->withPlans = $this->plansOf($user)->exists();
         File::ensureDirectoryExists($this->workDirectory);
 
         try {
@@ -156,6 +160,7 @@ final class ExportUser implements ExportsUsers
                     'sessions' => $this->sessions($user),
                     'invitation_mails' => $this->invitationMails($user),
                     'mail_deliveries' => $this->mailDeliveries($user),
+                    ...($this->withPlans ? ['plans_given_or_ended' => $this->plansGivenOrEnded($user)] : []),
                 ]],
                 'posts.json' => [[], ['posts' => $this->posts($user)]],
                 'comments.json' => [[], ['comments' => $this->comments($user)]],
@@ -1224,6 +1229,39 @@ final class ExportUser implements ExportsUsers
     }
 
     /**
+     * The plans that the person gave to a community, or ended, as an administrator of the instance (#1910): the community, the plan,
+     * what they did and wrote, and the days. Never what another administrator wrote
+     *
+     * @return Generator<int, Row>
+     */
+    private function plansGivenOrEnded(User $user): Generator
+    {
+        foreach ($this->plansOf($user)->lazyById(self::CHUNK) as $grant) {
+            [$gave, $ended] = [$grant->given_by_id === $user->id, $grant->ended_by_id === $user->id];
+            yield [
+                'cuid' => $grant->cuid,
+                ...$this->place($grant->community_id, null),
+                'plan' => $grant->plan_key,
+                'starts_on' => $grant->starts_on->toDateString(),
+                'ends_on' => $grant->ends_on?->toDateString(),
+                'given_by_you' => $gave,
+                'reason' => $gave ? $grant->reason : null,
+                'ended_by_you' => $ended,
+                'ended_at' => $ended ? $this->date($grant->ended_at) : null,
+                'end_reason' => $ended ? $grant->end_reason : null,
+            ];
+        }
+    }
+
+    /**
+     * @return Builder<CommunityPlanGrant>
+     */
+    private function plansOf(User $user): Builder
+    {
+        return CommunityPlanGrant::query()->where(static fn (Builder $one) => $one->where('given_by_id', $user->id)->orWhere('ended_by_id', $user->id));
+    }
+
+    /**
      * The community of an item (cuid and slug), and its space when it has one. A space that the person cannot read any more
      * keeps its cuid only: its slug says its name
      *
@@ -1449,6 +1487,9 @@ final class ExportUser implements ExportsUsers
             'uploads.json' => 'your uploaded images',
             'reports.json' => 'the reports that you sent (the item, the reason, your text and the result; a report that you withdrew while the operator keeps its case has the result "withdrawn" and the date of the withdraw), the reports about your content and your profile (the item, the reason, the date and the result, never who reported or their text), and the decisions of the team of a community that removed your content or removed you from the community (what was done, the rule, the note of the team, whether a report started it, the date and the copy of your content), and the decisions that you made as a person of the team of a community (the item, what was done, the rule, your note and the date, never the author, the content or who reported; the member of a profile is left out)',
         ];
+        if ($this->withPlans) {
+            $descriptions['activity.json'] .= ', and the plans that you gave to a community or ended as an administrator of this site (the community, the plan, the days, what you did and the reason that you wrote)';
+        }
         foreach ($jsonFiles as $name) {
             $lines[] = $name.': '.$descriptions[$name];
         }

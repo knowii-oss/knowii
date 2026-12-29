@@ -35,8 +35,11 @@ function planFilesThatHold(string $expression): array
 test('only these files name the plan of a community', function () {
     // An allow list. A policy, a rule about who reads a space and a task that deletes data are never in it
     expect(planFilesThatHold('/\b(plan_key|kept_plan_key|plan_lost_on|CommunityPlanGrant|community_plan_grants)\b/'))->toBe([
+        // The two exports: what is kept about a community, and about a person who gave a plan
+        'app/Actions/Communities/ExportCommunity.php',
         'app/Actions/Plans/EndCommunityPlan.php',
         'app/Actions/Plans/GiveCommunityPlan.php',
+        'app/Actions/Users/ExportUser.php',
         'app/Console/Commands/EndPlanCommand.php',
         'app/Console/Commands/ShowPlansCommand.php',
         'app/Contracts/Plans/EndsCommunityPlans.php',

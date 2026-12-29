@@ -2,6 +2,8 @@
 
 use App\Actions\Users\ExportUser;
 use App\Contracts\Notifications\Notifies;
+use App\Contracts\Plans\EndsCommunityPlans;
+use App\Contracts\Plans\GivesCommunityPlans;
 use App\Contracts\Users\ExportsUsers;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiEventState;
@@ -741,4 +743,34 @@ test('the export holds the state of the "Getting started" card of each community
         expect((string) $zip->getFromIndex($index))->not->toContain('getting_started');
     }
     $zip->close();
+});
+
+test('the export of an administrator lists the plans that they gave or ended, without what another administrator wrote (#1910)', function () {
+    $f = userExportFixture();
+    plansConfigured();
+    config()->set('communities.reserved_names_owners', [$f['member']->email, $f['other']->email]);
+    CarbonImmutable::setTestNow('2027-03-01 10:00:00');
+    $given = app(GivesCommunityPlans::class)->give($f['member'], $f['community'], ['plan' => 'oak', 'reason' => 'Mine to give', 'until' => '2027-06-30']);
+    $ended = app(GivesCommunityPlans::class)->give($f['other'], $f['community'], ['plan' => 'birch', 'reason' => 'Written by the other']);
+    app(GivesCommunityPlans::class)->give($f['other'], $f['community'], ['plan' => 'forest', 'reason' => 'Only of the other']);
+    app(EndsCommunityPlans::class)->end($f['other'], $given, ['reason' => 'Ended by the other']);
+    app(EndsCommunityPlans::class)->end($f['member'], $ended, ['reason' => 'Mine to end']);
+
+    $files = runUserExport($f['member']);
+    $place = ['community' => $f['community']->cuid, 'community_slug' => $f['community']->slug];
+    expect(json_decode($files['activity.json'], true)['plans_given_or_ended'])->toBe([
+        ['cuid' => $given->cuid, ...$place, 'plan' => 'oak', 'starts_on' => '2027-03-01', 'ends_on' => '2027-06-30', 'given_by_you' => true, 'reason' => 'Mine to give', 'ended_by_you' => false, 'ended_at' => null, 'end_reason' => null],
+        ['cuid' => $ended->cuid, ...$place, 'plan' => 'birch', 'starts_on' => '2027-03-01', 'ends_on' => null, 'given_by_you' => false, 'reason' => null, 'ended_by_you' => true, 'ended_at' => '2027-03-01T10:00:00+00:00', 'end_reason' => 'Mine to end'],
+    ])
+        ->and($files['README.txt'])->toContain('the plans that you gave to a community or ended as an administrator of this site');
+});
+
+test('the export of a person who never gave a plan has no word about one, also on an instance with plans (#1910)', function () {
+    $f = userExportFixture();
+    plansConfigured();
+    app(GivesCommunityPlans::class)->giveFromTheServer($f['community'], ['plan' => 'oak', 'reason' => 'From the server']);
+
+    foreach (runUserExport($f['member']) as $name => $content) {
+        expect(preg_match('/(?<![a-z])plans?(?![a-z])|_plan|plan_|oak/i', $content))->toBe(0, $name);
+    }
 });

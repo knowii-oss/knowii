@@ -11,6 +11,7 @@ use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Community;
 use App\Models\CommunityMember;
+use App\Models\CommunityPlanGrant;
 use App\Models\CommunityResource;
 use App\Models\Conversation;
 use App\Models\CourseMaterial;
@@ -36,9 +37,11 @@ use App\Models\SpaceGroup;
 use App\Models\SpaceLockScreen;
 use App\Models\Upload;
 use App\Models\User;
+use App\Support\CommunityPlan;
 use App\Support\Films\MediaDisk;
 use App\Support\JsonExportFile;
 use App\Support\OpenFiles;
+use App\Support\Plans\Plans;
 use Carbon\CarbonInterface;
 use Generator;
 use Illuminate\Database\Eloquent\Builder;
@@ -60,6 +63,7 @@ use ZipArchive;
  *   their participants.
  * - Never the lessons that the members marked as done nor their quiz results (#1860, ADR 0034 and ADR 0038): each
  *   member gets their own in the export of their account.
+ * - The plan and the plans that were given by hand (#1910), without who gave them. An instance without plans has no word about one.
  * - The file is a copy of personal data: `retention:prune` deletes it after `retention.exports_days`.
  *
  * @phpstan-import-type Row from JsonExportFile
@@ -90,6 +94,8 @@ final class ExportCommunity implements ExportsCommunities
 
     private bool $withFilms = false;
 
+    private bool $withPlans = false;
+
     /**
      * The films to put in the zip file from their own place, never copied before: the entry name, with the path on the disk
      *
@@ -113,6 +119,7 @@ final class ExportCommunity implements ExportsCommunities
             app(OpenFiles::class)->assertRoom($films->count());
         }
         $this->withFilms = $withFilms;
+        $this->withPlans = CommunityPlan::isInTheExportOf($community);
         $disk = Storage::disk(self::DISK);
         $disk->makeDirectory(self::DIRECTORY);
         $path = $disk->path(self::DIRECTORY.'/community-'.$community->slug.'-'.now()->format('Ymd-His').'.zip');
@@ -184,6 +191,11 @@ final class ExportCommunity implements ExportsCommunities
             'dpa_accepted_at' => $this->date($community->dpa_accepted_at),
             'dpa_version' => $community->dpa_version?->toDateString(),
             'owner' => $community->owner->cuid,
+            ...($this->withPlans ? [
+                'plan' => $this->plan($community->plan_key),
+                'plan_of_before' => $this->plan($community->kept_plan_key),
+                'plan_of_before_kept_since' => $community->plan_lost_on?->toDateString(),
+            ] : []),
         ]];
     }
 
@@ -202,7 +214,40 @@ final class ExportCommunity implements ExportsCommunities
             'invite_links' => $this->inviteLinks($community),
             'space_groups' => $this->spaceGroups($community),
             'spaces' => $this->spaces($community),
+            ...($this->withPlans ? ['plans_given' => $this->plansGiven($community)] : []),
         ];
+    }
+
+    /**
+     * A plan by its key, with its name while the file of the instance has it
+     *
+     * @return array{key: string, name: string|null}|null
+     */
+    private function plan(?string $key): ?array
+    {
+        return $key === null ? null : ['key' => $key, 'name' => Plans::find($key)?->name];
+    }
+
+    /**
+     * The plans that were given to the community by hand, with the ones that ended (#1910). The person who gave or ended one is an
+     * administrator of the instance: they are not named
+     *
+     * @return Generator<int, Row>
+     */
+    private function plansGiven(Community $community): Generator
+    {
+        foreach (CommunityPlanGrant::query()->where('community_id', $community->id)->lazyById(self::CHUNK) as $grant) {
+            yield [
+                'cuid' => $grant->cuid,
+                'plan' => $this->plan($grant->plan_key),
+                'reason' => $grant->reason,
+                'starts_on' => $grant->starts_on->toDateString(),
+                'ends_on' => $grant->ends_on?->toDateString(),
+                'ended_at' => $this->date($grant->ended_at),
+                'end_kind' => $grant->end_kind?->value,
+                'end_reason' => $grant->end_reason,
+            ];
+        }
     }
 
     /**
@@ -1035,6 +1080,9 @@ final class ExportCommunity implements ExportsCommunities
             'moderation.json' => 'the reports of the members and the decisions of the team: for each reported item its kind and cuid, its author, the state, what the team did (the action on the content, whether it removed the member, the rule and the note to the author), who decided, the dates and the copy of the content (for a profile, the fields that members could see) as it was at the first report, with each report (who reported, the reason, the text, the statement of good faith and the date)',
             'conversations.json' => 'the direct messages, with their participants, and the lines that say that a member left a group (notice "left")',
         ];
+        if ($this->withPlans) {
+            $descriptions['community.json'] .= ', the plan of the community (`plan`), the plan of before that it keeps (`plan_of_before`) and since which day, and the plans that the team of the site gave to it by hand (`plans_given`: the reason, the first and the last day, and the end with its reason; never who gave it)';
+        }
         foreach ($jsonFiles as $name) {
             $lines[] = $name.': '.$descriptions[$name];
         }

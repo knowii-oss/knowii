@@ -94,6 +94,14 @@ final class CommunityPlan
     }
 
     /**
+     * Whether the export of a community tells about plans: the instance has them, or this community got one by hand
+     */
+    public static function isInTheExportOf(Community $community): bool
+    {
+        return Features::exists(KnowiiFeature::Plans) || CommunityPlanGrant::query()->where('community_id', $community->id)->exists();
+    }
+
+    /**
      * The key of each plan that a community needs in the file, with the number of its communities: a plan that runs, the plan of a
      * community that got it by hand, and a kept one. The key of a community that never got a plan by hand is not here: it has the
      * first plan, whatever the name of it
