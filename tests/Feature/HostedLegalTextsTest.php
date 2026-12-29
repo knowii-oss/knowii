@@ -509,7 +509,9 @@ test('the legal texts tell what the server knows about a live room, on an instan
     $texts = [
         '/privacy-policy' => [
             'date, place, meeting address, whether they have a live room, replay link and notes',
-            'While a live session runs, the server knows who is in the room, to let people in and out. '.RoomNote::MINUTES.' minutes after you leave, or when the session ends, this is gone. We keep who opened a session, until the event is deleted or you delete your account. When the team removes you from a session, we keep that until the session ends. We keep no list of who came to a meeting.',
+            'Your voice, your camera and your screen go to the people in the room while you send them. We do not keep them, unless the session is recorded and you said yes. While a live session runs, the server knows who is in the room, to let people in and out. '.RoomNote::MINUTES.' minutes after you leave, or when the session ends, this is gone. We keep who opened a session, until the event is deleted or you delete your account. When the team removes you from a session, we keep that until the session ends. We keep no list of who came to a meeting.',
+            // The storage of the browser that the door of a room uses (#1933)
+            '<td>The camera and the microphone that you chose for a live room, and if they were off</td>',
         ],
         '/dpa' => ['direct messages, courses, live rooms, invitations', 'read markers, reactions, who is in a live room while it runs, and technical data'],
     ];
