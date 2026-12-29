@@ -64,7 +64,7 @@ A personal API token (created on the "API tokens" page of the user menu) has abi
 
 ## The features of the instance
 
-An operator can switch features off ([ADR 0087](../adr/0087-one-class-answers-which-features-an-instance-has.md), #1908). `GET /features` (`Features - List`) gives the names of the ones that exist, for example `{ "features": ["programs"] }`. It needs no token. Each route of a feature that is not in the list answers 404, before the check of the token and of its abilities. A token keeps the abilities of a feature that is off. They work again when the feature is back.
+An operator can switch features off ([ADR 0087](../adr/0087-one-class-answers-which-features-an-instance-has.md), #1908). `GET /features` (`Features - List`) gives the names of the ones that exist, for example `{ "features": ["programs"] }`. It needs no token. `plans` is never in the list, because only the managers of a community read about plans (#1910). Each route of a feature that is not in the list answers 404, before the check of the token and of its abilities. A token keeps the abilities of a feature that is off. They work again when the feature is back.
 
 ## Member tags
 
