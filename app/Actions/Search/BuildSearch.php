@@ -15,17 +15,18 @@ use Illuminate\Support\Facades\Log;
 final class BuildSearch implements BuildsSearch
 {
     /**
-     * The accounts, or the texts, of one transaction
+     * The accounts of one transaction
      */
     public const int PART = 100;
 
     /**
-     * The lessons and pages of one transaction: they are the long texts, and a person who edits one of them waits for its part
+     * The texts of one transaction at most: a person who edits or deletes one of them waits for its end. Long texts make a part smaller
+     * (SearchIndex). A smaller number does not make the build slower
      */
-    public const int PART_PAGES = 25;
+    public const int PART_TEXTS = 25;
 
     /**
-     * A part runs again after a deadlock with another write, at most this many times in all
+     * A part of the accounts runs again after a deadlock with another write, at most this many times in all
      */
     private const int ATTEMPTS = 3;
 
@@ -79,8 +80,8 @@ final class BuildSearch implements BuildsSearch
         $sum = ['written' => 0, 'removed' => 0, 'left' => 0];
         foreach (KnowiiSearchKind::cases() as $kind) {
             $below = PHP_INT_MAX;
-            while (($next = SearchIndex::toFill($kind, $below)) !== null) {
-                foreach (array_chunk($next['ids'], $kind === KnowiiSearchKind::Page ? self::PART_PAGES : self::PART) as $ids) {
+            while (($next = SearchIndex::toFill($kind, $below, self::PART_TEXTS)) !== null) {
+                foreach ($next['parts'] as $ids) {
                     foreach (SearchIndex::fill($kind, $ids) as $what => $count) {
                         $sum[$what] += $count;
                     }
