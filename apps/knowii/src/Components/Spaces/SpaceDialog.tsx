@@ -38,7 +38,7 @@ import {
   sentence,
   useFocusOnRefusal,
 } from '@/Components/ui';
-import { hasOnlyServerErrors, SERVER_ERROR } from '../../server-errors';
+import { useCanSend } from '../../use-can-send';
 
 export interface SpaceDialogProps {
   open: boolean;
@@ -131,15 +131,16 @@ export function SpaceDialog({
   // The access groups of the community, for a "groups" space (#1241)
   const [accessGroups, setAccessGroups] = useState<AccessGroup[] | null>(null);
   // A group given to the space group counts for the rule "a groups space needs a group" (#1422)
-  const resolver = useMemo(
-    () => zodResolver(createSpaceFormWithGroupsSchema((cuid) => spaceGroupHasAccessGroups(accessGroups ?? [], cuid))),
+  const schema = useMemo(
+    () => createSpaceFormWithGroupsSchema((cuid) => spaceGroupHasAccessGroups(accessGroups ?? [], cuid)),
     [accessGroups],
   );
   const form = useForm<SpaceForm>({
-    resolver,
+    resolver: zodResolver(schema),
     defaultValues: initialValues(space, defaultSpaceGroupCuid),
     mode: 'onChange',
   });
+  const canSend = useCanSend(form.control, schema);
 
   // The manager confirms a move that changes who can read the space (#1422): the key of the move that was confirmed
   const [confirmedMove, setConfirmedMove] = useState<string | null>(null);
@@ -243,7 +244,7 @@ export function SpaceDialog({
     } else {
       for (const [field, messages] of Object.entries(result.errors)) {
         if (field in data && messages[0]) {
-          form.setError(field as keyof SpaceForm, { type: SERVER_ERROR, message: messages[0] });
+          form.setError(field as keyof SpaceForm, { message: messages[0] });
         }
       }
       refused();
@@ -281,12 +282,7 @@ export function SpaceDialog({
       footer={
         <>
           <DialogCloseButton>Cancel</DialogCloseButton>
-          <Button
-            type="submit"
-            form="space-form"
-            disabled={(!form.formState.isValid && !hasOnlyServerErrors(errors)) || moveBlocked}
-            loading={form.formState.isSubmitting}
-          >
+          <Button type="submit" form="space-form" disabled={!canSend || moveBlocked} loading={form.formState.isSubmitting}>
             {space ? 'Save' : 'Create'}
           </Button>
         </>

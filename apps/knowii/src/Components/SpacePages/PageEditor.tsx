@@ -26,7 +26,7 @@ import {
 } from '@/Components/ui';
 import { KeptTextNotice } from '@/Components/KeptText/KeptTextNotice';
 import { useKeptText } from '@/Components/KeptText/use-kept-text';
-import { hasOnlyServerErrors, SERVER_ERROR } from '../../server-errors';
+import { useCanSend } from '../../use-can-send';
 
 /**
  * page: a page of a page space (#1179). lesson: a lesson of a course space, with an optional video (#1188). section:
@@ -73,6 +73,7 @@ export function PageEditor({ open, communityCuid, spaceCuid, spaceName, mode = '
     defaultValues: values,
     mode: 'onChange',
   });
+  const canSend = useCanSend(form.control, SCHEMAS[mode]);
   const noun = NOUNS[mode];
   // The text of a page or a lesson stays in the browser until it is saved or discarded (#1622): the place is the page
   // for an edit, the space for a new one. A section is a title only and is not kept.
@@ -161,7 +162,7 @@ export function PageEditor({ open, communityCuid, spaceCuid, spaceName, mode = '
     for (const field of ['title', 'body', 'video_url'] as const) {
       const message = result.errors[field]?.[0];
       if (message) {
-        form.setError(field, { type: SERVER_ERROR, message });
+        form.setError(field, { message });
       }
     }
     refused();
@@ -182,12 +183,7 @@ export function PageEditor({ open, communityCuid, spaceCuid, spaceName, mode = '
       footer={
         <>
           <DialogCloseButton>Cancel</DialogCloseButton>
-          <Button
-            type="submit"
-            form="page-form"
-            disabled={!form.formState.isValid && !hasOnlyServerErrors(errors)}
-            loading={form.formState.isSubmitting}
-          >
+          <Button type="submit" form="page-form" disabled={!canSend} loading={form.formState.isSubmitting}>
             {page ? 'Save' : 'Create'}
           </Button>
         </>

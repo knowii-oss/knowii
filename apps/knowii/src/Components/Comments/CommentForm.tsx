@@ -7,6 +7,7 @@ import { COMMENT_EDITOR_ROWS, commentFormSchema, knowiiApiClient, MAX_LENGTH_COM
 import { Button, InputError, MarkdownEditor } from '@/Components/ui';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
+import { useCanSend } from '../../use-can-send';
 
 export interface CommentFormHandle {
   /**
@@ -85,6 +86,8 @@ export function CommentForm({
     defaultValues: { body: initialBody },
     mode: 'onChange',
   });
+
+  const canSend = useCanSend(form.control, commentFormSchema);
 
   const root = useRef<HTMLFormElement>(null);
 
@@ -187,7 +190,7 @@ export function CommentForm({
             Cancel
           </Button>
         )}
-        <Button size="sm" type="submit" disabled={!form.formState.isValid || onlyName} loading={form.formState.isSubmitting}>
+        <Button size="sm" type="submit" disabled={!canSend || onlyName} loading={form.formState.isSubmitting}>
           {submitLabel}
         </Button>
       </div>
