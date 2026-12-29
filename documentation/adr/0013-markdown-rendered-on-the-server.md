@@ -20,13 +20,14 @@ Members write posts, comments, chat messages, direct messages and pages. The con
 5. Extensions live in the same renderer. Mentions (#1177): `@username` becomes a link to the member page only when the username is a member of the community of the text (`Markdown::renderWithMentions()`, one query for the candidates); other `@names` stay text. Image uploads (#1178) come next.
 6. An image in a text is an uploaded image or an image of an http(s) address (2026-12-18). The two image renderers (`InlineImageRenderer` and `ImageGalleryRenderer`, with `App\Support\MarkdownUploads\ImageAddress`) show an image only when its address is http, https or a path. Any other address (`data:`, `blob:`, `javascript:`, ...) shows the alternative text of the image as text: inside a sentence in its place, in a gallery after the grid. The Content Security Policy names the hosts of the images ([ADR 0007](0007-strict-content-security-policy.md)).
 7. A page has one main title, its own (#1889, 2026-12-26). When a text has a heading of level 1, all its headings go one level down (`App\Support\MarkdownHeadings\LowerHeadingsExtension`; the lowest level is 6). A text that starts at level 2 stays as it is. The text of a legal page holds the title of its page: `LegalPages` renders it with `lowersHeadings: false`.
+8. A single line end in a text that a person typed is a new line for the readers (#1581, 2026-12-29), as the field shows it (`App\Support\MarkdownNewLines\NewLinesExtension`). Only the output changes: images on lines that follow each other stay a gallery. A text whose lines a program or a file cut keeps the rule of Markdown, which joins them: a captured article and a legal page (`newLines: false`), and an import when there is one.
 
 ## Consequences
 
 1. Changing the renderer does not change stored HTML: re-render the stored Markdown with a command (to write when needed).
 2. The Content Security Policy stays the second line of defense ([ADR 0007](0007-strict-content-security-policy.md)): even rendered HTML cannot load scripts or styles from other origins.
 3. Tests cover the escaping of scripts, event handlers, iframes, styles and unsafe links (`tests/Unit/MarkdownTest.php`), and the addresses of the images (`tests/Feature/MarkdownImageAddressesTest.php`).
-4. A change of the rule of point 6 or 7 applies to the stored HTML after `php artisan content:render-again` (ADR 0040): an instance with content runs it after the upgrade.
+4. A change of the rule of point 6 or 7 applies to the stored HTML after `php artisan content:render-again` (ADR 0040): an instance with content runs it after the upgrade. Point 8 needs no such run: a text of before keeps its look until it is made again for another reason.
 
 ## Alternatives considered
 
