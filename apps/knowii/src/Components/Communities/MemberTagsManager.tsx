@@ -241,7 +241,6 @@ export function MemberTagsManager({ communityCuid, permissions, refreshKey = 0, 
     },
     [showError],
   );
-  const load = async () => takeTags(await knowiiApiClient.communities.memberTags.list(communityCuid));
 
   useEffect(() => {
     let active = true;
@@ -254,6 +253,7 @@ export function MemberTagsManager({ communityCuid, permissions, refreshKey = 0, 
       active = false;
     };
   }, [communityCuid, takeTags, refreshKey, tries]);
+  const loadAgain = () => setTries((all) => all + 1);
 
   const createForm = useForm<MemberTagFormInput, unknown, MemberTagForm>({
     resolver: zodResolver(memberTagFormSchema),
@@ -275,7 +275,7 @@ export function MemberTagsManager({ communityCuid, permissions, refreshKey = 0, 
     createForm.setFocus('name');
     createForm.reset({ name: '', color: data.color, visibility: data.visibility });
     showToast({ severity: 'success', summary: sentence`Tag "${result.data.name}" created` });
-    void load();
+    loadAgain();
     onChanged?.();
   });
 
@@ -304,7 +304,7 @@ export function MemberTagsManager({ communityCuid, permissions, refreshKey = 0, 
     }
     showToast({ severity: 'success', summary: sentence`Tag "${result.data.name}" saved` });
     closeEdit();
-    void load();
+    loadAgain();
     onChanged?.();
   };
 
@@ -374,7 +374,7 @@ export function MemberTagsManager({ communityCuid, permissions, refreshKey = 0, 
             retrying={loading}
             onRetry={() => {
               setLoading(true);
-              setTries((all) => all + 1);
+              loadAgain();
             }}
             focusAfterLoad={() => document.getElementById('member-tags-title')}
           />
