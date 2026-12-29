@@ -340,7 +340,8 @@ describe('an image that waits in a thread or in an edit (#1581)', () => {
     await addImage(field);
     await userEvent.click(image() as HTMLElement);
     await userEvent.click(screen.getByRole('button', { name: 'Close the thread' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Thread' })).toBeNull());
+    // No question either: it would hide the thread behind it
+    await waitFor(() => expect(document.querySelectorAll('[role=dialog]')).toHaveLength(0));
   });
 
   it('keeps the edit open when the member chooses "Edit" of another message', async () => {

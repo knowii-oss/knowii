@@ -56,6 +56,27 @@ describe('a comment that the server refuses (#1595)', () => {
   });
 });
 
+it('opens an edit with the caret after the text, and with its buttons in the window (#1581)', async () => {
+  const shown = vi.spyOn(Element.prototype, 'scrollIntoView');
+  render(
+    <AppDataProvider>
+      <CommentForm
+        communityCuid="c1"
+        label="Edit the comment"
+        submitLabel="Save"
+        initialBody="I agree"
+        autoFocus
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    </AppDataProvider>,
+  );
+  const text = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Edit the comment' });
+  await waitFor(() => expect(text).toHaveFocus());
+  expect([text.selectionStart, text.selectionEnd]).toEqual([7, 7]);
+  expect(shown.mock.contexts).toEqual([screen.getByRole('form', { name: 'Edit the comment' }), text]);
+});
+
 const field = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Write a comment' });
 const send = () => userEvent.click(screen.getByRole('button', { name: 'Comment' }));
 

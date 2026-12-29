@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useState } from 'react';
 import { readdirSync, readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
@@ -49,6 +50,8 @@ interface Row {
   closes?: true;
   /** A link of the page can be pressed while the form is open */
   inPage?: true;
+  /** A long text: its field starts higher */
+  tall?: true;
   /** What a person writes in the title and in the text */
   title?: string;
 }
@@ -96,6 +99,7 @@ const FORMS: Record<string, Row> = {
   },
   'a post': {
     file: 'Posts/PostComposer.tsx',
+    tall: true,
     form: <PostComposer {...place} />,
     button: 'Publish',
     verb: 'publish',
@@ -104,6 +108,7 @@ const FORMS: Record<string, Row> = {
   },
   'the edit of a post': {
     file: 'Posts/PostComposer.tsx',
+    tall: true,
     form: <PostComposer {...place} post={post} />,
     button: 'Save',
     verb: 'save',
@@ -111,6 +116,7 @@ const FORMS: Record<string, Row> = {
   },
   'a page': {
     file: 'SpacePages/PageEditor.tsx',
+    tall: true,
     form: <PageEditor {...place} />,
     button: 'Create',
     verb: 'create the page',
@@ -119,6 +125,7 @@ const FORMS: Record<string, Row> = {
   },
   'a lesson': {
     file: 'SpacePages/PageEditor.tsx',
+    tall: true,
     form: <PageEditor {...place} mode="lesson" />,
     button: 'Create',
     verb: 'create the lesson',
@@ -127,6 +134,7 @@ const FORMS: Record<string, Row> = {
   },
   'the edit of a page': {
     file: 'SpacePages/PageEditor.tsx',
+    tall: true,
     form: <PageEditor {...place} page={page} />,
     button: 'Save',
     verb: 'save',
@@ -157,23 +165,29 @@ const FORMS: Record<string, Row> = {
   },
   'the edit of a chat message': {
     file: 'Chat/ChatComposer.tsx',
-    form: (
-      <ChatComposer
-        id="m"
-        communityCuid="c"
-        label="Edit your message"
-        submitLabel="Save"
-        text={typedText('Old')}
-        onSend={() => sent().then(() => false)}
-        onCancel={closed}
-      />
-    ),
+    form: <EditOfMessage />,
     button: 'Save',
     verb: 'save',
     closes: true,
     inPage: true,
   },
 };
+
+// Its own text each time: the words of one test are not in the next one
+function EditOfMessage() {
+  const [text] = useState(() => typedText('Old'));
+  return (
+    <ChatComposer
+      id="m"
+      communityCuid="c"
+      label="Edit your message"
+      submitLabel="Save"
+      text={text}
+      onSend={() => sent().then(() => false)}
+      onCancel={closed}
+    />
+  );
+}
 
 // Long forms with their own button and their own words: they have the look of the field only
 const WITHOUT_A_ROW = ['Events/EventForm.tsx', 'Spaces/LockScreenForm.tsx'];
@@ -226,11 +240,15 @@ beforeEach(() => {
 });
 
 it('has a row for each form around a `MarkdownEditor`', () => {
-  const folder = `${import.meta.dirname}/Components/`;
-  const forms = readdirSync(folder, { recursive: true, encoding: 'utf8' })
-    .map((file) => file.replaceAll('\\', '/'))
-    .filter((file) => file.endsWith('.tsx') && !/^ui\/|\.(spec|stories)\.tsx$/.test(file))
-    .filter((file) => readFileSync(folder + file, 'utf8').includes('<MarkdownEditor'));
+  const root = `${import.meta.dirname}/`;
+  const forms = ['Components/', 'Layouts/', 'Pages/']
+    .flatMap((folder) =>
+      readdirSync(root + folder, { recursive: true, encoding: 'utf8' }).map((file) => folder + file.replaceAll('\\', '/')),
+    )
+    .filter((file) => file.endsWith('.tsx') && !/^Components\/ui\/|\.(spec|stories)\.tsx$/.test(file))
+    // The word, not the tag: an import can give the editor another name
+    .filter((file) => /\bMarkdownEditor\b/.test(readFileSync(root + file, 'utf8')))
+    .map((file) => file.replace(/^Components\//, ''));
   expect(forms.sort()).toEqual([...new Set(Object.values(FORMS).map(({ file }) => file)), ...WITHOUT_A_ROW].sort());
 });
 
@@ -248,6 +266,7 @@ describe.each(Object.entries(FORMS))('%s', (_name, row) => {
   it('does not go out while an image or a video waits, and says why', async () => {
     const { field, send } = await show(row);
     expect(send).toBeEnabled();
+    expect(field.parentElement?.className.includes('[--field-min:min(8rem,30dvh)]')).toBe(row.tall === true);
 
     await addImage();
     expect(send).toBeDisabled();
@@ -285,6 +304,15 @@ describe.each(Object.entries(FORMS))('%s', (_name, row) => {
   });
 
   if (row.closes) {
+    it('asks before "Cancel" loses an image, also when nothing else changed', async () => {
+      render(<AppDataProvider>{row.form}</AppDataProvider>);
+      await screen.findByRole('button', { name: row.button });
+      await addImage();
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(await screen.findByRole('dialog', { name: 'Discard your text?' })).toBeInTheDocument();
+      expect(closed).not.toHaveBeenCalled();
+    });
+
     it('asks before "Cancel" loses an image that waits', async () => {
       const { field } = await show(row);
       await userEvent.clear(field);

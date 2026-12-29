@@ -27,6 +27,7 @@ import { formControlClasses } from './form-field';
 import { isComposing } from './is-composing';
 import { Button } from './Button';
 import { TextInput } from './TextInput';
+import { showCaret } from './show-caret';
 import { useFieldInView } from './use-field-in-view';
 
 export interface MarkdownEditorProps {
@@ -167,9 +168,21 @@ const TOOLBAR: { format: MarkdownFormat; label: string; icon: ReactNode; shortcu
   { format: 'numberedList', label: 'Numbered list', icon: <FaListOl /> },
 ];
 
-// A button beside the text or under it, where there is little room only
+const showNow = (...parts: (Element | null)[]) => parts.forEach((part) => part?.scrollIntoView({ block: 'nearest', behavior: 'instant' }));
+
+/**
+ * Brings the parts in view, the last one for sure. The browser moves the page itself first (scroll anchoring, a keyboard that comes),
+ * and a smooth move for the focus can still run: hence the second time
+ */
+const showSoon = (...parts: (Element | null)[]) => {
+  const timers = [50, 400].map((delay) => window.setTimeout(() => showNow(...parts), delay));
+  return () => timers.forEach((timer) => window.clearTimeout(timer));
+};
+
+// A button beside the text or under it, where there is little room only. It stays while it has the focus, also in a window that got
+// higher
 const ROW_BUTTON =
-  'hidden size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-overlay/10 hover:text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary';
+  'hidden focus:flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-overlay/10 hover:text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary';
 
 /**
  * Markdown editor with a Write tab (textarea, formatting toolbar, keyboard shortcuts) and a Preview tab. The text has the font and the
@@ -316,27 +329,48 @@ export function MarkdownEditor({
 
   useFieldInView(boxRef, textareaRef, hasRow);
 
+  // The reason why the button is off comes under the text: in view for the person who writes, with the address of a video that waits
+  useEffect(() => {
+    const active = document.activeElement;
+    if (missing !== null && boxRef.current?.contains(active)) {
+      showNow(document.getElementById(missingId), active === textareaRef.current ? null : active);
+    }
+  }, [missing, missingId]);
+
   // The field grows with its text where there is little room: its row stays in the window. An empty field too, because the comment
   // that went out takes room above it
   useEffect(() => {
     const field = textareaRef.current;
     if (hasRow && field && document.activeElement === field && (value === '' || hasLittleRoom())) {
-      field.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      showNow(field);
     }
   }, [value, hasRow]);
 
-  // The tools and the help open and close above the text: the text does not jump out of the window. The browser moves the page itself
-  // first (scroll anchoring), and a smooth move for the focus can still run: hence the second time
+  // The tools and the help open and close above the text: the text does not jump out of the window, and the field, which gets lower
+  // for the tools, still shows the line with the caret. A help that opens is what the person asked for: its button comes last
   useEffect(() => {
     const field = textareaRef.current;
-    if (!field || document.activeElement !== field) {
-      return;
+    if (field && document.activeElement === field) {
+      showCaret(field);
+      return showSoon(field);
     }
-    const timers = [50, 400].map((delay) =>
-      window.setTimeout(() => field.scrollIntoView({ block: 'nearest', behavior: 'instant' }), delay),
-    );
-    return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [toolsOpen, helpOpen]);
+    return undefined;
+  }, [toolsOpen]);
+  useEffect(() => {
+    const field = textareaRef.current;
+    if (field && document.activeElement === field) {
+      return helpOpen ? showSoon(field, document.getElementById(helpId), helpButtonRef.current) : showSoon(field);
+    }
+    return undefined;
+  }, [helpOpen, helpId]);
+
+  // The box of a video comes in view with its buttons, above the keyboard of a phone, as the one of an image does
+  const hasVideo = pendingVideo !== null;
+  const videoError = pendingVideo?.error ?? null;
+  useEffect(() => {
+    const address = document.getElementById(`${baseId}-video-url`);
+    return hasVideo && address ? showSoon(address.closest('[role="group"]'), address) : undefined;
+  }, [hasVideo, videoError, baseId]);
 
   // Opened with a key, the tools get the focus: they are before the button. With a finger or a mouse the focus stays where it is, and
   // the keyboard of a phone stays open
@@ -376,6 +410,7 @@ export function MarkdownEditor({
     if (selection && textarea && textarea.value === selection.value) {
       textarea.focus();
       textarea.setSelectionRange(selection.selectionStart, selection.selectionEnd);
+      showCaret(textarea);
       pendingSelection.current = null;
     }
   }, [value]);
@@ -434,9 +469,7 @@ export function MarkdownEditor({
       const description = document.getElementById(imageAltId(baseId, imageFocus.id));
       description?.focus();
       // The panel with its buttons, and the description alone where the panel has no room
-      [description?.closest('[role="group"]'), description].forEach((part) =>
-        part?.scrollIntoView({ block: 'nearest', behavior: 'instant' }),
-      );
+      showNow(description?.closest('[role="group"]') ?? null, description);
     }, 50);
     return () => window.clearTimeout(timer);
   }, [imageFocus, baseId]);
@@ -669,7 +702,7 @@ export function MarkdownEditor({
   // The member that the arrows chose is in view, also above the buttons of a dialog
   useEffect(() => {
     if (suggestionsOpen) {
-      document.getElementById(`${listboxId}-${activeSuggestion}`)?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      showNow(document.getElementById(`${listboxId}-${activeSuggestion}`));
     }
   }, [suggestionsOpen, activeSuggestion, listboxId]);
 
@@ -871,8 +904,8 @@ export function MarkdownEditor({
             onMouseDown={keepsFocus}
             onFocus={onToolbarFocus}
             onKeyDown={onToolbarKeyDown}
-            // One row on a phone, whatever the number of buttons
-            className="flex flex-wrap gap-0.5 pb-1 max-sm:w-full max-sm:flex-nowrap max-sm:justify-between max-sm:gap-0 max-sm:[&>button]:min-w-6 max-sm:[&>button]:shrink"
+            // One line on a phone, whatever the number of buttons, and two for a person who makes the text of the browser larger
+            className="flex flex-wrap gap-0.5 pb-1 max-sm:w-full max-sm:gap-0 max-sm:[&>button]:max-w-10 max-sm:[&>button]:grow max-sm:[&>button]:basis-6"
           >
             {TOOLBAR.map((item) => (
               <button
@@ -934,11 +967,13 @@ export function MarkdownEditor({
       <div
         id={helpId}
         hidden={!helpOpen || tab !== 'write'}
-        // The composer of a chat has a limited height: the table scrolls in itself, and the text stays under it
-        {...(compact && { role: 'region', 'aria-label': 'Formatting help', tabIndex: 0 })}
+        // In a low place the table scrolls in itself, and the text stays under it
+        {...((compact || hasRow) && { role: 'region', 'aria-label': 'Formatting help', tabIndex: 0 })}
         className={cn(
           'border-b border-border bg-surface px-3 py-2',
-          compact && 'focus-visible:-outline-offset-2 compact-editor:max-h-[25dvh] compact-editor:overflow-y-auto',
+          (compact || hasRow) && 'focus-visible:-outline-offset-2',
+          compact && 'compact-editor:max-h-[25dvh] compact-editor:overflow-y-auto',
+          hasRow && 'little-room:max-h-[25dvh] little-room:overflow-y-auto',
           foldedClass,
         )}
       >
@@ -957,7 +992,7 @@ export function MarkdownEditor({
                 hasRow ? 'little-room:grows-with-copy' : 'compact-editor:grows-with-copy',
                 // The limits of the field and of its copy. The open tools take room: the field gives it, and the row stays in the window
                 !hasRow
-                  ? '[--field-min:2.75rem] [--field-max:min(10rem,40dvh)]'
+                  ? cn('[--field-min:2.75rem]', toolsOpen ? '[--field-max:min(10rem,22dvh)]' : '[--field-max:min(10rem,40dvh)]')
                   : toolsOpen
                     ? '[--field-min:4rem] [--field-max:min(12rem,22dvh)]'
                     : row.tall
@@ -1116,11 +1151,11 @@ export function MarkdownEditor({
                 {pendingVideo.error}
               </p>
             )}
-            <div className="flex justify-end gap-2">
-              <Button size="sm" variant="secondary" onClick={cancelVideo}>
+            <div className="flex flex-wrap-reverse justify-end gap-2">
+              <Button size="sm" variant="secondary" onClick={cancelVideo} className="max-md:h-11">
                 Remove the video
               </Button>
-              <Button size="sm" onClick={insertVideo}>
+              <Button size="sm" onClick={insertVideo} className="max-md:h-11">
                 Insert the video
               </Button>
             </div>

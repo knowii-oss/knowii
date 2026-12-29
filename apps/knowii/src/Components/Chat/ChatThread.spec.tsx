@@ -1334,3 +1334,74 @@ describe('what the member read (#1393)', () => {
     expect(marked()).toEqual(['m3', 'r21']);
   });
 });
+
+describe('an image that waits in the thread (#1581)', () => {
+  const image = () => screen.queryByRole('button', { name: 'Remove the image' });
+  const editField = () => screen.getByRole('textbox', { name: 'Edit your message' });
+  const addImage = (field: HTMLElement) =>
+    userEvent.upload(
+      field.closest('.\\@container')?.querySelector('input[type=file]') as HTMLInputElement,
+      new File(['x'], 'a.png', { type: 'image/png' }),
+    );
+  const edit = (id: string) => chooseInMenu('the message by Me', 'Edit', within(document.getElementById(id) as HTMLElement));
+  beforeEach(() => {
+    URL.createObjectURL = () => 'blob:a';
+    URL.revokeObjectURL = () => undefined;
+  });
+
+  it('keeps the thread open when the member presses the button of another thread', async () => {
+    render(room());
+    await open('m1');
+    await addImage(replyField());
+    await userEvent.click(opener('m2'));
+
+    expect(column()).toHaveTextContent('Answer to the first');
+    expect(image()).toBeInTheDocument();
+    await waitFor(() => expect(replyField()).toHaveFocus());
+  });
+
+  it('counts the one of an edit in the thread too', async () => {
+    render(room());
+    await open('m1');
+    await edit('thread-message-r11');
+    await addImage(editField());
+    await userEvent.click(opener('m2'));
+    expect(column()).toHaveTextContent('Answer to the first');
+    await waitFor(() => expect(editField()).toHaveFocus());
+
+    await close();
+    expect(await screen.findByRole('dialog', { name: 'Discard your text?' })).toBeInTheDocument();
+    expect(image()).toBeInTheDocument();
+  });
+
+  it('asks nothing any more once the image is gone', async () => {
+    render(room());
+    await open('m1');
+    await addImage(replyField());
+    await userEvent.click(image() as HTMLElement);
+    await close();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    noColumn();
+  });
+
+  it('keeps the edit in the room when the member chooses "Edit" of the same message in the thread', async () => {
+    render(room());
+    await open('m1');
+    await edit('message-m1');
+    const field = editField();
+    await addImage(field);
+    await edit('thread-message-m1');
+    expect(editField()).toBe(field);
+    expect(image()).toBeInTheDocument();
+  });
+
+  it('keeps the thread in its place in a window that gets narrower, until nothing waits', async () => {
+    render(room());
+    await open('m1');
+    await addImage(replyField());
+    changeScreen({ width: 900 });
+    expect(column()).toBeInTheDocument();
+    await userEvent.click(image() as HTMLElement);
+    expect(drawer()).toBeInTheDocument();
+  });
+});

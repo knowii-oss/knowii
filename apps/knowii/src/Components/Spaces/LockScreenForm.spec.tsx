@@ -211,6 +211,8 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
   it('follows the form in the preview: the title, the text rendered by the server without video players, the ways in', async () => {
     renderForm();
 
+    // No video plays there: the field offers none
+    expect(screen.queryByRole('button', { name: 'Add a video' })).toBeNull();
     await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), 'Join us');
     expect(within(previewOf()).getByRole('heading', { level: 3, name: 'Join us' })).toBeInTheDocument();
 

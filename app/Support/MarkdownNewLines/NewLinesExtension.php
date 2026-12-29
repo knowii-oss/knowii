@@ -8,6 +8,7 @@ use League\CommonMark\Extension\CommonMark\Node\Inline\Image;
 use League\CommonMark\Extension\CommonMark\Node\Inline\Link;
 use League\CommonMark\Extension\ExtensionInterface;
 use League\CommonMark\Node\Inline\Newline;
+use League\CommonMark\Node\Inline\Text;
 use League\CommonMark\Node\Node;
 use League\CommonMark\Renderer\ChildNodeRendererInterface;
 use League\CommonMark\Renderer\NodeRendererInterface;
@@ -32,7 +33,13 @@ final class NewLinesExtension implements ExtensionInterface, NodeRendererInterfa
     {
         Newline::assertInstanceOf($node);
 
-        return Markdown::newLinesStay() && ! $this->isImage($node->previous()) ? "<br />\n" : null;
+        // The parser cuts a space at the end of a line, and leaves an empty text there
+        $before = $node->previous();
+        if ($before instanceof Text && $before->getLiteral() === '') {
+            $before = $before->previous();
+        }
+
+        return Markdown::newLinesStay() && ! $this->isImage($before) ? "<br />\n" : null;
     }
 
     /**

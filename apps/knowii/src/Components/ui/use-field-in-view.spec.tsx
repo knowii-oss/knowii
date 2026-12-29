@@ -124,6 +124,17 @@ it('leaves a high window of a mouse as it is when the page grows', () => {
   expect(shown).not.toHaveBeenCalled();
 });
 
+it('listens to that part as long as the field is there', () => {
+  const seen = Object.assign(new EventTarget(), { height: 740, scale: 1 });
+  const [add, remove] = [vi.spyOn(seen, 'addEventListener'), vi.spyOn(seen, 'removeEventListener')];
+  vi.stubGlobal('visualViewport', seen);
+  render(<Form />).unmount();
+  expect(add).toHaveBeenCalledOnce();
+  expect(remove.mock.calls).toEqual(add.mock.calls);
+  // Nor the height of the page
+  expect(watched.size).toBe(0);
+});
+
 it('does nothing for a field that does not ask for it', () => {
   const shown = open(false);
   resizeTo(400);

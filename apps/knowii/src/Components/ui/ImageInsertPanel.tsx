@@ -314,13 +314,19 @@ export function ImageInsertPanel({
           )}
         </div>
       ) : (
-        <div className="flex justify-end gap-2">
-          <Button size="sm" variant="secondary" aria-disabled={busy || undefined} onClick={() => !busy && onCancel()}>
+        <div className="flex flex-wrap-reverse justify-end gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            aria-disabled={busy || undefined}
+            onClick={() => !busy && onCancel()}
+            className="max-md:h-11"
+          >
             {several ? 'Remove the images' : 'Remove the image'}
           </Button>
           {/* aria-busy, not loading: each image shows its own upload spinner and status, and the spinner of loading would
             add a second one and change the name of the button */}
-          <Button size="sm" aria-busy={busy || undefined} onClick={() => !busy && onInsert()}>
+          <Button size="sm" aria-busy={busy || undefined} onClick={() => !busy && onInsert()} className="max-md:h-11">
             {several ? `Insert the ${items.length} images` : 'Insert the image'}
           </Button>
         </div>
