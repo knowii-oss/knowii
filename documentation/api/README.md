@@ -34,8 +34,8 @@ A personal API token (created on the "API tokens" page of the user menu) has abi
 | `messages:write`    | Start conversations, write, edit and delete direct messages, react, leave a group conversation |
 | `notifications:read`  | Read your notifications and their count, the state of a thread that you follow, your level for a space, the "Catch up" data, your email status (not in the default set) |
 | `notifications:write` | Mark your notifications as seen or read, undo read, "I am caught up", follow, stop following and mute a thread, choose your level for a space, visit a space, the pop-up switch, "Try this address again" (not in the default set) |
-| `pages:read`        | Read the pages of page spaces, mark lessons as done, read the progress, read and download course materials, read and answer lesson quizzes, read the comments of lessons and pages with their reactions |
-| `pages:write`       | Create, change, reorder and delete pages and course materials, write and delete lesson quizzes, turn the comments of a lesson off and on (owner, admins, moderators); comment on lessons and pages and react to the comments (every member who reads them) |
+| `pages:read`        | Read the pages of page spaces, mark lessons as done, read the progress, read and download course materials, read and answer lesson quizzes, read the comments of lessons and pages with their reactions, read the ones that wait for an answer (the people who manage the pages) |
+| `pages:write`       | Create, change, reorder and delete pages and course materials, write and delete lesson quizzes, turn the comments of a lesson off and on, say that one needs no answer (owner, admins, moderators); comment on lessons and pages and react to the comments (every member who reads them) |
 | `resources:read`    | Read resources, their comments and reactions                          |
 | `resources:write`   | Add resources, comment and react on them                              |
 | `resources:create`  | Add resources, nothing else (the browser extension, ADR 0018)         |
@@ -437,6 +437,18 @@ The delete of the content of another person names the rule that it breaks (#1394
 A comment and a chat message carry `can_delete`: true when you may delete it.
 
 The `author` of a post, a comment and a chat message, the `curator` of a resource and the `host` of an event carry `can_open` when you are a member of the community (#1586): true when the person is a member too, so their member page opens. A token gets the field with the ability `communities:read` only, the one of the member list. Without the field, or with false, show the name without a link.
+
+## Lesson comments
+
+The people who manage the pages of a course or a pages space (the owner, the admins, and the moderators who read it) get the comments of its lessons as one list (#1440, [ADR 0097](../adr/0097-comments-on-lessons-open-after-the-quiz-and-have-two-switches.md)). A member who manages no such space gets 403, and a person who is not a member 404. The list holds the threads that a person outside of the team started.
+
+| Route | What it does |
+| --- | --- |
+| `GET /v1/communities/{community}/lesson-comments` | `view` `waiting` (the default: the threads without an answer of the team, then the ones whose author wrote again) or `all`, `space` (one course, by its cuid), `limit`, `offset` |
+| `PUT /v1/communities/{community}/lesson-comments/{comment}/settled` | No answer needed. `last_comment` is the last comment of the thread that you read: a newer one still waits |
+| `DELETE /v1/communities/{community}/lesson-comments/{comment}/settled` | Take it back |
+
+`GET /v1/communities/{community}` gives these people `lesson_comments_waiting`, the number of the threads that wait. With a token, it needs `pages:read` too.
 
 ## Reports
 

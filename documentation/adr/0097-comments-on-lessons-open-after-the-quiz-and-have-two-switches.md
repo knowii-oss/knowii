@@ -1,6 +1,6 @@
 # 0097. Comments on lessons open after the quiz, and have two switches
 
-- Status: Accepted. Built: the comments, the switches and the message to the author. The list of the questions that wait for an answer comes with the second part of #1440
+- Status: Accepted. Built: the comments, the switches, the message to the author, and the list for the team
 - Date: 2026-12-28
 - Issue: #1440
 - Amends: [0014](0014-explicit-foreign-keys-instead-of-polymorphic-relations.md) (one more kind of item for `comments`), [0042](0042-notifications.md) (the kind `lesson_comment`, the reasons `wrote_lesson` and `manages_lessons`, and one more question before a line is shown)
@@ -41,8 +41,18 @@ Three things make a lesson different:
 ### Who is told
 
 11. A first comment tells the author of the lesson (`lesson_comment`, level 1, with the emails about replies and mentions), while they manage the pages of the space. If not, it tells the owner of the community. One open line for each lesson.
-12. Nobody else of the team is told. The level of a space has no "Everything" for a course and a pages space ([ADR 0042](0042-notifications.md), "Slice 2"), so it cannot be the switch for them. The list of the second part is for the team.
+12. Nobody else of the team is told. The level of a space has no "Everything" for a course and a pages space ([ADR 0042](0042-notifications.md), "Slice 2"), so it cannot be the switch for them. The team has a list (points 14 to 20).
 13. A reply tells the author of the first comment, and a mention tells the member, as on a post. Nobody gets a line, a count or an email about a comment that point 4 keeps from them. A line that a person cannot read any more goes away, also after a change of the questions of the quiz.
+
+### The list for the team
+
+14. "Lesson comments" lists the threads of the courses and the pages spaces that the person manages (`SpacePolicy::managePages`), and of no other space: on the page, on the API and in the number of the navigation. The right to delete the comments of others is another right, and does not open the list.
+15. **A thread waits when the person who started it has the last word**: they still have an account, they are not of the team (the owner, the admins and the moderators of now), nobody said "No answer needed" since that comment, and the comments of the lesson are on. A deleted comment counts for nothing.
+16. An answer of another member takes a thread out of "No answer yet". "All" says whether somebody of the team answered.
+17. "No answer yet" has two groups, each with the longest waiting first: the threads that nobody of the team ever answered, then "They wrote again". A "Thank you" after an answer never stands above a question. The number of the navigation counts both.
+18. "No answer needed" is `comments.settled_at` on the first comment: the date of the last comment that the person read, so a comment that they did not see still waits. It changes no other part of the comment and tells nobody. "Undo" empties it.
+19. The entry of the navigation is for the person who manages a space where the comments are on or where some are. A community without a course gets no new entry.
+20. The list is read from the comments each time. No column says "waits", so a change of a role, a delete or a switch needs no repair.
 
 ## Consequences
 
@@ -50,7 +60,8 @@ Three things make a lesson different:
 2. A new kind of item that holds comments is one column, one contract and one policy.
 3. When a manager changes the questions of a quiz, the members lose the comments of its lesson until they answer again, and the lines about them. This is accepted.
 4. A person who asks for help with a quiz cannot do it under the lesson before an attempt. They can write in another space or to the author.
-5. The people who follow a thread of a lesson are not told about the replies of other people: the follow and the mute of a thread are a separate issue, for lessons, events and resources together.
+5. The number of the navigation is counted at each load of a page of the community, for the team only. A member and a person outside of the community cost no query. The count reads the threads of the open lessons, with a fixed number of queries.
+6. The people who follow a thread of a lesson are not told about the replies of other people: the follow and the mute of a thread are a separate issue, for lessons, events and resources together.
 
 ## Alternatives considered
 
@@ -60,3 +71,5 @@ Three things make a lesson different:
 4. Open the comments after a pass only: the person who failed is the one who needs help.
 5. One switch per program: a lesson is in several programs and has one page.
 6. "Off" hides the comments: one press would take the words of the members away. The team deletes what must go.
+7. A column "waits" on each thread, changed at each comment: faster to count, and wrong after each change of a role, of a switch or of an account that forgets it.
+8. The list of the reports as the place of the questions: a question is no report, and another right opens it.

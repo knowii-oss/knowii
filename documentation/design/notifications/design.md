@@ -598,6 +598,7 @@ From Sébastien
 2. One action per line. "Welcome" opens the post with an empty reply box. Nothing is posted automatically.
 3. One care mail per day at 09:00 local, to the owner and to the managers who turned it on, only when the list is not empty.
 4. Cut from the draft: the duty rotation, the claim of 4 hours, the weekly health mail and the list of paid members with no visit. One owner and about 30 writers do not need them, and the last one needs data about the visits of members that the owner did not approve.
+5. The comments of the lessons have a list of their own, "Lesson comments", for the people who manage the lessons ([ADR 0097](../../adr/0097-comments-on-lessons-open-after-the-quiz-and-have-two-switches.md)). They are not a part of this one.
 
 ## 8. Trust and wellbeing
 

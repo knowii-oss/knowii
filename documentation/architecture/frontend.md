@@ -278,6 +278,10 @@ The screens of events are in `Components/Events` and `Pages/Events`. Their words
 4. `CommentSection` takes `closedNote`, the reason why nobody can add a comment, and `emptyText`. With comments that are off, the list stays, without a form and without "Reply".
 5. `LessonMenu` holds "Turn the comments off" and "Turn the comments on", with a line and "Undo", while the ones of the space are on. `SpaceDialog` has the box of the whole space, for a course and a pages space only. `comments_enabled` and `comments_closed` come only to the people who can use them.
 6. Every word is in `Components/LessonComments/lesson-comments-words.ts`: "lesson" in a course, "page" in a pages space.
+7. Words that are not sent stay on the screen when the comments go off, and when new questions of the quiz close them (`writingIn` in `Show.tsx`). After the first answer the focus stays on the result, and a polite status says that the comments are open.
+8. "Lesson comments" (`Pages/LessonComments/Index.tsx`, `lesson-comments.index`, `/community/{communitySlug}/lesson-comments`) is the list for the team. `CommunityShell` shows its entry above "Reports" when the server gives `community.lesson_comments_waiting`, with the number. The number loads again after a comment of the open space and after a notification of the community, at most once per `SHELL_RELOAD_GAP_MS`.
+9. The page hears the comments of each of its spaces and reads the list again through the API. `withLiveUpdate` (`lesson-question-list.ts`) puts the answer into the list: no line moves, a line that left becomes one row in its place, a new question comes at the end of its group, and "All" offers its new lines with a button. An answer of the server from before an act of the person is dropped (`revision`).
+10. `LessonQuestionLine` answers in its place. While a person writes an answer, the form stays, also when the thread leaves the list. "No answer needed" sends the last comment that the line shows.
 
 ## The queue of reports (#1394, [ADR 0081](../adr/0081-a-report-opens-a-moderation-case-per-item.md), [design](../design/reports/design.md) 6.4)
 
