@@ -518,7 +518,7 @@ const FORMS: Record<string, Form> = {
           space={{ cuid: 's', name: 'Office hours', slug: 'office-hours', type: 'events' } as Space}
           event={null}
           timeZones={['UTC']}
-          rooms={{ max_people: 12, longest_minutes: 220 }}
+          rooms={{ max_people: 12, longest_minutes: 220, own_people: null }}
           permissions={{ canNotifyNow: false, canManageAllEvents: false, canChooseHost: false }}
           currentUser={{ cuid: 'ada1', name: 'Ada', username: 'ada', avatar_url: null }}
         />,

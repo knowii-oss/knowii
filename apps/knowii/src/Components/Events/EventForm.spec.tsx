@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
-import type { ApiResult, Author, EventFormPermissions, EventFormRooms, EventRoom, SpaceEvent } from '@knowii/common';
+import type { ApiResult, Author, EventFormPermissions, EventFormRooms, EventRoom, PlanNotice, SpaceEvent } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { AccountTimeZoneProvider, Toaster } from '@/Components/ui';
 import { EVENT_TEST_NOW, eventFixture, eventsCommunity, eventsRoute, eventsSpace } from '@/test-utils/events';
@@ -54,7 +54,7 @@ const HOST: EventFormPermissions = { canNotifyNow: false, canManageAllEvents: fa
 const MODERATOR: EventFormPermissions = { canNotifyNow: true, canManageAllEvents: false, canChooseHost: false };
 const OWNER: EventFormPermissions = { canNotifyNow: true, canManageAllEvents: true, canChooseHost: true };
 
-const ROOMS: EventFormRooms = { max_people: 12, longest_minutes: 220 };
+const ROOMS: EventFormRooms = { max_people: 12, longest_minutes: 220, own_people: null };
 
 // The real formatter, kept before any spy replaces it
 const RealDateTimeFormat = Intl.DateTimeFormat;
@@ -78,9 +78,10 @@ interface Options {
   permissions?: EventFormPermissions;
   accountZone?: string | null;
   rooms?: EventFormRooms | null;
+  noRooms?: PlanNotice | undefined;
 }
 
-function renderForm({ event = null, permissions = HOST, accountZone = 'Europe/Brussels', rooms = null }: Options = {}) {
+function renderForm({ event = null, permissions = HOST, accountZone = 'Europe/Brussels', rooms = null, noRooms }: Options = {}) {
   return render(
     <AppDataProvider>
       <AccountTimeZoneProvider value={accountZone}>
@@ -92,6 +93,7 @@ function renderForm({ event = null, permissions = HOST, accountZone = 'Europe/Br
             event={event}
             timeZones={ZONES}
             rooms={rooms}
+            noRooms={noRooms}
             permissions={permissions}
             currentUser={ME}
           />
@@ -1786,7 +1788,7 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
     });
 
     it('says the length in words', () => {
-      renderForm({ rooms: { max_people: 2, longest_minutes: 61 } });
+      renderForm({ rooms: { max_people: 2, longest_minutes: 61, own_people: null } });
       expect(
         screen.getByText('This room holds 2 people: the host and 1 more. An event in it lasts 1 hour and 1 minute at most.'),
       ).toBeVisible();
@@ -2142,6 +2144,158 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
       await waitFor(() => expect(formError()).toHaveTextContent('The rooms are not free at this time.'));
       expect(screen.queryByText('Choose one of them:')).toBeNull();
+    });
+  });
+
+  describe('a plan without live rooms (#1910)', () => {
+    const NOTICE = { message: 'Live rooms are in the plan Oak. Choose an address or a place, or see the plans.', plan_url: '/tests/plan' };
+    const PLANS = 'See the plans (in a new tab)';
+    const where = () => screen.getByRole('group', { name: 'Where' });
+    const choice = (name: string) => within(where()).getByRole<HTMLInputElement>('radio', { name });
+    const here = () => choice('Here, in a live room');
+    const links = () => screen.queryAllByRole('link', { name: PLANS });
+    const refusal = (changes: { planUrl?: string } = { planUrl: '/tests/plan' }) => ({
+      ok: false as const,
+      status: 403,
+      message: NOTICE.message,
+      errors: { has_room: [NOTICE.message] },
+      isRule: true as const,
+      isOfPlan: true as const,
+      ...changes,
+    });
+    const inARoom = (changes: Record<string, unknown> = {}) =>
+      eventFixture('e1', 'Weekly review', { has_room: true, meeting_url: null, host: ME, ...changes });
+
+    it('shows the choice off for a new event, with the words and the way to the plans under it', async () => {
+      const { container } = renderForm({ noRooms: NOTICE, permissions: OWNER });
+
+      expect(here()).toBeDisabled();
+      expect(here()).not.toBeChecked();
+      expect(here()).toHaveAccessibleDescription(NOTICE.message);
+      expect(choice('At another address')).toBeChecked();
+      expect(within(where()).getByText(NOTICE.message)).toBeVisible();
+      expect(links()).toHaveLength(1);
+      expect(links()[0]).toHaveAttribute('href', '/tests/plan');
+      // The text stays: the plans open beside it
+      expect(links()[0]).toHaveAttribute('target', '_blank');
+      expect(screen.queryByText(/This room holds/)).toBeNull();
+      expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+
+      fillTimes();
+      await userEvent.click(here());
+      expect(here()).not.toBeChecked();
+      await userEvent.click(choice('In a place'));
+      expect(within(where()).getByText(NOTICE.message)).toBeVisible();
+      await userEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
+      await waitFor(() => expect(create).toHaveBeenCalled());
+      expect(create.mock.calls[0]?.[2]).not.toHaveProperty('has_room');
+    });
+
+    it('has no such choice and no word for a person who gets no notice', () => {
+      renderForm();
+      expect(within(where()).getAllByRole('radio')).toHaveLength(2);
+      expect(where()).not.toHaveTextContent('live room');
+      expect(links()).toEqual([]);
+    });
+
+    it('keeps the choice of an event that is in a room, with the notice before the size, and without it elsewhere', async () => {
+      const words = { message: 'This community has no live rooms at the moment.' };
+      const { container } = renderForm({ rooms: ROOMS, noRooms: words, event: inARoom({ state: 'draft' }) });
+
+      expect(here()).toBeChecked();
+      expect(here()).toBeEnabled();
+      const size = 'This room holds 12 people: the host and 11 more. An event in it lasts 3 hours and 40 minutes at most.';
+      expect(here()).toHaveAccessibleDescription(`${words.message} ${size}`);
+      expect(where().textContent).toContain(`${words.message}${size}`);
+      expect(links()).toEqual([]);
+      const status = screen.getByText(words.message).closest('[role="status"]') as HTMLElement;
+      expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+
+      await userEvent.click(choice('At another address'));
+      expect(status).toBeEmptyDOMElement();
+      expect(status).toBeInTheDocument();
+      expect(here()).toBeEnabled();
+      await userEvent.click(here());
+      expect(status).toHaveTextContent(words.message);
+    });
+
+    it('says after a refused save that nothing is saved, with the way to the plans, and keeps every word', async () => {
+      create.mockResolvedValueOnce(refusal());
+      renderForm({ rooms: ROOMS, permissions: OWNER });
+      fillTimes();
+      fill('Limit of places', '5');
+      await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+      await waitFor(() => expect(formError()?.textContent).toBe(`Not saved. ${NOTICE.message}`));
+      expect(screen.getAllByText(NOTICE.message, { exact: false })).toHaveLength(1);
+      expect(links()).toHaveLength(1);
+      expect(links()[0]).toHaveAttribute('target', '_blank');
+      expect(screen.getByRole('button', { name: 'Publish' })).toHaveFocus();
+      expect(shared.visit).not.toHaveBeenCalled();
+      expect(screen.getByLabelText('Title')).toHaveValue('Weekly review office hour');
+      expect(screen.getByLabelText('Start date')).toHaveValue('2026-11-18');
+      expect(screen.getByLabelText('Limit of places')).toHaveValue('5');
+
+      // Another place makes the words untrue, and the next save goes through
+      await userEvent.click(choice('At another address'));
+      expect(formError()).toBeEmptyDOMElement();
+      expect(links()).toEqual([]);
+      await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+      await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+      expect(create.mock.calls[1]?.[2]).not.toHaveProperty('has_room');
+    });
+
+    it('says after a refused publication that the changes are saved', async () => {
+      const event = inARoom({ state: 'draft' });
+      update.mockResolvedValue({ ok: true, message: '', data: event });
+      setState.mockResolvedValueOnce(refusal());
+      renderForm({ rooms: ROOMS, noRooms: NOTICE, permissions: OWNER, event });
+      await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+      const saves = 'Your changes are saved. The event is not published.';
+      await waitFor(() => expect(formError()?.textContent).toBe(`${NOTICE.message} ${saves}`));
+      // One under "Where", and one at the button
+      expect(links()).toHaveLength(2);
+      await userEvent.click(choice('In a place'));
+      expect(formError()?.textContent).toBe(saves);
+      expect(links()).toEqual([]);
+    });
+
+    it('has no way to the plans for a host, and none is left after another refusal', async () => {
+      create.mockResolvedValueOnce(refusal({}));
+      renderForm({ rooms: ROOMS });
+      fillTimes();
+      const publish = () => userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+      await publish();
+      await waitFor(() => expect(formError()?.textContent).toBe(`Not saved. ${NOTICE.message}`));
+      expect(links()).toEqual([]);
+
+      create.mockResolvedValueOnce(refusal());
+      await publish();
+      await waitFor(() => expect(links()).toHaveLength(1));
+      create.mockResolvedValueOnce({ ok: false, status: 422, message: 'Something else.', errors: {} });
+      await publish();
+      await waitFor(() => expect(formError()?.textContent).toBe('Something else.'));
+      expect(links()).toEqual([]);
+
+      // Nothing is sent for a field that is wrong: no words of the last answer stay beside the ones of this one
+      create.mockResolvedValueOnce(refusal());
+      await publish();
+      await waitFor(() => expect(links()).toHaveLength(1));
+      fill('Title', '');
+      await publish();
+      await waitFor(() => expect(formError()).toHaveTextContent('Not saved. Some fields need a change'));
+      expect(links()).toEqual([]);
+    });
+
+    it('says the size of the own room of an event for the members who said Yes, and the one of every room for all members', async () => {
+      const event = inARoom({ location_visibility: 'going' });
+      renderForm({ rooms: { ...ROOMS, own_people: 30 }, event });
+      expect(where()).toHaveTextContent('This room holds 30 people: the host and 29 more.');
+      await userEvent.click(screen.getByRole('radio', { name: 'Every member' }));
+      expect(where()).toHaveTextContent('This room holds 12 people: the host and 11 more.');
+      await userEvent.click(screen.getByRole('radio', { name: 'Members who answer Yes' }));
+      expect(where()).toHaveTextContent('This room holds 30 people: the host and 29 more.');
     });
   });
 

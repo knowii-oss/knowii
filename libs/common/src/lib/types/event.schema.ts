@@ -155,6 +155,8 @@ export interface EventFormRooms {
   max_people: number;
   // How long an event in a room lasts at most
   longest_minutes: number;
+  // How many people the room of this event holds, when it has a size of its own: it is for the members who said Yes. Null: `max_people`
+  own_people: number | null;
 }
 
 /**

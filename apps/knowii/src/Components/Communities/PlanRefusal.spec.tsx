@@ -47,6 +47,18 @@ describe('the notice about what the plan does not give (#1910)', () => {
     expect(screen.queryByRole('link')).toBeNull();
   });
 
+  it('lets a choice that is off name the words alone, without the way to the plans', () => {
+    render(
+      <>
+        <button type="button" aria-describedby="why">
+          Here
+        </button>
+        <PlanRefusal notice={notice} id="why" inForm />
+      </>,
+    );
+    expect(screen.getByRole('button')).toHaveAccessibleDescription(notice.message);
+  });
+
   it('is an alert after a press in a dialog, with the plans in a new tab, and nothing before', async () => {
     const { rerender, container } = render(<PlanRefusalAlert notice={null} />, { wrapper: Main });
     expect(container.querySelector('main')).toBeEmptyDOMElement();
