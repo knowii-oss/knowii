@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\ApiRoutes;
+use App\Console\Commands\CheckPlansCommand;
 use App\Console\Commands\RoomsIdleCommand;
 use App\Console\Commands\RoomsSettleCommand;
 use App\Enums\KnowiiFeature;
@@ -31,6 +32,8 @@ final readonly class FeatureParts
      * @param  list<class-string>  $jobs  They ask at the start of the run and end
      * @param  list<class-string>  $commands  The same. Not the ones that end an access, end a payment or delete old data
      * @param  list<class-string>  $alsoWhileOff  The jobs and commands that end what is open, so they run also while the feature is off
+     * @param  list<class-string>  $operatorCommands  An operator runs them by hand, with arguments. While the feature is off they say so and read no data
+     * @param  list<class-string>  $mails  The emails that are sent for an act of the feature, so none goes while it is off
      * @param  list<class-string>  $events  The live events: `broadcastWhen()` asks
      * @param  list<KnowiiNotificationKind>  $notificationKinds
      * @param  list<KnowiiMailKind>  $mailKinds
@@ -45,6 +48,8 @@ final readonly class FeatureParts
         public array $jobs = [],
         public array $commands = [],
         public array $alsoWhileOff = [],
+        public array $operatorCommands = [],
+        public array $mails = [],
         public array $events = [],
         public array $notificationKinds = [],
         public array $mailKinds = [],
@@ -108,7 +113,12 @@ final readonly class FeatureParts
                 // A stored film (#1937) shows the people of a session
                 holdsPersonalData: static fn (): bool => Replay::query()->whereNotNull('path')->exists(),
             ),
-            KnowiiFeature::Plans, KnowiiFeature::CommunityList, KnowiiFeature::CustomDomain, KnowiiFeature::Branding => new self,
+            // The plans of the communities (#1910, ADR 0090)
+            KnowiiFeature::Plans => new self(
+                operatorCommands: [CheckPlansCommand::class],
+                words: ['plan'],
+            ),
+            KnowiiFeature::CommunityList, KnowiiFeature::CustomDomain, KnowiiFeature::Branding => new self,
         };
     }
 

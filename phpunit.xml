@@ -32,6 +32,7 @@
         <env name="FEATURES_OFF" value=""/>
         <env name="COMMUNITY_STORAGE_GB" value=""/>
         <env name="PERSONAL_STORAGE_GB" value=""/>
+        <env name="PLANS_FILE" value=""/>
         <env name="ROOMS_URL" value=""/>
         <env name="ROOMS_API_URL" value=""/>
         <env name="ROOMS_API_KEY" value=""/>

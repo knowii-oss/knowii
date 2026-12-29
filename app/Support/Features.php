@@ -6,6 +6,7 @@ use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiLimit;
 use App\Models\Community;
+use App\Support\Plans\Plans;
 use App\Support\Rooms\RoomsSettings;
 use InvalidArgumentException;
 
@@ -45,12 +46,15 @@ final class Features
     {
         return match ($feature) {
             KnowiiFeature::Rooms => RoomsSettings::areSet(),
+            // The file of the plans (#1910). Without one, a community has everything that is on
+            KnowiiFeature::Plans => Plans::exist(),
             default => true,
         };
     }
 
     /**
-     * The names of the features that exist here, in the order of the list
+     * The names of the features that exist here, in the order of the list. Everybody reads it, a visitor too. So it does not say
+     * that the instance has plans (#1910): only the owner and the admins of a community read about them
      *
      * @return list<string>
      */
@@ -58,7 +62,7 @@ final class Features
     {
         return array_values(array_map(
             static fn (KnowiiFeature $feature): string => $feature->value,
-            array_filter(KnowiiFeature::cases(), self::exists(...)),
+            array_filter(KnowiiFeature::cases(), static fn (KnowiiFeature $feature): bool => $feature !== KnowiiFeature::Plans && self::exists($feature)),
         ));
     }
 
@@ -82,6 +86,7 @@ final class Features
             KnowiiLimit::Storage => $community->visibility === KnowiiCommunityVisibility::Personal
                 ? config('communities.personal_storage_bytes')
                 : config('communities.storage_bytes'),
+            default => null,
         };
 
         return is_int($value) ? $value : null;

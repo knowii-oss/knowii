@@ -1,0 +1,32 @@
+{
+  "plans": [
+    {
+      "key": "free",
+      "name": "Free",
+      "features": [],
+      "private": false,
+      "limits": { "members": 500, "team": 3, "spaces": 10, "storage_gb": 2 }
+    },
+    {
+      "key": "standard",
+      "name": "Standard",
+      "features": ["programs", "cohorts", "payments", "rooms", "recordings", "custom_domain", "branding"],
+      "private": true,
+      "limits": { "team": 10, "spaces": 30, "storage_gb": 200 },
+      "prices": { "currency": "EUR", "month": 5900, "year": 59000 }
+    },
+    {
+      "key": "plus",
+      "name": "Plus",
+      "features": ["programs", "cohorts", "payments", "rooms", "recordings", "custom_domain", "branding"],
+      "private": true,
+      "limits": { "team": 50, "spaces": 100, "storage_gb": 500 },
+      "prices": { "currency": "EUR", "month": 14900, "year": 149000 }
+    }
+  ],
+  "packs": [
+    { "key": "spaces", "name": "10 more spaces", "limit": "spaces", "adds": 10, "month": 1000, "year": 10000 },
+    { "key": "storage", "name": "100 GB more", "limit": "storage", "adds": 100, "month": 1000, "year": 10000 }
+  ],
+  "exempt": []
+}
