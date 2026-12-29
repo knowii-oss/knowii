@@ -1,9 +1,9 @@
 import type { DateInput, EventRoom } from '@knowii/common';
-import { browserTimeZone, formatEventStart, isKnownTimeZone, readsTheSameInZones, toDate } from '@knowii/common';
+import { browserTimeZone, formatEventStart, isKnownTimeZone, isolate, readsTheSameInZones, toDate } from '@knowii/common';
 import type { DeviceProblem, RoomDeviceKind } from './room-devices';
 
 const list = (names: readonly string[]): string =>
-  names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+  names.length < 2 ? isolate(names[0] ?? '') : `${names.slice(0, -1).map(isolate).join(', ')} and ${isolate(names.at(-1) ?? '')}`;
 const people = (count: number): string => (count === 1 ? '1 person' : `${count} people`);
 
 /**
@@ -17,7 +17,7 @@ export const ROOM_WORDS = {
   opensFrom: (time: string) => `The room can open from ${time} on.`,
   youOpenFrom: (time: string) => `You can open the room from ${time} on.`,
   notOpen: 'The room is not open yet. This page tells you when it opens.',
-  hostNotHere: (host: string) => `${host} is not here yet. This page tells you when the room opens.`,
+  hostNotHere: (host: string) => `${isolate(host)} is not here yet. This page tells you when the room opens.`,
   firstIn: (count: number) => `The first ${count} people get in.`,
   open: 'The room is open',
   openRoom: 'Open the room',
@@ -25,12 +25,12 @@ export const ROOM_WORDS = {
   youOpen: 'You can open the room now. The members come in when you do.',
   join: 'Join',
   joining: 'You are going in',
-  nobodyThere: 'Nobody is there yet.',
+  nobodyThere: 'Nobody else is there yet.',
   there: (names: readonly string[], count: number) =>
     count <= names.length
       ? `${list(names)} ${count === 1 ? 'is' : 'are'} there.`
-      : `${names.join(', ')} and ${count - names.length} more are there.`,
-  hosts: (name: string) => `${name} hosts this session.`,
+      : `${names.map(isolate).join(', ')} and ${count - names.length} more are there.`,
+  hosts: (name: string) => `${isolate(name)} hosts this session.`,
   noAnswer: 'The rooms do not answer at the moment. We try again.',
 
   // The page of the event, after
@@ -89,18 +89,18 @@ export const ROOM_WORDS = {
   more: 'More',
   leave: 'Leave',
   you: 'You',
-  isYou: (name: string) => `${name} (you)`,
+  isYou: (name: string) => `${isolate(name)} (you)`,
   someone: 'Somebody new',
   speaking: 'speaking',
   microphoneOff: 'microphone off',
   weak: 'weak connection',
   yourPictureLower: 'your picture',
-  pin: (name: string) => `Keep ${name} large`,
+  pin: (name: string) => `Keep ${isolate(name)} large`,
   // It begins with the words that the button shows
-  unpin: (name: string) => `Kept large: stop keeping ${name} large`,
+  unpin: (name: string) => `Kept large: stop keeping ${isolate(name)} large`,
   pinned: 'Kept large',
   keepLarge: 'Keep large',
-  keepThisLarge: (name: string) => `Keep large: ${name}`,
+  keepThisLarge: (name: string) => `Keep large: ${isolate(name)}`,
   everybody: 'Show everybody',
   speaker: 'Show the speaker',
   andMore: (count: number) => `and ${count} more`,
@@ -244,11 +244,11 @@ export function problemWords(
       return { title: `We found no ${kind}.`, steps: [`Connect a ${kind}, then press "Try again".`] };
     case 'busy':
       return {
-        title: `Another program uses ${name ?? `your ${kind}`}.`,
+        title: `Another program uses ${name === null ? `your ${kind}` : isolate(name)}.`,
         steps: ['Close the program or the tab that uses it, then press "Try again".', `Or choose another ${kind}.`],
       };
     case 'gone':
-      return { title: `${name ?? `The ${kind}`} went away.`, steps: ['Connect it again, or choose another one.'] };
+      return { title: `${name === null ? `The ${kind}` : isolate(name)} went away.`, steps: ['Connect it again, or choose another one.'] };
     case 'other':
       return { title: `The ${kind} does not work.`, steps: ['Press "Try again". When it stays so, start the browser again.'] };
   }

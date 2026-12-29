@@ -12,6 +12,8 @@ describe('the words of a live room (#1933)', () => {
     expect(ROOM_WORDS.there(['Ada'], 1)).toBe('Ada is there.');
     expect(ROOM_WORDS.there(['Ada', 'Ben', 'Cem'], 3)).toBe('Ada, Ben and Cem are there.');
     expect(ROOM_WORDS.there(['Ada', 'Ben', 'Cem'], 5)).toBe('Ada, Ben, Cem and 2 more are there.');
+    // A name that reads from the right keeps to itself
+    expect(ROOM_WORDS.there(['Ada', 'נועה'], 2)).toBe('Ada and \u2068נועה\u2069 are there.');
   });
 
   it('gives the hour in the zone of the person', () => {

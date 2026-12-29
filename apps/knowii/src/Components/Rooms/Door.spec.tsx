@@ -37,6 +37,12 @@ afterEach(() => {
 });
 
 describe('the door of a live room (#1933)', () => {
+  it('does not count this person among the others: a tab that crashed is there for a moment more', async () => {
+    await stand(['u1']);
+    expect(screen.getByRole('heading', { name: 'Nobody else is there yet.' })).toBeVisible();
+    expect(screen.queryByRole('list', { name: 'Who is here' })).not.toBeInTheDocument();
+  });
+
   it('asks the browser for nothing before a press, and says who is there and that nothing is recorded', async () => {
     const { container } = await stand(['u2', 'u3', 'u4', 'u5']);
     expect(world.browser.asked).toEqual([]);

@@ -3,7 +3,7 @@ import type { Author } from '@knowii/common';
 import { FaVideoSlash } from 'react-icons/fa6';
 import { Avatar, Button, Callout } from '@/Components/ui';
 import { DeviceControls, OwnPicture, useDevices } from './DeviceControls';
-import { PeopleThere } from './PeopleThere';
+import { PeopleThere, othersOf } from './PeopleThere';
 import { ROOM_WORDS } from './room-words';
 import type { RoomSession } from './room-session';
 
@@ -29,7 +29,7 @@ export interface DoorProps {
 export function Door({ session, me, hostName }: DoorProps) {
   const { room, refusal, step, noAnswer } = useSyncExternalStore(session.subscribe, session.getState);
   const devices = useDevices(session.devices);
-  const people = room?.people ?? [];
+  const people = othersOf(room, me.cuid);
   const isCrowded = session.isCrowded();
   useEffect(() => {
     // Once, when it becomes true: the person can turn it on again
@@ -93,10 +93,11 @@ export function Door({ session, me, hostName }: DoorProps) {
           <Button size="lg" fullWidth loading={isJoining} onClick={() => void session.join()}>
             {isJoining ? ROOM_WORDS.joining : refusal ? ROOM_WORDS.tryAgain : ROOM_WORDS.join}
           </Button>
+          {/* With the button, so that nobody goes in without a look at it */}
+          <p className="text-sm text-muted">
+            {ROOM_WORDS.notRecorded} {ROOM_WORDS.noList}
+          </p>
         </div>
-        <p className="pb-4 text-sm text-muted">
-          {ROOM_WORDS.notRecorded} {ROOM_WORDS.noList}
-        </p>
       </div>
     </div>
   );
