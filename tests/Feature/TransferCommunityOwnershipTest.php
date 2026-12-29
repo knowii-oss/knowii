@@ -324,7 +324,7 @@ test('the wrong codes of a transfer count with the other places that check a cod
     $this->actingAs($owner)->postJson(ownershipPath($community), [...ownershipBody($this->c['admin']), 'code' => '000000'])->assertStatus(400);
     $this->actingAs($owner)->postJson(ownershipPath($community), [...ownershipBody($this->c['admin']), 'code' => app(Google2FA::class)->getCurrentOtp($secret)])
         ->assertStatus(400)
-        ->assertJsonPath('errors.code.0', 'Too many tries. Please wait a minute, then try again.');
+        ->assertJsonPath('errors.code.0', 'Too many tries. Wait a minute, then try again.');
     expect($community->fresh()->owner_id)->toBe($owner->id);
 });
 

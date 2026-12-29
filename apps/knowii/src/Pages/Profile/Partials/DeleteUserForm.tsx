@@ -245,7 +245,7 @@ export default function DeleteUserForm({ deletion }: Props) {
         {proof === 'unavailable' ? (
           // No password and no way to make the proof (#1521): no button, the operator deletes the account
           <p className="mt-5 max-w-xl text-sm font-medium">
-            {`This account has no password and no connected sign-in account, so it cannot confirm its deletion here. Please write to ${contact} to have it deleted.`}
+            {`This account has no password and no connected sign-in account, so it cannot confirm its deletion here. Write to ${contact} to have it deleted.`}
           </p>
         ) : (
           <div className="mt-5 flex items-center">

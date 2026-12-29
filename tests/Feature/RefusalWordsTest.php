@@ -11,6 +11,7 @@ use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
 use Illuminate\Session\TokenMismatchException;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
@@ -50,6 +51,18 @@ function refusalWordsAnswerTo(Closure $outcome): TestResponse
     });
 
     return test()->getJson('/api/v1/refusal-words-test');
+}
+
+/**
+ * The texts of a source that break the rules of "Words on the screen" (documentation/conventions/rules.md). The comments are no texts
+ *
+ * @return list<string>
+ */
+function refusalWordsNotOurs(string $source): array
+{
+    $texts = array_filter(token_get_all($source), static fn (array|string $token): bool => is_array($token) && in_array($token[0], [T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE], true));
+
+    return array_values(preg_grep('/\\b[Pp]lease\\b|\\b[Tt]ry again later\\b/', array_column($texts, 1)) ?: []);
 }
 
 test('a standard text never comes as words for the person', function (int $status, Closure $outcome) {
@@ -97,3 +110,12 @@ test('words that the application wrote for the person always say so', function (
 test('the category changes neither the type nor the status of a refusal with words', function () {
     refusalWordsAnswerTo(fn () => new AuthorizationException(REFUSAL_WORDS_OWN))->assertForbidden()->assertJsonPath('type', 'authorizationIssue');
 });
+
+test('no text of the application asks with "Please", and none says to try again later without a time', function (string $source, int $found) {
+    expect(refusalWordsNotOurs($source))->toHaveCount($found);
+})->with([
+    'the sources' => [fn () => implode("\n", array_map(static fn (SplFileInfo $file): string => File::get($file->getPathname()), File::allFiles(app_path()))), 0],
+    'a text that asks' => ["<?php \$text = 'We could not save it. Please try again.';", 1],
+    'a text with a value in it' => ['<?php $text = "The bot check of $name failed. Try again later.";', 1],
+    'a comment' => ['<?php // Please try again later', 0],
+]);

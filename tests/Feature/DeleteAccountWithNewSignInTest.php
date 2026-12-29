@@ -407,7 +407,7 @@ test('an old auth_time is refused: the person did not sign in again', function (
         freshCallback(freshStartProof(), ['auth_time' => now()->getTimestamp() - 301]),
         $this->member,
         'old_auth_time',
-        'This sign-in was not new enough to confirm the deletion. Please try again, and sign in when the provider asks you to. Your account was not changed.',
+        'This sign-in was not new enough to confirm the deletion. Try again, and sign in when the provider asks you to. Your account was not changed.',
     );
 });
 
@@ -421,7 +421,7 @@ test('a sign-in from before the start of the proof is refused: the provider did 
         freshCallback(freshStartProof(), ['auth_time' => now()->getTimestamp() - 120]),
         $this->member,
         'sign_in_before_flow',
-        'The sign-in provider did not ask you to sign in again, so we cannot confirm the deletion. Please try again, and sign in when the provider asks you to. Your account was not changed.',
+        'The sign-in provider did not ask you to sign in again, so we cannot confirm the deletion. Try again, and sign in when the provider asks you to. Your account was not changed.',
     );
 
     // A small difference between the clocks is accepted
@@ -439,7 +439,7 @@ test('an auth_time more than 60 seconds in the future is refused, a small skew i
         freshCallback(freshStartProof(), ['auth_time' => now()->getTimestamp() + 61]),
         $this->member,
         'future_auth_time',
-        'The time of this sign-in could not be checked. Please try again. Your account was not changed.',
+        'The time of this sign-in could not be checked. Try again. Your account was not changed.',
     );
 
     freshCallback(freshStartProof(), ['auth_time' => now()->getTimestamp() + 30])->assertSessionHas('account_deletion_status');
@@ -453,7 +453,7 @@ test('another account of the provider is refused', function () {
         freshCallback(freshStartProof(), ['sub' => 'subject-of-somebody-else']),
         $this->member,
         'wrong_subject',
-        'You signed in with another account than the one that is connected here. Please try again with the connected account. Your account was not changed.',
+        'You signed in with another account than the one that is connected here. Try again with the connected account. Your account was not changed.',
     );
     // Nothing else happens with the other provider account: no link, no account
     expect(UserIdentity::query()->where('subject', 'subject-of-somebody-else')->exists())->toBeFalse();
@@ -612,7 +612,7 @@ test('with two-factor authentication on, the web limits the tries of the code', 
     foreach (range(1, Constants::SECOND_FACTOR_TRIES_PER_MINUTE) as $try) {
         $this->delete('/user', ['code' => '00000'.$try])->assertSessionHasErrors(['code' => 'This code is not correct. Enter the code that your app shows now, or a recovery code.']);
     }
-    $this->delete('/user', ['code' => 'recovery-one'])->assertSessionHasErrors(['code' => 'Too many tries. Please wait a minute, then try again.']);
+    $this->delete('/user', ['code' => 'recovery-one'])->assertSessionHasErrors(['code' => 'Too many tries. Wait a minute, then try again.']);
 
     expect(freshAccountExists($this->member))->toBeTrue();
 });
@@ -681,7 +681,7 @@ test('an account without a password and without a connected account gets the ref
         ->assertStatus(422)
         ->assertJsonPath('message', AccountDeletion::UNAVAILABLE_MESSAGE);
 
-    expect(AccountDeletion::UNAVAILABLE_MESSAGE)->toContain('write to the operator of this site')
+    expect(AccountDeletion::UNAVAILABLE_MESSAGE)->toContain('Write to the operator of this site')
         ->and(freshAccountExists($alone))->toBeTrue();
     Http::assertNothingSent();
 });

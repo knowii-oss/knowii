@@ -633,7 +633,7 @@ test('a reset of the password whose account changed elsewhere meanwhile writes n
     $reset = ['token' => $token, 'email' => $user->email, 'password' => OTHER_SESSIONS_NEW_PASSWORD, 'password_confirmation' => OTHER_SESSIONS_NEW_PASSWORD];
 
     $elsewhere = otherSessionsChangeElsewhereDuringTheNextRequest($user);
-    $this->post('/reset-password', $reset)->assertSessionHasErrors(['email' => 'Your account changed during this request. Nothing was saved. Please try again.']);
+    $this->post('/reset-password', $reset)->assertSessionHasErrors(['email' => 'Your account changed during this request. Nothing was saved. Try again.']);
 
     expect($user->fresh()?->password)->toBe($elsewhere)
         ->and($user->fresh()?->session_version)->toBe(1);

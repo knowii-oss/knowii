@@ -276,9 +276,9 @@ A failure of the sign-in sends the person back to the sign-in page, or to the pr
 
 | What happens                                                                                  | What the person sees                                                                                         |
 | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| The provider cannot be reached, or the discovery document, the keys or the token are refused  | "We could not sign you in with this account. Please try again, or use another way to sign in."               |
-| The flow expired, was not started here, or `state` is wrong                                   | "This sign-in expired" or "This sign-in could not be checked", and "Please try again"                        |
-| The person signed in or out on the platform during the flow                                   | "You signed in or out while this was going on. Please try again."                                            |
+| The provider cannot be reached, or the discovery document, the keys or the token are refused  | "We could not sign you in with this account. Try again, or use another way to sign in."                      |
+| The flow expired, was not started here, or `state` is wrong                                   | "This sign-in expired" or "This sign-in could not be checked", and "Try again"                               |
+| The person signed in or out on the platform during the flow                                   | "You signed in or out while this was going on. Try again."                                                   |
 | `email_verified` is not `true` for a person without a connected account                       | "The provider has not verified your email address. Verify it there, then try again."                         |
 | No usable `email` for a person without a connected account                                    | "The provider did not send an email address that we can use. Add one to your account there, then try again." |
 | The address matches several accounts, or the account is connected to another provider account | A sentence that asks the person to contact the administrators, or to sign in the way they did before         |

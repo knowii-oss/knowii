@@ -12,12 +12,12 @@ final class TooManyTries
     {
         $minutes = (int) ceil(max(1, $seconds) / 60);
         if ($minutes <= 1) {
-            return __('Too many tries. Please wait a minute, then try again.');
+            return __('Too many tries. Wait a minute, then try again.');
         }
         if ($minutes <= 90) {
-            return __('Too many tries. Please wait :minutes minutes, then try again.', ['minutes' => $minutes]);
+            return __('Too many tries. Wait :minutes minutes, then try again.', ['minutes' => $minutes]);
         }
 
-        return __('Too many tries. Please wait :hours hours, then try again.', ['hours' => (int) ceil($minutes / 60)]);
+        return __('Too many tries. Wait :hours hours, then try again.', ['hours' => (int) ceil($minutes / 60)]);
     }
 }

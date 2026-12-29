@@ -125,7 +125,7 @@ test('the wrong code that closes the second step keeps the set-up, and a right c
         sendSetUpCode($code)->assertRedirect('/user/profile');
         $this->get('/user/profile')->assertInertia(fn ($page) => $page
             ->where('auth.user.two_factor_enabled', true)
-            ->where('errors.confirmTwoFactorAuthentication.code', 'Too many tries. Please wait 60 minutes, then try again.'));
+            ->where('errors.confirmTwoFactorAuthentication.code', 'Too many tries. Wait 60 minutes, then try again.'));
         expect($user->fresh()?->two_factor_confirmed_at)->toBeNull();
     }
 });

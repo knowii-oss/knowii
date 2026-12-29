@@ -45,7 +45,7 @@ class LinkIdentity implements LinksIdentities
             });
         } catch (UniqueConstraintViolationException) {
             // Two requests at once: the index refused the second one
-            throw new OpenIdConnectException('link_conflict', 'This account is already connected. Please try again.');
+            throw new OpenIdConnectException('link_conflict', 'This account is already connected. Try again.');
         }
 
         Log::info('Connected an OpenID Connect account', ['user' => $user->cuid, 'issuer' => $identity->issuer, 'identity' => $linked->cuid]);

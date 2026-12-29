@@ -25,7 +25,7 @@ final class AccountDeletion
      */
     public const string SECTION_ANCHOR = 'delete-account';
 
-    public const string UNAVAILABLE_MESSAGE = 'This account has no password and no connected sign-in account, so it cannot confirm its deletion here. Please write to the operator of this site to have it deleted.';
+    public const string UNAVAILABLE_MESSAGE = 'This account has no password and no connected sign-in account, so it cannot confirm its deletion here. Write to the operator of this site to have it deleted.';
 
     /**
      * The code of two-factor authentication, when it is on, for every account: with a password or with the proof of a

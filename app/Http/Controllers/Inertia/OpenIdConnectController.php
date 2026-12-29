@@ -247,7 +247,7 @@ class OpenIdConnectController extends Controller
             $flow = $this->checkRequest($request, $stored, $member);
             // checkRequest() refuses a flow that comes back without the member who started it
             if (! $member instanceof User) {
-                throw new OpenIdConnectException('session_changed', 'You signed in or out while this was going on. Please try again.');
+                throw new OpenIdConnectException('session_changed', 'You signed in or out while this was going on. Try again.');
             }
             $identity = $client->identity($flow['code'], $flow['verifier'], $flow['nonce']);
             $until = $confirmsDeletions->confirm($member, $identity, $flow['started_at']);
@@ -275,7 +275,7 @@ class OpenIdConnectController extends Controller
         try {
             $flow = $this->checkRequest($request, $stored, $member);
             if (! $member instanceof User) {
-                throw new OpenIdConnectException('session_changed', 'You signed in or out while this was going on. Please try again.');
+                throw new OpenIdConnectException('session_changed', 'You signed in or out while this was going on. Try again.');
             }
             if (ActionProof::kindOf($member) !== ActionProof::SIGN_IN) {
                 throw new OpenIdConnectException('no_identity', 'This account does not confirm with this sign-in provider. Your account was not changed.');
@@ -343,7 +343,7 @@ class OpenIdConnectController extends Controller
     private function checkRequest(Request $request, ?array $flow, ?User $member): array
     {
         if ($flow === null) {
-            throw new OpenIdConnectException('no_flow', 'This sign-in expired or was not started here. Please try again.');
+            throw new OpenIdConnectException('no_flow', 'This sign-in expired or was not started here. Try again.');
         }
 
         $state = $flow['state'] ?? null;
@@ -352,17 +352,17 @@ class OpenIdConnectController extends Controller
         $startedAt = $flow['started_at'] ?? null;
         $givenState = $request->query('state');
         if (! is_string($state) || ! is_string($verifier) || ! is_string($nonce) || ! is_int($startedAt) || ! is_string($givenState) || ! hash_equals($state, $givenState)) {
-            throw new OpenIdConnectException('state_mismatch', 'This sign-in could not be checked. Please try again.');
+            throw new OpenIdConnectException('state_mismatch', 'This sign-in could not be checked. Try again.');
         }
         if ($startedAt < now()->subMinutes(self::FLOW_MINUTES)->getTimestamp()) {
-            throw new OpenIdConnectException('flow_expired', 'This sign-in expired. Please try again.');
+            throw new OpenIdConnectException('flow_expired', 'This sign-in expired. Try again.');
         }
 
         // The member who started the flow to connect an account is the one who signed in. A flow that a guest started
         // does not go on in a session that is signed in now.
         $linkUserId = $flow['link_user_id'] ?? null;
         if ($linkUserId !== ($member?->id)) {
-            throw new OpenIdConnectException('session_changed', 'You signed in or out while this was going on. Please try again.');
+            throw new OpenIdConnectException('session_changed', 'You signed in or out while this was going on. Try again.');
         }
 
         // The answer of the provider: an error (its text is never shown), or the issuer that it names (RFC 9207)
