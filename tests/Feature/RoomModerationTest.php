@@ -6,6 +6,7 @@ use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiMediaSource;
 use App\Enums\KnowiiRoomEndReason;
+use App\Exceptions\RoomRemovedException;
 use App\Models\RoomSession;
 use App\Models\RoomSessionRemoval;
 use App\Models\User;
@@ -94,6 +95,8 @@ test('a person who is not there gets the same answer whoever they are', function
 test('who removes whom', function (string $reader, string $person, int $status) {
     roomOpen();
     roomEnter($person);
+    // The list says the same as the answer to the removal (#1934)
+    roomCall('GET', '', $reader)->assertOk()->assertJsonPath('data.people.0.can_remove', $status === 204);
     roomCall('DELETE', '/people/'.$this->c[$person]->cuid, $reader)->assertStatus($status);
 
     expect(roomPeople())->toBe($status === 204 ? [] : [$person])->and(RoomSessionRemoval::query()->count())->toBe($status === 204 ? 1 : 0);
@@ -107,6 +110,14 @@ test('who removes whom', function (string $reader, string $person, int $status) 
     // The same role, a role above, and oneself
     ['admin', 'owner', 403], ['moderator', 'admin', 403], ['host', 'host', 403], ['owner', 'owner', 403], ['moderator', 'moderator', 403],
 ]);
+
+test('only a person who can moderate reads whom they can remove (#1934)', function () {
+    roomOpen();
+    roomEnter('member');
+    roomEnter('admin');
+    expect(roomCall('GET', '', 'moderator')->assertOk()->json('data.people.*.can_remove'))->toBe([true, false])
+        ->and(roomCall('GET', '', 'other')->assertOk()->json('data.people.0'))->not->toHaveKey('can_remove');
+});
 
 test('a second moderator is nobody that a moderator removes', function () {
     $second = User::factory()->withUserProfile()->create();
@@ -169,12 +180,11 @@ test('a removed person who runs the room or moderates it gets a 404 on every add
     $session = roomOpen();
     roomEnter('member');
     roomEnter($person);
-    $answer = roomCall('GET', '', 'outsider')->assertNotFound()->json();
     roomCall('DELETE', '/people/'.$this->c[$person]->cuid, $reader)->assertNoContent();
 
     $member = '/people/'.$this->c['member']->cuid;
     foreach ([['GET', ''], ['POST', '/sessions'], ['POST', '/end'], ['POST', '/place'], ['PATCH', '/place'], ['DELETE', '/place'], ['PATCH', $member], ['DELETE', $member]] as [$method, $path]) {
-        expect(roomCall($method, $path, $person, ['microphone' => false, 'camera' => false])->assertNotFound()->json())->toBe($answer);
+        roomCall($method, $path, $person, ['microphone' => false, 'camera' => false])->assertNotFound()->assertJsonPath('message', RoomRemovedException::WORDS);
     }
     expect(roomPeople())->toBe(['member'])->and(RoomSession::query()->open()->sole()->id)->toBe($session->id);
 

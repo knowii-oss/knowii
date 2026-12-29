@@ -29,7 +29,8 @@ use Illuminate\Http\Response;
 /**
  * The live room of an event (#1931, ADR 0092 and 0093). Every address answers 404 to a person who may neither be in the room nor run
  * it, as for an event that does not exist, and 503 when the media server does not answer. The changes are in the actions RunRoom,
- * JoinRoom and ModerateRoom (ADR 0006). A person who was removed from the open session gets the 404 on every address until it ends.
+ * JoinRoom and ModerateRoom (ADR 0006). A person who was removed from the open session gets the 404 on every address until it ends, and
+ * the message says so while they see the event (#1934).
  */
 class EventRoomApiController extends Controller
 {
@@ -42,8 +43,9 @@ class EventRoomApiController extends Controller
     /**
      * Get the live room of an event: whether it is open, since when, and who is there now. For the members who can join it (the
      * readers of the meeting address of the event) and the people who run it: the host, the owner and the admins. 404 for everybody
-     * else, and for a person who was removed from the open session, until it ends. `people` is null while the media server does not
-     * answer. `can_join`, `can_run` and `can_moderate` are about you.
+     * else, and for a person who was removed from the open session, until it ends: "The team removed you from this session." `people` is null while the media server does not
+     * answer. `can_join`, `can_run` and `can_moderate` are about you. When you can moderate, each person has `can_remove`: whether you
+     * can remove them from the session.
      *
      * `closes_at` and `closes_because` say when the open room closes by itself: `booked`, from 15 minutes before the rooms of the
      * instance are needed for another event, `too_long`, from 10 minutes before the end of the longest session, or `no_host`, while

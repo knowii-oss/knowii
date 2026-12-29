@@ -1,10 +1,13 @@
 <?php
 
 use App\Contracts\Events\SetsEventStates;
+use App\Enums\KnowiiApiResponseCategory;
+use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiMediaSource;
 use App\Enums\KnowiiRoomEndReason;
+use App\Exceptions\RoomRemovedException;
 use App\Http\Controllers\API\EventRoomApiController;
 use App\Models\Event as EventModel;
 use App\Models\RoomSession;
@@ -103,13 +106,23 @@ test('nobody without the right to join or to run learns that there is a room, op
     }],
 ]);
 
-test('a person whom the team removed gets the same answer as for an event that does not exist, until the session ends', function () {
+test('a person whom the team removed gets a 404 that says so, until the session ends, and nobody else reads it (#1934)', function () {
     $session = roomOpen();
     RoomSessionRemoval::query()->create(['room_session_id' => $session->id, 'user_id' => $this->c['member']->id, 'community_id' => $this->event->community_id]);
     foreach ([['GET', ''], ['POST', '/place'], ['DELETE', '/place']] as [$method, $path]) {
-        roomCall($method, $path, 'member')->assertNotFound();
+        roomCall($method, $path, 'member')->assertNotFound()->assertJsonPath('message', RoomRemovedException::WORDS)
+            ->assertJsonPath('category', KnowiiApiResponseCategory::Business->value);
         roomCall($method, $path, 'other')->assertSuccessful();
+        roomCall($method, $path, 'outsider')->assertNotFound()->assertJsonPath('message', 'Not found');
     }
+    // A person who does not see the event any more reads what an outsider reads
+    $answer = roomCall('GET', '', 'outsider')->json();
+    $this->event->update(['state' => KnowiiEventState::Draft]);
+    expect(roomCall('GET', '', 'member')->assertNotFound()->json())->toBe($answer);
+    $this->event->update(['state' => KnowiiEventState::Published]);
+    $this->c['community']->users()->detach($this->c['member']);
+    expect(roomCall('GET', '', 'member')->assertNotFound()->json())->toBe($answer);
+    $this->c['community']->users()->attach($this->c['member'], ['role' => KnowiiCommunityMemberRole::Member]);
 
     roomCall('POST', '/end', 'host')->assertNoContent();
     expect(RoomSessionRemoval::query()->exists())->toBeFalse();

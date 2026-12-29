@@ -2,7 +2,6 @@
 
 namespace App\Policies;
 
-use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiEventAnswer;
 use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiEventState;
@@ -10,6 +9,7 @@ use App\Models\Event;
 use App\Models\RoomSessionRemoval;
 use App\Models\User;
 use App\Support\CommunityRoles;
+use App\Support\Rooms\RoomRights;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Illuminate\Support\Facades\Gate;
 
@@ -136,16 +136,11 @@ class EventPolicy
     }
 
     /**
-     * Remove this person from the session of the room: never oneself, and only a person with a lower role. A host acts on every
-     * person whose role is member, also when the role of the host is member too. Only the owner and the admins remove the host
+     * Remove this person from the session of the room. Whom, says RoomRights::removable, also for the list of the people there
      */
     final public function removeFromRoom(User $user, Event $event, User $person): bool
     {
-        return $user->id !== $person->id
-            && $this->moderateRoom($user, $event)
-            && ($event->host_id !== $person->id || CommunityRoles::isOwnerOrAdmin($user, $event->community))
-            && (CommunityRoles::ranksAbove($user, $person->id, $event->community)
-                || (self::isHost($user, $event) && CommunityRoles::rankOfUser($person, $event->community) <= CommunityRoles::rankOf(KnowiiCommunityMemberRole::Member)));
+        return $this->moderateRoom($user, $event) && RoomRights::removable($user, $event, [$person->id]) !== [];
     }
 
     /**
