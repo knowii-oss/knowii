@@ -24,10 +24,13 @@ class SearchBuildCommand extends Command
             return self::SUCCESS;
         }
 
-        $this->table(['Words written for', 'Count'], [['Accounts', $result['written']]]);
+        $this->table(['Words written for', 'Count'], [['Accounts', $result['accounts']], ['Texts', $result['texts']]]);
+        if ($result['removed'] > 0) {
+            $this->line("Words of texts that are gone, taken away: {$result['removed']}");
+        }
         $this->line($result['isComplete']
-            ? 'Every account has its words.'
-            : 'Some accounts are in use now. The next run writes their words.');
+            ? 'Every account and every text has its words.'
+            : 'Some accounts or texts are in use now. The next run writes their words.');
 
         return self::SUCCESS;
     }
