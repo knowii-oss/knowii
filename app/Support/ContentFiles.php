@@ -11,11 +11,11 @@ use App\Models\Replay;
 use App\Models\Resource;
 use App\Models\Space;
 use App\Models\Upload;
+use App\Support\Files\FilePlaces;
 use App\Support\Films\MediaDisk;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Deletes the files that deleted content leaves behind (#1265).
@@ -133,19 +133,16 @@ final class ContentFiles
         }
 
         foreach ($this->materials as $material) {
-            Storage::disk($material['disk'])->delete($material['path']);
             // Each material has its own folder
-            Storage::disk($material['disk'])->deleteDirectory(dirname($material['path']));
+            FilePlaces::deleteFolderOn($material['disk'], dirname($material['path']));
         }
 
         foreach ($this->films as $film) {
             // The replay is gone for everybody, so a film that stays is for the operator: `storage:compare` names it each night too
-            if (! Storage::disk($film['disk'])->delete($film['path'])) {
-                Log::error('The film of a deleted replay is still on its disk', $film);
-            }
+            FilePlaces::deleteFile($film['disk'], $film['path']);
         }
         if ($this->filmFolder !== null) {
-            Storage::disk(MediaDisk::DISK)->deleteDirectory($this->filmFolder);
+            FilePlaces::deleteFolderOn(MediaDisk::DISK, $this->filmFolder);
         }
 
         // The captured content of the community resources (ADR 0018): the database deletes their rows by cascade

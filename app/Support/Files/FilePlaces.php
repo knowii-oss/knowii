@@ -10,8 +10,8 @@ use InvalidArgumentException;
 use Throwable;
 
 /**
- * Where the images of the members are stored (#1945). The row of an image names its disk: every reader and every delete asks
- * the row, so a change of the setting is for new images only.
+ * Where the files of the members are stored (#1945). The row of a file names its disk: every reader and every delete asks the row,
+ * so a change of the setting is for new files only.
  */
 final class FilePlaces
 {
@@ -39,7 +39,7 @@ final class FilePlaces
     }
 
     /**
-     * The disk with this name, or null when the configuration does not have it: one image is missing then, and nothing else stops.
+     * The disk with this name, or null when the configuration does not have it: one file is missing then, and nothing else stops.
      * A disk that the configuration has and that does not open (a driver without its package, a key that is missing) is a fault,
      * and it is thrown
      */
@@ -59,8 +59,19 @@ final class FilePlaces
     public static function deleteFile(?string $disk, ?string $path): void
     {
         if ($disk !== null && $path !== null) {
-            self::deleteFrom($disk, $path, static fn (FilesystemAdapter $storage): bool => $storage->delete($path));
+            self::deleteFiles($disk, [$path]);
         }
+    }
+
+    /**
+     * Delete the files that a row held
+     *
+     * @param  non-empty-list<string>  $paths
+     * @return bool Whether the disk has none of them any more
+     */
+    public static function deleteFiles(string $disk, array $paths): bool
+    {
+        return self::deleteFrom($disk, $paths[0], static fn (FilesystemAdapter $storage): bool => $storage->delete($paths));
     }
 
     /**
@@ -69,17 +80,22 @@ final class FilePlaces
     public static function deleteFolder(string $folder, ?string ...$named): void
     {
         foreach (self::disksOf(...$named) as $disk) {
-            self::deleteFrom($disk, $folder, static fn (FilesystemAdapter $storage): bool => $storage->deleteDirectory($folder));
+            self::deleteFolderOn($disk, $folder);
         }
     }
 
+    public static function deleteFolderOn(string $disk, string $folder): bool
+    {
+        return self::deleteFrom($disk, $folder, static fn (FilesystemAdapter $storage): bool => $storage->deleteDirectory($folder));
+    }
+
     /**
-     * The row is gone or names another file already, so a disk that does not answer stops nothing: the log has the disk, the path
-     * and the reason for the operator
+     * A disk that does not answer stops nothing: the log has the disk, the path and the reason for the operator. Most callers have
+     * no row any more, so nothing else says it
      *
      * @param  Closure(FilesystemAdapter): bool  $delete
      */
-    private static function deleteFrom(string $disk, string $path, Closure $delete): void
+    private static function deleteFrom(string $disk, string $path, Closure $delete): bool
     {
         try {
             $storage = self::open($disk);
@@ -94,5 +110,7 @@ final class FilePlaces
         if ($reason !== null) {
             Log::error('Files of a row that is gone are still on their disk', ['disk' => $disk, 'path' => $path, 'reason' => $reason]);
         }
+
+        return $reason === null;
     }
 }

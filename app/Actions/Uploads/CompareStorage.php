@@ -19,7 +19,6 @@ use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use League\Flysystem\FileAttributes;
 
 /**
@@ -73,8 +72,8 @@ final class CompareStorage implements ComparesStorage
      */
     private static function folders(array &$found, string $disk, string $root, array $communities, Closure $unitOf, Closure $rowsOf, CarbonInterface $before): void
     {
-        $storage = Storage::disk($disk);
-        foreach (array_unique([...array_map(basename(...), $storage->directories($root)), ...$communities]) as $community) {
+        $storage = FilePlaces::open($disk);
+        foreach (array_unique([...array_map(basename(...), $storage?->directories($root) ?? []), ...$communities]) as $community) {
             $files = self::files($storage, $root.'/'.$community, $unitOf);
             self::difference($found, $files, $rowsOf($community), $before);
         }
@@ -90,7 +89,7 @@ final class CompareStorage implements ComparesStorage
         $current = FilePlaces::diskOfNewImages();
         $named = CommunityResource::query()->whereNotNull('captured_images_disk')->distinct()->get(['captured_images_disk']);
         foreach (FilePlaces::disksOf(...$named->map(static fn (CommunityResource $resource): ?string => $resource->captured_images_disk)->all()) as $disk) {
-            $files = self::files(Storage::disk($disk), 'community-resources', static fn (string $path): string => implode('/', array_slice(explode('/', $path), 0, 3)));
+            $files = self::files(FilePlaces::open($disk), 'community-resources', static fn (string $path): string => implode('/', array_slice(explode('/', $path), 0, 3)));
             $rows = [];
             // Each resource has a row, also one without an article: it names no disk and has no files, and that is no difference
             $resources = CommunityResource::query()->select(['id', 'cuid', 'captured_images_bytes', 'created_at'])
@@ -132,15 +131,15 @@ final class CompareStorage implements ComparesStorage
 
     /**
      * What the files of a folder take, by the row that they belong to, with the time of the youngest one. The size and the time
-     * come with the list: no request for each file
+     * come with the list: no request for each file. A disk that the configuration does not have holds nothing
      *
      * @param  Closure(string): string  $unitOf
      * @return array<string, array{bytes: int, at: int}>
      */
-    private static function files(FilesystemAdapter $disk, string $folder, Closure $unitOf): array
+    private static function files(?FilesystemAdapter $disk, string $folder, Closure $unitOf): array
     {
         $files = [];
-        foreach ($disk->getDriver()->listContents($folder, true) as $file) {
+        foreach ($disk?->getDriver()->listContents($folder, true) ?? [] as $file) {
             if (! $file instanceof FileAttributes) {
                 continue;
             }

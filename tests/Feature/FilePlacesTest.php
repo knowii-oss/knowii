@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Communities\ExportCommunity;
 use App\Actions\Users\ExportUser;
 use App\Contracts\Communities\DeletesCommunities;
 use App\Contracts\Resources\DeletesCommunityResources;
@@ -17,6 +18,7 @@ use App\Models\User;
 use App\Models\UserIdentity;
 use App\Support\ArticleImages;
 use App\Support\CommunityResourceFiles;
+use App\Support\CourseMaterials;
 use App\Support\Files\FilePlaces;
 use App\Support\ResourceImages;
 use App\Support\StorageUse;
@@ -29,6 +31,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Jetstream\Contracts\DeletesUsers;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tests\StorageFiles;
 
 /*
@@ -392,6 +395,83 @@ test('the images of the other articles go when one row names a disk that is not 
 
     expect(placesCount())->toBe(['public' => 0, 'archive' => 0]);
 });
+
+test('the files of a community go when one row of each kind names a disk that is not in the configuration', function () {
+    $c = $this->c;
+    $course = StorageFiles::space($c['community'], KnowiiSpaceType::Course);
+    $events = StorageFiles::space($c['community'], KnowiiSpaceType::Events);
+    foreach (['uploads', 'course_materials', 'replays'] as $table) {
+        [StorageFiles::image($c['member'], $c['community']), StorageFiles::material($c['owner'], $course), StorageFiles::film(StorageFiles::event($c['community'], $events))];
+        placesGone($table, (int) DB::table($table)->max('id'), 'disk');
+    }
+    $left = static fn (): array => [count(Storage::disk('public')->allFiles()), count(Storage::disk('local')->allFiles()), count(Storage::disk('replays')->allFiles())];
+    expect($left())->toBe([9, 3, 3]);
+    Log::spy();
+
+    app(DeletesCommunities::class)->delete($c['owner'], $c['community']);
+
+    // The folder of the films goes as a whole. The other two files are for the operator
+    expect($left())->toBe([3, 1, 0]);
+    Log::shouldHaveReceived('error')->with('Files of a row that is gone are still on their disk', Mockery::on(static fn (array $context): bool => $context['disk'] === 'gone'))->times(3);
+});
+
+test('the export of a community goes on when a disk is not in the configuration', function () {
+    $course = StorageFiles::space($this->c['community'], KnowiiSpaceType::Course);
+    [$there, $gone] = [StorageFiles::image($this->c['member'], $this->c['community']), StorageFiles::image($this->c['member'], $this->c['community'])];
+    $material = StorageFiles::material($this->c['owner'], $course);
+    placesGone('uploads', $gone->id, 'disk');
+    placesGone('course_materials', $material->id, 'disk');
+
+    $zip = new ZipArchive;
+    $zip->open(app(ExportCommunity::class)->export($this->c['community']->fresh()));
+    $files = array_column(json_decode((string) $zip->getFromName('uploads.json'), true)['uploads'], 'file', 'cuid');
+
+    expect($files)->toBe([$there->cuid => 'files/uploads/'.$there->cuid.'-'.$there->cuid.'.webp', $gone->cuid => null]);
+});
+
+test('storage:compare counts the files of a disk that is not in the configuration as missing', function () {
+    $c = $this->c;
+    $rows = ['uploads' => StorageFiles::image($c['member'], $c['community'])->id, 'course_materials' => StorageFiles::material($c['owner'], StorageFiles::space($c['community'], KnowiiSpaceType::Course))->id, 'replays' => StorageFiles::film(StorageFiles::event($c['community']))->id];
+    $article = StorageFiles::article($this->library);
+    $this->travel(2)->days();
+    expect(array_values(app(ComparesStorage::class)->compare()))->toBe([0, 0, 0]);
+
+    foreach ($rows as $table => $id) {
+        placesGone($table, $id, 'disk');
+    }
+    placesGone('community_resources', $article->id, 'captured_images_disk');
+
+    // Each file is there without a row that names its disk
+    expect(array_values(app(ComparesStorage::class)->compare()))->toBe([4, 4, 0]);
+});
+
+test('uploads:prune keeps the row of a file that stays, and goes on', function () {
+    [$gone, $there] = [StorageFiles::image($this->c['member'], $this->c['community']), StorageFiles::image($this->c['member'], $this->c['community'])];
+    placesGone('uploads', $gone->id, 'disk');
+    $this->travel(30)->days();
+
+    $this->artisan('uploads:prune')->expectsOutputToContain('Unused uploads deleted: 1')->assertSuccessful();
+
+    expect($gone->fresh())->not->toBeNull()->and($there->fresh())->toBeNull();
+});
+
+test('a course file of a disk that is not in the configuration does not exist', function () {
+    $material = StorageFiles::material($this->c['owner'], StorageFiles::space($this->c['community'], KnowiiSpaceType::Course));
+    placesGone('course_materials', $material->id, 'disk');
+
+    expect(fn () => CourseMaterials::download($material->fresh()))->toThrow(NotFoundHttpException::class);
+});
+
+test('the way back of the migration stops when a row names another disk than the setting', function (string $table, string $column) {
+    $migration = require database_path('migrations/2027_01_06_100000_name_the_disk_of_each_image.php');
+    placesAvatar($this->c['member']);
+    placesArticle();
+    DB::table($table)->whereNotNull($column)->update([$column => 'archive']);
+
+    expect(fn () => $migration->down())->toThrow(RuntimeException::class, "Images of the table \"{$table}\" are on another disk than \"public\" (UPLOADS_DISK)")
+        ->and(Schema::hasColumns('users', ['avatar_disk']))->toBeTrue()
+        ->and(Schema::hasColumns('community_resources', ['captured_images_disk']))->toBeTrue();
+})->with([['users', 'avatar_disk'], ['resources', 'cover_image_disk'], ['resources', 'favicon_disk'], ['community_resources', 'captured_images_disk']]);
 
 /*
  * A capture that stops keeps the images of the text that is stored

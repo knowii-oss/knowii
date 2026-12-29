@@ -3,7 +3,7 @@
 namespace App\Support;
 
 use App\Constants;
-use Illuminate\Support\Facades\Storage;
+use App\Support\Files\FilePlaces;
 
 /**
  * The files of an uploaded image (#1178, #1207): the original, and its smaller versions next to it
@@ -25,7 +25,7 @@ final class UploadFiles
      * a crash, are included: deleting a missing file does nothing.
      *
      * @param  list<int>|null  $sizes
-     * @return list<string>
+     * @return non-empty-list<string>
      */
     public static function paths(string $path, ?array $sizes): array
     {
@@ -39,9 +39,10 @@ final class UploadFiles
 
     /**
      * @param  list<int>|null  $sizes
+     * @return bool Whether the disk has none of them any more
      */
-    public static function delete(string $disk, string $path, ?array $sizes): void
+    public static function delete(string $disk, string $path, ?array $sizes): bool
     {
-        Storage::disk($disk)->delete(self::paths($path, $sizes));
+        return FilePlaces::deleteFiles($disk, self::paths($path, $sizes));
     }
 }

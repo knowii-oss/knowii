@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * The row of an image names its disk (#1945), as the rows of an upload, a course file and a film do:
@@ -15,6 +16,8 @@ use Illuminate\Support\Facades\DB;
  * before its first change. A check then holds that an image has a disk. It is added
  * `NOT VALID`, then validated in a step of its own (the model is add_notice_to_chat_messages), and the rows are filled again
  * in between, for an image that came after the first time. Each step can run again, so a run that stopped goes on.
+ *
+ * The way back stops before its first change when a row names another disk than the setting.
  */
 return new class extends Migration
 {
@@ -33,8 +36,7 @@ return new class extends Migration
 
     public function up(): void
     {
-        $disk = config('filesystems.uploads_disk');
-        $disk = is_string($disk) && $disk !== '' ? $disk : 'public';
+        $disk = self::diskOfTheSetting();
         if (config('filesystems.disks.'.$disk) === null) {
             throw new RuntimeException("The disk \"{$disk}\" (UPLOADS_DISK) is not in config/filesystems.php. Set UPLOADS_DISK to the disk that holds the images, then run the migration again. Nothing is changed yet.");
         }
@@ -55,9 +57,24 @@ return new class extends Migration
 
     public function down(): void
     {
+        // The code of before finds every image on the disk of the setting
+        $disk = self::diskOfTheSetting();
+        foreach (self::DISKS as [$table, $column]) {
+            if (Schema::hasColumn($table, $column) && DB::table($table)->where($column, '!=', $disk)->exists()) {
+                throw new RuntimeException("Images of the table \"{$table}\" are on another disk than \"{$disk}\" (UPLOADS_DISK), and the version of before finds none of them there. Move them to this disk first. Nothing is changed yet.");
+            }
+        }
+
         // The check of a column goes with it
         foreach (self::DISKS as [$table, $column]) {
             DB::statement("ALTER TABLE {$table} DROP COLUMN IF EXISTS {$column}");
         }
+    }
+
+    private static function diskOfTheSetting(): string
+    {
+        $disk = config('filesystems.uploads_disk');
+
+        return is_string($disk) && $disk !== '' ? $disk : 'public';
     }
 };
