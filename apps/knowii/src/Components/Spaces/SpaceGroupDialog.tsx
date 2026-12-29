@@ -3,7 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import type { SpaceGroup, SpaceGroupForm } from '@knowii/common';
 import { knowiiApiClient, spaceGroupFormSchema, useAppData } from '@knowii/common';
 import { useEffect } from 'react';
-import { Button, Dialog, InputError, InputLabel, TextInput } from '@/Components/ui';
+import { Button, Dialog, DialogCloseButton, InputError, InputLabel, TextInput } from '@/Components/ui';
 import { useCanSend } from '../../use-can-send';
 import { refusalBesideFields } from '@/refusal-words';
 
@@ -54,13 +54,12 @@ export function SpaceGroupDialog({ open, communityCuid, spaceGroup, onClose, onS
     <Dialog
       open={open}
       onClose={onClose}
+      sending={form.formState.isSubmitting}
       title={spaceGroup ? 'Rename the space group' : 'New space group'}
       description="Space groups organize the spaces in the navigation of the community."
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
+          <DialogCloseButton>Cancel</DialogCloseButton>
           <Button type="submit" form="space-group-form" disabled={!canSend} loading={form.formState.isSubmitting}>
             {spaceGroup ? 'Save' : 'Create'}
           </Button>

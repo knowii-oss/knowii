@@ -95,9 +95,10 @@ export function CreateResourceDialog({ open, communityCuid, space, onClose, onRe
   return (
     <Dialog
       open={open}
-      onClose={submitting ? () => undefined : onClose}
-      // Escape, a click outside and "Cancel" ask before they lose the text (#1563). The dialog does not close while it sends.
+      onClose={onClose}
+      // Escape, a click outside and "Cancel" ask before they lose the text (#1563)
       hasUnsavedChanges={form.formState.isDirty && !submitting}
+      sending={submitting}
       size="lg"
       title={
         <>
@@ -115,7 +116,7 @@ export function CreateResourceDialog({ open, communityCuid, space, onClose, onRe
           <Button variant="ghost" onClick={() => form.reset(EMPTY_FORM)} disabled={submitting}>
             Reset
           </Button>
-          <DialogCloseButton disabled={submitting}>Cancel</DialogCloseButton>
+          <DialogCloseButton>Cancel</DialogCloseButton>
           <Button type="submit" form="resource-form" loading={submitting}>
             {submitting && capture ? 'Reading the page…' : 'Add'}
           </Button>

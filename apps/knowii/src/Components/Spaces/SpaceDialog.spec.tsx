@@ -98,6 +98,28 @@ describe('SpaceDialog access groups (#1241)', () => {
     );
   });
 
+  it('sends no groups for a space that every member reads, also after a choice of groups (#1595)', async () => {
+    const create = vi
+      .spyOn(knowiiApiClient.communities.spaces, 'create')
+      .mockResolvedValue({ ok: true, message: '', data: { cuid: 's1', name: 'Lounge' } as Space });
+    renderDialog();
+    const dialog = await screen.findByRole('dialog', { name: 'New space' });
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Lounge');
+    const choose = async (visibility: RegExp) => {
+      await userEvent.click(within(dialog).getByRole('button', { name: /Who can read/ }));
+      await userEvent.click(await screen.findByRole('option', { name: visibility }));
+    };
+    await choose(/^Access groups only/);
+    await userEvent.click(await within(dialog).findByRole('checkbox', { name: 'Team' }));
+    await choose(/^Members/);
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    expect(create.mock.calls[0]?.[1]).toMatchObject({ name: 'Lounge', visibility: 'members' });
+    expect(create.mock.calls[0]?.[1]).not.toHaveProperty('access_groups');
+  });
+
   it('gives the focus to the field that the server refuses, and "Create" works again (#1393)', async () => {
     const create = vi.spyOn(knowiiApiClient.communities.spaces, 'create').mockResolvedValue({
       ok: false,

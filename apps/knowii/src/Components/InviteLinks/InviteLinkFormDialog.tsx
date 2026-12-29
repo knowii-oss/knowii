@@ -30,6 +30,7 @@ import { InvitationGrantsPicker, NO_INVITATION_GRANTS } from '@/Components/Commu
 import { daysError, daysOf, lengthOfDays, NO_END } from '@/Components/Communities/AccessEnd';
 import { INVITE_LINK_WORDS } from './invite-link-words';
 import { useCopyInviteLink } from './use-copy-invite-link';
+import { wordsBesideFields } from '@/refusal-words';
 
 /**
  * A group of the community, with whether a rule on an entitlement feeds it (a link cannot give it)
@@ -215,27 +216,24 @@ export function InviteLinkFormDialog({
     }
 
     if (!result.ok) {
-      let shown = false;
-      for (const [field, messages] of Object.entries(result.errors)) {
-        const message = messages[0];
-        if (!message) {
-          continue;
-        }
+      const beside = wordsBesideFields(result, (field, message) => {
         if (field === 'name' || field === 'max_uses') {
           form.setError(field, { message });
-          shown = true;
-        } else if (field === 'expires_at') {
-          form.setError('ends_date', { message });
-          shown = true;
-        } else if (field === 'access_groups' || field === 'access_days' || field === 'member_tags') {
-          setGrantsError(message);
-          shown = true;
+          return true;
         }
-      }
-      if (shown) {
-        refused();
-      } else {
-        showToast({ severity: 'error', summary: result.message });
+        if (field === 'expires_at') {
+          form.setError('ends_date', { message });
+          return true;
+        }
+        if (field === 'access_groups' || field === 'access_days' || field === 'member_tags') {
+          setGrantsError(message);
+          return true;
+        }
+        return false;
+      });
+      refused();
+      if (beside !== null) {
+        showToast({ severity: 'error', summary: beside });
       }
       return;
     }
@@ -302,6 +300,7 @@ export function InviteLinkFormDialog({
       onClose={onClose}
       title={link === null ? INVITE_LINK_WORDS.newTitle : INVITE_LINK_WORDS.editTitle(link.name)}
       hasUnsavedChanges={(form.formState.isDirty || grantsChanged) && !busy}
+      sending={busy}
       footer={
         <>
           <DialogCloseButton>{INVITE_LINK_WORDS.cancel}</DialogCloseButton>

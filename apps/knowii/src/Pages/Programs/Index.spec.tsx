@@ -137,12 +137,12 @@ describe('the order of the programs, and the archived ones (#1868)', () => {
   });
 
   it('asks for the list of now when the server refuses the order: another manager made or archived a program', async () => {
-    reorder.mockResolvedValueOnce({ ok: false, status: 422, message: 'x', errors: {} });
+    reorder.mockResolvedValueOnce({ ok: false, status: 422, message: 'Send every program once.', errors: {} });
     show(all, true);
     await press('Change the order');
     await press('^Move up: .*Read music');
     await waitFor(() => expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['programs', 'canManage'] }));
-    expect(screen.getByText('The order did not change. Try again.')).toBeInTheDocument();
+    expect(screen.getByText('Send every program once.')).toBeInTheDocument();
   });
 
   it('is not there for a member or for one program, and closes when the second program goes', async () => {

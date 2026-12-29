@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {
   AccessGroup,
@@ -46,6 +46,7 @@ vi.mock('@inertiajs/react', () => ({
 
 const communities = knowiiApiClient.communities;
 const nothing = () => undefined;
+const closed = vi.fn();
 const now = new Date('2026-12-20T09:00:00Z');
 
 const SPACE_GROUPS = [{ cuid: 'sg1', name: 'Start', position: 1 }] as SpaceGroup[];
@@ -144,12 +145,14 @@ const comments = (
 
 interface Form {
   /** The call that the server refuses */
-  call: () => { mockResolvedValue: (value: never) => { mock: { calls: unknown[] } } };
+  call: () => { mockResolvedValue: (value: never) => { mock: { calls: unknown[] } }; mockReturnValue: (value: never) => unknown };
   /** Shows the form and writes in it */
   open: () => Promise<void>;
   button: string;
   /** The field of the server whose error the form shows, and a control with the words that stay */
   refused: string;
+  /** Fields of the server that this form does not show */
+  hidden?: string[];
   label: string | RegExp;
   words: string;
 }
@@ -158,7 +161,7 @@ const FORMS: Record<string, Form> = {
   'a new post': {
     call: () => vi.spyOn(communities.posts, 'create'),
     open: async () => {
-      show(<PostComposer open communityCuid="c" spaceCuid="s" spaceName="Talk" canModerate={false} onClose={nothing} onSaved={nothing} />);
+      show(<PostComposer open communityCuid="c" spaceCuid="s" spaceName="Talk" canModerate={false} onClose={closed} onSaved={nothing} />);
       await write('Title', 'Field notes');
       await userEvent.type(document.querySelector('#post-body') as HTMLElement, 'What I saw');
     },
@@ -170,7 +173,7 @@ const FORMS: Record<string, Form> = {
   'a new page': {
     call: () => vi.spyOn(communities.pages, 'create'),
     open: async () => {
-      show(<PageEditor open communityCuid="c" spaceCuid="s" spaceName="Guides" mode="page" onClose={nothing} onSaved={nothing} />);
+      show(<PageEditor open communityCuid="c" spaceCuid="s" spaceName="Guides" mode="page" onClose={closed} onSaved={nothing} />);
       await write('Title', 'Field notes');
       await userEvent.type(document.querySelector('#page-body') as HTMLElement, 'What I saw');
     },
@@ -179,10 +182,35 @@ const FORMS: Record<string, Form> = {
     label: 'Title',
     words: 'Field notes',
   },
+  'a new lesson': {
+    call: () => vi.spyOn(communities.pages, 'create'),
+    open: async () => {
+      show(<PageEditor open communityCuid="c" spaceCuid="s" spaceName="Course" mode="lesson" onClose={closed} onSaved={nothing} />);
+      await write('Title', 'Field notes');
+      await userEvent.type(document.querySelector('#page-body') as HTMLElement, 'What I saw');
+      await write(/^Video/, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+    },
+    button: 'Create',
+    refused: 'video_url',
+    label: /^Video/,
+    words: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+  },
+  'a new section, whose form shows no text': {
+    call: () => vi.spyOn(communities.pages, 'create'),
+    open: async () => {
+      show(<PageEditor open communityCuid="c" spaceCuid="s" spaceName="Course" mode="section" onClose={closed} onSaved={nothing} />);
+      await write('Title', 'Basics');
+    },
+    button: 'Create',
+    refused: 'title',
+    hidden: ['body', 'video_url'],
+    label: 'Title',
+    words: 'Basics',
+  },
   'a quiz': {
     call: () => vi.spyOn(communities.quizzes, 'save'),
     open: async () => {
-      show(<QuizEditor open communityCuid="c" spaceCuid="s" pageCuid="p" quiz={null} onClose={nothing} onChanged={nothing} />);
+      show(<QuizEditor open communityCuid="c" spaceCuid="s" pageCuid="p" quiz={null} onClose={closed} onChanged={nothing} />);
       await write('Question', 'What is 2 + 2?');
       await write('Choice 1 of question 1', 'Three');
       await write('Choice 2 of question 1', 'Four');
@@ -197,19 +225,21 @@ const FORMS: Record<string, Form> = {
     call: () => vi.spyOn(communities.spaces, 'create'),
     open: async () => {
       show(
-        <SpaceDialog open communityCuid="c" spaceGroups={SPACE_GROUPS} defaultSpaceGroupCuid="sg1" onClose={nothing} onSaved={nothing} />,
+        <SpaceDialog open communityCuid="c" spaceGroups={SPACE_GROUPS} defaultSpaceGroupCuid="sg1" onClose={closed} onSaved={nothing} />,
       );
       await write('Name', 'Lounge');
     },
     button: 'Create',
     refused: 'name',
+    // The form of a space for every member
+    hidden: ['access_groups', 'url'],
     label: 'Name',
     words: 'Lounge',
   },
   'a new space group': {
     call: () => vi.spyOn(communities.spaceGroups, 'create'),
     open: async () => {
-      show(<SpaceGroupDialog open communityCuid="c" onClose={nothing} onSaved={nothing} />);
+      show(<SpaceGroupDialog open communityCuid="c" onClose={closed} onSaved={nothing} />);
       await write('Name', 'Courses');
     },
     button: 'Create',
@@ -220,7 +250,7 @@ const FORMS: Record<string, Form> = {
   'the first space': {
     call: () => vi.spyOn(communities.spaces, 'create'),
     open: async () => {
-      show(<FirstSpaceDialog open communityCuid="c" personal={false} spaceHref={(space) => space.slug} onClose={nothing} />);
+      show(<FirstSpaceDialog open communityCuid="c" personal={false} spaceHref={(space) => space.slug} onClose={closed} />);
       await userEvent.clear(await field('Name'));
       await write('Name', 'Lounge');
     },
@@ -233,7 +263,7 @@ const FORMS: Record<string, Form> = {
     call: () => vi.spyOn(knowiiApiClient.resources, 'create'),
     open: async () => {
       const space = { cuid: 's', name: 'Links', slug: 'links', type: 'resources' } as Space;
-      show(<CreateResourceDialog open communityCuid="c" space={space} onClose={nothing} onResourceCreated={nothing} />);
+      show(<CreateResourceDialog open communityCuid="c" space={space} onClose={closed} onResourceCreated={nothing} />);
       await write('Link', 'https://example.com/article');
     },
     button: 'Add',
@@ -251,7 +281,7 @@ const FORMS: Record<string, Form> = {
           communityCuid="c"
           currentUserCuid="ada1"
           initialMembers={[bruno]}
-          onClose={nothing}
+          onClose={closed}
           onStarted={nothing}
         />,
       );
@@ -265,7 +295,7 @@ const FORMS: Record<string, Form> = {
   'a new community': {
     call: () => vi.spyOn(communities, 'create'),
     open: async () => {
-      show(<CreateCommunityDialog visible onHide={nothing} onCommunityCreated={nothing} />);
+      show(<CreateCommunityDialog visible onHide={closed} onCommunityCreated={nothing} />);
       await write('Name', 'Gardeners');
       await screen.findByText('This name is available.');
     },
@@ -395,6 +425,7 @@ const GROUP_RIGHTS = {
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  closed.mockClear();
   window.localStorage.clear();
   Element.prototype.scrollIntoView = vi.fn();
   Object.defineProperty(globalThis, 'route', { value: (name: string) => `/${name}`, writable: true });
@@ -405,14 +436,19 @@ beforeEach(() => {
   vi.spyOn(communities.accessGroups, 'list').mockResolvedValue({ ok: true, message: '', data: [group] });
 });
 
-describe.each(Object.entries(FORMS))('%s that the server refuses', (_name, { call, open, button, refused, label, words }) => {
-  it.each([
+const refusal = (answer: object) => ({ ok: false, message: 'Choose other words.', ...answer }) as never;
+
+describe.each(Object.entries(FORMS))('%s that the server refuses', (_name, { call, open, button, refused, hidden = [], label, words }) => {
+  it.each<[string, { status: number; errors: Record<string, string[]> }]>([
     ['at its field', { status: 400, errors: { [refused]: ['Choose other words.'] } }],
     // A rule of the server about something that the form does not show
-    ['beside the form', { status: 400, errors: { somewhere_else: ['Choose other words.'] } }],
+    ...[...hidden, 'somewhere_else'].map((name): [string, { status: number; errors: Record<string, string[]> }] => [
+      `beside the form (${name})`,
+      { status: 400, errors: { [name]: ['Choose other words.'] } },
+    ]),
     ['beside the form, without a field', { status: 500, errors: {} }],
   ])('says it once, %s, keeps the words, and sends them again', async (_place, answer) => {
-    const api = call().mockResolvedValue({ ok: false, message: 'Choose other words.', ...answer } as never);
+    const api = call().mockResolvedValue(refusal(answer));
     await open();
 
     await press(button);
@@ -421,7 +457,49 @@ describe.each(Object.entries(FORMS))('%s that the server refuses', (_name, { cal
     expect(await field(label)).toHaveValue(words);
     await press(button);
     await waitFor(() => expect(api.mock.calls).toHaveLength(2));
-    await waitFor(() => expect(screen.getAllByText('Choose other words.').length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getByRole('button', { name: button })).not.toHaveAttribute('aria-busy', 'true'));
+    // In the form, the text is there once. As a message, each press has its own: a screen reader hears that it did not work again
+    const messages = within(screen.getByRole('region', { name: 'Status messages', hidden: true })).queryAllByText(
+      'Choose other words.',
+    ).length;
+    const inTheForm = screen.getAllByText('Choose other words.').length - messages;
+    expect([
+      [1, 0],
+      [0, 2],
+    ]).toContainEqual([inTheForm, messages]);
+    if (refused in answer.errors) {
+      expect(messages).toBe(0);
+    }
     expect(await field(label)).toHaveValue(words);
   });
+});
+
+describe('a dialog whose form is on its way', () => {
+  // The forms of a page have no way to close
+  const IN_A_PAGE = ['an invitation', 'a new access group', 'a decision on a report', 'a new comment', 'a reply', 'a comment that changes'];
+
+  it.each(Object.entries(FORMS).filter(([name]) => !IN_A_PAGE.includes(name)))(
+    'stays open for the refusal, whatever the person presses: %s',
+    async (_name, { call, open, button, refused, label, words }) => {
+      let answer: (value: never) => void = nothing;
+      const api = call();
+      api.mockReturnValue(new Promise((resolve) => (answer = resolve)) as never);
+      await open();
+      await press(button);
+      await waitFor(() => expect(api).toHaveBeenCalled());
+
+      await userEvent.keyboard('{Escape}');
+      await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+      const cancel = screen.queryByRole('button', { name: 'Cancel' });
+      if (cancel) {
+        await userEvent.click(cancel);
+      }
+      expect(closed).not.toHaveBeenCalled();
+
+      await act(async () => answer(refusal({ status: 400, errors: { [refused]: ['Choose other words.'] } })));
+      expect(await screen.findAllByText('Choose other words.')).toHaveLength(1);
+      expect(await field(label)).toHaveValue(words);
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    },
+  );
 });

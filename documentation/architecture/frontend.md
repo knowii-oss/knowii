@@ -100,7 +100,9 @@ The policy has no `'unsafe-inline'` for scripts or styles ([ADR 0007](../adr/000
    2. Else the words of the application, for each action the same: `REFUSAL_WORDS` for no answer, 401, 403, 404, 419 and 429.
    3. Else what did not work: `couldNot('save the post')`, which each function of the client names.
 
-   `refusals.spec.ts` calls every function of the client with every kind of answer, so a new function cannot show "Internal Server Error". `screen-words.spec.ts` reads every text of the source and refuses "Failed to", "Please", "successfully", "Try again later" and "Success".
+   A call that goes to a page and not to the API (the password question, the second factor) has the same words: `wordsOfFailedRequest()` (`refusal-words.ts`).
+
+   `refusals.spec.ts` calls every function of the client with every kind of answer, so a new function cannot show "Internal Server Error". `screen-words.spec.ts` reads every text of the source and refuses "Failed to", "Please", "successfully", "Try again later", "Success" and a failure without its cause ("Something went wrong", "Unable to").
 
 6. A form shows a refusal once. `refusalBesideFields()` (`refusal-words.ts`) puts each text at its field and gives back what no field shows, for a toast. The list of its fields names exactly the ones that render an `InputError`: a text for another field would else be lost. `InputError` is an alert, so a screen reader reads it without a toast.
 

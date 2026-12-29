@@ -12,16 +12,19 @@ import {
   TWO_FACTOR_SECRET_KEY_URL,
   useAppData,
   useTypedPage,
-  couldNot,
 } from '@knowii/common';
 import { FaKey } from 'react-icons/fa';
 import ActionSection from '@/Components/ActionSection';
 import ConfirmsPassword from '@/Components/ConfirmsPassword';
-import { Button, FormField, TextInput } from '@/Components/ui';
+import { Button, FormField, TextInput, useFocusAfterRender } from '@/Components/ui';
+import type { FailedRequest } from '@/refusal-words';
+import { wordsOfFailedRequest } from '@/refusal-words';
 
 interface Props {
   requiresConfirmation: boolean;
 }
+
+export const RECOVERY_CODES_NOT_SHOWN = 'Your new recovery codes are ready, but we could not show them. Choose "Show the recovery codes".';
 
 /**
  * Two-factor authentication (#690) on top of Fortify: turn it on (QR code and setup key), confirm it with a code, see
@@ -43,6 +46,8 @@ export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Pr
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
   const confirmationForm = useForm({ code: '' });
   const codeInput = useRef<HTMLInputElement>(null);
+  const showCodesButton = useRef<HTMLButtonElement>(null);
+  const focusAfterRender = useFocusAfterRender();
 
   const twoFactorEnabled = !enabling && user?.two_factor_enabled === true;
 
@@ -55,14 +60,22 @@ export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Pr
     setRecoveryCodes([]);
   }
 
-  const showQrCode = () => axios.get<{ svg: string }>(route(TWO_FACTOR_QR_CODE_URL)).then((response) => setQrCode(response.data.svg));
-  const showSetupKey = () =>
-    axios.get<{ secretKey: string }>(route(TWO_FACTOR_SECRET_KEY_URL)).then((response) => setSetupKey(response.data.secretKey));
-  const showRecoveryCodes = () =>
-    axios.get<string[]>(route(TWO_FACTOR_RECOVERY_CODES_URL)).then((response) => setRecoveryCodes(response.data));
+  const loadRecoveryCodes = () => axios.get<string[]>(route(TWO_FACTOR_RECOVERY_CODES_URL)).then((response) => response.data);
+  const notDone = (action: string) => (reason: FailedRequest) =>
+    showToast({ severity: 'error', summary: wordsOfFailedRequest(reason, action) });
 
-  const notDone = (action: string) => () => showToast({ severity: 'error', summary: couldNot(action) });
-  const loadSetUp = () => Promise.all([showQrCode(), showSetupKey(), showRecoveryCodes()]).catch(notDone('load the code to scan'));
+  // All of it or nothing: without the QR code, the button "Show the QR code" stays for the next try
+  const loadSetUp = () =>
+    Promise.all([
+      axios.get<{ svg: string }>(route(TWO_FACTOR_QR_CODE_URL)),
+      axios.get<{ secretKey: string }>(route(TWO_FACTOR_SECRET_KEY_URL)),
+      loadRecoveryCodes(),
+    ]).then(([qr, key, codes]) => {
+      setQrCode(qr.data.svg);
+      setSetupKey(key.data.secretKey);
+      setRecoveryCodes(codes);
+    }, notDone('load the code to scan'));
+  const showRecoveryCodes = () => loadRecoveryCodes().then(setRecoveryCodes, notDone('load the recovery codes'));
 
   const enable = () => {
     setEnabling(true);
@@ -104,10 +117,16 @@ export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Pr
   };
 
   const regenerateRecoveryCodes = () => {
-    axios
-      .post(route(TWO_FACTOR_REGENERATE_RECOVERY_CODES_URL))
-      .then(() => showRecoveryCodes())
-      .catch(notDone('make new recovery codes'));
+    void axios.post(route(TWO_FACTOR_REGENERATE_RECOVERY_CODES_URL)).then(
+      () =>
+        loadRecoveryCodes().then(setRecoveryCodes, () => {
+          // The new codes are there, so the ones on the screen open nothing any more
+          setRecoveryCodes([]);
+          focusAfterRender(() => showCodesButton.current);
+          showToast({ severity: 'error', summary: RECOVERY_CODES_NOT_SHOWN });
+        }),
+      notDone('make new recovery codes'),
+    );
   };
 
   const disable = () => {
@@ -234,9 +253,9 @@ export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Pr
               </ConfirmsPassword>
             )}
             {recoveryCodes.length === 0 && !confirming && (
-              <ConfirmsPassword withSecondFactorCode onConfirm={() => void showRecoveryCodes().catch(notDone('load the recovery codes'))}>
+              <ConfirmsPassword withSecondFactorCode onConfirm={() => void showRecoveryCodes()}>
                 {(start) => (
-                  <Button variant="secondary" onClick={start}>
+                  <Button ref={showCodesButton} variant="secondary" onClick={start}>
                     Show the recovery codes
                   </Button>
                 )}

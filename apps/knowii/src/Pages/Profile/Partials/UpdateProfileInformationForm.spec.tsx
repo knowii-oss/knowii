@@ -44,15 +44,19 @@ vi.mock('@knowii/common', async (importOriginal) => ({
   useTypedPage: () => page,
 }));
 vi.mock('ziggy-js', () => ({ useRoute: () => (name: string) => `/route/${name}` }));
+// Whether the visit of a link works
+const server = vi.hoisted(() => ({ answers: true }));
 vi.mock('@inertiajs/react', async () => {
   const { useState } = await import('react');
   return {
-    Link: (props: { href: string; children: ReactNode; onClick?: () => void }) => (
+    Link: (props: { href: string; children: ReactNode; onSuccess?: () => void }) => (
       <a
         href={props.href}
         onClick={(event) => {
           event.preventDefault();
-          props.onClick?.();
+          if (server.answers) {
+            props.onSuccess?.();
+          }
         }}
       >
         {props.children}
@@ -239,6 +243,16 @@ describe('the headline of the profile form (#1688)', () => {
 
     expect(screen.getByRole('textbox', { name: 'Headline' })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: HEADLINE_SWITCH })).toBeDisabled();
+  });
+
+  it('says nothing about an email that did not go', async () => {
+    server.answers = false;
+    renderForm({ ...user, email_verified_at: null });
+
+    await userEvent.click(screen.getByRole('link', { name: 'Send the verification email again' }));
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    server.answers = true;
   });
 
   it('says that the verification email went, and what to open (#1572)', async () => {

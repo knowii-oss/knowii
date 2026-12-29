@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 // The words that no screen says (`documentation/conventions/rules.md`, "Words on the screen", #1595). This reads every text of the
 // source: the strings, the templates and the words between two tags, never the comments. It does not see a text that the server
-// sends: `refusals.spec.ts` of the API client holds these.
+// sends (`refusals.spec.ts` of the API client holds these), nor one that the code puts together from two strings.
 
 const ROOT = `${import.meta.dirname}/../../../`;
 const SOURCES = ['apps/knowii/src/', 'libs/common/src/'];
@@ -14,12 +14,24 @@ const RULES: Record<string, { pattern: RegExp; instead: string }> = {
   Please: { pattern: /\b[Pp]lease\b/, instead: 'say what to do: "Wait a minute, then try again."' },
   successfully: { pattern: /\bsuccessfully\b/, instead: 'say what is true now: "Post saved"' },
   'try again later': { pattern: /\b[Tt]ry again later\b/, instead: 'say when, or only "Try again."' },
+  'a failure without its cause': {
+    pattern: /\b([Ss]omething went wrong|[Aa]n (unexpected )?error (has )?occurred|[Uu]nable to|[Oo]ops)\b/,
+    instead: 'say what did not work: "We could not save the post. Try again."',
+  },
   // Only with a capital: "success" is a value of the code, such as the severity of a message
   Success: { pattern: /^Success[.!]?$/, instead: 'say what is true now: "Password changed"' },
 };
 
 // The texts that stay, with the reason. A line that matches nothing any more fails, so that this list only gets shorter
 const ALLOWED: Record<string, { texts: string[]; reason: string }> = {
+  'apps/knowii/src/Components/Errors/error-texts.ts': {
+    texts: ['Something went wrong on our side. Try again in a minute.'],
+    reason: 'the page of a server failure (500): it does not know what the person did',
+  },
+  'apps/knowii/src/Components/ui/ErrorBoundary.tsx': {
+    texts: ['Something went wrong on this page'],
+    reason: 'the page did not render: it does not know what the person did',
+  },
   'apps/knowii/src/Components/Notifications/email-status-words.ts': {
     texts: ['You tried this address less than an hour ago. Try again later.'],
     reason: 'the wait is one hour, and the sentence before it says so',
@@ -73,7 +85,8 @@ function textsOf(source: string): Text[] {
 }
 
 // Most files hold none of the words, not even in a comment: only the others are read as code, which takes time
-const MAY_BREAK = /\b[Ff]ailed\s+to\b|\b[Pp]lease\b|\bsuccessfully\b|\bagain\s+later\b|\bSuccess\b/;
+const MAY_BREAK =
+  /\b[Ff]ailed\s+to\b|\b[Pp]lease\b|\bsuccessfully\b|\bagain\s+later\b|\bSuccess\b|\bwent\s+wrong\b|\boccurred\b|\b[Uu]nable\s+to\b|\b[Oo]ops\b/;
 
 const broken = (source: string): (Text & { rule: string })[] =>
   MAY_BREAK.test(source)
@@ -93,7 +106,7 @@ describe('the words of the screens', () => {
     const used = new Set<string>();
     const found = FILES.flatMap((file) =>
       broken(readFileSync(ROOT + file, 'utf8')).flatMap(({ line, text, rule }) => {
-        const allowed = ALLOWED[file]?.texts.find((item) => text.includes(item));
+        const allowed = ALLOWED[file]?.texts.find((item) => text === item);
         if (allowed !== undefined) {
           used.add(`${file}: ${allowed}`);
           return [];
@@ -118,6 +131,9 @@ describe('the words of the screens', () => {
     ['const view = <Button label="Saved successfully" />;', 'successfully'],
     ["const text = isOld ? 'Try again later.' : '';", 'try again later'],
     ["showToast({ severity: 'success', summary: 'Success' });", 'Success'],
+    ["const text = 'Something went wrong. Try again.';", 'a failure without its cause'],
+    ["const text = 'Unable to save the post';", 'a failure without its cause'],
+    ["const text = 'An error occurred';", 'a failure without its cause'],
   ])('are read in every place of the source: %s', (source, rule) => {
     expect(broken(source).map((item) => item.rule)).toEqual([rule]);
   });

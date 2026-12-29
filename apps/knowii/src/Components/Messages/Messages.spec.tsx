@@ -101,7 +101,7 @@ describe('ConversationList, a member who left a group (ADR 0028)', () => {
 
 describe('MemberPicker (#1186)', () => {
   it('finds members as you type, adds one with the keyboard, and removes the last one with Backspace', async () => {
-    vi.spyOn(knowiiApiClient.communities.members, 'search').mockResolvedValue([me, ada, bob]);
+    vi.spyOn(knowiiApiClient.communities.members, 'search').mockResolvedValue({ ok: true, message: '', data: [me, ada, bob] });
     const onChange = vi.fn();
     const { rerender } = render(
       <MemberPicker id="to" label="To" communityCuid="c1" value={[]} onChange={onChange} excludeCuids={['me']} max={9} />,
@@ -190,7 +190,7 @@ describe('NewConversationDialog (#1186)', () => {
   });
 
   it('leaves the message field free after the choice of a member', async () => {
-    vi.spyOn(knowiiApiClient.communities.members, 'search').mockResolvedValue([ada]);
+    vi.spyOn(knowiiApiClient.communities.members, 'search').mockResolvedValue({ ok: true, message: '', data: [ada] });
     render(
       <AppDataProvider>
         <NewConversationDialog open communityCuid="c1" currentUserCuid="me" initialMembers={[]} onClose={vi.fn()} onStarted={vi.fn()} />
@@ -205,6 +205,46 @@ describe('NewConversationDialog (#1186)', () => {
     const field = within(dialog).getByRole('textbox', { name: 'Message' });
     await userEvent.click(field);
     expect(field).toHaveFocus();
+  });
+
+  it('says it when the search of a member does not work, and searches again with the next letter (#1595)', async () => {
+    const refusal = {
+      ok: false as const,
+      status: 0,
+      message: 'Could not reach the server. Check your connection, then try again.',
+      errors: {},
+    };
+    const search = vi.spyOn(knowiiApiClient.communities.members, 'search').mockResolvedValue(refusal);
+    render(
+      <AppDataProvider>
+        <NewConversationDialog open communityCuid="c1" currentUserCuid="me" initialMembers={[]} onClose={vi.fn()} onStarted={vi.fn()} />
+      </AppDataProvider>,
+    );
+    const field = within(await screen.findByRole('dialog', { name: 'New message' })).getByRole('combobox', { name: 'To' });
+
+    await userEvent.type(field, 'a');
+    expect(await screen.findByText(refusal.message)).toHaveAttribute('role', 'alert');
+
+    search.mockResolvedValue({ ok: true, message: '', data: [ada] });
+    await userEvent.type(field, 'd');
+    expect(await screen.findByRole('option', { name: /Ada Lovelace/ })).toBeInTheDocument();
+    expect(screen.queryByText(refusal.message)).not.toBeInTheDocument();
+  });
+
+  it('asks before the dialog loses a message (#1563)', async () => {
+    const onClose = vi.fn();
+    render(
+      <AppDataProvider>
+        <NewConversationDialog open communityCuid="c1" currentUserCuid="me" initialMembers={[ada]} onClose={onClose} onStarted={vi.fn()} />
+      </AppDataProvider>,
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'New message' });
+    await userEvent.type(within(dialog).getByLabelText('Message'), 'Hello');
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Discard your text?' })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('sends to the member chosen on their page', async () => {

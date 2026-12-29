@@ -1,4 +1,5 @@
 import type { ApiResult } from '@knowii/common';
+import { couldNot, wordsOfRefusal } from '@knowii/common';
 
 type Refusal = Pick<Extract<ApiResult<never>, { ok: false }>, 'message' | 'errors'>;
 
@@ -42,3 +43,19 @@ export function refusalBesideFields<Field extends string>(
     return true;
   });
 }
+
+/**
+ * What axios gives when a call did not work. Without an answer of the server, it has no `response`
+ */
+export interface FailedRequest {
+  response?: { status?: number; data?: unknown };
+}
+
+/**
+ * The words of a refusal for a call that goes to a page of the application and not to its API (the password question, the second factor):
+ * the same words as after a call of the client
+ *
+ * @param action What did not work: "check the password"
+ */
+export const wordsOfFailedRequest = ({ response }: FailedRequest, action: string): string =>
+  wordsOfRefusal(response?.status ?? 0, response?.data, couldNot(action)).message;

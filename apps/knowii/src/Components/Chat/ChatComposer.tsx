@@ -4,7 +4,7 @@ import { chatMessageFormSchema, knowiiApiClient, MAX_LENGTH_CHAT_MESSAGE, useApp
 import { FaCheck, FaPaperPlane } from 'react-icons/fa6';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
-import { Button, cn, MarkdownEditor, useCoarsePointer } from '@/Components/ui';
+import { Button, cn, MarkdownEditor, useCoarsePointer, useAskBeforeReload } from '@/Components/ui';
 import type { TypedText } from './typed-texts';
 import { useFieldInView } from './use-field-in-view';
 import { typedText } from './typed-texts';
@@ -80,6 +80,7 @@ export function ChatComposer({
   const [ownText] = useState(() => text ?? typedText());
   const typed = text ?? ownText;
   const value = useSyncExternalStore(typed.subscribe, typed.get);
+  useAskBeforeReload(value.trim() !== '' && typed.changed());
   const [sending, setSending] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const container = useRef<HTMLDivElement>(null);

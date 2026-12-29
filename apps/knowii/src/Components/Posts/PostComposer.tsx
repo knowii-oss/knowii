@@ -160,6 +160,8 @@ export function PostComposer({
       title={post ? 'Edit the post' : sentence`New post in ${spaceName}`}
       // Escape, a click outside and "Cancel" ask before they lose the text (#1563). A save closes without a question.
       hasUnsavedChanges={form.formState.isDirty && !form.formState.isSubmitting}
+      sending={form.formState.isSubmitting}
+      keepsText={!post}
       footer={
         <>
           <DialogCloseButton>Cancel</DialogCloseButton>

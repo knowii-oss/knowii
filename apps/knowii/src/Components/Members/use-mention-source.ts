@@ -8,8 +8,11 @@ import type { MentionSource } from '@/Components/ui';
 export function useMentionSource(communityCuid: string): MentionSource {
   return useMemo(
     () => ({
-      search: (query: string, signal: AbortSignal) =>
-        knowiiApiClient.communities.members.search(communityCuid, query, MENTION_SUGGESTIONS_LIMIT, signal),
+      // The text goes on without suggestions when the search does not work
+      search: async (query: string, signal: AbortSignal) => {
+        const result = await knowiiApiClient.communities.members.search(communityCuid, query, MENTION_SUGGESTIONS_LIMIT, signal);
+        return result.ok ? result.data : [];
+      },
     }),
     [communityCuid],
   );

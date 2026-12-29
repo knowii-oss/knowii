@@ -3,9 +3,10 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ActionProofState, Session } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
+import { Toaster } from '@/Components/ui';
 import LogoutOtherBrowserSessionsForm from './LogoutOtherBrowserSessionsForm';
 
-const routerDelete = vi.hoisted(() => vi.fn());
+const routerDelete = vi.hoisted(() => vi.fn<(url: string, options: { onError: (errors: Record<string, string>) => void }) => void>());
 const routerPost = vi.hoisted(() => vi.fn());
 vi.mock('@inertiajs/react', async () => {
   const React = await import('react');
@@ -31,6 +32,7 @@ function renderForm(proof?: ActionProofState, sessions: Session[] = []) {
   render(
     <AppDataProvider>
       <LogoutOtherBrowserSessionsForm sessions={sessions} proof={proof} />
+      <Toaster />
     </AppDataProvider>,
   );
 }
@@ -100,5 +102,19 @@ describe('LogoutOtherBrowserSessionsForm (ADR 0078)', () => {
       expect(routerDelete).toHaveBeenCalledWith('/route/other-browser-sessions.destroy', expect.objectContaining({ preserveScroll: true })),
     );
     expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['its own words', {}, 1],
+    // LostConnection says it, for every form
+    ['nothing after a page that was open for too long', { expired_form: 'This page was open for too long. Try again.' }, 0],
+  ])('says %s when the sessions did not end', async (_words, errors, count) => {
+    routerDelete.mockImplementationOnce((_url, { onError }) => onError(errors));
+    renderForm({ kind: 'sign_in_link', label: null, proved_until: new Date(Date.now() + 60_000).toISOString(), error: null, status: null });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out of other browsers' }));
+
+    await waitFor(() => expect(routerDelete).toHaveBeenCalled());
+    expect(screen.queryAllByText('Your other browsers are not signed out. Try again.')).toHaveLength(count);
   });
 });

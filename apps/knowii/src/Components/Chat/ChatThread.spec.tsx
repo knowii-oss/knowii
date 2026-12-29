@@ -1018,7 +1018,11 @@ describe('Escape and the column (#1582)', () => {
   });
 
   it('closes an open list of mentions, not the thread', async () => {
-    vi.spyOn(knowiiApiClient.communities.members, 'search').mockResolvedValue([{ cuid: 'ada', username: 'ada', name: 'Ada Lovelace' }]);
+    vi.spyOn(knowiiApiClient.communities.members, 'search').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: [{ cuid: 'ada', username: 'ada', name: 'Ada Lovelace' }],
+    });
     render(room());
     await open('m1');
     await userEvent.type(replyField(), '@ad');

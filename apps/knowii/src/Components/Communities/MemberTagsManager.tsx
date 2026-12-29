@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type {
+  ApiResult,
   CommunityPermissions,
   MemberTag,
   MemberTagColor,
@@ -43,8 +44,10 @@ import {
   TextInput,
   useFocusAfterRemoval,
   sentence,
+  LoadError,
 } from '@/Components/ui';
 import { MemberTagList } from '@/Components/Members/MemberTagList';
+import { refusalBesideFields } from '@/refusal-words';
 
 export interface MemberTagsManagerProps {
   communityCuid: string;
@@ -183,22 +186,16 @@ function MemberTagFields({ idPrefix, form, noticeId }: MemberTagFieldsProps) {
 }
 
 /**
- * The server errors of a field of the form, or a toast
+ * The server errors of a field of the form, and a toast for a text that no field shows
  */
 function applyErrors(
   form: ReturnType<typeof useForm<MemberTagFormInput, unknown, MemberTagForm>>,
   result: { message: string; errors: Record<string, string[]> },
   showError: (message: string) => void,
 ): void {
-  let shown = false;
-  for (const [field, messages] of Object.entries(result.errors)) {
-    if ((field === 'name' || field === 'color' || field === 'visibility') && messages[0]) {
-      form.setError(field, { message: messages[0] });
-      shown = true;
-    }
-  }
-  if (!shown) {
-    showError(result.message);
+  const beside = refusalBesideFields(result, ['name', 'color', 'visibility'], form.setError);
+  if (beside !== null) {
+    showError(beside);
   }
 }
 
@@ -212,6 +209,10 @@ export function MemberTagsManager({ communityCuid, permissions, refreshKey = 0, 
   const canManage = permissions.canManageMemberTags;
   const [tags, setTags] = useState<MemberTag[]>([]);
   const [loading, setLoading] = useState(true);
+  // The first list did not come: never "No member tags yet", which a failed load does not know (#1595)
+  const [tagsFailed, setTagsFailed] = useState(false);
+  const [tries, setTries] = useState(0);
+  const hasTags = useRef(false);
   const [editing, setEditing] = useState<MemberTag | null>(null);
   // The question before a tag that members have becomes visible to every member
   const [askingVisibility, setAskingVisibility] = useState(false);
@@ -224,33 +225,35 @@ export function MemberTagsManager({ communityCuid, permissions, refreshKey = 0, 
 
   const showError = useCallback((message: string) => showToast({ severity: 'error', summary: message }), [showToast]);
 
-  const load = useCallback(async () => {
-    const result = await knowiiApiClient.communities.memberTags.list(communityCuid);
-    setLoading(false);
-    if (!result.ok) {
-      showError(result.message);
-      return;
-    }
-    setTags(result.data);
-  }, [communityCuid, showError]);
+  const takeTags = useCallback(
+    (result: ApiResult<MemberTag[]>) => {
+      setLoading(false);
+      if (result.ok) {
+        hasTags.current = true;
+        setTagsFailed(false);
+        setTags(result.data);
+      } else if (hasTags.current) {
+        // The list stays on the screen
+        showError(result.message);
+      } else {
+        setTagsFailed(true);
+      }
+    },
+    [showError],
+  );
+  const load = async () => takeTags(await knowiiApiClient.communities.memberTags.list(communityCuid));
 
   useEffect(() => {
     let active = true;
     void knowiiApiClient.communities.memberTags.list(communityCuid).then((result) => {
-      if (!active) {
-        return;
+      if (active) {
+        takeTags(result);
       }
-      setLoading(false);
-      if (!result.ok) {
-        showError(result.message);
-        return;
-      }
-      setTags(result.data);
     });
     return () => {
       active = false;
     };
-  }, [communityCuid, showError, refreshKey]);
+  }, [communityCuid, takeTags, refreshKey, tries]);
 
   const createForm = useForm<MemberTagFormInput, unknown, MemberTagForm>({
     resolver: zodResolver(memberTagFormSchema),
@@ -365,7 +368,17 @@ export function MemberTagsManager({ communityCuid, permissions, refreshKey = 0, 
           </form>
         )}
 
-        {!loading && tags.length === 0 ? (
+        {tagsFailed ? (
+          <LoadError
+            message="The member tags did not load."
+            retrying={loading}
+            onRetry={() => {
+              setLoading(true);
+              setTries((all) => all + 1);
+            }}
+            focusAfterLoad={() => document.getElementById('member-tags-title')}
+          />
+        ) : !loading && tags.length === 0 ? (
           <EmptyState
             icon={<FaTags aria-hidden="true" />}
             title="No member tags yet"
@@ -415,6 +428,7 @@ export function MemberTagsManager({ communityCuid, permissions, refreshKey = 0, 
         onClose={closeEdit}
         title={askingVisibility ? 'Show this tag to the members?' : sentence`Edit the tag "${editing?.name ?? ''}"`}
         hasUnsavedChanges={!askingVisibility && editForm.formState.isDirty && !busy}
+        sending={busy}
         footer={
           askingVisibility ? (
             <>

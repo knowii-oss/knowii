@@ -4,7 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useId, useImperativeHandle, useMemo, useRef } from 'react';
 import type { CommentForm as CommentFormValues } from '@knowii/common';
 import { COMMENT_EDITOR_ROWS, commentFormSchema, knowiiApiClient, MAX_LENGTH_COMMENT_BODY } from '@knowii/common';
-import { Button, InputError, MarkdownEditor } from '@/Components/ui';
+import { Button, InputError, MarkdownEditor, useAskBeforeReload } from '@/Components/ui';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
 import { useCanSend } from '../../use-can-send';
@@ -117,6 +117,8 @@ export function CommentForm({
   const onlyName = startsWithName && body.trim() === initialBody.trim();
 
   const hasDraft = body.trim() !== '' && body !== initialBody;
+  const isSending = form.formState.isSubmitting;
+  useAskBeforeReload(hasDraft && !isSending);
   const sayDraft = useRef(onDraft);
   useEffect(() => {
     sayDraft.current = onDraft;
@@ -155,7 +157,7 @@ export function CommentForm({
       // must not lose what a person wrote (#1563). The editor keeps Escape while its suggestions or one of its panels
       // are open (they prevent the default).
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && onCancel && !event.defaultPrevented && form.getValues('body') === initialBody) {
+        if (event.key === 'Escape' && onCancel && !isSending && !event.defaultPrevented && form.getValues('body') === initialBody) {
           event.preventDefault();
           onCancel();
         }
@@ -182,6 +184,8 @@ export function CommentForm({
             images={images}
             rows={COMMENT_EDITOR_ROWS}
             maxLength={MAX_LENGTH_COMMENT_BODY}
+            // A reply or an edit goes away with the answer: words that the person adds meanwhile would go with it (#1595)
+            readOnly={isSending && onCancel !== undefined}
             invalid={!!error}
             aria-describedby={error ? `${id}-error` : undefined}
           />
@@ -190,11 +194,11 @@ export function CommentForm({
       <InputError id={`${id}-error`} message={error} />
       <div className="flex justify-end gap-2">
         {onCancel && (
-          <Button size="sm" variant="secondary" onClick={onCancel}>
+          <Button size="sm" variant="secondary" onClick={onCancel} disabled={isSending}>
             Cancel
           </Button>
         )}
-        <Button size="sm" type="submit" disabled={!canSend || onlyName} loading={form.formState.isSubmitting}>
+        <Button size="sm" type="submit" disabled={!canSend || onlyName} loading={isSending}>
           {submitLabel}
         </Button>
       </div>

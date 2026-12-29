@@ -134,6 +134,7 @@ export default function CreateCommunityDialog(props: CreateCommunityDialogProps)
       description="Provide the details of your new community."
       // Escape, a click outside and "Cancel" ask before they lose the text (#1563). A create closes without a question.
       hasUnsavedChanges={hasText && !loading}
+      sending={loading}
       footer={
         <>
           <DialogCloseButton>Cancel</DialogCloseButton>

@@ -1282,7 +1282,7 @@ export const knowiiApiClient = {
           'delete',
           conversationPath(communityCuid, conversationCuid, COMMUNITY_CONVERSATION_PARTICIPATION_API_PATH),
           null,
-          couldNot('leave the conversation'),
+          couldNot('take you out of the conversation'),
         ),
     },
     /**
@@ -1682,14 +1682,14 @@ export const knowiiApiClient = {
        * Say that a thread needs no answer. `lastRead` is its last comment that the person read: a newer one still waits
        */
       settle: (communityCuid: string, commentCuid: string, lastRead: string): Promise<ApiResult<LessonQuestion>> =>
-        apiRequest('put', lessonCommentPath(communityCuid, commentCuid), lessonQuestionSchema, couldNot('mark the comment'), {
+        apiRequest('put', lessonCommentPath(communityCuid, commentCuid), lessonQuestionSchema, couldNot('save "No answer needed"'), {
           last_comment: lastRead,
         }),
       /**
        * Take "No answer needed" back
        */
       unsettle: (communityCuid: string, commentCuid: string): Promise<ApiResult<LessonQuestion>> =>
-        apiRequest('delete', lessonCommentPath(communityCuid, commentCuid), lessonQuestionSchema, couldNot('change the comment')),
+        apiRequest('delete', lessonCommentPath(communityCuid, commentCuid), lessonQuestionSchema, couldNot('take "No answer needed" back')),
     },
     moderationCases: {
       /**
@@ -1913,20 +1913,19 @@ export const knowiiApiClient = {
        * The current member leaves the community (#1338). The owner gets a 422: they transfer the ownership first.
        */
       leave: (communityCuid: string): Promise<ApiResult<void>> =>
-        apiRequest('delete', communityPath(COMMUNITY_MEMBERSHIP_API_PATH, communityCuid), null, couldNot('leave the community')),
+        apiRequest('delete', communityPath(COMMUNITY_MEMBERSHIP_API_PATH, communityCuid), null, couldNot('take you out of the community')),
       /**
-       * Members whose username or name starts with the query (mention autocomplete). Returns an empty list on failure.
+       * Members whose username or name starts with the query (the mentions, the people of a new message)
        */
-      search: async (communityCuid: string, query: string, limit: number, signal?: AbortSignal): Promise<Author[]> => {
-        const url = `${communityPath(COMMUNITY_MEMBERS_API_PATH, communityCuid)}?query=${encodeURIComponent(query)}&limit=${limit}`;
-        try {
-          const response = await fetch(url, { headers: { Accept: 'application/json' }, signal: signal ?? null });
-          const parsed = z.object({ data: z.array(authorSchema) }).safeParse(await response.json());
-          return response.ok && parsed.success ? parsed.data.data : [];
-        } catch {
-          return [];
-        }
-      },
+      search: (communityCuid: string, query: string, limit: number, signal?: AbortSignal): Promise<ApiResult<Author[]>> =>
+        apiRequest(
+          'get',
+          `${communityPath(COMMUNITY_MEMBERS_API_PATH, communityCuid)}?query=${encodeURIComponent(query)}&limit=${limit}`,
+          z.array(authorSchema),
+          couldNot('search the members'),
+          undefined,
+          signal,
+        ),
     },
     /**
      * The programs of the community (#1861, ADR 0085): the members read them, the people who manage the spaces write them
@@ -2087,7 +2086,7 @@ export const knowiiApiClient = {
           'put',
           programPath(communityCuid, programCuid, COMMUNITY_PROGRAM_ENROLMENT_API_PATH),
           programSchema,
-          couldNot('start the program'),
+          couldNot('start the program for you'),
         ),
       /**
        * Leave the program. With `forget`, the marks on its steps go too, not the lessons that are done
@@ -2097,7 +2096,7 @@ export const knowiiApiClient = {
           'delete',
           programPath(communityCuid, programCuid, COMMUNITY_PROGRAM_ENROLMENT_API_PATH),
           null,
-          couldNot('leave the program'),
+          couldNot('take you out of the program'),
           { forget },
         ),
       markStep: (communityCuid: string, programCuid: string, stepCuid: string): Promise<ApiResult<Program>> =>
@@ -2248,7 +2247,7 @@ export const knowiiApiClient = {
         apiPageRequest(
           `${inviteLinkPath(communityCuid, linkCuid, COMMUNITY_INVITE_LINK_USES_API_PATH)}?limit=${limit}&offset=${offset}`,
           inviteLinkUseSchema,
-          couldNot('load the people of the link'),
+          couldNot('load the people who joined with the link'),
         ),
     },
     accessGroups: {
@@ -2395,7 +2394,7 @@ export const knowiiApiClient = {
         inviteLinkTokenPath(token, INVITE_LINK_MEMBERSHIP_API_PATH),
         communitySchema,
         communityJoinMetadataSchema,
-        couldNot('join the community'),
+        couldNot('add you to the community'),
       );
       return result.ok
         ? { ok: true, message: result.message, data: { community: result.data.data, metadata: result.data.metadata } }
@@ -2634,7 +2633,7 @@ export const knowiiApiClient = {
      * "Try this address again" (#1478): the notification emails go again. Once an hour: a second call answers 429
      */
     tryAddressAgain: (): Promise<ApiResult<EmailStatus>> =>
-      apiRequest('delete', NOTIFICATIONS_EMAIL_SUPPRESSION_API_PATH, emailStatusSchema, couldNot('check your address again')),
+      apiRequest('delete', NOTIFICATIONS_EMAIL_SUPPRESSION_API_PATH, emailStatusSchema, couldNot('turn your email on again')),
     /**
      * The settings of the notification email of the member (#1393), for every community
      */

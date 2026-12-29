@@ -343,6 +343,52 @@ describe('CommentSection', () => {
     expect(editor).toHaveValue('One and two');
   });
 
+  it.each([
+    ['a reply', 'Reply to Ada', 'Reply'],
+    ['an edit', 'Edit', 'Save'],
+  ])('keeps %s as it was sent until the answer: the form goes away with it (#1595)', async (what, opens, sends) => {
+    const answers: ((value: { ok: false; status: number; message: string; errors: object }) => void)[] = [];
+    const waits = () => new Promise<never>((resolve) => answers.push(resolve as never));
+    vi.spyOn(knowiiApiClient.communities.comments, 'create').mockImplementation(waits);
+    vi.spyOn(knowiiApiClient.communities.comments, 'update').mockImplementation(waits);
+    renderSection();
+    if (what === 'an edit') {
+      await chooseInMenu('the comment by Ada', opens);
+    } else {
+      await userEvent.click(screen.getAllByRole('button', { name: opens })[0] as HTMLElement);
+    }
+    const editor = document.activeElement as HTMLTextAreaElement;
+    await userEvent.type(editor, 'One');
+    const sent = editor.value;
+    const form = within(editor.closest('form') as HTMLElement);
+    await userEvent.click(form.getByRole('button', { name: sends }));
+
+    await userEvent.type(editor, ' and two{Escape}');
+    expect(editor).toHaveValue(sent);
+    expect(form.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+
+    await act(async () => answers[0]?.({ ok: false, status: 400, message: 'x', errors: { body: ['Use fewer words.'] } }));
+    expect(await form.findByText('Use fewer words.')).toBeInTheDocument();
+    await userEvent.type(editor, ' and two');
+    expect(editor).toHaveValue(`${sent} and two`);
+  });
+
+  it('lets the browser ask before a reload loses a comment (#1595)', async () => {
+    const reload = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    renderSection();
+    expect(reload()).toBe(false);
+
+    await userEvent.type(screen.getByRole('textbox', { name: 'Write a comment' }), 'One');
+    expect(reload()).toBe(true);
+
+    await userEvent.clear(screen.getByRole('textbox', { name: 'Write a comment' }));
+    expect(reload()).toBe(false);
+  });
+
   it('sends the same words again after a refusal, and says each refusal', async () => {
     const refusal = { ok: false as const, status: 503, message: 'The server is busy', errors: {} };
     let answer: (value: typeof refusal) => void = () => undefined;

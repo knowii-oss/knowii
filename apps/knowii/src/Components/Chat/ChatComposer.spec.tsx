@@ -415,7 +415,11 @@ describe('what Enter does (#1582)', () => {
     'with a %s pointer, picks the member of an open list of mentions, and sends nothing',
     async (pointer) => {
       stubPointer(pointer);
-      vi.spyOn(knowiiApiClient.communities.members, 'search').mockResolvedValue([{ cuid: 'ada', username: 'ada', name: 'Ada Lovelace' }]);
+      vi.spyOn(knowiiApiClient.communities.members, 'search').mockResolvedValue({
+        ok: true,
+        message: '',
+        data: [{ cuid: 'ada', username: 'ada', name: 'Ada Lovelace' }],
+      });
       const { onSend, field } = renderComposer();
 
       await userEvent.type(field, 'Hi @ad');
@@ -443,5 +447,33 @@ describe('what Enter does (#1582)', () => {
     const { field } = renderComposer({ onCancel: vi.fn(), submitLabel: 'Save' });
 
     expect(field).toHaveAccessibleDescription('Enter saves, Shift+Enter adds a line, Escape cancels.');
+  });
+});
+
+describe('a reload (#1595)', () => {
+  const reload = () => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  it('asks before it loses a message', async () => {
+    const { field } = renderComposer();
+    expect(reload()).toBe(false);
+
+    await userEvent.type(field, 'Hello');
+    expect(reload()).toBe(true);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(field).toHaveValue('');
+    expect(reload()).toBe(false);
+  });
+
+  it('asks nothing for an edit that changed nothing', async () => {
+    const { field } = renderComposer({ text: typedText('Hello'), onCancel: vi.fn() });
+    expect(reload()).toBe(false);
+
+    await userEvent.type(field, ' there');
+    expect(reload()).toBe(true);
   });
 });

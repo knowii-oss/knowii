@@ -253,10 +253,6 @@ export default function UpdateProfileInformationForm(props: Props) {
     });
   };
 
-  const sendEmailVerification = () => {
-    setVerificationLinkSent(true);
-  };
-
   return (
     <FormSection
       formRef={fields}
@@ -361,7 +357,9 @@ export default function UpdateProfileInformationForm(props: Props) {
                 method="post"
                 as="button"
                 className="simple-link cursor-pointer"
-                onClick={sendEmailVerification}
+                preserveScroll
+                onStart={() => setVerificationLinkSent(false)}
+                onSuccess={() => setVerificationLinkSent(true)}
               >
                 Send the verification email again
               </Link>

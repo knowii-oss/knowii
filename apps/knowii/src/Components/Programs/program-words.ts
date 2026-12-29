@@ -439,7 +439,6 @@ export const PROGRAM_WORDS = {
   moveProgram: (by: 'up' | 'down', program: string) => `Move ${by}: ${isolate(program)}`,
   removeNext: (program: string) => `Remove ${isolate(program)}`,
   isNow: (program: string, at: number, total: number) => `${isolate(program)} is now ${at} of ${total}`,
-  notMoved: 'The order did not change. Try again.',
   notMovedOffline: 'The order did not change: no connection. Try again.',
   goneSteps: (count: number) => (count === 1 ? '1 step lost what it points at.' : `${count} steps lost what they point at.`),
 } as const;

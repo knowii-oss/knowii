@@ -46,6 +46,8 @@ export const INVITATION_WORDS = {
   downloadTemplate: 'Download a template',
   earlierImports: 'Earlier imports',
   noImport: 'No import yet',
+  importsNotLoaded: 'The imports did not load.',
+  choicesNotLoaded: 'The access groups and the member tags did not load.',
   // The state of an import, in words
   states: { preview: 'Not sent yet', sending: 'Sending', done: 'Done' },
   startedBy: (name: string | null) => (name === null ? 'Deleted member' : name),
