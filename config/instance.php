@@ -29,12 +29,12 @@ return [
         // A short text after the "©" text of the footer, for example "Made in Ireland." Empty: not shown
         'note' => $text('INSTANCE_FOOTER_NOTE'),
 
-        // More links of the "Community" column of the footer: entries "Label=https://address", separated by commas
+        // More links of the footer, on every page: entries "Label=https://address", separated by commas
         // (an address cannot hold a comma). Empty: no extra link
         'links' => $text('INSTANCE_FOOTER_LINKS'),
     ],
 
-    // The icon links of the footer, and "sameAs" of the publisher in the structured data: entries "key=https://address",
+    // The icon links of the footer of the home page, and "sameAs" of the publisher in the structured data: entries "key=https://address",
     // separated by commas, where social_link_<key> is in Constants::SOCIAL_MEDIA_LINK_PROPERTIES, for example
     // "github=https://github.com/example,linkedin=https://social.example.com/example". Empty: no icon
     'social_links' => $text('INSTANCE_SOCIAL_LINKS'),
