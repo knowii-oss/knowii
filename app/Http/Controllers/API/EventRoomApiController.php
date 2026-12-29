@@ -247,7 +247,7 @@ class EventRoomApiController extends Controller
     {
         // A room that is open goes on, and one whose time is over needs no word (#1910)
         $cannotOpen = $session !== null || RoomSessions::isTooLate($event) ? null
-            : PlanGate::cannotOpen($event->community, $user, Gate::forUser($user)->allows('runRoom', $event));
+            : PlanGate::cannotOpen($event->community, $user, Gate::forUser($user)->allows('runRoom', $event), $event->isPast());
         try {
             $people = $session === null ? [] : app(MediaServer::class)->people($session->room_name);
         } catch (MediaServerException) {

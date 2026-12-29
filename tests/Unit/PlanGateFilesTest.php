@@ -156,10 +156,21 @@ test('each file that gives an event a place in the calendar of the rooms asks fo
 
     expect($that('/\bRoomSlots::book\(/'))->toBe($events)
         ->and($that('/\$gate\??->room\(\$user\)/'))->toBe($events)
-        ->and($that('/\$gate\??->opening\(\$user\)/'))->toBe(['app/Support/Rooms/RoomSessions.php'])
-        // The room and the state of an event have no other writer. The export and the answer of the API only read them
-        ->and($that("/['\"]has_room['\"]\s*(=>\s*\\$(?!this)|\]\s*=(?!=))/"))->toBe(['app/Actions/Communities/ExportCommunity.php', 'app/Actions/Events/CreateEvent.php', 'app/Actions/Events/DuplicateEvent.php', 'app/Actions/Events/UpdateEvent.php', 'app/Http/Resources/EventResource.php'])
-        ->and($that('/\$event->state\s*=(?!=)/'))->toBe(['app/Actions/Events/SetEventState.php']);
+        ->and($that('/\$gate\??->opening\(\$user, /'))->toBe(['app/Support/Rooms/RoomSessions.php']);
+
+    // Every write of the room and of the state of an event, whatever the value is. The copy keeps the room and is always a draft
+    $writes = static fn (string $field): string => "/['\"]{$field}['\"]\s*(=>|\]\s*=(?!=))|->{$field}\s*=(?!=)|setAttribute\(\s*['\"]{$field}|compact\([^)]*['\"]{$field}/";
+    $ofEvents = array_filter(planGateCode(), static fn (string $code): bool => preg_match('/\bModels\\\\Event\b|\bclass Event extends\b|table\(\s*[\'"]events[\'"]/', $code) === 1);
+    // These only read them: the exports, the answers of the API, a list of steps, and the casts of the model. A replay has a state of its own
+    $readers = ['app/Actions/Communities/ExportCommunity.php', 'app/Actions/Events/SaveReplay.php', 'app/Actions/Users/ExportUser.php', 'app/Http/Resources/EventReplayResource.php', 'app/Http/Resources/EventResource.php',
+        'app/Http/Resources/ProgramStepResource.php', 'app/Models/Event.php', 'app/Support/StepsOnHold.php'];
+    $create = 'app/Actions/Events/CreateEvent.php';
+    $copy = 'app/Actions/Events/DuplicateEvent.php';
+
+    expect(array_values(array_diff($that($writes('has_room')), $readers)))->toBe([$create, $copy, 'app/Actions/Events/UpdateEvent.php'])
+        ->and(array_values(array_diff(array_keys(array_filter($ofEvents, static fn (string $code): bool => preg_match($writes('state'), $code) === 1)), $readers)))
+        ->toBe([$create, $copy, 'app/Actions/Events/SetEventState.php'])
+        ->and(planGateCode()[$copy])->toContain("'state' => KnowiiEventState::Draft");
 });
 
 test('the client knows the same gates and the same reasons', function () {

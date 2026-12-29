@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Inertia;
 
 use App\Actions\Events\DeleteEvent;
 use App\Contracts\Notifications\TracksSpaceVisits;
+use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiPlanGate;
 use App\Enums\KnowiiSpaceType;
@@ -125,8 +126,9 @@ class EventController extends Controller
         $user = $request->user();
         $isInRoom = $event !== null && RoomSessions::isInRoom($event);
         // What the plan does not give (#1910): for the people who can change the plan, and for everybody whose event is in a room. An event
-        // that is over needs no room
-        $asksPlan = $event?->isPast() !== true && ($isInRoom || Gate::check('viewPlan', $community));
+        // that is over needs no room, but a draft waits for its day: the copy of an old event has a time that is over
+        $needsNoRoom = $event !== null && $event->isPast() && $event->state !== KnowiiEventState::Draft;
+        $asksPlan = ! $needsNoRoom && ($isInRoom || Gate::check('viewPlan', $community));
 
         JsonResource::withoutWrapping();
 

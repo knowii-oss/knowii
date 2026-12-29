@@ -182,10 +182,13 @@ class UpdateEvent implements UpdatesEvents
             $formerHostId = $event->host_id;
             $hadRoom = $event->has_room;
             $slotBefore = RoomSlots::of($event);
+            $wasOver = $event->isPast();
             $event->fill($changes);
             // An event that gets a room, or a place in the calendar of the rooms that it did not have: one that is over and moves to a
-            // new day. Every other change of an event with a room goes on without a question
-            if (($event->has_room && ! $hadRoom) || ($slotBefore === null && RoomSlots::of($event) !== null)) {
+            // new day. Its old place lasts some minutes longer than the event, and a later end for a session that still runs is no new
+            // day. Every other change of an event with a room goes on without a question
+            $isNewDay = RoomSlots::of($event) !== null && ($slotBefore === null || ($wasOver && $event->isDirty('starts_at')));
+            if (($event->has_room && ! $hadRoom) || $isNewDay) {
                 $gate?->room($user);
             }
             self::assertRoomHolds($event);
