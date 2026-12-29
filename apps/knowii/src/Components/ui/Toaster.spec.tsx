@@ -147,10 +147,12 @@ describe('a message about a failure', () => {
     say({ severity: 'error', summary: FAILURE, detail: 'Try again.' });
     const text = screen.getByText(FAILURE);
     expect(screen.getByRole('alert')).toBeEmptyDOMElement();
+    document.getSelection()?.setBaseAndExtent(text.firstChild as Node, 3, text.firstChild as Node, 12);
 
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(`${FAILURE}Try again.`));
     expect(screen.getByRole('alert')).toContainElement(text);
     expect(screen.getAllByText(FAILURE)).toEqual([text]);
+    expect(String(document.getSelection())).toBe('could not');
   });
 
   it('has a limit, the newest stay, and a message about a success pushes none away', () => {

@@ -27,6 +27,18 @@ const severityBarClasses: Record<ToastSeverity, string> = {
   error: 'bg-danger-text',
 };
 
+/**
+ * Moves an element with the selection in it: the browser ends the selection of an element that moves
+ */
+function moveInto(place: HTMLElement | null, element: HTMLElement) {
+  const selection = document.getSelection();
+  const { anchorNode = null, anchorOffset = 0, focusNode = null, focusOffset = 0 } = selection ?? {};
+  place?.append(element);
+  if (anchorNode && focusNode && (element.contains(anchorNode) || element.contains(focusNode))) {
+    selection?.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset);
+  }
+}
+
 interface ToastItemProps {
   toast: Toast;
   onDismiss: (id: string) => void;
@@ -48,7 +60,7 @@ function ToastItem({ toast, onDismiss, linkComponent: Link }: ToastItemProps) {
   const besideRegion = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     besideRegion.current?.append(text);
-    const timer = window.setTimeout(() => region.current?.append(text), ANNOUNCE_DELAY);
+    const timer = window.setTimeout(() => moveInto(region.current, text), ANNOUNCE_DELAY);
     return () => window.clearTimeout(timer);
   }, [text]);
 
