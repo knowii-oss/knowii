@@ -11,6 +11,7 @@ use App\Contracts\InvitationImports\SendsInvitationImportMails;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiInvitationBounceType;
 use App\Enums\KnowiiInvitationImportOutcome;
+use App\Enums\KnowiiInvitationImportRefusal;
 use App\Enums\KnowiiInvitationImportState;
 use App\Enums\KnowiiMailKind;
 use App\Enums\KnowiiModeratorPermission;
@@ -1281,6 +1282,35 @@ test('the migration of the imports goes down and up again, and changes no other 
         ->and($import->exists)->toBeTrue();
     expect(fn () => DB::table('invitation_import_rows')->insert(['cuid' => 'qxbadrow000000000000000a', 'invitation_import_id' => 1, 'row_number' => 2, 'email' => 'x', 'access_group_names' => '[]', 'member_tag_names' => '[]', 'outcome' => 'lost']))
         ->toThrow(QueryException::class);
+});
+
+test('the server, the database and the client have the same reasons (#1910)', function () {
+    $check = (string) DB::table('pg_constraint')->where('conname', 'invitation_import_rows_reason_check')->selectRaw('pg_get_constraintdef(oid) AS definition, convalidated')->sole()->definition;
+    preg_match_all("/'([a-z_]+)'/", $check, $inTheDatabase);
+    preg_match('/INVITATION_IMPORT_REFUSALS = \[(.*?)\]/s', (string) file_get_contents(base_path('libs/common/src/lib/types/invitation-import.schema.ts')), $list);
+    preg_match_all("/'([a-z_]+)'/", $list[1], $inTheClient);
+
+    expect($inTheDatabase[1])->toBe(KnowiiInvitationImportRefusal::toStringArray())
+        ->and($inTheClient[1])->toBe(KnowiiInvitationImportRefusal::toStringArray())
+        ->and($check)->not->toContain('NOT VALID');
+});
+
+test('a row can say that the team has no free place, and the way back keeps the row (#1910)', function () {
+    $import = importFrom($this->c['owner'], $this->community, "email,role\nqx-1@example.com,moderator\nqx-2@example.com,\n");
+    $row = $import->rows()->where('row_number', 2)->sole();
+    $row->forceFill(['outcome' => 'refused', 'reason' => KnowiiInvitationImportRefusal::TeamFull])->save();
+
+    expect($row->refresh()->reason?->text(null))->toBe('The team has no free place. Take the role out of this row to invite the person as a member.');
+
+    $migration = require database_path('migrations/2027_01_09_100000_add_the_reason_of_a_full_team.php');
+    $migration->down();
+    expect(importRows($import))->toBe([2 => ['refused', 'role_not_allowed', null], 3 => ['valid', null, null]])
+        ->and(static fn () => DB::transaction(static fn () => DB::table('invitation_import_rows')->update(['reason' => 'team_full'])))->toThrow(QueryException::class);
+
+    // Two times: a run that stopped half way starts again
+    $migration->up();
+    $migration->up();
+    expect(DB::table('invitation_import_rows')->where('row_number', 2)->update(['reason' => 'team_full']))->toBe(1);
 });
 
 test('the mail of a row has a row of the delivery log of its invitation; a send again clears the report of the mail provider (#1478)', function () {
