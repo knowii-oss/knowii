@@ -16,13 +16,15 @@ use Illuminate\Support\Facades\Cache;
 /**
  * The file of the plans beside the communities of the instance (#1910, ADR 0090): which plan is missing (`plans:settle` stops the
  * start for it), what a new file changes (`plans:check`), and the check `plans` of `app:health`. A text names a community by its
- * cuid only.
+ * cuid only. The list of `plans:check` with short names is the work of PlansPreview.
  *
  * @phpstan-import-type PlansRow from PlansFile
  * @phpstan-import-type ExemptRow from PlansFile
  */
 final class PlansCheck
 {
+    public const string NOT_COMPARED = 'The communities were not compared with the file, because the database does not answer';
+
     /**
      * An exemption whose last day is nearer than this is a warning: the owner needs the time to choose
      */
@@ -82,7 +84,7 @@ final class PlansCheck
         try {
             return [...$warnings, ...self::ofCommunities(array_column($read['exempt'], 'community')), ...self::ofPlans(array_map(Plan::of(...), $read['plans'], array_keys($read['plans'])))];
         } catch (QueryException) {
-            return [...$warnings, 'The communities were not compared with the file, because the database does not answer'];
+            return [...$warnings, self::NOT_COMPARED];
         }
     }
 

@@ -58,8 +58,9 @@ test('only these files name the plan of a community', function () {
         'app/Support/GivenPlans.php',
         'app/Support/InstancePlans.php',
         'app/Support/PlanMailWords.php',
-        // How many communities have a plan that gets smaller (`plans:check`)
+        // How many communities have a plan that gets smaller, and which ones a new file closes something for (`plans:check`)
         'app/Support/Plans/PlansCheck.php',
+        'app/Support/Plans/PlansPreview.php',
     ]);
 });
 
@@ -85,6 +86,7 @@ test('only these files ask for a plan: a rule about who reads never does', funct
         'app/Support/Plans/Plan.php',
         'app/Support/Plans/Plans.php',
         'app/Support/Plans/PlansCheck.php',
+        'app/Support/Plans/PlansPreview.php',
     ]);
 });
 
@@ -127,5 +129,7 @@ test('only one class writes the plan, and only the acts of an administrator writ
 
 test('one class reads the file of the plans', function () {
     expect(planFilesThatHold('/config\([^)]*[\'"]plans\b/'))->toBe(['app/Support/Plans/Plans.php'])
-        ->and(planFilesThatHold('/(config\(\)->|\bConfig::)\w+\([\'"]plans\b/'))->toBe([]);
+        // It puts the next file in place for one question (`plans:check`)
+        ->and(planFilesThatHold('/(config\(\)->|\bConfig::)\w+\([\'"]plans\b/'))->toBe(['app/Support/Plans/Plans.php'])
+        ->and(planFilesThatHold('/\bPlans::during\(/'))->toBe(['app/Support/Plans/PlansPreview.php']);
 });

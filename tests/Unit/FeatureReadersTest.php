@@ -92,6 +92,8 @@ test('a switch never decides who reads: only these files ask for one', function 
         'app/Support/Plans/Plan.php',
         'app/Support/Plans/Plans.php',
         'app/Support/Plans/PlansFile.php',
+        // Which features of today a new file closes, for the operator (#1910)
+        'app/Support/Plans/PlansPreview.php',
         'app/Support/ProgramContext.php',
         'app/Support/Rooms/RecorderCheck.php',
         'app/Support/Rooms/RoomPlaces.php',
@@ -119,6 +121,8 @@ test('a limit is asked where the room is given and where the managers read it, a
         'app/Support/Plans/PlansCheck.php',
         // The file of the plans (#1910): which numbers it can name
         'app/Support/Plans/PlansFile.php',
+        // Which communities a new file puts at a number, for the operator (#1910)
+        'app/Support/Plans/PlansPreview.php',
         // The messages to the managers: none without a limit
         'app/Support/StorageAlerts.php',
         'app/Support/StorageUse.php',
