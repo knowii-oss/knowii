@@ -42,7 +42,8 @@ export function KeptTextNotice({ state, changedAt, noun = 'page', onUse, onDisca
       </Description>
       <div className="flex flex-wrap gap-2">
         {state === 'changed' && onUse && (
-          <Button size="sm" variant="secondary" onClick={onUse}>
+          // Ctrl+Enter does not save over the text that waits here (`sendWithKey`)
+          <Button size="sm" variant="secondary" data-asks-first onClick={onUse}>
             Use my text
           </Button>
         )}

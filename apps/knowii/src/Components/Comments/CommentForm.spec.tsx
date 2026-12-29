@@ -80,6 +80,25 @@ it('opens an edit with the caret after the text, and with its buttons in the win
 const field = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Write a comment' });
 const send = () => userEvent.click(screen.getByRole('button', { name: 'Comment' }));
 
+it('does not send a reply that is only the name of the person, with Ctrl+Enter either, and says why (#1581)', async () => {
+  const onSubmit = vi.fn(() => Promise.resolve(null));
+  render(
+    <AppDataProvider>
+      <CommentForm communityCuid="c1" label="Reply to Ada" submitLabel="Reply" initialBody="@ada " startsWithName onSubmit={onSubmit} />
+    </AppDataProvider>,
+  );
+  const text = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply to Ada' });
+  await userEvent.type(text, '{Control>}{Enter}{/Control}');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Write something after the name');
+  expect(text).toHaveFocus();
+  expect(onSubmit).not.toHaveBeenCalled();
+
+  await userEvent.type(text, 'Me too');
+  expect(screen.queryByRole('alert')).toBeNull();
+  await userEvent.type(text, '{Control>}{Enter}{/Control}');
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ body: '@ada Me too' }));
+});
+
 describe('a reply that the person closes (#1581)', () => {
   const show = () => {
     const onCancel = vi.fn();

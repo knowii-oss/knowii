@@ -157,6 +157,7 @@ export function ImageInsertPanel({
       ref={panel}
       role="group"
       aria-label={several ? `Add ${items.length} images` : 'Add an image'}
+      data-waits
       className="mx-2 mb-2 flex flex-col gap-3 rounded-lg border border-border bg-surface p-3"
       // Escape anywhere in the panel (a description, a move button, "Insert") is for the images, not for the dialog around the
       // editor, which would close with the text
@@ -300,6 +301,7 @@ export function ImageInsertPanel({
         <div className="flex flex-wrap justify-end gap-2">
           <Button
             ref={uploaded === 0 ? goOn : null}
+            data-goes-on={uploaded === 0 || undefined}
             size="sm"
             variant={uploaded === 0 ? 'primary' : 'secondary'}
             className={LONG_BUTTON}
@@ -308,7 +310,7 @@ export function ImageInsertPanel({
             {several ? 'Go on without the images' : 'Go on without the image'}
           </Button>
           {uploaded > 0 && (
-            <Button ref={goOn} size="sm" className={LONG_BUTTON} onClick={onInsertUploaded}>
+            <Button ref={goOn} data-goes-on size="sm" className={LONG_BUTTON} onClick={onInsertUploaded}>
               {uploaded === 1 ? 'Insert the image that is uploaded' : `Insert the ${uploaded} images that are uploaded`}
             </Button>
           )}
@@ -326,7 +328,7 @@ export function ImageInsertPanel({
           </Button>
           {/* aria-busy, not loading: each image shows its own upload spinner and status, and the spinner of loading would
             add a second one and change the name of the button */}
-          <Button size="sm" aria-busy={busy || undefined} onClick={() => !busy && onInsert()} className="max-md:h-11">
+          <Button size="sm" data-goes-on aria-busy={busy || undefined} onClick={() => !busy && onInsert()} className="max-md:h-11">
             {several ? `Insert the ${items.length} images` : 'Insert the image'}
           </Button>
         </div>

@@ -1,6 +1,6 @@
 # The way home, the menus, the footer and the writing fields (2026-12-29)
 
-Status: Accepted (2026-12-29); slice S1 built. Tracking issues: #1580 (the menus, the names, the footer), #1581 (the writing fields).
+Status: Accepted (2026-12-29); slices S1, W1 and W2 built. Tracking issues: #1580 (the menus, the names, the footer), #1581 (the writing fields).
 
 A member is one press away from their start page, on every page. A menu holds one kind of thing. A page has one name. A person who writes sees the text, the button and who reads it, also with the keyboard of a phone open.
 
@@ -46,7 +46,7 @@ This changes three designs: "Your programs" is in the user menu, not in the main
 5. The buttons of a dialog stand in one row on a phone, when their words fit.
 6. One Enter is a new line for the readers. An older text changes when it is made again for another reason.
 7. Ctrl+Enter or Cmd+Enter presses the send button of a comment, a reply, an edit, a post, a page and a first direct message. The chat keeps its keys. The form of an event and the lock screen have no such key.
-8. A send button that is off says what is missing, once the person wrote a text. An image or a video that waits in the box is missing too.
+8. A send button that is off says what is missing, once the person wrote something. An image or a video that waits in the box is missing too.
 9. "Cancel" asks before it loses a changed reply or edit, and so does Escape. Escape closes one thing at a time.
 10. One sentence says who can read a new text, in each place that is not public. For a public space, point 16 of [ADR 0044](../../adr/0044-public-spaces-for-visitors.md) holds: its composers have no notice.
 
@@ -68,7 +68,7 @@ This changes three designs: "Your programs" is in the user menu, not in the main
 | ----- | --------------------------------------------------------------- | ----- |
 | S1    | The way home, the user menu, the compact footer, the start page | Built |
 | W1    | The field: font, help, the fold on a phone, labels, one Enter   | Built |
-| W2    | Ctrl+Enter                                                      |       |
+| W2    | Ctrl+Enter                                                      | Built |
 | S2    | "Help", the names of the pages of the account                   |       |
 | W3    | Who reads                                                       |       |
 

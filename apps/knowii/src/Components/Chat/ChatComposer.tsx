@@ -7,9 +7,12 @@ import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
 import {
   Button,
+  closeOpenHelp,
   cn,
   isComposing,
+  isSendKey,
   MarkdownEditor,
+  sendKeyName,
   useAskBeforeReload,
   useCoarsePointer,
   useDiscardQuestion,
@@ -214,7 +217,9 @@ export function ChatComposer({
     if (event.key === 'Enter' && !event.shiftKey && !event.altKey) {
       if (!coarsePointer || event.ctrlKey || event.metaKey) {
         event.preventDefault();
-        void send();
+        if (!(isSendKey(event) && closeOpenHelp(container.current)) && !event.repeat) {
+          void send();
+        }
       }
       return;
     }
@@ -304,7 +309,7 @@ export function ChatComposer({
             {missing}
           </span>
           {missing !== null ? null : coarsePointer ? (
-            `Enter adds a line, the button ${verb}. On a keyboard, Ctrl+Enter or Cmd+Enter ${verb}.`
+            `Enter adds a line, the button ${verb}. On a keyboard, ${sendKeyName()} ${verb}.`
           ) : (
             <>
               Enter {verb}, Shift+Enter adds a line

@@ -54,6 +54,10 @@ interface Row {
   tall?: true;
   /** What a person writes in the title and in the text */
   title?: string;
+  /** What Ctrl+Enter does, in the hint. Absent: the chat, with its own keys and its own hint */
+  keyDoes?: string;
+  /** The field takes no more words while the text is on its way: the form goes away with the answer */
+  locks?: true;
 }
 
 const FORMS: Record<string, Row> = {
@@ -62,6 +66,7 @@ const FORMS: Record<string, Row> = {
     form: <CommentForm communityCuid="c" label="Write a comment" submitLabel="Comment" onSubmit={() => sent().then(() => 'Not now')} />,
     button: 'Comment',
     verb: 'send',
+    keyDoes: 'sends',
     inPage: true,
   },
   'a reply': {
@@ -77,6 +82,8 @@ const FORMS: Record<string, Row> = {
     ),
     button: 'Reply',
     verb: 'send',
+    keyDoes: 'sends',
+    locks: true,
     closes: true,
     inPage: true,
   },
@@ -94,6 +101,8 @@ const FORMS: Record<string, Row> = {
     ),
     button: 'Save',
     verb: 'save',
+    keyDoes: 'saves',
+    locks: true,
     closes: true,
     inPage: true,
   },
@@ -103,6 +112,8 @@ const FORMS: Record<string, Row> = {
     form: <PostComposer {...place} />,
     button: 'Publish',
     verb: 'publish',
+    keyDoes: 'publishes',
+    locks: true,
     closes: true,
     title: 'Hello',
   },
@@ -112,6 +123,8 @@ const FORMS: Record<string, Row> = {
     form: <PostComposer {...place} post={post} />,
     button: 'Save',
     verb: 'save',
+    keyDoes: 'saves',
+    locks: true,
     closes: true,
   },
   'a page': {
@@ -120,6 +133,8 @@ const FORMS: Record<string, Row> = {
     form: <PageEditor {...place} />,
     button: 'Create',
     verb: 'create the page',
+    keyDoes: 'creates the page',
+    locks: true,
     closes: true,
     title: 'Hello',
   },
@@ -129,6 +144,8 @@ const FORMS: Record<string, Row> = {
     form: <PageEditor {...place} mode="lesson" />,
     button: 'Create',
     verb: 'create the lesson',
+    keyDoes: 'creates the lesson',
+    locks: true,
     closes: true,
     title: 'Hello',
   },
@@ -138,6 +155,8 @@ const FORMS: Record<string, Row> = {
     form: <PageEditor {...place} page={page} />,
     button: 'Save',
     verb: 'save',
+    keyDoes: 'saves',
+    locks: true,
     closes: true,
   },
   'a first message': {
@@ -154,6 +173,8 @@ const FORMS: Record<string, Row> = {
     ),
     button: 'Send',
     verb: 'send',
+    keyDoes: 'sends',
+    locks: true,
     closes: true,
   },
   'a chat message': {
@@ -308,6 +329,164 @@ describe.each(Object.entries(FORMS))('%s', (_name, row) => {
     expect(pressLink()).toBe(row.inPage === true);
   });
 
+  describe('Ctrl+Enter', () => {
+    const names = [{ username: 'ada', name: 'Ada Love' }];
+    const press = (field: Element, held: object = { ctrlKey: true }) => fireEvent.keyDown(field, { key: 'Enter', ...held });
+
+    it.each([
+      ['Ctrl', { ctrlKey: true }],
+      ['Cmd', { metaKey: true }],
+    ])('does what the button does, with %s', async (_key, held) => {
+      const { field } = await show(row);
+      const words = field.value;
+      press(field, held);
+      await waitFor(() => expect(sent).toHaveBeenCalledOnce());
+      expect(field).toHaveValue(words);
+    });
+
+    it('is the only Enter that sends: the one alone is a new line', async () => {
+      // A chat reads the main pointer of the device: this is a phone
+      vi.spyOn(window, 'matchMedia').mockImplementation(
+        (query) => ({ matches: query === '(pointer: coarse)', addEventListener: vi.fn(), removeEventListener: vi.fn() }) as never,
+      );
+      const { field } = await show(row);
+      const words = field.value;
+      await userEvent.type(field, '{Enter}and more');
+      expect(field).toHaveValue(`${words}
+and more`);
+      press(field, { ctrlKey: true, altKey: true });
+      press(field, { ctrlKey: true, shiftKey: true });
+      await Promise.resolve();
+      expect(sent).not.toHaveBeenCalled();
+    });
+
+    it('sends one text for two quick presses and for a key that stays down, and nothing while the text is on its way', async () => {
+      let answer = (): void => undefined;
+      sent.mockImplementationOnce(
+        () => new Promise((resolve) => (answer = () => resolve({ ok: false, status: 500, message: 'Not now', errors: {} }))),
+      );
+      const { field, send } = await show(row);
+      press(field);
+      press(field);
+      await waitFor(() => expect(sent).toHaveBeenCalledOnce());
+      expect(field.readOnly).toBe(row.locks === true);
+      expect(field).toBeEnabled();
+      press(field);
+      press(field, { ctrlKey: true, repeat: true });
+      answer();
+      await waitFor(() => expect(send).not.toHaveAttribute('aria-busy', 'true'));
+      expect(field.readOnly).toBe(false);
+      press(field, { ctrlKey: true, repeat: true });
+      await Promise.resolve();
+      expect(sent).toHaveBeenCalledOnce();
+    });
+
+    it('is not for the form while an input method composes a word', async () => {
+      const { field } = await show(row);
+      press(field, { ctrlKey: true, isComposing: true });
+      press(field, { ctrlKey: true, keyCode: 229 });
+      await Promise.resolve();
+      expect(sent).not.toHaveBeenCalled();
+    });
+
+    it('takes a name while the list of names is open', async () => {
+      vi.spyOn(knowiiApiClient.communities.members, 'search').mockResolvedValue({ ok: true, data: names } as never);
+      const { field } = await show(row);
+      if (row.file.startsWith('SpacePages/')) {
+        // A page names nobody
+        expect(field).not.toHaveAttribute('aria-autocomplete');
+        return;
+      }
+      await userEvent.type(field, ' @ad');
+      await screen.findByRole('option', { name: /@ada/ });
+      press(field);
+      await waitFor(() => expect(field.value).toMatch(/ @ada $/));
+      expect(sent).not.toHaveBeenCalled();
+      press(field);
+      await waitFor(() => expect(sent).toHaveBeenCalledOnce());
+    });
+
+    it('closes an open help first', async () => {
+      const { field } = await show(row);
+      const help = screen.getByRole('button', { name: 'Formatting help' });
+      await userEvent.click(help);
+      press(field);
+      expect(help).toHaveAttribute('aria-expanded', 'false');
+      await Promise.resolve();
+      expect(sent).not.toHaveBeenCalled();
+      press(field);
+      await waitFor(() => expect(sent).toHaveBeenCalledOnce());
+    });
+
+    it('does nothing in "Preview"', async () => {
+      await show(row);
+      const preview = screen.getByRole('tab', { name: 'Preview' });
+      await userEvent.click(preview);
+      if (row.keyDoes !== undefined) {
+        expect(document.body).not.toHaveTextContent('+Enter');
+      }
+      press(preview);
+      await Promise.resolve();
+      expect(sent).not.toHaveBeenCalled();
+    });
+
+    if (row.keyDoes === undefined) {
+      return;
+    }
+
+    it('goes to the image that waits, and sends nothing', async () => {
+      const { field } = await show(row);
+      await addImage();
+      const description = screen.getByRole('textbox', { name: /^Image description/ });
+      await waitFor(() => expect(description).toHaveFocus());
+      field.focus();
+      press(field);
+      expect(description).toHaveFocus();
+      await userEvent.type(description, 'A pot');
+      field.focus();
+      press(field);
+      expect(screen.getByRole('button', { name: 'Insert the image' })).toHaveFocus();
+      expect(sent).not.toHaveBeenCalled();
+    });
+
+    it('goes to the text that misses, and says so once', async () => {
+      const { field, send } = await show(row);
+      await userEvent.clear(field);
+      const before = document.activeElement;
+      press(field);
+      await waitFor(() => expect(screen.getAllByText(/^(Write something|The message is empty)$/)).toHaveLength(1));
+      expect(before).toBe(field);
+      await waitFor(() => expect(field).toHaveFocus());
+      expect(sent).not.toHaveBeenCalled();
+      await userEvent.type(field, 'New words');
+      expect(send).toBeEnabled();
+    });
+
+    it('has a hint with the key of the device, for a mouse, and its button says the key', async () => {
+      const { send } = await show(row);
+      expect(send).toHaveAttribute('aria-keyshortcuts', 'Control+Enter Meta+Enter');
+      const hint = screen.getByText(`Ctrl+Enter ${row.keyDoes}.`);
+      expect(hint).toHaveClass('little-room:hidden');
+      // The words on what is missing take its place
+      await addImage();
+      expect(hint).not.toBeInTheDocument();
+    });
+
+    it('names the key of a Mac there', async () => {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15');
+      await show(row);
+      expect(screen.getByText(`Cmd+Enter ${row.keyDoes}.`)).toBeInTheDocument();
+    });
+
+    it('has no hint where the main pointer is a finger', async () => {
+      vi.spyOn(window, 'matchMedia').mockImplementation(
+        (query) => ({ matches: query === '(pointer: coarse)', addEventListener: vi.fn(), removeEventListener: vi.fn() }) as never,
+      );
+      await show(row);
+      expect(document.body).not.toHaveTextContent('+Enter');
+    });
+  });
+
   if (row.closes) {
     it('asks before "Cancel" loses an image, also when nothing else changed', async () => {
       render(<AppDataProvider>{row.form}</AppDataProvider>);
@@ -335,6 +514,61 @@ describe.each(Object.entries(FORMS))('%s', (_name, row) => {
       await waitFor(() => expect(closed).toHaveBeenCalledOnce());
     });
   }
+});
+
+describe('a title and its text', () => {
+  const FORMS_WITH_TITLE = ['a post', 'a page', 'a lesson'];
+
+  it.each(FORMS_WITH_TITLE)('go out with Ctrl+Enter in the title too, and the title is locked meanwhile: %s', async (name) => {
+    let answer = (): void => undefined;
+    sent.mockImplementationOnce(
+      () => new Promise((resolve) => (answer = () => resolve({ ok: false, status: 500, message: 'Not now', errors: {} }))),
+    );
+    await show(FORMS[name] as Row);
+    const title = screen.getByRole('textbox', { name: 'Title' });
+    fireEvent.keyDown(title, { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(sent).toHaveBeenCalledOnce());
+    expect(title).toHaveAttribute('readonly');
+    answer();
+    await waitFor(() => expect(title).not.toHaveAttribute('readonly'));
+  });
+
+  it.each(FORMS_WITH_TITLE)('wait for a help that is open, with the key in the title: %s', async (name) => {
+    await show(FORMS[name] as Row);
+    const help = screen.getByRole('button', { name: 'Formatting help' });
+    await userEvent.click(help);
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Title' }), { key: 'Enter', ctrlKey: true });
+    expect(help).toHaveAttribute('aria-expanded', 'false');
+    await Promise.resolve();
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it.each(FORMS_WITH_TITLE)('Ctrl+Enter goes to the title that misses: %s', async (name) => {
+    const { title: _title, ...row } = FORMS[name] as Row;
+    const { field } = await show(row);
+    fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true });
+    const title = screen.getByRole('textbox', { name: 'Title' });
+    await waitFor(() => expect(title).toHaveFocus());
+    expect(title).toHaveAccessibleDescription(/^Use between 3 and/);
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it.each(FORMS_WITH_TITLE)('say that the text is missing, once the person left the title: %s', async (name) => {
+    const row = FORMS[name] as Row;
+    render(<AppDataProvider>{row.form}</AppDataProvider>);
+    const words = `Add a text to ${row.verb}.`;
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), 'Hello');
+    expect(document.body).not.toHaveTextContent(words);
+    const field = document.querySelector('textarea') as HTMLTextAreaElement;
+    await userEvent.click(field);
+    expect(field).toHaveAccessibleDescription(words);
+    // Said once: the error at the field takes its place
+    fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(field).toHaveAccessibleDescription('Write something'));
+    await userEvent.type(field, 'x');
+    expect(field).not.toHaveAccessibleDescription(/text|something/);
+    expect(screen.getByRole('button', { name: row.button })).toBeEnabled();
+  });
 });
 
 describe('a text without a title', () => {

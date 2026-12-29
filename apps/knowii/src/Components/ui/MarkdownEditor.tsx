@@ -29,6 +29,7 @@ import { Button } from './Button';
 import { TextInput } from './TextInput';
 import { showCaret } from './show-caret';
 import { useFieldInView } from './use-field-in-view';
+import { useCoarsePointer } from './use-media-query';
 
 export interface MarkdownEditorProps {
   id: string;
@@ -89,9 +90,9 @@ export interface MarkdownEditorProps {
    * fold as with `compact`, and the row has the two buttons that a phone needs, "Formatting and preview" and "Add images". The row
    * stays in the window while the person writes. `end`: the buttons that send, for a form that has no other place for them.
    * `tall`: a long text, whose field starts higher. `missing`: why the button that sends is off (`whatIsMissing`), said to a screen
-   * reader too
+   * reader too. `hint`: the key that sends (`sendKeyHint`), for a person with a mouse and with room, while nothing is missing
    */
-  row?: { end?: ReactNode; tall?: boolean; missing?: string | null } | undefined;
+  row?: { end?: ReactNode; tall?: boolean; missing?: string | null; hint?: string } | undefined;
   /**
    * An image without its description, or the address of a video, waits in the box and is not in the text (#1581): the words that say
    * how to go on, for `whatIsMissing`, and null once nothing waits. The form sends nothing meanwhile, and loses nothing in silence
@@ -314,6 +315,8 @@ export function MarkdownEditor({
   const hasRow = row !== undefined;
   const missing = row?.missing ?? null;
   const missingId = `${baseId}-missing`;
+  // In the preview the key does nothing: the field is out of view
+  const hint = !useCoarsePointer() && missing === null && tab === 'write' ? row?.hint : undefined;
   // The preview keeps its tabs, whatever the room: they are the way back to the text. And nothing folds while it has the focus: a
   // window that gets lower would drop the focus of the keyboard
   const foldedClass =
@@ -897,6 +900,7 @@ export function MarkdownEditor({
           type="button"
           hidden={tab !== 'write'}
           title={compact ? 'Formatting help' : undefined}
+          data-opens-help
           aria-expanded={helpOpen}
           aria-controls={helpId}
           onMouseDown={keepsFocus}
@@ -1118,6 +1122,7 @@ export function MarkdownEditor({
           <div
             role="group"
             aria-label="Add a video"
+            data-waits={waits !== null || undefined}
             className="mx-2 mb-2 flex flex-col gap-2 rounded-lg border border-border bg-surface p-3"
           >
             <label htmlFor={`${baseId}-video-url`} className="text-sm font-bold">
@@ -1166,7 +1171,7 @@ export function MarkdownEditor({
               <Button size="sm" variant="secondary" onClick={cancelVideo} className="max-md:h-11">
                 Remove the video
               </Button>
-              <Button size="sm" onClick={insertVideo} className="max-md:h-11">
+              <Button size="sm" onClick={insertVideo} data-goes-on className="max-md:h-11">
                 Insert the video
               </Button>
             </div>
@@ -1233,7 +1238,7 @@ export function MarkdownEditor({
           className={cn(
             // Without a word and without a button, it takes no room. It is there, so that a screen reader says the word that comes
             'relative flex flex-wrap items-center gap-1 px-1',
-            row.end || missing !== null ? 'min-h-11 py-1' : tab === 'write' && 'little-room:min-h-11 little-room:py-1',
+            row.end || missing !== null || hint ? 'min-h-11 py-1' : tab === 'write' && 'little-room:min-h-11 little-room:py-1',
           )}
         >
           <p
@@ -1243,6 +1248,7 @@ export function MarkdownEditor({
           >
             {missing}
           </p>
+          {hint && <p className="px-2 text-xs text-muted little-room:hidden">{hint}</p>}
           {tab === 'write' && toolsButton}
           {images && tab === 'write' && !toolsOpen && (
             <button

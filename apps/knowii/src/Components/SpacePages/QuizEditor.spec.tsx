@@ -94,6 +94,19 @@ describe('QuizEditor', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it('has the help on the marks of a text, without the words on a preview that it does not have (#1581)', async () => {
+    renderEditor(null);
+    expect(screen.queryByText(/Markdown/)).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Question' })).toHaveAccessibleDescription(
+      'Text only: put images in the text of the lesson.',
+    );
+    await userEvent.click(screen.getByText('Formatting help'));
+    const help = screen.getByRole('table', { name: 'Formatting help' });
+    expect(help).toBeVisible();
+    expect(help.parentElement).toHaveTextContent(/An empty line ends a list or a quote\.$/);
+    expect(help.parentElement).not.toHaveTextContent('Preview');
+  });
+
   it('refuses a question without a correct choice, and says so in the question (#1335)', async () => {
     const save = vi.spyOn(knowiiApiClient.communities.quizzes, 'save');
     renderEditor(null);
