@@ -92,7 +92,8 @@ class CommunityResourceController extends Controller
         }
 
         return [
-            'html' => Markdown::render($capture->markdown),
+            // The lines of the article end where its source or the reader of the page cut them
+            'html' => Markdown::render($capture->markdown, newLines: false),
             'word_count' => $capture->word_count,
             'reading_time' => $capture->reading_time,
             'source' => $capture->source->value,

@@ -43,6 +43,77 @@ it('keeps the headings for the legal pages alone (#1889)', function () {
     expect(array_map(basename(...), array_values($files)))->toBe(['LegalPages.php']);
 });
 
+// What the field shows on two lines, people read on two lines (#1581). The first HTML is for a text that a person typed, the second
+// one for a text whose lines a program cut
+it('makes a new line of a single Enter, and of nothing else', function (string $markdown, string $typed, ?string $cut = null) {
+    expect(Markdown::render($markdown, imageSizes: false))->toBe($typed)
+        ->and(Markdown::renderWithMentions($markdown, new Community)->html)->toBe($typed)
+        ->and(Markdown::render($markdown, imageSizes: false, newLines: false))->toBe($cut ?? $typed);
+})->with([
+    'two lines' => ["Sow the seeds\nWater them", "<p>Sow the seeds<br />\nWater them</p>", "<p>Sow the seeds\nWater them</p>"],
+    'two lines of a computer with Windows' => ["Sow\r\nWater", "<p>Sow<br />\nWater</p>", "<p>Sow\nWater</p>"],
+    'an empty line: two paragraphs' => ["Sow the seeds\n\nWater them", "<p>Sow the seeds</p>\n<p>Water them</p>"],
+    'a new line in the older way, with two spaces' => ["Sow  \nWater", "<p>Sow<br />\nWater</p>"],
+    'a new line in the older way, with a backslash' => ["Sow\\\nWater", "<p>Sow<br />\nWater</p>"],
+    'a list' => ["- milk\n- bread", "<ul>\n<li>milk</li>\n<li>bread</li>\n</ul>"],
+    'a list after a line' => ["To buy:\n- milk", "<p>To buy:</p>\n<ul>\n<li>milk</li>\n</ul>"],
+    'an item over two lines' => [
+        "- milk\n  from the farm\n- bread",
+        "<ul>\n<li>milk<br />\nfrom the farm</li>\n<li>bread</li>\n</ul>",
+        "<ul>\n<li>milk\nfrom the farm</li>\n<li>bread</li>\n</ul>",
+    ],
+    'a list with numbers' => ["1. milk\n2. bread", "<ol>\n<li>milk</li>\n<li>bread</li>\n</ol>"],
+    'a list of tasks' => [
+        "- [x] milk\n- [ ] bread",
+        "<ul>\n<li><input checked=\"\" disabled=\"\" type=\"checkbox\"> milk</li>\n<li><input disabled=\"\" type=\"checkbox\"> bread</li>\n</ul>",
+    ],
+    'a quote' => ["> one\n> two", "<blockquote>\n<p>one<br />\ntwo</p>\n</blockquote>", "<blockquote>\n<p>one\ntwo</p>\n</blockquote>"],
+    'a block of code' => ["```\none\ntwo\n```", "<pre><code>one\ntwo\n</code></pre>"],
+    'code in a line' => ['Run `one two` now', '<p>Run <code>one two</code> now</p>'],
+    'code in a line that ends in it' => ["Run `one\ntwo` now", '<p>Run <code>one two</code> now</p>'],
+    'a table' => [
+        "| a | b |\n| - | - |\n| 1 | 2 |",
+        "<table>\n<thead>\n<tr>\n<th>a</th>\n<th>b</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>1</td>\n<td>2</td>\n</tr>\n</tbody>\n</table>",
+    ],
+    'a heading and its text' => ["## Beds\nTwo of them", "<h2>Beds</h2>\n<p>Two of them</p>"],
+    'a link whose words are on two lines' => [
+        "[our\nsite](/c/atlas)",
+        "<p><a href=\"/c/atlas\">our<br />\nsite</a></p>",
+        "<p><a href=\"/c/atlas\">our\nsite</a></p>",
+    ],
+    'a link whose address is on the next line' => ["[our site](\n/c/atlas)", '<p><a href="/c/atlas">our site</a></p>'],
+    'strong words on two lines' => ["**one\ntwo**", "<p><strong>one<br />\ntwo</strong></p>", "<p><strong>one\ntwo</strong></p>"],
+    'an image whose words are on two lines, in a line of text' => [
+        "See ![our\nsite](/a.png) here",
+        "<p>See <img src=\"/a.png\" alt=\"our\nsite\" /> here</p>",
+    ],
+]);
+
+it('keeps a gallery and a video of lines that follow each other (#1581)', function () {
+    // One image per line is a gallery: no line end shows in it
+    $images = "![one](/a.png)\n![two](/b.png)";
+    expect(Markdown::render($images, imageSizes: false))->toContain('data-image-count="2"')->not->toContain('<br')
+        ->and(Markdown::render("Look:\n\n".$images, imageSizes: false))->toContain('data-image-count="2"')->not->toContain('<br')
+        ->and(Markdown::render("Before\n\nhttps://youtu.be/dQw4w9WgXcQ\n\nAfter"))->toContain('video-embed')->not->toContain('<br')
+        // A video that shares its paragraph stays a link, on its own line
+        ->and(Markdown::render("Before\nhttps://youtu.be/dQw4w9WgXcQ"))->toStartWith("<p>Before<br />\n<a ")->not->toContain('video-embed');
+});
+
+it('gives the rule of the lines back after a text that has another one (#1581)', function () {
+    expect(Markdown::render("a\nb", newLines: false))->toBe("<p>a\nb</p>")
+        ->and(Markdown::newLinesStay())->toBeTrue()
+        ->and(Markdown::render("a\nb"))->toBe("<p>a<br />\nb</p>");
+});
+
+it('joins the lines of a captured article and of a legal page, and of no other text (#1581)', function () {
+    $files = array_filter(
+        array_map(static fn (SplFileInfo $file): string => $file->getPathname(), File::allFiles(app_path())),
+        static fn (string $file): bool => str_contains((string) file_get_contents($file), 'newLines: '),
+    );
+
+    expect(array_values(array_map(basename(...), $files)))->toEqualCanonicalizing(['CommunityResourceController.php', 'LegalPages.php']);
+});
+
 it('escapes raw HTML instead of passing it through', function (string $markdown) {
     $html = Markdown::render($markdown);
 
