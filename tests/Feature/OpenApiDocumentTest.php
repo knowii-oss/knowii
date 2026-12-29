@@ -189,6 +189,13 @@ test('the routes of the programs document their refusals (#1861)', function (str
     'back to draft' => ['/{program}/unpublish', 'post', [403], []],
 ]);
 
+test('a new space documents the number of the plan and the most of the platform (#1910)', function () {
+    $responses = openApiDocument()['paths']['/v1/communities/{community}/spaces']['post']['responses'] ?? [];
+
+    expect($responses['403']['description'] ?? '')->toContain('`limit_reached`')
+        ->and($responses['422']['description'] ?? '')->toContain('the most spaces that a community can have');
+});
+
 test('the join routes are documented (#1486)', function () {
     $paths = openApiDocument()['paths'];
 

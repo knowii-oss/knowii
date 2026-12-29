@@ -441,7 +441,7 @@ docker compose -f compose.production.yaml exec app mv storage/app/instance/plans
 
 Then it names the communities, by their short name and their cuid:
 
-1. Before your first plans, it says how many shared communities are exempt, how many keep everything, and how many get each plan. It names the ones that are at a number of their plan already, or over it: `writers-club (<cuid>): 14 of 10 spaces, 2.4 GB of 2 GB`. They keep what they have, and get nothing new of it. It also names a community that had a plan before you switched the plans off, and that uses something which its plan does not give.
+1. Before your first plans, it says how many shared communities are exempt, how many keep everything, and how many get each plan. It names the ones that reach a number of their plan with this file, or are over it: `writers-club (<cuid>): 14 of 10 spaces, 2.4 GB of 2 GB`. They keep what they have, and get nothing new of it. A community that has all the storage of `COMMUNITY_STORAGE_GB` today already is not named: nothing closes for it. The list also names a community that had a plan before you switched the plans off, and that uses something which its plan does not give.
 2. When you have plans, it names only the communities for which the new file closes something that is open today.
 3. It counts the personal communities that lose their live rooms, and never names one, because the short name can hold the name of a person.
 

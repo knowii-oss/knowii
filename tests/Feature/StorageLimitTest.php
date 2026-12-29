@@ -307,7 +307,11 @@ test('the personal communities of one account share the limit of the accounts', 
     storageUploadBy($this->c['member'], $other)->assertCreated();
 });
 
-test('without a setting there is no lock and no sum', function () {
+test('without a setting there is no lock and no sum', function (bool $isSwitchedOff) {
+    if ($isSwitchedOff) {
+        plansConfigured();
+        config()->set('features.off', ['plans']);
+    }
     $queries = [];
     DB::listen(function ($query) use (&$queries): void {
         $queries[] = $query->sql;
@@ -316,7 +320,7 @@ test('without a setting there is no lock and no sum', function () {
     StorageFiles::article(StorageFiles::space($this->community, KnowiiSpaceType::Resources));
 
     expect(implode("\n", $queries))->not->toContain('for no key update')->not->toContain('stored_bytes, size_bytes');
-});
+})->with(['no plans' => false, 'the plans switched off' => true]);
 
 test('with plans, a file of a shared community takes the lock also without a number, and counts nothing then', function (KnowiiCommunityVisibility $visibility, bool $waits) {
     plansConfigured();

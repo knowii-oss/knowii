@@ -159,21 +159,22 @@ final class PlansPreview
             $lines[] = $line(count($everything), 'keeps', 'keep').' everything, without a limit of a plan, until the end of a plan is built.'
                 .($uses === '' ? '' : (count($everything) === 1 ? ' What it uses of a plan: ' : ' What they use of a plan: ').$uses.'.');
         }
-        foreach ($read['plans'] as $plan) {
+        // Who had a plan before gets nothing for what it uses, so the file closes it. An operator helps these with a plan by hand.
+        // So they come first, for every plan: with many names, the last ones are not shown
+        $keys = array_column($read['plans'], 'key');
+        foreach ($keys as $key) {
+            $more = array_values(array_filter([...$of($key, false), ...$of($key, true)], static fn (array $row): bool => $row['features'] !== []));
+            if ($more !== []) {
+                $lines[] = $line(count($more), 'had a plan before, and uses', 'had a plan before, and use')." something that \"{$key}\" does not give. ".(count($more) === 1 ? 'It keeps it, and gets nothing new of it.' : 'They keep it, and get nothing new of it.');
+                array_push($lines, ...$this->names($more, $width));
+            }
+        }
+        foreach ($keys as $key) {
             foreach ([false, true] as $isKept) {
-                // Who had a plan before gets nothing for what it uses, so the file closes it
-                [$more, $others] = [[], []];
-                foreach ($of($plan['key'], $isKept) as $row) {
-                    $row['features'] === [] ? $others[] = $row : $more[] = $row;
-                }
-                // First the ones that an operator helps with a plan by hand: with many names, the last ones are not shown
-                if ($more !== []) {
-                    $lines[] = $line(count($more), 'had a plan before, and uses', 'had a plan before, and use')." something that \"{$plan['key']}\" does not give. ".(count($more) === 1 ? 'It keeps it, and gets nothing new of it.' : 'They keep it, and get nothing new of it.');
-                    array_push($lines, ...$this->names($more, $width));
-                }
-                $full = array_values(array_filter($others, static fn (array $row): bool => $row['numbers'] !== []));
+                $others = array_values(array_filter($of($key, $isKept), static fn (array $row): bool => $row['features'] === []));
                 if ($others !== []) {
-                    $lines[] = $line(count($others), $isKept ? 'keeps' : 'gets', $isKept ? 'keep' : 'get')." the plan \"{$plan['key']}\"".($isKept ? ' from before' : '').'.'.self::atANumber(count($full), count($others));
+                    $full = array_values(array_filter($others, static fn (array $row): bool => $row['numbers'] !== []));
+                    $lines[] = $line(count($others), $isKept ? 'keeps' : 'gets', $isKept ? 'keep' : 'get')." the plan \"{$key}\"".($isKept ? ' from before' : '').'.'.self::atANumber(count($full), count($others));
                     array_push($lines, ...$this->names($full, $width));
                 }
             }
@@ -254,13 +255,16 @@ final class PlansPreview
         return $others === 0 ? $lines : [...$lines, $space.self::count($others, $shown === [] ? 'name is' : 'more name is', $shown === [] ? 'names are' : 'more names are').' not shown. With --all, the check prints every name.'];
     }
 
+    /**
+     * WARNING: a community that is full today already is not in this number, so the words are about what the file changes
+     */
     private static function atANumber(int $full, int $all): string
     {
         return match (true) {
             $full === 0 => '',
-            $all === 1 => ' It is at or over a number: it keeps what it has, and gets nothing new of it.',
-            $full === 1 => ' 1 of these is at or over a number: it keeps what it has, and gets nothing new of it.',
-            default => " {$full} of these are at or over a number: they keep what they have, and get nothing new of it.",
+            $all === 1 => ' It reaches a number with this file: it keeps what it has, and gets nothing new of it.',
+            $full === 1 => ' 1 of these reaches a number with this file: it keeps what it has, and gets nothing new of it.',
+            default => " {$full} of these reach a number with this file: they keep what they have, and get nothing new of it.",
         };
     }
 

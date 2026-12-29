@@ -22,7 +22,8 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
  * lose. These are warnings. Then it names the communities for which the file closes something, so that the operator writes to their
  * owners first (PlansPreview).
  *
- * Exit codes: 0 when the file is right, 1 when it has a mistake or lacks a plan that communities have.
+ * Exit codes: 0 when the file is right, 1 when it has a mistake or, with the plans on, lacks a plan that
+ * communities have.
  */
 #[Signature('plans:check {file? : The path of the file to check. Without it, the file of this instance} {--all : Print the name of every community in the list, and not only the first 50}')]
 #[Description('Check a file of plans before the instance reads it')]
@@ -59,7 +60,7 @@ class CheckPlansCommand extends Command
         if ($isOff) {
             $this->warn('- This instance has no plans, because FEATURES_OFF names them. The start still reads the file, so a mistake in it still stops the start.');
         }
-        $warnings = PlansCheck::warnings($read, withCommunities: ! $isOff);
+        $warnings = PlansCheck::warnings($read, withPlans: ! $isOff);
         foreach ($warnings as $warning) {
             $this->warn(OutputFormatter::escape('- '.$warning));
         }
@@ -88,7 +89,8 @@ class CheckPlansCommand extends Command
     }
 
     /**
-     * Whether communities need a plan that the file does not have. While the plans are off, or without a database, nobody knows it
+     * Whether communities need a plan that the file does not have. While the plans are off this is no mistake (handle()
+     * says it as a warning), and without a database nobody knows it
      *
      * @param  list<string>  $keys
      */
