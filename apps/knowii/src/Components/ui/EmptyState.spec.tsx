@@ -19,4 +19,26 @@ describe('EmptyState', () => {
     expect(screen.getByText('Nothing here')).toBeInTheDocument();
     expect(container.querySelector('[aria-hidden="true"]')).toBeNull();
   });
+
+  it('shows the inline form without a box and without an icon', () => {
+    const { container } = render(<EmptyState size="inline" icon="💬" title="No members yet" description="Invite the first one." />);
+    expect(screen.getByText('No members yet')).toBeInTheDocument();
+    expect(screen.getByText('Invite the first one.')).toBeInTheDocument();
+    expect(container.querySelector('[aria-hidden="true"]')).toBeNull();
+    expect(container.firstElementChild).not.toHaveClass('border');
+    expect(container.firstElementChild).not.toHaveClass('text-center');
+  });
+
+  it.each(['box', 'inline'] as const)('keeps the action in the %s form', (size) => {
+    render(<EmptyState size={size} title="No tags yet" action={<Button>New tag</Button>} />);
+    expect(screen.getByRole('button', { name: 'New tag' })).toBeInTheDocument();
+  });
+
+  it('has a heading only when the page asks for one', () => {
+    const { rerender } = render(<EmptyState title="Start with a first space" />);
+    expect(screen.queryByRole('heading')).toBeNull();
+
+    rerender(<EmptyState title="Start with a first space" titleAs="h2" />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Start with a first space' })).toBeInTheDocument();
+  });
 });

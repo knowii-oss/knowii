@@ -97,4 +97,105 @@ describe('useReturnFocus (#1301)', () => {
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Spaces' })).toHaveFocus());
   });
+
+  describe('when the opener leaves the page with the box of an empty list', () => {
+    interface ListProps {
+      open: boolean;
+      items: string[];
+      isMarked?: boolean;
+    }
+
+    function EmptyList({ open, items, isMarked = true }: ListProps) {
+      useReturnFocus(open);
+      return (
+        <>
+          <a href="#side">Side column</a>
+          <section {...(isMarked && { 'data-focus-place': '' })} tabIndex={-1} aria-label="Posts">
+            {items.length === 0 && <button type="button">Write the first post</button>}
+            {items.map((item) => (
+              <article key={item} data-list-item>
+                <a href={`#${item}`}>{item}</a>
+              </article>
+            ))}
+          </section>
+          {open && (
+            <div role="dialog" aria-label="New post">
+              <button type="button">Post</button>
+            </div>
+          )}
+        </>
+      );
+    }
+
+    function openAndClose({ items, isMarked = true }: { items: string[]; isMarked?: boolean }) {
+      vi.useFakeTimers();
+      const view = render(<EmptyList open={false} items={[]} isMarked={isMarked} />);
+      screen.getByRole('button', { name: 'Write the first post' }).focus();
+      view.rerender(<EmptyList open items={[]} isMarked={isMarked} />);
+      screen.getByRole('button', { name: 'Post' }).focus();
+      view.rerender(<EmptyList open={false} items={items} isMarked={isMarked} />);
+      return view;
+    }
+
+    it('goes to the first item of the list, also when the library gave it to another control', () => {
+      openAndClose({ items: ['Hello'] });
+      screen.getByRole('link', { name: 'Side column' }).focus();
+      act(() => vi.advanceTimersByTime(RETURN_DELAY_MS));
+
+      expect(screen.getByRole('link', { name: 'Hello' })).toHaveFocus();
+    });
+
+    it('waits for a list that loads again after the dialog closed', async () => {
+      const view = openAndClose({ items: [] });
+      act(() => vi.advanceTimersByTime(RETURN_DELAY_MS));
+      expect(screen.getByRole('button', { name: 'Write the first post' })).toHaveFocus();
+
+      vi.useRealTimers();
+      view.rerender(<EmptyList open={false} items={['Hello']} />);
+      await waitFor(() => expect(screen.getByRole('link', { name: 'Hello' })).toHaveFocus());
+    });
+
+    it('goes to the list itself when it has no item to open', () => {
+      const view = openAndClose({ items: ['Hello'] });
+      view.container.querySelector('[data-list-item]')?.removeAttribute('data-list-item');
+      act(() => vi.advanceTimersByTime(RETURN_DELAY_MS));
+
+      expect(screen.getByRole('region', { name: 'Posts' })).toHaveFocus();
+    });
+
+    it('tries again while the page cannot take the focus', () => {
+      const view = openAndClose({ items: ['Hello'] });
+      const link = screen.getByRole('link', { name: 'Hello' });
+      // jsdom gives the focus to an inert element: the browser does not
+      const focus = vi.spyOn(link, 'focus').mockImplementation(() => undefined);
+      act(() => vi.advanceTimersByTime(RETURN_DELAY_MS));
+      expect(link).not.toHaveFocus();
+
+      focus.mockRestore();
+      act(() => vi.advanceTimersByTime(100));
+      expect(link).toHaveFocus();
+      view.unmount();
+    });
+
+    it('leaves the focus alone once the person does something', () => {
+      openAndClose({ items: ['Hello'] });
+      const side = screen.getByRole('link', { name: 'Side column' });
+      act(() => {
+        side.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+        side.focus();
+      });
+      act(() => vi.advanceTimersByTime(RETURN_DELAY_MS));
+
+      expect(side).toHaveFocus();
+    });
+
+    it('does not move the focus in a list that has no mark', () => {
+      openAndClose({ items: ['Hello'], isMarked: false });
+      const side = screen.getByRole('link', { name: 'Side column' });
+      side.focus();
+      act(() => vi.advanceTimersByTime(RETURN_DELAY_MS));
+
+      expect(side).toHaveFocus();
+    });
+  });
 });
