@@ -147,11 +147,11 @@ function gatedActs(): array
  * once, and only the transaction of this test would hold it
  *
  * @param  list<string>  $strengths  Gets the lock of each gate
+ * @param  list<string>  $steps  Gets the same, also when the act is refused
  * @return list<string>
  */
-function gateAndWrites(Closure $act, array &$strengths = []): array
+function gateAndWrites(Closure $act, array &$strengths = [], array &$steps = []): array
 {
-    $steps = [];
     $isOn = true;
     $ofTheTest = DB::transactionLevel() + 1;
     DB::listen(function (QueryExecuted $query) use (&$steps, &$isOn, &$strengths, $ofTheTest): void {
@@ -191,25 +191,28 @@ test('each act that a plan gives takes the gate before its first row, and a smal
 
     DB::table('communities')->update(['plan_key' => 'acorn']);
     $isRefused = false;
+    [$strengths, $refused] = [[], []];
     try {
-        gateAndWrites($act);
+        gateAndWrites($act, $strengths, $refused);
     } catch (PlanRefusalException) {
         $isRefused = true;
+        // It asked before it wrote something: the last step is the gate
+        expect(end($refused))->toBe('gate', $name);
     } catch (Throwable) {
         // Another rule stops it: the choice of a live room asks since P1
     }
     expect($isRefused)->toBe($what === 'asks', "{$name}: {$what}");
 })->with(GATED_ACTS);
 
-test('without plans, no act waits for the end of a plan', function () {
-    config()->set('plans', null);
+test('without plans, no act waits for the end of a plan', function (array $setting) {
+    config()->set($setting);
     foreach (gatedActs() as $name => [, $act]) {
         $strengths = [];
         gateAndWrites($act, $strengths);
         // A transfer changes the owner in the row of the community, so it always held it
         expect(in_array('no key update', $strengths, true))->toBe($name === 'a transfer', $name);
     }
-});
+})->with(['no file' => [['plans' => null]], 'a file, and the plans switched off' => [['features.off' => ['plans']]]]);
 
 test('each act of the walk has a name in the list', function () {
     expect(array_keys(gatedActs()))->toBe(GATED_ACTS);

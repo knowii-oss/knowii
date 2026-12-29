@@ -6,8 +6,9 @@ use App\Exceptions\PlanRefusalException;
 
 /*
  * What a plan can refuse has few writers, and each one asks the gate (#1910, ADR 0090). This test reads the code. It finds a new file
- * that writes such a thing with a method of Eloquent or of the query builder, and one more write in a file that asks. It cannot know
- * whether the question comes before the write: PlanGateWritersTest runs the acts and sees it.
+ * that writes such a thing with a method of Eloquent or of the query builder, and one more write in a file that asks. It does not follow
+ * a relation that a file keeps in a variable first. And it cannot know whether the question comes before the write: PlanGateWritersTest
+ * runs the acts and sees it.
  */
 
 /**
@@ -93,7 +94,7 @@ function planGateWritersOf(string $model, string $relations, string $table): arr
 
     return array_filter(array_map(static function (string $code) use ($expression, $model): int {
         // A model that is made in memory and never saved writes nothing
-        $made = preg_match('/->save(Quietly|OrFail)?\(/', $code) === 1 ? (int) preg_match_all("/\\bnew {$model}\\b/", $code) : 0;
+        $made = preg_match('/->save(Quietly|OrFail)?\(|->push(Quietly)?\(\)/', $code) === 1 ? (int) preg_match_all("/\\bnew {$model}\\b/", $code) : 0;
 
         return (int) preg_match_all($expression, $code) + $made;
     }, planGateCode()));
@@ -108,8 +109,15 @@ test('only these files write something new that a plan gives or counts', functio
     }
 })->with(PLAN_GATE_FILES);
 
-test('no file copies a row: a copy would be a write that this test does not see', function () {
-    expect(array_keys(array_filter(planGateCode(), static fn (string $code): bool => preg_match('/->replicate(Quietly)?\(/', $code) === 1)))->toBe([]);
+test('no file writes a row in a way that this test does not see: a copy, or a model with another name', function () {
+    $that = static fn (string $expression): array => array_keys(array_filter(planGateCode(), static fn (string $code): bool => preg_match($expression, $code) === 1));
+    $models = implode('|', array_column(PLAN_GATE_FILES, 0));
+
+    expect($that('/->replicate(Quietly)?\(/'))->toBe([])
+        // The delete of an account
+        ->and($that('/->exists = false/'))->toBe(['app/Models/User.php'])
+        // An email about an invitation, which has the name of the model
+        ->and($that("/use App\\\\Models\\\\({$models}) as /"))->toBe(['app/Mail/CommunityInvitation.php']);
 });
 
 test('a file that asks holds the gate, and one that does not ask yet does not', function (string $model, string $relations, string $table, array $files) {
@@ -122,12 +130,13 @@ test('a file that asks holds the gate, and one that does not ask yet does not', 
 
 test('four files write the state of a program, and the one that publishes asks', function () {
     // Every write, whatever the value is: a constant, a text, a condition or a variable
-    $writes = array_filter(planGateCode(), static fn (string $code, string $file): bool => preg_match('/\bPrograms?\b/', $code) === 1
-        && preg_match('#^app/(Actions|Console|Jobs|Listeners|Observers|Support)/#', $file) === 1
-        && preg_match('/([\'"]state[\'"]\s*=>|->state\s*=(?!=)|setAttribute\(\s*[\'"]state)/', $code) === 1, ARRAY_FILTER_USE_BOTH);
+    $writes = array_filter(array_map(static fn (string $code): int => preg_match('/\bPrograms?\b|[\'"]programs[\'"]\)/', $code) === 1
+        ? (int) preg_match_all('/[\'"]state[\'"]\s*(=>|\]\s*=(?!=))|->state\s*=(?!=)|setAttribute\(\s*[\'"]state|compact\([^)]*[\'"]state/', $code) : 0, planGateCode()));
+    // These only read it: the export, the answers of the API, an event in memory, and the cast of the model
+    $readers = ['app/Actions/Communities/ExportCommunity.php', 'app/Http/Resources/AccessGroupResource.php', 'app/Http/Resources/NextProgramResource.php', 'app/Http/Resources/ProgramResource.php', 'app/Models/Program.php', 'app/Support/StepsOnHold.php'];
 
-    // These two only read it: one for the export, and one for an event that it makes in memory
-    expect(array_values(array_diff(array_keys($writes), ['app/Actions/Communities/ExportCommunity.php', 'app/Support/StepsOnHold.php'])))
+    expect($writes['app/Models/Program.php'])->toBe(1)
+        ->and(array_values(array_diff(array_keys($writes), $readers)))
         ->toBe(array_map(static fn (string $act): string => "app/Actions/Programs/{$act}Program.php", ['Archive', 'Create', 'Publish', 'Unpublish']))
         ->and(planGateCode()['app/Actions/Programs/PublishProgram.php'])->toContain('$gate->publication($user)')
         // A change of the words cannot carry a state

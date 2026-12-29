@@ -324,6 +324,13 @@ async function backToDraft(user: ReturnType<typeof userEvent.setup>) {
   await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Back to draft' }));
 }
 
+// The page asks what the plan does not give, and a refused answer never takes the place of the editor (#1910)
+const noticeIsReadAgain = (times: number) => {
+  const asked = routerMock.reload.mock.calls.map(([options]) => options as { only: string[]; onHttpException?: () => unknown });
+  expect(asked.map(({ only }) => only)).toEqual(Array.from({ length: times }, () => ['closed_gates']));
+  expect(asked.every((one) => one.onHttpException?.() === false)).toBe(true);
+};
+
 /**
  * A person cannot press a field before: the window covers the page while it fades, and gives the focus back when it goes
  */
@@ -477,7 +484,7 @@ describe('a first program', () => {
     expect(link).toHaveAttribute('href', '/tests/plan');
     expect(link).toHaveAttribute('target', '_blank');
     // The notice of the page can be older than this answer
-    expect(routerMock.reload).toHaveBeenCalledExactlyOnceWith({ only: ['closed_gates'] });
+    noticeIsReadAgain(1);
     expect(await violations()).toEqual([]);
 
     // It goes with its note
@@ -737,6 +744,9 @@ describe('a save that is refused', () => {
     await waitFor(() => expect(status()).toHaveTextContent(words));
     // A phone has no Ctrl+Z
     expect(button('Undo: moving Step a')).toBeInTheDocument();
+    // Words without an address would look like a link and do nothing (#1910)
+    expect(screen.queryByText(/See the plans/)).toBeNull();
+    noticeIsReadAgain('isRule' in answer ? 1 : 0);
     expect(title()).toHaveValue('Notes that work!');
     expect(rowTitles()).toEqual(['Step b', 'Step a', 'Step c']);
     // The same button sends it again
@@ -753,7 +763,18 @@ describe('a save that is refused', () => {
     await saysOnly(`Not saved: ${words}`);
     expect(screen.getByRole('link', { name: 'See the plans (in a new tab)' })).toHaveAttribute('href', '/tests/plan');
     expect(title()).toHaveValue('Notes that work!');
-    expect(routerMock.reload).toHaveBeenCalledExactlyOnceWith({ only: ['closed_gates'] });
+    noticeIsReadAgain(1);
+  });
+
+  it('says it for a new program too, and keeps what was written (#1910)', async () => {
+    const { user } = open(null);
+    await user.type(title(), 'Letters');
+    calls.create.mockResolvedValueOnce({ ...refusal(403, 'Programs are in the plan Oak.'), isRule: true, planUrl: '/tests/plan' });
+    await user.click(button('Save the draft'));
+    await saysOnly('Not saved: Programs are in the plan Oak.');
+    expect(screen.getByRole('link', { name: 'See the plans (in a new tab)' })).toHaveAttribute('href', '/tests/plan');
+    expect(title()).toHaveValue('Letters');
+    noticeIsReadAgain(1);
   });
 
   // The person looked at the plans in another tab, and the community has a larger one now (#1910)
@@ -763,17 +784,24 @@ describe('a save that is refused', () => {
     await user.type(title(), '!');
     await user.click(button('Save the draft'));
     await waitFor(() => expect(status()).toHaveTextContent('Saved'));
-    expect(routerMock.reload).toHaveBeenCalledExactlyOnceWith({ only: ['closed_gates'] });
-    routerMock.reload.mockClear();
+    noticeIsReadAgain(1);
     await user.click(button('Publish'));
     await waitFor(() => expect(status()).toHaveTextContent('Published'));
-    expect(routerMock.reload).toHaveBeenLastCalledWith({ only: ['closed_gates'] });
+    // One for the save, and one for the publication: the first save of a new program changes the address, and its answer is dropped
+    noticeIsReadAgain(3);
     routerMock.reload.mockClear();
     rerender(pageOf(program));
     await user.type(title(), '!');
     await user.click(button('Save'));
     await waitFor(() => expect(status()).toHaveTextContent('Saved'));
-    expect(routerMock.reload).not.toHaveBeenCalled();
+    noticeIsReadAgain(0);
+  });
+
+  it('asks for nothing after a publication without a notice', async () => {
+    const { user } = open(three());
+    await user.click(button('Publish'));
+    await waitFor(() => expect(status()).toHaveTextContent('Published'));
+    noticeIsReadAgain(0);
   });
 
   it('puts the words of the server at the step and at the field that they are about', async () => {

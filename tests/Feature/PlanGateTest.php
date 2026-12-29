@@ -106,7 +106,12 @@ test('each reader gets the refusal in their words, and only the owner and the ad
 
 test('the right of the person comes first: who may not do it gets the answer of today', function () {
     $this->community->update(['moderator_permissions' => ['manage_spaces' => false]]);
-    $calls = [['POST', '', ['title' => 'A new one']], ['POST', '/from-course/abcdefghijklmnopqrstuvwx', []], ['POST', '/'.$this->program->cuid.'/publish', []], ['PUT', '/'.$this->program->cuid.'/path', ['stages' => gatePath(1)]]];
+    // Each member sees an archived program: the address answers, and the act itself refuses
+    $archived = Program::factory()->published()->create(['community_id' => $this->community->id, 'state' => 'archived']);
+    $calls = [['POST', '', ['title' => 'A new one']], ['POST', '/from-course/abcdefghijklmnopqrstuvwx', []]];
+    foreach ([$this->program, $archived] as $program) {
+        array_push($calls, ['POST', "/{$program->cuid}/publish", []], ['PUT', "/{$program->cuid}/path", ['stages' => gatePath(1)]], ['PATCH', "/{$program->cuid}", ['title' => 'Another title', 'stages' => gatePath(1)]]);
+    }
     $answers = fn (): array => array_map(static fn (string $role): array => array_map(static fn (array $call): array => [($answer = gateCall($role, ...$call))->status(), $answer->getContent()], $calls), ['member', 'moderator', 'outsider']);
 
     $refused = $answers();
@@ -118,6 +123,9 @@ test('the right of the person comes first: who may not do it gets the answer of 
 test('without a plan that has programs, the words say who can help, and no page can', function (string $role, string $words) {
     config()->set('plans.plans', array_map(static fn (array $plan): array => [...$plan, 'features' => []], config()->array('plans.plans')));
 
+    gateCall($role, 'PUT', '/'.$this->program->cuid.'/path', ['stages' => gatePath(1)])->assertForbidden()
+        ->assertJsonPath('message', $role === 'moderator' ? 'This community cannot have new steps at the moment. Take out what you added to save the rest, or ask the owner or an admin.'
+            : 'No plan of this site has programs, so there are no new steps. Take out what you added to save the rest.');
     gateCall($role, 'POST', '', ['title' => 'A new one'])->assertForbidden()
         ->assertJsonPath('message', $words)
         ->assertJsonPath('metadata', $role === 'moderator' ? ['reason' => 'not_available'] : ['reason' => 'plan_required', 'feature' => 'programs', 'plan' => null]);
@@ -250,6 +258,8 @@ test('a page gets what is closed before a press: only for a person who can do th
     $closed = fn (string $role): ?array => value($props($role)['closed_gates']);
     $url = route('communities.plan', ['communitySlug' => $this->community->slug]);
 
+    // Read only when a page or a reload asks for it by its name
+    expect($props('owner')['closed_gates'])->toBeInstanceOf(Closure::class);
     foreach (['owner', 'admin'] as $role) {
         expect($closed($role))->toBe([
             'programs' => ['message' => 'Programs are in the plan '.GATE_BIRCH.'. The programs that you have stay as they are.', 'plan_url' => $url],

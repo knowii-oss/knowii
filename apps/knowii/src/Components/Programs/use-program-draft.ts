@@ -363,9 +363,10 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish,
 
   /**
    * What the plan of the community does not give, as it is now: the notice of the page is as old as the page, and an answer of the
-   * server can know better (#1910)
+   * server can know better (#1910). A reload that is refused changes nothing: the program can be gone, and the page of an error would
+   * take the place of what the person writes
    */
-  const readNoticeAgain = () => router.reload({ only: ['closed_gates'] });
+  const readNoticeAgain = () => router.reload({ only: ['closed_gates'], onHttpException: () => false, onNetworkError: () => false });
   const isAboutThePlan = ({ status, isRule }: Extract<ApiResult<never>, { ok: false }>) =>
     status === HttpStatus.FORBIDDEN && isRule === true;
 
