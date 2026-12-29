@@ -15,8 +15,8 @@ channel, a new dependency, a new pattern), read:
   back-end design, front-end design
 - `documentation/conventions/naming.md` — names of classes, files, tables,
   routes, events, channels, branches
-- `documentation/conventions/rules.md` — the architecture rules and the
-  **definition of done**
+- `documentation/conventions/rules.md` — the architecture rules, the rules for
+  the **words on the screen** and the **definition of done**
 - `documentation/adr/` — architecture decision records. Never contradict an
   accepted ADR silently: write a new ADR that supersedes it.
 
