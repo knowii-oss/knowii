@@ -106,6 +106,47 @@ final readonly class PlanGate
     }
 
     /**
+     * An event that gets a live room, or a place in the calendar of the rooms that it did not have: a new event, a publication, or an
+     * event that is over and moves to a new day. A copy is a draft and keeps the choice: its publication asks
+     *
+     * @throws PlanRefusalException
+     */
+    public function room(User $person): void
+    {
+        if (self::isOnlyInALargerPlan($this->community, KnowiiFeature::Rooms)) {
+            throw PlanRefusals::room($this->community, $person);
+        }
+    }
+
+    /**
+     * A new session of the live room of an event. A session that is open goes on, also when the plan ends
+     *
+     * @throws PlanRefusalException
+     */
+    public function opening(User $person): void
+    {
+        if (self::isOnlyInALargerPlan($this->community, KnowiiFeature::Rooms)) {
+            throw PlanRefusals::opening($this->community, $person);
+        }
+    }
+
+    /**
+     * Why the live room of an event cannot open, in the words for this reader, or null when it can. For a room without an open session.
+     * Without a lock, because the opening asks again
+     *
+     * @param  bool  $canOpen  The reader could open it. Everybody else reads one sentence without the reason
+     * @return array{message: string, plan_url?: string}|null
+     */
+    public static function cannotOpen(Community $community, User $reader, bool $canOpen): ?array
+    {
+        if (! self::isOnlyInALargerPlan($community, KnowiiFeature::Rooms)) {
+            return null;
+        }
+
+        return $canOpen ? PlanRefusals::noticeOf(PlanRefusals::opening($community, $reader)) : PlanRefusals::closedRoom();
+    }
+
+    /**
      * The prop `closed_gates` of a page: what the plan does not give, before a person presses something. Without a lock, because the
      * action asks again. Null: nothing is closed for this person now. A person who can do none of the acts has no such prop, as on an
      * instance without plans: the page does not say that the instance has some.
@@ -149,12 +190,16 @@ final readonly class PlanGate
      */
     private static function notice(Community $community, User $reader, KnowiiPlanGate $gate): ?array
     {
-        if ($gate !== KnowiiPlanGate::Spaces) {
-            return self::isOnlyInALargerPlan($community, KnowiiFeature::Programs) ? PlanRefusals::notice($community, $reader, $gate) : null;
-        }
-        $full = self::fullSpaces($community);
+        if ($gate === KnowiiPlanGate::Spaces) {
+            $full = self::fullSpaces($community);
 
-        return $full === null ? null : PlanRefusals::noticeOf(PlanRefusals::spaces($community, $reader, $full['used'], $full['most']));
+            return $full === null ? null : PlanRefusals::noticeOf(PlanRefusals::spaces($community, $reader, $full['used'], $full['most']));
+        }
+        if ($gate === KnowiiPlanGate::Rooms) {
+            return self::isOnlyInALargerPlan($community, KnowiiFeature::Rooms) ? PlanRefusals::noticeOf(PlanRefusals::room($community, $reader)) : null;
+        }
+
+        return self::isOnlyInALargerPlan($community, KnowiiFeature::Programs) ? PlanRefusals::notice($community, $reader, $gate) : null;
     }
 
     /**
@@ -191,6 +236,8 @@ final readonly class PlanGate
             KnowiiPlanGate::Programs, KnowiiPlanGate::Steps => Gate::forUser($reader)->allows('manage', [Program::class, $community]),
             // No plan limits a personal community
             KnowiiPlanGate::Spaces => $community->visibility !== KnowiiCommunityVisibility::Personal && Gate::forUser($reader)->allows('manageSpaces', $community),
+            // The form of an event is for the people who can save it, and its controller knows which of them needs the notice
+            KnowiiPlanGate::Rooms => true,
         };
     }
 }

@@ -22,6 +22,7 @@ use App\Support\CommunityRoles;
 use App\Support\EventReminders;
 use App\Support\Markdown;
 use App\Support\PlainText;
+use App\Support\PlanGate;
 use App\Support\Rooms\RoomPlaces;
 use App\Support\Rooms\RoomSessions;
 use App\Support\Rooms\RoomSize;
@@ -105,7 +106,7 @@ class UpdateEvent implements UpdatesEvents
             }
         }
         // A live room or a meeting address (#1931): the one that comes takes the place of the other
-        $hasRoom = CreateEvent::hasRoom($user, $community, $validated, $event);
+        $hasRoom = CreateEvent::hasRoom($validated);
         if ($hasRoom !== null) {
             $changes['has_room'] = $hasRoom;
             if ($hasRoom) {
@@ -145,8 +146,16 @@ class UpdateEvent implements UpdatesEvents
         // The new notes, for the rules that read the locked row. Null: the request does not send them
         $notes = $changes['notes'] ?? null;
 
-        [$change, $startMoved, $formerHostId, $isNewSession] = DB::transaction(function () use ($user, $event, $changes, $newEndsAt, $notes): array {
+        // A live room, or a new time, can need the plan of the community (#1910). The fields of the request say it, and never the event that
+        // was read before the lock: another request can have taken its room away meanwhile
+        $mayNeedPlan = ($changes['has_room'] ?? false) === true || $newEndsAt !== null;
+
+        // 3 attempts with this lock: the end of an account locks the same rows in another order, and the database then stops one of the
+        // two. The lock of the event reads all its fields again. Without it, a second attempt would find nothing left to save
+        [$change, $startMoved, $formerHostId, $isNewSession] = DB::transaction(function () use ($user, $event, $community, $changes, $newEndsAt, $notes, $mayNeedPlan): array {
             $isNewSession = false;
+            // The community first, as its deletion and the end of its plan do
+            $gate = $mayNeedPlan ? PlanGate::lockForPlan($community) : null;
             // A change of the limit waits for the answers that are being written, and they wait for it (#1515): the lock
             // of the row of the event, as in AnswerEvent. The times, the notes (#1516) and the replay (#1936) are decided
             // from the locked row: a change of state that runs at the same moment comes before or after, never between.
@@ -171,8 +180,14 @@ class UpdateEvent implements UpdatesEvents
                 }
             }
             $formerHostId = $event->host_id;
+            $hadRoom = $event->has_room;
             $slotBefore = RoomSlots::of($event);
             $event->fill($changes);
+            // An event that gets a room, or a place in the calendar of the rooms that it did not have: one that is over and moves to a
+            // new day. Every other change of an event with a room goes on without a question
+            if (($event->has_room && ! $hadRoom) || ($slotBefore === null && RoomSlots::of($event) !== null)) {
+                $gate?->room($user);
+            }
             self::assertRoomHolds($event);
             if ($event->isDirty(self::SEQUENCE_FIELDS)) {
                 $event->sequence++;
@@ -206,7 +221,7 @@ class UpdateEvent implements UpdatesEvents
             RoomSlots::book($event, $slotBefore);
 
             return [$change, $startMoved, $formerHostId, $isNewSession];
-        });
+        }, $mayNeedPlan ? 3 : 1);
 
         Log::info('Event updated', ['event' => $event->cuid, 'fields' => array_keys($validated)]);
         // A draft sends nothing on the space channel

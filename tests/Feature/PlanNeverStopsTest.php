@@ -12,8 +12,11 @@ use App\Contracts\CommunityMembers\LiftsCommunityJoinBlocks;
 use App\Contracts\CommunityMembers\RemovesCommunityMembers;
 use App\Contracts\CommunityMembers\UpdatesCommunityMemberRoles;
 use App\Contracts\CourseMaterials\DeletesCourseMaterials;
+use App\Contracts\Events\AnswersEvents;
 use App\Contracts\Events\DeletesEvents;
+use App\Contracts\Events\DuplicatesEvents;
 use App\Contracts\Events\SetsEventStates;
+use App\Contracts\Events\UpdatesEvents;
 use App\Contracts\Pages\DeletesPages;
 use App\Contracts\Pages\UpdatesPages;
 use App\Contracts\Posts\CreatesPosts;
@@ -41,6 +44,7 @@ use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Models\CommunityJoinBlock;
 use App\Models\CourseMaterial;
+use App\Models\Event;
 use App\Models\ModerationCase;
 use App\Models\Page;
 use App\Models\Post;
@@ -220,6 +224,13 @@ function neverStoppedActs(): array
 
             return $program->enrolments()->doesntExist();
         },
+        'an event in a live room: join it, and correct, move and copy it' => fn () => roomEnter('other') !== '' && roomPeople() === ['other']
+            && app(UpdatesEvents::class)->update($c['host'], $event, ['title' => 'Better words', 'has_room' => true, 'starts_at' => now()->addDay()->toIso8601String(), 'ends_at' => now()->addDay()->addHour()->toIso8601String(), 'time_zone' => 'UTC'])->has_room
+            && app(DuplicatesEvents::class)->duplicate($c['host'], $event->fresh())->has_room
+            && app(AnswersEvents::class)->answer($member, $event->fresh(), ['answer' => 'yes'])->exists,
+        'take the live room away' => fn () => ! app(UpdatesEvents::class)->update($c['host'], $event, ['has_room' => false])->has_room,
+        'publish a cancelled event that is over, for its replay' => fn () => app(SetsEventStates::class)
+            ->setState($c['host'], Event::factory()->inSpace(test()->space)->hostedBy($c['host'])->withRoom()->past()->create(['state' => 'cancelled']), ['state' => 'published'])->state->value === 'published',
         'correct a program, take it back to draft, and archive another one' => fn () => app(UpdatesPrograms::class)->update($owner, $program, ['title' => 'Better words'])->title === 'Better words'
             && app(UnpublishesPrograms::class)->unpublish($owner, $program->fresh())->isDraft()
             && app(ArchivesPrograms::class)->archive($owner, Program::factory()->published()->create(['community_id' => $community->id]))->exists,

@@ -65,7 +65,7 @@ function hidesAddresses(): array
         route('resources.show', [...$in($t->spaces['resources']), 'resourceSlug' => $t->resource->slug]),
         ...array_map(static fn (Space $space): string => route('spaces.show', $in($space)), [...array_values($t->spaces), $t->space]),
         route('pages.show', [...$in($t->spaces['public']), 'pageSlug' => $t->pages['public']->slug]), route('pages.show', [...$in($t->spaces['course']), 'pageSlug' => $t->pages['course']->slug]),
-        route('posts.show', [...$in($t->spaces['discussion']), 'postSlug' => $t->post->slug]), route('events.show', [...$in($t->space), 'eventSlug' => $t->event->slug]),
+        route('posts.show', [...$in($t->spaces['discussion']), 'postSlug' => $t->post->slug]), route('events.show', [...$in($t->space), 'eventSlug' => $t->event->slug]), route('events.edit', [...$in($t->space), 'eventSlug' => $t->event->slug]),
 
         $api, "{$api}/members", "{$api}/programs", "{$api}/programs/{$t->program->cuid}", "{$api}/programs/{$t->draft->cuid}", "{$api}/programs/{$t->program->cuid}/check", "{$api}/program-targets",
         "{$api}/events", $events, "{$events}/{$t->event->cuid}", "{$events}/{$t->event->cuid}/room", "{$events}/{$t->event->cuid}/answers", "{$api}/space-groups", "{$api}/newest-posts",
@@ -76,8 +76,9 @@ function hidesAddresses(): array
 }
 
 /**
- * What this person gets at each address, without what is new at each answer. The owner and the admins read what the plan does not give:
- * that notice is the only difference for them
+ * What this person gets at each address, without what is new at each answer. Two keys say what the plan does not give, and they are the only
+ * difference: `closed_gates` for the owner, the admins and the host of an event in a live room, and `cannot_open` for the readers of its
+ * room (RoomPlanTest and PlanWordsPrivacyTest read their words)
  *
  * @return array<string, array{int, string|null, mixed}>
  */
@@ -92,8 +93,11 @@ function hidesAnswers(?string $role, ?Closure $only = null): array
             : $test->get($address, ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request())]);
         $body = json_decode((string) $answer->getContent(), true);
         unset($body['props']['ziggy']);
-        if (in_array($role, ['owner', 'admin'], true)) {
+        if (in_array($role, ['owner', 'admin'], true) || ($role === 'host' && str_ends_with($address, '/edit'))) {
             unset($body['props']['closed_gates']);
+        }
+        if (str_ends_with($address, '/room')) {
+            unset($body['data']['cannot_open']);
         }
         $answers[$address] = [$answer->status(), $answer->headers->get('Location'), $body];
     }

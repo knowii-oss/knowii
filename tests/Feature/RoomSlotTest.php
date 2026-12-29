@@ -316,7 +316,7 @@ test('each action that publishes an event or moves it books the rooms, as the la
     // These actions open the reminders of an event: it is published, or it has a new time
     expect($of('RoomSlots::book('))->toBe(['CreateEvent', 'SetEventState', 'UpdateEvent'])->toBe($of('EventReminders::arm('));
     foreach ($of('RoomSlots::book(') as $action) {
-        expect(preg_match('/RoomSlots::book\([^;]*\);\s*return [^;]*;\s*}\);/', php_strip_whitespace(app_path("Actions/Events/{$action}.php"))))->toBe(1, $action);
+        expect(preg_match('/RoomSlots::book\([^;]*\);\s*return [^;]*;\s*}(, [^;]*)?\);/', php_strip_whitespace(app_path("Actions/Events/{$action}.php"))))->toBe(1, $action);
     }
 });
 

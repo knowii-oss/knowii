@@ -1,14 +1,11 @@
 <?php
 
-use App\Actions\Events\CreateEvent;
-use App\ApiRoutes;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiLimit;
 use App\Enums\KnowiiStorageKind;
 use App\Exceptions\StorageFullException;
-use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Community;
 use App\Models\Space;
 use App\Models\Upload;
@@ -18,11 +15,9 @@ use App\Support\CommunityUse;
 use App\Support\Features;
 use App\Support\StorageUse;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Testing\TestResponse;
 
 /*
- * What a community can use, and how much (#1910, ADR 0090): one class answers with the plan of the community, and the event form is
- * the first place that hears it. The plans are the ones of plansConfigured(): acorn, birch (programs), oak (programs, rooms,
+ * What a community can use, and how much (#1910, ADR 0090): one class answers with the plan of the community. The plans are the ones of plansConfigured(): acorn, birch (programs), oak (programs, rooms,
  * private), forest (everything).
  */
 
@@ -137,76 +132,4 @@ test('a new file is refused at the number of the plan, with the answer of a full
     // What was kept still counts
     onPlan('acorn', 'birch', $community);
     expect($store(ByteSizes::GB / 2 + 1))->toBeNull();
-});
-
-// ---------------------------------------------------------------------------------------------------------------------
-// The event in a live room: the server asks, and the form shows it
-// ---------------------------------------------------------------------------------------------------------------------
-
-/**
- * @param  array<string, bool|string>  $input
- */
-function planEventCall(string $method, string $path, string $reader, array $input): TestResponse
-{
-    app('auth')->forgetGuards();
-    test()->actingAs(User::query()->findOrFail(test()->c[$reader]->id), 'web');
-
-    return test()->json($method, ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENTS, [ApiRoutes::PARAM_COMMUNITY => test()->community->cuid, ApiRoutes::PARAM_SPACE => test()->space->cuid]).$path, $input);
-}
-
-const PLAN_NEW_EVENT = ['title' => 'Office hour', 'starts_at' => '2026-11-12T17:00:00+01:00', 'ends_at' => '2026-11-12T18:00:00+01:00', 'time_zone' => 'Europe/Brussels', 'state' => 'draft'];
-
-test('a community whose plan has no live rooms gets no new one, and the words name no plan', function () {
-    onPlan('birch');
-    $count = $this->space->events()->count();
-    $refused = 'This community has no live rooms at the moment.';
-    expect(CreateEvent::NO_ROOMS_FOR_COMMUNITY_MESSAGE)->toBe($refused);
-
-    foreach (['owner' => $refused, 'admin' => $refused, 'moderator' => $refused.' Ask an admin.'] as $reader => $words) {
-        $answer = planEventCall('POST', '', $reader, [...PLAN_NEW_EVENT, 'has_room' => true])->assertBadRequest()->assertJsonPath('errors.has_room', [$words]);
-        expect($answer->content())->not->toMatch('/plan|birch|oak/i');
-    }
-    expect($this->space->events()->count())->toBe($count);
-
-    // An event without a room is as before, and it gets none later
-    $event = planEventCall('POST', '', 'owner', [...PLAN_NEW_EVENT, 'meeting_url' => 'https://meet.example.com/a'])->assertCreated()->json('data');
-    planEventCall('PATCH', '/'.$event['cuid'], 'owner', ['has_room' => true])->assertBadRequest()->assertJsonPath('errors.has_room', [$refused]);
-    planEventCall('PATCH', '/'.$event['cuid'], 'owner', ['title' => 'Another title'])->assertOk()->assertJsonPath('data.meeting_url', 'https://meet.example.com/a');
-});
-
-test('an event that has its room keeps it when the plan has none any more', function () {
-    onPlan('acorn');
-    planEventCall('PATCH', '/'.$this->event->cuid, 'host', ['title' => 'Another title', 'has_room' => true])->assertOk()->assertJsonPath('data.has_room', true);
-    planEventCall('PATCH', '/'.$this->event->cuid, 'host', ['has_room' => false])->assertOk();
-    // A member who hosts reads whom to ask
-    planEventCall('PATCH', '/'.$this->event->cuid, 'host', ['has_room' => true])->assertBadRequest()
-        ->assertJsonPath('errors.has_room', ['This community has no live rooms at the moment. Ask an admin.']);
-});
-
-test('a plan with the live rooms gives them, and so does the one of before', function (?string $plan, ?string $kept) {
-    onPlan($plan, $kept);
-    planEventCall('POST', '', 'owner', [...PLAN_NEW_EVENT, 'has_room' => true])->assertCreated()->assertJsonPath('data.has_room', true);
-})->with(['the plan' => ['oak', null], 'the kept plan' => ['acorn', 'oak'], 'an exemption' => ['all', null]]);
-
-test('an instance without live rooms says so, whatever the plan is', function () {
-    config()->set('features.off', ['rooms']);
-    foreach (['all', 'acorn'] as $plan) {
-        onPlan($plan);
-        planEventCall('POST', '', 'owner', [...PLAN_NEW_EVENT, 'has_room' => true])->assertBadRequest()->assertJsonPath('errors.has_room', [CreateEvent::NO_ROOMS_MESSAGE]);
-    }
-});
-
-test('the form of an event offers the live rooms only when the community has them, or the event is in one', function () {
-    $this->withoutVite();
-    $rooms = function (string $route, array $more = []): ?array {
-        app('auth')->forgetGuards();
-
-        return $this->actingAs(User::query()->findOrFail($this->c['owner']->id), 'web')
-            ->get(route($route, ['communitySlug' => $this->community->slug, 'spaceSlug' => $this->space->slug, ...$more]), ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request())])
-            ->assertOk()->json('props.rooms');
-    };
-    onPlan('birch');
-    expect($rooms('events.create'))->toBeNull()->and($rooms('events.edit', ['eventSlug' => $this->event->slug]))->not->toBeNull();
-    onPlan('oak');
-    expect($rooms('events.create'))->toBe(['max_people' => 12, 'longest_minutes' => $rooms('events.create')['longest_minutes']]);
 });

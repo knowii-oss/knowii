@@ -23,6 +23,7 @@ use App\Support\EventTimes;
 use App\Support\Features;
 use App\Support\Markdown;
 use App\Support\PlainText;
+use App\Support\PlanGate;
 use App\Support\Rooms\RoomSize;
 use App\Support\Rooms\RoomSlots;
 use App\Support\TimeZones;
@@ -48,11 +49,6 @@ class CreateEvent implements CreatesEvents
     public const string COVER_MESSAGE = 'Choose an image uploaded in this community';
 
     public const string NO_ROOMS_MESSAGE = 'This instance has no live rooms';
-
-    /**
-     * It names no plan: a moderator and a member who hosts read it too
-     */
-    public const string NO_ROOMS_FOR_COMMUNITY_MESSAGE = 'This community has no live rooms at the moment.';
 
     public const string ROOM_AND_ADDRESS_MESSAGE = 'An event has a live room or a meeting address, not both';
 
@@ -82,7 +78,7 @@ class CreateEvent implements CreatesEvents
         }
 
         $community = $space->community;
-        $hasRoom = self::hasRoom($user, $community, $validated, null) ?? false;
+        $hasRoom = self::hasRoom($validated) ?? false;
         if ($hasRoom) {
             RoomSize::assertFits(self::capacity($validated['capacity'] ?? null));
         }
@@ -94,7 +90,12 @@ class CreateEvent implements CreatesEvents
         $state = KnowiiEventState::from($validated['state'] ?? KnowiiEventState::Draft->value);
         $body = (string) ($validated['body'] ?? '');
 
-        $event = DB::transaction(function () use ($user, $space, $validated, $times, $host, $coverId, $state, $body, $hasRoom) {
+        // 3 attempts: the end of an account locks the same rows in another order, and the database then stops one of the two
+        $event = DB::transaction(function () use ($user, $space, $community, $validated, $times, $host, $coverId, $state, $body, $hasRoom) {
+            if ($hasRoom) {
+                $gate = PlanGate::lockForPlan($community);
+                $gate->room($user);
+            }
             $event = Event::create([
                 'community_id' => $space->community_id,
                 'space_id' => $space->id,
@@ -134,7 +135,7 @@ class CreateEvent implements CreatesEvents
             RoomSlots::book($event, null);
 
             return $event;
-        });
+        }, 3);
 
         Log::info('Event created', ['event' => $event->cuid, 'state' => $state->value, 'creator' => $user->cuid]);
         // A published event tells the members and sends `space.event.created`; a draft sends nothing on the space channel
@@ -178,14 +179,14 @@ class CreateEvent implements CreatesEvents
     /**
      * Whether the event has a live room after the request (#1931, ADR 0092), or null when the request does not say it. An event has a
      * room or a meeting address: a request with both is refused, and one of the two alone takes the place of the other. An empty
-     * address says nothing about the room. An instance without live rooms takes no new one, and neither does a community whose plan has
-     * none (#1910): an event that is in its room already keeps it.
+     * address says nothing about the room. An instance without live rooms takes no new one. The plan of the community is asked later,
+     * in the transaction of the save (PlanGate::room).
      *
      * @param  array{meeting_url?: string|null, has_room?: bool|int|string}  $validated
      *
      * @throws ValidationException
      */
-    public static function hasRoom(User $user, Community $community, array $validated, ?Event $event): ?bool
+    public static function hasRoom(array $validated): ?bool
     {
         $room = isset($validated['has_room']) ? filter_var($validated['has_room'], FILTER_VALIDATE_BOOLEAN) : null;
         $hasAddress = self::blankToNull($validated['meeting_url'] ?? null) !== null;
@@ -194,9 +195,6 @@ class CreateEvent implements CreatesEvents
         }
         if (! Features::exists(KnowiiFeature::Rooms)) {
             throw ValidationException::withMessages(['has_room' => self::NO_ROOMS_MESSAGE]);
-        }
-        if (! ($event->has_room ?? false) && ! Features::allows($community, KnowiiFeature::Rooms)) {
-            throw ValidationException::withMessages(['has_room' => self::NO_ROOMS_FOR_COMMUNITY_MESSAGE.(CommunityRoles::isOwnerOrAdmin($user, $community) ? '' : ' Ask an admin.')]);
         }
         if ($hasAddress) {
             throw ValidationException::withMessages(['has_room' => self::ROOM_AND_ADDRESS_MESSAGE]);

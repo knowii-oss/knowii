@@ -9,11 +9,11 @@ use App\Enums\KnowiiRoomEndReason;
 use App\Exceptions\BusinessException;
 use App\Exceptions\MediaServerException;
 use App\Jobs\EndRooms;
-use App\Models\Community;
 use App\Models\Event;
 use App\Models\RoomSession;
 use App\Models\User;
 use App\Support\Features;
+use App\Support\PlanGate;
 use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -93,8 +93,8 @@ final class RoomSessions
     public static function open(User $user, Event $event): array
     {
         [$session, $isNew] = DB::transaction(static function () use ($user, $event): array {
-            // The community first, as its deletion does: the new row takes this lock too
-            Community::query()->whereKey($event->community_id)->lock('for key share')->first(['id']);
+            // The community first, as its deletion and the end of its plan do
+            $gate = PlanGate::lockForPlan($event->community);
             // A cancel, another address and a second "Open" wait for this lock, or come before it
             $locked = Event::query()->whereKey($event->id)->lockForUpdate()->first() ?? throw (new ModelNotFoundException)->setModel(Event::class, [$event->cuid]);
             RoomRights::assertRuns(User::query()->whereKey($user->id)->firstOrFail(), $locked);
@@ -102,7 +102,9 @@ final class RoomSessions
             if ($open !== null) {
                 return [$open, false];
             }
-            if (now()->lt(self::opensAt($locked)) || now()->gt($locked->ends_at->copy()->addHours(self::CLOSES_HOURS_AFTER))) {
+            // A new session only: the one that is open goes on without a question (#1910)
+            $gate->opening($user);
+            if (now()->lt(self::opensAt($locked)) || self::isTooLate($locked)) {
                 throw new BusinessException(self::OUTSIDE_THE_TIME_MESSAGE);
             }
 
@@ -152,6 +154,14 @@ final class RoomSessions
     public static function opensAt(Event $event): CarbonInterface
     {
         return $event->starts_at->copy()->subMinutes(self::OPENS_MINUTES_BEFORE);
+    }
+
+    /**
+     * Whether the room of this event does not open any more
+     */
+    public static function isTooLate(Event $event): bool
+    {
+        return now()->gt($event->ends_at->copy()->addHours(self::CLOSES_HOURS_AFTER));
     }
 
     /**

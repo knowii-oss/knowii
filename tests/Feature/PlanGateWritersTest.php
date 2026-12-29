@@ -62,7 +62,7 @@ const GATED_ACTS = [
     'a new program', 'a new program with a path', 'a program from a course', 'a publication', 'a publication of a program that was a draft again', 'a publication of an archived program', 'one more step', 'one more step, with the words',
     'a program goes back to draft', 'a program goes to the archive', 'a transfer', 'a copy of an event',
     'a space', 'a private community', 'a community that becomes private', 'a community that becomes by invitation', 'a person who joins', 'a person who accepts an invitation', 'a person who joins through a link',
-    'a member who becomes a moderator', 'an invitation with a role', 'a file of invitations that is sent', 'an event in a live room', 'an event that gets a room', 'a draft event that is published', 'an event that gets a new time', 'a cancelled event that comes back', 'a live room that opens',
+    'a member who becomes a moderator', 'an invitation with a role', 'a file of invitations that is sent', 'an event in a live room', 'an event that gets a room', 'a draft event that is published', 'an event that is over and gets a new day', 'an event that gets a new time', 'a cancelled event that comes back', 'a live room that opens',
 ];
 
 beforeEach(function () {
@@ -81,6 +81,8 @@ beforeEach(function () {
     InvitationImportRow::factory()->create(['invitation_import_id' => $this->import->id, 'email' => 'row@example.com']);
     $this->withoutRoom = Event::factory()->inSpace($this->space)->create(['starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour()]);
     $this->draftWithRoom = Event::factory()->inSpace($this->space)->hostedBy($this->c['host'])->withRoom()->create(['state' => KnowiiEventState::Draft, 'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour()]);
+    $this->cancelled = Event::factory()->inSpace($this->space)->hostedBy($this->c['host'])->withRoom()->create(['state' => KnowiiEventState::Cancelled, 'starts_at' => now()->addDays(2), 'ends_at' => now()->addDays(2)->addHour()]);
+    $this->over = Event::factory()->inSpace($this->space)->hostedBy($this->c['host'])->withRoom()->create(['starts_at' => now()->subDays(2), 'ends_at' => now()->subDays(2)->addHour()]);
     plansConfigured();
     // One space more than the small plan gives
     config()->set('plans.plans.0.limits.spaces', 1);
@@ -105,6 +107,8 @@ function gatedActs(): array
         return $program();
     };
     $meeting = ['title' => 'Office hour', 'starts_at' => now()->addDays(3)->toIso8601String(), 'ends_at' => now()->addDays(3)->addHour()->toIso8601String(), 'time_zone' => 'UTC', 'state' => 'published'];
+
+    $newTime = ['starts_at' => now()->addDays(3)->toIso8601String(), 'ends_at' => now()->addDays(3)->addHour()->toIso8601String(), 'time_zone' => 'UTC'];
 
     return [
         'a new program' => ['asks', fn () => app(CreatesPrograms::class)->create($owner(), $community(), ['title' => 'A new one'])],
@@ -131,16 +135,13 @@ function gatedActs(): array
         'a member who becomes a moderator' => ['later', fn () => app(UpdatesCommunityMemberRoles::class)->update($owner(), $community(), $c['member']->cuid, ['role' => 'moderator'])],
         'an invitation with a role' => ['later', fn () => app(InvitesCommunityMembers::class)->invite($owner(), $community(), ['email' => 'new@example.com', 'role' => 'moderator'])],
         'a file of invitations that is sent' => ['later', fn () => app(ConfirmsInvitationImports::class)->confirm($owner(), test()->import->fresh())],
-        'an event in a live room' => ['later', fn () => app(CreatesEvents::class)->create($owner(), test()->space, [...$meeting, 'has_room' => true])],
-        'an event that gets a room' => ['later', fn () => app(UpdatesEvents::class)->update($owner(), test()->withoutRoom->fresh(), ['has_room' => true])],
-        'a draft event that is published' => ['later', fn () => app(SetsEventStates::class)->setState($owner(), test()->draftWithRoom->fresh(), ['state' => 'published'])],
-        'an event that gets a new time' => ['later', fn () => app(UpdatesEvents::class)->update($owner(), $event(), ['starts_at' => now()->addDays(3)->toIso8601String(), 'ends_at' => now()->addDays(3)->addHour()->toIso8601String(), 'time_zone' => 'UTC'])],
-        'a cancelled event that comes back' => ['later', function () use ($owner, $event) {
-            app(SetsEventStates::class)->setState($owner(), $event(), ['state' => 'cancelled']);
-
-            return app(SetsEventStates::class)->setState($owner(), $event(), ['state' => 'published']);
-        }],
-        'a live room that opens' => ['later', fn () => app(RunsRooms::class)->open($c['host']->fresh(), $event())],
+        'an event in a live room' => ['asks', fn () => app(CreatesEvents::class)->create($owner(), test()->space, [...$meeting, 'has_room' => true])],
+        'an event that gets a room' => ['asks', fn () => app(UpdatesEvents::class)->update($owner(), test()->withoutRoom->fresh(), ['has_room' => true])],
+        'a draft event that is published' => ['asks', fn () => app(SetsEventStates::class)->setState($owner(), test()->draftWithRoom->fresh(), ['state' => 'published'])],
+        'an event that is over and gets a new day' => ['asks', fn () => app(UpdatesEvents::class)->update($owner(), test()->over->fresh(), $newTime)],
+        'an event that gets a new time' => ['never: it is still to come, and has its place in the calendar of the rooms', fn () => app(UpdatesEvents::class)->update($owner(), $event(), $newTime)],
+        'a cancelled event that comes back' => ['asks', fn () => app(SetsEventStates::class)->setState($owner(), test()->cancelled->fresh(), ['state' => 'published'])],
+        'a live room that opens' => ['asks', fn () => app(RunsRooms::class)->open($c['host']->fresh(), $event())],
     ];
 }
 
@@ -201,7 +202,7 @@ test('each act that a plan gives takes the gate before its first row, and a smal
         // It asked before it wrote something: the last step is the gate
         expect(end($refused))->toBe('gate', $name);
     } catch (Throwable) {
-        // Another rule stops it: the choice of a live room asks since P1
+        // Another rule stops it
     }
     expect($isRefused)->toBe($what === 'asks', "{$name}: {$what}");
 })->with(GATED_ACTS);

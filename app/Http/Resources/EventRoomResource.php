@@ -38,12 +38,19 @@ class EventRoomResource extends AbstractKnowiiJsonResource
     private ?array $people = null;
 
     /**
-     * @param  list<MediaPerson>|null  $people  Null: the media server does not answer
+     * @var array{message: string, plan_url?: string}|null
      */
-    final public function withSession(?RoomSession $session, ?array $people): static
+    private ?array $cannotOpen = null;
+
+    /**
+     * @param  list<MediaPerson>|null  $people  Null: the media server does not answer
+     * @param  array{message: string, plan_url?: string}|null  $cannotOpen  Why the room cannot open, in the words for this reader (PlanGate::cannotOpen)
+     */
+    final public function withSession(?RoomSession $session, ?array $people, ?array $cannotOpen): static
     {
         $this->session = $session;
         $this->people = $people;
+        $this->cannotOpen = $cannotOpen;
 
         return $this;
     }
@@ -83,6 +90,8 @@ class EventRoomResource extends AbstractKnowiiJsonResource
             'can_moderate' => $canModerate,
             // Who is there now. Null: the media server does not answer
             'people' => $entries,
+            // Only when the plan of the community has no live rooms (#1910): what the page says in the place of "Open the room"
+            ...$this->cannotOpen === null ? [] : ['cannot_open' => $this->cannotOpen],
         ];
     }
 

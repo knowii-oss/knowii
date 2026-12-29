@@ -37,11 +37,11 @@ const PLAN_GATE_FILES = [
         'app/Actions/Spaces/CreateSpace.php' => 'asks',
     ]],
     'an event' => ['Event', 'events', 'events', [
-        'app/Actions/Events/CreateEvent.php' => 'later',
+        'app/Actions/Events/CreateEvent.php' => 'asks',
         'app/Actions/Events/DuplicateEvent.php' => 'never: the copy is a draft, and its publication asks',
     ]],
     'a session of a live room' => ['RoomSession', 'roomSessions|sessions', 'room_sessions', [
-        'app/Support/Rooms/RoomSessions.php' => 'later',
+        'app/Support/Rooms/RoomSessions.php' => 'asks',
     ]],
     'a community' => ['Community', 'ownedCommunities|communities', 'communities', [
         'app/Actions/Communities/CreateCommunity.php' => 'later',
@@ -54,9 +54,11 @@ const PLAN_GATE_FILES = [
  * the new way is one more act of PlanGateWritersTest
  */
 const PLAN_GATE_WRITES = [
+    'app/Actions/Events/CreateEvent.php' => 1,
     'app/Actions/Programs/CreateProgram.php' => 1,
     'app/Actions/Programs/SaveProgramPath.php' => 1,
     'app/Actions/Spaces/CreateSpace.php' => 1,
+    'app/Support/Rooms/RoomSessions.php' => 1,
 ];
 
 /**
@@ -127,7 +129,7 @@ test('no file writes a row in a way that this test does not see: a copy, or a mo
 test('a file that asks holds the gate, and one that does not ask yet does not', function (string $model, string $relations, string $table, array $files) {
     foreach ($files as $file => $what) {
         // The gate itself, or the one that the caller hands over
-        $asks = preg_match('/\$gate->(programs|steps|publication|space)\(/', planGateCode()[$file]) === 1;
+        $asks = preg_match('/\$gate->(programs|steps|publication|space|room|opening)\(/', planGateCode()[$file]) === 1;
         expect($asks)->toBe($what === 'asks', "{$file}: {$what}");
     }
 })->with(PLAN_GATE_FILES);
@@ -148,6 +150,18 @@ test('four files write the state of a program, and the one that publishes asks',
         ->and(ProgramInputRules::FIELDS)->not->toContain('state');
 });
 
+test('each file that gives an event a place in the calendar of the rooms asks for it, and so does each one that opens a room', function () {
+    $that = static fn (string $expression): array => array_keys(array_filter(planGateCode(), static fn (string $code): bool => preg_match($expression, $code) === 1));
+    $events = ['app/Actions/Events/CreateEvent.php', 'app/Actions/Events/SetEventState.php', 'app/Actions/Events/UpdateEvent.php'];
+
+    expect($that('/\bRoomSlots::book\(/'))->toBe($events)
+        ->and($that('/\$gate\??->room\(\$user\)/'))->toBe($events)
+        ->and($that('/\$gate\??->opening\(\$user\)/'))->toBe(['app/Support/Rooms/RoomSessions.php'])
+        // The room and the state of an event have no other writer. The export and the answer of the API only read them
+        ->and($that("/['\"]has_room['\"]\s*(=>\s*\\$(?!this)|\]\s*=(?!=))/"))->toBe(['app/Actions/Communities/ExportCommunity.php', 'app/Actions/Events/CreateEvent.php', 'app/Actions/Events/DuplicateEvent.php', 'app/Actions/Events/UpdateEvent.php', 'app/Http/Resources/EventResource.php'])
+        ->and($that('/\$event->state\s*=(?!=)/'))->toBe(['app/Actions/Events/SetEventState.php']);
+});
+
 test('the client knows the same gates and the same reasons', function () {
     $common = dirname(__DIR__, 2).'/libs/common/src/lib';
     $constants = (string) file_get_contents("{$common}/constants.ts");
@@ -165,10 +179,11 @@ test('one class refuses, and one class has the words', function () {
     expect($that('/new PlanRefusalException\(/'))->toBe(['app/Support/PlanRefusals.php'])
         ->and($that('/\bPlanRefusals::/'))->toBe(['app/Support/PlanGate.php'])
         // The actions that ask, and the pages that say it before a press
-        ->and($that('/\bPlanGate::lockForPlan\(/'))->toBe(['app/Actions/Programs/CreateProgram.php', 'app/Actions/Programs/ProgramInputRules.php'])
+        ->and($that('/\bPlanGate::lockForPlan\(/'))->toBe(['app/Actions/Events/CreateEvent.php', 'app/Actions/Events/SetEventState.php', 'app/Actions/Events/UpdateEvent.php', 'app/Actions/Programs/CreateProgram.php', 'app/Actions/Programs/ProgramInputRules.php', 'app/Support/Rooms/RoomSessions.php'])
         // An action that counts takes the lock that holds without plans too
         ->and($that('/\bPlanGate::lockToCount\(/'))->toBe(['app/Actions/Spaces/CreateSpace.php'])
-        ->and($that('/\bPlanGate::closed\(/'))->toBe(['app/Http/Controllers/Inertia/CommunityController.php', 'app/Http/Controllers/Inertia/ProgramController.php', 'app/Http/Controllers/Inertia/SpaceController.php']);
+        ->and($that('/\bPlanGate::closed\(/'))->toBe(['app/Http/Controllers/Inertia/CommunityController.php', 'app/Http/Controllers/Inertia/EventController.php', 'app/Http/Controllers/Inertia/ProgramController.php', 'app/Http/Controllers/Inertia/SpaceController.php'])
+        ->and($that('/\bPlanGate::cannotOpen\(/'))->toBe(['app/Http/Controllers/API/EventRoomApiController.php']);
 });
 
 test('no rule about who reads or acts asks the gate', function () {

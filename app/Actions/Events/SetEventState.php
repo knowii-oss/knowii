@@ -14,6 +14,7 @@ use App\Exceptions\BusinessException;
 use App\Models\Event;
 use App\Models\User;
 use App\Support\EventReminders;
+use App\Support\PlanGate;
 use App\Support\Rooms\RoomSessions;
 use App\Support\Rooms\RoomSlots;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -67,7 +68,10 @@ class SetEventState implements SetsEventStates
             Gate::forUser($user)->authorize('moderate', $event->space);
         }
 
+        // 3 attempts: the end of an account locks the same rows in another order, and the database then stops one of the two
         $from = DB::transaction(function () use ($user, $event, $target): ?KnowiiEventState {
+            // The community first, as its deletion and the end of its plan do
+            $gate = $target === KnowiiEventState::Published ? PlanGate::lockForPlan($event->community) : null;
             // A change of state waits for the answers that are being written, and they wait for it (#1515): an answer
             // never passes a cancel that runs at the same moment. The lock of the row of the event, as in AnswerEvent
             $locked = Event::query()->whereKey($event->id)->lockForUpdate()->first()
@@ -93,6 +97,11 @@ class SetEventState implements SetsEventStates
                 throw new BusinessException(self::COMMENTED_MESSAGE);
             }
             $event->state = $target;
+            // A publication and a restore give the event its place in the calendar of the rooms (#1910). An event that is over gets none,
+            // so it comes back for its replay without a question
+            if (RoomSlots::of($event) !== null) {
+                $gate?->room($user);
+            }
             $event->sequence++;
             // A reminder whose time passed while the event was a draft or cancelled is skipped (#1482)
             if ($target === KnowiiEventState::Published) {
@@ -107,7 +116,7 @@ class SetEventState implements SetsEventStates
             RoomSlots::book($event, null);
 
             return $from;
-        });
+        }, 3);
         // The same state again changes nothing
         if ($from === null) {
             return $event;

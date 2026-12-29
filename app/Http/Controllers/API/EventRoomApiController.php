@@ -14,6 +14,8 @@ use App\Models\Community;
 use App\Models\Event;
 use App\Models\RoomSession;
 use App\Models\Space;
+use App\Models\User;
+use App\Support\PlanGate;
 use App\Support\Rooms\RoomRights;
 use App\Support\Rooms\RoomSessions;
 use App\Traits\ApiResponses;
@@ -25,6 +27,7 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * The live room of an event (#1931, ADR 0092 and 0093). Every address answers 404 to a person who may neither be in the room nor run
@@ -54,22 +57,29 @@ class EventRoomApiController extends Controller
      * `ended_at` and `ended_because` say when and why the last session ended. Both are null while the room is open, and when it never
      * was. A session can end long before `opens_at`: a try of the host, or an event that moved to a later day.
      *
+     * `cannot_open` is there only when the plan of the community has no live rooms, the room is not open, and 2 hours after the end of
+     * the event are not over. `message` says it to you, and `plan_url` is the page "Plan", for the owner and the admins only (a token
+     * needs the ability `communities:read` for it).
+     *
      * @throws AuthenticationException
      */
     final public function show(Request $request, Community $community, Space $space, Event $event): JsonResponse
     {
-        RoomRights::assertKnows($request->user() ?? throw new AuthenticationException, $event);
+        $user = $request->user() ?? throw new AuthenticationException;
+        RoomRights::assertKnows($user, $event);
 
-        return self::success(self::MESSAGE, null, self::room($event, RoomSessions::openOf($event)));
+        return self::success(self::MESSAGE, null, self::room($user, $event, RoomSessions::openOf($event)));
     }
 
     /**
      * Open the live room of an event: the host, the owner and the admins, from 60 minutes before the start until 2 hours after
      * the end. 201 with the new session, and 200 when the room is open already. From 10 minutes before the start to 10 minutes after
-     * the end it always opens. Before and after that, the rooms of the instance must be free.
+     * the end it always opens. Before and after that, the rooms of the instance must be free. A room that is open never asks the plan
+     * of the community.
      *
      * @throws AuthenticationException
      */
+    #[OpenApiResponse(403, 'A person who may not run the room, or a token without the ability `rooms:run`. Or the room is not open, and '.EventApiController::NOT_IN_THE_PLAN, type: EventApiController::MESSAGE_WITH_REASON)]
     #[OpenApiResponse(422, 'Outside of the time of the event, or the rooms of the instance are booked: "The rooms are free at 16:30. You can open this one then." metadata.free_from is this moment in UTC', type: 'array{message: string, metadata: array{free_from: string}|null}')]
     #[OpenApiResponse(503, 'The media server does not answer. Try again', type: 'array{message: string}')]
     final public function open(Request $request, Community $community, Space $space, Event $event): JsonResponse
@@ -78,7 +88,7 @@ class EventRoomApiController extends Controller
 
         return self::ask(static function () use ($user, $event): JsonResponse {
             [$session, $isNew] = app(RunsRooms::class)->open($user, $event);
-            $room = self::room($event, $session);
+            $room = self::room($user, $event, $session);
 
             return $isNew ? self::created($room, self::MESSAGE) : self::success(self::MESSAGE, null, $room);
         });
@@ -206,7 +216,7 @@ class EventRoomApiController extends Controller
         return self::ask(static function () use ($user, $event, $userCuid, $input): JsonResponse {
             app(ModeratesRooms::class)->turnOff($user, $event, $userCuid, $input);
 
-            return self::success(self::MESSAGE, null, self::room($event, RoomSessions::openOf($event)));
+            return self::success(self::MESSAGE, null, self::room($user, $event, RoomSessions::openOf($event)));
         });
     }
 
@@ -233,15 +243,18 @@ class EventRoomApiController extends Controller
     /**
      * The room with the people who are there. A media server that does not answer is no reason to refuse the page
      */
-    private static function room(Event $event, ?RoomSession $session): EventRoomResource
+    private static function room(User $user, Event $event, ?RoomSession $session): EventRoomResource
     {
+        // A room that is open goes on, and one whose time is over needs no word (#1910)
+        $cannotOpen = $session !== null || RoomSessions::isTooLate($event) ? null
+            : PlanGate::cannotOpen($event->community, $user, Gate::forUser($user)->allows('runRoom', $event));
         try {
             $people = $session === null ? [] : app(MediaServer::class)->people($session->room_name);
         } catch (MediaServerException) {
             $people = null;
         }
 
-        return $event->toResource(EventRoomResource::class)->withSession($session, $people);
+        return $event->toResource(EventRoomResource::class)->withSession($session, $people, $cannotOpen);
     }
 
     /**

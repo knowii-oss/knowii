@@ -4,19 +4,18 @@ import { LIMIT_REACHED_REASON, NOT_AVAILABLE_REASON, PLAN_REQUIRED_REASON } from
 /**
  * What a page can say about the plan of a community before a person presses something (#1910). WARNING: aligned with KnowiiPlanGate.php
  */
-export const PLAN_GATES = ['programs', 'steps', 'spaces'] as const;
+export const PLAN_GATES = ['programs', 'steps', 'spaces', 'rooms'] as const;
 export type PlanGate = (typeof PLAN_GATES)[number];
 
 /**
  * What the plan does not give, in the words of the server for this person
  */
-export interface PlanNotice {
-  message: string;
-  /**
-   * The page "Plan", for the owner and the admins only
-   */
-  plan_url?: string;
-}
+export const planNoticeSchema = z.object({
+  message: z.string(),
+  // The page "Plan", for the owner and the admins only
+  plan_url: z.string().optional(),
+});
+export type PlanNotice = z.infer<typeof planNoticeSchema>;
 
 /**
  * The prop `closed_gates` of a page: null when nothing is closed for this person. An instance without plans has no such prop.

@@ -220,8 +220,8 @@ The live room (#1931, [ADR 0092](../adr/0092-a-live-room-is-the-place-of-an-even
 
 | Method and path | What it does |
 |---|---|
-| `GET .../room` | Open or not, `opens_at`, `max_people`, what you can do, and `people`: who is there now (null while the media server does not answer). Ability `events:read` |
-| `POST .../room/sessions` | Open the room: the host, the owner and the admins, from 60 minutes before the start until 2 hours after the end (422 otherwise). 201, or 200 with the open session. Ability `rooms:run` |
+| `GET .../room` | Open or not, `opens_at`, `max_people`, what you can do, and `people`: who is there now (null while the media server does not answer). `cannot_open` is there only when the plan of the community has no live rooms (see "The plan of a community"). Ability `events:read` |
+| `POST .../room/sessions` | Open the room: the host, the owner and the admins, from 60 minutes before the start until 2 hours after the end (422 otherwise). 403 when the plan of the community has no live rooms. 201, or 200 with the open session. Ability `rooms:run` |
 | `POST .../room/end` | End it for everyone, 204. Ability `rooms:run` |
 | `POST .../room/place` | A place for yourself: `url`, `token` and `expires_at` (two minutes). It counts as a person for three minutes at most: the media server takes a place for one minute after its end. 422 while the room is not open or is full. 409 when your sign-in or the room changed at the same moment: ask again. 10 a minute. Ability `rooms:join` |
 | `DELETE .../room/place` | Leave on every device, 204. Ability `rooms:join` |
@@ -340,7 +340,7 @@ An operator can give an instance plans ([ADR 0090](../adr/0090-plans-are-configu
 
 No route buys or changes a plan for a manager. An administrator of the instance gives one (see "The plans that an administrator gives").
 
-What the plan of a community does not give is a 403 with `metadata.reason`, after the check of the right. For now, the programs and the spaces answer so: a storage that is full is a 409, and a live room that the plan does not have is an error of the field `has_room`, a 400. The 403 is never about your token or your role, so read `metadata.reason` before you say so. `message` is for the person, and what is there already stays and works.
+What the plan of a community does not give is a 403 with `metadata.reason`, after the check of the right. For now, the programs, the live rooms and the spaces answer so; a storage that is full is a 409. The 403 is never about your token or your role, so read `metadata.reason` before you say so. `message` is for the person, and what is there already stays and works.
 
 | `metadata.reason` | Who gets it | What else is in `metadata` |
 | ----------------- | ----------- | -------------------------- |
@@ -349,6 +349,15 @@ What the plan of a community does not give is a 403 with `metadata.reason`, afte
 | `limit_reached` | Everybody who can do it, when a number of the plan is reached | For the people of `plan_required` only: `limit` (its name, as in `GET /v1/communities/{community}/plan`), `used`, `most`, `plan` (the key of the smallest plan that has a place for one more; null when none has) and `plan_url` (not there without a `plan`). For everybody else, nothing |
 
 The routes that ask the plan for `programs`: a new program (also from a course), a publication, and a save after which the program has more steps than before. A second publication, a correction, fewer steps and a step in the place of another one never ask, and neither does a person who starts or follows a program.
+
+The routes that ask the plan for `rooms`:
+
+- `POST .../events` with `has_room` true, also for a draft;
+- `PATCH .../events/{event}`, when the event gets a live room, or when an event in a live room that is over gets a new day;
+- `PUT .../events/{event}/state`, for the publication of an event in a live room that is not over, also of a cancelled one;
+- `POST .../room/sessions`, when the room is not open.
+
+The first three also have the words in `errors.has_room`. An event that has a live room keeps it, with its answers and its reminders: a correction, a copy, a cancel, another time for an event that is not over, and to take the room away never ask. An open room goes on, and nobody needs the plan to join it. `GET .../room` has `cannot_open` when the room cannot open for this reason: `message`, and `plan_url` for the people of `plan_required`.
 
 The route that asks the plan for the number of `spaces`: `POST /v1/communities/{community}/spaces`. A community can have more spaces than its plan gives, from before: all of them stay, with everything in them. To change, move, order or delete a space never asks, and neither does a space group. At 200 spaces, the answer is the 422 of every community, whatever its plan is.
 
