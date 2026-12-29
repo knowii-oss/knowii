@@ -6,14 +6,18 @@ import type { ConnectedPerson } from './connection';
 
 export interface RoomChoices {
   /**
-   * The person whose picture stays large
+   * The person whose picture stays large. Beside a shared screen it has the first place there
    */
   pinned: string | null;
   everybody: boolean;
 }
 
 export interface Shown {
-  kind: 'alone' | 'equal' | 'large' | 'everybody';
+  kind: 'alone' | 'equal' | 'large' | 'everybody' | 'screen';
+  /**
+   * Whose shared screen is large
+   */
+  screen?: string;
   large: string | null;
   small: string[];
   /**
@@ -49,6 +53,14 @@ export function shownOf(
     return { kind: 'large', large, small, more: rest.length - small.length };
   };
 
+  // A shared screen is large, with the speaker beside it. The person who shares sees a card in its place (`SharedScreen`)
+  const sharer = people.find((one) => one.screen)?.cuid;
+  if (sharer !== undefined && !everybody) {
+    const first = pinned !== null && all.includes(pinned) ? pinned : (speaker ?? others[0] ?? null);
+    const row = first === null ? all : [first, ...all.filter((cuid) => cuid !== first)];
+    const small = firstOf(row, isPhone ? 3 : 4, speaker);
+    return { kind: 'screen', screen: sharer, large: null, small, more: row.length - small.length };
+  }
   if (pinned !== null && all.length > 1 && all.includes(pinned)) {
     return withLarge(pinned);
   }

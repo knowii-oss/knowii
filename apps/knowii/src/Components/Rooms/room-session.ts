@@ -4,6 +4,7 @@ import type { ClosedBecause, MakesConnection, RoomConnection } from './connectio
 import { CannotConnect } from './connection';
 import type { RoomDeviceKind } from './room-devices';
 import { ROOM_DEVICE_KINDS, RoomDevices } from './room-devices';
+import { RoomScreen } from './room-screen';
 import { ROOM_WORDS } from './room-words';
 import { Watched } from './watched';
 
@@ -62,6 +63,10 @@ export interface RoomSessionState {
    * Why this person is back on the page
    */
   back: ClosedBecause | null;
+  /**
+   * Why our server keeps this person out, in its words: "The team removed you from this session."
+   */
+  outWords: string | null;
   opening: boolean;
   /**
    * One short line for some seconds: "12 cameras are on, and that is the most."
@@ -162,6 +167,7 @@ class WentBack extends Error {}
 
 export class RoomSession extends Watched<RoomSessionState> {
   readonly devices = new RoomDevices();
+  readonly screen: RoomScreen;
   readonly #ids: RoomIds;
   readonly #makes: MakesConnection;
   #times: EventTimes | null = null;
@@ -209,11 +215,18 @@ export class RoomSession extends Watched<RoomSessionState> {
       isFresh: false,
       refusal: null,
       back: null,
+      outWords: null,
       opening: false,
       notice: null,
       connection: null,
     });
     this.#ids = ids;
+    this.screen = new RoomScreen({
+      ids,
+      connection: () => this.getState().connection,
+      says: (words) => this.say(words),
+      nameOf: (cuid) => this.nameOf(cuid),
+    });
     this.#makes = makes;
   }
 
@@ -274,6 +287,7 @@ export class RoomSession extends Watched<RoomSessionState> {
         named: people === null ? named : new Map([...named, ...people.map((one) => [one.author.cuid, one] as const)]),
         isKnown: true,
         noAnswer: people === null,
+        outWords: null,
       });
       if (!answer.data.open) {
         // The room closed while this person stood at the door, or was in it: our server says it, also when the media server is late
@@ -284,7 +298,7 @@ export class RoomSession extends Watched<RoomSessionState> {
       }
     } else if (answer.status === 404) {
       this.#place = null;
-      this.set({ room: null, isKnown: true, noAnswer: false });
+      this.set({ room: null, isKnown: true, noAnswer: false, outWords: answer.isRule ? answer.message : null });
       this.#end('out');
       if (this.getState().step === 'door') {
         this.toPage();
@@ -620,6 +634,7 @@ export class RoomSession extends Watched<RoomSessionState> {
     }
     this.#learn(state.people.map((one) => one.cuid));
     const me = state.people.find((one) => one.isMe);
+    this.screen.follow();
     ROOM_DEVICE_KINDS.forEach((kind) => {
       // Somebody of the team turned it off, or our server took the right back. The button says so too
       const isAway = state.status === 'open' && me !== undefined && this.#arrived[kind] && !me[kind];
@@ -665,6 +680,7 @@ export class RoomSession extends Watched<RoomSessionState> {
     this.#hasCameraRight = false;
     this.#strangers.clear();
     clearTimeout(this.#noticeTimer);
+    this.screen.letGo();
     this.devices.stop();
     return this.getState().connection;
   }
@@ -715,6 +731,33 @@ export class RoomSession extends Watched<RoomSessionState> {
     await knowiiApiClient.communities.events.room.leave(...this.#ids);
     void this.look();
   };
+
+  readonly nameOf = (cuid: string): string => this.getState().named.get(cuid)?.author.name ?? ROOM_WORDS.someone;
+
+  /**
+   * For the people who run or moderate the session: our server does it first, and the picture follows the media server. Returns what the
+   * person reads, also after a refusal
+   */
+  readonly turnOffOf = async (cuid: string, what: 'microphone' | 'screen'): Promise<string> => {
+    const answer = await knowiiApiClient.communities.events.room.turnOff(...this.#ids, cuid, what);
+    return answer.ok ? (what === 'screen' ? ROOM_WORDS.isEnded : ROOM_WORDS.isMuted)(this.nameOf(cuid)) : this.#whyNot(cuid, answer);
+  };
+
+  /**
+   * Returns the words of a refusal
+   */
+  readonly removePerson = async (cuid: string): Promise<string | null> => {
+    const answer = await knowiiApiClient.communities.events.room.remove(...this.#ids, cuid);
+    if (answer.ok) {
+      this.say(ROOM_WORDS.isRemoved(this.nameOf(cuid)));
+    }
+    return answer.ok ? null : this.#whyNot(cuid, answer);
+  };
+
+  // They left a moment before
+  #whyNot(cuid: string, { status, isRule, message }: Extract<ApiResult<unknown>, { ok: false }>): string {
+    return status === 404 && !isRule ? ROOM_WORDS.isGone(this.nameOf(cuid)) : message;
+  }
 
   /**
    * Returns the words of a refusal

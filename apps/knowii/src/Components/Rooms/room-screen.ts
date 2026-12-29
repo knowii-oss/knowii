@@ -1,0 +1,262 @@
+import { knowiiApiClient } from '@knowii/common';
+import type { RoomConnection } from './connection';
+import type { RoomIds } from './room-session';
+import { ROOM_WORDS } from './room-words';
+import { Watched } from './watched';
+
+/*
+ * The shared screen of this person (#1934, rooms design 6.5). The browser asks which screen, in a press only. Our server gives the
+ * right, to one person at a time. What this person chose is seen by nobody before that
+ */
+
+export interface ScreenHolder {
+  cuid: string;
+  name: string;
+}
+
+export interface RoomScreenState {
+  step: 'off' | 'choosing' | 'asking' | 'on';
+  /**
+   * Somebody else shares, and this person is asked: "Share your screen instead?"
+   */
+  holder: ScreenHolder | null;
+  hasSound: boolean;
+}
+
+export interface RoomScreenWorld {
+  ids: RoomIds;
+  connection: () => RoomConnection | null;
+  says: (words: string) => void;
+  nameOf: (cuid: string) => string;
+}
+
+const OPTIONS = {
+  // Small text stays sharp: the full size, and 15 pictures a second at most
+  video: { width: { max: 1920 }, height: { max: 1080 }, frameRate: { max: 15 } },
+  // The sound of a tab as it is, and not as a voice
+  audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+  // Not this page: a picture of the room in the room has no end
+  selfBrowserSurface: 'exclude',
+  surfaceSwitching: 'include',
+  // Else the voices of the others go back to them
+  systemAudio: 'exclude',
+} as DisplayMediaStreamOptions;
+
+// What this person sends can be away for a moment
+const STAYS_AWAY_MS = 1000;
+const OFF: RoomScreenState = { step: 'off', holder: null, hasSound: false };
+
+/**
+ * A phone cannot, and then the button is not there
+ */
+export const canShareScreen = (): boolean => typeof navigator.mediaDevices?.getDisplayMedia === 'function';
+
+/**
+ * Who shares, in a refusal of our server (409, `metadata.shared_by`)
+ */
+function holderOf(metadata: unknown): ScreenHolder | null {
+  const by = typeof metadata === 'object' && metadata !== null && 'shared_by' in metadata ? metadata.shared_by : null;
+  return typeof by === 'object' && by !== null && 'cuid' in by && typeof by.cuid === 'string' && 'name' in by && typeof by.name === 'string'
+    ? { cuid: by.cuid, name: by.name }
+    : null;
+}
+
+const stopTracks = (stream: MediaStream): void => stream.getTracks().forEach((track) => track.stop());
+
+export class RoomScreen extends Watched<RoomScreenState> {
+  readonly #world: RoomScreenWorld;
+  // What this person chose in the browser
+  #stream: MediaStream | null = null;
+  // Each end begins a new turn: what is still on its way belongs to the turn of before
+  #turn = 0;
+  #hasRight = false;
+  // The calls of our server, in the order of the presses: a quick "stop, share" never ends as "stop"
+  #calls: Promise<unknown> = Promise.resolve();
+  #awayTimer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(world: RoomScreenWorld) {
+    super(OFF);
+    this.#world = world;
+  }
+
+  /**
+   * "Share screen", or "Stop sharing". While somebody else shares, the question comes before the one of the browser
+   */
+  readonly press = (): void => {
+    if (this.getState().step === 'on') {
+      this.stop();
+    } else if (this.getState().step === 'off') {
+      const holder = this.#other();
+      if (holder === null) {
+        void this.#choose(null);
+      } else {
+        this.set({ holder });
+      }
+    }
+  };
+
+  /**
+   * "Share my screen instead"
+   */
+  readonly takesPlace = (): void => {
+    const { holder } = this.getState();
+    this.set({ holder: null });
+    void (this.#stream === null ? this.#choose(holder) : this.#ask(this.#stream, holder));
+  };
+
+  readonly cancel = (): void => {
+    if (this.getState().step !== 'on') {
+      this.letGo();
+    }
+  };
+
+  /**
+   * The picture stops at once, then its right is free for somebody else
+   */
+  readonly stop = (): void => {
+    const connection = this.#world.connection();
+    const hadRight = this.#hasRight;
+    this.letGo();
+    if (connection !== null) {
+      const isOut = Promise.allSettled([connection.send('screen', null), connection.send('screen-sound', null)]);
+      this.#calls = this.#calls.then(() => isOut);
+      if (hadRight) {
+        this.#turnOff();
+      }
+    }
+  };
+
+  /**
+   * The connection says who shares. Our server can have given the place to somebody else, or a person of the team ended it
+   */
+  readonly follow = (): void => {
+    const state = this.#world.connection()?.getState();
+    if (this.getState().step !== 'on' || state?.status !== 'open') {
+      return;
+    }
+    if (state.people.some((one) => one.isMe && one.screen)) {
+      clearTimeout(this.#awayTimer);
+      this.#awayTimer = undefined;
+    } else if (this.#other() !== null) {
+      this.#isEnded();
+    } else {
+      this.#awayTimer ??= setTimeout(() => this.#isEnded(), STAYS_AWAY_MS);
+    }
+  };
+
+  /**
+   * Nothing of this screen goes out any more. The session calls it too, when it ends
+   */
+  readonly letGo = (): void => {
+    this.#turn += 1;
+    clearTimeout(this.#awayTimer);
+    this.#awayTimer = undefined;
+    this.#hasRight = false;
+    if (this.#stream !== null) {
+      stopTracks(this.#stream);
+      this.#stream = null;
+    }
+    if (this.getState().step !== 'off' || this.getState().holder !== null) {
+      this.set(OFF);
+    }
+  };
+
+  #other(): ScreenHolder | null {
+    const other = this.#world
+      .connection()
+      ?.getState()
+      .people.find((one) => one.screen && !one.isMe);
+    return other === undefined ? null : { cuid: other.cuid, name: this.#world.nameOf(other.cuid) };
+  }
+
+  #isEnded(): void {
+    const other = this.#other();
+    this.letGo();
+    this.#world.says(other === null ? ROOM_WORDS.screenEnded : ROOM_WORDS.sharesNow(other.name));
+  }
+
+  #turnOff(): void {
+    this.#calls = this.#calls.then(() => knowiiApiClient.communities.events.room.setScreen(...this.#world.ids, false));
+  }
+
+  async #choose(insteadOf: ScreenHolder | null): Promise<void> {
+    const turn = this.#turn;
+    this.set({ step: 'choosing' });
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia(OPTIONS);
+    } catch (error) {
+      if (turn === this.#turn) {
+        this.letGo();
+        const { name, message } = error instanceof DOMException ? error : { name: '', message: '' };
+        if (name !== 'NotAllowedError') {
+          this.#world.says(ROOM_WORDS.notShared);
+        } else if (/system/i.test(message)) {
+          this.#world.says(ROOM_WORDS.screenBlocked);
+        }
+        // Else the person closed the question of the browser: nothing to say
+      }
+      return;
+    }
+    if (turn !== this.#turn) {
+      stopTracks(stream);
+      return;
+    }
+    this.#stream = stream;
+    const [picture] = stream.getVideoTracks();
+    if (picture) {
+      picture.contentHint = 'detail';
+      // "Stop sharing" of the browser, or the shared window closed
+      picture.addEventListener('ended', () => this.#stream === stream && this.stop());
+    }
+    await this.#ask(stream, insteadOf);
+  }
+
+  async #ask(stream: MediaStream, insteadOf: ScreenHolder | null): Promise<void> {
+    const turn = this.#turn;
+    this.set({ step: 'asking' });
+    const asked = this.#calls.then(() =>
+      turn === this.#turn ? knowiiApiClient.communities.events.room.setScreen(...this.#world.ids, true, insteadOf?.cuid) : null,
+    );
+    this.#calls = asked;
+    const answer = await asked;
+    if (turn !== this.#turn) {
+      // It ended meanwhile: the right goes back
+      if (answer?.ok && this.#world.connection() !== null) {
+        this.#turnOff();
+      }
+      return;
+    }
+    if (!answer?.ok) {
+      const holder = answer === null ? null : holderOf(answer.metadata);
+      if (holder !== null) {
+        // The screen that this person chose waits for the answer, and nobody sees it
+        this.set({ holder });
+      } else {
+        this.letGo();
+        this.#world.says(answer?.message ?? ROOM_WORDS.notShared);
+      }
+      return;
+    }
+    this.#hasRight = true;
+    const connection = this.#world.connection();
+    const [[picture], [sound]] = [stream.getVideoTracks(), stream.getAudioTracks()];
+    try {
+      await connection?.send('screen', picture ?? null);
+      if (sound && turn === this.#turn) {
+        await connection?.send('screen-sound', sound);
+      }
+    } catch {
+      if (turn === this.#turn) {
+        this.stop();
+        this.#world.says(ROOM_WORDS.notShared);
+      }
+      return;
+    }
+    if (turn === this.#turn) {
+      this.set({ step: 'on', hasSound: sound !== undefined });
+      // It can have ended meanwhile
+      this.follow();
+    }
+  }
+}

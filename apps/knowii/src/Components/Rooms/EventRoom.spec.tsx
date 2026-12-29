@@ -222,6 +222,20 @@ describe('the live room on the page of an event (#1933)', () => {
     expect(within(region()).queryByRole('button')).toBeNull();
   });
 
+  it('says who removed the person, in the words of our server, also after a new load, until the session ends (#1934)', async () => {
+    const removed = refused(404, 'The team removed you from this session.', { isRule: true });
+    world.api.openRoom();
+    world.api.next.get = [removed, removed, removed];
+    await show(block());
+    expect(region().textContent).toBe('Live roomThe team removed you from this session.');
+    expect(within(region()).queryByRole('button')).toBeNull();
+    world.api.next.get = [];
+    document.dispatchEvent(new Event('visibilitychange'));
+    await passes();
+    expect(region()).not.toHaveTextContent('removed you');
+    expect(within(region()).getByRole('button', { name: 'Join' })).toBeVisible();
+  });
+
   it('says that it is over when the event is cancelled while the person is there', async () => {
     world.api.openRoom();
     const { rerender } = await show(block());
