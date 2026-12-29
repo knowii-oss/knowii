@@ -6,6 +6,7 @@ use App\Enums\KnowiiApiResponseType;
 use App\Enums\KnowiiPageKind;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
+use App\Events\Spaces\SpaceContentChanged;
 use App\Models\LessonProgress;
 use App\Models\Page;
 use App\Models\Quiz;
@@ -14,6 +15,7 @@ use App\Models\QuizQuestion;
 use App\Models\QuizResult;
 use App\Models\Space;
 use App\Models\SpaceGroup;
+use Illuminate\Support\Facades\Event;
 use Laravel\Sanctum\Sanctum;
 
 /*
@@ -361,6 +363,40 @@ test('new questions delete the results of the members, a new pass mark alone kee
         ->and(QuizQuestion::query()->count())->toBe(2)
         ->and(QuizChoice::query()->count())->toBe(6)
         ->and(LessonProgress::query()->count())->toBe(1);
+});
+
+test('the open pages of a lesson hear a new quiz, new questions, a new pass mark and a delete, by the identifier only', function () {
+    Event::fake([SpaceContentChanged::class]);
+    $heard = static function (): array {
+        $payloads = Event::dispatched(SpaceContentChanged::class)->map(static fn (array $arguments): array => [$arguments[0]->broadcastAs(), $arguments[0]->broadcastWith()])->all();
+        Event::fake([SpaceContentChanged::class]);
+
+        return $payloads;
+    };
+    $once = [['space.page.updated', ['space_cuid' => $this->course->cuid, 'page_cuid' => $this->lesson->cuid]]];
+    $this->actingAs($this->c['moderator']);
+
+    $this->putJson(quizPath($this->lesson), quizBody(80))->assertOk();
+    expect($heard())->toBe($once);
+
+    // The same quiz again
+    $this->putJson(quizPath($this->lesson), quizBody(80))->assertOk();
+    expect($heard())->toBe([]);
+
+    $this->putJson(quizPath($this->lesson), quizBody(50))->assertOk();
+    expect($heard())->toBe($once);
+
+    $body = quizBody(50);
+    $body['questions'][0]['prompt'] = 'What is 3 + 1?';
+    $this->putJson(quizPath($this->lesson), $body)->assertOk();
+    expect($heard())->toBe($once);
+
+    // A refused save
+    $this->putJson(quizPath($this->lesson), ['questions' => []])->assertBadRequest();
+    expect($heard())->toBe([]);
+
+    $this->deleteJson(quizPath($this->lesson))->assertSuccessful();
+    expect($heard())->toBe($once);
 });
 
 test('a manager deletes a quiz with its results (#1335)', function () {

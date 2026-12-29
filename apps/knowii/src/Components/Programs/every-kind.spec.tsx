@@ -263,7 +263,9 @@ const lessonPage = (all: ProgramStep[], at: number, done: string[], more: Partia
     {...more}
   />
 );
-const QUIZ = { quiz: { cuid: 'q', updated_at: new Date(0) }, result: null } as unknown as React.ComponentProps<typeof LessonPage>['quiz'];
+const QUIZ = { quiz: { cuid: 'q', updated_at: new Date(0), questions: [] }, result: null } as unknown as React.ComponentProps<
+  typeof LessonPage
+>['quiz'];
 const showLesson = (...args: Parameters<typeof lessonPage>) => inApp(lessonPage(...args));
 
 const end = () => screen.getByRole('region', { name: 'Go on' });

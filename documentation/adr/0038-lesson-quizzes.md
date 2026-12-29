@@ -1,6 +1,6 @@
 # 0038. A lesson has at most one quiz, graded by the server, with one result per member
 
-- Status: Accepted, amended in place on 2026-12-26 (#1860: point 6, the exports)
+- Status: Accepted, amended in place on 2026-12-26 (#1860: point 6, the exports) and on 2026-12-29 (consequence 3, the open lessons)
 - Date: 2026-11-14
 - Issue: #1335
 - Pull request: #1363
@@ -30,7 +30,7 @@ Three things shape the design. The correct answers must not be readable in the b
 
 1. The privacy policy and the DPA list the answers and the scores of quizzes (data rule 10).
 2. A manager who fixes a typo in a question deletes the results of that quiz. The editor says so before the save.
-3. Quiz changes are not broadcast: a member who has the lesson open sees a new quiz after a reload, and an attempt on a quiz that changed in between gets a validation error.
+3. A new quiz, new questions, a new pass mark and a delete send `space.page.updated` with the identifier of the lesson only, and an open lesson follows them. A member who has started to answer keeps the old questions and the answers, with a note, until the member asks for the new ones. An attempt on a quiz that changed in between gets a validation error.
 4. A lesson with a quiz can be done without a pass (by hand). The progress stays what the member says it is.
 5. Later, each with its own decision: free-text questions (they need a reviewer), a summary for managers ("12 members passed"), images in questions, a limit on attempts, certificates.
 

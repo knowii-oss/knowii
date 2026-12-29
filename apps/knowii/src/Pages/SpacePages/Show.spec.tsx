@@ -493,6 +493,142 @@ describe('SpacePage', () => {
     expect(screen.getByRole('button', { name: 'Edit the quiz' })).toBeInTheDocument();
   });
 
+  describe('a quiz that changes while the lesson is open', () => {
+    const show = (extra: Partial<React.ComponentProps<typeof SpacePage>> = {}) => (
+      <AppDataProvider>
+        <SpacePage {...lesson} quiz={lessonQuiz} progress={{ done: false, course: course([], 'p1') }} {...extra} />
+      </AppDataProvider>
+    );
+    const later = new Date(now.getTime() + 60_000);
+    const newQuestions: LessonQuiz = {
+      quiz: {
+        ...lessonQuiz.quiz,
+        updated_at: later,
+        questions: [
+          {
+            cuid: 'q9',
+            position: 0,
+            kind: 'single',
+            prompt_html: '<p>What is 3 + 3?</p>',
+            choices: [
+              { cuid: 'q9a', position: 0, label: 'Six' },
+              { cuid: 'q9b', position: 1, label: 'Seven' },
+            ],
+          },
+        ],
+      },
+      result: null,
+    };
+    const newPassMark: LessonQuiz = { ...lessonQuiz, quiz: { ...lessonQuiz.quiz, pass_mark: 50, updated_at: later } };
+    const changedNote = 'The quiz changed. Your answers are for the old questions.';
+
+    it('shows the new questions to a person who did not start to answer', () => {
+      const { rerender } = render(show());
+      rerender(show({ quiz: newQuestions }));
+
+      expect(screen.getByRole('radio', { name: 'Six' })).toBeInTheDocument();
+      expect(screen.queryByRole('radio', { name: 'Four' })).toBeNull();
+      expect(screen.queryByText(changedNote)).toBeNull();
+    });
+
+    it('shows a new quiz, and takes a removed one away', () => {
+      const { rerender } = render(show({ quiz: null }));
+      rerender(show());
+      expect(screen.getByRole('radio', { name: 'Four' })).toBeInTheDocument();
+      rerender(show({ quiz: null }));
+      expect(screen.queryByRole('heading', { name: 'Quiz' })).toBeNull();
+    });
+
+    it('keeps the answers that a person started and says it, until the person asks for the new questions', async () => {
+      const { rerender } = render(show());
+      await userEvent.click(screen.getByRole('radio', { name: 'Four' }));
+      rerender(show({ quiz: newQuestions }));
+
+      expect(screen.getByRole('radio', { name: 'Four' })).toBeChecked();
+      expect(screen.getByRole('radio', { name: 'Four' })).toHaveFocus();
+      expect(screen.getByText(changedNote)).toBeInTheDocument();
+      expect(screen.queryByRole('radio', { name: 'Six' })).toBeNull();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Show the new questions' }));
+      expect(screen.getByRole('radio', { name: 'Six' })).not.toBeChecked();
+      expect(screen.queryByText(changedNote)).toBeNull();
+      expect(document.activeElement).toContainElement(screen.getByRole('radio', { name: 'Six' }));
+      expect(document.body).not.toHaveFocus();
+    });
+
+    it('follows the new questions when the person takes the only answer away', async () => {
+      const many = {
+        ...lessonQuiz,
+        quiz: { ...lessonQuiz.quiz, questions: lessonQuiz.quiz.questions.map((question) => ({ ...question, kind: 'multiple' as const })) },
+      };
+      const { rerender } = render(show({ quiz: many }));
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Four' }));
+      rerender(show({ quiz: newQuestions }));
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Four' }));
+
+      expect(await screen.findByRole('radio', { name: 'Six' })).toBeInTheDocument();
+      expect(document.activeElement).toContainElement(screen.getByRole('radio', { name: 'Six' }));
+    });
+
+    it('keeps the answers of a removed quiz until the person closes it', async () => {
+      const { rerender } = render(show());
+      await userEvent.click(screen.getByRole('radio', { name: 'Four' }));
+      rerender(show({ quiz: null }));
+
+      expect(screen.getByRole('radio', { name: 'Four' })).toBeChecked();
+      await userEvent.click(screen.getByRole('button', { name: 'Close the quiz' }));
+      expect(screen.queryByRole('heading', { name: 'Quiz' })).toBeNull();
+      expect(screen.getByRole('heading', { level: 1, name: 'House rules' })).toHaveFocus();
+    });
+
+    it('keeps the answers and shows the new pass mark when only the pass mark changed', async () => {
+      const { rerender } = render(show());
+      await userEvent.click(screen.getByRole('radio', { name: 'Four' }));
+      rerender(show({ quiz: newPassMark }));
+
+      expect(screen.getByRole('radio', { name: 'Four' })).toBeChecked();
+      expect(screen.getByText(/You need 50% to pass/)).toBeInTheDocument();
+      expect(screen.queryByText(changedNote)).toBeNull();
+    });
+
+    it('keeps the focus in the quiz when new questions take the place of a result', async () => {
+      const answered: LessonQuiz = {
+        ...lessonQuiz,
+        result: { attempts: 1, best_score: 0, last_score: 0, passed: false, passed_at: null, review: [] },
+      };
+      const { rerender } = render(show({ quiz: answered }));
+      act(() => screen.getByRole('button', { name: 'Try again' }).focus());
+      rerender(show({ quiz: newQuestions }));
+
+      await waitFor(() => expect(document.activeElement).toContainElement(screen.getByRole('radio', { name: 'Six' })));
+      expect(document.body).not.toHaveFocus();
+    });
+
+    it('does not take the answers to the next lesson', async () => {
+      const { rerender } = render(show());
+      await userEvent.click(screen.getByRole('radio', { name: 'Four' }));
+      const next = { page: { ...lesson.page, cuid: 'p9' } };
+      rerender(show({ ...next, quiz: null }));
+      expect(screen.queryByRole('heading', { name: 'Quiz' })).toBeNull();
+
+      rerender(show({ ...next, quiz: newQuestions }));
+      expect(screen.getByRole('radio', { name: 'Six' })).toBeInTheDocument();
+      expect(screen.queryByText(changedNote)).toBeNull();
+    });
+
+    it('shows the own new quiz to the manager who saved it, also after a started answer', async () => {
+      const manager = { canManagePages: true, canManageFreePreview: false, canComment: false, canModerateComments: false };
+      const { rerender } = render(show({ permissions: manager }));
+      await userEvent.click(screen.getByRole('radio', { name: 'Four' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Edit the quiz' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Save the quiz' }));
+      rerender(show({ permissions: manager, quiz: newQuestions }));
+
+      expect(screen.getByRole('radio', { name: 'Six' })).toBeInTheDocument();
+      expect(screen.queryByText(changedNote)).toBeNull();
+    });
+  });
+
   describe('the comments (#1440)', () => {
     const answerOf = (passed: boolean) => ({
       ok: true as const,
