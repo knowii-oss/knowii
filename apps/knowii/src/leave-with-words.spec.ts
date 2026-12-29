@@ -100,3 +100,17 @@ describe('the words of a form when a link of the page is pressed', () => {
     }
   });
 });
+
+describe('a page with a form that asks', () => {
+  it('names the props when it loads itself again: a load of the whole page would ask to discard the words', () => {
+    const asking = Object.entries(FORMS).flatMap(([file, form]) => ('way' in form && form.way === 'asks' ? [file] : []));
+    const whole = readdirSync(`${ROOT}Pages/`, { recursive: true, encoding: 'utf8' })
+      .map((file) => `Pages/${file.replaceAll('\\', '/')}`)
+      .filter((file) => file.endsWith('.tsx') && !file.endsWith('.spec.tsx'))
+      .filter((file) => /\brouter\.reload\((?!\{\s*only\b)/.test(source(file)));
+
+    // The page of an event loads itself whole: it has no such form
+    expect(whole).toContain('Pages/Events/Show.tsx');
+    expect(whole.filter((file) => asking.some((form) => renders(file, form)))).toEqual([]);
+  });
+});
