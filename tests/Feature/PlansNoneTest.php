@@ -1,0 +1,160 @@
+<?php
+
+use App\ApiRoutes;
+use App\Contracts\Communities\CreatesCommunities;
+use App\Contracts\Communities\UpdatesCommunities;
+use App\Contracts\Communities\UpdatesCommunityJoinPolicy;
+use App\Contracts\CommunityMembers\UpdatesCommunityMemberRoles;
+use App\Contracts\Events\CreatesEvents;
+use App\Contracts\Programs\CreatesPrograms;
+use App\Contracts\Programs\FollowsPrograms;
+use App\Contracts\Programs\PublishesPrograms;
+use App\Contracts\Spaces\CreatesSpaces;
+use App\Enums\KnowiiCommunityJoinPolicy;
+use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiFeature;
+use App\Enums\KnowiiLimit;
+use App\Enums\KnowiiSpacePostingPolicy;
+use App\Enums\KnowiiSpaceType;
+use App\Enums\KnowiiSpaceVisibility;
+use App\Enums\KnowiiStorageKind;
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Models\Page;
+use App\Models\ProgramStage;
+use App\Models\ProgramStep;
+use App\Models\Space;
+use App\Models\SpaceGroup;
+use App\Models\User;
+use App\Support\ByteSizes;
+use App\Support\Features;
+use App\Support\StorageUse;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Jetstream\Jetstream;
+
+/*
+ * An instance without plans (#1910, ADR 0090): every feature, every community, no limit of a plan, no page and no word about one
+ */
+
+beforeEach(function () {
+    $this->withoutVite();
+    $this->c = communityWithMembers();
+    $this->community = $this->c['community'];
+    $this->group = SpaceGroup::factory()->create(['community_id' => $this->community->id]);
+    roomsConfigured();
+});
+
+/**
+ * The properties of a page for this person, without the list of the routes of the application
+ *
+ * @return array<string, mixed>
+ */
+function noPlanPage(string $role, string $address): array
+{
+    app('auth')->forgetGuards();
+    $page = test()->actingAs(User::query()->findOrFail(test()->c[$role]->id), 'web')
+        ->get($address, ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request())])
+        ->assertOk()->json();
+    unset($page['props']['ziggy']);
+
+    return $page;
+}
+
+test('a community has every feature of the instance, and the storage of the settings', function (KnowiiCommunityVisibility $visibility) {
+    $community = communityWithMembers($visibility)['community'];
+    foreach (KnowiiFeature::cases() as $feature) {
+        expect(Features::allows($community, $feature))->toBe(Features::exists($feature), $feature->value);
+    }
+    expect(Features::allows($community, KnowiiFeature::Rooms))->toBeTrue()
+        ->and(Features::allows($community, KnowiiFeature::Programs))->toBeTrue()
+        ->and(Features::limit($community, KnowiiLimit::Storage))->toBeNull();
+
+    config()->set(['communities.storage_bytes' => 5 * ByteSizes::GB, 'communities.personal_storage_bytes' => ByteSizes::GB]);
+    expect(Features::limit($community, KnowiiLimit::Storage))->toBe($visibility === KnowiiCommunityVisibility::Personal ? ByteSizes::GB : 5 * ByteSizes::GB);
+})->with(KnowiiCommunityVisibility::cases());
+
+test('the managers do everything that a plan could stop', function () {
+    $owner = $this->c['owner'];
+
+    // Private, and by invitation
+    $private = app(CreatesCommunities::class)->create($owner, ['name' => 'Night Readers', 'visibility' => KnowiiCommunityVisibility::Private->value]);
+    $public = app(CreatesCommunities::class)->create($owner, ['name' => 'Day Readers', 'visibility' => KnowiiCommunityVisibility::Public->value]);
+    app(UpdatesCommunities::class)->update($owner, $public, ['visibility' => KnowiiCommunityVisibility::Private->value]);
+    app(UpdatesCommunityJoinPolicy::class)->update($owner, $public, ['join_policy' => KnowiiCommunityJoinPolicy::Open->value]);
+    app(UpdatesCommunityJoinPolicy::class)->update($owner, $public, ['join_policy' => KnowiiCommunityJoinPolicy::Invitation->value]);
+    expect($private->refresh()->visibility)->toBe(KnowiiCommunityVisibility::Private)
+        ->and($public->refresh()->visibility)->toBe(KnowiiCommunityVisibility::Private)
+        ->and($public->join_policy)->toBe(KnowiiCommunityJoinPolicy::Invitation);
+
+    // Eleven spaces more
+    foreach (range(1, 11) as $number) {
+        app(CreatesSpaces::class)->create($owner, $this->community, ['name' => 'Space '.$number, 'type' => KnowiiSpaceType::Discussion->value, 'visibility' => KnowiiSpaceVisibility::Members->value, 'posting_policy' => KnowiiSpacePostingPolicy::Members->value, 'space_group_cuid' => $this->group->cuid]);
+    }
+    expect($this->community->spaces()->count())->toBe(11);
+
+    // Four moderators more, beside an admin and a moderator
+    foreach (range(1, 4) as $ignored) {
+        $member = User::factory()->withUserProfile()->create();
+        $this->community->users()->attach($member, ['role' => KnowiiCommunityMemberRole::Member]);
+        app(UpdatesCommunityMemberRoles::class)->update($owner, $this->community, $member->cuid, ['role' => KnowiiCommunityMemberRole::Moderator->value]);
+    }
+    expect($this->community->users()->wherePivotIn('role', [KnowiiCommunityMemberRole::Admin, KnowiiCommunityMemberRole::Moderator])->count())->toBe(6);
+
+    // A program: made, published and started
+    $course = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Members]);
+    $program = app(CreatesPrograms::class)->create($owner, $this->community, ['title' => 'Notes that work', 'outcome' => 'Ten notes that you use']);
+    ProgramStep::factory()->inStage(ProgramStage::factory()->ofProgram($program)->create())->toPage(Page::factory()->inSpace($course)->create())->create();
+    app(PublishesPrograms::class)->publish($owner, $program);
+    app(FollowsPrograms::class)->start($this->c['member'], $program->refresh());
+    expect($program->enrolments()->count())->toBe(1);
+
+    // An event in a live room, and the room
+    $events = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Events, 'visibility' => KnowiiSpaceVisibility::Members]);
+    $start = now()->addMinutes(20)->startOfMinute();
+    $event = app(CreatesEvents::class)->create($owner, $events, [
+        'title' => 'Office hour', 'starts_at' => $start->toIso8601String(), 'ends_at' => $start->addHour()->toIso8601String(), 'time_zone' => 'UTC', 'state' => 'published', 'has_room' => true,
+    ]);
+    expect(roomOpen($event)->event_id)->toBe($event->id);
+
+    // A file that is larger than the storage of a small plan
+    expect(StorageUse::reserve($this->community, $owner, KnowiiStorageKind::Images, 300 * ByteSizes::GB, static fn () => null))->toBeNull();
+});
+
+test('nothing that a person reads says that there could be a plan', function () {
+    $home = route('communities.show', ['communitySlug' => $this->community->slug]);
+    $settings = route('communities.settings', ['communitySlug' => $this->community->slug]);
+
+    foreach (['member' => [$home, route('dashboard')], 'owner' => [$home, $settings, route('communities.storage', ['communitySlug' => $this->community->slug]), route('dashboard'), route('api-tokens.index')]] as $role => $addresses) {
+        foreach ($addresses as $address) {
+            $page = noPlanPage($role, $address);
+            // A word that starts with "plan", also inside a key: canViewPlan, plan_key, plans:read
+            expect((string) json_encode($page))->not->toMatch('/(?<![a-z])plans?(?![a-z])|[a-z]Plans?(?![a-z])/', "{$address} as {$role}")
+                ->and($page['props']['features'])->toBe(['programs', 'rooms']);
+        }
+    }
+    expect($this->getJson('/'.ApiRoutes::BASE_PATH.'/'.ApiRoutes::FEATURES)->assertOk()->json('data.features'))->toBe(['programs', 'rooms']);
+});
+
+test('no ability of a token is about a plan, also for an administrator of the instance', function () {
+    config()->set('communities.reserved_names_owners', [$this->c['owner']->email]);
+    $tokens = noPlanPage('owner', route('api-tokens.index'))['props'];
+    foreach (['availablePermissions', 'defaultPermissions', 'offPermissions'] as $list) {
+        expect(array_filter($tokens[$list], static fn (string $ability): bool => str_starts_with($ability, 'instance:') || str_starts_with($ability, 'plan')))->toBe([], $list);
+    }
+    expect($tokens['availablePermissions'])->toBe(array_values(array_filter(Jetstream::$permissions, static fn (string $ability): bool => ! str_starts_with($ability, 'instance:'))));
+});
+
+test('the export of a community and the one of a person have no plan', function () {
+    Storage::fake('local');
+    foreach ([['communities:export', ['slug' => $this->community->slug]], ['users:export', ['email' => $this->c['owner']->email]]] as [$command, $arguments]) {
+        expect(Artisan::call($command, $arguments))->toBe(0);
+        $path = trim(Artisan::output());
+        $zip = new ZipArchive;
+        expect($zip->open($path))->toBeTrue();
+        for ($index = 0; $index < $zip->numFiles; $index++) {
+            expect((string) $zip->getFromIndex($index))->not->toMatch('/(?<![a-z])plans?(?![a-z])|_plan|plan_/i', $command.' '.$zip->getNameIndex($index));
+        }
+        $zip->close();
+    }
+});
