@@ -223,6 +223,21 @@ describe('useReturnFocus (#1301)', () => {
       next.remove();
     });
 
+    it('waits for a dialog that fades for longer than the first look', () => {
+      openAndClose({ items: ['Hello'] });
+      const fading = document.createElement('div');
+      fading.setAttribute('role', 'dialog');
+      fading.innerHTML = '<button type="button">Fading</button>';
+      document.body.append(fading);
+      act(() => screen.getByRole('button', { name: 'Fading' }).focus());
+      act(() => vi.advanceTimersByTime(RETURN_DELAY_MS + 100));
+      expect(screen.getByRole('button', { name: 'Fading' })).toHaveFocus();
+
+      fading.remove();
+      act(() => vi.advanceTimersByTime(100));
+      expect(screen.getByRole('link', { name: 'Hello' })).toHaveFocus();
+    });
+
     it('takes the focus back when the library moves it later', () => {
       openAndClose({ items: ['Hello'] });
       act(() => vi.advanceTimersByTime(RETURN_DELAY_MS));

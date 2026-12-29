@@ -70,9 +70,16 @@ function returnOnce(element: HTMLElement): () => void {
  */
 function watchPlace(element: HTMLElement, place: HTMLElement): () => void {
   const timers: number[] = [];
+  let nextLook: number | undefined;
+  const lookAgain = () => {
+    window.clearTimeout(nextLook);
+    nextLook = window.setTimeout(settle, RETRY_MS);
+  };
 
   const settle = () => {
+    // The dialog can fade for longer than the first look waits, and nothing tells when it is gone
     if (document.activeElement?.closest('[role="dialog"]')) {
+      lookAgain();
       return;
     }
     if (element.isConnected) {
@@ -87,7 +94,7 @@ function watchPlace(element: HTMLElement, place: HTMLElement): () => void {
     const target = place.querySelector<HTMLElement>('[data-list-item] a[href]') ?? place;
     target.focus();
     if (document.activeElement !== target) {
-      timers.push(window.setTimeout(settle, RETRY_MS));
+      lookAgain();
     }
   };
 
@@ -98,6 +105,7 @@ function watchPlace(element: HTMLElement, place: HTMLElement): () => void {
     document.removeEventListener('keydown', stop, true);
     document.removeEventListener('pointerdown', stop, true);
     timers.forEach((timer) => window.clearTimeout(timer));
+    window.clearTimeout(nextLook);
   };
 
   timers.push(window.setTimeout(settle, RETURN_DELAY_MS), window.setTimeout(stop, WATCH_MS));
