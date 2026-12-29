@@ -1087,6 +1087,10 @@ describe('MarkdownEditor with a row under its text (#1581)', () => {
     const button = screen.getByRole('button', { name: 'Formatting help' });
     const help = [field(), document.getElementById(button.getAttribute('aria-controls') ?? ''), button];
     expect(press('Formatting help')).toEqual([...help, ...help]);
+    // It scrolls in itself where there is little room, for a key too
+    const table = screen.getByRole('region', { name: 'Formatting help' });
+    expect(table).toHaveClass('little-room:max-h-[25dvh]', 'little-room:overflow-y-auto');
+    expect(table).toHaveAttribute('tabindex', '0');
     expect(press('Formatting help')).toEqual([field(), field()]);
     act(() => field().blur());
     shown.mockClear();
