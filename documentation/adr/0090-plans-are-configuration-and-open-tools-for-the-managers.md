@@ -19,7 +19,7 @@ An operator can offer plans to the communities of an instance: a free one and pa
 6. The whole end of a plan is computed from this date and two settings (14 and 60 days). First only reminders, and the kept plan works. Then nobody new joins a private community, the sales stop, and the managers make nothing that needs the plan. Then the subscriptions of the members end, each on its paid date.
 7. The platform never opens a private community, deletes nothing, and demotes nobody. A smaller plan with too much in it is possible: what is new waits. Every plan has every kind of space.
 8. A plan has a price for a month and for a year, and the platform takes no share of a sale.
-9. A plan that communities have and that the file does not have stops the start: `plans:settle` runs after the migrations and changes nothing then. A feature that the operator takes out of a plan is gone at once for its communities, because their key does not change. `plans:check` says so before.
+9. `plans:settle` refuses a file without a plan that communities have, and changes nothing then. The image runs it after the migrations, so there the start stops. A feature that the operator takes out of a plan is gone at once for its communities, because their key does not change. `plans:check` says so before.
 
 ## Consequences
 
