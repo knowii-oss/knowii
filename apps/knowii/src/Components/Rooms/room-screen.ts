@@ -26,7 +26,7 @@ export interface RoomScreenState {
 export interface RoomScreenWorld {
   ids: RoomIds;
   connection: () => RoomConnection | null;
-  says: (words: string) => void;
+  says: (words: string | null) => void;
   nameOf: (cuid: string) => string;
 }
 
@@ -181,6 +181,8 @@ export class RoomScreen extends Watched<RoomScreenState> {
 
   async #choose(insteadOf: ScreenHolder | null): Promise<void> {
     const turn = this.#turn;
+    // What the room said about the screen of before
+    this.#world.says(null);
     this.set({ step: 'choosing' });
     let stream: MediaStream;
     try {
