@@ -1,85 +1,57 @@
 // The contract of the live room with the real client, in a real browser, against a real media server (#1933). Vitest runs the same
 // cases with the connection of the tests (apps/knowii/src/test-utils/room-contract.spec.ts). tools/test/rooms.sh calls it.
 //
-//   ROOMS_TEST_API_URL=http://127.0.0.1:13402 ROOMS_TEST_API_KEY=... ROOMS_TEST_API_SECRET=... node tools/test/room-browser.mjs
+//   ROOMS_TEST_PAGE_URL=ws://127.0.0.1:13402 ROOMS_TEST_PHP=php node tools/test/room-browser.mjs
 //
-// It needs the packages of the front end (npm ci) and Chrome: CHROME_PATH, or `google-chrome`.
+// The page connects to ROOMS_TEST_PAGE_URL. Rooms, places and rights come from room-server.php, which ROOMS_TEST_PHP starts: it needs
+// ROOMS_TEST_API_URL, ROOMS_TEST_API_KEY and ROOMS_TEST_API_SECRET. This file needs the packages of the front end (npm ci) and
+// Chrome: CHROME_PATH, or `google-chrome`.
 import { spawn } from 'node:child_process';
-import { createHmac } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
 import { build } from 'vite';
 
 const root = resolve(import.meta.dirname, '../..');
-const { ROOMS_TEST_API_URL: url, ROOMS_TEST_API_KEY: key, ROOMS_TEST_API_SECRET: secret } = process.env;
-if (!url || !key || !secret) {
-  throw new Error('ROOMS_TEST_API_URL, ROOMS_TEST_API_KEY and ROOMS_TEST_API_SECRET are needed');
+const { ROOMS_TEST_PAGE_URL: url, ROOMS_TEST_PHP: php = 'php' } = process.env;
+if (!url) {
+  throw new Error('ROOMS_TEST_PAGE_URL is needed');
 }
-const LIMIT_MS = 180_000;
+const LIMIT_MS = 300_000;
+let ended;
+const end = new Promise((done) => (ended = done));
 
-const now = () => Math.floor(Date.now() / 1000);
-const encoded = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
-
-function sign(claims, seconds, by = secret) {
-  // As our server does: a place begins now. One that ended also began before
-  const begins = seconds < 0 ? now() + seconds - 1 : now();
-  const text = `${encoded({ alg: 'HS256', typ: 'JWT' })}.${encoded({ iss: key, nbf: begins, exp: now() + seconds, ...claims })}`;
-  return `${text}.${createHmac('sha256', by).update(text).digest('base64url')}`;
-}
-
-// The same calls and rights as App\Support\Rooms\LiveKitMediaServer
-async function call(method, body, right) {
-  const answer = await fetch(`${url}/twirp/livekit.RoomService/${method}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sign({ video: right }, 30)}` },
-    body: JSON.stringify(body),
-  });
-  if (!answer.ok) {
-    throw new Error(`${method}: ${answer.status} ${await answer.text()}`);
+// Our server: one question at a time, and the answers come in their order
+const [command, ...words] = php.split(' ');
+const ours = spawn(command, [...words, 'tools/test/room-server.php'], { cwd: root, stdio: ['pipe', 'pipe', 'inherit'] });
+const waiting = [];
+createInterface({ input: ours.stdout }).on('line', (line) => {
+  const { answer, error } = JSON.parse(line);
+  const [done, fail] = waiting.shift();
+  if (error === undefined) {
+    done(answer);
+  } else {
+    fail(new Error(error));
   }
-  return answer.json();
-}
-const about = (method, room, body) => call(method, { room, ...body }, { roomAdmin: true, room });
+});
+const stops = (error) => {
+  waiting.splice(0).forEach(([, fail]) => fail(error));
+  ended(error);
+};
+ours.once('error', stops);
+ours.once('exit', () => stops(new Error('room-server.php ended')));
+const ask = (name, ...given) =>
+  new Promise((done, fail) => {
+    waiting.push([done, fail]);
+    ours.stdin.write(`${JSON.stringify([name, given])}\n`);
+  });
 
-let rooms = 0;
+const CALLS = ['openRoom', 'allowCamera', 'mute', 'people', 'remove', 'endRoom'];
 const calls = {
-  openRoom: async () => {
-    const name = `contract-browser-${(rooms += 1)}`;
-    await call('CreateRoom', { name, max_participants: 12 }, { roomCreate: true });
-    return name;
-  },
-  sign: async (room, identity, { lasts = 120, isOurs = true } = {}) => {
-    const video = {
-      roomJoin: true,
-      room,
-      canPublish: true,
-      canPublishSources: ['microphone'],
-      canSubscribe: true,
-      canPublishData: false,
-      canUpdateOwnMetadata: false,
-    };
-    return { url: url.replace(/^http/, 'ws'), token: sign({ sub: identity, video }, lasts, isOurs ? secret : `not ${secret}`) };
-  },
-  allowCamera: (room, identity, isAllowed) =>
-    about('UpdateParticipant', room, {
-      identity,
-      permission: {
-        can_subscribe: true,
-        can_publish: true,
-        can_publish_sources: ['MICROPHONE', ...(isAllowed ? ['CAMERA'] : [])],
-        can_publish_data: false,
-        can_update_metadata: false,
-      },
-    }),
-  mute: async (room, identity) => {
-    const { participants } = await about('ListParticipants', room, {});
-    const track = participants.find((one) => one.identity === identity)?.tracks.find((one) => one.source === 'MICROPHONE');
-    return about('MutePublishedTrack', room, { identity, track_sid: track?.sid, muted: true });
-  },
-  remove: (room, identity) => about('RemoveParticipant', room, { identity, revoke_token_ts: now() + 1 }),
-  endRoom: (room) => call('DeleteRoom', { room }, { roomCreate: true }),
+  ...Object.fromEntries(CALLS.map((name) => [name, (...given) => ask(name, ...given)])),
+  sign: async (...given) => ({ url, token: await ask('sign', ...given) }),
 };
 
 const built = await build({
@@ -93,8 +65,6 @@ const built = await build({
 const script = built.output.find((one) => one.type === 'chunk' && one.isEntry).code;
 
 let failed = 0;
-let ended;
-const end = new Promise((done) => (ended = done));
 const server = createServer(async (request, response) => {
   const name = request.url.slice(1);
   if (request.method === 'GET') {
@@ -148,6 +118,7 @@ browser.kill();
 await Promise.race([gone, new Promise((done) => setTimeout(done, 5000))]);
 server.close();
 server.closeAllConnections();
+ours.removeAllListeners('exit').stdin.end();
 await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 if (result instanceof Error || failed > 0) {
   console.error(result instanceof Error ? result.message : `${failed} of ${result} failed`);

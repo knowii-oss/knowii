@@ -144,10 +144,6 @@ export ROOMS_TEST_API_URL="http://$host:$port" ROOMS_TEST_API_KEY=rooms-test ROO
   fail 'the contract test failed'
 }
 
-echo '== The page of a live room, in a browser (#1933)'
-# Never through the host of PHP: the browser runs here
-ROOMS_TEST_API_URL="http://127.0.0.1:$port" node tools/test/room-browser.mjs </dev/null || fail 'the contract of the page failed'
-
 echo '== The messages of the media server have a signature that the application knows'
 # They come one after the other, a moment after what they tell. The few with the longest attributes are left out: all the messages go
 # to the test in one variable
@@ -162,6 +158,12 @@ sleep 1
 ROOMS_TEST_MESSAGES="$("${app[@]}" exec -T app find /tmp -name 'message.*' -size -20k -exec cat {} + </dev/null | base64 | tr -d '\n')"
 export ROOMS_TEST_MESSAGES
 "${pest[@]}" --fail-on-skipped tests/Unit/RoomWebhookSignatureTest.php </dev/null || fail 'the test of the messages failed'
+
+echo '== The page of a live room, in a browser (#1933)'
+# After the test of the messages: the many people of this one would make them too long for one variable
+unset ROOMS_TEST_MESSAGES
+# The browser runs here, never on the host of PHP. The places come from our own class: the command of Pest without "vendor/bin/pest"
+ROOMS_TEST_PAGE_URL="ws://127.0.0.1:$port" ROOMS_TEST_PHP="${pest[*]:0:${#pest[@]}-1}" node tools/test/room-browser.mjs </dev/null || fail 'the contract of the page failed'
 
 echo '== The recorder stores who said yes, for real'
 mkdir "$folder/voice"

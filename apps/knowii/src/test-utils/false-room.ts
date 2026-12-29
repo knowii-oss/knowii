@@ -27,8 +27,8 @@ export class FalseMediaServer {
     return room;
   }
 
-  sign(room: string, cuid: string, { lasts = 120, isOurs = true } = {}): ConnectionPlace {
-    const place: FalsePlace = { room, cuid, signedAt: seconds(), endsAt: seconds() + lasts, isOurs };
+  sign(room: string, cuid: string, { isOld = false, isOurs = true } = {}): ConnectionPlace {
+    const place: FalsePlace = { room, cuid, signedAt: seconds(), endsAt: seconds() + (isOld ? -300 : 120), isOurs };
     return { url: 'wss://rooms.test', token: JSON.stringify(place) };
   }
 
@@ -40,6 +40,10 @@ export class FalseMediaServer {
       this.#rights.delete(key);
       this.#people.get(key)?.stopSending('camera');
     }
+  }
+
+  people(room: string): string[] {
+    return this.inRoom(room).map((one) => one.cuid ?? '');
   }
 
   mute(room: string, cuid: string): void {
@@ -95,6 +99,7 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
   readonly #server: FalseMediaServer;
   #here: { room: string; cuid: string } | null = null;
   readonly #sent = new Map<RoomSource, MediaStreamTrack>();
+  readonly #last = new Map<RoomSource, MediaStreamTrack | null>();
   /**
    * What a test says about this person: that they speak, or that their connection is weak
    */
@@ -108,8 +113,14 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
   readonly unlockSound = (): Promise<void> => Promise.resolve(this.set({ soundWaits: false }));
 
   readonly connect = async (place: ConnectionPlace): Promise<void> => {
-    this.set({ status: 'connecting' });
-    await Promise.resolve();
+    const isClosed = () => this.getState().status === 'closed';
+    if (!isClosed()) {
+      this.set({ status: 'connecting' });
+      await Promise.resolve();
+    }
+    if (isClosed()) {
+      throw new CannotConnect('network');
+    }
     try {
       this.#here = this.#server.enter(place.token, this);
     } catch (error) {
@@ -121,8 +132,9 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
   };
 
   readonly send = async (source: RoomSource, track: MediaStreamTrack | null): Promise<void> => {
+    this.#last.set(source, track);
     await Promise.resolve();
-    if (this.#here === null) {
+    if (this.#here === null || this.#last.get(source) !== track) {
       return;
     }
     if (track === null) {
