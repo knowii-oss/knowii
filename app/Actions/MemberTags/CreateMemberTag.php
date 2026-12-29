@@ -10,6 +10,7 @@ use App\Exceptions\BusinessException;
 use App\Models\Community;
 use App\Models\MemberTag;
 use App\Models\User;
+use App\Support\PersonalCommunities;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -26,6 +27,7 @@ class CreateMemberTag implements CreatesMemberTags
     final public function create(User $user, Community $community, array $input): MemberTag
     {
         Gate::forUser($user)->authorize('manageMemberTags', $community);
+        PersonalCommunities::refuse($community, PersonalCommunities::NO_MEMBER_TAGS);
 
         MemberTagInputRules::cleanName($input);
         /** @var array{name: string, color?: string, visibility?: string} $validated */

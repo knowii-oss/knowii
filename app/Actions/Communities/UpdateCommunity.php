@@ -9,6 +9,7 @@ use App\Models\Community;
 use App\Models\User;
 use App\Rules\AvailableCommunityName;
 use App\Support\LiveConnections;
+use App\Support\PersonalCommunities;
 use App\Support\PlainText;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Gate;
@@ -22,7 +23,7 @@ class UpdateCommunity implements UpdatesCommunities
     /**
      * Change the details of a community (#1129): the owner only. The slug never changes, so links keep working (#508).
      * The visibility changes between private and public only: a personal community stays personal, and a community
-     * with members never becomes personal.
+     * with members never becomes personal. A personal community has no switch for the direct messages (#1575).
      *
      * @throws AuthorizationException
      * @throws ValidationException
@@ -47,6 +48,9 @@ class UpdateCommunity implements UpdatesCommunities
             'direct_messages_enabled' => ['sometimes', 'boolean'],
         ])->validate();
 
+        if (array_key_exists('direct_messages_enabled', $validated)) {
+            PersonalCommunities::refuse($community, PersonalCommunities::NO_DIRECT_MESSAGES);
+        }
         if (array_key_exists('visibility', $validated)) {
             $visibility = KnowiiCommunityVisibility::from($validated['visibility']);
             $wasPersonal = $community->visibility === KnowiiCommunityVisibility::Personal;

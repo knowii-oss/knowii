@@ -154,9 +154,9 @@ test('the database refuses two shared communities with the same name, not two pe
 
     foreach (['p1', 'p2'] as $cuid) {
         DB::table('communities')->insert([
-            'cuid' => $cuid, 'name' => 'Ada Lovelace\'s Space', 'slug' => 'space-'.$cuid, 'visibility' => 'personal', 'owner_id' => $this->c['owner']->id,
+            'cuid' => $cuid, 'name' => 'Ada Lovelace\'s place', 'slug' => 'space-'.$cuid, 'visibility' => 'personal', 'owner_id' => $this->c['owner']->id,
             'created_at' => now(), 'updated_at' => now(),
         ]);
     }
-    expect(Community::query()->where('visibility', 'personal')->where('name', 'Ada Lovelace\'s Space')->count())->toBe(2);
+    expect(Community::query()->where('visibility', 'personal')->where('name', 'Ada Lovelace\'s place')->count())->toBe(2);
 });

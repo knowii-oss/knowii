@@ -254,6 +254,33 @@ describe('CommunityAboutPage', () => {
     expect(within(you).getByText('Delete the community')).toBeInTheDocument();
   });
 
+  it('shows the owner of a personal community nothing about other people (#1575)', () => {
+    renderPage(
+      'owner',
+      { canManageCommunity: true, canManageSpaces: true, canUpdateCommunity: true, canDeleteCommunity: true },
+      { visibility: 'personal', description: '', member_count: 1 },
+    );
+
+    expect(screen.getByText('Only you. A place for your own notes and resources.')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Team' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'What moderators can do' })).toBeNull();
+    expect(screen.queryByText('Members')).toBeNull();
+    expect(screen.queryByText('No description yet.')).toBeNull();
+    const you = within(screen.getByRole('region', { name: 'What you can do' }));
+    expect(you.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Read and write in every space',
+      'Create, edit, move and delete spaces',
+      'Pin posts',
+      'Change the details of the community',
+      'Delete the community',
+    ]);
+  });
+
+  it('says that a shared community has no description yet', () => {
+    renderPage('member', {}, { description: '' });
+    expect(screen.getByText('No description yet.')).toBeInTheDocument();
+  });
+
   it('names no program on an instance without programs (#1908)', () => {
     const owner = () => {
       renderPage('owner', { canManageSpaces: true });

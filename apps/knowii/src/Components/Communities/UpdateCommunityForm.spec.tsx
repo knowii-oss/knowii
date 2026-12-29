@@ -145,7 +145,11 @@ describe('UpdateCommunityForm', () => {
     renderForm({ ...community, visibility: 'personal' });
 
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
-    expect(screen.getByText('Personal. A personal community stays personal.')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Only you. A place for your own notes and resources. It cannot become a shared community: create one from the dashboard.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('checks a new name with the cuid of the community and blocks Save while the name is taken (#1136)', async () => {

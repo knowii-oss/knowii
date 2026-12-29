@@ -50,6 +50,7 @@ class MemberTagApiController extends Controller
 
     /**
      * Create a member tag (owner and admins). Without a color it is gray; without a visibility it is for the managers only.
+     * A personal community has no member tags: 400 on `community`.
      *
      * @throws AuthenticationException
      */

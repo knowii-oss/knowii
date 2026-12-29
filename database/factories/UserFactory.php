@@ -102,7 +102,7 @@ class UserFactory extends Factory
         return $this->has(
             Community::factory()
                 ->state(fn (array $attributes, User $user) => [
-                    'name' => $user->name.'\'s Space',
+                    'name' => $user->name.'\'s place',
                     // The slug is generated automatically
                     'description' => $user->name.'\'s Personal Space',
                     'owner_id' => $user->id,

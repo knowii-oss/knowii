@@ -144,7 +144,9 @@ export function UpdateCommunityForm({ community, onSaved }: UpdateCommunityFormP
           <div data-invalid={!!errors.visibility || undefined}>
             <InputLabel id="community-visibility-label">Visibility</InputLabel>
             {community.visibility === 'personal' ? (
-              <p className="mt-1 text-sm text-muted">Personal. A personal community stays personal.</p>
+              <p className="mt-1 text-sm text-muted">
+                {COMMUNITY_VISIBILITY_DESCRIPTIONS.personal} It cannot become a shared community: create one from the dashboard.
+              </p>
             ) : (
               <Controller
                 name="visibility"

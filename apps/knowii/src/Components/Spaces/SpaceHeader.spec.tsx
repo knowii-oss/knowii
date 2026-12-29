@@ -89,3 +89,27 @@ describe('the fold of the header of a chat', () => {
     expect(controlled[1]).toHaveTextContent('The legal links');
   });
 });
+
+describe('who reads a space', () => {
+  const renderIn = (visibility: Community['visibility'], reads: Space['visibility']) =>
+    render(
+      <AppDataProvider>
+        <SpaceHeader community={{ ...community, visibility }} space={{ ...space, visibility: reads }} />
+      </AppDataProvider>,
+    );
+
+  it('is only you in a personal community: it has no other member (#1575)', () => {
+    renderIn('personal', 'members');
+    expect(screen.getByText('Only you')).toBeInTheDocument();
+    expect(screen.queryByText('Members only')).toBeNull();
+  });
+
+  it.each([
+    ['members', 'Members only'],
+    ['groups', 'Access groups only'],
+    ['public', 'Public'],
+  ] as const)('names the readers of a space for %s in a shared community', (reads, words) => {
+    renderIn('private', reads);
+    expect(screen.getByText(words)).toBeInTheDocument();
+  });
+});

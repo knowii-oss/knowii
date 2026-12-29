@@ -90,7 +90,7 @@ function plainTextStored(string $field, string $text): array
             signUpThroughLink(['name' => $text, 'email' => 'plain.text@example.com', 'password' => 'a-Long-Password-9!'])->assertSessionHasNoErrors();
             $user = User::query()->where('email', 'plain.text@example.com')->firstOrFail();
 
-            return ['account' => $user->name, 'profile' => $user->profile->name, 'personal community' => preg_replace("/'s Space\$/", '', (string) $user->ownedCommunities()->value('name'))];
+            return ['account' => $user->name, 'profile' => $user->profile->name, 'personal community' => preg_replace("/'s place\$/", '', (string) $user->ownedCommunities()->value('name'))];
         case 'the name of an account, in the profile':
             app(UpdatesUserProfileInformation::class)->update($owner, ['name' => $text, 'email' => $owner->email]);
 
@@ -435,7 +435,7 @@ test('the migration cleans the stored names, titles and descriptions, and change
         ['users', $owner->id, ['name' => $dirty]],
         ['user_profiles', $profile->id, ['name' => $dirty, 'location' => $dirty, 'headline' => $dirty, 'bio' => $dirty]],
         ['communities', $this->community->id, ['description' => $dirty]],
-        ['communities', $personal->id, ['name' => $dirty."'s Space"]],
+        ['communities', $personal->id, ['name' => $dirty."'s place"]],
         ['space_groups', $this->group->id, ['name' => $dirty]],
         ['spaces', $space->id, ['name' => $dirty, 'description' => $dirty, 'emoji' => "\u{1F4E3}\u{200B}"]],
         ['access_groups', $group->id, ['name' => $dirty, 'description' => $dirty]],
@@ -467,7 +467,7 @@ test('the migration cleans the stored names, titles and descriptions, and change
         $stored = (array) DB::table($table)->where('id', $id)->first(array_keys($values));
         foreach (array_intersect(array_keys($values), array_keys($expected)) as $column) {
             $want = match (true) {
-                $table === 'communities' && $column === 'name' => $line."'s Space",
+                $table === 'communities' && $column === 'name' => $line."'s place",
                 // The description of a captured page is one line, as its title
                 $table === 'resources' && $column === 'description' => $line,
                 default => $expected[$column],

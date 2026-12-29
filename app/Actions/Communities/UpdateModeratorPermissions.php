@@ -9,6 +9,7 @@ use App\Jobs\PruneUnviewableNotifications;
 use App\Models\Community;
 use App\Models\User;
 use App\Support\LiveConnections;
+use App\Support\PersonalCommunities;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -21,6 +22,7 @@ class UpdateModeratorPermissions implements UpdatesModeratorPermissions
     final public function update(User $user, Community $community, array $input): Community
     {
         Gate::forUser($user)->authorize('manageModeratorPermissions', $community);
+        PersonalCommunities::refuse($community, PersonalCommunities::NO_MODERATORS);
 
         $rules = [];
         foreach (KnowiiModeratorPermission::cases() as $permission) {

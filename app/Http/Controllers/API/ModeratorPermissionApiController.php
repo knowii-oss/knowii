@@ -22,6 +22,7 @@ class ModeratorPermissionApiController extends Controller
 
     /**
      * Switch some rights of the moderators (owner and admins). Returns the community with its moderator rights.
+     * A personal community has no moderators: 400 on `community`.
      *
      * @throws AuthenticationException
      */

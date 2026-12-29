@@ -262,36 +262,40 @@ class CommunityController extends Controller
      */
     private function permissionsOf(Community $community): array
     {
+        // A personal community is for one person: nothing about other people. Here and not in the policy, because the
+        // actions say why they refuse (#1575)
+        $shared = $community->visibility !== KnowiiCommunityVisibility::Personal;
+
         // WARNING: The props passed here must remain aligned with the props defined in community.schema.ts
         return [
             'canManageCommunity' => Gate::check('manage', $community),
             'canManageSpaces' => Gate::check('manageSpaces', $community),
-            'canManageModeratorPermissions' => Gate::check('manageModeratorPermissions', $community),
+            'canManageModeratorPermissions' => $shared && Gate::check('manageModeratorPermissions', $community),
             'canManageJoinPolicy' => Gate::check('manageJoinPolicy', $community),
             // Owner and admins, in a shared community (#1391, ADR 0062)
-            'canManageInviteLinks' => $community->visibility !== KnowiiCommunityVisibility::Personal && Gate::check('manageInviteLinks', $community),
+            'canManageInviteLinks' => $shared && Gate::check('manageInviteLinks', $community),
             // Owner and admins, in a shared community: nobody joins a personal one (#1398, ADR 0083)
-            'canManageOnboarding' => $community->visibility !== KnowiiCommunityVisibility::Personal && Gate::check('manageOnboarding', $community),
+            'canManageOnboarding' => $shared && Gate::check('manageOnboarding', $community),
             // Owner and admins (#1909)
             'canViewStorage' => Gate::check('viewStorage', $community),
             'canManageIndexing' => Gate::check('manageIndexing', $community),
             'canUpdateCommunity' => Gate::check('update', $community),
             'canDeleteCommunity' => Gate::check('delete', $community),
-            'canTransferOwnership' => Gate::check('transferOwnership', $community),
+            'canTransferOwnership' => $shared && Gate::check('transferOwnership', $community),
 
-            'canAddCommunityMembers' => Gate::check('addCommunityMember', $community),
-            'canUpdateCommunityMembers' => Gate::check('updateCommunityMember', $community),
-            'canRemoveCommunityMembers' => Gate::check('removeCommunityMember', $community),
+            'canAddCommunityMembers' => $shared && Gate::check('addCommunityMember', $community),
+            'canUpdateCommunityMembers' => $shared && Gate::check('updateCommunityMember', $community),
+            'canRemoveCommunityMembers' => $shared && Gate::check('removeCommunityMember', $community),
 
-            'canManageAccessGroups' => Gate::check('manageAccessGroups', $community),
-            'canManageAccessGroupMembers' => Gate::check('manageAccessGroupMembers', $community),
-            'canViewAccessGroups' => Gate::check('viewAccessGroups', $community),
+            'canManageAccessGroups' => $shared && Gate::check('manageAccessGroups', $community),
+            'canManageAccessGroupMembers' => $shared && Gate::check('manageAccessGroupMembers', $community),
+            'canViewAccessGroups' => $shared && Gate::check('viewAccessGroups', $community),
             // Member tags (#1389, ADR 0060): the owner and the admins define them, the people who manage members put them on members
-            'canManageMemberTags' => Gate::check('manageMemberTags', $community),
-            'canAssignMemberTags' => Gate::check('assignMemberTags', $community),
-            'canViewMemberTags' => Gate::check('viewMemberTags', $community),
+            'canManageMemberTags' => $shared && Gate::check('manageMemberTags', $community),
+            'canAssignMemberTags' => $shared && Gate::check('assignMemberTags', $community),
+            'canViewMemberTags' => $shared && Gate::check('viewMemberTags', $community),
             // The entitlement keys that give an access group (#1386, ADR 0047): a listed community, and the people who manage the groups
-            'canManageEntitlementRules' => OidcEntitlements::allows($community) && Gate::check('manageAccessGroups', $community),
+            'canManageEntitlementRules' => $shared && OidcEntitlements::allows($community) && Gate::check('manageAccessGroups', $community),
         ];
     }
 }
