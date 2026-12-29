@@ -47,7 +47,8 @@ export const INVITATION_WORDS = {
   earlierImports: 'Earlier imports',
   noImport: 'No import yet',
   noImportText: 'The files that the team uploads show here, with what happened to their rows.',
-  pendingEmpty: 'An invitation waits here until the person joins with it. Its link works for 7 days.',
+  // The line under the list says how long a link works
+  pendingEmpty: 'An invitation waits here until the person joins with it.',
   importsNotLoaded: 'The imports did not load.',
   // Empty when both lists are there
   choicesNotLoaded: (groups: boolean, tags: boolean) =>
