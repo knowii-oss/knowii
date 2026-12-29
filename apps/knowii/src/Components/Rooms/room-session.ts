@@ -15,6 +15,11 @@ import { Watched } from './watched';
 
 export type RoomIds = readonly [communityCuid: string, spaceCuid: string, eventCuid: string];
 
+/**
+ * One person as our server tells it: the name, the picture and the rights
+ */
+export type RoomPerson = NonNullable<EventRoom['people']>[number];
+
 export type RoomStep = 'page' | 'door' | 'joining' | 'in';
 
 /**
@@ -34,6 +39,11 @@ export interface RoomSessionState {
    * GET /room. Null: not read yet, or this person may not know it
    */
   room: EventRoom | null;
+  /**
+   * Everybody that our server named since the page opened, by cuid, with its last word. `room.people` is null while the media server does
+   * not answer, and a person keeps their name then. Who is there is a matter of the connection
+   */
+  named: ReadonlyMap<string, RoomPerson>;
   /**
    * The first answer came: what `room` says is known
    */
@@ -154,6 +164,7 @@ export class RoomSession extends Watched<RoomSessionState> {
     super({
       step: 'page',
       room: null,
+      named: new Map(),
       isKnown: false,
       noAnswer: false,
       refusal: null,
@@ -204,7 +215,14 @@ export class RoomSession extends Watched<RoomSessionState> {
 
   #hears(answer: ApiResult<EventRoom>): void {
     if (answer.ok) {
-      this.set({ room: answer.data, isKnown: true, noAnswer: answer.data.people === null });
+      const { people } = answer.data;
+      const { named } = this.getState();
+      this.set({
+        room: answer.data,
+        named: people === null ? named : new Map([...named, ...people.map((one) => [one.author.cuid, one] as const)]),
+        isKnown: true,
+        noAnswer: people === null,
+      });
       if (!answer.data.open) {
         // The room closed while this person stood at the door, or was in it: our server says it, also when the media server is late
         this.#end('over');
@@ -464,8 +482,8 @@ export class RoomSession extends Watched<RoomSessionState> {
 
   // Somebody whose name we do not know yet: one more look
   #learn(cuids: readonly string[]): void {
-    const known = new Set((this.getState().room?.people ?? []).map((one) => one.author.cuid));
-    const strangers = cuids.filter((cuid) => !known.has(cuid) && !this.#strangers.has(cuid));
+    const { named } = this.getState();
+    const strangers = cuids.filter((cuid) => !named.has(cuid) && !this.#strangers.has(cuid));
     if (strangers.length > 0) {
       strangers.forEach((cuid) => this.#strangers.add(cuid));
       void this.look();
