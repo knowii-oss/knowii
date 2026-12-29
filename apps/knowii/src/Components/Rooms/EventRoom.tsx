@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 import type { Author, SpaceEvent } from '@knowii/common';
 import { formatEventSoon, toDate, useTypedPage } from '@knowii/common';
 import { FaVideo } from 'react-icons/fa6';
 import { canStillJoin, isOver } from '@/Components/Events/event-state';
 import { Button, cn, useAccountTimeZone } from '@/Components/ui';
 import type { MakesConnection } from './connection';
+import { OPENS_BEFORE_MS, isInLiveRoom } from './live-room';
 import { PeopleThere, othersOf } from './PeopleThere';
 import type { RoomIds, RoomSessionState } from './room-session';
 import { RoomSession, hasSessionEnded } from './room-session';
 import { ROOM_WORDS, doorTime, roomTime } from './room-words';
-import { RoomFrame } from './RoomFrame';
+import type { RoomFrame } from './RoomFrame';
 
 /**
  * The client of the media server is in a file of its own, which the browser loads after "Join" only (room-bundle.spec.ts)
@@ -28,20 +30,6 @@ export interface EventRoomProps {
    */
   makes?: MakesConnection;
 }
-
-/**
- * The event takes place in a live room, and the reader may know where it is
- */
-export const isInLiveRoom = (event: Pick<SpaceEvent, 'has_room' | 'can_view_location' | 'state'>): boolean =>
-  event.has_room === true && event.can_view_location && event.state === 'published';
-
-const OPENS_BEFORE_MS = 3_600_000;
-
-/**
- * From one hour before the start until the last moment to join, the live room is what people come for: it stands before the details
- */
-export const isRoomFirst = (event: SpaceEvent, now: Date): boolean =>
-  isInLiveRoom(event) && now.getTime() >= toDate(event.starts_at).getTime() - OPENS_BEFORE_MS && canStillJoin(event, now);
 
 const BACK_WORDS: Record<NonNullable<RoomSessionState['back']>, string> = {
   left: ROOM_WORDS.youLeft,
@@ -89,6 +77,9 @@ function EventRoomBlock({ session, event, now, isHere }: EventRoomBlockProps) {
   const user = useTypedPage().props.auth.user;
   const zone = useAccountTimeZone();
   const [refusal, setRefusal] = useState<string | null>(null);
+  // The door and the room: a file of its own, which comes with the first press
+  const [Frame, setFrame] = useState<typeof RoomFrame | null>(null);
+  const [isComing, setIsComing] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
 
   // After the room, the focus and the eyes go to what happened. After the door, the button that opened it gets the focus from the
@@ -116,9 +107,25 @@ function EventRoomBlock({ session, event, now, isHere }: EventRoomBlockProps) {
     return null;
   }
 
-  const open = async () => {
+  /**
+   * Nothing goes on before the door is there: a camera that was on the last time comes on with it, and the person must see that
+   */
+  const withFrame = async (next: () => Promise<string | null> | void) => {
     setRefusal(null);
-    setRefusal(await session.open());
+    if (Frame === null) {
+      setIsComing(true);
+      try {
+        const { RoomFrame } = await import('./RoomFrame');
+        // It is there closed, and opens after it: so "Back" of the browser gets its entry one time (use-way-back.ts)
+        flushSync(() => setFrame(() => RoomFrame));
+      } catch {
+        setRefusal(ROOM_WORDS.cannotDo);
+        return;
+      } finally {
+        setIsComing(false);
+      }
+    }
+    setRefusal((await next()) ?? null);
   };
 
   const people = othersOf(room, user?.cuid ?? '');
@@ -211,7 +218,7 @@ function EventRoomBlock({ session, event, now, isHere }: EventRoomBlockProps) {
         <p className="text-sm text-muted">{ROOM_WORDS.firstIn(room.max_people)}</p>
       )}
       {canEnter && (
-        <Button size="lg" className="max-sm:w-full" onClick={session.toDoor}>
+        <Button size="lg" className="max-sm:w-full" loading={isComing} onClick={() => void withFrame(session.toDoor)}>
           {back === null ? ROOM_WORDS.join : ROOM_WORDS.joinAgain}
         </Button>
       )}
@@ -220,24 +227,26 @@ function EventRoomBlock({ session, event, now, isHere }: EventRoomBlockProps) {
           size="lg"
           className="max-sm:w-full"
           variant={hasEnded ? 'secondary' : 'primary'}
-          loading={opening}
-          onClick={() => void open()}
+          loading={opening || isComing}
+          onClick={() => void withFrame(session.open)}
         >
           {hasEnded ? ROOM_WORDS.openAgain : ROOM_WORDS.openRoom}
         </Button>
       )}
-      {refusal !== null && !isOpen && (
+      {refusal !== null && (canEnter || canOpen) && (
         <p role="alert" className="font-bold text-danger-text">
           {refusal}
         </p>
       )}
-      <RoomFrame
-        {...{ session, me }}
-        title={event.title}
-        when={doorTime(event.starts_at, zone, now)}
-        endsAt={event.ends_at}
-        hostName={host}
-      />
+      {Frame !== null && (
+        <Frame
+          {...{ session, me }}
+          title={event.title}
+          when={doorTime(event.starts_at, zone, now)}
+          endsAt={event.ends_at}
+          hostName={host}
+        />
+      )}
     </section>
   );
 }

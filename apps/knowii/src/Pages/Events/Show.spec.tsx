@@ -204,7 +204,7 @@ describe('the page of an event (#1514, design 6.2)', () => {
       // The place alone is left of the meeting, and the room is named once
       expect(screen.getByText('Library')).toBeVisible();
       expect(screen.getAllByText(/This event is here, in a live room\./)).toHaveLength(1);
-      expect(knowiiApiClient.communities.events.room.get).toHaveBeenCalledOnce();
+      await waitFor(() => expect(knowiiApiClient.communities.events.room.get).toHaveBeenCalledOnce());
 
       await act(async () => void (await vi.advanceTimersByTimeAsync(2 * 60_000)));
       expect(comesAfter(block, screen.getByRole('heading', { level: 2, name: 'Host' }))).toBe(true);

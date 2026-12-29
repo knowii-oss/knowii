@@ -3,7 +3,9 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ROOM_WORDS } from './room-words';
 
 interface Chunk {
   file: string;
@@ -11,7 +13,11 @@ interface Chunk {
 }
 
 const ROOT = resolve(import.meta.dirname, '../../../../..');
-const CONNECTION = 'apps/knowii/src/Components/Rooms/livekit-connection.ts';
+const ROOMS = 'apps/knowii/src/Components/Rooms';
+const CONNECTION = `${ROOMS}/livekit-connection.ts`;
+const PAGE = 'apps/knowii/src/Pages/Events/Show.tsx';
+// What the page of an event without a room brings by itself, in bytes over the network. A larger page is fine when its reason is not the room
+const PAGE_MAX_BYTES = 18_000;
 // A text of the client of the media server (its ConnectionState), which stays when the code is made small
 const TEXT_OF_CLIENT = 'signalReconnecting';
 
@@ -49,5 +55,21 @@ describe('the client of the media server in the build (#1933)', () => {
     }
     expect(withClient).toEqual([CONNECTION]);
     expect(chunks.filter(([, { imports = [] }]) => imports.includes(CONNECTION))).toEqual([]);
+  });
+
+  it('leaves the page of an event without a room light: the block, the door and the room are files of their own', async () => {
+    const withPage = new Set<string>();
+    const add = (name: string) => {
+      if (!withPage.has(name)) {
+        withPage.add(name);
+        manifest[name]?.imports?.forEach(add);
+      }
+    };
+    add(PAGE);
+    const code = await Promise.all([...withPage].map((name) => readFile(join(folder, manifest[name]?.file ?? ''), 'utf8')));
+    // A word of the block, and one of the door
+    expect(code.filter((one) => one.includes(ROOM_WORDS.youLeft) || one.includes(ROOM_WORDS.nobodyHears))).toEqual([]);
+    expect(Object.keys(manifest)).toEqual(expect.arrayContaining([`${ROOMS}/EventRoom.tsx`, `${ROOMS}/RoomFrame.tsx`]));
+    expect(gzipSync(await readFile(join(folder, manifest[PAGE]?.file ?? ''))).length).toBeLessThan(PAGE_MAX_BYTES);
   });
 });
