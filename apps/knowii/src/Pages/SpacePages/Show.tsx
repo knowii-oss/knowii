@@ -110,6 +110,9 @@ export default function SpacePage(props: Props) {
   // The page as it was at the press on "Edit". Under the open editor the page follows the other managers, because the mark "Free
   // preview" says who reads the text; the words in the form do not
   const [edited, setEdited] = useState<Page | null>(null);
+  // "Edit" again before the page comes with the saved words: the form starts from them, not from the ones of before
+  const [saved, setSaved] = useState(page);
+  const newest = saved.cuid === page.cuid && new Date(saved.updated_at) > new Date(page.updated_at) ? saved : page;
   const [editingQuiz, setEditingQuiz] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [progress, setProgress] = useState(props.progress);
@@ -361,7 +364,7 @@ export default function SpacePage(props: Props) {
                 </p>
                 {props.permissions.canManagePages && (
                   <div className="flex flex-wrap gap-2">
-                    <Button variant="secondary" size="sm" className="touch-target" onClick={() => setEdited(page)}>
+                    <Button variant="secondary" size="sm" className="touch-target" onClick={() => setEdited(newest)}>
                       <FaPen aria-hidden="true" />
                       Edit
                     </Button>
@@ -621,7 +624,10 @@ export default function SpacePage(props: Props) {
           page={edited ?? page}
           mode={isCourse ? 'lesson' : 'page'}
           onClose={() => setEdited(null)}
-          onSaved={() => router.reload({ only: ['page', 'previous', 'next', 'position', 'section', 'pages', ...programProp] })}
+          onSaved={(now) => {
+            setSaved(now);
+            router.reload({ only: ['page', 'previous', 'next', 'position', 'section', 'pages', ...programProp] });
+          }}
         />
       )}
 

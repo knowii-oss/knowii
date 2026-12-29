@@ -10,6 +10,7 @@ import { router } from '@inertiajs/react';
 import { emitChannelRefused, emitConnectionState, emitSocketEvent, fakeEcho, resetFakeEcho } from '@/test-utils/fake-echo';
 import { ContentMenu } from '@/Components/Content/ContentMenu';
 import { Toaster } from '@/Components/ui';
+import * as history from '@/history-moves';
 import { forgetHistory, forgetHistoryOfClosedSpaces } from '@/history-spaces';
 import { SPACE_CONTENT_ID } from '@/Components/SkipLink';
 import { TitleBarEndContext } from '@/Layouts/title-bar-end';
@@ -714,6 +715,19 @@ describe('the shell loads its props again when the access of the member may have
       </AppDataProvider>,
     );
   }
+
+  it('asks who reads the space after "Back", for a member who can write in it (#1581)', () => {
+    const back = vi.spyOn(history, 'cameFromHistory').mockReturnValue(false);
+    renderSpace().unmount();
+    expect(reload).not.toHaveBeenCalled();
+    back.mockReturnValue(true);
+    renderSpace(null).unmount();
+    renderSpace('s1', { is_member: false }).unmount();
+    expect(reload).not.toHaveBeenCalled();
+    renderSpace();
+    expect(reload.mock.calls.map(([options]) => options?.only)).toEqual([['community', 'space', 'page', 'quiz']]);
+    back.mockRestore();
+  });
 
   it('loads the count of the lesson comments when a comment of a lesson comes or goes in the open space (#1440)', () => {
     const course = { cuid: 's1', name: 'Course', slug: 'course', emoji: '', type: 'course' };

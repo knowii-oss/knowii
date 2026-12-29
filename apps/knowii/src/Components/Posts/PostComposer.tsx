@@ -194,7 +194,7 @@ export function PostComposer({
         ref={fields}
         id="post-form"
         onSubmit={onSubmit}
-        onKeyDown={(event) => sendWithKey(event, () => void form.trigger(undefined, { shouldFocus: true }))}
+        onKeyDown={(event) => sendWithKey(event, () => void form.trigger().then(refused))}
         noValidate
         className="flex flex-col gap-4"
       >

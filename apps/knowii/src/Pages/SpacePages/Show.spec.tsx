@@ -14,6 +14,8 @@ import SpacePage from './Show';
 
 // The reader of the page: nobody is signed in, unless a test says so
 const reader = vi.hoisted(() => ({ user: null as { cuid: string } | null }));
+// What the server answers to a save of the editor: the open page, unless a test says so
+const answerOfSave = vi.hoisted(() => ({ page: null as Page | null }));
 
 vi.mock('@inertiajs/react', () => ({
   Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
@@ -32,12 +34,12 @@ vi.mock('@inertiajs/react', () => ({
 vi.mock('@/Components/SpacePages/PageEditor', async () => {
   const { readersSentence } = await import('@/Components/Spaces/readers-words');
   return {
-    PageEditor: (props: { open: boolean; page: Page; readers: Readers | null; onSaved: () => void; onClose: () => void }) =>
+    PageEditor: (props: { open: boolean; page: Page; readers: Readers | null; onSaved: (page: Page) => void; onClose: () => void }) =>
       props.open ? (
         <>
           <p>The form has: {props.page.title}</p>
           <p data-testid="readers-of-the-page">{props.readers && readersSentence(props.readers)}</p>
-          <button onClick={props.onSaved}>Save the lesson</button>
+          <button onClick={() => props.onSaved(answerOfSave.page ?? props.page)}>Save the lesson</button>
           <button onClick={props.onClose}>Close the editor</button>
         </>
       ) : null,
@@ -346,6 +348,41 @@ describe('SpacePage', () => {
     expect(comment()).toHaveAccessibleDescription('Only members with access to this space can read this.');
   });
 
+  it('starts a second "Edit" from the saved text, also before the page came with it, and then from the newest page (#1581)', async () => {
+    const at = (title: string, day: number) => ({ ...props.page, title, updated_at: new Date(Date.UTC(2026, 11, day)) }) as Page;
+    const page = (now: Page) => (
+      <AppDataProvider>
+        <SpacePage
+          {...props}
+          page={now}
+          permissions={{ canManagePages: true, canManageFreePreview: false, canComment: false, canModerateComments: false }}
+        />
+      </AppDataProvider>
+    );
+    const { rerender } = render(page(at('First words', 1)));
+    const press = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+    const form = () => screen.getByText(/^The form has:/).textContent;
+    await press('Edit');
+    expect(form()).toBe('The form has: First words');
+    answerOfSave.page = at('Saved words', 2);
+    await press('Save the lesson');
+    await press('Close the editor');
+    answerOfSave.page = null;
+    await press('Edit');
+    expect(form()).toBe('The form has: Saved words');
+    // The open form keeps its words, whatever comes
+    rerender(page(at('Words of another manager', 3)));
+    expect(form()).toBe('The form has: Saved words');
+    await press('Close the editor');
+    await press('Edit');
+    expect(form()).toBe('The form has: Words of another manager');
+    await press('Close the editor');
+    // The saved words are the ones of their own page
+    rerender(page({ ...at('The next page', 1), cuid: 'p3' }));
+    await press('Edit');
+    expect(form()).toBe('The form has: The next page');
+  });
+
   it('gives the change of the free preview to the people who may, not to each person who writes the pages (#1881)', async () => {
     render(
       <AppDataProvider>
@@ -613,6 +650,23 @@ describe('SpacePage', () => {
       expect(screen.queryByText(changedNote)).toBeNull();
       expect(document.activeElement).toContainElement(screen.getByRole('radio', { name: 'Six' }));
       expect(document.body).not.toHaveFocus();
+    });
+
+    it('says who reads a comment by the quiz of now, also beside the old questions (#1581)', async () => {
+      const writes = {
+        community: { ...lesson.community, join_policy: 'invitation' } as Community,
+        space: { ...lesson.space, visibility: 'members' } as Space,
+        comments: { state: 'open' as const, off_by: null, count: 0, items: [], pagination: null },
+        permissions: { ...lesson.permissions, canComment: true },
+      };
+      const noGrade: LessonQuiz = { ...lessonQuiz, quiz: { ...lessonQuiz.quiz, pass_mark: 0 } };
+      const { rerender } = render(show({ ...writes, quiz: noGrade }));
+      const comment = () => screen.getByRole('textbox', { name: 'Write a comment' });
+      expect(comment()).toHaveAccessibleDescription('Every member of Tests can read this.');
+      await userEvent.click(screen.getByRole('radio', { name: 'Four' }));
+      rerender(show({ ...writes, quiz: newQuestions }));
+      expect(screen.getByRole('radio', { name: 'Four' })).toBeChecked();
+      expect(comment()).toHaveAccessibleDescription('Only the team and members who answered the quiz can read this.');
     });
 
     it('follows the new questions when the person takes the only answer away', async () => {

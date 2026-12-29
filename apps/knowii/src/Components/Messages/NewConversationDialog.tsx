@@ -21,6 +21,7 @@ import {
   SEND_KEYS,
   sendKeyHint,
   sendWithKey,
+  useFocusOnRefusal,
   whatIsMissing,
 } from '@/Components/ui';
 import { MemberPicker } from './MemberPicker';
@@ -63,6 +64,8 @@ export function NewConversationDialog({
     [communityCuid],
   );
 
+  const { fields, refused } = useFocusOnRefusal<HTMLFormElement>();
+
   const send = async () => {
     const parsed = newConversationFormSchema.safeParse({ participant_cuids: members.map((member) => member.cuid), body });
     if (!parsed.success) {
@@ -71,6 +74,7 @@ export function NewConversationDialog({
         participants: issues.find((issue) => issue.path[0] === 'participant_cuids')?.message,
         body: issues.find((issue) => issue.path[0] === 'body')?.message,
       });
+      refused();
       return;
     }
     setSending(true);
@@ -88,6 +92,7 @@ export function NewConversationDialog({
         return true;
       });
       setErrors(atFields);
+      refused();
       if (beside !== null) {
         showToast({ severity: 'error', summary: beside });
       }
@@ -119,6 +124,7 @@ export function NewConversationDialog({
       }
     >
       <form
+        ref={fields}
         id="new-conversation-form"
         noValidate
         onSubmit={(event) => {
@@ -148,8 +154,10 @@ export function NewConversationDialog({
             max={MAX_CONVERSATION_PARTICIPANTS - 1}
             autoFocus={(initialMembers ?? []).length === 0}
             onKeyDown={sendByKey}
+            invalid={!!errors.participants}
+            errorId={errors.participants ? 'new-conversation-members-error' : undefined}
           />
-          <InputError className="mt-2" message={errors.participants} />
+          <InputError id="new-conversation-members-error" className="mt-2" message={errors.participants} />
         </div>
         <div>
           <label htmlFor="new-conversation-body" className="block text-sm font-bold text-primary">
@@ -169,8 +177,9 @@ export function NewConversationDialog({
             maxLength={MAX_LENGTH_CHAT_MESSAGE}
             autoFocus={(initialMembers ?? []).length > 0}
             invalid={!!errors.body}
+            aria-describedby={errors.body ? 'new-conversation-body-error' : undefined}
           />
-          <InputError className="mt-2" message={errors.body} />
+          <InputError id="new-conversation-body-error" className="mt-2" message={errors.body} />
         </div>
       </form>
     </Dialog>

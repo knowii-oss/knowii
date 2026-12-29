@@ -218,7 +218,7 @@ export function PageEditor({ open, communityCuid, spaceCuid, spaceName, readers,
         ref={formFields}
         id="page-form"
         onSubmit={onSubmit}
-        onKeyDown={(event) => sendWithKey(event, () => void form.trigger(undefined, { shouldFocus: true }))}
+        onKeyDown={(event) => sendWithKey(event, () => void form.trigger().then(refused))}
         noValidate
         className="flex flex-col gap-4"
       >
