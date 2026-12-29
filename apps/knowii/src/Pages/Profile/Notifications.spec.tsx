@@ -129,6 +129,25 @@ describe('the notification settings page (#1497)', () => {
     expect(api.forCommunity).toHaveBeenCalledWith('c2');
   });
 
+  it('says when the spaces come, to a person with only a personal community (#1589)', async () => {
+    api.forCommunity.mockResolvedValue({ ok: true, message: '', data: [] });
+    renderPage([{ ...community, visibility: 'personal' }]);
+
+    expect(await screen.findByText('When you join a community, its spaces show here.')).toBeInTheDocument();
+  });
+
+  it('names the community that has no space with notifications', async () => {
+    api.forCommunity.mockResolvedValue({ ok: true, message: '', data: [] });
+    renderPage([
+      { ...community, visibility: 'personal', name: "Nina's place" },
+      { cuid: 'c2', name: 'Second', slug: 'second', visibility: 'private' } as Community,
+    ]);
+
+    // This person joined one: the words about joining are not for them
+    await waitFor(() => expect(screen.getAllByText(/has no space with notifications yet\.$/)).toHaveLength(2));
+    expect(screen.queryByText(/When you join a community/)).toBeNull();
+  });
+
   it('says so when the member belongs to no community', () => {
     renderPage([]);
 

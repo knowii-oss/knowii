@@ -6,13 +6,14 @@ import { FaArrowLeft, FaEnvelope, FaPenToSquare } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
+import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
 import { ConversationList } from '@/Components/Messages/ConversationList';
 import { ConversationView } from '@/Components/Messages/ConversationView';
 import { NewConversationDialog } from '@/Components/Messages/NewConversationDialog';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import { useSpacedRun } from '@/Components/Spaces/use-spaced-run';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Button, cn, EmptyState, PageHeading } from '@/Components/ui';
+import { Button, cn, EmptyState, focusTargetClasses, PageHeading, useFocusAfterEmptyBox } from '@/Components/ui';
 
 // What a message in any conversation changes on this page
 const LIST_PROPS = ['conversations', 'community', 'conversation'];
@@ -22,6 +23,8 @@ const RELOAD_DELAY_MS = 1500;
  * The minimum time between two reloads that a return of the connection starts
  */
 export const LIST_RELOAD_GAP_MS = 10_000;
+
+const WORDS = FIRST_STEPS_WORDS.messages;
 
 interface Props {
   // WARNING: aligned with ConversationController.php
@@ -50,7 +53,8 @@ export default function MessagesPage(props: Props) {
   const currentUserCuid = user?.cuid ?? '';
   // "Send a message" on a member page: ?to=username opens the dialog with that member. The server finds the member, because
   // the member list leaves out the members who hide from it (#1466)
-  const recipient = props.permissions.canStart ? props.recipient : null;
+  const canStart = props.permissions.canStart;
+  const recipient = canStart ? props.recipient : null;
   const [dialogOpen, setDialogOpen] = useState(recipient !== null);
   // A new key at each opening: the dialog starts empty, or with the member of ?to=
   const [dialogKey, setDialogKey] = useState(0);
@@ -95,6 +99,11 @@ export default function MessagesPage(props: Props) {
 
   // One conversation shows (on a small screen, without the list): the page fills the screen (#1582)
   const chatIsOpen = conversation !== null && props.messages !== null;
+  // Nothing to choose from: one box at every width, with the first action (#1589). The first message of another member takes the
+  // box away
+  const isEmpty = props.conversations.length === 0 && !chatIsOpen;
+  const listRef = useRef<HTMLElement>(null);
+  useFocusAfterEmptyBox(listRef, isEmpty);
 
   const breadcrumbItems: BreadcrumbItem[] = [
     {
@@ -129,62 +138,76 @@ export default function MessagesPage(props: Props) {
             </Link>
           )}
         </div>
-        <div className={cn('grid gap-6 @3xl:grid-cols-[20rem_1fr]', chatIsOpen && 'max-md:grow max-md:basis-0 max-md:grid-rows-[1fr]')}>
-          <section
-            aria-labelledby="conversations-title"
-            className={cn(
-              'flex min-w-0 flex-col gap-3',
-              // Next to an open conversation on a page that fills the screen, a long list scrolls by itself: it has the height of
-              // its row, and does not make the row higher (h-0 min-h-full)
-              chatIsOpen && 'hidden max-md:h-0 max-md:min-h-full max-md:overflow-y-auto @3xl:flex',
-            )}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="conversations-title" className="text-lg font-extrabold">
-                Conversations
-              </h2>
-              {props.permissions.canStart && (
-                <Button size="sm" onClick={() => openDialog([])}>
+        {isEmpty && (
+          <EmptyState
+            titleAs="h2"
+            icon="✉️"
+            title={WORDS.title}
+            description={canStart ? WORDS.text : WORDS.off}
+            action={
+              canStart && (
+                <Button className="min-h-11 md:min-h-10" onClick={() => openDialog([])}>
                   <FaPenToSquare aria-hidden="true" />
-                  New message
+                  {WORDS.button}
                 </Button>
+              )
+            }
+          />
+        )}
+        {!isEmpty && (
+          <div className={cn('grid gap-6 @3xl:grid-cols-[20rem_1fr]', chatIsOpen && 'max-md:grow max-md:basis-0 max-md:grid-rows-[1fr]')}>
+            <section
+              aria-labelledby="conversations-title"
+              className={cn(
+                'flex min-w-0 flex-col gap-3',
+                // Next to an open conversation on a page that fills the screen, a long list scrolls by itself: it has the height of
+                // its row, and does not make the row higher (h-0 min-h-full)
+                chatIsOpen && 'hidden max-md:h-0 max-md:min-h-full max-md:overflow-y-auto @3xl:flex',
+              )}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 id="conversations-title" className="text-lg font-extrabold">
+                  Conversations
+                </h2>
+                {canStart && (
+                  <Button size="sm" onClick={() => openDialog([])}>
+                    <FaPenToSquare aria-hidden="true" />
+                    {WORDS.button}
+                  </Button>
+                )}
+              </div>
+              {!canStart && <p className="text-sm text-muted">{WORDS.off}</p>}
+              <nav ref={listRef} tabIndex={-1} aria-labelledby="conversations-title" className={focusTargetClasses}>
+                <ConversationList
+                  communitySlug={community.slug}
+                  conversations={props.conversations}
+                  activeCuid={conversation?.cuid ?? null}
+                  currentUserCuid={currentUserCuid}
+                />
+              </nav>
+            </section>
+
+            <div className={cn('min-w-0', chatIsOpen ? 'fill-screen-part' : 'hidden @3xl:block')}>
+              {conversation && props.messages ? (
+                <div className="fill-screen-part">
+                  <ConversationView
+                    communityCuid={community.cuid}
+                    communitySlug={community.slug}
+                    conversation={conversation}
+                    messages={props.messages}
+                    currentUserCuid={currentUserCuid}
+                    canSend={props.permissions.canSend}
+                    blockedByMe={props.blockedByMe}
+                    directMessagesEnabled={props.permissions.canStart}
+                    showsOnlineStatus={user?.show_online_status !== false}
+                  />
+                </div>
+              ) : (
+                <EmptyState icon="✉️" title={WORDS.choose} />
               )}
             </div>
-            {!props.permissions.canStart && <p className="text-sm text-muted">Direct messages are turned off in this community.</p>}
-            <nav aria-labelledby="conversations-title">
-              <ConversationList
-                communitySlug={community.slug}
-                conversations={props.conversations}
-                activeCuid={conversation?.cuid ?? null}
-                currentUserCuid={currentUserCuid}
-              />
-            </nav>
-          </section>
-
-          <div className={cn('min-w-0', chatIsOpen ? 'fill-screen-part' : 'hidden @3xl:block')}>
-            {conversation && props.messages ? (
-              <div className="fill-screen-part">
-                <ConversationView
-                  communityCuid={community.cuid}
-                  communitySlug={community.slug}
-                  conversation={conversation}
-                  messages={props.messages}
-                  currentUserCuid={currentUserCuid}
-                  canSend={props.permissions.canSend}
-                  blockedByMe={props.blockedByMe}
-                  directMessagesEnabled={props.permissions.canStart}
-                  showsOnlineStatus={user?.show_online_status !== false}
-                />
-              </div>
-            ) : (
-              <EmptyState
-                icon="✉️"
-                title="Your direct messages"
-                description="Choose a conversation, or write to one or more members with New message. Only the members of a conversation read it."
-              />
-            )}
           </div>
-        </div>
+        )}
       </CommunityShell>
 
       {user && (

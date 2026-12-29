@@ -1,5 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
 import { router } from '@inertiajs/react';
 import type { Author, Community, Conversation } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
@@ -53,22 +55,39 @@ afterEach(() => {
 const community = { cuid: 'c1', name: 'Tests', slug: 'tests', visibility: 'private' } as Community;
 const quinn: Author = { cuid: 'q1', name: 'Quinn Hidden', username: 'quinn', avatar_url: null };
 
-function renderPage(recipient: Author | null, canStart = true, conversation: Conversation | null = null) {
-  return render(
+const withQuinn = {
+  cuid: 'd1',
+  is_direct: true,
+  participants: [quinn],
+  last_message: { cuid: 'm1', text: 'See you soon', author_name: 'Quinn Hidden', deleted: false },
+  last_message_at: new Date(),
+  unread_count: 0,
+  created_at: new Date(),
+} as Conversation;
+
+function pageWith(
+  recipient: Author | null,
+  canStart = true,
+  conversation: Conversation | null = null,
+  conversations: Conversation[] = conversation ? [conversation] : [],
+) {
+  return (
     <AppDataProvider>
       <MessagesPage
         community={community}
         spaceGroups={[]}
-        conversations={[]}
+        conversations={conversations}
         conversation={conversation}
         messages={conversation ? { items: [], has_more: false, first_unread_cuid: null } : null}
         permissions={{ canStart, canSend: false }}
         blockedByMe={false}
         recipient={recipient}
       />
-    </AppDataProvider>,
+    </AppDataProvider>
   );
 }
+
+const renderPage = (...props: Parameters<typeof pageWith>) => render(pageWith(...props));
 
 describe('the Messages page, "Send a message" from a member page (#1466)', () => {
   it('opens the dialog with the recipient of the server, and does not search the member list', async () => {
@@ -101,7 +120,7 @@ describe('the Messages page on a small screen (#1582)', () => {
   const list = () => screen.getByRole('region', { name: 'Conversations' });
 
   it('fills the screen with an open conversation; a list next to it scrolls by itself', () => {
-    renderPage(null, true, { cuid: 'd1', is_direct: true, participants: [quinn] } as unknown as Conversation);
+    renderPage(null, true, withQuinn);
 
     expect(screen.getByText('The conversation')).toBeInTheDocument();
     expect(screen.getByRole('main')).toHaveAttribute('data-fills-screen', 'true');
@@ -115,7 +134,7 @@ describe('the Messages page on a small screen (#1582)', () => {
   });
 
   it('shows its title on the line of the way back, so that the messages keep their room (#1598)', () => {
-    renderPage(null, true, { cuid: 'd1', is_direct: true, participants: [quinn] } as unknown as Conversation);
+    renderPage(null, true, withQuinn);
 
     const title = screen.getByRole('heading', { level: 1, name: 'Messages' });
     expect(title).toHaveClass('text-base', 'leading-5', 'md:text-3xl');
@@ -130,12 +149,59 @@ describe('the Messages page on a small screen (#1582)', () => {
   });
 
   it('keeps the usual page, with its footer, for the list alone', () => {
-    renderPage(null);
+    renderPage(null, true, null, [withQuinn]);
 
     expect(screen.getByRole('main')).toHaveAttribute('data-fills-screen', 'false');
     expect(screen.getByTestId('shell')).toHaveAttribute('data-fills-screen', 'false');
     expect(list()).not.toHaveClass('hidden');
     expect(list()).not.toHaveClass('max-md:overflow-y-auto');
+  });
+});
+
+describe('the Messages page without a conversation (#1589)', () => {
+  const WHO_READS =
+    'Write to one member or to a small group. Other members and the team do not see your messages here. When someone reports a message, the team sees it and up to 5 messages before it.';
+
+  it('is one box, which says who reads the messages and holds the first action', async () => {
+    const { container } = renderPage(null);
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Your direct messages' })).toBeInTheDocument();
+    expect(screen.getByText(WHO_READS)).toBeInTheDocument();
+    // No empty list beside it, and one button for one action
+    expect(screen.queryByRole('region', { name: 'Conversations' })).toBeNull();
+    expect(screen.queryByText('No conversations yet.')).toBeNull();
+    expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+
+    await userEvent.click(screen.getByRole('button', { name: 'New message' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New message' });
+    expect(
+      within(dialog).getByText(/^Other members and the team do not see your messages here\. When someone reports/),
+    ).toBeInTheDocument();
+  });
+
+  it('says that the messages are off, without a button', () => {
+    renderPage(null, false);
+
+    expect(screen.getByText('Direct messages are turned off in this community.')).toBeInTheDocument();
+    expect(screen.queryByText(/Write to one member/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New message' })).toBeNull();
+  });
+
+  it('asks to choose one beside a list of conversations', () => {
+    renderPage(null, true, null, [withQuinn]);
+
+    expect(screen.getByText('Choose a conversation')).toBeInTheDocument();
+    expect(screen.queryByText('Your direct messages')).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'New message' })).toHaveLength(1);
+  });
+
+  it('gives the focus to the list when the first message of another member comes in', async () => {
+    const { rerender } = renderPage(null);
+    screen.getByRole('button', { name: 'New message' }).focus();
+
+    rerender(pageWith(null, true, null, [withQuinn]));
+
+    expect(screen.getByRole('navigation', { name: 'Conversations' })).toHaveFocus();
   });
 });
 

@@ -10,6 +10,7 @@ import {
 import { FaPaperPlane } from 'react-icons/fa6';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
+import { WHO_READS_MESSAGES } from '@/Components/Communities/first-steps-words';
 import { Button, Dialog, InputError, MarkdownEditor } from '@/Components/ui';
 import { MemberPicker } from './MemberPicker';
 
@@ -75,7 +76,7 @@ export function NewConversationDialog({
       onClose={sending ? () => undefined : onClose}
       size="lg"
       title="New message"
-      description="Only the members of the conversation read it."
+      description={WHO_READS_MESSAGES}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={sending}>
