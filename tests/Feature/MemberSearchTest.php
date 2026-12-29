@@ -302,6 +302,31 @@ test('`search:build` writes the words that are missing or old, and nothing else 
         ->and(array_filter(array_column(DB::getQueryLog(), 'query'), static fn (string $sql): bool => ! str_starts_with($sql, 'select')))->toBe([]);
 });
 
+test('without the build, every list finds a person by the name as it is written, and the build adds the name without its accents (#123)', function () {
+    memberSearchPerson('ms-ada', 'Ada Lovelace', KnowiiCommunityMemberRole::Member);
+    memberSearchPerson('ms-kjaer', 'Søren Kjær', KnowiiCommunityMemberRole::Member);
+    memberSearchBefore();
+    $this->actingAs($this->owner->fresh(), 'web');
+    $path = ApiRoutes::path(ApiRoutes::COMMUNITY_MEMBERS, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid]);
+    $find = function (string $text) use ($path): array {
+        $found = $this->getJson($path.'?'.http_build_query(['query' => $text]))->assertOk()->json('data.*.username');
+        $this->get(route('members.index', ['communitySlug' => $this->community->slug, 'query' => $text]))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('members.pagination.totalCount', count($found)));
+
+        return $found;
+    };
+
+    expect($find('ada'))->toBe(['ms-ada'])
+        ->and($find('LOVE'))->toBe(['ms-ada'])
+        ->and($find('ms-ada'))->toBe(['ms-ada'])
+        ->and($find('Søren'))->toBe(['ms-kjaer'])
+        ->and($find('soren'))->toBe([])
+        ->and($find('%'))->toBe([]);
+
+    app(BuildsSearch::class)->build();
+    expect($find('ada'))->toBe(['ms-ada'])->and($find('soren'))->toBe(['ms-kjaer'])->and($find('%'))->toBe([]);
+});
+
 test('a build that stops keeps its parts, the lists work, and the next run goes on (#123)', function () {
     $member = KnowiiCommunityMemberRole::Member;
     $first = memberSearchPerson('ms-first', 'Søren First', $member);
