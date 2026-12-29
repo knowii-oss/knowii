@@ -369,6 +369,7 @@ describe('an image that waits in a thread or in an edit (#1581)', () => {
         await openThread([reply('r1', 'Mine')]);
       }
       const field = await startEdit(place === 'a thread' ? 'thread-message-r1' : 'message-m1');
+      await userEvent.type(field, ', and more');
       await addImage(field);
       const description = document.activeElement;
 
