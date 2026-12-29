@@ -86,9 +86,15 @@ export interface MarkdownEditorProps {
    * room (the variant `little-room` of styles.css: a box under 36rem wide, or a window under 30rem high), the tabs and the toolbar
    * fold as with `compact`, and the row has the two buttons that a phone needs, "Formatting and preview" and "Add images". The row
    * stays in the window while the person writes. `end`: the buttons that send, for a form that has no other place for them.
-   * `tall`: a long text, whose field starts higher
+   * `tall`: a long text, whose field starts higher. `missing`: why the button that sends is off (`whatIsMissing`), said to a screen
+   * reader too
    */
-  row?: { end?: ReactNode; tall?: boolean } | undefined;
+  row?: { end?: ReactNode; tall?: boolean; missing?: string | null } | undefined;
+  /**
+   * An image without its description, or the address of a video, waits in the box and is not in the text (#1581): the words that say
+   * how to go on, for `whatIsMissing`, and null once nothing waits. The form sends nothing meanwhile, and loses nothing in silence
+   */
+  onWaits?: ((words: string | null) => void) | undefined;
   /**
    * What the Enter key of an on-screen keyboard says
    */
@@ -192,6 +198,7 @@ export function MarkdownEditor({
   autoFocus = false,
   compact = false,
   row,
+  onWaits,
   enterKeyHint,
   ref,
 }: MarkdownEditorProps) {
@@ -270,7 +277,29 @@ export function MarkdownEditor({
   const previewPanelId = `${baseId}-preview-panel`;
   const toolsId = `${baseId}-tools`;
   const helpId = `${baseId}-help`;
+  const several = pendingImages !== null && pendingImages.items.length > 1;
+  const waits = pendingImages
+    ? pendingImages.noRoom
+      ? `Go on without the ${several ? 'images' : 'image'}`
+      : `Insert the ${several ? 'images or remove them' : 'image or remove it'}`
+    : pendingVideo !== null && pendingVideo.url.trim() !== ''
+      ? 'Insert the video or remove it'
+      : null;
+  const sayWaits = useRef(onWaits);
+  useEffect(() => {
+    sayWaits.current = onWaits;
+  });
+  useEffect(() => {
+    if (waits === null) {
+      return;
+    }
+    sayWaits.current?.(waits);
+    return () => sayWaits.current?.(null);
+  }, [waits]);
+
   const hasRow = row !== undefined;
+  const missing = row?.missing ?? null;
+  const missingId = `${baseId}-missing`;
   // The preview keeps its tabs, whatever the room: they are the way back to the text. And nothing folds while it has the focus: a
   // window that gets lower would drop the focus of the keyboard
   const foldedClass =
@@ -991,7 +1020,7 @@ export function MarkdownEditor({
               disabled={disabled}
               readOnly={readOnly}
               aria-invalid={invalid || undefined}
-              aria-describedby={ariaDescribedBy}
+              aria-describedby={[ariaDescribedBy, missing === null ? null : missingId].filter(Boolean).join(' ') || undefined}
               {...(enterKeyHint ? { enterKeyHint } : {})}
               className={cn(
                 formControlClasses,
@@ -999,8 +1028,9 @@ export function MarkdownEditor({
                 compact &&
                   'scroll-mb-3 compact-editor:field-sizing-content compact-editor:max-h-(--field-max) compact-editor:min-h-(--field-min) compact-editor:min-w-0 compact-editor:resize-none compact-editor:py-2.5',
                 // The row comes into view with the field
+                hasRow && (missing === null ? 'scroll-mb-16' : 'scroll-mb-24'),
                 hasRow &&
-                  'scroll-mt-2 scroll-mb-16 little-room:field-sizing-content little-room:max-h-(--field-max) little-room:min-h-(--field-min) little-room:resize-none little-room:py-2.5',
+                  'scroll-mt-2 little-room:field-sizing-content little-room:max-h-(--field-max) little-room:min-h-(--field-min) little-room:resize-none little-room:py-2.5',
                 foldedClass && (hasRow ? 'little-room:rounded-lg' : 'compact-editor:rounded-lg'),
               )}
             />
@@ -1074,7 +1104,7 @@ export function MarkdownEditor({
             )}
             <div className="flex justify-end gap-2">
               <Button size="sm" variant="secondary" onClick={cancelVideo}>
-                Cancel
+                Remove the video
               </Button>
               <Button size="sm" onClick={insertVideo}>
                 Insert the video
@@ -1140,10 +1170,18 @@ export function MarkdownEditor({
       {row && (
         <div
           className={cn(
-            'flex min-h-11 flex-wrap items-center gap-1 px-1 pb-1',
-            !row.end && (tab === 'write' ? 'hidden little-room:flex' : 'hidden'),
+            // Without a word and without a button, it takes no room. It is there, so that a screen reader says the word that comes
+            'relative flex flex-wrap items-center gap-1 px-1',
+            row.end || missing !== null ? 'min-h-11 pb-1' : tab === 'write' && 'little-room:min-h-11 little-room:pb-1',
           )}
         >
+          <p
+            id={missingId}
+            role="status"
+            className="min-w-0 basis-full px-2 pt-1.5 text-sm font-bold empty:sr-only @xl:order-1 @xl:basis-auto @xl:pt-0"
+          >
+            {missing}
+          </p>
           {tab === 'write' && toolsButton}
           {images && tab === 'write' && !toolsOpen && (
             <button
@@ -1157,7 +1195,7 @@ export function MarkdownEditor({
               <FaImage aria-hidden="true" />
             </button>
           )}
-          {row.end && <div className="ms-auto flex shrink-0 items-center gap-2 pe-1">{row.end}</div>}
+          {row.end && <div className="order-2 ms-auto flex shrink-0 items-center gap-2 pe-1">{row.end}</div>}
         </div>
       )}
     </div>

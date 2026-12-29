@@ -4,7 +4,17 @@ import { actionWorked, chatMessageFormSchema, knowiiApiClient, MAX_LENGTH_CHAT_M
 import { FaCheck, FaPaperPlane } from 'react-icons/fa6';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
-import { Button, cn, MarkdownEditor, useAskBeforeReload, useCoarsePointer, useFieldInView } from '@/Components/ui';
+import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
+import {
+  Button,
+  cn,
+  MarkdownEditor,
+  useAskBeforeReload,
+  useCoarsePointer,
+  useDiscardQuestion,
+  useFieldInView,
+  whatIsMissing,
+} from '@/Components/ui';
 import type { TypedText } from '@/typed-texts';
 import { typedText } from '@/typed-texts';
 
@@ -82,7 +92,10 @@ export function ChatComposer({
   const [ownText] = useState(() => text ?? typedText());
   const typed = text ?? ownText;
   const value = useSyncExternalStore(typed.subscribe, typed.get);
-  useAskBeforeReload(value.trim() !== '' && typed.changed());
+  // An image or a video that waits in the box: words that are not sent, and that only this field has
+  const [waits, setWaits] = useState<string | null>(null);
+  useAskBeforeReload(waits !== null || (value.trim() !== '' && typed.changed()));
+  const { leave, question } = useDiscardQuestion(waits !== null || typed.changed(), () => onCancel?.());
   const [sending, setSending] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const container = useRef<HTMLDivElement>(null);
@@ -125,8 +138,9 @@ export function ChatComposer({
   };
 
   const send = async () => {
-    // The field stays usable while a message is sent (the focus stays in it); a second Enter waits
-    if (sending) {
+    // The field stays usable while a message is sent (the focus stays in it); a second Enter waits. So does the one for a message
+    // whose image is not in the text yet: the hint says it
+    if (sending || waits !== null) {
       return;
     }
     const parsed = chatMessageFormSchema.safeParse({ body: value });
@@ -185,12 +199,13 @@ export function ChatComposer({
       event.preventDefault();
       // On its way, the text is nowhere else: a refusal gives it back in this field (#1595)
       if (!sending) {
-        onCancel();
+        leave();
       }
     }
   };
 
   const verb = onCancel ? 'saves' : 'sends';
+  const missing = whatIsMissing(onCancel ? 'save' : 'send', waits);
   const SubmitIcon = onCancel ? FaCheck : FaPaperPlane;
 
   return (
@@ -245,6 +260,7 @@ export function ChatComposer({
             maxLength={MAX_LENGTH_CHAT_MESSAGE}
             placeholder={placeholder}
             aria-describedby={`${id}-hint`}
+            onWaits={setWaits}
           />
         </div>
         <p
@@ -252,10 +268,14 @@ export function ChatComposer({
           className={cn(
             'text-xs text-muted compact-editor:col-span-2 compact-editor:row-start-2',
             // With little room and a finger, the Enter key of the phone says it: the messages get the line
-            coarsePointer && 'compact-editor:sr-only',
+            coarsePointer && missing === null && 'compact-editor:sr-only',
           )}
         >
-          {coarsePointer ? (
+          {/* In the page before its words, else a screen reader does not say them */}
+          <span role="status" className="text-sm font-bold text-primary">
+            {missing}
+          </span>
+          {missing !== null ? null : coarsePointer ? (
             `Enter adds a line, the button ${verb}. On a keyboard, Ctrl+Enter or Cmd+Enter ${verb}.`
           ) : (
             <>
@@ -276,7 +296,7 @@ export function ChatComposer({
           )}
         >
           {onCancel && (
-            <Button variant="ghost" size="sm" onClick={onCancel} disabled={sending} className="h-11 md:h-8 compact-editor:h-11">
+            <Button variant="ghost" size="sm" onClick={leave} disabled={sending} className="h-11 md:h-8 compact-editor:h-11">
               Cancel
             </Button>
           )}
@@ -284,6 +304,7 @@ export function ChatComposer({
             size="sm"
             title={submitLabel}
             onClick={() => void send()}
+            disabled={waits !== null}
             loading={sending}
             // The press leaves the focus in the field: the keyboard of a phone stays open between two messages
             onMouseDown={(event) => {
@@ -299,6 +320,9 @@ export function ChatComposer({
           </Button>
         </span>
       </div>
+      {question}
+      {/* A link of the page keeps the text, but not an image or a video that waits */}
+      <LeaveGuard when={waits !== null} />
     </div>
   );
 }

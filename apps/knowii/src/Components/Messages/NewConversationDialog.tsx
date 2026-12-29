@@ -11,7 +11,7 @@ import { FaPaperPlane } from 'react-icons/fa6';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
 import { WHO_READS_MESSAGES } from '@/Components/Communities/first-steps-words';
-import { Button, Dialog, DialogCloseButton, InputError, MarkdownEditor } from '@/Components/ui';
+import { Button, Dialog, DialogCloseButton, InputError, MarkdownEditor, whatIsMissing } from '@/Components/ui';
 import { MemberPicker } from './MemberPicker';
 import { wordsBesideFields } from '@/refusal-words';
 
@@ -43,6 +43,8 @@ export function NewConversationDialog({
   const [body, setBody] = useState('');
   const [errors, setErrors] = useState<{ participants?: string | undefined; body?: string | undefined }>({});
   const [sending, setSending] = useState(false);
+  // An image or a video that waits in the box of the message
+  const [waits, setWaits] = useState<string | null>(null);
   const mentions = useMentionSource(communityCuid);
   const images = useImageUploader(communityCuid);
   const renderPreview = useMemo(
@@ -87,7 +89,7 @@ export function NewConversationDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      hasUnsavedChanges={body.trim() !== '' && !sending}
+      hasUnsavedChanges={(body.trim() !== '' || waits !== null) && !sending}
       sending={sending}
       size="lg"
       title="New message"
@@ -95,7 +97,7 @@ export function NewConversationDialog({
       footer={
         <>
           <DialogCloseButton>Cancel</DialogCloseButton>
-          <Button onClick={() => void send()} loading={sending}>
+          <Button onClick={() => void send()} disabled={waits !== null} loading={sending}>
             <FaPaperPlane aria-hidden="true" />
             Send
           </Button>
@@ -128,7 +130,8 @@ export function NewConversationDialog({
             mentions={mentions}
             images={images}
             rows={4}
-            row={{}}
+            row={{ missing: whatIsMissing('send', waits) }}
+            onWaits={setWaits}
             maxLength={MAX_LENGTH_CHAT_MESSAGE}
             autoFocus={(initialMembers ?? []).length > 0}
             invalid={!!errors.body}

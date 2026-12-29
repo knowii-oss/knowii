@@ -1070,6 +1070,8 @@ describe('what the member does during the read (#1849)', () => {
     expect(form).toHaveValue('Text 1. and more');
     expect(form).toHaveFocus();
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(form).not.toBeInTheDocument());
     expect(field()).toHaveValue('My text');
   });
 

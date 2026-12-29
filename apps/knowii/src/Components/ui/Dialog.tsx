@@ -13,6 +13,16 @@ import { KeepFocusInNextDialog, useReturnFocus } from './use-return-focus';
 
 export type DialogSize = 'sm' | 'md' | 'lg';
 
+/**
+ * The question before the words of a form are lost, in a dialog and in the page (`useDiscardQuestion`)
+ */
+export const DISCARD_QUESTION = {
+  title: 'Discard your text?',
+  description: 'You have changes that are not saved. If you close now, they are lost.',
+  keep: 'Keep writing',
+  discard: 'Discard',
+} as const;
+
 const sizeClasses: Record<DialogSize, string> = {
   sm: 'sm:max-w-md',
   md: 'sm:max-w-lg',
@@ -269,15 +279,15 @@ export function Dialog({
             open={open && asking}
             onClose={keepWriting}
             size="sm"
-            title="Discard your text?"
-            description="You have changes that are not saved. If you close now, they are lost."
+            title={DISCARD_QUESTION.title}
+            description={DISCARD_QUESTION.description}
             footer={
               <>
                 <Button variant="secondary" data-autofocus onClick={keepWriting}>
-                  Keep writing
+                  {DISCARD_QUESTION.keep}
                 </Button>
                 <Button variant="danger" onClick={discard}>
-                  Discard
+                  {DISCARD_QUESTION.discard}
                 </Button>
               </>
             }

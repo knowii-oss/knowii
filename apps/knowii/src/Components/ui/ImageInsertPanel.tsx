@@ -311,7 +311,7 @@ export function ImageInsertPanel({
       ) : (
         <div className="flex justify-end gap-2">
           <Button size="sm" variant="secondary" aria-disabled={busy || undefined} onClick={() => !busy && onCancel()}>
-            Cancel
+            {several ? 'Remove the images' : 'Remove the image'}
           </Button>
           {/* aria-busy, not loading: each image shows its own upload spinner and status, and the spinner of loading would
             add a second one and change the name of the button */}

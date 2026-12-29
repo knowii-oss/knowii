@@ -301,6 +301,8 @@ describe('the list of the lesson comments for the team (#1440)', () => {
     await act(() => new Promise<void>((done) => setTimeout(done, 0)));
     expect(document.body).toHaveFocus();
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
     view.unmount();
 
     render(lines());

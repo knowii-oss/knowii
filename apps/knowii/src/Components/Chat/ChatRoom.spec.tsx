@@ -227,6 +227,8 @@ describe('the text of an edit is never lost (#1582)', () => {
     expect(await startEdit('message-m1')).toHaveValue('Mine, and more');
 
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Edit your message' })).toBeNull());
     expect(await startEdit('message-m1')).toHaveValue('Mine');
   });
 

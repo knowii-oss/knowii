@@ -1,4 +1,4 @@
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useMemo, useState } from 'react';
 import type { KeptTextFields, Post, PostForm } from '@knowii/common';
@@ -16,6 +16,7 @@ import {
   TextInput,
   sentence,
   useFocusOnRefusal,
+  whatIsMissing,
 } from '@/Components/ui';
 import { KeptTextNotice } from '@/Components/KeptText/KeptTextNotice';
 import { useKeptText } from '@/Components/KeptText/use-kept-text';
@@ -72,6 +73,9 @@ export function PostComposer({
     mode: 'onChange',
   });
   const canSend = useCanSend(form.control, postFormSchema);
+  const [title, body] = useWatch({ control: form.control, name: ['title', 'body'] });
+  // An image or a video that waits in the box of the text: the browser does not keep it
+  const [waits, setWaits] = useState<string | null>(null);
   // The text of a new post stays in the browser until it is published or discarded (#1622)
   const kept = useKeptText({ kind: 'post', place: post ? null : spaceCuid, start: EMPTY_POST });
   const { load: loadKeptText, change: keepText } = kept;
@@ -159,13 +163,13 @@ export function PostComposer({
       size="lg"
       title={post ? 'Edit the post' : sentence`New post in ${spaceName}`}
       // Escape, a click outside and "Cancel" ask before they lose the text (#1563). A save closes without a question.
-      hasUnsavedChanges={form.formState.isDirty && !form.formState.isSubmitting}
+      hasUnsavedChanges={(form.formState.isDirty || waits !== null) && !form.formState.isSubmitting}
       sending={form.formState.isSubmitting}
-      keepsText={!post}
+      keepsText={!post && waits === null}
       footer={
         <>
           <DialogCloseButton>Cancel</DialogCloseButton>
-          <Button type="submit" form="post-form" disabled={!canSend} loading={form.formState.isSubmitting}>
+          <Button type="submit" form="post-form" disabled={!canSend || waits !== null} loading={form.formState.isSubmitting}>
             {post ? 'Save' : 'Publish'}
           </Button>
         </>
@@ -217,7 +221,8 @@ export function PostComposer({
                   mentions={mentions}
                   images={images}
                   rows={POST_EDITOR_ROWS}
-                  row={{ tall: true }}
+                  row={{ tall: true, missing: whatIsMissing(post ? 'save' : 'publish', waits, { title, body }) }}
+                  onWaits={setWaits}
                   maxLength={MAX_LENGTH_POST_BODY}
                   invalid={!!errors.body}
                   aria-describedby={errors.body ? 'post-body-error' : undefined}

@@ -93,10 +93,21 @@ function renderSection(overrides: Partial<Parameters<typeof CommentSection>[0]> 
  */
 function watchStatus() {
   const composer = screen.getByRole('form', { name: 'Write a comment' }).parentElement as HTMLElement;
-  const region = within(composer).getByRole('status');
+  // Not the one of the field, which says what is missing
+  const region = within(composer)
+    .getAllByRole('status')
+    .find((status) => status.closest('form') === null) as HTMLElement;
   const said: string[] = [];
   new MutationObserver(() => said.push(region.textContent ?? '')).observe(region, { childList: true, characterData: true, subtree: true });
   return () => said;
+}
+
+/**
+ * "Discard" in the question that "Cancel" and Escape ask
+ */
+async function discardText() {
+  await userEvent.click(within(await screen.findByRole('dialog', { name: 'Discard your text?' })).getByRole('button', { name: 'Discard' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 }
 
 /**
@@ -674,7 +685,8 @@ describe('CommentSection focus after a reply or an edit (#1624)', () => {
     await userEvent.click(within(thread).getByRole('button', { name: 'Reply to Bob' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Reply to Bob' }), 'Never mind');
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByRole('form', { name: 'Reply to Bob' })).not.toBeInTheDocument();
+    await discardText();
+    await waitFor(() => expect(screen.queryByRole('form', { name: 'Reply to Bob' })).not.toBeInTheDocument());
     expect(within(thread).getByRole('button', { name: 'Reply to Bob' })).toHaveFocus();
 
     // Escape closes a form whose text is not changed
@@ -684,18 +696,33 @@ describe('CommentSection focus after a reply or an edit (#1624)', () => {
     expect(screen.getByRole('button', { name: 'Reply to Ada' })).toHaveFocus();
   });
 
-  it('keeps a reply form and its text when Escape is pressed after the person wrote something', async () => {
+  it('asks before Escape or "Cancel" loses what the person wrote, and "Keep writing" goes back to the text (#1581)', async () => {
     renderSection();
 
     await writeReply(screen.getByRole('button', { name: 'Reply to Ada' }), 'A long answer');
-    await userEvent.keyboard('{Escape}');
-    expect(screen.getByRole('form', { name: 'Reply to Ada' })).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Reply to Ada' })).toHaveValue('A long answer');
+    const field = screen.getByRole('textbox', { name: 'Reply to Ada' });
+    for (const [close, focused] of [
+      [() => userEvent.keyboard('{Escape}'), field],
+      [() => userEvent.click(screen.getByRole('button', { name: 'Cancel' })), screen.getByRole('button', { name: 'Cancel' })],
+    ] as const) {
+      await close();
+      const question = await screen.findByRole('dialog', { name: 'Discard your text?' });
+      expect(question).toHaveAccessibleDescription('You have changes that are not saved. If you close now, they are lost.');
+      // Escape is for the question only, and keeps the text
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(field).toHaveValue('A long answer');
+      await waitFor(() => expect(focused).toHaveFocus());
+      field.focus();
+    }
 
-    // "Cancel" is the explicit way out
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByRole('form', { name: 'Reply to Ada' })).not.toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await discardText();
+    await waitFor(() => expect(field).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Reply to Ada' })).toHaveFocus();
+    // The next one starts empty
+    await userEvent.click(screen.getByRole('button', { name: 'Reply to Ada' }));
+    expect(screen.getByRole('textbox', { name: 'Reply to Ada' })).toHaveValue('');
   });
 
   it('puts the focus back on the button of the menu after Cancel and after Escape', async () => {
@@ -1683,9 +1710,12 @@ describe('the words that a member did not send (#1589)', () => {
       renderSection({ initialComments: own });
       await write();
       const formOf = (name: string) => within(box(name)?.closest('form') as HTMLElement);
+      const discards = closesReply === 'Cancel' ? discardText : () => Promise.resolve();
       await userEvent.click(formOf('Reply to Bob').getByRole('button', { name: closesReply }));
+      await discards();
       await waitFor(() => expect(box('Reply to Bob')).toBeNull());
       await userEvent.click(formOf('Edit your comment').getByRole('button', { name: closesEdit }));
+      await discards();
       await waitFor(() => expect(box('Edit your comment')).toBeNull());
       comeBack({ initialComments: own });
       expect(box('Reply to Bob')).toBeNull();
