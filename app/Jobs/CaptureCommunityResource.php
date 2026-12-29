@@ -33,6 +33,11 @@ class CaptureCommunityResource implements ShouldBeUnique, ShouldQueue
     public bool $failOnTimeout = true;
 
     /**
+     * A resource that is deleted before its capture starts: nothing to do, and no failed job
+     */
+    public bool $deleteWhenMissingModels = true;
+
+    /**
      * Seconds before the second and the third try
      *
      * @var list<int>
