@@ -4,9 +4,11 @@ namespace App\Actions\Quizzes;
 
 use App\Contracts\Quizzes\DeletesQuizzes;
 use App\Events\Spaces\SpaceContentChanged;
+use App\Models\Page;
 use App\Models\Quiz;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 
@@ -24,7 +26,11 @@ class DeleteQuiz implements DeletesQuizzes
         $page = $quiz->page;
         Gate::forUser($user)->authorize('managePages', $page->space);
 
-        $quiz->delete();
+        DB::transaction(static function () use ($page, $quiz): void {
+            // One change at a time per lesson, as in SaveQuiz: an attempt that runs ends first (ADR 0084, point 36)
+            Page::query()->whereKey($page->id)->lock('for no key update')->first();
+            $quiz->delete();
+        });
         event(SpaceContentChanged::forPage(SpaceContentChanged::PAGE_UPDATED, $page));
 
         Log::info('Quiz deleted', ['quiz' => $quiz->cuid]);
