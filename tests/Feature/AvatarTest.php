@@ -60,14 +60,15 @@ test('guests cannot change an avatar (#109)', function () {
 
 test('members see the avatar of other members, never a third-party placeholder (#109)', function () {
     $c = communityWithMembers();
-    $c['member']->forceFill(['avatar_path' => 'avatars/x/y.webp'])->save();
+    $c['member']->forceFill(['avatar_path' => 'avatars/x/y.webp', 'avatar_disk' => 'public'])->save();
 
     $this->actingAs($c['admin'])
         ->getJson('/api/v1/communities/'.$c['community']->cuid.'/members')
         ->assertOk()
         ->assertJsonPath('data.3.avatar_url', Storage::disk('public')->url('avatars/x/y.webp'))
         ->assertJsonPath('data.0.avatar_url', null)
-        ->assertJsonMissingPath('data.3.avatar_path');
+        ->assertJsonMissingPath('data.3.avatar_path')
+        ->assertJsonMissingPath('data.3.avatar_disk');
 });
 
 test('an avatar over 25 megapixels is refused from its size, before it is decoded; one under the limit passes', function () {

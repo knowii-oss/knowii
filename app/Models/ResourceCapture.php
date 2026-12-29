@@ -6,7 +6,6 @@ use App\Constants;
 use App\Enums\KnowiiCaptureSource;
 use App\Http\Resources\ResourceCaptureResource;
 use App\Support\CommunityResourceFiles;
-use App\Support\Files\FilePlaces;
 use Carbon\Carbon;
 use Database\Factories\ResourceCaptureFactory;
 use Illuminate\Database\Eloquent\Attributes\UseResource;
@@ -14,7 +13,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * The captured content of one community resource (ADR 0018): Markdown only, for the members of its community.
@@ -86,10 +84,10 @@ class ResourceCapture extends Model
     protected static function booted(): void
     {
         static::deleted(static function (ResourceCapture $capture) {
-            $cuid = CommunityResource::query()->whereKey($capture->community_resource_id)->value('cuid');
-            if (is_string($cuid)) {
-                CommunityResourceFiles::setImagesBytes($capture->community_resource_id, 0);
-                DB::afterCommit(static fn () => Storage::disk(FilePlaces::diskOfNewImages())->deleteDirectory(CommunityResourceFiles::imagesFolder($cuid)));
+            $resource = CommunityResource::query()->whereKey($capture->community_resource_id)->first(['id', 'cuid', 'captured_images_disk']);
+            if ($resource !== null) {
+                CommunityResourceFiles::forgetImages($resource->id);
+                DB::afterCommit(static fn () => CommunityResourceFiles::deleteImages($resource->cuid, $resource->captured_images_disk));
             }
         });
     }

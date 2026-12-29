@@ -218,7 +218,7 @@ test('a picture or a headline that is not blank completes the profile', function
 
     expect(cardSteps()['profile'])->toBe($done);
 })->with([
-    'a picture' => [['avatar_path' => 'avatars/ada.png'], ['headline' => null], true],
+    'a picture' => [['avatar_path' => 'avatars/ada.png', 'avatar_disk' => 'public'], ['headline' => null], true],
     'a headline' => [[], ['headline' => 'Grows tomatoes'], true],
     'an empty headline' => [[], ['headline' => ''], false],
     'a blank headline' => [[], ['headline' => "  \u{00A0} "], false],

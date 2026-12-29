@@ -44,20 +44,11 @@ class UpdateAvatar implements UpdatesAvatars
             if (! Storage::disk($disk)->put($path, $image['contents'], ['visibility' => 'public'])) {
                 throw new TechnicalException('Failed to store the avatar');
             }
-            $previous = DB::transaction(static function () use ($user, $path): ?string {
-                // A new avatar needs its account: the deletion of the account waits for this lock, or ends first (404)
-                $stored = User::query()->whereKey($user->id)->lock('for no key update')->firstOrFail(['id', 'avatar_path']);
-                $user->forceFill(['avatar_path' => $path])->save();
-
-                return $stored->avatar_path;
-            });
+            $this->replace($user, $path, $disk);
         } catch (Throwable $e) {
             Storage::disk($disk)->delete($path);
 
             throw $e;
-        }
-        if ($previous !== null && $previous !== '') {
-            DB::afterCommit(static fn () => Storage::disk($disk)->delete($previous));
         }
 
         Log::info('Avatar updated', ['user' => $user->cuid]);
@@ -67,21 +58,31 @@ class UpdateAvatar implements UpdatesAvatars
 
     final public function delete(User $user): User
     {
-        $disk = FilePlaces::diskOfNewImages();
-        $previous = DB::transaction(static function () use ($user): ?string {
-            // As a new avatar: the one that is stored now goes, also when it came after this model was read
-            $stored = User::query()->whereKey($user->id)->lock('for no key update')->firstOrFail(['id', 'avatar_path']);
-            $user->forceFill(['avatar_path' => $stored->avatar_path])->syncOriginalAttribute('avatar_path');
-            $user->forceFill(['avatar_path' => null])->save();
-
-            return $stored->avatar_path;
-        });
-        if ($previous !== null && $previous !== '') {
-            DB::afterCommit(static fn () => Storage::disk($disk)->delete($previous));
-        }
+        $this->replace($user, null, null);
 
         Log::info('Avatar removed', ['user' => $user->cuid]);
 
         return $user;
+    }
+
+    /**
+     * The row takes the new avatar, or none, and the file of the one before goes from its own disk after the commit
+     */
+    private function replace(User $user, ?string $path, ?string $disk): void
+    {
+        $previous = DB::transaction(static function () use ($user, $path, $disk): User {
+            // A new avatar needs its account: the deletion of the account waits for this lock, or ends first (404)
+            $stored = User::query()->whereKey($user->id)->lock('for no key update')->firstOrFail(['id', 'avatar_path', 'avatar_disk']);
+            // The row can be newer than this model: what is stored now goes, and both columns are written
+            $user->forceFill($stored->only(['avatar_path', 'avatar_disk']))->syncOriginalAttributes(['avatar_path', 'avatar_disk']);
+            $user->forceFill(['avatar_path' => $path, 'avatar_disk' => $disk])->save();
+
+            return $stored;
+        });
+
+        [$oldDisk, $oldPath] = [$previous->avatar_disk, $previous->avatar_path];
+        if ($oldDisk !== null && $oldPath !== null) {
+            DB::afterCommit(static fn () => Storage::disk($oldDisk)->delete($oldPath));
+        }
     }
 }

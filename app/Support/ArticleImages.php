@@ -8,7 +8,6 @@ use App\Exceptions\BusinessException;
 use App\Models\CommunityResource;
 use App\Support\Files\FilePlaces;
 use Closure;
-use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
@@ -30,14 +29,17 @@ final class ArticleImages
      */
     public static function store(CommunityResource $communityResource, string $markdown, Closure $download): string
     {
-        /** @var FilesystemAdapter $disk */
-        $disk = Storage::disk(FilePlaces::diskOfNewImages());
+        $disk = FilePlaces::diskOfNewImages();
         $folder = CommunityResourceFiles::imagesFolder($communityResource->cuid);
         // A new capture replaces the images of the previous one, and can use the room that they took also when the community is
         // full (#1909): a limit never takes the images of an article
-        $ownBytes = array_sum(array_map($disk->size(...), $disk->allFiles($folder)));
-        $disk->deleteDirectory($folder);
-        CommunityResourceFiles::setImagesBytes($communityResource->id, 0);
+        $before = CommunityResource::query()->whereKey($communityResource->id)->first(['id', 'captured_images_disk'])?->captured_images_disk;
+        $ownBytes = 0;
+        foreach (FilePlaces::disksOf($before) as $name) {
+            $ownBytes += array_sum(array_map(Storage::disk($name)->size(...), Storage::disk($name)->allFiles($folder)));
+        }
+        CommunityResourceFiles::deleteImages($communityResource->cuid, $before);
+        CommunityResourceFiles::forgetImages($communityResource->id);
 
         /** @var array<string, string|null> $stored URL of the page => URL of the stored copy (null: not stored) */
         $stored = [];
@@ -67,7 +69,7 @@ final class ArticleImages
      * @param  Closure(string): ?string  $download
      * @param  int  $ownBytes  What is left of the room that the images of the capture before took
      */
-    private static function storeOne(CommunityResource $communityResource, string $url, int $number, Closure $download, FilesystemAdapter $disk, string $folder, int &$ownBytes): ?string
+    private static function storeOne(CommunityResource $communityResource, string $url, int $number, Closure $download, string $disk, string $folder, int &$ownBytes): ?string
     {
         $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
         if (! in_array($scheme, ['http', 'https'], true)) {
@@ -93,18 +95,18 @@ final class ArticleImages
             // Its room first, then its file: an image without room is a text, and the article stays whole
             StorageUse::reserve(
                 $communityResource->community, null, KnowiiStorageKind::ArticleImages, $bytes,
-                static function () use ($communityResource, $bytes): null {
-                    CommunityResourceFiles::addImagesBytes($communityResource->id, $bytes);
+                static function () use ($communityResource, $bytes, $disk): null {
+                    CommunityResourceFiles::addImagesBytes($communityResource->id, $bytes, $disk);
 
                     return null;
                 }, $ownBytes,
             );
             $isWritten = false;
             try {
-                $isWritten = $disk->put($path, $image['contents'], ['visibility' => 'public']);
+                $isWritten = Storage::disk($disk)->put($path, $image['contents'], ['visibility' => 'public']);
             } finally {
                 if (! $isWritten) {
-                    CommunityResourceFiles::addImagesBytes($communityResource->id, -$bytes);
+                    CommunityResourceFiles::addImagesBytes($communityResource->id, -$bytes, $disk);
                 }
             }
             if (! $isWritten) {
@@ -115,12 +117,12 @@ final class ArticleImages
             $ownBytes = max(0, $ownBytes - $bytes);
             // Asked after the file is written: when the resource is deleted later than this, its deletion takes the file
             if (CommunityResource::query()->whereKey($communityResource->id)->doesntExist()) {
-                CommunityResourceFiles::delete([$communityResource->cuid]);
+                CommunityResourceFiles::delete([['cuid' => $communityResource->cuid, 'disk' => $disk]]);
 
                 return null;
             }
 
-            return $disk->url($path);
+            return Storage::disk($disk)->url($path);
         } catch (BusinessException $e) {
             Log::debug('Article image skipped', ['reason' => $e->getMessage()]);
 

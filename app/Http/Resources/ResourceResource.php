@@ -30,8 +30,8 @@ class ResourceResource extends AbstractKnowiiJsonResource
             'url' => $this->url ?? '', // Ensures the returned value is never null
             'cover_image_alt' => $this->cover_image_alt, // Ensures the returned value is never null
             // Stored by Knowii, small: lists carry them (#1063, ADR 0016)
-            'cover_image_thumbnail_url' => ResourceImages::url($this->cover_image_path),
-            'favicon_url' => ResourceImages::url($this->favicon_path),
+            'cover_image_thumbnail_url' => ResourceImages::url($this->cover_image_disk, $this->cover_image_path),
+            'favicon_url' => ResourceImages::url($this->favicon_disk, $this->favicon_path),
             'type' => $this->type->value,
             'is_featured' => $this->is_featured,
             'is_unavailable' => $this->is_unavailable,

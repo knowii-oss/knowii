@@ -71,7 +71,7 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
         // Only the cuid: the logs must not keep the personal data of a deleted account
         $cuid = $user->cuid;
 
-        DB::transaction(function () use ($user, $cuid, $deleteContent) {
+        $avatarDisk = DB::transaction(function () use ($user, $cuid, $deleteContent): ?string {
             // The row as it is stored now, locked until the commit. The model of the request must hold the version of the
             // sessions of that row (ADR 0059): a model that was read before a takeover deletes nothing, and the answer is
             // the one of a wrong password
@@ -83,9 +83,11 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
 
             Log::info('Deleting user', ['user' => $cuid]);
             $this->remove($locked, $deleteContent);
+
+            return $locked->avatar_disk;
         }, self::ATTEMPTS);
 
-        $this->afterRemoval($cuid);
+        $this->afterRemoval($cuid, $avatarDisk);
     }
 
     /**
@@ -102,7 +104,7 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
         $deleteContent = self::deleteContentOf($input);
         $cuid = $user->cuid;
 
-        DB::transaction(function () use ($user, $cuid, $deleteContent) {
+        $avatarDisk = DB::transaction(function () use ($user, $cuid, $deleteContent): ?string {
             $locked = User::query()->whereKey($user->getKey())->lockForUpdate()->first();
             if ($locked === null || AccountDeletion::proofOf($locked) !== KnowiiAccountDeletionProof::SignIn || AccountDeletion::confirmedUntil($locked) === null) {
                 Log::warning('Account deletion refused', ['reason' => 'no_valid_proof', 'user' => $cuid]);
@@ -113,9 +115,11 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
             $locked->forceFill(['deletion_signed_in_at' => null])->save();
             Log::info('Deleting user', ['user' => $cuid]);
             $this->remove($locked, $deleteContent);
+
+            return $locked->avatar_disk;
         }, self::ATTEMPTS);
 
-        $this->afterRemoval($cuid);
+        $this->afterRemoval($cuid, $avatarDisk);
     }
 
     /**
@@ -176,9 +180,11 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
     /**
      * Files are not part of the transaction: they go once the account is gone
      */
-    private function afterRemoval(string $cuid): void
+    private function afterRemoval(string $cuid, ?string $avatarDisk): void
     {
-        Storage::disk(FilePlaces::diskOfNewImages())->deleteDirectory('avatars/'.$cuid);
+        foreach (FilePlaces::disksOf($avatarDisk) as $disk) {
+            Storage::disk($disk)->deleteDirectory('avatars/'.$cuid);
+        }
         LiveConnections::endSignInOf($cuid);
 
         Log::info('User deleted', ['user' => $cuid]);

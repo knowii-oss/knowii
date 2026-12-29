@@ -107,7 +107,7 @@ function userExportFixture(): array
 
     $avatarPath = 'avatars/'.$member->cuid.'/face.png';
     Storage::disk(FilePlaces::diskOfNewImages())->put($avatarPath, 'AVATAR-BYTES');
-    $member->forceFill(['avatar_path' => $avatarPath])->save();
+    $member->forceFill(['avatar_path' => $avatarPath, 'avatar_disk' => FilePlaces::diskOfNewImages()])->save();
 
     $member->blockedUsers()->attach($other);
 

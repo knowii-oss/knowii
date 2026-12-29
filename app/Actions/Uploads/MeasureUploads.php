@@ -6,7 +6,6 @@ use App\Contracts\Uploads\MeasuresUploads;
 use App\Models\CommunityResource;
 use App\Models\Upload;
 use App\Support\CommunityResourceFiles;
-use App\Support\Files\FilePlaces;
 use App\Support\UploadFiles;
 use Closure;
 use Illuminate\Support\Facades\DB;
@@ -48,13 +47,13 @@ final class MeasureUploads implements MeasuresUploads
             });
 
         CommunityResource::query()
-            ->select(['id', 'cuid'])
+            ->select(['id', 'cuid', 'captured_images_disk'])
             ->whereNull('captured_images_bytes')
             ->chunkById(self::CHUNK, static function ($resources) use ($dryRun, $report, &$counts) {
                 foreach ($resources as $resource) {
                     /** @var CommunityResource $resource */
                     $folder = CommunityResourceFiles::imagesFolder($resource->cuid);
-                    $sizes = self::read($folder, $report, static fn (): array => ['captured_images_bytes' => self::sizeOfFolder($folder)]);
+                    $sizes = self::read($folder, $report, static fn (): array => ['captured_images_bytes' => self::sizeOfFolder((string) $resource->captured_images_disk, $folder)]);
                     if ($sizes === null) {
                         $counts['skipped']++;
 
@@ -114,9 +113,9 @@ final class MeasureUploads implements MeasuresUploads
         return ['size_bytes' => $original, 'stored_bytes' => $all];
     }
 
-    private static function sizeOfFolder(string $folder): int
+    private static function sizeOfFolder(string $name, string $folder): int
     {
-        $disk = Storage::disk(FilePlaces::diskOfNewImages());
+        $disk = Storage::disk($name);
 
         return array_sum(array_map($disk->size(...), $disk->allFiles($folder)));
     }

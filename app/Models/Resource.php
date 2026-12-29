@@ -32,7 +32,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property ?string $url
  * @property ?string $cover_image_alt
  * @property ?string $cover_image_path
+ * @property ?string $cover_image_disk The disk that holds the cover (#1945): null without one
  * @property ?string $favicon_path
+ * @property ?string $favicon_disk The disk that holds the icon (#1945): null without one
  * @property KnowiiResourceType $type
  * @property bool $is_featured
  * @property ?Carbon $last_captured_at
@@ -110,7 +112,9 @@ class Resource extends Model
         'url',
         'cover_image_alt',
         'cover_image_path',
+        'cover_image_disk',
         'favicon_path',
+        'favicon_disk',
         'type',
         'is_featured',
         'view_count',

@@ -42,6 +42,7 @@ use Illuminate\Support\Facades\DB;
  * @property ?int $curator_id
  * @property bool $is_featured
  * @property ?int $captured_images_bytes The images of the captured article (#1909): null when not measured yet (`uploads:measure`)
+ * @property ?string $captured_images_disk The disk that holds the images of the captured article (#1945): null without one
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property int $space_id
@@ -253,8 +254,10 @@ class CommunityResource extends Model implements HoldsComments
     protected static function booted(): void
     {
         static::deleted(static function (CommunityResource $communityResource) {
-            $cuid = $communityResource->cuid;
-            DB::afterCommit(static fn () => CommunityResourceFiles::delete([$cuid]));
+            // A model that was read with some columns only, or that is new, has no disk
+            $disk = $communityResource->getAttributes()['captured_images_disk'] ?? null;
+            $article = ['cuid' => $communityResource->cuid, 'disk' => is_string($disk) ? $disk : null];
+            DB::afterCommit(static fn () => CommunityResourceFiles::delete([$article]));
         });
     }
 

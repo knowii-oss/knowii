@@ -313,7 +313,7 @@ test('the creator of an event has the field too, on the page with one query for 
 });
 
 test('a resource shows the picture of the member who added it, as a post shows the one of its author', function () {
-    $this->author->forceFill(['avatar_path' => 'avatars/x/y.webp'])->save();
+    $this->author->forceFill(['avatar_path' => 'avatars/x/y.webp', 'avatar_disk' => 'public'])->save();
 
     foreach (['a visitor' => null, 'a member' => $this->c['member']] as $who => $reader) {
         $authors = alAuthorsFor($reader, $items ??= alItemsOf($this->author));
