@@ -349,6 +349,8 @@ describe('MarkdownEditor', () => {
     expect(screen.queryByRole('link', { name: /See what takes the room/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Insert the image' })).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Go on without the image' })).toHaveFocus());
+    // Ctrl+Enter in the text goes to the words of the refusal, never to the button that drops the image (#1581)
+    expect(document.querySelector('[data-waits] [data-goes-on]')).toBe(screen.getByRole('alert'));
     await userEvent.keyboard('{Enter}');
 
     expect(screen.queryByRole('group', { name: 'Add an image' })).not.toBeInTheDocument();
@@ -1072,6 +1074,20 @@ describe('MarkdownEditor with a row under its text (#1581)', () => {
     expect(text).toHaveClass('scroll-mb-16');
   });
 
+  it('keeps the button beside a chat in the window while its text grows', () => {
+    const shown = vi.spyOn(Element.prototype, 'scrollIntoView');
+    const field = (value: string) => <MarkdownEditor id="a" value={value} onChange={vi.fn()} renderPreview={vi.fn()} compact />;
+    const { rerender } = render(field(''));
+    const text = screen.getByRole('textbox');
+    text.focus();
+    rerender(field('One'));
+    expect(shown).not.toHaveBeenCalled();
+    giveLittleRoom();
+    rerender(field('One\nTwo'));
+    expect(shown.mock.contexts).toEqual([text]);
+    expect(text).toHaveClass('scroll-mb-3');
+  });
+
   it('stays in the window when the tools or the help open and close above the text', async () => {
     show();
     act(() => field().focus());
@@ -1113,6 +1129,28 @@ describe('MarkdownEditor with a row under its text (#1581)', () => {
     screen.getByRole('textbox').focus();
     rerender(editor('Add a title to publish.'));
     expect(shown.mock.contexts).toEqual([screen.getByText('Add a title to publish.')]);
+  });
+
+  it('brings that reason in view when the focus comes to the text a moment after it: the person left the title', () => {
+    vi.useFakeTimers();
+    try {
+      const editor = (missing: string | null) => (
+        <MarkdownEditor id="a" value="" onChange={vi.fn()} renderPreview={vi.fn()} row={{ missing }} />
+      );
+      const { rerender } = render(editor(null));
+      rerender(editor('Add a text to publish.'));
+      screen.getByRole('textbox').focus();
+      const shown = vi.spyOn(Element.prototype, 'scrollIntoView');
+      vi.advanceTimersByTime(60);
+      expect(shown.mock.contexts).toEqual([screen.getByText('Add a text to publish.')]);
+      // The reason went away: nothing moves any more
+      rerender(editor(null));
+      shown.mockClear();
+      vi.advanceTimersByTime(1000);
+      expect(shown).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('brings the box of a video in view when it opens, with its error, and when the reason comes under it', async () => {

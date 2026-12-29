@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from 'react';
 import { useMemo, useState } from 'react';
 import type { Author, Conversation } from '@knowii/common';
 import {
@@ -95,6 +96,9 @@ export function NewConversationDialog({
     onStarted(result.data);
   };
 
+  // The button is off only while an image or a video waits
+  const sendByKey = (event: KeyboardEvent<HTMLFormElement | HTMLInputElement>) => sendWithKey(event, () => undefined);
+
   return (
     <Dialog
       open={open}
@@ -122,7 +126,7 @@ export function NewConversationDialog({
           void send();
         }}
         onKeyDown={(event) => {
-          sendWithKey(event, () => undefined);
+          sendByKey(event);
           // The name of a member is searched while the person types: Enter in that field chooses one, and never sends
           if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
             event.preventDefault();
@@ -136,10 +140,14 @@ export function NewConversationDialog({
             label="To"
             communityCuid={communityCuid}
             value={members}
-            onChange={setMembers}
+            onChange={(chosen) => {
+              setMembers(chosen);
+              setErrors({ ...errors, participants: undefined });
+            }}
             excludeCuids={[currentUserCuid]}
             max={MAX_CONVERSATION_PARTICIPANTS - 1}
             autoFocus={(initialMembers ?? []).length === 0}
+            onKeyDown={sendByKey}
           />
           <InputError className="mt-2" message={errors.participants} />
         </div>

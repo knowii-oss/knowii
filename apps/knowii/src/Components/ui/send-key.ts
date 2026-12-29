@@ -39,6 +39,29 @@ export function closeOpenHelp(root: HTMLElement | null): boolean {
 }
 
 /**
+ * A key that stays down is one press, also after the press moved the focus or closed the dialog: a button that gets the focus takes
+ * each repeat as a press of its own. Until the key is up, or until the next press: a Mac does not say that Enter is up while Cmd is down
+ */
+function ignoreRepeats(): void {
+  const onKey = (event: globalThis.KeyboardEvent) => {
+    if (event.type === 'keyup' && event.key !== 'Enter') {
+      return;
+    }
+    if (event.type === 'keydown' && event.repeat) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      return;
+    }
+    document.removeEventListener('keydown', onKey, true);
+    document.removeEventListener('keyup', onKey, true);
+  };
+  document.addEventListener('keydown', onKey, true);
+  document.addEventListener('keyup', onKey, true);
+}
+
+/**
  * Ctrl+Enter or Cmd+Enter in a field of a form does what a press on its button does, with each lock of the button (#1581): the
  * `onKeyDown` of the `<form>`, whose button has `SEND_KEYS`. What is open takes the key first: a list of names (it stops the key), the
  * help (it closes), a question that waits for an answer (`data-asks-first`). While the text is on its way, the key does nothing. When
@@ -47,7 +70,7 @@ export function closeOpenHelp(root: HTMLElement | null): boolean {
  * @param askForWords The button is off, and nothing waits in the box of the text: show the error of the empty field, and give it
  * the focus
  */
-export function sendWithKey(event: KeyboardEvent<HTMLFormElement>, askForWords: () => void): void {
+export function sendWithKey(event: KeyboardEvent<HTMLFormElement | HTMLInputElement>, askForWords: () => void): void {
   if (!isSendKey(event) || event.defaultPrevented || isComposing(event)) {
     return;
   }
@@ -55,9 +78,12 @@ export function sendWithKey(event: KeyboardEvent<HTMLFormElement>, askForWords: 
     return;
   }
   event.preventDefault();
-  const form = event.currentTarget;
-  // A key that stays down is one press
-  if (event.repeat || closeOpenHelp(form)) {
+  const form = event.currentTarget instanceof HTMLFormElement ? event.currentTarget : event.currentTarget.form;
+  if (event.repeat || form === null) {
+    return;
+  }
+  ignoreRepeats();
+  if (closeOpenHelp(form)) {
     return;
   }
   const question = form.querySelector<HTMLElement>('[data-asks-first]');

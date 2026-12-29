@@ -334,19 +334,28 @@ export function MarkdownEditor({
 
   useFieldInView(boxRef, textareaRef, hasRow);
 
-  // The reason why the button is off comes under the text: in view for the person who writes, with the address of a video that waits
+  // The reason why the button is off comes under the text: in view for the person who writes, with the address of a video that waits.
+  // The focus can come a moment later: a title that a person leaves for the text says that the text is missing
   useEffect(() => {
-    const active = document.activeElement;
-    if (missing !== null && boxRef.current?.contains(active)) {
-      showNow(document.getElementById(missingId), active === textareaRef.current ? null : active);
+    if (missing === null) {
+      return undefined;
     }
+    const show = () => {
+      const active = document.activeElement;
+      if (boxRef.current?.contains(active)) {
+        showNow(document.getElementById(missingId), active === textareaRef.current ? null : active);
+      }
+    };
+    show();
+    const timers = [50, 400].map((delay) => window.setTimeout(show, delay));
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [missing, missingId]);
 
-  // The field grows with its text where there is little room: its row stays in the window. An empty field too, because the comment
-  // that went out takes room above it
+  // The field grows with its text where there is little room: its row, or the button beside it, stays in the window. An empty field of
+  // a comment too, because the comment that went out takes room above it
   useEffect(() => {
     const field = textareaRef.current;
-    if (hasRow && field && document.activeElement === field && (value === '' || hasLittleRoom())) {
+    if (field && document.activeElement === field && (hasLittleRoom() || (hasRow && value === ''))) {
       showNow(rowRef.current, field);
     }
   }, [value, hasRow]);

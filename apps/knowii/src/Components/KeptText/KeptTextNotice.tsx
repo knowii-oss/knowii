@@ -1,6 +1,6 @@
 import { Description } from '@headlessui/react';
 import { formatFullDateTime } from '@knowii/common';
-import { Button, useAccountTimeZone } from '@/Components/ui';
+import { Button, cn, focusTargetClasses, useAccountTimeZone } from '@/Components/ui';
 import type { KeptTextState } from './use-kept-text';
 
 export interface KeptTextNoticeProps {
@@ -30,6 +30,7 @@ export function KeptTextNotice({ state, changedAt, noun = 'page', onUse, onDisca
   if (state === 'none') {
     return null;
   }
+  const asks = state === 'changed' && onUse !== undefined;
   const text =
     state === 'kept' || changedAt === null
       ? 'We kept the text that you did not send.'
@@ -37,13 +38,18 @@ export function KeptTextNotice({ state, changedAt, noun = 'page', onUse, onDisca
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-border bg-well px-3 py-2">
-      <Description as="p" className="text-sm">
+      <Description
+        as="p"
+        className={cn('text-sm', focusTargetClasses)}
+        // Ctrl+Enter does not save over the text that waits here: the question gets the focus (`sendWithKey`). Never its button, which a
+        // second press would press: it takes the place of the words in the form
+        {...(asks && { 'data-asks-first': true, tabIndex: -1 })}
+      >
         {text}
       </Description>
       <div className="flex flex-wrap gap-2">
-        {state === 'changed' && onUse && (
-          // Ctrl+Enter does not save over the text that waits here (`sendWithKey`)
-          <Button size="sm" variant="secondary" data-asks-first onClick={onUse}>
+        {asks && (
+          <Button size="sm" variant="secondary" onClick={onUse}>
             Use my text
           </Button>
         )}

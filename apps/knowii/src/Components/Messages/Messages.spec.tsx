@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Author, Conversation } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
@@ -205,6 +205,34 @@ describe('NewConversationDialog (#1186)', () => {
     const field = within(dialog).getByRole('textbox', { name: 'Message' });
     await userEvent.click(field);
     expect(field).toHaveFocus();
+  });
+
+  it('sends with Ctrl+Enter from "To" after the choice of a member, whose list stays open without a name (#1581)', async () => {
+    vi.spyOn(knowiiApiClient.communities.members, 'search').mockResolvedValue({ ok: true, message: '', data: [ada] });
+    const start = vi
+      .spyOn(knowiiApiClient.communities.conversations, 'start')
+      .mockResolvedValue({ ok: true, message: '', data: conversation('c9', [me, ada]) });
+    render(
+      <AppDataProvider>
+        <NewConversationDialog open communityCuid="c1" currentUserCuid="me" initialMembers={[]} onClose={vi.fn()} onStarted={vi.fn()} />
+      </AppDataProvider>,
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'New message' });
+    const message = within(dialog).getByRole('textbox', { name: 'Message' });
+    await userEvent.type(message, 'Hello');
+    fireEvent.keyDown(message, { key: 'Enter', ctrlKey: true });
+    expect(await within(dialog).findByText('Choose at least one member')).toBeInTheDocument();
+    const to = within(dialog).getByRole('combobox', { name: 'To' });
+    await userEvent.type(to, 'a');
+    await screen.findByRole('option', { name: /Ada Lovelace/ });
+    // The list with a name takes the key
+    fireEvent.keyDown(to, { key: 'Enter', ctrlKey: true });
+    expect(await screen.findByRole('button', { name: 'Remove Ada Lovelace' })).toBeInTheDocument();
+    expect(within(dialog).queryByText('Choose at least one member')).not.toBeInTheDocument();
+    expect(to).toHaveAttribute('aria-expanded', 'true');
+    expect(start).not.toHaveBeenCalled();
+    fireEvent.keyDown(to, { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(start).toHaveBeenCalledOnce());
   });
 
   it('says it when the search of a member does not work, and searches again with the next letter (#1595)', async () => {

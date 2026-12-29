@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { Combobox, ComboboxInput, ComboboxOption, ComboboxOptions, Label } from '@headlessui/react';
 import type { Author } from '@knowii/common';
@@ -28,6 +29,11 @@ export interface MemberPickerProps {
    */
   invalid?: boolean;
   errorId?: string | undefined;
+  /**
+   * A key in the empty field, before the list of names: after a choice the list is open without a name and out of view, and would
+   * keep the key that sends the form
+   */
+  onKeyDown?: ((event: KeyboardEvent<HTMLInputElement>) => void) | undefined;
 }
 
 const SUGGESTIONS = 8;
@@ -51,6 +57,7 @@ export function MemberPicker({
   fullPlaceholder = 'The conversation is full',
   invalid = false,
   errorId,
+  onKeyDown,
 }: MemberPickerProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Author[]>([]);
@@ -144,6 +151,9 @@ export function MemberPicker({
           onKeyDown={(event) => {
             if (event.key === 'Backspace' && query === '' && value.length > 0) {
               onChange(value.slice(0, -1));
+            }
+            if (query === '') {
+              onKeyDown?.(event);
             }
           }}
           aria-invalid={invalid || undefined}
