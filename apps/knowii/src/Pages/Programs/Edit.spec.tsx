@@ -73,7 +73,8 @@ describe('the page of the editor when the plan of the community has no programs 
   it('has the notice in the place of the editor of a new program, until the plan has programs', async () => {
     const { rerender } = render(viewOf(null, noPrograms));
 
-    expect(screen.getByRole('heading', { level: 1, name: 'New program' })).toBeInTheDocument();
+    // One title in each state (`page-heading.spec.ts` counts the one of the editor)
+    expect(screen.getAllByRole('heading', { level: 1 }).map((title) => title.textContent)).toEqual(['New program']);
     expect(screen.getByText('Programs are in the plan Oak.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'See the plans' })).toHaveAttribute('href', '/tests/plan');
     expect(title()).toBeNull();
@@ -81,6 +82,7 @@ describe('the page of the editor when the plan of the community has no programs 
 
     rerender(viewOf(null, null));
     expect(title()).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.queryByRole('link', { name: 'See the plans' })).toBeNull();
   });
 
