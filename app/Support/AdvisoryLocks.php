@@ -26,4 +26,9 @@ final class AdvisoryLocks
      * The booking of the live rooms of the instance (RoomSlots)
      */
     public const int ROOM_BOOKING = 1932_01;
+
+    /**
+     * One capture of an article at a time, from its images to its stored text (ArticleImages)
+     */
+    public const int ARTICLE_CAPTURE = 1945_01;
 }

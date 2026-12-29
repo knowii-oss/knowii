@@ -94,46 +94,50 @@ class CaptureResourcePage implements CapturesResourcePages
         // (they need the network)
         $fromExtension = $communityResource->capture()->first()?->source === KnowiiCaptureSource::Extension;
         $effectiveType = $communityResource->type_chosen ? $communityResource->type : $type;
-        if ($markdown !== null && $effectiveType === KnowiiResourceType::Article && ! $fromExtension) {
-            $markdown = ArticleImages::store($communityResource, $markdown, fn (string $imageUrl): ?string => $this->downloadImage($imageUrl));
-        }
-
-        DB::transaction(function () use ($resource, $communityResource, $html, $title, $excerpt, $markdown, $type) {
-            $resource->update(array_filter([
-                'name' => $title,
-                'description' => $this->getHtmlPageDescription($html),
-                'excerpt' => $excerpt,
-                'keywords' => $this->getHtmlKeywords($html),
-                'published_at' => $this->getHtmlPublishedTime($html),
-                'modified_at' => $this->getHtmlModifiedTime($html),
-                'language' => $this->getHtmlLanguage($html),
-                'cover_image_alt' => $this->getHtmlCoverImageAlt($html),
-            ], static fn ($value) => $value !== null && $value !== '' && $value !== []) + [
-                'type' => $type,
-                'last_captured_at' => now(),
-                'last_checked_at' => now(),
-                'check_failures_count' => 0,
-                'is_unavailable' => false,
-            ]);
-
-            $existing = $communityResource->capture()->first();
-            $this->applyType($communityResource, $type);
-            if ($existing !== null && $existing->source === KnowiiCaptureSource::Extension) {
-                // What a member captured in their browser is better than a plain fetch: it stays
-                return;
+        $hasImages = $markdown !== null && $effectiveType === KnowiiResourceType::Article && ! $fromExtension;
+        // The text that is stored at the end decides: the new images stay, or the ones of before when the capture stopped
+        ArticleImages::during($communityResource, function () use ($resource, $communityResource, $html, $title, $excerpt, $markdown, $type, $hasImages): void {
+            if ($hasImages) {
+                $markdown = ArticleImages::store($communityResource, (string) $markdown, fn (string $imageUrl): ?string => $this->downloadImage($imageUrl));
             }
 
-            // Only articles keep captured content (ADR 0018): a video page or a tool stays a link
-            if ($markdown === null || $this->applyType($communityResource, $type) !== KnowiiResourceType::Article) {
-                $existing?->delete();
+            DB::transaction(function () use ($resource, $communityResource, $html, $title, $excerpt, $markdown, $type) {
+                $resource->update(array_filter([
+                    'name' => $title,
+                    'description' => $this->getHtmlPageDescription($html),
+                    'excerpt' => $excerpt,
+                    'keywords' => $this->getHtmlKeywords($html),
+                    'published_at' => $this->getHtmlPublishedTime($html),
+                    'modified_at' => $this->getHtmlModifiedTime($html),
+                    'language' => $this->getHtmlLanguage($html),
+                    'cover_image_alt' => $this->getHtmlCoverImageAlt($html),
+                ], static fn ($value) => $value !== null && $value !== '' && $value !== []) + [
+                    'type' => $type,
+                    'last_captured_at' => now(),
+                    'last_checked_at' => now(),
+                    'check_failures_count' => 0,
+                    'is_unavailable' => false,
+                ]);
 
-                return;
-            }
+                $existing = $communityResource->capture()->first();
+                $this->applyType($communityResource, $type);
+                if ($existing !== null && $existing->source === KnowiiCaptureSource::Extension) {
+                    // What a member captured in their browser is better than a plain fetch: it stays
+                    return;
+                }
 
-            ResourceCapture::query()->updateOrCreate(
-                ['community_resource_id' => $communityResource->id],
-                ['markdown' => $markdown, ...ResourceCapture::measure($markdown), 'source' => KnowiiCaptureSource::Server, 'captured_at' => now()],
-            );
+                // Only articles keep captured content (ADR 0018): a video page or a tool stays a link
+                if ($markdown === null || $this->applyType($communityResource, $type) !== KnowiiResourceType::Article) {
+                    $existing?->delete();
+
+                    return;
+                }
+
+                ResourceCapture::query()->updateOrCreate(
+                    ['community_resource_id' => $communityResource->id],
+                    ['markdown' => $markdown, ...ResourceCapture::measure($markdown), 'source' => KnowiiCaptureSource::Server, 'captured_at' => now()],
+                );
+            });
         });
 
         // After the commit: the files need the cuid of the resource, and a failure only loses the images

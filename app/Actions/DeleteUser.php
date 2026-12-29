@@ -18,7 +18,6 @@ use App\Support\Files\FilePlaces;
 use App\Support\LiveConnections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Laravel\Jetstream\Contracts\DeletesUsers;
@@ -182,9 +181,7 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
      */
     private function afterRemoval(string $cuid, ?string $avatarDisk): void
     {
-        foreach (FilePlaces::disksOf($avatarDisk) as $disk) {
-            Storage::disk($disk)->deleteDirectory('avatars/'.$cuid);
-        }
+        FilePlaces::deleteFolder('avatars/'.$cuid, $avatarDisk);
         LiveConnections::endSignInOf($cuid);
 
         Log::info('User deleted', ['user' => $cuid]);

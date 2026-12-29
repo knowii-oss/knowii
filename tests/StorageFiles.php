@@ -72,19 +72,28 @@ final class StorageFiles
     public static function article(Space $space, int $images = 2): CommunityResource
     {
         $resource = CommunityResource::factory()->create(['space_id' => $space->id, 'type' => KnowiiResourceType::Article, 'curator_id' => null]);
-        ResourceCapture::factory()->create(['community_resource_id' => $resource->id, 'markdown' => self::capture($resource, $images)]);
+        self::capture($resource, $images);
 
         return $resource;
     }
 
     /**
-     * The images of the text of an article, stored: gives the text with the addresses of the copies
+     * A capture of an article, from its images to its stored text: gives the text with the addresses of the copies
      */
     public static function capture(CommunityResource $resource, int $images): string
     {
         $markdown = implode("\n\n", array_map(static fn (int $i): string => "Text {$i} ![Chart {$i}](https://cdn.example.com/{$i}.png)", range(1, $images)));
 
-        return ArticleImages::store($resource, $markdown, static fn (): string => self::png());
+        $text = '';
+        ArticleImages::during($resource, static function () use ($resource, $markdown, &$text): void {
+            $text = ArticleImages::store($resource, $markdown, static fn (): string => self::png());
+            $before = ResourceCapture::query()->where('community_resource_id', $resource->id)->first();
+            $before === null
+                ? ResourceCapture::factory()->create(['community_resource_id' => $resource->id, 'markdown' => $text])
+                : $before->update(['markdown' => $text]);
+        });
+
+        return $text;
     }
 
     /**

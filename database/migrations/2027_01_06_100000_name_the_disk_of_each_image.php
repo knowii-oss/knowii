@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\DB;
  * - `community_resources.captured_images_disk`: one disk for all the images of the captured article. An article without an
  *   image names none.
  *
- * The images of before are on the disk that the setting names. A check then holds that an image has a disk. It is added
+ * The images of before are on the disk that the setting names. A name that the configuration does not have stops the migration
+ * before its first change. A check then holds that an image has a disk. It is added
  * `NOT VALID`, then validated in a step of its own (the model is add_notice_to_chat_messages), and the rows are filled again
  * in between, for an image that came after the first time. Each step can run again, so a run that stopped goes on.
  */
@@ -34,6 +35,9 @@ return new class extends Migration
     {
         $disk = config('filesystems.uploads_disk');
         $disk = is_string($disk) && $disk !== '' ? $disk : 'public';
+        if (config('filesystems.disks.'.$disk) === null) {
+            throw new RuntimeException("The disk \"{$disk}\" (UPLOADS_DISK) is not in config/filesystems.php. Set UPLOADS_DISK to the disk that holds the images, then run the migration again. Nothing is changed yet.");
+        }
 
         foreach (self::DISKS as [$table, $column, $hasImage]) {
             DB::statement("ALTER TABLE {$table} ADD COLUMN IF NOT EXISTS {$column} varchar(255)");

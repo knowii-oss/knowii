@@ -44,12 +44,14 @@ class UpdateAvatar implements UpdatesAvatars
             if (! Storage::disk($disk)->put($path, $image['contents'], ['visibility' => 'public'])) {
                 throw new TechnicalException('Failed to store the avatar');
             }
-            $this->replace($user, $path, $disk);
+            $previous = $this->replace($user, $path, $disk);
         } catch (Throwable $e) {
             Storage::disk($disk)->delete($path);
 
             throw $e;
         }
+        // Outside the try: the row names the new file now, so nothing that happens here deletes it
+        self::deletePrevious($previous);
 
         Log::info('Avatar updated', ['user' => $user->cuid]);
 
@@ -58,7 +60,7 @@ class UpdateAvatar implements UpdatesAvatars
 
     final public function delete(User $user): User
     {
-        $this->replace($user, null, null);
+        self::deletePrevious($this->replace($user, null, null));
 
         Log::info('Avatar removed', ['user' => $user->cuid]);
 
@@ -66,11 +68,11 @@ class UpdateAvatar implements UpdatesAvatars
     }
 
     /**
-     * The row takes the new avatar, or none, and the file of the one before goes from its own disk after the commit
+     * The row takes the new avatar, or none. Gives the row of before
      */
-    private function replace(User $user, ?string $path, ?string $disk): void
+    private function replace(User $user, ?string $path, ?string $disk): User
     {
-        $previous = DB::transaction(static function () use ($user, $path, $disk): User {
+        return DB::transaction(static function () use ($user, $path, $disk): User {
             // A new avatar needs its account: the deletion of the account waits for this lock, or ends first (404)
             $stored = User::query()->whereKey($user->id)->lock('for no key update')->firstOrFail(['id', 'avatar_path', 'avatar_disk']);
             // The row can be newer than this model: what is stored now goes, and both columns are written
@@ -79,10 +81,13 @@ class UpdateAvatar implements UpdatesAvatars
 
             return $stored;
         });
+    }
 
-        [$oldDisk, $oldPath] = [$previous->avatar_disk, $previous->avatar_path];
-        if ($oldDisk !== null && $oldPath !== null) {
-            DB::afterCommit(static fn () => Storage::disk($oldDisk)->delete($oldPath));
-        }
+    /**
+     * The file of the avatar of before goes from its own disk after the commit
+     */
+    private static function deletePrevious(User $previous): void
+    {
+        DB::afterCommit(static fn () => FilePlaces::deleteFile($previous->avatar_disk, $previous->avatar_path));
     }
 }

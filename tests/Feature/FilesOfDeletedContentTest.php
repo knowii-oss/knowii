@@ -351,6 +351,18 @@ test('a new avatar needs its account', function () {
     });
 });
 
+test('two captures of one page at the same moment leave the images that its row names', function () {
+    withoutTestTransaction(function (): void {
+        $resource = Resource::factory()->create();
+        $capture = static fn () => ResourceImages::store(Resource::query()->findOrFail($resource->id), StorageFiles::png(), StorageFiles::png());
+
+        $result = filesAtTheSameMoment($capture, $capture, 'resources', 'for no key update');
+
+        expect($result)->toBeNull()
+            ->and(StorageFiles::paths())->toEqualCanonicalizing(array_values($resource->fresh()->only(['cover_image_path', 'favicon_path'])));
+    });
+});
+
 test('the avatar of before goes only after the commit', function () {
     $user = User::factory()->withUserProfile()->create();
     $upload = static fn (string $name) => app(UpdatesAvatars::class)->update($user, ['file' => UploadedFile::fake()->image($name, 300, 300)]);

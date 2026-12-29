@@ -6,10 +6,13 @@ use App\Constants;
 use App\Enums\KnowiiStorageKind;
 use App\Exceptions\BusinessException;
 use App\Models\CommunityResource;
+use App\Models\ResourceCapture;
 use App\Support\Files\FilePlaces;
 use Closure;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 use Visus\Cuid2\Cuid2;
 
 /**
@@ -18,6 +21,10 @@ use Visus\Cuid2\Cuid2;
  * stored copies. Each copy has a name of its own, so an address has one content (#1945). An image that cannot be stored, an
  * image that finds no room in the storage of the community (#1909), and every image after the first CAPTURE_MAX_IMAGES,
  * becomes its alternative text.
+ *
+ * A capture runs in `during`, one at a time for each article: `store` writes the new images next to the ones of before, the
+ * caller stores the text, and at the end, also of a capture that failed, the images that the stored text names stay and the
+ * others go.
  */
 final class ArticleImages
 {
@@ -27,6 +34,51 @@ final class ArticleImages
     private const string IMAGE_PATTERN = '/!\[((?:[^\]\\\\]|\\\\.)*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/';
 
     /**
+     * Runs the part of a capture that stores the images and the text. Two captures of one article never run it at the same moment:
+     * the second one stops here, before its first write, and the job tries again. The lock belongs to the connection, so it ends
+     * with a worker that is killed
+     *
+     * @param  Closure(): void  $capture
+     */
+    public static function during(CommunityResource $communityResource, Closure $capture): void
+    {
+        if (! self::lock($communityResource)) {
+            throw new RuntimeException('Another capture of this resource runs');
+        }
+
+        try {
+            // What a capture that was killed left: from here, the row counts the images of the stored text
+            self::keepNamed($communityResource);
+            try {
+                $capture();
+            } finally {
+                self::keepNamed($communityResource);
+            }
+        } finally {
+            self::unlock($communityResource);
+        }
+    }
+
+    /**
+     * After a capture that could not end by itself (its time was over): the same end. A capture that runs now does it on its own.
+     * A text that no commit stored decides nothing: when the worker stops in the transaction of the text, the next capture does it
+     */
+    public static function endStopped(CommunityResource $communityResource): void
+    {
+        DB::afterCommit(static function () use ($communityResource): void {
+            if (self::lock($communityResource)) {
+                try {
+                    self::keepNamed($communityResource);
+                } finally {
+                    self::unlock($communityResource);
+                }
+            }
+        });
+    }
+
+    /**
+     * Call it in `during`
+     *
      * @param  Closure(string): ?string  $download  The bytes of an image, or null (FetchUrl::downloadImage)
      */
     public static function store(CommunityResource $communityResource, string $markdown, Closure $download): string
@@ -34,14 +86,9 @@ final class ArticleImages
         $disk = FilePlaces::diskOfNewImages();
         $folder = CommunityResourceFiles::imagesFolder($communityResource->cuid);
         // A new capture replaces the images of the previous one, and can use the room that they took also when the community is
-        // full (#1909): a limit never takes the images of an article
-        $before = CommunityResource::query()->whereKey($communityResource->id)->first(['id', 'captured_images_disk'])?->captured_images_disk;
-        $ownBytes = 0;
-        foreach (FilePlaces::disksOf($before) as $name) {
-            $ownBytes += array_sum(array_map(Storage::disk($name)->size(...), Storage::disk($name)->allFiles($folder)));
-        }
-        CommunityResourceFiles::deleteImages($communityResource->cuid, $before);
-        CommunityResourceFiles::forgetImages($communityResource->id);
+        // full (#1909): a limit never takes the images of an article. So the row counts the new ones from here
+        $ownBytes = CommunityResource::query()->whereKey($communityResource->id)->first(['id', 'captured_images_bytes'])->captured_images_bytes ?? 0;
+        DB::table('community_resources')->where('id', $communityResource->id)->update(['captured_images_bytes' => 0]);
 
         /** @var array<string, string|null> $stored URL of the page => URL of the stored copy (null: not stored) */
         $stored = [];
@@ -65,6 +112,47 @@ final class ArticleImages
         Log::info('Article images stored', ['resource' => $communityResource->cuid, 'images' => count(array_filter($stored)), 'skipped' => count($stored) - count(array_filter($stored))]);
 
         return $result ?? $markdown;
+    }
+
+    private static function lock(CommunityResource $communityResource): bool
+    {
+        $result = DB::selectOne('select pg_try_advisory_lock(?, ?) as locked', [AdvisoryLocks::ARTICLE_CAPTURE, $communityResource->id % 2147483647]);
+
+        return is_object($result) && isset($result->locked) && $result->locked === true;
+    }
+
+    private static function unlock(CommunityResource $communityResource): void
+    {
+        DB::select('select pg_advisory_unlock(?, ?)', [AdvisoryLocks::ARTICLE_CAPTURE, $communityResource->id % 2147483647]);
+    }
+
+    /**
+     * The images that the stored text names stay, with their bytes and their disk in the row, and every other one goes. Only
+     * under the lock: the images of a capture that runs have no text yet
+     */
+    private static function keepNamed(CommunityResource $communityResource): void
+    {
+        $text = ResourceCapture::query()->where('community_resource_id', $communityResource->id)->first(['id', 'markdown'])->markdown ?? '';
+        $named = CommunityResource::query()->whereKey($communityResource->id)->first(['id', 'captured_images_disk'])?->captured_images_disk;
+        // A disk that is not in the configuration shows no file: the row goes on naming it
+        [$bytes, $keeper, $others] = [0, $named !== null && FilePlaces::open($named) === null ? $named : null, []];
+        foreach (FilePlaces::disksOf($named) as $disk) {
+            $storage = FilePlaces::open($disk);
+            foreach ($storage?->allFiles(CommunityResourceFiles::imagesFolder($communityResource->cuid)) ?? [] as $path) {
+                if (str_contains($text, '/'.$path.')')) {
+                    $bytes += $storage->size($path);
+                    $keeper = $disk;
+                } else {
+                    $others[] = [$disk, $path];
+                }
+            }
+        }
+
+        // The row last: until then it names the disk of the ones that go, so a stop in between leaves nothing that no delete finds
+        foreach ($others as [$disk, $path]) {
+            FilePlaces::deleteFile($disk, $path);
+        }
+        DB::table('community_resources')->where('id', $communityResource->id)->update(['captured_images_bytes' => $bytes, 'captured_images_disk' => $keeper]);
     }
 
     /**

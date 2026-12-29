@@ -7,6 +7,7 @@ use App\Contracts\Resources\CapturesResourcePages;
 use App\Enums\KnowiiCaptureStatus;
 use App\Exceptions\CaptureFailedException;
 use App\Models\CommunityResource;
+use App\Support\ArticleImages;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -88,6 +89,8 @@ class CaptureCommunityResource implements ShouldBeUnique, ShouldQueue
     {
         Log::warning('Resource capture failed', ['resource' => $this->communityResource->cuid, 'reason' => $exception?->getMessage()]);
         $this->markFailed('The page could not be loaded. Try again later.');
+        // The worker stopped it in the middle when its time was over
+        ArticleImages::endStopped($this->communityResource);
     }
 
     private function markFailed(string $reason): void

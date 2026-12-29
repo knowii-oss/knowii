@@ -5,18 +5,28 @@ use App\Contracts\Communities\DeletesCommunities;
 use App\Contracts\Resources\DeletesCommunityResources;
 use App\Contracts\Spaces\DeletesSpaces;
 use App\Contracts\Uploads\ComparesStorage;
+use App\Contracts\Users\DeletesAccounts;
 use App\Contracts\Users\UpdatesAvatars;
+use App\Enums\KnowiiCaptureStatus;
 use App\Enums\KnowiiSpaceType;
+use App\Jobs\CaptureCommunityResource;
+use App\Models\Community;
 use App\Models\CommunityResource;
 use App\Models\Resource;
 use App\Models\User;
+use App\Models\UserIdentity;
+use App\Support\ArticleImages;
 use App\Support\CommunityResourceFiles;
 use App\Support\Files\FilePlaces;
 use App\Support\ResourceImages;
 use App\Support\StorageUse;
+use GuzzleHttp\Psr7\Response;
 use Illuminate\Database\QueryException;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Jetstream\Contracts\DeletesUsers;
 use Tests\StorageFiles;
@@ -29,6 +39,7 @@ use Tests\StorageFiles;
 beforeEach(function () {
     Storage::fake('public', ['url' => 'https://public.example.com']);
     Storage::fake('archive', ['url' => 'https://archive.example.com']);
+    config()->set('filesystems.disks.archive', ['driver' => 'local', 'root' => Storage::disk('archive')->path('')]);
     Storage::fake('local');
     Storage::fake('replays');
     $this->c = communityWithMembers();
@@ -158,6 +169,28 @@ test('the avatar of a deleted account goes from its own disk', function () {
     app(DeletesUsers::class)->delete($user->fresh());
 
     expect(placesCount())->toBe(['public' => 0, 'archive' => 0]);
+});
+
+test('the avatar of an account that goes after a new sign-in goes from its own disk', function () {
+    config()->set('services.oidc', [...(array) config('services.oidc'), 'enabled' => true, 'issuer' => 'https://id.example.com', 'client_id' => 'client', 'client_secret' => 'secret']);
+    $user = placesBefore(fn () => placesAvatar(User::factory()->withUserProfile()->create()));
+    $user->forceFill(['password' => null, 'deletion_signed_in_at' => now()])->save();
+    UserIdentity::factory()->create(['user_id' => $user->id, 'issuer' => 'https://id.example.com']);
+
+    app(DeletesAccounts::class)->deleteAfterSignIn($user->fresh());
+
+    expect(User::query()->whereKey($user->id)->exists())->toBeFalse()
+        ->and(placesCount())->toBe(['public' => 0, 'archive' => 0]);
+});
+
+test('a cover and an icon on two disks have each their own address', function () {
+    $resource = placesBefore(placesArticle(...))->resource;
+    ResourceImages::store($resource, StorageFiles::png(), null);
+
+    $item = $this->actingAs($this->c['member'])->getJson('api/v1/communities/'.$this->c['community']->cuid.'/spaces/'.$this->library->cuid.'/resources')->assertOk()->json('data.0.resource');
+
+    expect($item['cover_image_thumbnail_url'])->toBe('https://public.example.com/'.$resource->cover_image_path)
+        ->and($item['favicon_url'])->toBe('https://archive.example.com/'.$resource->favicon_path);
 });
 
 test('the images of an article go to the disk of new images when it is captured again', function () {
@@ -309,4 +342,298 @@ test('the migration gives the images of before the disk of the setting, and it c
     DB::statement('ALTER TABLE users ADD CONSTRAINT users_avatar_disk_check CHECK (avatar_disk IS NOT NULL OR NOT (avatar_path IS NOT NULL)) NOT VALID');
     $migration->up();
     expect($checks())->toBe($before)->and($disks()[0])->toBe('archive');
+});
+
+test('the migration names the disk of an image that comes while it runs', function () {
+    $migration = require database_path('migrations/2027_01_06_100000_name_the_disk_of_each_image.php');
+    $user = placesAvatar($this->c['member']);
+    $new = $this->c['admin']->id;
+    $migration->down();
+    $left = null;
+    DB::beforeExecuting(static function (string $query) use ($new, &$left): void {
+        if ($left === null && str_starts_with($query, 'ALTER TABLE users ADD CONSTRAINT')) {
+            // The check holds for each write from here, so the images of before have their disk already
+            $left = DB::table('users')->whereNotNull('avatar_path')->whereNull('avatar_disk')->count();
+            DB::table('users')->where('id', $new)->update(['avatar_path' => 'avatars/new.webp']);
+        }
+    });
+
+    $migration->up();
+
+    expect($left)->toBe(0)->and(DB::table('users')->whereIn('id', [$user->id, $new])->pluck('avatar_disk')->all())->toBe(['public', 'public']);
+});
+
+/*
+ * A disk that left the configuration: one image is missing, and nothing else stops
+ */
+
+function placesGone(string $table, int $id, string $column): void
+{
+    DB::table($table)->where('id', $id)->update([$column => 'gone']);
+}
+
+test('a page shows no image when the disk of its row is not in the configuration', function () {
+    placesAvatar($this->c['member']);
+    $article = placesArticle();
+    placesGone('users', $this->c['member']->id, 'avatar_disk');
+    placesGone('resources', $article->resource_id, 'cover_image_disk');
+    $community = 'api/v1/communities/'.$this->c['community']->cuid;
+    $this->actingAs($this->c['owner']);
+
+    $item = $this->getJson($community.'/spaces/'.$this->library->cuid.'/resources')->assertOk()->json('data.0.resource');
+    expect($item['cover_image_thumbnail_url'])->toBeNull()
+        ->and($item['favicon_url'])->toBe('https://public.example.com/'.$article->resource->favicon_path)
+        ->and($this->c['member']->fresh()->avatar_url)->toBeNull();
+    $this->getJson($community.'/members')->assertOk();
+});
+
+test('a new avatar stays when the disk of the one before is not in the configuration', function () {
+    placesAvatar($this->c['member']);
+    placesGone('users', $this->c['member']->id, 'avatar_disk');
+
+    $user = placesAvatar($this->c['member'])->fresh();
+
+    expect($user->avatar_disk)->toBe('public')->and(Storage::disk('public')->exists((string) $user->avatar_path))->toBeTrue();
+});
+
+test('an account goes with its connections when the disk of its avatar is not in the configuration', function () {
+    $user = placesAvatar(User::factory()->withUserProfile()->create());
+    placesGone('users', $user->id, 'avatar_disk');
+    Log::spy();
+
+    app(DeletesUsers::class)->delete($user->fresh());
+
+    expect(placesCount())->toBe(['public' => 0, 'archive' => 0]);
+    Log::shouldHaveReceived('info')->with('User deleted', ['user' => $user->cuid])->once();
+});
+
+test('the export of an account goes on when the disk of its avatar is not in the configuration', function () {
+    $user = placesAvatar($this->c['member']);
+    placesGone('users', $user->id, 'avatar_disk');
+
+    expect(app(ExportUser::class)->export($user->fresh()))->toBeFile();
+});
+
+test('the images of the other articles go when one row names a disk that is not in the configuration', function () {
+    $gone = StorageFiles::article($this->library);
+    placesArticle();
+    placesBefore(placesArticle(...));
+    placesGone('community_resources', $gone->id, 'captured_images_disk');
+
+    app(DeletesSpaces::class)->delete($this->c['owner'], $this->library);
+
+    expect(placesCount())->toBe(['public' => 0, 'archive' => 0]);
+});
+
+/*
+ * A capture that stops keeps the images of the text that is stored
+ */
+
+function placesPage(): string
+{
+    $paragraph = str_repeat('Smart notes help you think and write better every single day. ', 20);
+
+    return "<!DOCTYPE html><html><head><title>Notes</title></head><body><article><h1>Notes</h1><p>{$paragraph}</p><p><img src=\"/one.png\" alt=\"One\"></p><p>{$paragraph}</p></article></body></html>";
+}
+
+function placesCapture(CommunityResource $article): void
+{
+    fakeCapturer(placesPage(), more: [new Response(404), new Response(200, ['Content-Type' => 'image/png'], StorageFiles::png())])->capture($article->fresh());
+}
+
+test('a capture that stops leaves the article of before with its images', function (string $statement) {
+    $article = placesBefore(fn () => StorageFiles::article($this->library, 2));
+    $article->update(['type_chosen' => true]);
+    [$text, $bytes, $files] = [$article->fresh()->capture->markdown, $article->fresh()->captured_images_bytes, Storage::disk('archive')->allFiles()];
+    $isOn = true;
+    DB::beforeExecuting(static function (string $query) use ($statement, &$isOn): void {
+        if ($isOn && str_starts_with($query, $statement)) {
+            $isOn = false;
+            throw new RuntimeException('The database stopped');
+        }
+    });
+
+    expect(fn () => placesCapture($article))->toThrow(RuntimeException::class, 'The database stopped');
+
+    expect($article->fresh())->captured_images_disk->toBe('archive')->captured_images_bytes->toBe($bytes)
+        ->and($article->fresh()->capture->markdown)->toBe($text)
+        ->and(Storage::disk('archive')->allFiles())->toBe($files)
+        ->and(Storage::disk('public')->allFiles('community-resources'))->toBe([]);
+
+    // The next one takes their place
+    placesCapture($article);
+    expect($article->fresh()->captured_images_disk)->toBe('public')
+        ->and(Storage::disk('archive')->allFiles())->toBe([])
+        ->and(Storage::disk('public')->allFiles('community-resources'))->toHaveCount(1)
+        ->and(StorageUse::of($this->c['community']))->toBe(StorageFiles::bytesOnDisk());
+})->with([
+    'at the row of its image' => ['UPDATE community_resources SET captured_images_bytes = greatest'],
+    'at its text' => ['update "resource_captures"'],
+]);
+
+test('the images of before are there until the new text is stored', function () {
+    $article = StorageFiles::article($this->library, 2);
+    $article->update(['type_chosen' => true]);
+    $files = Storage::disk('public')->allFiles();
+    $seen = null;
+    DB::beforeExecuting(static function (string $query) use (&$seen): void {
+        if (str_starts_with($query, 'update "resource_captures"')) {
+            $seen = [Storage::disk('public')->allFiles(), StorageUse::of(test()->c['community'])];
+        }
+    });
+
+    placesCapture($article);
+
+    // The room of the ones of before is free for the new ones during the capture, and after it the sum is what the disk holds
+    $left = Storage::disk('public')->allFiles('community-resources');
+    expect($seen[0])->toContain(...$files)->and($left)->toHaveCount(1)
+        ->and($seen[1])->toBe(Storage::disk('public')->size($left[0]))->toBe(StorageUse::of($this->c['community']));
+});
+
+test('no cover stays without a row when the icon cannot be written', function () {
+    $resource = Resource::factory()->create();
+    $real = Storage::disk('public');
+    Storage::set('public', new class($real->getDriver(), $real->getAdapter(), $real->getConfig()) extends FilesystemAdapter
+    {
+        public function put($path, $contents, $options = [])
+        {
+            throw_if(str_contains($path, 'favicon'), new RuntimeException('The disk stopped'));
+
+            return parent::put($path, $contents, $options);
+        }
+    });
+
+    expect(fn () => ResourceImages::store($resource, StorageFiles::png(), StorageFiles::png()))->toThrow(RuntimeException::class, 'The disk stopped')
+        ->and($real->allFiles())->toBe([]);
+});
+
+/**
+ * A capture that was killed after its images and before its text
+ */
+function placesKilled(CommunityResource $article): void
+{
+    ArticleImages::store($article, '![One](https://cdn.example.com/1.png)', static fn (): string => StorageFiles::png());
+}
+
+test('a second capture of an article stops before its first write while another one runs', function () {
+    withoutTestTransaction(function (): void {
+        $article = StorageFiles::article(StorageFiles::space(Community::factory()->create(), KnowiiSpaceType::Resources), 2);
+        $article->update(['type_chosen' => true]);
+        $default = (string) config('database.default');
+        config()->set('database.connections.places_second', config('database.connections.'.$default));
+        $first = null;
+
+        try {
+            // The second one starts when the first one has written its images and not yet its text
+            DB::connection($default)->beforeExecuting(static function (string $query) use ($article, $default, &$first): void {
+                if ($first === null && str_starts_with($query, 'update "resource_captures"')) {
+                    $first = Storage::disk('public')->allFiles();
+                    expect(fn () => DB::usingConnection('places_second', static fn () => placesCapture($article)))->toThrow(RuntimeException::class, 'Another capture of this resource runs');
+                    DB::usingConnection('places_second', static fn () => (new CaptureCommunityResource($article->fresh()))->failed(null));
+                    DB::setDefaultConnection($default);
+                    expect(Storage::disk('public')->allFiles())->toBe($first);
+                }
+            });
+            placesCapture($article);
+
+            expect($first)->toHaveCount(3);
+            $files = Storage::disk('public')->allFiles('community-resources');
+            expect($files)->toHaveCount(1)->and($article->fresh()->capture->markdown)->toContain($files[0]);
+
+            // The lock is free again
+            DB::usingConnection('places_second', static fn () => placesCapture($article));
+            expect(Storage::disk('public')->allFiles('community-resources'))->toHaveCount(1)->not->toBe($files);
+        } finally {
+            DB::setDefaultConnection($default);
+            DB::purge('places_second');
+        }
+    });
+});
+
+test('a capture that was killed leaves the images of the stored text only, once its job has failed', function () {
+    $article = placesBefore(fn () => StorageFiles::article($this->library, 3));
+    $bytes = $article->fresh()->captured_images_bytes;
+    placesKilled($article);
+    expect(placesCount())->toBe(['public' => 1, 'archive' => 3]);
+
+    (new CaptureCommunityResource($article))->failed(null);
+
+    expect(placesCount())->toBe(['public' => 0, 'archive' => 3])
+        ->and($article->fresh())->captured_images_bytes->toBe($bytes)->captured_images_disk->toBe('archive')->capture_status->toBe(KnowiiCaptureStatus::Failed);
+});
+
+test('a job that stops before the commit of its text deletes no image', function () {
+    $article = StorageFiles::article($this->library, 2);
+    $files = Storage::disk('public')->allFiles();
+
+    DB::beginTransaction();
+    $article->capture()->first()->update(['markdown' => 'A text without an image']);
+    (new CaptureCommunityResource($article))->failed(null);
+    DB::rollBack();
+
+    expect(Storage::disk('public')->allFiles())->toBe($files)
+        ->and($article->fresh()->capture->markdown)->toContain($files[0], $files[1]);
+});
+
+test('the room of a capture is the one of the stored images, also after a capture that was killed', function () {
+    $article = StorageFiles::article($this->library, 2);
+    placesKilled($article);
+    config()->set('communities.storage_bytes', 1);
+
+    expect(substr_count(StorageFiles::capture($article, 5), '!['))->toBe(2)
+        ->and(placesCount())->toBe(['public' => 2, 'archive' => 0])
+        ->and(StorageUse::of($this->c['community']))->toBe(StorageFiles::bytesOnDisk());
+});
+
+test('a disk that is in the configuration and does not open is an error, and a delete writes it in the log', function (array $disk, string $reason) {
+    config()->set('filesystems.disks.broken', $disk);
+    Log::spy();
+
+    expect(fn () => FilePlaces::open('broken'))->toThrow(InvalidArgumentException::class, $reason)
+        ->and(fn () => FilePlaces::url('broken', 'a.webp'))->toThrow(InvalidArgumentException::class, $reason)
+        ->and(FilePlaces::open('gone'))->toBeNull();
+
+    FilePlaces::deleteFolder('resources/a', 'broken', 'gone');
+    foreach (['broken' => $reason, 'gone' => 'The disk is not in the configuration'] as $name => $why) {
+        Log::shouldHaveReceived('error')->withArgs(static fn (string $message, array $context): bool => $context['disk'] === $name && $context['path'] === 'resources/a' && str_contains($context['reason'], $why))->once();
+    }
+})->with([
+    'no driver' => [['root' => '/tmp'], 'does not have a configured driver'],
+    'a driver that does not exist' => [['driver' => 'other'], 'Driver [other] is not supported'],
+]);
+
+test('a storage service without its package is an error, and a delete goes on', function () {
+    Storage::extend('without-package', static fn () => throw new Error('Class "S3Client" not found'));
+    config()->set('filesystems.disks.service', ['driver' => 'without-package']);
+    Storage::disk('public')->put('resources/a/cover.webp', 'x');
+    Log::spy();
+
+    expect(fn () => FilePlaces::open('service'))->toThrow(Error::class);
+
+    FilePlaces::deleteFolder('resources/a', 'service');
+    Storage::disk('public')->assertMissing('resources/a/cover.webp');
+    Log::shouldHaveReceived('error')->once();
+});
+
+test('a delete that the disk refuses is an error in the log', function () {
+    Log::spy();
+    Storage::set('public', $disk = Mockery::mock(Storage::disk('public'))->makePartial());
+    $disk->shouldReceive('delete')->andReturnFalse();
+
+    FilePlaces::deleteFile('public', 'avatars/a.webp');
+
+    Log::shouldHaveReceived('error')->with('Files of a row that is gone are still on their disk', ['disk' => 'public', 'path' => 'avatars/a.webp', 'reason' => 'The disk refused'])->once();
+});
+
+test('the migration stops before its first change when the configuration does not have the disk of the setting', function () {
+    $migration = require database_path('migrations/2027_01_06_100000_name_the_disk_of_each_image.php');
+    $migration->down();
+    config()->set('filesystems.uploads_disk', 'gone');
+
+    expect(fn () => $migration->up())->toThrow(RuntimeException::class, 'The disk "gone" (UPLOADS_DISK) is not in config/filesystems.php')
+        ->and(Schema::hasColumn('users', 'avatar_disk'))->toBeFalse();
+
+    config()->set('filesystems.uploads_disk', 'public');
+    $migration->up();
+    expect(Schema::hasColumn('users', 'avatar_disk'))->toBeTrue();
 });
