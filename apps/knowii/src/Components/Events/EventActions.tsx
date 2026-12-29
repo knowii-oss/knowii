@@ -1,8 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
-import type { Community, ContentRemovalInput, EventPermissions, EventState, Space, SpaceEvent } from '@knowii/common';
+import type {
+  ApiResult,
+  Community,
+  ContentRemovalInput,
+  EventPermissions,
+  EventState,
+  PlanNotice,
+  Space,
+  SpaceEvent,
+} from '@knowii/common';
 import { EVENT_EDIT_URL, knowiiApiClient, SPACE_URL, useAppData } from '@knowii/common';
 import { FaEllipsis, FaFlag, FaPen, FaUsers } from 'react-icons/fa6';
+import { planNoticeOf } from '@/Components/Communities/plan-refusal-words';
+import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
 import { DeleteContentDialog } from '@/Components/Moderation/DeleteContentDialog';
 import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
 import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
@@ -59,7 +70,8 @@ export function EventActions({ community, space, event, permissions, deleteReade
   const [confirming, setConfirming] = useState<'cancel' | 'delete' | 'cancel-first' | null>(null);
   // The dialog "Answers" is open. A load of the page (a live update) keeps it open
   const [showingAnswers, setShowingAnswers] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // The words of the server. A refusal by the plan of the community has a way to the plans, for the people who can change it (#1910)
+  const [error, setError] = useState<string | PlanNotice | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
   // A change of state can remove the control that had the focus ("Publish" goes when the draft is published): the
@@ -105,10 +117,7 @@ export function EventActions({ community, space, event, permissions, deleteReade
   /**
    * Run one call. One at a time: a second click does nothing while the first one works. False when the server refused.
    */
-  const run = async <T,>(
-    action: Action,
-    call: () => Promise<{ ok: true; data: T } | { ok: false; message: string }>,
-  ): Promise<T | false> => {
+  const run = async <T,>(action: Action, call: () => Promise<ApiResult<T>>): Promise<T | false> => {
     if (busyRef.current) {
       return false;
     }
@@ -120,7 +129,7 @@ export function EventActions({ community, space, event, permissions, deleteReade
     setBusy(null);
     if (!result.ok) {
       // The words of the server: "An event that started cannot go back to draft. Cancel it instead."
-      setError(result.message);
+      setError(planNoticeOf(result) ?? result.message);
       return false;
     }
     return result.data;
@@ -279,7 +288,7 @@ export function EventActions({ community, space, event, permissions, deleteReade
       {/* Always in the page and in the accessibility tree, so that a screen reader reads the refusal when it comes: empty,
           it takes no room, but it is never `display: none` */}
       <div role="alert" data-slot="event-actions-error" className="text-sm font-bold text-danger-text empty:sr-only">
-        {error}
+        {error === null || typeof error === 'string' ? error : <PlanRefusal notice={error} tone="warning" className="font-normal" />}
       </div>
 
       {permissions.canViewAnswers && (
