@@ -548,6 +548,13 @@ describe('the first steps on the home (#1575)', () => {
       expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
     });
 
+    it('keeps the focus in the content when the plan ends while the focus is on the button', () => {
+      const { rerender } = render(homeWith({ nextStep: 'first_space' }));
+      screen.getByRole('button', { name: 'Add your first space' }).focus();
+      rerender(homeWith({ nextStep: 'first_space', closed_gates: { spaces: notice } }));
+      expect(document.activeElement).toHaveAttribute('data-focus-place');
+    });
+
     it('says nothing where the community has a space', () => {
       render(homeWith({ nextStep: null, spaceGroups: [general], closed_gates: { spaces: notice } }));
       expect(screen.queryByText(notice.message)).toBeNull();
@@ -571,12 +578,25 @@ describe('the first steps on the home (#1575)', () => {
 
       expect(await dialog.findByRole('alert')).toHaveTextContent(notice.message);
       const options = vi.mocked(router.reload).mock.lastCall?.[0];
-      expect(options?.only).toEqual(['nextStep', 'closed_gates']);
+      // With the spaces: another person can have taken the last place, and the home then shows this space
+      expect(options?.only).toEqual(expect.arrayContaining(['spaceGroups', 'nextStep', 'closed_gates']));
       expect([options?.onHttpException?.({} as never), options?.onNetworkError?.({} as never)]).toEqual([false, false]);
 
       rerender(homeWith({ nextStep: 'first_space', closed_gates: { spaces: notice } }));
       await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
       await waitFor(() => expect(document.activeElement).toHaveAttribute('data-focus-place'), { timeout: 2000 });
+    });
+
+    it.each([
+      ['the first space comes', { nextStep: null, spaceGroups: [general] }],
+      ['the plan has a place again', { nextStep: 'first_space' as const }],
+    ])('keeps the focus in the content when %s', async (_name, after) => {
+      const { rerender } = render(homeWith({ nextStep: 'first_space', closed_gates: { spaces: notice } }));
+      screen.getByRole('link', { name: 'See the plans' }).focus();
+
+      rerender(homeWith(after));
+      expect(screen.queryByText(notice.message)).toBeNull();
+      await waitFor(() => expect(document.activeElement).toHaveAttribute('data-focus-place'));
     });
   });
 

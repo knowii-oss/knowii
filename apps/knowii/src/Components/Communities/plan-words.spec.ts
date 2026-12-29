@@ -44,6 +44,12 @@ describe('the words of the plan of a community (#1910)', () => {
     ['the team, near it', limitOf('team', 8, 10, { state: 'nearly_full' }), planOf(), 'Nothing changes until the last place is taken.'],
     ['the storage, near it', limitOf('storage', 1.7 * GB, 2 * GB, { state: 'nearly_full' }), planOf(), 'Nothing changes until it is full.'],
     ['at it', limitOf('spaces', 10, 10, { state: 'full' }), planOf(), 'They stay as they are. For one more, you need a larger plan.'],
+    [
+      'at it, with the owner alone',
+      limitOf('members', 1, 1, { state: 'full' }),
+      planOf(),
+      'Nobody new can join. Everybody who is in stays. For one more, you need a larger plan.',
+    ],
     ['at it, with one', limitOf('spaces', 1, 1, { state: 'full' }), planOf(), 'It stays as it is. For one more, you need a larger plan.'],
     // Nobody can follow the advice "a larger plan" on the largest one, or on a site with one plan
     [

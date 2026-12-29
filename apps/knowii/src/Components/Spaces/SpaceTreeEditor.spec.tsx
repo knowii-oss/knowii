@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { Space, SpaceGroup } from '@knowii/common';
@@ -262,9 +262,14 @@ describe('SpaceTreeEditor', () => {
       expect(await dialog.findByRole('alert')).toHaveTextContent(words);
       expect(onChanged).toHaveBeenCalledOnce();
       rerender(editor({ onChanged, spaceGroups: [], closed: { message: words } }));
-      await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+      expect(document.querySelector('#first-space-form [role="alert"]')).toHaveTextContent(words);
       await waitFor(() => expect(screen.getByRole('region', { name: 'Spaces' })).toHaveFocus(), { timeout: 2000 });
       expect(screen.queryByRole('button', { name: 'Add your first space' })).toBeNull();
+
+      rerender(editor({ onChanged, spaceGroups: [] }));
+      await userEvent.click(screen.getByRole('button', { name: 'Add your first space' }));
+      expect(within(await screen.findByRole('dialog', { name: 'Your first space' })).queryByRole('alert')).toBeNull();
     });
 
     it('reads the spaces again after a refusal, and keeps the dialog with its words', async () => {
@@ -289,6 +294,15 @@ describe('SpaceTreeEditor', () => {
       rerender(editor({ onChanged, closed }));
       expect(dialog.getByLabelText('Name')).toHaveValue('Lounge');
       expect(dialog.getByRole('alert')).toHaveTextContent(closed.message);
+
+      // The words stay as long as the person sees the dialog, and the next one starts without them
+      await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+      expect(document.querySelector('#space-form [role="alert"]')).toHaveTextContent(closed.message);
+      await waitFor(() => expect(document.querySelector('#space-form')).toBeNull());
+      rerender(editor({ onChanged }));
+      await userEvent.click(screen.getAllByRole('button', { name: 'Add a space' })[0] as HTMLElement);
+      expect(within(await screen.findByRole('dialog', { name: 'New space' })).queryByRole('alert')).toBeNull();
     });
   });
 
