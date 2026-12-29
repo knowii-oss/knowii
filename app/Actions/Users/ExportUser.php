@@ -51,6 +51,7 @@ use App\Models\User;
 use App\Models\UserEntitlement;
 use App\Models\UserIdentity;
 use App\Support\Files\FilePlaces;
+use App\Support\Files\TextAddresses;
 use App\Support\ItemReaders;
 use App\Support\JsonExportFile;
 use App\Support\LegalPages;
@@ -1495,6 +1496,7 @@ final class ExportUser implements ExportsUsers
         }
         $lines[] = 'files/avatar.*: your avatar';
         $lines[] = 'files/uploads/: your uploaded images, named after their cuid (see uploads.json)';
+        $lines[] = 'An image in a text has its address on '.TextAddresses::instance().'. The last part of the address starts with the cuid of the image, as the name of its file in files/uploads/.';
         $lines[] = '';
         $lines[] = 'A report that you withdrew while the operator keeps its case, for a contest or a request of an authority, stays with the case and in reports.json until the operator releases the case.';
         $lines[] = '';

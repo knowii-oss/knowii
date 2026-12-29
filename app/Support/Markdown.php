@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Community;
 use App\Models\User;
+use App\Support\Files\TextAddresses;
 use App\Support\MarkdownGalleries\ImageGalleryExtension;
 use App\Support\MarkdownHeadings\LowerHeadingsExtension;
 use App\Support\MarkdownUploads\UploadImagesExtension;
@@ -88,7 +89,8 @@ final class Markdown
         self::$lowersHeadings = $lowersHeadings;
 
         try {
-            return trim(self::converter()->convert($markdown)->getContent());
+            // Also for the preview of a text that is not stored: its images have the address of the instance
+            return trim(self::converter()->convert(TextAddresses::renew($markdown))->getContent());
         } finally {
             self::$imageSizes = $previousImageSizes;
             self::$videos = $previousVideos;

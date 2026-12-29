@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\TextWithAddresses;
 use App\Contracts\Comments\HoldsComments;
 use App\Enums\KnowiiPageKind;
 use App\Http\Resources\PageResource;
@@ -104,6 +105,7 @@ class Page extends Model implements HoldsComments
     final public function casts(): array
     {
         return [
+            'body' => TextWithAddresses::class,
             'kind' => KnowiiPageKind::class,
             'position' => 'integer',
             'free_preview' => 'boolean',

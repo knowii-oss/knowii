@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\TextWithAddresses;
 use App\Constants;
 use App\Contracts\Comments\HoldsComments;
 use App\Enums\KnowiiEventAnswer;
@@ -209,6 +210,8 @@ class Event extends Model implements HoldsComments
     final public function casts(): array
     {
         return [
+            'body' => TextWithAddresses::class,
+            'notes' => TextWithAddresses::class,
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
             'has_room' => 'boolean',

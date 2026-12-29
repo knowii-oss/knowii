@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\TextWithAddresses;
 use App\Contracts\Comments\HoldsComments;
 use App\Http\Resources\PostResource;
 use App\Traits\GeneratesCuid;
@@ -129,6 +130,7 @@ class Post extends Model implements HoldsComments
     final public function casts(): array
     {
         return [
+            'body' => TextWithAddresses::class,
             'is_pinned' => 'boolean',
             'pinned_at' => 'datetime',
             'edited_at' => 'datetime',

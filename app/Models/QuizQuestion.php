@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\TextWithAddresses;
 use App\Enums\KnowiiQuizQuestionKind;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
@@ -47,6 +48,8 @@ class QuizQuestion extends Model
     final public function casts(): array
     {
         return [
+            'prompt' => TextWithAddresses::class,
+            'explanation' => TextWithAddresses::class,
             'kind' => KnowiiQuizQuestionKind::class,
             'position' => 'integer',
         ];

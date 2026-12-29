@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\TextWithAddresses;
 use App\Http\Resources\CommentResource;
 use App\Traits\GeneratesCuid;
 use App\Traits\HasMentions;
@@ -136,6 +137,7 @@ class Comment extends Model
     final public function casts(): array
     {
         return [
+            'body' => TextWithAddresses::class,
             'edited_at' => 'datetime',
             'deleted_at' => 'datetime',
             // When somebody of the team said that the thread needs no answer (#1440): only SettleLessonQuestion writes it

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\TextWithAddresses;
 use App\Constants;
 use App\Enums\KnowiiCaptureSource;
 use App\Http\Resources\ResourceCaptureResource;
@@ -63,6 +64,7 @@ class ResourceCapture extends Model
     final public function casts(): array
     {
         return [
+            'markdown' => TextWithAddresses::class,
             'source' => KnowiiCaptureSource::class,
             'captured_at' => 'datetime',
             'word_count' => 'integer',

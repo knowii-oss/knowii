@@ -2,11 +2,14 @@
 
 namespace App\Support;
 
+use App\Support\Files\TextAddresses;
 use RuntimeException;
 
 /**
  * Writes a JSON file for a community export (#1353): UTF-8, pretty printed, `format_version` first. The lists are
  * written one item at a time, so an export never holds all the posts or messages of a community in memory.
+ *
+ * Who reads the file is not on a page of the instance, so the address of an image in a text has its host (#1945).
  *
  * @phpstan-type Row1 array<array-key, scalar|null>
  * @phpstan-type Row2 array<array-key, scalar|null|Row1>
@@ -65,10 +68,23 @@ final class JsonExportFile
     }
 
     /**
+     * @param  Row  $row
+     * @return Row
+     */
+    private static function withHosts(array $row): array
+    {
+        array_walk_recursive($row, static function (string|int|float|bool|null &$item): void {
+            $item = is_string($item) ? TextAddresses::withHost($item) : $item;
+        });
+
+        return $row;
+    }
+
+    /**
      * @param  string|Row  $value
      */
     private static function encode(string|array $value, int $level = 0): string
     {
-        return str_replace("\n", "\n".str_repeat('    ', $level), json_encode($value, self::FLAGS));
+        return str_replace("\n", "\n".str_repeat('    ', $level), json_encode(is_array($value) ? self::withHosts($value) : TextAddresses::withHost($value), self::FLAGS));
     }
 }
