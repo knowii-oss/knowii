@@ -12,7 +12,7 @@ test('a text keeps its paragraphs, its line breaks, its lists and its code (#139
     $markdown = "# A title\n\nFirst **bold** line\nsame line  \nnext line & <b>x</b>\n\n> a quote\n\n- one\n- two\n  1. deep\n\n3. three\n4. four\n\n```\nif (a)\n  b();\n```\n\n[the page](https://example.com/x)\n\n| a | b |\n|---|---|\n| c | d |";
 
     expect(MailMemberText::ofHtml(Markdown::render($markdown), 1500)->paragraphs)->toBe([
-        'A title', "First bold line same line\nnext line & <b>x</b>", 'a quote', '- one', '- two', '1. deep', '3. three', '4. four', "if (a)\n  b();", 'the page', 'a b', 'c d',
+        'A title', "First bold line\nsame line\nnext line & <b>x</b>", 'a quote', '- one', '- two', '1. deep', '3. three', '4. four', "if (a)\n  b();", 'the page', 'a b', 'c d',
     ]);
 });
 

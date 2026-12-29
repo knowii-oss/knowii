@@ -89,8 +89,8 @@ final class LegalPages
             // The same check as updated(): a mark of a template ("[TODO: ...]") is not shown as a date
             'updated' => self::date($meta['updated'] ?? ''),
             'draft' => in_array(strtolower($meta['draft'] ?? 'false'), ['true', 'yes', '1'], true),
-            // The text holds the title of the page
-            'html' => self::withAnchors(Markdown::render(self::fillPlaceholders($markdown), lowersHeadings: false)),
+            // The text holds the title of the page, and the lines of its file end at any word
+            'html' => self::withAnchors(Markdown::render(self::fillPlaceholders($markdown), lowersHeadings: false, newLines: false)),
         ];
     }
 

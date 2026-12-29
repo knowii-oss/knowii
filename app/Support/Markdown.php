@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Support\Files\TextAddresses;
 use App\Support\MarkdownGalleries\ImageGalleryExtension;
 use App\Support\MarkdownHeadings\LowerHeadingsExtension;
+use App\Support\MarkdownNewLines\NewLinesExtension;
 use App\Support\MarkdownUploads\UploadImagesExtension;
 use App\Support\MarkdownVideos\VideoEmbedExtension;
 use League\CommonMark\Environment\Environment;
@@ -27,6 +28,7 @@ use League\CommonMark\MarkdownConverter;
  * Images that follow each other form a gallery (#1207, ADR 0039).
  * An image that is an upload of this instance gets its size and its `srcset` (#1207, ADR 0040).
  * A text has no heading of level 1: the page has its own title (#1889).
+ * A single Enter is a new line (#1581).
  */
 final class Markdown
 {
@@ -73,20 +75,34 @@ final class Markdown
     private static bool $lowersHeadings = true;
 
     /**
+     * Whether a single line end of the current rendering is a new line for the readers
+     */
+    private static bool $newLines = true;
+
+    /**
      * Render without mentions (`@name` stays text).
      *
      * @param  bool  $imageSizes  False to skip the query that finds the uploads of the images (a count of images needs none)
      * @param  bool  $videos  False to keep a video link as a link: the lock screen of a space has no player (#1421, ADR 0082)
      * @param  bool  $lowersHeadings  False for a text that holds the title of its page: a legal page (#1889)
+     * @param  bool  $newLines  False for a text that no person typed in a field, whose lines a program or a file cut: a captured
+     *                          article, a legal page, an import (#1581)
      */
-    public static function render(string $markdown, bool $imageSizes = true, bool $videos = true, bool $lowersHeadings = true): string
-    {
+    public static function render(
+        string $markdown,
+        bool $imageSizes = true,
+        bool $videos = true,
+        bool $lowersHeadings = true,
+        bool $newLines = true,
+    ): string {
         $previousImageSizes = self::$imageSizes;
         $previousVideos = self::$videos;
         $previousLowersHeadings = self::$lowersHeadings;
+        $previousNewLines = self::$newLines;
         self::$imageSizes = $imageSizes;
         self::$videos = $videos;
         self::$lowersHeadings = $lowersHeadings;
+        self::$newLines = $newLines;
 
         try {
             // Also for the preview of a text that is not stored: its images have the address of the instance
@@ -95,6 +111,7 @@ final class Markdown
             self::$imageSizes = $previousImageSizes;
             self::$videos = $previousVideos;
             self::$lowersHeadings = $previousLowersHeadings;
+            self::$newLines = $previousNewLines;
         }
     }
 
@@ -111,6 +128,11 @@ final class Markdown
     public static function lowersHeadings(): bool
     {
         return self::$lowersHeadings;
+    }
+
+    public static function newLinesStay(): bool
+    {
+        return self::$newLines;
     }
 
     /**
@@ -227,6 +249,7 @@ final class Markdown
         $environment->addExtension(new ImageGalleryExtension);
         $environment->addExtension(new UploadImagesExtension);
         $environment->addExtension(new LowerHeadingsExtension);
+        $environment->addExtension(new NewLinesExtension);
 
         self::$converterHost = $appHost;
 
