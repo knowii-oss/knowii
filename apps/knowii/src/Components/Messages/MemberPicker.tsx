@@ -82,6 +82,14 @@ export function MemberPicker({
     };
   }, [query, communityCuid, excludeCuids.length]);
 
+  // The failure of a search goes with its words: a new search has its own answer
+  const search = (text: string) => {
+    setQuery(text);
+    if (text.trim() === '') {
+      setSearchError(undefined);
+    }
+  };
+
   const full = value.length >= max;
   // An empty field shows no suggestions, whatever the last search found
   const options = (query.trim() === '' ? [] : results).filter(
@@ -95,7 +103,7 @@ export function MemberPicker({
       by="cuid"
       onChange={(members: Author[]) => {
         onChange(members.slice(0, max));
-        setQuery('');
+        search('');
       }}
     >
       <Label htmlFor={id} className="block text-sm font-bold text-primary">
@@ -132,7 +140,7 @@ export function MemberPicker({
           placeholder={full ? fullPlaceholder : 'Name or username'}
           disabled={full}
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => search(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Backspace' && query === '' && value.length > 0) {
               onChange(value.slice(0, -1));
@@ -142,7 +150,7 @@ export function MemberPicker({
           aria-describedby={errorId ? `${id}-hint ${errorId}` : `${id}-hint`}
         />
       </div>
-      {query.trim() !== '' && <InputError className="mt-1" message={searchError} />}
+      <InputError className="mt-1" message={searchError} />
       <p id={`${id}-hint`} className="mt-1 text-xs text-muted">
         {hint ?? `Up to ${max} members. Type a name, then choose with the arrows and Enter.`}
       </p>

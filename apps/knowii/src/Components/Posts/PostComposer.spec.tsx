@@ -272,6 +272,22 @@ describe('the post composer keeps the text that was not sent (#1622)', () => {
     expect(window.localStorage.length).toBe(0);
   });
 
+  it('lets the browser ask before a reload loses an edit, and not for a new post, which it keeps (#1595)', async () => {
+    const reload = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const { unmount } = render(<ComposerHarness post={{ ...saved, body: 'A first post' }} onClose={vi.fn()} />);
+    await userEvent.type(await screen.findByLabelText('Title'), ' again');
+    expect(reload()).toBe(true);
+    unmount();
+
+    render(<ComposerHarness onClose={vi.fn()} />);
+    await userEvent.type(await screen.findByLabelText('Title'), 'Hello');
+    expect(reload()).toBe(false);
+  });
+
   it('shows a kept text with the line, read as a description of the dialog', async () => {
     keepPostText({ title: 'Kept title', body: 'Kept body', notify_now: false });
     render(<ComposerHarness onClose={vi.fn()} />);

@@ -49,11 +49,12 @@ const server = vi.hoisted(() => ({ answers: true }));
 vi.mock('@inertiajs/react', async () => {
   const { useState } = await import('react');
   return {
-    Link: (props: { href: string; children: ReactNode; onSuccess?: () => void }) => (
+    Link: (props: { href: string; children: ReactNode; onStart?: () => void; onSuccess?: () => void }) => (
       <a
         href={props.href}
         onClick={(event) => {
           event.preventDefault();
+          props.onStart?.();
           if (server.answers) {
             props.onSuccess?.();
           }
@@ -262,6 +263,12 @@ describe('the headline of the profile form (#1688)', () => {
     await userEvent.click(screen.getByRole('link', { name: 'Send the verification email again' }));
 
     expect(screen.getByText('We sent you a new email. Open its link to verify your email address.')).toHaveAttribute('role', 'status');
+
+    // The next one does not go: the words of the one before go with it (#1595)
+    server.answers = false;
+    await userEvent.click(screen.getByRole('link', { name: 'Send the verification email again' }));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    server.answers = true;
   });
 
   it('has no automated violation (axe), empty and with an error', async () => {

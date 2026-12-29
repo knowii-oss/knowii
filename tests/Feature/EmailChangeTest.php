@@ -294,7 +294,7 @@ test('the link applies the change: the new address is verified, the pending addr
         ->and($notice->maskedAddress)->toBe('a***@example.com');
     $notice->assertHasSubject('The email address of your account on Knowii changed');
     $notice->assertSeeInHtml('The email address of your account on Knowii changed to a***@example.com.');
-    $notice->assertSeeInHtml('If you did not make this change, contact the administrators of the site');
+    $notice->assertSeeInHtml('If you did not make this change, write to the operator of this site');
     $notice->assertDontSeeInHtml(EMAIL_CHANGE_NEW);
 
     // A second click changes nothing more
@@ -312,7 +312,7 @@ test('the notice names the contact address of the instance when it has one', fun
     $this->actingAs($ada->fresh())->get(emailChangeLinkOfTheMail())->assertRedirect(route('profile.show'));
 
     Mail::queued(EmailAddressChanged::class)->first()
-        ->assertSeeInHtml('If you did not make this change, contact the administrators of the site at help@example.org.');
+        ->assertSeeInHtml('If you did not make this change, write to the operator of this site at help@example.org.');
 });
 
 test('the link of a replaced pending address changes nothing, and the new pending address stays', function () {

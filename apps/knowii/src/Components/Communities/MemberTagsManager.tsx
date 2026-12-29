@@ -193,7 +193,7 @@ function applyErrors(
   result: { message: string; errors: Record<string, string[]> },
   showError: (message: string) => void,
 ): void {
-  const beside = refusalBesideFields(result, ['name', 'color', 'visibility'], form.setError);
+  const beside = refusalBesideFields(result, ['name'], form.setError);
   if (beside !== null) {
     showError(beside);
   }

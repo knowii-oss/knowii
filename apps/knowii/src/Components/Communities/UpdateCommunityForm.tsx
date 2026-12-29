@@ -21,6 +21,7 @@ import {
   SegmentedControl,
   Textarea,
   TextInput,
+  useAskBeforeReload,
   useFocusOnRefusal,
 } from '@/Components/ui';
 import CommunityIcon from './CommunityIcon';
@@ -48,6 +49,7 @@ export function UpdateCommunityForm({ community, onSaved }: UpdateCommunityFormP
   const values = { name: community.name, description: community.description, visibility: community.visibility };
   const form = useForm<NewCommunity>({ resolver: zodResolver(newCommunitySchema), defaultValues: values });
   const { errors } = form.formState;
+  useAskBeforeReload(form.formState.isDirty && !form.formState.isSubmitting);
 
   // A personal community never takes a name, and the current name stays available to its community (ADR 0033)
   const name = form.watch('name');

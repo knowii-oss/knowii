@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { LessonQuiz, Quiz } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient, quizFormSchema, quizFormValues } from '@knowii/common';
@@ -211,6 +211,22 @@ describe('QuizEditor', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByRole('button', { name: 'Delete' })).toHaveFocus();
     expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('stays open while the quiz is deleted, for a refusal (#1595)', async () => {
+    let answer: (value: { ok: false; status: number; message: string; errors: object }) => void = () => undefined;
+    vi.spyOn(knowiiApiClient.communities.quizzes, 'delete').mockReturnValue(new Promise((resolve) => (answer = resolve as never)));
+    const { onClose } = renderEditor(stored);
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete the quiz' }));
+
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).not.toHaveBeenCalled();
+
+    await act(async () => answer({ ok: false, status: 500, message: 'We could not delete the quiz. Try again.', errors: {} }));
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it('deletes the quiz after a confirmation (#1335)', async () => {

@@ -341,6 +341,7 @@ test('the page of an invitation shows the start of the address only (#1595)', fu
 })->with([
     'a name' => ['Grace.Hopper@grove-of-notes.example', 'Gr'],
     'a short name' => ['ada@grove-of-notes.example', 'a'],
+    'four letters' => ['anna@grove-of-notes.example', 'an'],
     'one letter' => ['a@grove-of-notes.example', 'a'],
     'letters of two bytes' => ['Émilie@grove-of-notes.example', 'Ém'],
 ]);

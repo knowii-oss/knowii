@@ -139,6 +139,10 @@ describe('the page editor keeps the text that was not saved (#1622)', () => {
     await waitForWrite();
 
     expect(window.localStorage.length).toBe(0);
+    // So the browser asks before a reload (#1595)
+    const reload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(reload);
+    expect(reload.defaultPrevented).toBe(true);
   });
 
   it('shows the kept text of an edit when the page did not change on the server after it', async () => {
@@ -158,6 +162,14 @@ describe('the page editor keeps the text that was not saved (#1622)', () => {
 
     const body = within(dialog).getByRole('textbox', { name: 'Text' });
     expect(body).toHaveValue('The text on the server');
+    const reload = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    // New words are kept nowhere while the old text waits for the choice: the browser asks before a reload (#1595)
+    await userEvent.type(body, '!');
+    expect(reload()).toBe(true);
     const line = within(dialog).getByText(/^You have unsent text from .+\. The page changed after that\.$/);
     expect(line).toHaveTextContent('Nov 17, 2026');
     await waitFor(() => expect(dialog).toHaveAccessibleDescription(line.textContent ?? ''));
@@ -165,6 +177,7 @@ describe('the page editor keeps the text that was not saved (#1622)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Use my text' }));
 
     expect(body).toHaveValue('My new text');
+    expect(reload()).toBe(false);
     expect(within(dialog).getByLabelText('Title')).toHaveFocus();
     expect(within(dialog).getByText('We kept the text that you did not send.')).toBeInTheDocument();
     expect(readKeptText(onThePage)).not.toBeNull();

@@ -8,6 +8,7 @@ import type {
   Comment,
   Community,
   CommunityMember,
+  MemberTag,
   ModerationCase,
   Paginated,
   Space,
@@ -18,9 +19,14 @@ import { CommentSection } from '@/Components/Comments/CommentSection';
 import { AccessGroupsManager } from '@/Components/Communities/AccessGroupsManager';
 import { CommunityMembersManager } from '@/Components/Communities/CommunityMembersManager';
 import CreateCommunityDialog from '@/Components/Communities/CreateCommunityDialog';
+import { MemberTagsManager } from '@/Components/Communities/MemberTagsManager';
+import { UpdateCommunityForm } from '@/Components/Communities/UpdateCommunityForm';
+import { InviteLinkFormDialog } from '@/Components/InviteLinks/InviteLinkFormDialog';
 import { NewConversationDialog } from '@/Components/Messages/NewConversationDialog';
 import { ModerationDecisionForm } from '@/Components/Moderation/ModerationDecisionForm';
 import { PostComposer } from '@/Components/Posts/PostComposer';
+import type { ReportDialogProps } from '@/Components/Reports/ReportDialog';
+import { ReportDialog } from '@/Components/Reports/ReportDialog';
 import { CreateResourceDialog } from '@/Components/Resources/CreateResourceDialog';
 import { PageEditor } from '@/Components/SpacePages/PageEditor';
 import { QuizEditor } from '@/Components/SpacePages/QuizEditor';
@@ -149,8 +155,8 @@ interface Form {
   /** Shows the form and writes in it */
   open: () => Promise<void>;
   button: string;
-  /** The field of the server whose error the form shows, and a control with the words that stay */
-  refused: string;
+  /** The fields of the server whose error the form shows, and a control with the words that stay */
+  refused: string[];
   /** Fields of the server that this form does not show */
   hidden?: string[];
   label: string | RegExp;
@@ -166,7 +172,7 @@ const FORMS: Record<string, Form> = {
       await userEvent.type(document.querySelector('#post-body') as HTMLElement, 'What I saw');
     },
     button: 'Publish',
-    refused: 'title',
+    refused: ['title', 'body'],
     label: 'Title',
     words: 'Field notes',
   },
@@ -178,7 +184,8 @@ const FORMS: Record<string, Form> = {
       await userEvent.type(document.querySelector('#page-body') as HTMLElement, 'What I saw');
     },
     button: 'Create',
-    refused: 'title',
+    refused: ['title', 'body'],
+    hidden: ['video_url'],
     label: 'Title',
     words: 'Field notes',
   },
@@ -191,7 +198,7 @@ const FORMS: Record<string, Form> = {
       await write(/^Video/, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
     },
     button: 'Create',
-    refused: 'video_url',
+    refused: ['video_url', 'title', 'body'],
     label: /^Video/,
     words: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
   },
@@ -202,7 +209,7 @@ const FORMS: Record<string, Form> = {
       await write('Title', 'Basics');
     },
     button: 'Create',
-    refused: 'title',
+    refused: ['title'],
     hidden: ['body', 'video_url'],
     label: 'Title',
     words: 'Basics',
@@ -217,7 +224,7 @@ const FORMS: Record<string, Form> = {
       await userEvent.click(screen.getByRole('radio', { name: 'Choice 2 is correct' }));
     },
     button: 'Save',
-    refused: 'questions.0.prompt',
+    refused: ['questions.0.prompt'],
     label: 'Question',
     words: 'What is 2 + 2?',
   },
@@ -230,11 +237,27 @@ const FORMS: Record<string, Form> = {
       await write('Name', 'Lounge');
     },
     button: 'Create',
-    refused: 'name',
+    refused: ['name'],
     // The form of a space for every member
     hidden: ['access_groups', 'url'],
     label: 'Name',
     words: 'Lounge',
+  },
+  'a new link space': {
+    call: () => vi.spyOn(communities.spaces, 'create'),
+    open: async () => {
+      show(
+        <SpaceDialog open communityCuid="c" spaceGroups={SPACE_GROUPS} defaultSpaceGroupCuid="sg1" onClose={closed} onSaved={nothing} />,
+      );
+      await write('Name', 'Our shop');
+      await userEvent.click(await screen.findByRole('button', { name: /^Type/ }));
+      await userEvent.click(await screen.findByRole('option', { name: /^Link/ }));
+      await write('Address of the page', 'https://example.com/shop');
+    },
+    button: 'Create',
+    refused: ['name', 'url'],
+    label: 'Name',
+    words: 'Our shop',
   },
   'a new space group': {
     call: () => vi.spyOn(communities.spaceGroups, 'create'),
@@ -243,7 +266,7 @@ const FORMS: Record<string, Form> = {
       await write('Name', 'Courses');
     },
     button: 'Create',
-    refused: 'name',
+    refused: ['name'],
     label: 'Name',
     words: 'Courses',
   },
@@ -255,7 +278,7 @@ const FORMS: Record<string, Form> = {
       await write('Name', 'Lounge');
     },
     button: 'Add the space',
-    refused: 'name',
+    refused: ['name'],
     label: 'Name',
     words: 'Lounge',
   },
@@ -267,7 +290,7 @@ const FORMS: Record<string, Form> = {
       await write('Link', 'https://example.com/article');
     },
     button: 'Add',
-    refused: 'url',
+    refused: ['url'],
     label: 'Link',
     words: 'https://example.com/article',
   },
@@ -288,7 +311,7 @@ const FORMS: Record<string, Form> = {
       await write('Message', 'Hello Bruno');
     },
     button: 'Send',
-    refused: 'body',
+    refused: ['body', 'participant_cuids.0'],
     label: 'Message',
     words: 'Hello Bruno',
   },
@@ -300,7 +323,7 @@ const FORMS: Record<string, Form> = {
       await screen.findByText('This name is available.');
     },
     button: 'Create the community',
-    refused: 'name',
+    refused: ['name', 'description'],
     label: 'Name',
     words: 'Gardeners',
   },
@@ -314,7 +337,7 @@ const FORMS: Record<string, Form> = {
       await write('Invite by email', 'grace@example.com');
     },
     button: 'Invite',
-    refused: 'email',
+    refused: ['email', 'role', 'access_groups.0'],
     label: 'Invite by email',
     words: 'grace@example.com',
   },
@@ -325,7 +348,7 @@ const FORMS: Record<string, Form> = {
       await userEvent.type(within(await screen.findByRole('form', { name: 'Create an access group' })).getByLabelText(/^Name/), 'Alumni');
     },
     button: 'Create',
-    refused: 'name',
+    refused: ['name'],
     label: /^Name/,
     words: 'Alumni',
   },
@@ -338,9 +361,104 @@ const FORMS: Record<string, Form> = {
       await userEvent.type(dialog.getByLabelText(/^Name/), ' of 2026');
     },
     button: 'Save',
-    refused: 'name',
+    refused: ['name'],
     label: /^Name/,
     words: 'Paid members of 2026',
+  },
+  'the entitlement rules of a group': {
+    call: () => vi.spyOn(communities.accessGroups.rules, 'set'),
+    open: async () => {
+      show(<AccessGroupsManager communityCuid="c" permissions={{ ...GROUP_RIGHTS, canManageEntitlementRules: true }} />);
+      await press('Entitlement rules of Paid members');
+      await write(/^Product codes from/, 'course.paid');
+    },
+    button: 'Save',
+    refused: ['keys', 'keys.0'],
+    label: /^Product codes from/,
+    words: 'course.paid',
+  },
+  'a new member tag': {
+    call: () => vi.spyOn(communities.memberTags, 'create'),
+    open: async () => {
+      show(<MemberTagsManager communityCuid="c" permissions={{ canManageMemberTags: true }} />);
+      await write('Name', 'Speaker');
+    },
+    button: 'Create the tag',
+    refused: ['name'],
+    hidden: ['color', 'visibility'],
+    label: 'Name',
+    words: 'Speaker',
+  },
+  'a member tag that changes': {
+    call: () => vi.spyOn(communities.memberTags, 'update'),
+    open: async () => {
+      show(<MemberTagsManager communityCuid="c" permissions={{ canManageMemberTags: true }} />);
+      await press('Edit Founder');
+      await userEvent.type(within(await screen.findByRole('dialog')).getByLabelText('Name'), ' of 2026');
+    },
+    button: 'Save',
+    refused: ['name'],
+    hidden: ['color', 'visibility'],
+    label: 'Name',
+    words: 'Founder of 2026',
+  },
+  'an invite link': {
+    call: () => vi.spyOn(communities.inviteLinks, 'create'),
+    open: async () => {
+      show(
+        <InviteLinkFormDialog
+          communityCuid="c"
+          open
+          link={null}
+          accessGroups={[]}
+          memberTags={[]}
+          canGiveAccessGroups
+          canGiveMemberTags
+          onClose={closed}
+          onSaved={nothing}
+        />,
+      );
+      await write('Name', 'Autumn fair');
+    },
+    button: 'Create the link',
+    refused: ['name', 'max_uses', 'expires_at', 'access_groups', 'access_days', 'member_tags'],
+    label: 'Name',
+    words: 'Autumn fair',
+  },
+  'the details of a community': {
+    call: () => vi.spyOn(communities, 'update'),
+    open: async () => {
+      show(<UpdateCommunityForm community={COMMUNITY} />);
+      await write('Description', 'We plant trees');
+    },
+    button: 'Save',
+    refused: ['description', 'name', 'visibility'],
+    label: 'Description',
+    words: 'We plant trees',
+  },
+  'a report': {
+    call: () => vi.spyOn(communities.reports, 'send'),
+    open: async () => {
+      show(
+        <ReportDialog
+          open
+          community={COMMUNITY}
+          target={{ kind: 'post', cuid: 'p1', author: { name: 'Bruno', username: 'bruno' } } as ReportDialogProps['target']}
+          operator={{ name: 'Grove', contact: 'help@example.com' }}
+          onClose={closed}
+          onAfterClose={nothing}
+          onSent={nothing}
+        />,
+      );
+      await userEvent.click(await screen.findByRole('radio', { name: 'Spam' }));
+      await write('What should the team know?', 'The same link each day');
+    },
+    button: 'Send report',
+    refused: ['text', 'reason'],
+    // The box of this field shows for an illegal content only
+    hidden: ['good_faith'],
+    label: 'What should the team know?',
+    words: 'The same link each day',
   },
   'a new owner': {
     call: () => vi.spyOn(communities, 'transferOwnership'),
@@ -352,7 +470,7 @@ const FORMS: Record<string, Form> = {
       await write('Your password, to confirm', 'secret');
     },
     button: 'Transfer',
-    refused: 'password',
+    refused: ['password'],
     label: 'Your password, to confirm',
     words: 'secret',
   },
@@ -375,7 +493,7 @@ const FORMS: Record<string, Form> = {
       await write(/Note to Bruno Author/, 'Too many links');
     },
     button: 'Save decision',
-    refused: 'note',
+    refused: ['note'],
     label: /Note to Bruno Author/,
     words: 'Too many links',
   },
@@ -386,7 +504,7 @@ const FORMS: Record<string, Form> = {
       await write('Write a comment', 'I agree');
     },
     button: 'Comment',
-    refused: 'body',
+    refused: ['body'],
     label: 'Write a comment',
     words: 'I agree',
   },
@@ -398,7 +516,7 @@ const FORMS: Record<string, Form> = {
       await userEvent.type(document.activeElement as HTMLElement, 'I agree');
     },
     button: 'Reply',
-    refused: 'body',
+    refused: ['body'],
     label: /^Reply to/,
     words: 'I agree',
   },
@@ -410,11 +528,22 @@ const FORMS: Record<string, Form> = {
       await write('Edit your comment', ', and more');
     },
     button: 'Save',
-    refused: 'body',
+    refused: ['body'],
     label: 'Edit your comment',
     words: 'First, and more',
   },
 };
+
+const COMMUNITY = {
+  cuid: 'c',
+  name: 'Tests',
+  slug: 'tests',
+  description: '',
+  visibility: 'private',
+  join_policy: 'open',
+  is_member: true,
+} as Community;
+const TAG: MemberTag = { cuid: 't1', name: 'Founder', color: 'gray', visibility: 'managers', members_count: 0, created_at: '' };
 
 const GROUP_RIGHTS = {
   canManageAccessGroups: true,
@@ -434,13 +563,17 @@ beforeEach(() => {
   vi.spyOn(communities.members, 'joinBlocks').mockResolvedValue({ ok: true, message: '', data: [] });
   vi.spyOn(communities.invitations, 'list').mockResolvedValue({ ok: true, message: '', data: page([]) });
   vi.spyOn(communities.accessGroups, 'list').mockResolvedValue({ ok: true, message: '', data: [group] });
+  vi.spyOn(communities.memberTags, 'list').mockResolvedValue({ ok: true, message: '', data: [TAG] });
 });
 
 const refusal = (answer: object) => ({ ok: false, message: 'Choose other words.', ...answer }) as never;
 
 describe.each(Object.entries(FORMS))('%s that the server refuses', (_name, { call, open, button, refused, hidden = [], label, words }) => {
   it.each<[string, { status: number; errors: Record<string, string[]> }]>([
-    ['at its field', { status: 400, errors: { [refused]: ['Choose other words.'] } }],
+    ...refused.map((name): [string, { status: number; errors: Record<string, string[]> }] => [
+      `at its field (${name})`,
+      { status: 400, errors: { [name]: ['Choose other words.'] } },
+    ]),
     // A rule of the server about something that the form does not show
     ...[...hidden, 'somewhere_else'].map((name): [string, { status: number; errors: Record<string, string[]> }] => [
       `beside the form (${name})`,
@@ -467,7 +600,7 @@ describe.each(Object.entries(FORMS))('%s that the server refuses', (_name, { cal
       [1, 0],
       [0, 2],
     ]).toContainEqual([inTheForm, messages]);
-    if (refused in answer.errors) {
+    if (refused.some((name) => name in answer.errors)) {
       expect(messages).toBe(0);
     }
     expect(await field(label)).toHaveValue(words);
@@ -476,7 +609,16 @@ describe.each(Object.entries(FORMS))('%s that the server refuses', (_name, { cal
 
 describe('a dialog whose form is on its way', () => {
   // The forms of a page have no way to close
-  const IN_A_PAGE = ['an invitation', 'a new access group', 'a decision on a report', 'a new comment', 'a reply', 'a comment that changes'];
+  const IN_A_PAGE = [
+    'an invitation',
+    'a new access group',
+    'a new member tag',
+    'the details of a community',
+    'a decision on a report',
+    'a new comment',
+    'a reply',
+    'a comment that changes',
+  ];
 
   it.each(Object.entries(FORMS).filter(([name]) => !IN_A_PAGE.includes(name)))(
     'stays open for the refusal, whatever the person presses: %s',
@@ -496,7 +638,7 @@ describe('a dialog whose form is on its way', () => {
       }
       expect(closed).not.toHaveBeenCalled();
 
-      await act(async () => answer(refusal({ status: 400, errors: { [refused]: ['Choose other words.'] } })));
+      await act(async () => answer(refusal({ status: 400, errors: { [refused[0] as string]: ['Choose other words.'] } })));
       expect(await screen.findAllByText('Choose other words.')).toHaveLength(1);
       expect(await field(label)).toHaveValue(words);
       expect(screen.getByRole('dialog')).toBeInTheDocument();

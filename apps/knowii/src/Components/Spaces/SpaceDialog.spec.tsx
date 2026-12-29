@@ -252,6 +252,38 @@ describe('SpaceDialog access groups of the space group (#1422)', () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith('c1', 's1', expect.objectContaining({ space_group_cuid: 'sg3' })));
   });
 
+  it('says what stops a move when the access groups did not load, and starts again when the dialog opens again (#1595)', async () => {
+    const list = vi
+      .spyOn(knowiiApiClient.communities.accessGroups, 'list')
+      .mockResolvedValue({ ok: false, status: 500, message: 'x', errors: {} });
+    const view = (open: boolean) => (
+      <AppDataProvider>
+        <SpaceDialog open={open} communityCuid="c1" spaceGroups={spaceGroups} space={groupsSpace} onClose={vi.fn()} onSaved={vi.fn()} />
+      </AppDataProvider>
+    );
+    const { rerender } = render(view(true));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Lounge' });
+    expect(await within(dialog).findByText('The access groups did not load.')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Space group/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Library' }));
+
+    expect(
+      within(dialog).getByText('Load the access groups again first: they say who gains and who loses this space.'),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText('Loading the access groups…')).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled();
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    rerender(view(false));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    list.mockReturnValue(new Promise(() => undefined));
+    rerender(view(true));
+    const again = await screen.findByRole('dialog', { name: 'Edit Lounge' });
+    expect(within(again).getByText('Loading the access groups…')).toBeInTheDocument();
+    expect(within(again).queryByText('The access groups did not load.')).not.toBeInTheDocument();
+  });
+
   it('asks to confirm again when the move changes', async () => {
     renderDialog(groupsSpace);
     const dialog = await screen.findByRole('dialog', { name: 'Edit Lounge' });

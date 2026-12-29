@@ -6,6 +6,7 @@ import type { ActionProofState } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import ConfirmsPassword from './ConfirmsPassword';
+import { EXPIRED_FORM_ERROR } from './LostConnection';
 
 const axiosGet = vi.fn();
 const axiosPost = vi.fn();
@@ -222,6 +223,69 @@ describe('ConfirmsPassword', () => {
     expect(screen.getByRole('status')).toHaveTextContent('A link went to your address less than a minute ago: use that one.');
     expect(screen.queryByRole('button', { name: 'Send me a link' })).not.toBeInTheDocument();
     expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['that did not go', {}, 1],
+    // The message of the application says it for every page (LostConnection)
+    ['of a page that was open for too long', { [EXPIRED_FORM_ERROR]: 'This page was open for too long.' }, 0],
+  ])('says once the failure of a link %s', async (_what, errors, count) => {
+    routerPost.mockImplementation((_url: string, _data: unknown, options: { onError: (errors: object) => void; onFinish: () => void }) => {
+      options.onError(errors);
+      options.onFinish();
+    });
+    const proof: ActionProofState = { kind: 'sign_in_link', label: null, proved_until: null, error: null, status: null };
+    render(
+      <ConfirmsPassword proof={proof} onConfirm={onConfirm}>
+        {(start) => <button onClick={start}>Create</button>}
+      </ConfirmsPassword>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Send me a link' }));
+
+    expect(screen.queryAllByText('We could not send the link. Try again.')).toHaveLength(count);
+    expect(screen.queryAllByRole('alert')).toHaveLength(count);
+    expect(screen.getByRole('button', { name: 'Send me a link' })).toBeInTheDocument();
+  });
+
+  describe('an error of the action itself', () => {
+    // An answer whose steps show their error to the next step only, not to the run of the tests
+    const answered = (confirmed: boolean) => ({
+      then: (next: (response: object) => void) => {
+        let thrown: unknown;
+        try {
+          next({ data: { confirmed } });
+        } catch (error) {
+          thrown = error;
+        }
+        return { catch: (failed: (error: unknown) => void) => (thrown === undefined ? undefined : failed(thrown)) };
+      },
+    });
+
+    it.each([
+      ['after a password that holds', false, true],
+      ['after a code that holds', true, true],
+      ['after the right password', false, false],
+    ])('is not said as a failure of the question (%s)', async (_when, withSecondFactorCode, holds) => {
+      axiosGet.mockImplementation(() => answered(holds));
+      axiosPost.mockImplementation(() => answered(true));
+      onConfirm.mockImplementation(() => {
+        throw new Error('The action has a defect');
+      });
+      render(
+        <ConfirmsPassword withSecondFactorCode={withSecondFactorCode} onConfirm={onConfirm}>
+          {(start) => <button onClick={start}>Turn on</button>}
+        </ConfirmsPassword>,
+      );
+      if (holds) {
+        await userEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+      } else {
+        await typeThePassword('the-password');
+      }
+
+      expect(onConfirm).toHaveBeenCalledOnce();
+      expect(screen.queryByText(/We could not|Could not reach the server/)).not.toBeInTheDocument();
+    });
   });
 
   it('goes on at once while the new sign-in of the session holds', async () => {

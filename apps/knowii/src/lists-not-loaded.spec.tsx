@@ -163,7 +163,7 @@ describe.each(Object.entries(LISTS))('%s that did not load', (_name, { load, emp
 });
 
 describe('the access groups and the member tags that an invitation can give', () => {
-  it.each([
+  const VIEWS: [string, ReactNode][] = [
     ['an invite link', <InviteLinksManager key="links" communityCuid="c" permissions={RIGHTS} />],
     [
       'an invitation by email',
@@ -176,16 +176,34 @@ describe('the access groups and the member tags that an invitation can give', ()
         refreshKey={0}
       />,
     ],
-  ])('are named as missing when they did not load: %s', async (_name, view) => {
-    vi.spyOn(accessGroups, 'list').mockResolvedValue(failure);
-    show(view);
+  ];
+  const MISSING: [string, boolean, boolean][] = [
+    ['The access groups did not load.', true, false],
+    ['The member tags did not load.', false, true],
+    ['The access groups and the member tags did not load.', true, true],
+  ];
 
-    expect(await screen.findByText('The access groups and the member tags did not load.')).toHaveAttribute('role', 'alert');
-    vi.spyOn(accessGroups, 'list').mockResolvedValue(good([]));
-    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    await waitFor(() => expect(screen.queryByText('The access groups and the member tags did not load.')).not.toBeInTheDocument());
-    expect(document.body).not.toHaveFocus();
-  });
+  it.each(VIEWS.flatMap(([name, view]) => MISSING.map((missing) => [name, view, ...missing] as const)))(
+    'are named as missing when they did not load: %s, "%s"',
+    async (_name, view, words, groupsFail, tagsFail) => {
+      if (groupsFail) {
+        vi.spyOn(accessGroups, 'list').mockResolvedValue(failure);
+      }
+      if (tagsFail) {
+        vi.spyOn(memberTags, 'list').mockResolvedValue(failure);
+      }
+      show(view);
+
+      expect(await screen.findByText(words)).toHaveAttribute('role', 'alert');
+      vi.spyOn(accessGroups, 'list').mockResolvedValue(good([]));
+      vi.spyOn(memberTags, 'list').mockResolvedValue(good([]));
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      // The place is free again: not "Loading again." either
+      await waitFor(() => expect(screen.queryByText('Loading again.')).not.toBeInTheDocument());
+      expect(screen.queryByText(words)).not.toBeInTheDocument();
+      expect(document.body).not.toHaveFocus();
+    },
+  );
 });
 
 describe('a list on the screen whose next load fails', () => {

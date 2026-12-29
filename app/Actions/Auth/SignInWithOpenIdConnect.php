@@ -97,7 +97,7 @@ class SignInWithOpenIdConnect implements SignsInWithOpenIdConnect
 
         if (UserIdentity::query()->where('user_id', $user->id)->where('issuer', $identity->issuer)->exists()) {
             // The account is connected to another account at this provider: the address alone proves nothing here
-            throw new OpenIdConnectException('issuer_already_linked', 'The account with this address is connected to another account at this provider. Sign in the way you did before, or ask the administrators for help.');
+            throw new OpenIdConnectException('issuer_already_linked', 'The account with this address is connected to another account at this provider. Sign in the way you did before, or write to the operator of this site.');
         }
 
         // An account whose address was never verified: whoever created it never proved that the address is theirs. The owner

@@ -222,6 +222,9 @@ export function SpaceDialog({
 
   const close = () => {
     setConfirmedMove(null);
+    // The failure of this time is not the one of the next: the dialog loads the groups again when it opens
+    setGroupsFailed(false);
+    setGroupTries(0);
     onClose();
   };
 
@@ -605,7 +608,11 @@ export function SpaceDialog({
                   Moving this space changes who can read it
                 </p>
                 {moveChange === null ? (
-                  <p className="mt-2">Loading the access groups…</p>
+                  <p className="mt-2">
+                    {groupsFailed
+                      ? 'Load the access groups again first: they say who gains and who loses this space.'
+                      : 'Loading the access groups…'}
+                  </p>
                 ) : !needsMoveConfirmation ? (
                   <p className="mt-2">No access group gains or loses this space.</p>
                 ) : (

@@ -50,6 +50,19 @@ describe('apiRequest', () => {
     });
   });
 
+  it('gives the words of the server for a change that another person made first, and its own words for an empty text (#1595)', async () => {
+    respond(409, { message: 'Another person changed it first.' });
+    expect(await apiRequest('post', '/api', null, couldNot('save the post'))).toMatchObject({
+      message: 'Another person changed it first.',
+      isRule: true,
+    });
+
+    respond(422, { category: 'business', message: '' });
+    const empty = await apiRequest('post', '/api', null, couldNot('save the post'));
+    expect(empty).toMatchObject({ message: 'We could not save the post. Try again.' });
+    expect(empty).not.toHaveProperty('isRule');
+  });
+
   it('keeps the metadata of a refusal with words, such as a limit of the plan', async () => {
     const metadata = { reason: 'limit_reached' };
     respond(403, {

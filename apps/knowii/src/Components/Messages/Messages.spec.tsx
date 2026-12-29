@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Author, Conversation } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
@@ -229,6 +229,39 @@ describe('NewConversationDialog (#1186)', () => {
     await userEvent.type(field, 'd');
     expect(await screen.findByRole('option', { name: /Ada Lovelace/ })).toBeInTheDocument();
     expect(screen.queryByText(refusal.message)).not.toBeInTheDocument();
+
+    // The failure goes with the words of its search: it never shows again before a new search ran
+    search.mockResolvedValue(refusal);
+    await userEvent.type(field, 'x');
+    expect(await screen.findByText(refusal.message)).toBeInTheDocument();
+    search.mockReturnValue(new Promise(() => undefined));
+    await userEvent.clear(field);
+    expect(screen.queryByText(refusal.message)).not.toBeInTheDocument();
+    await userEvent.type(field, 'b');
+    expect(screen.queryByText(refusal.message)).not.toBeInTheDocument();
+  });
+
+  it('takes the answer of the newest search only: a stopped one ends as a lost connection (#1595)', async () => {
+    let stopped: (value: never) => void = () => undefined;
+    const search = vi
+      .spyOn(knowiiApiClient.communities.members, 'search')
+      .mockReturnValueOnce(new Promise((resolve) => (stopped = resolve)))
+      .mockResolvedValue({ ok: true, message: '', data: [ada] });
+    render(
+      <AppDataProvider>
+        <NewConversationDialog open communityCuid="c1" currentUserCuid="me" initialMembers={[]} onClose={vi.fn()} onStarted={vi.fn()} />
+      </AppDataProvider>,
+    );
+    const field = within(await screen.findByRole('dialog', { name: 'New message' })).getByRole('combobox', { name: 'To' });
+    await userEvent.type(field, 'a');
+    await waitFor(() => expect(search).toHaveBeenCalledOnce());
+    await userEvent.type(field, 'd');
+    expect(await screen.findByRole('option', { name: /Ada Lovelace/ })).toBeInTheDocument();
+
+    await act(async () => stopped({ ok: false, status: 0, message: 'Could not reach the server.', errors: {} } as never));
+
+    expect(screen.getByRole('option', { name: /Ada Lovelace/ })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('asks before the dialog loses a message (#1563)', async () => {

@@ -61,6 +61,22 @@ describe('TransferOwnershipForm', () => {
     vi.spyOn(knowiiApiClient.communities.members, 'list').mockResolvedValue({ ok: true, message: '', data: page(everyone) });
   });
 
+  it('starts again when it opens again after a list that did not load (#1595)', async () => {
+    const list = vi
+      .spyOn(knowiiApiClient.communities.members, 'list')
+      .mockResolvedValue({ ok: false, status: 500, message: 'x', errors: {} });
+    renderForm();
+    const dialog = await openDialog();
+    expect(await within(dialog).findByText('The admins of the community did not load.')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    list.mockReturnValue(new Promise(() => undefined));
+    const again = await openDialog();
+    expect(within(again).queryByText('The admins of the community did not load.')).not.toBeInTheDocument();
+    expect(within(again).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
   it('offers only the admins and sends the chosen admin with the password (#1339)', async () => {
     const transfer = vi
       .spyOn(knowiiApiClient.communities, 'transferOwnership')

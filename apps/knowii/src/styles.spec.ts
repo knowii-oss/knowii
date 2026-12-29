@@ -70,6 +70,15 @@ describe('the styles of a page that fills a small screen (#1582)', () => {
     expect(css.slice(0, high)).toMatch(/@media\(width<\d+(px|rem)\)\{[^@]*$/);
   });
 
+  it('puts the messages of the application at the left of an open dialog, from sm up (#1595)', () => {
+    // The buttons that send or close the form are at the right of the foot
+    expect(css).toContain(
+      compact(
+        "@media (width >= 600px) { :root:has([data-slot='dialog-panel']:not([data-leave])) { --toaster-align: flex-start; --toaster-width: 16rem; } }",
+      ),
+    );
+  });
+
   it('puts the messages of the application at the left of a chat, as narrow as the navigation, from md up', () => {
     // The field of the room, the column of a thread and its drawer are at the right of the navigation
     expect(css).toContain(

@@ -49,6 +49,7 @@ import {
   ErrorBoundary,
   getInitials,
   isCurrentUrl,
+  letThePageGo,
   LinkButton,
   NavItem,
 } from '@/Components/ui';
@@ -102,12 +103,23 @@ export default function AppLayout(props: Props) {
     if (!userCuid) {
       return;
     }
-    return router.on('start', (event) => {
-      const { visit } = event.detail;
-      if (visit.method === 'post' && visit.url.pathname === logoutPath) {
-        removeWhatIsKeptOfAccount(userCuid);
-      }
-    });
+    let loggingOut = false;
+    const stops = [
+      router.on('start', (event) => {
+        const { visit } = event.detail;
+        if (visit.method === 'post' && visit.url.pathname === logoutPath) {
+          loggingOut = true;
+          removeWhatIsKeptOfAccount(userCuid);
+        }
+      }),
+      // The answer of "Log out" loads the next page in full. The session is over: no question of the browser holds the page (#1595)
+      router.on('location', () => {
+        if (loggingOut) {
+          letThePageGo();
+        }
+      }),
+    ];
+    return () => stops.forEach((stop) => stop());
   }, [userCuid, logoutPath]);
 
   // A message flashed by a redirect of the server (for example the link of an invitation, #1242) shows as a toast

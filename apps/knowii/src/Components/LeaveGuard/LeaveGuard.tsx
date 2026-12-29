@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
-import { ConfirmDialog } from '@/Components/ui';
+import { ConfirmDialog, letThePageGo, useAskBeforeReload } from '@/Components/ui';
 
 export const LEAVE_GUARD_WORDS = {
   title: 'Discard your changes?',
@@ -110,25 +110,13 @@ export function LeaveGuard({ when, onDiscard }: LeaveGuardProps) {
   const [pending, setPending] = useState<StoppedVisit | null>(null);
   // "Discard": the next visit goes on without a question
   const leaving = useRef(false);
-  // "Discard" was the answer: the page goes, also by a full load (the answer of "Log out" loads the next page in full),
-  // and the browser asks no second question. New changes after it ask again
-  const discarded = useRef(false);
+  useAskBeforeReload(when);
 
   useEffect(() => {
     if (!when) {
       return;
     }
-    discarded.current = false;
-    const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (discarded.current) {
-        return;
-      }
-      event.preventDefault();
-      // The older browsers need a value to ask
-      event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', onBeforeUnload);
-    const stop = router.on('before', (event) => {
+    return router.on('before', (event) => {
       const { visit } = event.detail;
       if (passes || leaving.current || !visitLeavesPage(visit)) {
         return;
@@ -136,11 +124,6 @@ export function LeaveGuard({ when, onDiscard }: LeaveGuardProps) {
       event.preventDefault();
       setPending(replayOf(visit));
     });
-
-    return () => {
-      window.removeEventListener('beforeunload', onBeforeUnload);
-      stop();
-    };
   }, [when]);
 
   const discard = () => {
@@ -149,12 +132,10 @@ export function LeaveGuard({ when, onDiscard }: LeaveGuardProps) {
     if (visit !== null) {
       onDiscard?.();
       leaving.current = true;
-      discarded.current = true;
-      // A visit that ends without leaving (cancelled, or without an answer) keeps the page and its changes: the question
+      // The page goes, also by a full load (the answer of "Log out" loads the next page in full), and the browser asks no second
+      // question. A visit that ends without leaving (cancelled, or without an answer) keeps the page and its changes: the question
       // of the browser comes back. Not at its end: the full load that follows "Log out" starts after it
-      const stays = () => {
-        discarded.current = false;
-      };
+      const stays = letThePageGo();
       router.visit(visit.href, {
         ...visit.options,
         onCancel: stays,
