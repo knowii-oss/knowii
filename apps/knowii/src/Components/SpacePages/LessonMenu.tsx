@@ -160,7 +160,7 @@ export function LessonMenu({ community, space, page, canManageFreePreview, onDel
               </button>
             </DropdownMenuItem>
           )}
-          {(canChange || isFree || hasCommentsSwitch) && <DropdownMenuSeparator className="mx-1 my-1 h-px bg-border" />}
+          {(canChange || isFree || hasCommentsSwitch) && <DropdownMenuSeparator />}
           <DropdownMenuItem>
             <button type="button" className={dropdownMenuItemClasses} onClick={onDelete}>
               <FaTrash aria-hidden="true" className="text-muted" />

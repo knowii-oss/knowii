@@ -16,8 +16,8 @@ function stopVisit(event: MouseEvent): void {
 }
 
 /**
- * One entry of a navigation: an icon, words, and what follows them (a count, a dot, a mark). The main menu, the space
- * navigation, "Messages" and the user menu use it, so the open page looks the same everywhere. For the views of one page,
+ * One entry of a navigation: an icon, words, and what follows them (a count, a dot, a mark). The space navigation,
+ * "Messages" and the user menu use it, so the open page looks the same everywhere. For the views of one page,
  * use `LinkTabs`; for the path to the page, a `Breadcrumb`.
  *
  * Put it in a list, a `nav` or a `DropdownMenuItem`. `className` changes the size of the row, never the look of the open

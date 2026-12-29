@@ -109,8 +109,7 @@ describe('AppLayout for a visitor (#1387)', () => {
     expect(screen.getAllByRole('link', { name: 'Sign in' })[0]).toHaveAttribute('href', '/login');
     expect(screen.getAllByRole('link', { name: 'Sign up' })[0]).toHaveAttribute('href', '/register');
     expect(screen.queryByRole('button', { name: /^Open the user menu/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Open the main menu' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Dashboard' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Knowii home' })).toBeNull();
     expect(screen.getByText('Content')).toBeInTheDocument();
   });
 
@@ -121,12 +120,11 @@ describe('AppLayout for a visitor (#1387)', () => {
     expect(screen.getByRole('button', { name: /theme|dark|light/i })).toBeInTheDocument();
   });
 
-  it('keeps the menus of a signed-in member, and no sign-in link', () => {
+  it('keeps the user menu of a signed-in member, and no sign-in link', () => {
     page.user = { cuid: 'u1', name: 'Ada', email: 'ada@example.com', avatar_url: null };
     renderLayout();
 
     expect(screen.getByRole('button', { name: /^Open the user menu/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Open the main menu' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
   });
 
@@ -264,7 +262,62 @@ describe('the way home (#1580)', () => {
   });
 });
 
-describe('"Your programs" in the main menu (#1868)', () => {
+const openUserMenu = async () => {
+  await userEvent.click(screen.getByRole('button', { name: /^Open the user menu/ }));
+  return screen.findByRole('menu');
+};
+
+describe('the controls of the header of a member (#1580)', () => {
+  // At most three beside "Home": with a fourth, the header takes two rows at 320 px. A new entry goes in the user menu, or in the drawer
+  // of the spaces of a community
+  const CONTROLS = ['Knowii home', 'Notifications', 'Open the user menu, A'];
+
+  it('are "Home", the bell and the user menu', () => {
+    page.user = ada;
+    renderLayout();
+
+    const main = screen.getByRole('navigation', { name: 'Main' });
+    const controls = [...main.querySelectorAll('a, button')].map((control) => control.getAttribute('aria-label'));
+    expect(controls).toEqual(CONTROLS);
+    expect(CONTROLS.length).toBeLessThanOrEqual(4);
+  });
+
+  it('have the icon with three bars for the spaces of a community only', () => {
+    const sources = import.meta.glob<string>(['../**/*.tsx', '!../**/*.spec.tsx', '!../**/*.stories.tsx'], {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    });
+    const files = Object.entries(sources).filter(([, source]) => /\bFaBars\w*\b/.test(source));
+
+    expect(files.map(([file]) => file)).toEqual(['../Components/Spaces/CommunityShell.tsx']);
+  });
+});
+
+describe('the theme in the user menu (#1580)', () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute('data-theme');
+    window.localStorage.clear();
+  });
+
+  it('changes with one entry that says what a press does, and the focus goes back to the button of the menu', async () => {
+    document.documentElement.setAttribute('data-theme', 'light');
+    page.user = ada;
+    renderLayout();
+    await openUserMenu();
+
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Use the dark theme' }));
+
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Open the user menu/ })).toHaveFocus());
+    await openUserMenu();
+    expect(screen.getByRole('menuitem', { name: 'Use the light theme' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Use the dark theme' })).toBeNull();
+  });
+});
+
+describe('"Your programs" in the user menu (#1868, #1580)', () => {
   afterEach(() => {
     page.hasPrograms = undefined;
   });
@@ -277,11 +330,9 @@ describe('"Your programs" in the main menu (#1868)', () => {
     page.user = { cuid: 'u1', name: 'Ada', email: 'ada@example.com', avatar_url: null };
     page.hasPrograms = hasPrograms;
     renderLayout();
-    await userEvent.click(screen.getByRole('button', { name: 'Open the main menu' }));
 
-    const menu = within(await screen.findByRole('dialog'));
-    expect(menu.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
-    expect(menu.queryAllByRole('link', { name: 'Your programs' }).map((link) => link.getAttribute('href'))).toEqual(
+    const menu = within(await openUserMenu());
+    expect(menu.queryAllByRole('menuitem', { name: 'Your programs' }).map((link) => link.getAttribute('href'))).toEqual(
       hasPrograms ? ['/my-programs.index'] : [],
     );
   });
@@ -312,6 +363,7 @@ describe('the bars of the page on a phone (#1873)', () => {
     renderLayout();
 
     expect(screen.getAllByRole('link', { name })[0]).toHaveClass(...classes);
+    expect(screen.getByRole('button', { name: /theme/ })).toHaveClass('max-md:size-11');
   });
 
   function Probe() {
@@ -397,7 +449,7 @@ describe('the bars of the page on a phone (#1873)', () => {
     expect(violations).toEqual([]);
   });
 
-  it.each(['Open the main menu', /^Open the user menu/, /^Notifications/, /theme/])('gives the button %s 44 px', (name) => {
+  it.each([/^Open the user menu/, /^Notifications/])('gives the button %s 44 px', (name) => {
     page.user = { cuid: 'u1', name: 'Ada', email: 'ada@example.com', avatar_url: null };
     renderLayout();
 
@@ -427,28 +479,22 @@ describe('AppLayout for a member (#1476)', () => {
 
   const member = { cuid: 'u1', name: 'Ada', email: 'ada@example.com', avatar_url: null, time_zone: 'UTC' };
 
-  it('adds the entry "Catch up" to the user menu while the prop holds a date, and it opens the page "Notifications"', async () => {
-    page.user = member;
-    page.catchUp = { since: '2026-11-01' };
-    vi.spyOn(knowiiApiClient.notifications, 'count').mockResolvedValue({ ok: true, message: '', data: { count: 0, messages: 0 } });
-    renderLayout();
+  it.each([[null], [{ since: '2026-11-01' }]])(
+    'has the page "Notifications" first in the user menu, by its name, with the date %o',
+    async (catchUp) => {
+      page.user = member;
+      page.catchUp = catchUp;
+      vi.spyOn(knowiiApiClient.notifications, 'count').mockResolvedValue({ ok: true, message: '', data: { count: 0, messages: 0 } });
+      renderLayout();
 
-    await userEvent.click(screen.getByRole('button', { name: /^Open the user menu/ }));
+      await openUserMenu();
 
-    expect(await screen.findByRole('menuitem', { name: 'Catch up' })).toHaveAttribute('href', '/notifications.index');
-  });
-
-  it('has no entry "Catch up" without a date', async () => {
-    page.user = member;
-    page.catchUp = null;
-    vi.spyOn(knowiiApiClient.notifications, 'count').mockResolvedValue({ ok: true, message: '', data: { count: 0, messages: 0 } });
-    renderLayout();
-
-    await userEvent.click(screen.getByRole('button', { name: /^Open the user menu/ }));
-
-    expect(await screen.findByRole('menuitem', { name: 'Edit profile' })).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: 'Catch up' })).toBeNull();
-  });
+      expect(screen.getAllByRole('menuitem')[0]).toHaveAccessibleName('Notifications');
+      expect(screen.getByRole('menuitem', { name: 'Notifications' })).toHaveAttribute('href', '/notifications.index');
+      // The card after an absence stays on the pages (#1476); the menu has one name for the page
+      expect(screen.queryByRole('menuitem', { name: 'Catch up' })).toBeNull();
+    },
+  );
 
   it('removes every text that the member did not send, and only theirs, when "Log out" starts (#1622, #1421)', async () => {
     page.user = member;
@@ -519,9 +565,9 @@ describe('AppLayout for a member (#1476)', () => {
     expect(reload()).toBe(false);
   });
 
-  it('has the entry "My events" after "Catch up" and before "Edit profile" (#1515)', async () => {
+  it('has three groups of entries: the pages of the person, their settings, "Log out" (#1580)', async () => {
     page.user = member;
-    page.catchUp = { since: '2026-11-01' };
+    page.hasPrograms = true;
     vi.spyOn(knowiiApiClient.notifications, 'count').mockResolvedValue({ ok: true, message: '', data: { count: 0, messages: 0 } });
     renderLayout();
 
@@ -530,20 +576,37 @@ describe('AppLayout for a member (#1476)', () => {
     const entry = await screen.findByRole('menuitem', { name: 'My events' });
     expect(entry).toHaveAttribute('href', '/events.index');
     expect(entry).not.toHaveAttribute('aria-current');
-    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
-      'Catch up',
+    const menu = screen.getByRole('menu');
+    expect([...menu.querySelectorAll('[role="menuitem"], [role="separator"]')].map((item) => item.textContent)).toEqual([
+      // Under the name of the person
+      '',
+      'Notifications',
       'My events',
+      'Your programs',
       'Your reports',
+      '',
       'Edit profile',
       'Notification settings',
       'API tokens',
+      expect.stringMatching(/^Use the (dark|light) theme$/),
+      '',
       'Log out',
     ]);
+    page.hasPrograms = undefined;
   });
 
-  it('gives "My events" to every account, first when "Catch up" is not there, and marks it on its page and on its past list (#1515)', async () => {
+  it('gives the room to the entries in a low window: the name of the person at the top of the menu goes away', async () => {
     page.user = member;
-    page.catchUp = null;
+    renderLayout();
+
+    const menu = await openUserMenu();
+
+    expect(within(menu).getByText('ada@example.com').closest('[data-slot="menu-header"]')).toHaveClass('[@media(height<30rem)]:hidden');
+    expect(menu.querySelector('[role="separator"]')).toHaveClass('[@media(height<30rem)]:hidden');
+  });
+
+  it('gives "My events" to every account, and marks it on its page and on its past list (#1515)', async () => {
+    page.user = member;
     vi.spyOn(knowiiApiClient.notifications, 'count').mockResolvedValue({ ok: true, message: '', data: { count: 0, messages: 0 } });
     for (const url of ['/events.index', '/events.index?scope=past']) {
       page.url = url;
@@ -562,7 +625,6 @@ describe('AppLayout for a member (#1476)', () => {
       // The look of the open page in every navigation (NavItem, #1579)
       expect(entry).toHaveClass('bg-overlay/15', 'font-bold');
       expect(screen.getByRole('menuitem', { name: 'Edit profile' })).not.toHaveClass('font-bold');
-      expect(screen.getAllByRole('menuitem')[0]).toHaveTextContent('My events');
       unmount();
     }
     page.url = '/community/tests';

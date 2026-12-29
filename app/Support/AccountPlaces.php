@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 
 /**
  * In how many shared communities an account is, and whether it started a program in one of them (#1868): one query for a request,
- * whoever asks first, the bell and the main menu of each page or the dashboard
+ * whoever asks first, the bell and the user menu of each page or the dashboard
  */
 final readonly class AccountPlaces
 {

@@ -44,7 +44,7 @@ class DashboardController extends Controller
             // A closure: a reload of other props neither reads the steps nor finishes the card
             'gettingStarted' => static fn (): ?GettingStartedResource => self::gettingStarted($request->user()),
             // The programs of the last activity that the person goes on with (#1868), in all their communities. A person who started
-            // none costs no query more: the main menu asked already
+            // none costs no query more: the user menu asked already
             'programs' => static fn (): array => ($user = $request->user()) !== null && AccountPlaces::of($request, $user)->hasPrograms
                 ? UserPrograms::onDashboard($user)->toResourceCollection(UserProgramResource::class)->resolve($request) : [],
             'showCommunity' => static fn (): bool => ($user = $request->user()) !== null && AccountPlaces::of($request, $user)->communities > 1,

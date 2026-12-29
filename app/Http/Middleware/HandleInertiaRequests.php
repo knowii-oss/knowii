@@ -127,7 +127,7 @@ class HandleInertiaRequests extends Middleware
             // its own place, not a community that it shares: it does not count, as in "My events"
             // The closure keeps the user of this moment: a later middleware can change who the request answers for
             $retVal['communityCount'] = static fn (): int => AccountPlaces::of($request, $user)->communities;
-            // The entry "Your programs" of the main menu, for a person who started one (#1868): the same query
+            // The entry "Your programs" of the user menu, for a person who started one (#1868): the same query
             $retVal['hasPrograms'] = static fn (): bool => AccountPlaces::of($request, $user)->hasPrograms;
         }
 

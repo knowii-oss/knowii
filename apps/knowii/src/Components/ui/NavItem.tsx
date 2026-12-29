@@ -35,8 +35,8 @@ export interface NavItemProps extends ToolkitLinkProps {
 }
 
 /**
- * One entry of a navigation: an icon, words, and what follows them. The main menu, the space navigation, the links of a
- * member above it ("Messages") and the user menu use it, so the open page looks the same everywhere (#1579).
+ * One entry of a navigation: an icon, words, and what follows them. The space navigation, the links of a member above it
+ * ("Messages") and the user menu use it, so the open page looks the same everywhere (#1579).
  *
  * It is a link: give it a place in a list, a `nav` or a `DropdownMenuItem` (Headless UI gives it the role and the state of
  * a menu entry). `className` changes the size of the row, never the look of the open entry. Not for the views of one page

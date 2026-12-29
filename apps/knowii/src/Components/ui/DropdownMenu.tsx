@@ -18,7 +18,7 @@ export interface DropdownMenuProps {
    */
   children: ReactNode;
   /**
-   * Header shown above the entries (not focusable)
+   * Header shown above the entries (not focusable). Not in a window under 30rem high: the entries come first there
    */
   header?: ReactNode;
   triggerClassName?: string;
@@ -48,8 +48,12 @@ export function DropdownMenu({ trigger, label, children, header, triggerClassNam
             'origin-top transition duration-100 ease-out data-closed:scale-95 data-closed:opacity-0 motion-reduce:transition-none',
           )}
         >
-          {header && <div className="px-3 pt-2 pb-3">{header}</div>}
-          {header && <MenuSeparator className="mx-1 mb-1 h-px bg-border" />}
+          {header && (
+            <div data-slot="menu-header" className="px-3 pt-2 pb-3 [@media(height<30rem)]:hidden">
+              {header}
+            </div>
+          )}
+          {header && <DropdownMenuSeparator className="mt-0 [@media(height<30rem)]:hidden" />}
           {children}
         </MenuItems>
       </Portal.Group>
@@ -64,4 +68,11 @@ export function DropdownMenu({ trigger, label, children, header, triggerClassNam
 export const dropdownMenuItemClasses =
   'flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 max-md:min-h-11 text-left text-sm font-medium text-primary data-focus:bg-overlay/10 forced-colors:data-focus:outline-2 forced-colors:data-focus:-outline-offset-2';
 
-export { MenuItem as DropdownMenuItem, MenuSeparator as DropdownMenuSeparator } from '@headlessui/react';
+/**
+ * The line between two groups of entries
+ */
+export function DropdownMenuSeparator({ className }: { className?: string }) {
+  return <MenuSeparator className={cn('mx-1 my-1 h-px bg-border', className)} />;
+}
+
+export { MenuItem as DropdownMenuItem } from '@headlessui/react';

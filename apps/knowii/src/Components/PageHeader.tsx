@@ -16,7 +16,7 @@ interface Props {
   addLinkOnLogo: boolean;
   /**
    * The way home of a signed-in person (#1580): the logo is the link to their start page, in the place of the one to the home page
-   * of the site. `isOpen`: the start page is the open page
+   * of the site, and the theme is in their user menu. `isOpen`: the start page is the open page
    */
   memberHome?: { isOpen: boolean } | undefined;
   showDashboardButton: boolean;
@@ -102,7 +102,7 @@ export default function PageHeader(props: PropsWithChildren<Props>) {
           aria-label={props.compact ? undefined : 'Main'}
           className={cn('flex flex-row flex-wrap items-center justify-center gap-3', props.compact ? 'max-md:gap-2' : 'mt-6 md:mt-0')}
         >
-          <ThemeToggle className={cn(props.compact && 'max-md:size-11')} />
+          {!memberHome && <ThemeToggle className={cn(props.compact && 'max-md:size-11')} />}
           {props.showDashboardButton && (
             <LinkButton
               href={route(DASHBOARD_URL)}
