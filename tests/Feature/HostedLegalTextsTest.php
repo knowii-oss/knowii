@@ -345,6 +345,11 @@ test('the privacy policy says what Knowii keeps when a manager removes a member,
         ->where('html', fn (string $html) => str_contains($html, 'If a manager of a community removes you from it, Knowii keeps a record of that community, your account and the date, so that you cannot join it again by yourself; the record is deleted when you accept a new invitation, when a manager lets you join again, when the community is deleted or when you delete your account.')));
 });
 
+test('the privacy policy tells about the words of a name that the search reads (#123)', function () {
+    $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
+        ->where('html', fn (string $html) => str_contains($html, 'the words of your name and of your username, in small letters and without accents, so that a search for your name finds you;')));
+});
+
 test('the privacy policy tells about the time zone, the last visit and the visits of spaces (#1476, approved 2026-11-16)', function () {
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
         ->where('updated', '2026-12-29')
