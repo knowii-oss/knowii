@@ -16,6 +16,7 @@ use App\Support\Films\MediaDisk;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -86,16 +87,22 @@ final class CompareStorage implements ComparesStorage
      */
     private static function articles(array &$found, CarbonInterface $before): void
     {
-        $files = self::files(Storage::disk(FilePlaces::diskOfNewImages()), 'community-resources', static fn (string $path): string => implode('/', array_slice(explode('/', $path), 0, 3)));
-        $rows = [];
-        // Each resource has a row, also one without an article: it has no files, and that is no difference
-        foreach (CommunityResource::query()->select(['id', 'cuid', 'captured_images_bytes', 'created_at'])->lazyById(1000) as $resource) {
-            $folder = CommunityResourceFiles::imagesFolder($resource->cuid);
-            if (isset($files[$folder]) || $resource->captured_images_bytes > 0) {
-                $rows[$folder] = ['bytes' => $resource->captured_images_bytes, 'at' => $resource->created_at];
+        $current = FilePlaces::diskOfNewImages();
+        $named = CommunityResource::query()->whereNotNull('captured_images_disk')->distinct()->get(['captured_images_disk']);
+        foreach (FilePlaces::disksOf(...$named->map(static fn (CommunityResource $resource): ?string => $resource->captured_images_disk)->all()) as $disk) {
+            $files = self::files(Storage::disk($disk), 'community-resources', static fn (string $path): string => implode('/', array_slice(explode('/', $path), 0, 3)));
+            $rows = [];
+            // Each resource has a row, also one without an article: it names no disk and has no files, and that is no difference
+            $resources = CommunityResource::query()->select(['id', 'cuid', 'captured_images_bytes', 'created_at'])
+                ->where(static fn (Builder $query) => $query->where('captured_images_disk', $disk)->when($disk === $current, static fn (Builder $query) => $query->orWhereNull('captured_images_disk')));
+            foreach ($resources->lazyById(1000) as $resource) {
+                $folder = CommunityResourceFiles::imagesFolder($resource->cuid);
+                if (isset($files[$folder]) || $resource->captured_images_bytes > 0) {
+                    $rows[$folder] = ['bytes' => $resource->captured_images_bytes, 'at' => $resource->created_at];
+                }
             }
+            self::difference($found, $files, $rows, $before);
         }
-        self::difference($found, $files, $rows, $before);
     }
 
     /**

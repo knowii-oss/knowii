@@ -58,7 +58,7 @@ test('the files of each kind and their rows are the same', function () {
 test('a row without its file is found, for each kind of file', function () {
     UploadFiles::delete('public', $this->image->path, $this->image->sizes);
     Storage::disk('local')->delete($this->material->path);
-    CommunityResourceFiles::delete([$this->article->cuid]);
+    CommunityResourceFiles::deleteImages($this->article->cuid, 'public');
     Storage::disk('replays')->delete((string) $this->film->path);
 
     expect(storageCompare())->toBe([4, 0, 0]);

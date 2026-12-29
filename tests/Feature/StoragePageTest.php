@@ -205,7 +205,7 @@ test('each file has the place where a person deletes it', function () {
     StorageFiles::material($this->owner, $course, $section, 3);
     StorageFiles::material($this->owner, $course, null, 2);
     $article = StorageFiles::article($library);
-    DB::table('community_resources')->update(['captured_images_bytes' => 1000]);
+    DB::table('community_resources')->update(['captured_images_bytes' => 1000, 'captured_images_disk' => 'public']);
 
     $files = storageAnswer($this->owner)->assertOk()->json('data.largest_files');
 

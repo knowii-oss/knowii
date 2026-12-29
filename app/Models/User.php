@@ -5,7 +5,6 @@ namespace App\Models;
 use App\Http\Resources\UserResource;
 use App\Notifications\ResetPasswordLink;
 use App\Notifications\VerifyEmailAddress;
-use App\Support\Files\FilePlaces;
 use App\Support\Landing;
 use App\Support\Retention;
 use App\Traits\GeneratesCuid;
@@ -58,6 +57,7 @@ use TaylorNetwork\UsernameGenerator\GeneratesUsernames;
  * @property ?Carbon $two_factor_confirmed_at
  * @property ?string $remember_token
  * @property ?string $avatar_path
+ * @property ?string $avatar_disk The disk that holds the avatar (#1945): null without one
  * @property-read ?string $avatar_url
  * @property Carbon $created_at
  * @property Carbon $updated_at
@@ -160,8 +160,9 @@ class User extends Authenticatable implements MustVerifyEmail
         return Attribute::get(function (): ?string {
             // A query may select some columns only: no avatar then, instead of an error in strict mode
             $path = $this->attributes['avatar_path'] ?? null;
+            $disk = $this->attributes['avatar_disk'] ?? null;
 
-            return is_string($path) && $path !== '' ? Storage::disk(FilePlaces::diskOfNewImages())->url($path) : null;
+            return is_string($path) && is_string($disk) ? Storage::disk($disk)->url($path) : null;
         });
     }
 
@@ -229,6 +230,7 @@ class User extends Authenticatable implements MustVerifyEmail
     protected $hidden = [
         // avatar_url is shown instead
         'avatar_path',
+        'avatar_disk',
         'communities',
         'id',
         'password',

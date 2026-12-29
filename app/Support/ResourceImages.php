@@ -6,39 +6,67 @@ use App\Constants;
 use App\Exceptions\BusinessException;
 use App\Models\Resource;
 use App\Support\Files\FilePlaces;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 /**
  * The images of a resource (#1063, ADR 0016): a cover thumbnail and the icon of the site, re-encoded (no metadata,
- * no active content) and stored on the uploads disk. Pages show them from the Knowii origin: no hotlinking, no
+ * no active content), and their row names their disk (#1945). Pages show them from the Knowii origin: no hotlinking, no
  * third-party request from the browsers of the members, no CSP exception.
  */
 final class ResourceImages
 {
     /**
+     * @var list<string>
+     */
+    private const array COLUMNS = ['cover_image_path', 'cover_image_disk', 'favicon_path', 'favicon_disk'];
+
+    /**
      * Store the downloaded images of a resource. An image that cannot be read is skipped: images are a bonus.
      */
     public static function store(Resource $resource, ?string $coverBytes, ?string $faviconBytes): void
     {
-        $changes = [];
-
-        $coverPath = self::put($resource, 'cover', $coverBytes, Constants::RESOURCE_COVER_MAX_DIMENSION);
-        if ($coverPath !== null) {
-            $changes['cover_image_path'] = $coverPath;
+        $disk = FilePlaces::diskOfNewImages();
+        $coverPath = self::put($resource, $disk, 'cover', $coverBytes, Constants::RESOURCE_COVER_MAX_DIMENSION);
+        $faviconPath = self::put($resource, $disk, 'favicon', $faviconBytes, Constants::RESOURCE_FAVICON_MAX_DIMENSION);
+        $changes = [
+            ...($coverPath === null ? [] : ['cover_image_path' => $coverPath, 'cover_image_disk' => $disk]),
+            ...($faviconPath === null ? [] : ['favicon_path' => $faviconPath, 'favicon_disk' => $disk]),
+        ];
+        if ($changes === []) {
+            return;
         }
 
-        $faviconPath = self::put($resource, 'favicon', $faviconBytes, Constants::RESOURCE_FAVICON_MAX_DIMENSION);
-        if ($faviconPath !== null) {
-            $changes['favicon_path'] = $faviconPath;
-        }
-
-        if ($changes !== []) {
-            $resource->update($changes);
+        $previous = DB::transaction(static function () use ($resource, $changes): ?Resource {
             // Asked after the files are written: when the page is deleted later than this, its deletion takes them
-            if (Resource::query()->whereKey($resource->id)->doesntExist()) {
-                self::deleteAll($resource);
+            $stored = Resource::query()->whereKey($resource->id)->lock('for no key update')->first(['id', ...self::COLUMNS]);
+            if ($stored !== null) {
+                // The row can be newer than this model: what is stored now goes, and each path is written with its disk
+                $resource->forceFill($stored->only(self::COLUMNS))->syncOriginalAttributes(self::COLUMNS)->update($changes);
             }
+
+            return $stored;
+        });
+        if ($previous === null) {
+            self::deleteAll($resource);
+
+            return;
+        }
+
+        DB::afterCommit(static function () use ($previous, $coverPath, $faviconPath, $disk): void {
+            self::deleteReplaced($previous->cover_image_disk, $previous->cover_image_path, $disk, $coverPath);
+            self::deleteReplaced($previous->favicon_disk, $previous->favicon_path, $disk, $faviconPath);
+        });
+    }
+
+    /**
+     * The image of before goes when a new one took its place in the row
+     */
+    private static function deleteReplaced(?string $disk, ?string $path, string $newDisk, ?string $newPath): void
+    {
+        if ($newPath !== null && $disk !== null && $path !== null && [$disk, $path] !== [$newDisk, $newPath]) {
+            Storage::disk($disk)->delete($path);
         }
     }
 
@@ -47,18 +75,20 @@ final class ResourceImages
      */
     public static function deleteAll(Resource $resource): void
     {
-        Storage::disk(FilePlaces::diskOfNewImages())->deleteDirectory('resources/'.$resource->cuid);
+        foreach (FilePlaces::disksOf($resource->cover_image_disk, $resource->favicon_disk) as $disk) {
+            Storage::disk($disk)->deleteDirectory('resources/'.$resource->cuid);
+        }
     }
 
     /**
      * Public URL of a stored image, or null.
      */
-    public static function url(?string $path): ?string
+    public static function url(?string $disk, ?string $path): ?string
     {
-        return $path === null || $path === '' ? null : Storage::disk(FilePlaces::diskOfNewImages())->url($path);
+        return $disk === null || $path === null ? null : Storage::disk($disk)->url($path);
     }
 
-    private static function put(Resource $resource, string $name, ?string $bytes, int $maxDimension): ?string
+    private static function put(Resource $resource, string $disk, string $name, ?string $bytes, int $maxDimension): ?string
     {
         if ($bytes === null || $bytes === '') {
             return null;
@@ -73,7 +103,11 @@ final class ResourceImages
             file_put_contents($source, $bytes);
             $image = ImageProcessor::process($source, $maxDimension);
             $path = sprintf('resources/%s/%s.%s', $resource->cuid, $name, $image['extension']);
-            Storage::disk(FilePlaces::diskOfNewImages())->put($path, $image['contents'], ['visibility' => 'public']);
+            if (! Storage::disk($disk)->put($path, $image['contents'], ['visibility' => 'public'])) {
+                Log::warning('Resource image not written', ['resource' => $resource->cuid, 'image' => $name]);
+
+                return null;
+            }
 
             return $path;
         } catch (BusinessException $e) {

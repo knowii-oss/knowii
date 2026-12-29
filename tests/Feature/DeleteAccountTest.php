@@ -75,7 +75,7 @@ test('deleting an account deletes the profile and the personal data (#1261)', fu
     DB::table('sessions')->insert(['id' => 'session-of-the-user', 'user_id' => $user->id, 'payload' => '', 'last_activity' => time()]);
     DB::table('password_reset_tokens')->insert(['email' => $user->email, 'token' => 'hash']);
     Storage::disk('public')->put('avatars/'.$user->cuid.'/a.webp', 'image');
-    $user->forceFill(['avatar_path' => 'avatars/'.$user->cuid.'/a.webp'])->save();
+    $user->forceFill(['avatar_path' => 'avatars/'.$user->cuid.'/a.webp', 'avatar_disk' => 'public'])->save();
 
     $this->actingAs($user)->delete('/user', ['password' => 'password']);
 

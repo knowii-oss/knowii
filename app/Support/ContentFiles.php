@@ -30,7 +30,7 @@ final class ContentFiles
     /**
      * @param  list<array{disk: string, path: string, sizes: list<int>|null}>  $uploads
      * @param  list<int>  $resourceIds
-     * @param  list<string>  $communityResourceCuids
+     * @param  list<array{cuid: string, disk: ?string}>  $articles  the community resources, with the disk of their images
      * @param  list<array{disk: string, path: string}>  $materials  the files of course materials (#1336)
      * @param  list<array{disk: string, path: string}>  $films  the stored films of the replays (#1937)
      * @param  ?string  $filmFolder  the folder of the films of a community that goes
@@ -38,7 +38,7 @@ final class ContentFiles
     private function __construct(
         private readonly array $uploads,
         private readonly array $resourceIds,
-        private readonly array $communityResourceCuids,
+        private readonly array $articles,
         private readonly array $materials = [],
         private readonly array $films = [],
         private readonly ?string $filmFolder = null,
@@ -52,7 +52,7 @@ final class ContentFiles
         return new self(
             self::uploads(Upload::query()->where('community_id', $community->id)),
             self::resourceIds(CommunityResource::query()->where('community_id', $community->id)),
-            self::communityResourceCuids(CommunityResource::query()->where('community_id', $community->id)),
+            self::articles(CommunityResource::query()->where('community_id', $community->id)),
             self::materials(CourseMaterial::query()->where('community_id', $community->id)),
             self::films(Replay::query()->where('community_id', $community->id)),
             self::filmFolder($community),
@@ -77,7 +77,7 @@ final class ContentFiles
         return new self(
             [],
             self::resourceIds(CommunityResource::query()->where('space_id', $space->id)),
-            self::communityResourceCuids(CommunityResource::query()->where('space_id', $space->id)),
+            self::articles(CommunityResource::query()->where('space_id', $space->id)),
             self::materials(CourseMaterial::query()->where('space_id', $space->id)),
             self::films(Replay::query()->whereRelation('event', 'space_id', $space->id)),
         );
@@ -97,7 +97,7 @@ final class ContentFiles
      */
     public static function ofCommunityResource(CommunityResource $resource): self
     {
-        return new self([], [(int) $resource->resource_id], [$resource->cuid]);
+        return new self([], [(int) $resource->resource_id], self::articles(CommunityResource::query()->whereKey($resource->id)));
     }
 
     /**
@@ -149,7 +149,7 @@ final class ContentFiles
         }
 
         // The captured content of the community resources (ADR 0018): the database deletes their rows by cascade
-        CommunityResourceFiles::delete($this->communityResourceCuids);
+        CommunityResourceFiles::delete($this->articles);
 
         // A resource is shared by communities: it goes with its images only when no community uses it any more
         $unused = Resource::query()
@@ -160,7 +160,7 @@ final class ContentFiles
         foreach ($unused as $id) {
             $resource = DB::transaction(static function () use ($id): ?Resource {
                 // Asked again under the lock: a community that shares the page at this moment ends first, and keeps it, or waits
-                $resource = Resource::query()->whereKey($id)->lockForUpdate()->first(['id', 'cuid']);
+                $resource = Resource::query()->whereKey($id)->lockForUpdate()->first(['id', 'cuid', 'cover_image_disk', 'favicon_disk']);
                 if ($resource === null || CommunityResource::query()->where('resource_id', $id)->exists()) {
                     return null;
                 }
@@ -246,17 +246,15 @@ final class ContentFiles
 
     /**
      * @param  Builder<CommunityResource>  $query
-     * @return list<string>
+     * @return list<array{cuid: string, disk: ?string}>
      */
-    private static function communityResourceCuids($query): array
+    private static function articles($query): array
     {
-        $cuids = [];
-        foreach ($query->pluck('cuid') as $cuid) {
-            if (is_string($cuid)) {
-                $cuids[] = $cuid;
-            }
+        $articles = [];
+        foreach ($query->get(['cuid', 'captured_images_disk']) as $resource) {
+            $articles[] = ['cuid' => $resource->cuid, 'disk' => $resource->captured_images_disk];
         }
 
-        return $cuids;
+        return $articles;
     }
 }
