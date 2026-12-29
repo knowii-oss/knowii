@@ -80,7 +80,7 @@ class ProgramApiController extends Controller
     private const string FORBIDDEN = 'A member without the right to write the programs, or a token without the ability `programs:write`';
 
     // One text for every route that a plan can refuse (PlanRefusalException)
-    private const string NOT_IN_THE_PLAN = 'the plan of the community has no programs. `metadata.reason` then says it: `plan_required` for the owner and the admins, with the `plan` that has them (its key, or null) and `plan_url`, and `not_available` for everybody else';
+    private const string NOT_IN_THE_PLAN = 'the plan of the community has no programs. `metadata.reason` then says it: `plan_required` for the owner and the admins (a token needs `communities:read` too), with the `plan` that has them, or null, and `plan_url` when there is one, and `not_available` for everybody else';
 
     private const string MESSAGE_WITH_REASON = 'array{message: string, metadata: array{reason: "plan_required"|"not_available", feature?: "programs", plan?: string|null, plan_url?: string}|null}';
 

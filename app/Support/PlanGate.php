@@ -12,8 +12,8 @@ use Closure;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * The gate of the plans (#1910, ADR 0090): the only class that refuses what the plan of a community does not give. Features answers what
- * a community has, and PlanRefusals has the words.
+ * The gate of the plans (#1910, ADR 0090): the only class that refuses what the plan of a community does not give. Only a storage that is
+ * full has its own refusal (StorageUse). Features answers what a community has, and PlanRefusals has the words.
  *
  * An action takes the gate as the lock of its transaction, and asks it before it writes something NEW. The gate holds the row of now: the
  * community that the request read can be older than the end of a plan. The right of the person is asked before, so a person without it
