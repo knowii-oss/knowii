@@ -1,6 +1,6 @@
 # Search of a community, first slice (2026-12-29)
 
-Status: Accepted (2026-12-29); slice S1 (the words and the members) built. Tracking issue: #123. Decision record: [ADR 0099](../../adr/0099-a-search-reads-only-what-its-reader-can-open.md).
+Status: Accepted (2026-12-29); slices S1 (the words and the members) and S2 (the index) built. Tracking issue: #123. Decision record: [ADR 0099](../../adr/0099-a-search-reads-only-what-its-reader-can-open.md).
 
 A member types a few words and finds what they can open with them: posts, comments, lessons, pages and members. One page, one field.
 
@@ -97,7 +97,7 @@ One table, `search_entries`, with one row for each post, comment, lesson and pag
 | `post_id`, `page_id`, `comment_id` | The item, with a foreign key that deletes the row. A comment on a lesson also has its `page_id`, for the rule of the quiz       |
 | `written_at`                       | The date of creation of the item. An edit does not make an old post new                                                         |
 | `words`                            | `tsvector`: the words of section 4 with their places, each word of the title once more with `^` before it, and one word `=12.3` |
-| `version`                          | The number of the rules of section 4 that made the words                                                                        |
+| `version`                          | The number of the rules of section 4 that made the words. 0: the text changed since (3.3)                                       |
 
 `=12.3` is "comment of community 12". It lets the index of the words cut to one community and one kind by itself, without an extension.
 
@@ -174,7 +174,15 @@ To make the words takes 0.05 ms for a comment, 0.3 ms for a post, 2 ms for a les
 
 - `put`: `CreatePost`, `UpdatePost`, `CreateComment`, `UpdateComment`, `CreatePage`, `UpdatePage`, and `RenderContentAgain`, which writes each row alone today: it gets one transaction for each item that it changes;
 - `forget`: `LeaveMarkers`. A row that is deleted takes its entry with it, by the foreign key;
+- `outdate`: `ChangeFileAddresses`. It changes the addresses of the images in many texts with one statement, and such an address can be a word that a reader sees, in a block of code. The next `search:build` makes these words again;
 - nothing: a pin, a reaction, a move of a lesson in its course.
+
+`put` reads the item as it is stored, after the write: so one change of the title and one of the text at the same moment both count.
+
+**A write never fails and never waits because of the index.**
+
+1. The write holds its item, and a new entry also needs the rows of the community, the space and the lesson. A delete takes these rows first. So `put` never waits for them: when another person holds one of them (the settings of the space are saved at this moment, or it is deleted), an entry that exists gets its new words, and an entry that is missing waits for the next `search:build`.
+2. When the database refuses the words of a text, the text gets an entry without words, and the log names the item. The words of before are gone in every case.
 
 A test lists every class that writes `body_html` of these tables, and fails for a new one that does not call the index. The names of the members have their own writers (section 8).
 
@@ -182,7 +190,7 @@ Two places say how far the words are, because a list must know whether it can tr
 
 ### 3.4 The content that exists
 
-`search:build` makes the rows that are missing and the rows of an older `version`, 100 items at a time, from the newest item back. It also takes away the rows of an item that became a marker. It runs every hour, never twice at the same time, and it is also a command. So an update needs no step from the operator, and a change of the rules of section 4 is one higher number.
+`search:build` makes the rows that are missing and the rows of an older `version`, 100 items at a time (25 for the lessons and pages, which are the long texts), from the newest item back. It also takes away the rows of an item that became a marker. It reads 5,000 items in one step, with one statement that finds what is missing, old or too much. It runs every hour, never twice at the same time, and it is also a command. So an update needs no step from the operator, and a change of the rules of section 4 is one higher number.
 
 **It can stop at any moment and go on.** Each part is one transaction, and the next run looks for what is still missing.
 
@@ -195,6 +203,16 @@ Two places say how far the words are, because a list must know whether it can tr
 | Posts     | 92 to 146 ms | 873 ms |
 | Lessons   | 424 ms       | 751 ms |
 | Comments  | 34 ms        | 255 ms |
+
+As built, with 200,000 texts (40,000 posts, 5,000 lessons, 155,000 comments) and 50,000 accounts, in two runs with other work on the machine (load average 8 to 30 on 24 processors): 134 and 142 seconds. A run with nothing to do took 0.9 to 1.4 seconds.
+
+| One part, as built | Median        | Worst         |
+| ------------------ | ------------- | ------------- |
+| 100 posts          | 101 to 120 ms | 316 to 325 ms |
+| 25 lessons         | 89 ms         | 236 ms        |
+| 100 comments       | 35 to 36 ms   | 177 to 434 ms |
+
+A write with its words took 1.4 to 2.6 ms more than without them (the median of 3,000 comments and of 3,000 posts), and an edit of a post 2.3 to 4.3 ms more. A post of 50,000 characters took 32 to 42 ms more. The table took 171 MB and its indexes 70 MB, for texts that take 210 MB: 1.8 KB of words for a post, 5.4 KB for a lesson, 0.4 KB for a comment.
 
 **The search works for each new text from the first moment**, because its own write makes its row. The old texts come from the newest to the oldest. The build writes in the database which `version` is complete. Until then the page says "The search is still reading older posts. Some results can be missing."
 
