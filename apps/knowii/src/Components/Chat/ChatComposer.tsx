@@ -257,7 +257,11 @@ export function ChatComposer({
     // button share one row
     <div
       ref={container}
-      className="@container -m-1 flex max-h-[70%] shrink-0 flex-col p-1"
+      className={cn(
+        '@container -m-1 flex shrink-0 flex-col p-1',
+        // The line on who reads a public chat has its own room: two lines on a phone
+        isReadOutside(readers) ? 'max-h-[calc(70%+3rem)]' : 'max-h-[70%]',
+      )}
       hidden={hidden}
       // One composer, for `AudienceNotice`
       data-composer

@@ -215,11 +215,13 @@ describe('the page editor keeps the text that was not saved (#1622)', () => {
     expect(line).toHaveTextContent('Nov 17, 2026');
     await waitFor(() => expect(dialog).toHaveAccessibleDescription(line.textContent ?? ''));
 
-    // Ctrl+Enter does not save over the text that waits: the focus goes to the question (#1581)
+    // Ctrl+Enter does not save over the text that waits: the focus goes to the question (#1581). A second press changes nothing
     const save = vi.spyOn(knowiiApiClient.communities.pages, 'update');
     await userEvent.type(body, '{Control>}{Enter}{/Control}');
-    expect(within(dialog).getByRole('button', { name: 'Use my text' })).toHaveFocus();
+    expect(line).toHaveFocus();
+    await userEvent.keyboard('{Control>}{Enter}{/Control}');
     expect(save).not.toHaveBeenCalled();
+    expect(body).toHaveValue('The text on the server!');
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Use my text' }));
 

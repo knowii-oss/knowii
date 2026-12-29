@@ -5,6 +5,7 @@ import { Button } from './Button';
 import { Callout } from './Callout';
 import { Spinner } from './Spinner';
 import { TextInput } from './TextInput';
+import { focusTargetClasses } from './use-focus-after-removal';
 
 /**
  * An image that waits in the editor for its description, then for its upload (#1207)
@@ -284,7 +285,9 @@ export function ImageInsertPanel({
         </p>
       )}
       {noRoom && (
-        <div role="alert">
+        // Ctrl+Enter gives the focus to these words, never to a button under them: a second press would drop an image that has its
+        // description (`sendWithKey`)
+        <div role="alert" data-goes-on tabIndex={-1} className={focusTargetClasses}>
           <Callout tone="warning">
             <p>
               {noRoom.message} Your text can go without the {several ? 'images' : 'image'}.
@@ -301,7 +304,6 @@ export function ImageInsertPanel({
         <div className="flex flex-wrap justify-end gap-2">
           <Button
             ref={uploaded === 0 ? goOn : null}
-            data-goes-on={uploaded === 0 || undefined}
             size="sm"
             variant={uploaded === 0 ? 'primary' : 'secondary'}
             className={LONG_BUTTON}
@@ -310,7 +312,7 @@ export function ImageInsertPanel({
             {several ? 'Go on without the images' : 'Go on without the image'}
           </Button>
           {uploaded > 0 && (
-            <Button ref={goOn} data-goes-on size="sm" className={LONG_BUTTON} onClick={onInsertUploaded}>
+            <Button ref={goOn} size="sm" className={LONG_BUTTON} onClick={onInsertUploaded}>
               {uploaded === 1 ? 'Insert the image that is uploaded' : `Insert the ${uploaded} images that are uploaded`}
             </Button>
           )}

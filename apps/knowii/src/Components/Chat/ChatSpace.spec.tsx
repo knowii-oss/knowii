@@ -106,6 +106,8 @@ describe('who reads a chat (#1581)', () => {
     const line = document.getElementById('chat-composer-readers') as HTMLElement;
     expect(line).toHaveTextContent(words);
     expect(line).not.toHaveClass('sr-only');
+    // jsdom has no layout. The line takes no room from the field: on a phone, the help and "Send" stay in view
+    expect(line.parentElement).toHaveClass('max-h-[calc(70%+3rem)]');
     expect(field()).toHaveAttribute('placeholder', 'Write a message');
     expect(field()).toHaveValue('Hello');
     expect(screen.getAllByRole('status').filter((region) => region.textContent === words)).toHaveLength(1);

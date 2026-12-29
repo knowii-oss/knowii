@@ -590,6 +590,25 @@ describe('a title and its text', () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
+  it('is one press while it stays down, also for the button that gets the focus after it', async () => {
+    const { field } = await show(FORMS['a post'] as Row);
+    fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(sent).toHaveBeenCalledOnce());
+    const button = screen.getByRole('button', { name: 'Cancel' });
+    // False: the button does not take the key
+    const repeats = (held: object) => fireEvent.keyDown(button, { key: 'Enter', repeat: true, ...held });
+    expect(repeats({ ctrlKey: true })).toBe(false);
+    fireEvent.keyUp(button, { key: 'Control' });
+    expect(repeats({})).toBe(false);
+    fireEvent.keyUp(button, { key: 'Enter' });
+    expect(repeats({})).toBe(true);
+    // A Mac does not say that Enter is up while Cmd is down: the next press ends it
+    fireEvent.keyDown(field, { key: 'Enter', metaKey: true });
+    expect(repeats({ metaKey: true })).toBe(false);
+    expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
+    expect(repeats({})).toBe(true);
+  });
+
   it.each(FORMS_WITH_TITLE)('Ctrl+Enter goes to the title that is missing: %s', async (name) => {
     const { title: _title, ...row } = FORMS[name] as Row;
     const { field } = await show(row);
