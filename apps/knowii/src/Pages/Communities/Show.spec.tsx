@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { AfterProgram, CatchUp, Community, CommunityPermissions, GettingStarted, SpaceEvent, UserProgram } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { eventFixture } from '@/test-utils/events';
+import { emitSocketEvent } from '@/test-utils/fake-echo';
 import { nextProgramOf, userProgramOf } from '@/test-utils/programs';
 import { gettingStartedFixture } from '@/test-utils/getting-started';
 import { spyOnNotificationApi } from '@/test-utils/notifications';
@@ -361,6 +362,12 @@ describe('the first steps on the home (#1575)', () => {
       ['This place is yours'],
       'Add your first space',
     ],
+    [
+      'the invitation to an owner who is alone, before the spaces',
+      { nextStep: 'invite' as const, community: { ...community, member_count: 1 }, spaceGroups: [general] },
+      ['Invite your members', 'Spaces', 'Members'],
+      null,
+    ],
     ['who opens spaces to a member who sees none', {}, ['No space is open to you yet', 'Members'], null],
     ['the spaces when there is nothing else', { spaceGroups: [general] }, ['Spaces', 'Members'], null],
     ['the spaces in a personal community', { community: personal, spaceGroups: [general] }, ['Spaces'], null],
@@ -422,5 +429,20 @@ describe('the first steps on the home (#1575)', () => {
     render(homeWith({ community: personal, nextStep: 'first_space' }));
     await userEvent.click(screen.getByRole('button', { name: 'Add your first space' }));
     expect(within(await screen.findByRole('dialog')).getByLabelText('Name')).toHaveValue('Notes');
+  });
+
+  it('opens the settings at the field of the email address', () => {
+    render(homeWith({ nextStep: 'invite', spaceGroups: [general] }));
+    expect(screen.getByRole('link', { name: 'Invite people' })).toHaveAttribute('href', '/communities.settings#invitation-email');
+  });
+
+  it('asks for the next step again when a member joins or leaves', () => {
+    vi.mocked(router.reload).mockReset();
+    render(homeWith({ nextStep: 'invite', spaceGroups: [general] }));
+    expect(router.reload).not.toHaveBeenCalled();
+
+    act(() => emitSocketEvent('community.c1', 'community.members.changed', { community_cuid: 'c1' }));
+
+    expect(router.reload).toHaveBeenCalledWith({ only: ['community', 'nextStep'] });
   });
 });

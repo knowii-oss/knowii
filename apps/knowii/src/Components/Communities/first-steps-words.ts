@@ -29,6 +29,11 @@ export const FIRST_STEPS_WORDS = {
     name: 'Name',
     submit: 'Add the space',
   },
+  invite: {
+    title: 'Invite your members',
+    text: 'You are the only person here. Send an invitation by email, or share an invite link.',
+    button: 'Invite people',
+  },
   // The empty lists of a personal community: the words for a group do not fit one person
   personalLists: {
     posts: 'Write the first post. Only you see it.',

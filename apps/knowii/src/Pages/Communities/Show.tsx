@@ -27,8 +27,9 @@ import { ResourceCard } from '@/Components/Resources/ResourceCard';
 import CommunityMembersIcon from '@/Components/Communities/CommunityMembersIcon';
 import { GettingStartedCard } from '@/Components/Communities/GettingStartedCard';
 import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
+import { INVITATION_EMAIL_ID } from '@/Components/Communities/invitation-words';
 import { Link, router } from '@inertiajs/react';
-import { FaCircleInfo, FaGear, FaPlus } from 'react-icons/fa6';
+import { FaCircleInfo, FaGear, FaPlus, FaUserPlus } from 'react-icons/fa6';
 import type { BreadcrumbItem } from '@/Components/ui';
 import { Button, buttonClasses, Card, CardBody, CardHeader, cn, EmptyState, PageHeading } from '@/Components/ui';
 import { CatchUpCard } from '@/Components/Notifications/CatchUpCard';
@@ -62,6 +63,7 @@ interface Props {
 const TREE_PROPS = ['permissions', 'recentResources', 'nextEvents', 'nextStep', 'runningProgram', 'afterProgram'];
 
 const WORDS = FIRST_STEPS_WORDS.noSpace;
+const INVITE_WORDS = FIRST_STEPS_WORDS.invite;
 
 export default function CommunityPage(props: Props) {
   useSocket({
@@ -76,6 +78,13 @@ export default function CommunityPage(props: Props) {
         preserveState: false,
       });
     },
+  });
+
+  // A member joined or left: the count, and whether the owner is still alone
+  useSocket({
+    channel: { type: 'community', communityCuid: props.community.cuid },
+    event: 'community.members.changed',
+    callback: () => router.reload({ only: ['community', 'nextStep'] }),
   });
 
   // The person can have made the first space, done a step, or a line of "Getting started", since the tab kept this page
@@ -169,6 +178,25 @@ export default function CommunityPage(props: Props) {
               />
             ) : (
               spaces.length === 0 && <EmptyState titleAs="h2" icon="🌱" title={WORDS.memberTitle} description={WORDS.memberText} />
+            )}
+
+            {/* An owner who is alone: the way to the invitations, at the field of the email address */}
+            {props.nextStep === 'invite' && (
+              <EmptyState
+                titleAs="h2"
+                icon="👋"
+                title={INVITE_WORDS.title}
+                description={INVITE_WORDS.text}
+                action={
+                  <Link
+                    href={`${route(COMMUNITY_SETTINGS_URL, { communitySlug: props.community.slug })}#${INVITATION_EMAIL_ID}`}
+                    className={cn(buttonClasses(), 'min-h-11 md:min-h-10')}
+                  >
+                    <FaUserPlus aria-hidden="true" />
+                    {INVITE_WORDS.button}
+                  </Link>
+                }
+              />
             )}
 
             {spaces.length > 0 && hasNothingToShow && <SpacesCard community={props.community} spaces={spaces} />}

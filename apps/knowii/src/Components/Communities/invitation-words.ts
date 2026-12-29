@@ -1,4 +1,9 @@
 /**
+ * The field of the email address in the settings of a community. "Invite people" on the home opens the page there (#1575)
+ */
+export const INVITATION_EMAIL_ID = 'invitation-email';
+
+/**
  * The words of the screens of the invitations (#1390, ADR 0061), in one place. Each text marked [W] in the brief is a
  * proposal that the owner approves with the pictures: a word changes here, and nowhere else. The specs read these
  * values.

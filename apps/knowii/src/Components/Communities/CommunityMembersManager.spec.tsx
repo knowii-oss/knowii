@@ -127,6 +127,22 @@ describe('role hierarchy helpers (#1242)', () => {
 });
 
 describe('CommunityMembersManager', () => {
+  it('gives the focus to the email address when the home of the community sends the owner there (#1575)', async () => {
+    window.location.hash = '#invitation-email';
+    renderManager('owner');
+    expect(screen.getByLabelText('Invite by email')).toHaveFocus();
+    // The lists load after it, and leave the focus there
+    await screen.findByText('Pending invitations');
+    expect(screen.getByLabelText('Invite by email')).toHaveFocus();
+    window.location.hash = '';
+  });
+
+  it('leaves the focus where it is without that address', async () => {
+    renderManager('owner');
+    await screen.findByText('Pending invitations');
+    expect(document.body).toHaveFocus();
+  });
+
   const failure = { ok: false as const, status: 500, message: 'The server failed', errors: {} };
 
   it('shows a placeholder while the members and the invitations load, never the text of an empty list (#1588)', async () => {

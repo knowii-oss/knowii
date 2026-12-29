@@ -10,4 +10,6 @@ enum KnowiiCommunityNextStep: string
 {
     /** The community has no space yet, and the person manages the spaces */
     case FirstSpace = 'first_space';
+    /** The person is alone in a shared community, and nobody can come in yet: no invitation waits, no invite link is open */
+    case Invite = 'invite';
 }
