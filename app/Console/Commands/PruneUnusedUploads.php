@@ -32,14 +32,18 @@ class PruneUnusedUploads extends Command
             ->chunkById(200, function ($uploads) use ($dryRun, &$count) {
                 foreach ($uploads as $upload) {
                     /** @var Upload $upload */
-                    $count++;
                     if ($dryRun) {
+                        $count++;
                         $this->line("Would delete {$upload->path}");
 
                         continue;
                     }
-                    $upload->deleteFiles();
+                    // Its row stays with a file that stays, so the next run tries again
+                    if (! $upload->deleteFiles()) {
+                        continue;
+                    }
                     $upload->delete();
+                    $count++;
                     Log::info('Unused upload deleted', ['upload' => $upload->cuid, 'path' => $upload->path]);
                 }
             });

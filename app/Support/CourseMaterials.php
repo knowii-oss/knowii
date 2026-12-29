@@ -7,6 +7,7 @@ use App\Exceptions\BusinessException;
 use App\Models\CourseMaterial;
 use App\Models\Page;
 use App\Models\Space;
+use App\Support\Files\FilePlaces;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -120,7 +121,7 @@ final class CourseMaterials
             abort(404);
         }
 
-        $disk = Storage::disk($material->disk);
+        $disk = FilePlaces::open($material->disk) ?? abort(404);
         $fileName = $material->file_name ?? 'file';
         // Never shown inside the Knowii origin: always an attachment, and the browser must not guess another type
         $headers = [

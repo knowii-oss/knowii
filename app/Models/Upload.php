@@ -121,10 +121,12 @@ class Upload extends Model
 
     /**
      * Delete the original file and its smaller versions. The one place that does it: use it, never delete `path`.
+     *
+     * @return bool Whether the disk has none of them any more
      */
-    final public function deleteFiles(): void
+    final public function deleteFiles(): bool
     {
-        UploadFiles::delete($this->disk, $this->path, $this->sizes);
+        return UploadFiles::delete($this->disk, $this->path, $this->sizes);
     }
 
     /**
