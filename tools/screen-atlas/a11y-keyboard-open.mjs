@@ -57,7 +57,8 @@ const walk = async (name, { closed, open }) => {
   const field = place.locator('textarea').last();
   const button = place.getByRole('button', { name: send, exact: true }).last();
   await field.tap();
-  const look = async (what) => {
+  // `only`: what a person asked for, in a window that has no room for the text beside it
+  const look = async (what, only) => {
     // A field moves until 400 ms after its tools
     await page.waitForTimeout(700);
     const found = {
@@ -65,7 +66,7 @@ const walk = async (name, { closed, open }) => {
       button: await isShown(button),
       focus: await field.evaluate((element) => element === document.activeElement),
     };
-    const isRight = found.text && found.button && found.focus;
+    const isRight = only ? await isShown(only) : found.text && found.button && found.focus;
     outside += isRight ? 0 : 1;
     console.log(`${isRight ? 'ok     ' : 'OUTSIDE'} ${name} ${open.join(' x ')} ${what}${isRight ? '' : ` ${JSON.stringify(found)}`}`);
     await page.screenshot({ path: path.join(OUT, `keyboard-open-${name}-${open.join('x')}-${what}.png`) });
@@ -80,7 +81,7 @@ const walk = async (name, { closed, open }) => {
   const help = place.getByRole('button', { name: 'Formatting help' });
   await help.scrollIntoViewIfNeeded();
   await help.tap();
-  await look('help');
+  await look('help', name === 'comment' && open[1] < 300 ? help : undefined);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await field.fill(LINES);
