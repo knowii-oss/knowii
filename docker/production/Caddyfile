@@ -31,6 +31,7 @@
 	@files {
 		path_regexp ^/files/.*[^/]$
 		file
+		not path *.php
 	}
 	header @files Cache-Control "public, max-age=2592000, s-maxage=86400"
 
@@ -69,5 +70,14 @@
 		}
 	}
 
-	php_server
+	# Only the front page of the application runs as a program: it answers for every other address that names one
+	@program {
+		path_regexp (?i)\.php(/|$)
+		not path /index.php /index.php/*
+	}
+	rewrite @program /index.php
+
+	php_server {
+		try_files {path} index.php
+	}
 }

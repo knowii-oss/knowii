@@ -33,6 +33,11 @@ mkdir -p "$work/public" "$work/storage/app/public/$folder" "$work/storage/app/pr
 head -c 100000 /dev/urandom >"$work/storage/app/public/$folder/one.webp"
 echo 'SECRET' >"$work/storage/app/private/outside.webp"
 echo 'SECRET' >"$work/storage/app/outside.webp"
+mkdir -p "$work/public/build"
+for program in "$work/storage/app/public/$folder/page.php" "$work/storage/app/public/$folder/PAGE.PHP" "$work/storage/app/public/$folder/index.php" \
+    "$work/public/other.php" "$work/public/build/index.php"; do
+    echo "<?php echo 'ANOTHER PROGRAM';" >"$program"
+done
 ln -s /app/storage/app/public "$work/public/files"
 cat >"$work/public/index.php" <<'PHP'
 <?php
@@ -72,6 +77,14 @@ check 'the same image again: how long to keep it' "$keep" "$(headers "$one" -H "
 for address in "/files/$folder/none.webp" /files/avatars/none/a.webp /files/none; do
     check "$address goes to the application" 'THE APPLICATION' "$(curl -s "$base$address")"
     check "$address is not kept" 'cache-control: no-store' "$(headers "$address" | grep '^cache-control')"
+done
+
+# Only the front page of the application runs as a program
+for address in "/files/$folder/page.php" "/files/$folder/PAGE.PHP" "/files/$folder/page.php/more" "/files/$folder/page%2ephp" "/files/$folder/index.php" \
+    "/files/$folder/" "/files/$folder" /other.php /OTHER.PHP /other.php/more /build/index.php /build /index.php /index.php/more; do
+    check "$address goes to the front page" 'THE APPLICATION' "$(curl -s "$base$address")"
+    # The names of the build are kept for a year, whatever is there
+    [ "$address" = /build/index.php ] || check "$address has the time of the front page" 'cache-control: no-store' "$(headers "$address" | grep '^cache-control')"
 done
 
 # A folder has no list, and nobody keeps that answer
