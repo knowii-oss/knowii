@@ -1,0 +1,239 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { Author, SpaceEvent } from '@knowii/common';
+import { formatEventSoon, toDate, useTypedPage } from '@knowii/common';
+import { FaVideo } from 'react-icons/fa6';
+import { canStillJoin, isOver } from '@/Components/Events/event-state';
+import { Button, cn, useAccountTimeZone } from '@/Components/ui';
+import type { MakesConnection } from './connection';
+import { PeopleThere } from './PeopleThere';
+import type { RoomIds, RoomSessionState } from './room-session';
+import { RoomSession, hasSessionEnded } from './room-session';
+import { ROOM_WORDS, doorTime, roomTime } from './room-words';
+import { RoomFrame } from './RoomFrame';
+
+/**
+ * The client of the media server is in a file of its own, which the browser loads after "Join" only (room-bundle.spec.ts)
+ */
+const makesConnection: MakesConnection = async () => {
+  const { LiveKitConnection } = await import('./livekit-connection');
+  return new LiveKitConnection();
+};
+
+export interface EventRoomProps {
+  event: SpaceEvent;
+  ids: RoomIds;
+  now: Date;
+  /**
+   * The tests give a false one
+   */
+  makes?: MakesConnection;
+}
+
+/**
+ * The event takes place in a live room, and the reader may know where it is
+ */
+export const isInLiveRoom = (event: Pick<SpaceEvent, 'has_room' | 'can_view_location' | 'state'>): boolean =>
+  event.has_room === true && event.can_view_location && event.state === 'published';
+
+const OPENS_BEFORE_MS = 3_600_000;
+
+/**
+ * From one hour before the start until the last moment to join, the live room is what people come for: it stands before the details
+ */
+export const isRoomFirst = (event: SpaceEvent, now: Date): boolean =>
+  isInLiveRoom(event) && now.getTime() >= toDate(event.starts_at).getTime() - OPENS_BEFORE_MS && canStillJoin(event, now);
+
+const BACK_WORDS: Record<NonNullable<RoomSessionState['back']>, string> = {
+  left: ROOM_WORDS.youLeft,
+  over: ROOM_WORDS.over,
+  out: ROOM_WORDS.out,
+  elsewhere: ROOM_WORDS.elsewhere,
+  lost: ROOM_WORDS.lost,
+};
+
+/**
+ * "Live room" on the page of an event (#1933, rooms design 3): whether it is open and who is there, "Open the room" and "Join". It
+ * changes by itself. The page can lose the room while the person is in it, for example when the event is cancelled: the block then stays
+ * until it said what happened
+ */
+export function EventRoom({ event, ids, now, makes = makesConnection }: EventRoomProps) {
+  const isHere = isInLiveRoom(event);
+  const [session, setSession] = useState<RoomSession | null>(null);
+  const { starts_at: startsAt, ends_at: endsAt } = event;
+
+  // One session for each event and tab, outside of React. It starts with the first moment at which the event has a room
+  if (isHere && session === null) {
+    setSession(new RoomSession(ids, makes));
+  }
+  useEffect(() => session?.start({ starts_at: startsAt, ends_at: endsAt }), [session, startsAt, endsAt]);
+  // Another page ends it, until the small window of R3
+  useEffect(
+    () => () => {
+      void session?.leave();
+    },
+    [session],
+  );
+
+  return session === null ? null : <EventRoomBlock {...{ session, event, now, isHere }} />;
+}
+
+interface EventRoomBlockProps {
+  session: RoomSession;
+  event: SpaceEvent;
+  now: Date;
+  isHere: boolean;
+}
+
+function EventRoomBlock({ session, event, now, isHere }: EventRoomBlockProps) {
+  const { room, isKnown, noAnswer, back, opening, step } = useSyncExternalStore(session.subscribe, session.getState);
+  const user = useTypedPage().props.auth.user;
+  const zone = useAccountTimeZone();
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  // After the room, the focus and the eyes go to what happened. After the door, the button that opened it gets the focus from the
+  // dialog; when that button is gone, the title gets it
+  const lastStep = useRef(step);
+  useEffect(() => {
+    const before = lastStep.current;
+    lastStep.current = step;
+    if (step !== 'page' || before === 'page') {
+      return;
+    }
+    const timer = setTimeout(() => {
+      const isLost = document.activeElement === null || document.activeElement === document.body;
+      if (before === 'in' || isLost) {
+        heading.current?.focus();
+        heading.current?.scrollIntoView({ block: 'nearest' });
+      }
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [step]);
+
+  // The event has no room any more, and nothing is left to say about it. Or the reader may not know it: they were removed, or the
+  // rooms went off meanwhile
+  if ((!isHere && step === 'page' && back === null) || (isKnown && room === null && !noAnswer && step === 'page' && back === null)) {
+    return null;
+  }
+
+  const open = async () => {
+    setRefusal(null);
+    setRefusal(await session.open());
+  };
+
+  const people = room?.people ?? [];
+  const host = event.host?.name ?? null;
+  const opensAt = room ? toDate(room.opens_at) : new Date(toDate(event.starts_at).getTime() - OPENS_BEFORE_MS);
+  const isEarly = now < opensAt;
+  const isOpen = isHere && room?.open === true;
+  const hasEnded = !isOpen && (!isHere || isOver(event, now) || (room !== null && hasSessionEnded(room, event)));
+  const canEnter = isOpen && (room.can_join || room.can_run);
+  const canOpen = isHere && room !== null && !room.open && room.can_run && !isEarly && canStillJoin(event, now);
+  const backWords = back === null ? null : BACK_WORDS[back];
+  const why = hasEnded && room?.ended_because && hasSessionEnded(room, event) ? ROOM_WORDS.overBecause[room.ended_because] : undefined;
+
+  // One sentence says what is true now
+  const sentence = (): string => {
+    if (noAnswer) {
+      return ROOM_WORDS.noAnswer;
+    }
+    if (hasEnded) {
+      return ROOM_WORDS.over;
+    }
+    if (isOpen) {
+      return people.length === 0 ? ROOM_WORDS.nobodyThere : '';
+    }
+    if (isEarly) {
+      const time = formatEventSoon(opensAt, zone, now);
+      return room?.can_run ? ROOM_WORDS.youOpenFrom(time) : `${ROOM_WORDS.here} ${ROOM_WORDS.opensFrom(time)}`;
+    }
+    if (!isKnown) {
+      return ROOM_WORDS.here;
+    }
+    if (room?.can_run) {
+      return ROOM_WORDS.youOpen;
+    }
+    return host !== null && now >= toDate(event.starts_at) ? ROOM_WORDS.hostNotHere(host) : ROOM_WORDS.notOpen;
+  };
+  const text = sentence();
+  const closes =
+    isOpen && room.closes_at && room.closes_because
+      ? toDate(room.closes_at) > now
+        ? ROOM_WORDS.closes(roomTime(room.closes_at, zone), room.closes_because)
+        : ROOM_WORDS.closesNow
+      : null;
+  const me: Author = {
+    cuid: user?.cuid ?? '',
+    name: user?.name ?? '',
+    username: user?.username ?? '',
+    avatar_url: user?.avatar_url ?? null,
+  };
+
+  return (
+    <section
+      aria-labelledby="event-room-title"
+      className={cn(
+        'flex flex-col items-start gap-3 rounded-xl border p-4',
+        isOpen ? 'border-2 border-success bg-success/10' : 'border-border bg-surface',
+      )}
+    >
+      <h2
+        id="event-room-title"
+        ref={heading}
+        tabIndex={-1}
+        className="flex scroll-mt-24 items-center gap-2 rounded-sm text-lg font-extrabold focus-visible:outline-2 focus-visible:outline-primary"
+      >
+        <FaVideo aria-hidden="true" className={isOpen ? 'text-success' : 'text-muted'} />
+        {isOpen ? ROOM_WORDS.open : ROOM_WORDS.title}
+      </h2>
+      {/* Polite, and never the focus: the page changes by itself when the room opens */}
+      <div role="status" aria-live="polite" className="flex flex-col gap-1">
+        {isOpen && <span className="sr-only">{ROOM_WORDS.open}.</span>}
+        {backWords !== null && backWords !== text && <p className="font-bold">{backWords}</p>}
+        {text !== '' && (
+          <p>
+            {text} {why}
+          </p>
+        )}
+        {isOpen && people.length > 0 && (
+          <p className="wrap-anywhere">
+            <PeopleThere people={people} form="words" />
+          </p>
+        )}
+        {closes !== null && <p>{closes}</p>}
+      </div>
+      {isOpen && <PeopleThere people={people} form="pictures" />}
+      {room && !room.open && !room.can_run && !hasEnded && event.location_visibility === 'members' && (
+        <p className="text-sm text-muted">{ROOM_WORDS.firstIn(room.max_people)}</p>
+      )}
+      {canEnter && (
+        <Button size="lg" className="max-sm:w-full" onClick={session.toDoor}>
+          {back === null ? ROOM_WORDS.join : ROOM_WORDS.joinAgain}
+        </Button>
+      )}
+      {canOpen && (
+        <Button
+          size="lg"
+          className="max-sm:w-full"
+          variant={hasEnded ? 'secondary' : 'primary'}
+          loading={opening}
+          onClick={() => void open()}
+        >
+          {hasEnded ? ROOM_WORDS.openAgain : ROOM_WORDS.openRoom}
+        </Button>
+      )}
+      {refusal !== null && !isOpen && (
+        <p role="alert" className="font-bold text-danger-text">
+          {refusal}
+        </p>
+      )}
+      <RoomFrame
+        {...{ session, me }}
+        title={event.title}
+        when={doorTime(event.starts_at, zone, now)}
+        endsAt={event.ends_at}
+        hostName={host}
+      />
+    </section>
+  );
+}
