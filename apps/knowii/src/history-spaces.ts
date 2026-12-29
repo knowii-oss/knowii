@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { forgetTextsOfClosedSpaces, forgetTextsOfCommunity } from './Components/Chat/typed-texts';
+import { forgetTextsOfClosedSpaces, forgetTextsOfCommunity } from './typed-texts';
 
 /*
  * When the access to a space ends, the tab forgets the pages of that space. Inertia keeps each page in the history of the

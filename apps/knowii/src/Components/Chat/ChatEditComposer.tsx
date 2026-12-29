@@ -1,6 +1,6 @@
 import type { ChatMessage } from '@knowii/common';
 import { ChatComposer } from './ChatComposer';
-import type { TypedText } from './typed-texts';
+import type { TypedText } from '@/typed-texts';
 
 export interface ChatEditComposerProps {
   message: ChatMessage;

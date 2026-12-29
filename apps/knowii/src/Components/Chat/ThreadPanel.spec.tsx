@@ -7,7 +7,7 @@ import { AppDataProvider } from '@knowii/common';
 import { UNDER_NAME } from '@/Components/Members/MemberIdentity';
 import { spyOnFollowApi } from '@/test-utils/notifications';
 import { ThreadPanel } from './ThreadPanel';
-import { typedText } from './typed-texts';
+import { typedText } from '@/typed-texts';
 import type { ThreadPanelProps } from './ThreadPanel';
 
 vi.mock('./ChatMessageItem', () => ({

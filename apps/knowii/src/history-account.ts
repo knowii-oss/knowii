@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { forgetTypedTexts } from './Components/Chat/typed-texts';
+import { forgetTypedTexts } from './typed-texts';
 import { forgetProgramDrafts } from './Components/Programs/stored-draft';
 import { forgetHistory } from './history-spaces';
 
