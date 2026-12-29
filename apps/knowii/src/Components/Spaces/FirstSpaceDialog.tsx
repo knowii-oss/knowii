@@ -3,7 +3,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { router } from '@inertiajs/react';
 import type { Space } from '@knowii/common';
-import { knowiiApiClient, SPACE_TYPE_LABELS, SPACE_TYPES, spaceFormSchema, useAppData } from '@knowii/common';
+import { firstPostingPolicy, knowiiApiClient, SPACE_TYPE_LABELS, SPACE_TYPES, spaceFormSchema, useAppData } from '@knowii/common';
 import { Button, Dialog, DialogCloseButton, InputError, InputLabel, Radio, TextInput } from '@/Components/ui';
 import type { FirstSpaceType } from '@/Components/Communities/first-steps-words';
 import { FIRST_SPACE_NAMES, FIRST_STEPS_WORDS, PERSONAL_FIRST_SPACE_NAMES } from '@/Components/Communities/first-steps-words';
@@ -65,7 +65,7 @@ export function FirstSpaceDialog({ open, communityCuid, personal, spaceHref, onC
       emoji: '',
       type,
       visibility: 'members',
-      posting_policy: 'members',
+      posting_policy: firstPostingPolicy(type, personal),
     });
     if (!result.ok) {
       settle();
@@ -100,6 +100,7 @@ export function FirstSpaceDialog({ open, communityCuid, personal, spaceHref, onC
         }
       }}
       onAfterClose={() => form.reset(initialValues)}
+      hasUnsavedChanges={dirtyFields.name === true && !busy}
       title={WORDS.title}
       footer={
         <>

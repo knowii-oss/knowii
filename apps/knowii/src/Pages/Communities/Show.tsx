@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import type {
   Community,
@@ -31,7 +31,18 @@ import { INVITATION_EMAIL_ID } from '@/Components/Communities/invitation-words';
 import { Link, router } from '@inertiajs/react';
 import { FaCircleInfo, FaGear, FaPlus, FaUserPlus } from 'react-icons/fa6';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Button, buttonClasses, Card, CardBody, CardHeader, cn, EmptyState, PageHeading } from '@/Components/ui';
+import {
+  Button,
+  buttonClasses,
+  Card,
+  CardBody,
+  CardHeader,
+  cn,
+  EmptyState,
+  focusTargetClasses,
+  PageHeading,
+  useFocusAfterEmptyBox,
+} from '@/Components/ui';
 import { CatchUpCard } from '@/Components/Notifications/CatchUpCard';
 import { NextEvents } from '@/Components/Events/NextEvents';
 import { AfterProgramCard } from '@/Components/Programs/AfterProgramCard';
@@ -80,11 +91,13 @@ export default function CommunityPage(props: Props) {
     },
   });
 
-  // A member joined or left: the count, and whether the owner is still alone
+  // The first member joined: the count, and the owner is not alone any more. Only this owner listens: in a large community,
+  // each join would load the home of everybody again
   useSocket({
     channel: { type: 'community', communityCuid: props.community.cuid },
     event: 'community.members.changed',
-    callback: () => router.reload({ only: ['community', 'nextStep'] }),
+    callback: () => router.reload({ only: ['community', 'nextStep'], onHttpException: () => false, onNetworkError: () => false }),
+    enabled: props.nextStep === 'invite',
   });
 
   // The person can have made the first space, done a step, or a line of "Getting started", since the tab kept this page
@@ -103,9 +116,11 @@ export default function CommunityPage(props: Props) {
   const spaces = props.spaceGroups.flatMap((group) => group.spaces ?? []);
   const hasResourcesSpace = spaces.some((space) => !isLockedSpace(space) && space.type === 'resources');
   // The cards of the spaces come first when there is one. Without them, the home is the way to the spaces
-  const hasNothingToShow =
-    recentResources.length === 0 && props.nextEvents.length === 0 && !props.runningProgram && !props.afterProgram && !props.gettingStarted;
+  const hasNothingToShow = recentResources.length === 0 && props.nextEvents.length === 0 && !props.runningProgram && !props.afterProgram;
   const [addsFirstSpace, setAddsFirstSpace] = useState(false);
+  // The box of the first space can go with the focus on its button: another manager adds a space
+  const content = useRef<HTMLDivElement>(null);
+  useFocusAfterEmptyBox(content, props.nextStep === 'first_space');
 
   return (
     <AppLayout
@@ -143,7 +158,12 @@ export default function CommunityPage(props: Props) {
         </PageHeading>
         <div className="flex flex-col gap-6 lg:flex-row">
           {/* First Column */}
-          <div className={cn('flex min-w-0 flex-col gap-6', isPersonal ? 'grow' : 'lg:w-4/5')}>
+          <div
+            ref={content}
+            data-focus-place
+            tabIndex={-1}
+            className={cn('flex min-w-0 flex-col gap-6', isPersonal ? 'grow' : 'lg:w-4/5', focusTargetClasses)}
+          >
             {/* The program of the member (#1864): one press to the next step. It is first, because the member came back for it */}
             {props.runningProgram ? (
               <UserProgramCard
@@ -170,14 +190,29 @@ export default function CommunityPage(props: Props) {
                 title={isPersonal ? WORDS.personalTitle : WORDS.title}
                 description={isPersonal ? WORDS.personalText : WORDS.text}
                 action={
-                  <Button className="min-h-11 md:min-h-10" onClick={() => setAddsFirstSpace(true)}>
+                  <Button onClick={() => setAddsFirstSpace(true)}>
                     <FaPlus aria-hidden="true" />
                     {WORDS.button}
                   </Button>
                 }
               />
             ) : (
-              spaces.length === 0 && <EmptyState titleAs="h2" icon="🌱" title={WORDS.memberTitle} description={WORDS.memberText} />
+              spaces.length === 0 && (
+                <EmptyState
+                  titleAs="h2"
+                  icon="🌱"
+                  title={WORDS.memberTitle}
+                  description={WORDS.memberText}
+                  // A moderator who manages the spaces and sees none
+                  action={
+                    props.permissions.canManageSpaces && (
+                      <Link href={route(COMMUNITY_SETTINGS_URL, { communitySlug: props.community.slug })} className={buttonClasses()}>
+                        {WORDS.settings}
+                      </Link>
+                    )
+                  }
+                />
+              )
             )}
 
             {/* An owner who is alone: the way to the invitations, at the field of the email address */}
@@ -190,7 +225,7 @@ export default function CommunityPage(props: Props) {
                 action={
                   <Link
                     href={`${route(COMMUNITY_SETTINGS_URL, { communitySlug: props.community.slug })}#${INVITATION_EMAIL_ID}`}
-                    className={cn(buttonClasses(), 'min-h-11 md:min-h-10')}
+                    className={buttonClasses()}
                   >
                     <FaUserPlus aria-hidden="true" />
                     {INVITE_WORDS.button}
@@ -225,7 +260,7 @@ export default function CommunityPage(props: Props) {
                       ))}
                     </ul>
                   ) : (
-                    <EmptyState size="inline" title="No resources yet." />
+                    <EmptyState size="inline" title="No resources yet" description="Useful links will show here." />
                   )}
                 </CardBody>
               </Card>
@@ -256,6 +291,7 @@ export default function CommunityPage(props: Props) {
           )}
         </div>
         <FirstSpaceDialog
+          key={props.community.cuid}
           open={addsFirstSpace}
           communityCuid={props.community.cuid}
           personal={isPersonal}

@@ -10,6 +10,7 @@ use App\Models\InviteLink;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\CommunityNextStep;
 
 // What the home of a community offers first (#1575): the server says it, because a person does not see every space
 
@@ -75,7 +76,7 @@ test('the owner of a personal community gets the first space, and nothing after 
     expect(nextStepOf($personal, $owner))->toBeNull();
 });
 
-test('a reload of the other props of the home does not ask for the next step', function () {
+test('a reload of the other props of the home does not send the next step', function () {
     $this->actingAs($this->c['owner'])->get(route('communities.show', ['communitySlug' => $this->c['community']->slug]))
         ->assertInertia(fn ($page) => $page->reloadOnly('nextEvents', fn ($page) => $page->has('nextEvents')->missing('nextStep'))
             ->reloadOnly('nextStep', fn ($page) => $page->where('nextStep', 'first_space')->missing('nextEvents')));
@@ -117,6 +118,17 @@ test('an invitation that waits is enough, an invitation that ended is not', func
     $this->travel(CommunityInvitation::VALIDITY_DAYS)->days();
     $this->travel(1)->minutes();
     expect(nextStepOf($community, $community->owner))->toBe('invite');
+});
+
+test('an invitation of another community does not count', function () {
+    $community = communityOfOne();
+    communityOfOne()->communityInvitations()->create(['email' => 'new.person@example.com', 'role' => 'member']);
+
+    expect(nextStepOf($community, $community->owner))->toBe('invite');
+});
+
+test('a person who cannot invite gets no invitation step', function () {
+    expect(CommunityNextStep::of(User::factory()->create(), communityOfOne()))->toBeNull();
 });
 
 test('an open invite link is enough, a link that lets nobody in is not', function (string $state, ?string $step) {

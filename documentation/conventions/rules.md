@@ -55,10 +55,10 @@ The names of things are in [naming.md](naming.md). These rules are for every tex
 1. Plain English, short sentences, the active voice. Sentence case in titles, buttons and labels: "New community", not "New Community". American spelling.
 2. No "Please", no "successfully", no exclamation mark.
 3. A button names its action: "Add the space", never "OK" or "Submit". A person who cannot do the action gets no button (`EmptyState`, the page props `permissions`).
-4. An empty place says what will be here, who sees it, and what to do first (#1575, #1589). It never says "yet" about things that exist and that this person does not see.
+4. An empty place says what will be here and what to do first (#1575, #1589). It names who sees it when the page does not show it. It never says "yet" about things that can exist and that this person does not see.
 5. A text says only what the product does today, and it is exact: who reads a message, what a deletion takes, what cannot change later.
 6. A personal community has one person: its texts do not speak of members, of a team or of a group.
-7. The words of a feature live in one module beside it (`*-words.ts` or `*-texts.ts`), so that a word changes in one place.
+7. The words that two components of a feature share live in one module beside them (`*-words.ts` or `*-texts.ts`), so that a word changes in one place.
 
 ## Definition of done
 

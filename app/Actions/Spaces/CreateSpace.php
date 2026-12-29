@@ -28,13 +28,12 @@ class CreateSpace implements CreatesSpaces
      */
     final public function create(User $user, Community $community, array $input): Space
     {
-        Log::info('Processing request to create a space', ['community' => $community->cuid]);
-
         Gate::forUser($user)->authorize('manageSpaces', $community);
+        Log::info('Processing request to create a space', ['community' => $community->cuid]);
 
         PlainText::clean($input, ['name', 'emoji'], ['description']);
         /** @var array{name: string, description?: string|null, emoji?: string|null, type: string, visibility: string, posting_policy?: string, space_group_cuid?: string, access_groups?: list<string>, url?: string, comments_enabled?: bool|int|string} $validated */
-        $validated = Validator::make($input, SpaceInputRules::create())->validate();
+        $validated = Validator::make($input, SpaceInputRules::create(), SpaceInputRules::MESSAGES)->validate();
         SpaceInputRules::refusePublicInPersonalCommunity($community, $validated['visibility']);
         SpaceInputRules::refuseCommentsOfOtherTypes(KnowiiSpaceType::from($validated['type']), $validated);
 

@@ -33,7 +33,7 @@ test('the first space of a community makes the first space group', function () {
         ->assertJsonPath('data.slug', 'general');
 
     $group = $this->community->spaceGroups()->sole();
-    expect($group->name)->toBe(Constants::FIRST_SPACE_GROUP_NAME)
+    expect($group->name)->toBe('Spaces')
         ->and($group->position)->toBe(0)
         ->and($answer->json('data.space_group_cuid'))->toBe($group->cuid);
 
@@ -94,7 +94,7 @@ test('a space for access groups names its space group: the groups of that space 
     $this->actingAs($this->c['owner'])
         ->postJson(ApiRoutes::path(ApiRoutes::COMMUNITY_SPACES, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid]), spaceWithoutGroup(['visibility' => 'groups']))
         ->assertStatus(400)
-        ->assertJsonStructure(['errors' => ['space_group_cuid']]);
+        ->assertJsonPath('errors.space_group_cuid.0', 'Choose the space group of a space for access groups');
 
     expect($this->community->spaces()->count())->toBe(0);
 });

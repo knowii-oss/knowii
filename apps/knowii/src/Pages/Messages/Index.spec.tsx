@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { router } from '@inertiajs/react';
@@ -70,11 +70,12 @@ function pageWith(
   canStart = true,
   conversation: Conversation | null = null,
   conversations: Conversation[] = conversation ? [conversation] : [],
+  of: Partial<Community> = {},
 ) {
   return (
     <AppDataProvider>
       <MessagesPage
-        community={community}
+        community={{ ...community, ...of }}
         spaceGroups={[]}
         conversations={conversations}
         conversation={conversation}
@@ -179,6 +180,26 @@ describe('the Messages page without a conversation (#1589)', () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    [
+      'a person who is alone, when there will be somebody to write to',
+      true,
+      { member_count: 1 },
+      'Nobody else is here yet. When people join, you can write to them here.',
+    ],
+    [
+      'the person of a personal community',
+      false,
+      { visibility: 'personal' as const, member_count: 1 },
+      'A personal community has no direct messages.',
+    ],
+  ])('tells %s, without a button', (_who, canStart, of, words) => {
+    renderPage(null, canStart, null, [], of);
+
+    expect(screen.getByText(words)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'New message' })).toBeNull();
+  });
+
   it('says that the messages are off, without a button', () => {
     renderPage(null, false);
 
@@ -193,6 +214,28 @@ describe('the Messages page without a conversation (#1589)', () => {
     expect(screen.getByText('Choose a conversation')).toBeInTheDocument();
     expect(screen.queryByText('Your direct messages')).toBeNull();
     expect(screen.getAllByRole('button', { name: 'New message' })).toHaveLength(1);
+  });
+
+  it('says beside a list that the messages are off, and shows an open conversation that is in no list', () => {
+    const { unmount } = renderPage(null, false, null, [withQuinn]);
+    expect(screen.getByText('Direct messages are turned off in this community.')).toBeInTheDocument();
+    unmount();
+
+    renderPage(null, true, withQuinn, []);
+    expect(screen.getByText('The conversation')).toBeInTheDocument();
+    expect(screen.queryByText('Your direct messages')).toBeNull();
+  });
+
+  it('gives the focus to the conversation that came while the dialog was open', async () => {
+    const { rerender } = renderPage(null);
+    screen.getByRole('button', { name: 'New message' }).focus();
+    await userEvent.keyboard('{Enter}');
+    await screen.findByRole('dialog', { name: 'New message' });
+    rerender(pageWith(null, true, null, [withQuinn]));
+
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.getByRole('link', { name: /Quinn Hidden/ })).toHaveFocus());
   });
 
   it('gives the focus to the list when the first message of another member comes in', async () => {

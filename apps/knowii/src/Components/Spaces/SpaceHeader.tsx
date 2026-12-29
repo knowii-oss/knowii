@@ -98,7 +98,7 @@ export function SpaceHeader({ community, space, folds = false }: SpaceHeaderProp
                   ? 'Access groups only'
                   : 'Members only'}
           </span>
-          {space.posting_policy === 'moderators' && (
+          {space.posting_policy === 'moderators' && community.visibility !== 'personal' && (
             <span className="rounded-full border border-border px-2 py-0.5">{SPACE_POSTING_POLICY_LABELS.moderators}</span>
           )}
         </p>

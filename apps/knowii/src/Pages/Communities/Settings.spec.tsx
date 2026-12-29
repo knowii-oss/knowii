@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { AccessGroup, Community, CommunityPermissions } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { router } from '@inertiajs/react';
+import * as history from '@/history-moves';
 import { MODERATION_RULES, SPAM_RULE } from '@/test-utils/moderation-rules';
 import { sentenceText } from '@/test-utils/sentence-text';
 import CommunitySettingsPage from './Settings';
@@ -347,6 +348,23 @@ describe('the storage in the community settings (#1909)', () => {
     renderPage({ canViewStorage: false });
     expect(screen.queryByRole('region', { name: 'Storage' })).not.toBeInTheDocument();
     expect(read).not.toHaveBeenCalled();
+  });
+});
+
+describe('the settings after "Back" (#1575)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['read the spaces again: the first one can be there now', true, 1],
+    ['read nothing again at a usual visit', false, 0],
+  ])('%s', (_what, fromHistory, times) => {
+    vi.spyOn(history, 'cameFromHistory').mockReturnValue(fromHistory);
+    vi.mocked(router.reload).mockClear();
+    renderPage({ canManageSpaces: true });
+
+    expect(vi.mocked(router.reload).mock.calls.filter(([options]) => options?.only?.join() === 'spaceGroups')).toHaveLength(times);
   });
 });
 

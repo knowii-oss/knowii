@@ -31,7 +31,9 @@ describe('EmptyState', () => {
 
   it.each(['box', 'inline'] as const)('keeps the action in the %s form', (size) => {
     render(<EmptyState size={size} title="No tags yet" action={<Button>New tag</Button>} />);
-    expect(screen.getByRole('button', { name: 'New tag' })).toBeInTheDocument();
+    const button = screen.getByRole('button', { name: 'New tag' });
+    // 44 px on a touch screen, for each button and each link in it
+    expect(button.parentElement).toHaveClass('[&_:is(a,button)]:touch-target');
   });
 
   it('has a heading only when the page asks for one', () => {

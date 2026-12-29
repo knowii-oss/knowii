@@ -30,7 +30,7 @@ export type SpacePostingPolicy = z.infer<typeof spacePostingPolicySchema>;
 export const SPACE_TYPE_LABELS: Record<SpaceType, { name: string; description: string; emoji: string }> = {
   discussion: { name: 'Discussion', description: 'Posts with comments and reactions', emoji: '💬' },
   chat: { name: 'Chat', description: 'Real-time messages with threads', emoji: '⚡' },
-  pages: { name: 'Pages', description: 'Guides and notes, in the order that you choose', emoji: '📄' },
+  pages: { name: 'Pages', description: 'Guides and notes, in a fixed order', emoji: '📄' },
   course: { name: 'Course', description: 'Ordered lessons with videos', emoji: '🎓' },
   resources: { name: 'Resources', description: 'Useful links: articles, videos, books, tools', emoji: '🔗' },
   // #1294, ADR 0026: a navigation item that opens a page outside Knowii
@@ -50,6 +50,12 @@ export const SPACE_VISIBILITY_LABELS: Record<SpaceVisibility, string> = {
  * Who reads the spaces of a personal community, whatever their visibility: it has one member (#1575)
  */
 export const PERSONAL_SPACE_READERS = 'Only you';
+
+/**
+ * Who can post in a new space at first. The team plans the events (#1513, ADR 0053); a personal community has one person
+ */
+export const firstPostingPolicy = (type: SpaceType, personal: boolean): SpacePostingPolicy =>
+  type === 'events' && !personal ? 'moderators' : 'members';
 
 export const SPACE_POSTING_POLICY_LABELS: Record<SpacePostingPolicy, string> = {
   members: 'All members can post',

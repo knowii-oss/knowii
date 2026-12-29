@@ -266,6 +266,8 @@ describe('CommunityAboutPage', () => {
     expect(screen.queryByRole('region', { name: 'What moderators can do' })).toBeNull();
     expect(screen.queryByText('Members')).toBeNull();
     expect(screen.queryByText('No description yet.')).toBeNull();
+    // One part, one column
+    expect(screen.getByRole('region', { name: 'What you can do' }).parentElement).not.toHaveClass('@3xl:grid-cols-2');
     const you = within(screen.getByRole('region', { name: 'What you can do' }));
     expect(you.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       'Read and write in every space',

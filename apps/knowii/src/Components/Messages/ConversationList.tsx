@@ -31,7 +31,7 @@ export function ConversationList({ communitySlug, conversations, activeCuid, cur
         const last = conversation.last_message;
 
         return (
-          <li key={conversation.cuid}>
+          <li key={conversation.cuid} data-list-item>
             <Link
               href={route(CONVERSATION_URL, { communitySlug, conversationCuid: conversation.cuid })}
               preserveScroll

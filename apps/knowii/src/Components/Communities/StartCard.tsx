@@ -42,7 +42,7 @@ export function StartCard({ onCreate }: { onCreate: () => void }) {
             title={WORDS.create}
             text={WORDS.createText}
             action={
-              <Button className="min-h-11 md:min-h-10" onClick={onCreate}>
+              <Button className="touch-target" onClick={onCreate}>
                 <FaPlus aria-hidden="true" />
                 {WORDS.createButton}
               </Button>

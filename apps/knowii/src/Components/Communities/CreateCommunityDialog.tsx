@@ -33,7 +33,7 @@ interface CreateCommunityDialogProps {
    */
   sharedLimit?: string | null | undefined;
   /**
-   * No choice "Personal": "Start your own community" (#1575) is for a person who has no shared community yet
+   * No choice "Personal": "Start your own community" (#1575) is for a person who has a personal one already
    */
   sharedOnly?: boolean;
 }

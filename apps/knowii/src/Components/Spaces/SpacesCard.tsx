@@ -81,7 +81,7 @@ export function SpacesCard({ community, spaces }: { community: Community; spaces
       <CardBody>
         <ul className="flex flex-col divide-y divide-border">
           {spaces.slice(0, MAX_SPACES).map((space) => (
-            <li key={space.cuid}>
+            <li key={space.cuid} data-list-item>
               <SpaceRow space={space} href={route(SPACE_URL, { communitySlug: community.slug, spaceSlug: space.slug })} />
             </li>
           ))}

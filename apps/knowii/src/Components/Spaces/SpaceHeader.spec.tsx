@@ -91,10 +91,10 @@ describe('the fold of the header of a chat', () => {
 });
 
 describe('who reads a space', () => {
-  const renderIn = (visibility: Community['visibility'], reads: Space['visibility']) =>
+  const renderIn = (visibility: Community['visibility'], reads: Space['visibility'], posts: Space['posting_policy'] = 'members') =>
     render(
       <AppDataProvider>
-        <SpaceHeader community={{ ...community, visibility }} space={{ ...space, visibility: reads }} />
+        <SpaceHeader community={{ ...community, visibility }} space={{ ...space, visibility: reads, posting_policy: posts }} />
       </AppDataProvider>,
     );
 
@@ -102,6 +102,16 @@ describe('who reads a space', () => {
     renderIn('personal', 'members');
     expect(screen.getByText('Only you')).toBeInTheDocument();
     expect(screen.queryByText('Members only')).toBeNull();
+  });
+
+  it('says who posts in a shared community only', () => {
+    const words = 'Only the team can post (owner, admins, moderators)';
+    const { unmount } = renderIn('private', 'members', 'moderators');
+    expect(screen.getByText(words)).toBeInTheDocument();
+    unmount();
+
+    renderIn('personal', 'members', 'moderators');
+    expect(screen.queryByText(words)).toBeNull();
   });
 
   it.each([

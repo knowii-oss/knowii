@@ -18,6 +18,9 @@ final class SpaceInputRules
 {
     public const string PERSONAL_COMMUNITY_MESSAGE = 'A personal community has no public space';
 
+    // The words of the framework name the field, not what to do
+    public const array MESSAGES = ['space_group_cuid.required_if' => 'Choose the space group of a space for access groups'];
+
     /**
      * @return array<string, list<string|object>>
      */

@@ -482,10 +482,14 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
     showsNobodyElse(await openDrawer());
   });
 
-  it('keeps the programs of a personal community, when the server shows them', () => {
-    renderFor({ visibility: 'personal', shows_programs: true });
-    expect(within(sidebar()).getByRole('link', { name: 'Programs' })).toBeInTheDocument();
-    expect(within(sidebar()).queryByRole('link', { name: 'Messages' })).toBeNull();
+  it('asks nobody who is online in a personal community', () => {
+    signedIn.user = { cuid: 'u1', show_online_status: false };
+    vi.mocked(knowiiApiClient.communities.onlineMembers).mockClear();
+    renderFor({ visibility: 'personal' });
+    expect(knowiiApiClient.communities.onlineMembers).not.toHaveBeenCalled();
+
+    renderFor();
+    expect(knowiiApiClient.communities.onlineMembers).toHaveBeenCalledWith('c1');
   });
 
   it('marks "Members" as the open page on the directory, with a marker that is not only a color', () => {

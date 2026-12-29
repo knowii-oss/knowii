@@ -351,6 +351,48 @@ describe('SpaceTreeEditor: the spaces shown locked (#1421, design 6.3)', () => {
     expect(create).toHaveBeenCalledWith('community', expect.objectContaining({ name: 'General' }));
   });
 
+  it('says "Only you" for each space of a personal community, and nothing about a team (#1575)', () => {
+    render(
+      <AppDataProvider>
+        <SpaceTreeEditor communityCuid="community" spaceHref={spaceHref} spaceGroups={groups} onChanged={vi.fn()} personalCommunity />
+      </AppDataProvider>,
+    );
+    expect(screen.getAllByText(/ · Only you$/)).toHaveLength(2);
+    expect(screen.queryByText(/Members only|Team posts/)).toBeNull();
+  });
+
+  it('starts with pages called "Notes" in a personal community (#1575)', async () => {
+    render(
+      <AppDataProvider>
+        <SpaceTreeEditor communityCuid="community" spaceHref={spaceHref} spaceGroups={[]} onChanged={vi.fn()} personalCommunity />
+      </AppDataProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Add your first space' }));
+    expect(within(await screen.findByRole('dialog')).getByLabelText('Name')).toHaveValue('Notes');
+  });
+
+  it.each(['the button', 'the dialog'])(
+    'keeps the focus in the section when the first space of another person comes, from %s',
+    async (from) => {
+      const editor = (spaceGroups: SpaceGroup[]) => (
+        <AppDataProvider>
+          <SpaceTreeEditor communityCuid="community" spaceHref={spaceHref} spaceGroups={spaceGroups} onChanged={vi.fn()} />
+        </AppDataProvider>
+      );
+      const { rerender } = render(editor([]));
+      screen.getByRole('button', { name: 'Add your first space' }).focus();
+      if (from === 'the dialog') {
+        await userEvent.keyboard('{Enter}');
+        await screen.findByRole('dialog');
+      }
+      rerender(editor(groups));
+      if (from === 'the dialog') {
+        await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+      }
+      await waitFor(() => expect(screen.getByRole('region', { name: 'Spaces' })).toHaveFocus());
+    },
+  );
+
   it('offers a space group once there is one (#1575)', () => {
     renderEditor();
     expect(screen.getByRole('button', { name: 'Add a space group' })).toBeInTheDocument();

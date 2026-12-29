@@ -149,6 +149,19 @@ describe('FirstSpaceDialog (#1575)', () => {
     await waitFor(() => expect(create).toHaveBeenCalledWith('c1', expect.objectContaining({ name: 'Journal', type: 'discussion' })));
   });
 
+  it.each([
+    ['the team plans the events of a shared community (ADR 0053)', false, 'moderators'],
+    ['one person has the personal community', true, 'members'],
+  ])('sends who can post for "Events": %s', async (_why, personal, policy) => {
+    const create = created();
+    renderDialog(personal);
+    const dialog = await openDialog();
+    await userEvent.click(dialog.getByRole('radio', { name: /^Events/ }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Add the space' }));
+
+    await waitFor(() => expect(create).toHaveBeenCalledWith('c1', expect.objectContaining({ type: 'events', posting_policy: policy })));
+  });
+
   it('offers no link space: a page outside Knowii is no first place', async () => {
     renderDialog();
     const dialog = await openDialog();
@@ -190,11 +203,52 @@ describe('FirstSpaceDialog (#1575)', () => {
 
     expect(await screen.findByText('A community can have at most 200 spaces')).toBeInTheDocument();
     expect(dialog.getByLabelText('Name')).toHaveValue('Field notes');
+    expect(dialog.getByLabelText('Name')).toHaveFocus();
     expect(router.visit).not.toHaveBeenCalled();
 
     await userEvent.click(dialog.getByRole('button', { name: 'Add the space' }));
     await waitFor(() => expect(router.visit).toHaveBeenCalledTimes(1));
     expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows what the server says about the name at the field', async () => {
+    vi.spyOn(knowiiApiClient.communities.spaces, 'create').mockResolvedValue({
+      ok: false,
+      message: 'The name is not possible',
+      status: 400,
+      errors: { name: ['Use another name'] },
+    } as never);
+    renderDialog();
+    const dialog = await openDialog();
+    await userEvent.click(dialog.getByRole('button', { name: 'Add the space' }));
+
+    expect(await dialog.findByText('Use another name')).toBeInTheDocument();
+    expect(dialog.getByLabelText('Name')).toHaveAccessibleDescription('Use another name');
+  });
+
+  it('asks before it loses a name that the person wrote (#1563)', async () => {
+    const onClose = renderDialog();
+    const dialog = await openDialog();
+    await userEvent.clear(dialog.getByLabelText('Name'));
+    await userEvent.type(dialog.getByLabelText('Name'), 'Field notes{Escape}');
+
+    expect(await screen.findByRole('dialog', { name: 'Discard your text?' })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('selects the suggestion when the name gets the focus, so that the first letter replaces it', async () => {
+    renderDialog();
+    const dialog = await openDialog();
+    const name = dialog.getByLabelText<HTMLInputElement>('Name');
+    name.setSelectionRange(0, 0);
+    act(() => name.focus());
+    expect([name.selectionStart, name.selectionEnd]).toEqual([0, 'General'.length]);
+  });
+
+  it('gives each type 44 px', async () => {
+    renderDialog();
+    const dialog = await openDialog();
+    dialog.getAllByRole('radio').forEach((radio) => expect(radio.closest('label')).toHaveClass('min-h-11'));
   });
 
   it('starts again with the suggestion after "Cancel"', async () => {

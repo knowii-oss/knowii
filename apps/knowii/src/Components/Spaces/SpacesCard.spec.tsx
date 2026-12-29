@@ -35,7 +35,7 @@ describe('SpacesCard (#1575)', () => {
     const links = screen.getAllByRole('link');
     expect(links.map((link) => link.getAttribute('href'))).toEqual(['/spaces.show/garden/general', '/spaces.show/garden/guides']);
     expect(links[0]).toHaveTextContent('🌱GeneralPosts with comments and reactions');
-    expect(links[1]).toHaveTextContent('📄GuidesGuides and notes, in the order that you choose');
+    expect(links[1]).toHaveTextContent('📄GuidesGuides and notes, in a fixed order');
     links.forEach((link) => expect(link).toHaveClass('min-h-11'));
     expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
   });
@@ -59,6 +59,12 @@ describe('SpacesCard (#1575)', () => {
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noreferrer');
     expect(link).toHaveTextContent('(opens in a new tab)');
+  });
+
+  it('opens the page of a link space whose address is no web address: that page explains it', () => {
+    const url = ['javascript', 'alert(1)'].join(':');
+    render(<SpacesCard community={community} spaces={[spaceFixture('shop', { name: 'Shop', type: 'link', url })]} />);
+    expect(screen.getByRole('link', { name: /^Shop/ })).toHaveAttribute('href', '/spaces.show/garden/shop');
   });
 
   it('shows eight spaces, and says where the others are', () => {

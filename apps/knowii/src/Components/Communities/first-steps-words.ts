@@ -1,10 +1,10 @@
 import type { SpaceType } from '@knowii/common';
+import { REPORT_MESSAGE_CONTEXT } from '@knowii/common';
 
 /**
- * Who reads a direct message, exactly (ADR 0081). WARNING: the number is REPORT_MESSAGE_CONTEXT of Constants.php
+ * Who reads a direct message (ADR 0081)
  */
-export const WHO_READS_MESSAGES =
-  'Other members and the team do not see your messages here. When someone reports a message, the team sees it and up to 5 messages before it.';
+export const WHO_READS_MESSAGES = `Other members and the team do not see your messages here. When someone reports a message, the team sees it and up to ${REPORT_MESSAGE_CONTEXT} messages before it.`;
 
 /**
  * The words of the first minutes of a person and of a community (#1575, #1589)
@@ -25,8 +25,9 @@ export const FIRST_STEPS_WORDS = {
     personalText: 'Only you see it. Add a space for your notes, your links or a course that you prepare.',
     button: 'Add your first space',
     // True also when there are spaces that this person does not see: the words do not tell it
-    memberTitle: 'No space is open to you yet',
-    memberText: 'The owner and the admins open spaces for members. They then show in the list of spaces.',
+    memberTitle: 'No space is open to you',
+    memberText: 'The team opens spaces for members. They then show in the list of spaces.',
+    settings: 'Manage the spaces',
   },
   firstSpace: {
     title: 'Your first space',
@@ -52,6 +53,8 @@ export const FIRST_STEPS_WORDS = {
     text: `Write to one member or to a small group. ${WHO_READS_MESSAGES}`,
     button: 'New message',
     off: 'Direct messages are turned off in this community.',
+    personal: 'A personal community has no direct messages.',
+    alone: 'Nobody else is here yet. When people join, you can write to them here.',
     choose: 'Choose a conversation',
   },
   notifications: 'When you join a community, its spaces show here.',

@@ -73,7 +73,7 @@ A member tag is a label that the managers of a community put on its members, for
 | Method and path | What it does |
 |---|---|
 | `GET /communities/{community}/member-tags` | The tags, by name. A manager gets every tag with `members_count`; another member gets the tags of the members with `members_count` null. Ability `member-tags:read` |
-| `POST /communities/{community}/member-tags` | Create a tag: `name` (2 to 32 characters, one line, no invisible format character, unique without the case), `color` (`gray` by default, `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`), `visibility` (`managers` by default, or `members`). 100 tags per community at most. Owner and admins. Ability `member-tags:write` |
+| `POST /communities/{community}/member-tags` | Create a tag: `name` (2 to 32 characters, one line, no invisible format character, unique without the case), `color` (`gray` by default, `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`), `visibility` (`managers` by default, or `members`). 100 tags per community at most. A personal community takes none: a validation error on `community`. Owner and admins. Ability `member-tags:write` |
 | `PATCH /communities/{community}/member-tags/{tag}` | Change the fields of the request. Owner and admins. Ability `member-tags:write` |
 | `DELETE /communities/{community}/member-tags/{tag}` | Delete the tag: every member who has it loses it. 204. Owner and admins. Ability `member-tags:write` |
 | `GET /communities/{community}/member-tags/{tag}/members` | The members who have the tag, by name, as authors, with `limit` and `offset`. Managers only, for both visibilities. Ability `member-tags:read` |

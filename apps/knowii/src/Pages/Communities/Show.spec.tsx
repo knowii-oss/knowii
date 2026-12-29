@@ -2,7 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
-import type { AfterProgram, CatchUp, Community, CommunityPermissions, GettingStarted, SpaceEvent, UserProgram } from '@knowii/common';
+import type {
+  AfterProgram,
+  CatchUp,
+  Community,
+  CommunityPermissions,
+  CommunityResource,
+  GettingStarted,
+  SpaceEvent,
+  UserProgram,
+} from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { eventFixture } from '@/test-utils/events';
 import { emitSocketEvent } from '@/test-utils/fake-echo';
@@ -252,6 +261,8 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
     expect(screen.getAllByRole('region').map((region) => region.getAttribute('data-testid'))).toEqual([
       'getting-started-card',
       'catch-up-card',
+      // The spaces, the resources and the members
+      null,
       null,
       null,
     ]);
@@ -337,6 +348,14 @@ describe('the first steps on the home (#1575)', () => {
   );
   const personal: Community = { ...community, name: "Nina's place", visibility: 'personal', member_count: 1 };
   const general = spaceGroupFixture([spaceFixture('general', { name: 'General' })]);
+  const resource = {
+    cuid: 'r1',
+    name: 'A good read',
+    slug: 'a-good-read',
+    level: 'unknown',
+    type: 'article',
+    resource: { name: 'A good read', url: 'https://example.com/read' },
+  } as unknown as CommunityResource;
   const titles = () => screen.getAllByRole('heading', { level: 2 }).map((title) => title.textContent);
 
   beforeEach(() => {
@@ -368,8 +387,21 @@ describe('the first steps on the home (#1575)', () => {
       ['Invite your members', 'Spaces', 'Members'],
       null,
     ],
-    ['who opens spaces to a member who sees none', {}, ['No space is open to you yet', 'Members'], null],
+    ['who opens spaces to a member who sees none', {}, ['No space is open to you', 'Members'], null],
+    [
+      'the same to a moderator who sees only the empty group of a hidden space',
+      { spaceGroups: [spaceGroupFixture([])] },
+      ['No space is open to you', 'Members'],
+      null,
+    ],
     ['the spaces when there is nothing else', { spaceGroups: [general] }, ['Spaces', 'Members'], null],
+    ['the resources, and no list of spaces', { spaceGroups, recentResources: [resource] }, ['Recent resources', 'Members'], null],
+    [
+      'the spaces, and no resources, beside a locked place for them',
+      { spaceGroups: [spaceGroupFixture([lockedSpaceFixture('library', { type: 'resources' })])] },
+      ['Spaces', 'Members'],
+      null,
+    ],
     ['the spaces in a personal community', { community: personal, spaceGroups: [general] }, ['Spaces'], null],
     ['the spaces before an empty place for resources', { spaceGroups }, ['Spaces', 'Recent resources', 'Members'], null],
     [
@@ -384,30 +416,57 @@ describe('the first steps on the home (#1575)', () => {
       ['Next events', 'Members'],
       null,
     ],
-    ['the program, and no list of spaces', { spaceGroups: [general], runningProgram: userProgramOf() }, null, null],
     [
-      '"Getting started", and no list of spaces',
+      'the program, and no list of spaces',
+      { spaceGroups: [general], runningProgram: userProgramOf() },
+      ['🌱Notes that work', 'Members'],
+      null,
+    ],
+    [
+      'what comes after a program, and no list of spaces',
+      {
+        spaceGroups: [general],
+        afterProgram: {
+          completed: { cuid: 'p1', title: 'Notes that work' },
+          next: nextProgramOf('p2', { title: 'Letters' }),
+          other_programs: null,
+        },
+      },
+      ['Letters', 'Members'],
+      null,
+    ],
+    [
+      '"Getting started", then the spaces',
       { spaceGroups: [general], gettingStarted: gettingStartedFixture() },
-      ['Getting started', 'Members'],
+      ['Getting started', 'Spaces', 'Members'],
       null,
     ],
   ])('shows %s', async (_what, props, expected, button) => {
     const { container } = render(homeWith(props));
 
-    if (expected === null) {
-      expect(titles()).not.toContain('Spaces');
-      expect(titles().length).toBeGreaterThan(1);
-    } else {
-      expect(titles()).toEqual(expected);
-    }
+    expect(titles()).toEqual(expected);
     // No button that the person cannot use
     expect(screen.queryAllByRole('button', { name: 'Add your first space' })).toHaveLength(button === null ? 0 : 1);
     expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
   });
 
-  it('says who sees a personal community', () => {
+  it.each([
+    ['has the way to the settings for a moderator who manages the spaces', true, 1],
+    ['has no way to the settings for another member', false, 0],
+  ])('without an open space, the home %s', (_what, canManageSpaces, links) => {
+    render(homeWith({ permissions: { ...permissions, canManageSpaces } }));
+    expect(screen.getByText('The team opens spaces for members. They then show in the list of spaces.')).toBeInTheDocument();
+    expect(screen.queryAllByRole('link', { name: 'Manage the spaces' })).toHaveLength(links);
+  });
+
+  it('tells an owner who is alone how to invite', () => {
+    render(homeWith({ nextStep: 'invite', spaceGroups: [general] }));
+    expect(screen.getByText('You are the only person here. Send an invitation by email, or share an invite link.')).toBeInTheDocument();
+  });
+
+  it('says who sees a personal community, over the whole width', () => {
     render(homeWith({ community: personal, nextStep: 'first_space' }));
-    expect(screen.getByText(/^Only you see it\./)).toBeInTheDocument();
+    expect(screen.getByText(/^Only you see it\./).closest('[data-focus-place]')).toHaveClass('grow');
     expect(screen.queryByRole('link', { name: 'See the team' })).toBeNull();
   });
 
@@ -425,6 +484,36 @@ describe('the first steps on the home (#1575)', () => {
     expect(create).toHaveBeenCalledWith('c1', expect.objectContaining({ name: 'General', type: 'discussion' }));
   });
 
+  it('keeps the dialog and its name when a space of another manager takes the box away, then goes to that space', async () => {
+    const { rerender } = render(homeWith({ nextStep: 'first_space' }));
+    screen.getByRole('button', { name: 'Add your first space' }).focus();
+    await userEvent.keyboard('{Enter}');
+    const name = () => within(screen.getByRole('dialog', { name: 'Your first space' })).getByLabelText('Name');
+    await screen.findByRole('dialog', { name: 'Your first space' });
+    await userEvent.type(name(), 'Field notes');
+
+    rerender(homeWith({ nextStep: null, spaceGroups: [general] }));
+    expect(name()).toHaveValue('Field notes');
+
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(screen.getByRole('link', { name: /General/ })).toHaveFocus());
+  });
+
+  it('keeps the focus in the content when the box goes away without a dialog', () => {
+    const { rerender } = render(homeWith({ nextStep: 'first_space' }));
+    screen.getByRole('button', { name: 'Add your first space' }).focus();
+    rerender(homeWith({ nextStep: null, spaceGroups: [general] }));
+    expect(document.activeElement).toHaveAttribute('data-focus-place');
+  });
+
+  it('starts the dialog again for another community', async () => {
+    const { rerender } = render(homeWith({ nextStep: 'first_space' }));
+    rerender(homeWith({ community: { ...personal, cuid: 'c2' }, nextStep: 'first_space' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add your first space' }));
+    expect(within(await screen.findByRole('dialog')).getByLabelText('Name')).toHaveValue('Notes');
+  });
+
   it('suggests notes in a personal community', async () => {
     render(homeWith({ community: personal, nextStep: 'first_space' }));
     await userEvent.click(screen.getByRole('button', { name: 'Add your first space' }));
@@ -436,13 +525,22 @@ describe('the first steps on the home (#1575)', () => {
     expect(screen.getByRole('link', { name: 'Invite people' })).toHaveAttribute('href', '/communities.settings#invitation-email');
   });
 
-  it('asks for the next step again when a member joins or leaves', () => {
+  it('does not load the home of the others again when somebody joins', () => {
+    vi.mocked(router.reload).mockReset();
+    render(homeWith({ spaceGroups: [general] }));
+
+    act(() => emitSocketEvent('community.c1', 'community.members.changed', { community_cuid: 'c1' }));
+
+    expect(router.reload).not.toHaveBeenCalled();
+  });
+
+  it('asks for the next step of an owner who is alone again when the first member joins', () => {
     vi.mocked(router.reload).mockReset();
     render(homeWith({ nextStep: 'invite', spaceGroups: [general] }));
     expect(router.reload).not.toHaveBeenCalled();
 
     act(() => emitSocketEvent('community.c1', 'community.members.changed', { community_cuid: 'c1' }));
 
-    expect(router.reload).toHaveBeenCalledWith({ only: ['community', 'nextStep'] });
+    expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['community', 'nextStep'] }));
   });
 });

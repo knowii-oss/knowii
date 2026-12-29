@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { router } from '@inertiajs/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { Space, SpaceGroup } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
+import { spaceFixture } from '@/test-utils/spaces';
 import { SpaceDialog } from './SpaceDialog';
 
 // Built at run time: a literal script URL is a lint error
@@ -532,6 +533,18 @@ describe('SpaceDialog in a personal community', () => {
 
     expect(within(dialog).getByText('Only you')).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: /Who can read/ })).toBeNull();
+  });
+
+  it('asks nothing about who posts or what others get, for a new space and for one that exists (#1575)', async () => {
+    renderDialog(undefined, true);
+    const dialog = await screen.findByRole('dialog', { name: 'New space' });
+    expect(within(dialog).queryByText('Who can post')).toBeNull();
+    cleanup();
+
+    renderDialog(spaceFixture('notes', { name: 'Notes', type: 'pages', space_group_cuid: 'sg1' }), true);
+    const edit = await screen.findByRole('dialog');
+    expect(within(edit).queryByText('Who can post')).toBeNull();
+    expect(within(edit).queryByText('What members get by default')).toBeNull();
   });
 
   it('offers a public space in a shared community', async () => {
