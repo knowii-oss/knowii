@@ -339,7 +339,7 @@ An operator can give an instance plans ([ADR 0090](../adr/0090-plans-are-configu
 
 No route buys or changes a plan for a manager. An administrator of the instance gives one (see "The plans that an administrator gives").
 
-What the plan of a community does not give is a 403 with `metadata.reason`, after the check of the right. It is never about your token or your role, so read `metadata.reason` before you say so. `message` is for the person, and what is there already stays and works.
+What the plan of a community does not give is a 403 with `metadata.reason`, after the check of the right. For now, only the programs answer so: a storage that is full is a 409, and a live room that the plan does not have is an error of the field `has_room`, a 400. The 403 is never about your token or your role, so read `metadata.reason` before you say so. `message` is for the person, and what is there already stays and works.
 
 | `metadata.reason` | Who gets it | What else is in `metadata` |
 | ----------------- | ----------- | -------------------------- |
@@ -418,7 +418,7 @@ The body of `PUT .../path` is `{"stages": [{"steps": [...]}]}`, in the order of 
 3. A stage or a step that is not in the body goes.
 4. A target is something that you can read, and that your token can read. What you cannot read, what is in another community and what does not exist get the same 422. A section heading and a link space are not a step, a target is a step of a program once, and a lesson is not a step beside its whole course.
 
-`PATCH` and `PUT .../path` take `expected_version`, the `version` that you read. When the stored one is another one, nothing is saved, and the 409 holds the program of now in `data`. Without it, the request replaces what is stored. A request that changes nothing gives 200 and keeps the `version`. The refusals come in this order: 404 for a program that you do not see, with the body of one that does not exist; 403 without the right; 400 for the shape of the body and 422 for a limit; 409; 422 for a rule, on its place (`stages.0.steps.3.target`), and 403 with `metadata.reason` when the plan of the community has no programs and the path has more steps than before.
+`PATCH` and `PUT .../path` take `expected_version`, the `version` that you read. When the stored one is another one, nothing is saved, and the 409 holds the program of now in `data`. Without it, the request replaces what is stored. A request that changes nothing gives 200 and keeps the `version`. The refusals come in this order: 404 for a program that you do not see, with the body of one that does not exist; 403 without the right; 400 for the shape of the body and 422 for a limit; 409; 422 for a rule, on its place (`stages.0.steps.3.target`); 403 with `metadata.reason` when the plan of the community has no programs and the path has more steps than before; and 422 when a published program would have no outcome, no step or no group.
 
 ## Notifications, follows and levels
 
