@@ -1,5 +1,8 @@
 <?php
 
+use App\Enums\KnowiiPlanGate;
+use App\Exceptions\PlanRefusalException;
+
 /*
  * What a plan can refuse has few writers, and each one asks the gate (#1910, ADR 0090). This test reads the code, so it finds a new
  * FILE that writes such a thing. PlanGateWritersTest finds a new way inside a file.
@@ -98,6 +101,16 @@ test('only one file publishes a program, and it asks', function () {
 
     expect($publishes)->toBe(['app/Actions/Programs/PublishProgram.php'])
         ->and(planGateCode()['app/Actions/Programs/PublishProgram.php'])->toContain('$gate->programs($user)');
+});
+
+test('the client knows the same gates and the same reasons', function () {
+    $common = dirname(__DIR__, 2).'/libs/common/src/lib';
+    $constants = (string) file_get_contents("{$common}/constants.ts");
+
+    expect((string) file_get_contents("{$common}/types/plan-refusal.schema.ts"))
+        ->toContain("export const PLAN_GATES = ['".implode("', '", array_column(KnowiiPlanGate::cases(), 'value'))."'] as const;")
+        ->and($constants)->toContain("export const PLAN_REQUIRED_REASON = '".PlanRefusalException::PLAN_REQUIRED."';")
+        ->and($constants)->toContain("export const NOT_AVAILABLE_REASON = '".PlanRefusalException::NOT_AVAILABLE."';");
 });
 
 test('one class refuses, and one class has the words', function () {

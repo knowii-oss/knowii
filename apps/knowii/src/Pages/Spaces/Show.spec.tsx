@@ -110,15 +110,18 @@ describe('SpacePage, the marks "Free preview" of the list (#1881)', () => {
 
 describe('SpacePage, "Make a program from this course" (#1865)', () => {
   it.each([
-    [['programs'], true],
-    [[], false],
-  ])('needs the feature of the instance (#1908): %j', (features, offered) => {
+    [['programs'], null, true],
+    [[], null, false],
+    // No button and no notice: the page "Programs" says it (#1910)
+    [['programs'], { programs: { message: 'Programs are in the plan Oak.' } }, false],
+  ])('needs the feature of the instance (#1908) and a plan that has it (#1910): %j, %j', (features, closed, offered) => {
     shared.features = features;
     const course = {
       ...props,
       space: { ...props.space, type: 'course', visibility: 'members' },
       pages: [{ cuid: 'p1', slug: 'first', title: 'First', type: 'page', parent_cuid: null, position: 0 }],
       permissions: { canManageSpaces: true, canManagePages: true },
+      closed_gates: closed,
     };
     render(
       <AppDataProvider>
@@ -128,6 +131,7 @@ describe('SpacePage, "Make a program from this course" (#1865)', () => {
     );
 
     expect(screen.queryByRole('button', { name: 'Make a program from this course' }) !== null).toBe(offered);
+    expect(screen.queryByText('Programs are in the plan Oak.')).toBeNull();
     shared.features = ['programs'];
   });
 });

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useEffect, useRef } from 'react';
 import { Link } from '@inertiajs/react';
 import { FaCheck, FaCircleExclamation, FaCircleInfo, FaRotateLeft } from 'react-icons/fa6';
+import { PLAN_REFUSAL_WORDS } from '@/Components/Communities/plan-refusal-words';
 import { Button, cn } from '@/Components/ui';
 import type { Missing } from './path-editor';
 import { PROGRAM_WORDS } from './program-words';
@@ -180,6 +181,12 @@ export function SaveBar(props: SaveBarProps) {
             <button type="button" className={`${lineLink} shrink-0`} onClick={onShowConflict}>
               See what changed
             </button>
+          )}
+          {/* In a new tab: what is not saved stays here */}
+          {note?.planUrl !== undefined && (
+            <a href={note.planUrl} target="_blank" rel="noreferrer" className={cn(lineLink, 'inline-flex shrink-0 items-center')}>
+              {PLAN_REFUSAL_WORDS.seePlans} <span className="sr-only">{PLAN_REFUSAL_WORDS.inNewTab}</span>
+            </a>
           )}
           {onSaveAsNew !== undefined && (
             <button type="button" className={`${lineLink} shrink-0`} onClick={onSaveAsNew}>

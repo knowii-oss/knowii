@@ -272,7 +272,17 @@ describe('CommunityShell for a visitor (#1387)', () => {
 });
 
 // What a page of a community can have, asked again when the access may have changed. The lock page has its free lessons (#1881)
-const SHELL_PROPS = ['community', 'spaceGroups', 'space', 'programs', 'program', 'canManage', 'canManageMembers', 'freePreviews'];
+const SHELL_PROPS = [
+  'community',
+  'spaceGroups',
+  'space',
+  'programs',
+  'program',
+  'canManage',
+  'canManageMembers',
+  'freePreviews',
+  'closed_gates',
+];
 
 // A space group with a public space: the globe shows to a member only (#1579)
 const publicGroups: NavigationSpaceGroup[] = [
@@ -418,7 +428,9 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
     renderFor();
 
     emitSocketEvent('community.c1', 'community.programs.changed', { community_cuid: 'c1' });
-    expect(reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['community', 'programs', 'program', 'canManage'] }));
+    expect(reload).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ only: ['community', 'programs', 'program', 'canManage', 'closed_gates'] }),
+    );
 
     // A step is open or closed with its space
     emitSocketEvent('community.c1', 'community.space_tree.changed', { community_cuid: 'c1' });

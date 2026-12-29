@@ -20,6 +20,15 @@ describe('the message of a refusal', () => {
     expect(markRefusalToast(refusal, '', { type: 'lesson', free_preview: isFree })).toMatchObject({ severity: 'error' });
   });
 
+  it('leads to the plans when the plan of the community does not give it, for a person who may read them (#1910)', () => {
+    const refusal = { ok: false as const, status: 403, message: 'Programs are in the plan Oak.', errors: {}, isRule: true as const };
+    expect(refusalToast({ ...refusal, planUrl: '/tests/plan' }, 'The program is not made.')).toMatchObject({
+      summary: 'Programs are in the plan Oak.',
+      action: { label: 'See the plans', href: '/tests/plan' },
+    });
+    expect(refusalToast(refusal, 'The program is not made.')).not.toHaveProperty('action');
+  });
+
   it('is one too when a lesson or a stage is gone', () => {
     actionFailed('put /lessons/1', ['Not here any more']);
     expect(outdatedToast({ ok: false, status: 404, message: 'Not here any more', errors: {} }, 'This lesson is gone.')).toEqual({

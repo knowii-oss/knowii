@@ -1,5 +1,6 @@
 import type { ApiResult, Community, Program, ProgramStep, ToastMessage } from '@knowii/common';
 import { actionThatFailedWith, HttpStatus, knowiiApiClient, LOGIN_URL, PROGRAM_URL, PROGRAMS_URL, REFUSAL_WORDS } from '@knowii/common';
+import { PLAN_REFUSAL_WORDS } from '@/Components/Communities/plan-refusal-words';
 import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
 import { isTried } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
@@ -35,7 +36,11 @@ export function refusalToast(refusal: Refusal, what: string): ToastMessage {
         failedAction: actionThatFailedWith(refusal.message),
       };
     default:
-      return { severity: 'error', summary: refusal.message };
+      return {
+        severity: 'error',
+        summary: refusal.message,
+        ...(refusal.planUrl === undefined ? {} : { action: { label: PLAN_REFUSAL_WORDS.seePlans, href: refusal.planUrl } }),
+      };
   }
 }
 

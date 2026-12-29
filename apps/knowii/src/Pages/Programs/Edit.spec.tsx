@@ -1,7 +1,8 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import axe from 'axe-core';
-import type { Program } from '@knowii/common';
+import userEvent from '@testing-library/user-event';
+import type { ClosedGates, Program } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
 import { programOf, PROGRAM_COMMUNITY, programStepOf } from '@/test-utils/programs';
 import EditProgramPage from './Edit';
@@ -46,6 +47,9 @@ afterAll(() => {
   Object.defineProperty(globalThis, 'route', { value: previousRoute, writable: true });
 });
 
+// The tab keeps what a person wrote
+beforeEach(() => window.sessionStorage.clear());
+
 const show = (program: Program | null) =>
   render(
     <AppDataProvider>
@@ -53,6 +57,73 @@ const show = (program: Program | null) =>
     </AppDataProvider>,
   );
 const violations = async () => (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations;
+
+describe('the page of the editor when the plan of the community has no programs (#1910)', () => {
+  const viewOf = (program: Program | null, closed: ClosedGates) => (
+    <AppDataProvider>
+      <EditProgramPage community={PROGRAM_COMMUNITY} spaceGroups={[]} program={program} closed_gates={closed} />
+    </AppDataProvider>
+  );
+  const noPrograms = { programs: { message: 'Programs are in the plan Oak.', plan_url: '/tests/plan' } };
+  const noSteps = {
+    steps: { message: 'You can correct this program. New steps, and publishing it, are in the plan Oak.', plan_url: '/tests/plan' },
+  };
+  const title = () => screen.queryByRole('textbox', { name: 'Title' });
+
+  it('has the notice in the place of the editor of a new program, until the plan has programs', async () => {
+    const { rerender } = render(viewOf(null, noPrograms));
+
+    expect(screen.getByRole('heading', { level: 1, name: 'New program' })).toBeInTheDocument();
+    expect(screen.getByText('Programs are in the plan Oak.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See the plans' })).toHaveAttribute('href', '/tests/plan');
+    expect(title()).toBeNull();
+    expect(await violations()).toEqual([]);
+
+    rerender(viewOf(null, null));
+    expect(title()).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'See the plans' })).toBeNull();
+  });
+
+  it('keeps a new program that a person writes when the plan ends meanwhile', async () => {
+    const { rerender } = render(viewOf(null, null));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), 'Letters');
+
+    rerender(viewOf(null, noPrograms));
+    expect(title()).toHaveValue('Letters');
+    expect(title()).toHaveFocus();
+    expect(screen.getByText('Programs are in the plan Oak.')).toBeInTheDocument();
+    // Nothing that is written is lost: the plans open beside it
+    expect(screen.getByRole('link', { name: 'See the plans (in a new tab)' })).toHaveAttribute('target', '_blank');
+  });
+
+  it('keeps the editor of a program of before, and says at the top what does not work', async () => {
+    render(
+      viewOf(programOf([programStepOf('a', { own_title: null, target_title: 'Step a', gone: false })], { state: 'published' }), noSteps),
+    );
+
+    expect(screen.getByText(noSteps.steps.message)).toBeInTheDocument();
+    expect(title()).toHaveValue('Notes that work');
+    expect(screen.getByRole('button', { name: 'Step a' })).toBeInTheDocument();
+    expect(await violations()).toEqual([]);
+  });
+
+  // Before a program goes out of the catalog: the way back is closed too
+  it.each([
+    ['Back to draft', 'Take this program back to draft?', 'until you publish it again'],
+    ['Archive the program', 'Archive this program?', 'You can publish it again.'],
+  ])('says in the question of "%s" that the way back is closed', async (item, question, wayBack) => {
+    const program = programOf([programStepOf('a', { own_title: null, target_title: 'Step a', gone: false })], { state: 'published' });
+    const { rerender } = render(viewOf(program, noSteps));
+    await userEvent.click(screen.getByRole('button', { name: 'More for this program' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: item }));
+
+    const dialog = await screen.findByRole('dialog', { name: question });
+    expect(dialog).toHaveTextContent('You cannot publish it again at the moment: the top of this page says why.');
+    expect(dialog).not.toHaveTextContent(wayBack);
+    rerender(viewOf(program, null));
+    expect(dialog).toHaveTextContent(wayBack);
+  });
+});
 
 describe('the page of the editor of programs (#1863)', () => {
   it('is the page of a new program, empty, under the programs of the community', async () => {

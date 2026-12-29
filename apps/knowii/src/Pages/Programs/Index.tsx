@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import type { Community, CourseForProgram, NavigationSpaceGroup, Program } from '@knowii/common';
+import type { ClosedGates, Community, CourseForProgram, NavigationSpaceGroup, Program } from '@knowii/common';
 import { COMMUNITY_URL, NEW_PROGRAM_URL } from '@knowii/common';
 import { FaArrowsUpDown, FaPlus, FaRoute } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
+import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
 import { HaveCourse } from '@/Components/Programs/HaveCourse';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { ProgramCard } from '@/Components/Programs/ProgramCard';
@@ -25,12 +26,16 @@ interface Props {
    * For the empty catalog of the people who write the programs
    */
   course?: CourseForProgram | null;
+  /**
+   * What the plan of the community does not give (#1910), for the people who write the programs
+   */
+  closed_gates?: ClosedGates;
 }
 
 /**
  * The programs of a community (#1862, design 6.1). The shell loads the list again after a live event
  */
-export default function ProgramsPage({ community, spaceGroups, programs: loaded, canManage, course }: Props) {
+export default function ProgramsPage({ community, spaceGroups, programs: loaded, canManage, course, closed_gates: closed }: Props) {
   const [wantsOrder, setWantsOrder] = useState(false);
   // The order of the last move, until the page loads its programs again
   const [order, setOrder] = useState<{ of: Program[]; cuids: string[] } | null>(null);
@@ -40,7 +45,8 @@ export default function ProgramsPage({ community, spaceGroups, programs: loaded,
   const published = programs.filter((program) => program.state !== 'draft' && program.state !== 'archived');
   const archived = programs.filter((program) => program.state === 'archived');
 
-  const newProgram = canManage && (
+  const noNewProgram = closed?.programs;
+  const newProgram = canManage && noNewProgram === undefined && (
     <LinkButton href={route(NEW_PROGRAM_URL, { communitySlug: community.slug })} className="touch-target">
       <FaPlus aria-hidden="true" className="size-3.5" />
       {PROGRAM_WORDS.newProgram}
@@ -105,6 +111,7 @@ export default function ProgramsPage({ community, spaceGroups, programs: loaded,
               </div>
             )}
           </div>
+          {noNewProgram && programs.length > 0 && <PlanRefusal notice={noNewProgram} className="readable-width -mt-4" />}
           {ordering && (
             <div className="readable-width flex flex-col gap-4">
               <p className="text-muted">{PROGRAM_WORDS.orderHelp}</p>
@@ -123,7 +130,9 @@ export default function ProgramsPage({ community, spaceGroups, programs: loaded,
                     {newProgram}
                     <HaveCourse community={community} course={course} />
                   </div>
-                ) : undefined
+                ) : (
+                  noNewProgram && <PlanRefusal notice={noNewProgram} className="text-left" />
+                )
               }
             />
           )}

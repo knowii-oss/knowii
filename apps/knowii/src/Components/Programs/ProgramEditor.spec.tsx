@@ -465,6 +465,24 @@ describe('a first program', () => {
     await user.click(button('Publish'));
     await waitFor(() => expect(status()).toHaveTextContent(words));
     expect(button('Publish')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /See the plans/ })).toBeNull();
+  });
+
+  it('says that the plan of the community has no programs, with the way to the plans beside the page (#1910)', async () => {
+    const { user } = open(three());
+    calls.publish.mockResolvedValueOnce({ ...refusal(403, 'Programs are in the plan Oak.'), isRule: true, planUrl: '/tests/plan' });
+    await user.click(button('Publish'));
+    await saysOnly('Saved as a draft. Not published: Programs are in the plan Oak.');
+    const link = screen.getByRole('link', { name: 'See the plans (in a new tab)' });
+    expect(link).toHaveAttribute('href', '/tests/plan');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(await violations()).toEqual([]);
+
+    // It goes with its note
+    await user.type(title(), '!');
+    await user.click(button('Save the draft'));
+    await waitFor(() => expect(status()).toHaveTextContent('Saved'));
+    expect(screen.queryByRole('link', { name: /See the plans/ })).toBeNull();
   });
 });
 
@@ -722,6 +740,17 @@ describe('a save that is refused', () => {
     // The same button sends it again
     await user.click(button('Save the draft'));
     await waitFor(() => expect(status()).toHaveTextContent('Saved'));
+  });
+
+  it('leads to the plans beside the page when the plan has no new steps, and keeps what was added (#1910)', async () => {
+    const { user } = open(three());
+    await user.type(title(), '!');
+    const words = 'New steps are in the plan Oak. Take out what you added to save the rest.';
+    calls.update.mockResolvedValueOnce({ ...refusal(403, words), isRule: true, planUrl: '/tests/plan' });
+    await user.click(button('Save the draft'));
+    await saysOnly(`Not saved: ${words}`);
+    expect(screen.getByRole('link', { name: 'See the plans (in a new tab)' })).toHaveAttribute('href', '/tests/plan');
+    expect(title()).toHaveValue('Notes that work!');
   });
 
   it('puts the words of the server at the step and at the field that they are about', async () => {

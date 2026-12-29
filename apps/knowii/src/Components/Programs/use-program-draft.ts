@@ -54,6 +54,10 @@ export type EditorPlace = Missing['at'] | keyof ProgramWords | DoorField | 'save
 export interface SaveNote {
   kind: 'saved' | 'error' | 'info';
   text: string;
+  /**
+   * The plan of the community does not give it, and the person can see the plans there (#1910)
+   */
+  planUrl?: string | undefined;
 }
 
 /**
@@ -346,8 +350,8 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
     stayOn(now, true);
   }, [theirs, dirty, conflictOpen, busy, program, base, show, stayOn]);
 
-  const fail = (text: string, place?: EditorPlace) => {
-    setNote({ kind: 'error', text });
+  const fail = (text: string, place?: EditorPlace, planUrl?: string) => {
+    setNote({ kind: 'error', text, planUrl });
     if (place !== undefined) {
       goTo(place);
     }
@@ -390,6 +394,7 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
           : `Not saved: ${steps.size} steps need a repair.`
         : saveRefusalText(result, isNew),
       field ?? firstOf(steps),
+      result.planUrl,
     );
   };
 
@@ -470,7 +475,7 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
       if (published.isRule) {
         // The message of a program that cannot be published is general: its fields say what to do
         const [line] = Object.values(published.errors).flat();
-        fail(`${saidSaved} Not published: ${line ?? published.message}`);
+        fail(`${saidSaved} Not published: ${line ?? published.message}`, undefined, published.planUrl);
         return;
       }
       fail(`${saidSaved} ${published.status === 0 ? 'Not published: no connection.' : published.message}`);

@@ -1,0 +1,33 @@
+import { z } from 'zod';
+import { NOT_AVAILABLE_REASON, PLAN_REQUIRED_REASON } from '../constants';
+
+/**
+ * What a page can say about the plan of a community before a person presses something (#1910). WARNING: aligned with KnowiiPlanGate.php
+ */
+export const PLAN_GATES = ['programs', 'steps'] as const;
+export type PlanGate = (typeof PLAN_GATES)[number];
+
+/**
+ * What the plan does not give, in the words of the server for this person
+ */
+export interface PlanNotice {
+  message: string;
+  /**
+   * The page "Plan", for the owner and the admins only
+   */
+  plan_url?: string;
+}
+
+/**
+ * The prop `closed_gates` of a page: null when nothing is closed for this person. An instance without plans has no such prop.
+ * WARNING: aligned with PlanGate::closed()
+ */
+export type ClosedGates = Partial<Record<PlanGate, PlanNotice>> | null;
+
+/**
+ * The metadata of a 403 about the plan of the community. WARNING: aligned with PlanRefusalException.php
+ */
+export const planRefusalSchema = z.object({
+  reason: z.enum([PLAN_REQUIRED_REASON, NOT_AVAILABLE_REASON]),
+  plan_url: z.string().optional(),
+});
