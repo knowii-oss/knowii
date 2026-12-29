@@ -87,19 +87,21 @@ function storageOneImage(): int
 /**
  * The disk writes nothing for these paths
  */
-function storageDiskThatFails(string $pattern, string $disk = 'public'): void
+function storageDiskThatFails(string|Closure $fails, string $disk = 'public'): void
 {
     $real = Storage::disk($disk);
-    Storage::set($disk, new class($real->getDriver(), $real->getAdapter(), $real->getConfig(), $pattern) extends FilesystemAdapter
+    Storage::set($disk, new class($real->getDriver(), $real->getAdapter(), $real->getConfig(), $fails) extends FilesystemAdapter
     {
-        public function __construct($driver, $adapter, array $config, private readonly string $pattern)
+        public function __construct($driver, $adapter, array $config, private readonly string|Closure $fails)
         {
             parent::__construct($driver, $adapter, $config);
         }
 
         public function put($path, $contents, $options = [])
         {
-            return preg_match($this->pattern, $path) === 1 ? false : parent::put($path, $contents, $options);
+            $isRefused = $this->fails instanceof Closure ? ($this->fails)($path) : preg_match($this->fails, $path) === 1;
+
+            return $isRefused ? false : parent::put($path, $contents, $options);
         }
     });
 }
@@ -251,7 +253,10 @@ test('an article that is captured again keeps its images when the community is o
 
 test('an image of an article that the disk does not take gives its room back', function () {
     $article = CommunityResource::factory()->create(['space_id' => StorageFiles::space($this->community, KnowiiSpaceType::Resources)->id]);
-    storageDiskThatFails('/images\/2\./');
+    $images = 0;
+    storageDiskThatFails(static function () use (&$images): bool {
+        return ++$images === 2;
+    });
 
     $text = StorageFiles::capture($article, 3);
 

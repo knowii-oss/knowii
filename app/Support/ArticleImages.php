@@ -10,12 +10,14 @@ use App\Support\Files\FilePlaces;
 use Closure;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Visus\Cuid2\Cuid2;
 
 /**
  * The images of a captured article (ADR 0018, #1247): downloaded through SafeUrl, re-encoded and stored by Knowii
  * under `community-resources/{cuid}/images/`, so readers never call the curated site. The Markdown points to the
- * stored copies. An image that cannot be stored, an image that finds no room in the storage of the community (#1909), and
- * every image after the first CAPTURE_MAX_IMAGES, becomes its alternative text.
+ * stored copies. Each copy has a name of its own, so an address has one content (#1945). An image that cannot be stored, an
+ * image that finds no room in the storage of the community (#1909), and every image after the first CAPTURE_MAX_IMAGES,
+ * becomes its alternative text.
  */
 final class ArticleImages
 {
@@ -51,7 +53,7 @@ final class ArticleImages
             if (! array_key_exists($url, $stored)) {
                 // At most CAPTURE_MAX_IMAGES stored, and as many failed tries
                 $stored[$url] = count(array_filter($stored)) < Constants::CAPTURE_MAX_IMAGES && count($stored) < 2 * Constants::CAPTURE_MAX_IMAGES
-                    ? self::storeOne($communityResource, $url, count($stored) + 1, $download, $disk, $folder, $ownBytes)
+                    ? self::storeOne($communityResource, $url, $download, $disk, $folder, $ownBytes)
                     : null;
             }
 
@@ -69,7 +71,7 @@ final class ArticleImages
      * @param  Closure(string): ?string  $download
      * @param  int  $ownBytes  What is left of the room that the images of the capture before took
      */
-    private static function storeOne(CommunityResource $communityResource, string $url, int $number, Closure $download, string $disk, string $folder, int &$ownBytes): ?string
+    private static function storeOne(CommunityResource $communityResource, string $url, Closure $download, string $disk, string $folder, int &$ownBytes): ?string
     {
         $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
         if (! in_array($scheme, ['http', 'https'], true)) {
@@ -90,7 +92,7 @@ final class ArticleImages
         try {
             file_put_contents($source, $bytes);
             $image = ImageProcessor::process($source);
-            $path = sprintf('%s/%d.%s', $folder, $number, $image['extension']);
+            $path = sprintf('%s/%s.%s', $folder, (new Cuid2)->toString(), $image['extension']);
             $bytes = strlen($image['contents']);
             // Its room first, then its file: an image without room is a text, and the article stays whole
             StorageUse::reserve(
