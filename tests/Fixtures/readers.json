@@ -1,0 +1,574 @@
+{
+  "a personal community": {
+    "text": "post",
+    "community": [
+      "personal",
+      "invitation"
+    ],
+    "space": [
+      "discussion",
+      "members"
+    ],
+    "says": "only_you",
+    "reads": [
+      "owner"
+    ]
+  },
+  "a personal community, a space that is stored as public": {
+    "text": "post",
+    "community": [
+      "personal",
+      "invitation"
+    ],
+    "space": [
+      "discussion",
+      "public"
+    ],
+    "says": "only_you",
+    "reads": [
+      "owner"
+    ]
+  },
+  "a personal community, a space with access groups": {
+    "text": "post",
+    "community": [
+      "personal",
+      "invitation"
+    ],
+    "space": [
+      "discussion",
+      "groups"
+    ],
+    "says": "only_you",
+    "reads": [
+      "owner"
+    ]
+  },
+  "a space for members": {
+    "text": "post",
+    "community": [
+      "private",
+      "invitation"
+    ],
+    "space": [
+      "discussion",
+      "members"
+    ],
+    "says": "members",
+    "reads": [
+      "member",
+      "member with access",
+      "moderator without access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a space for members of a public community": {
+    "text": "post",
+    "community": [
+      "public",
+      "invitation"
+    ],
+    "space": [
+      "discussion",
+      "members"
+    ],
+    "says": "members",
+    "reads": [
+      "member",
+      "member with access",
+      "moderator without access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a space for members, and anyone can join": {
+    "text": "post",
+    "community": [
+      "public",
+      "open"
+    ],
+    "space": [
+      "discussion",
+      "members"
+    ],
+    "says": "members_and_open",
+    "reads": [
+      "member",
+      "member with access",
+      "moderator without access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a space with access groups": {
+    "text": "post",
+    "community": [
+      "private",
+      "invitation"
+    ],
+    "space": [
+      "discussion",
+      "groups"
+    ],
+    "says": "access",
+    "reads": [
+      "member with access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a space with access groups, and anyone can join": {
+    "text": "post",
+    "community": [
+      "public",
+      "open"
+    ],
+    "space": [
+      "discussion",
+      "groups"
+    ],
+    "says": "access",
+    "reads": [
+      "member with access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a public space": {
+    "text": "post",
+    "community": [
+      "private",
+      "invitation"
+    ],
+    "space": [
+      "discussion",
+      "public"
+    ],
+    "says": "internet",
+    "reads": [
+      "visitor",
+      "account",
+      "member",
+      "member with access",
+      "moderator without access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a public space of a public community": {
+    "text": "post",
+    "community": [
+      "public",
+      "open"
+    ],
+    "space": [
+      "discussion",
+      "public"
+    ],
+    "says": "internet",
+    "reads": [
+      "visitor",
+      "account",
+      "member",
+      "member with access",
+      "moderator without access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a resource of a public space": {
+    "text": "resource",
+    "community": [
+      "public",
+      "invitation"
+    ],
+    "space": [
+      "resources",
+      "public"
+    ],
+    "says": "internet",
+    "reads": [
+      "visitor",
+      "account",
+      "member",
+      "member with access",
+      "moderator without access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a chat for members": {
+    "text": "chat message",
+    "community": [
+      "private",
+      "invitation"
+    ],
+    "space": [
+      "chat",
+      "members"
+    ],
+    "says": "members",
+    "reads": [
+      "member",
+      "member with access",
+      "moderator without access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a chat with access groups": {
+    "text": "chat message",
+    "community": [
+      "private",
+      "invitation"
+    ],
+    "space": [
+      "chat",
+      "groups"
+    ],
+    "says": "access",
+    "reads": [
+      "member with access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a public chat": {
+    "text": "chat message",
+    "community": [
+      "public",
+      "invitation"
+    ],
+    "space": [
+      "chat",
+      "public"
+    ],
+    "says": "accounts",
+    "reads": [
+      "account",
+      "member",
+      "member with access",
+      "moderator without access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a page of a public space": {
+    "text": "page",
+    "community": [
+      "public",
+      "invitation"
+    ],
+    "space": [
+      "pages",
+      "public"
+    ],
+    "says": "internet",
+    "reads": [
+      "visitor",
+      "account",
+      "member",
+      "member with access",
+      "moderator without access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a lesson with access groups": {
+    "text": "page",
+    "community": [
+      "private",
+      "invitation"
+    ],
+    "space": [
+      "course",
+      "groups"
+    ],
+    "says": "access",
+    "reads": [
+      "member with access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a free lesson": {
+    "text": "page",
+    "free": "lesson",
+    "community": [
+      "private",
+      "invitation"
+    ],
+    "space": [
+      "course",
+      "groups"
+    ],
+    "says": "members",
+    "reads": [
+      "member",
+      "member with access",
+      "moderator without access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a free page, and anyone can join": {
+    "text": "page",
+    "free": "page",
+    "community": [
+      "public",
+      "open"
+    ],
+    "space": [
+      "pages",
+      "groups"
+    ],
+    "says": "members_and_open",
+    "reads": [
+      "member",
+      "member with access",
+      "moderator without access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a free lesson that every member can read already": {
+    "text": "page",
+    "free": "lesson",
+    "community": [
+      "private",
+      "invitation"
+    ],
+    "space": [
+      "course",
+      "members"
+    ],
+    "says": "members",
+    "reads": [
+      "member",
+      "member with access",
+      "moderator without access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a free lesson of a public course": {
+    "text": "page",
+    "free": "lesson",
+    "community": [
+      "public",
+      "invitation"
+    ],
+    "space": [
+      "course",
+      "public"
+    ],
+    "says": "internet",
+    "reads": [
+      "visitor",
+      "account",
+      "member",
+      "member with access",
+      "moderator without access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a comment of a post in a public space": {
+    "text": "comment of a post",
+    "community": [
+      "public",
+      "invitation"
+    ],
+    "space": [
+      "discussion",
+      "public"
+    ],
+    "says": "internet",
+    "reads": [
+      "visitor",
+      "account",
+      "member",
+      "member with access",
+      "moderator without access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a comment of a free lesson": {
+    "text": "comment of a lesson",
+    "free": "lesson",
+    "community": [
+      "private",
+      "invitation"
+    ],
+    "space": [
+      "course",
+      "groups"
+    ],
+    "says": "access",
+    "reads": [
+      "member with access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a comment of a lesson with a quiz without a pass mark": {
+    "text": "comment of a lesson",
+    "pass_mark": 0,
+    "community": [
+      "private",
+      "invitation"
+    ],
+    "space": [
+      "course",
+      "members"
+    ],
+    "says": "members",
+    "reads": [
+      "member",
+      "member with access",
+      "moderator without access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a comment of a lesson with a graded quiz, before the answer": {
+    "text": "comment of a lesson",
+    "pass_mark": 80,
+    "community": [
+      "private",
+      "invitation"
+    ],
+    "space": [
+      "course",
+      "members"
+    ],
+    "says": "after_quiz",
+    "reads": [
+      "moderator without access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a comment of a lesson with a graded quiz, after the answer": {
+    "text": "comment of a lesson",
+    "pass_mark": 80,
+    "answered": true,
+    "community": [
+      "private",
+      "invitation"
+    ],
+    "space": [
+      "course",
+      "members"
+    ],
+    "says": "after_quiz",
+    "reads": [
+      "member",
+      "member with access",
+      "moderator without access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a comment of a lesson with a graded quiz in a public course": {
+    "text": "comment of a lesson",
+    "pass_mark": 80,
+    "answered": true,
+    "community": [
+      "public",
+      "invitation"
+    ],
+    "space": [
+      "course",
+      "public"
+    ],
+    "says": "after_quiz",
+    "reads": [
+      "member",
+      "member with access",
+      "moderator without access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a comment of a lesson with a graded quiz and access groups": {
+    "text": "comment of a lesson",
+    "pass_mark": 80,
+    "answered": true,
+    "community": [
+      "private",
+      "invitation"
+    ],
+    "space": [
+      "course",
+      "groups"
+    ],
+    "says": "after_quiz",
+    "reads": [
+      "member with access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a published event": {
+    "text": "event",
+    "state": "published",
+    "community": [
+      "private",
+      "invitation"
+    ],
+    "space": [
+      "events",
+      "members"
+    ],
+    "says": "members",
+    "reads": [
+      "member",
+      "member with access",
+      "moderator without access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a cancelled event of a public space": {
+    "text": "event",
+    "state": "cancelled",
+    "community": [
+      "public",
+      "invitation"
+    ],
+    "space": [
+      "events",
+      "public"
+    ],
+    "says": "internet",
+    "reads": [
+      "visitor",
+      "account",
+      "member",
+      "member with access",
+      "moderator without access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a draft of an event in a public space": {
+    "text": "event",
+    "state": "draft",
+    "community": [
+      "public",
+      "invitation"
+    ],
+    "space": [
+      "events",
+      "public"
+    ],
+    "says": "internet",
+    "reads": [
+      "admin",
+      "owner"
+    ]
+  }
+}

@@ -15,6 +15,7 @@ use App\Enums\KnowiiModeratorPermission;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Events\AccessGroups\AccessGroupsChanged;
+use App\Events\Communities\CommunityUpdated;
 use App\Events\CommunityMembers\CommunityMembersChanged;
 use App\Events\Spaces\SpaceTreeChanged;
 use App\Exceptions\BusinessException;
@@ -158,6 +159,16 @@ test('the owner and the admins make a community open, and by invitation again (#
         ->assertJsonPath('data.join_policy', 'invitation');
     expect($this->c['community']->fresh()->join_policy)->toBe(KnowiiCommunityJoinPolicy::Invitation);
 })->with(['owner', 'admin']);
+
+test('a change of who can join tells the open pages one time: their fields say who reads a text (#1581)', function () {
+    Event::fake([CommunityUpdated::class]);
+
+    $this->actingAs($this->c['owner'])
+        ->patchJson(joinPolicyPath($this->c['community']), ['join_policy' => 'open'])
+        ->assertOk();
+
+    Event::assertDispatchedTimes(CommunityUpdated::class, 1);
+});
 
 test('moderators, members and outsiders cannot change who can join (#1486)', function (string $role) {
     $this->actingAs($this->c[$role])
