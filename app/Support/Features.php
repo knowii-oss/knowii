@@ -102,6 +102,15 @@ final class Features
     }
 
     /**
+     * Whether an action has to read the limit again under its lock. With plans, a community without a limit can get one while the action
+     * waits. Without plans, only a setting of the instance limits it, and no request changes a setting
+     */
+    public static function limitCanChange(Community $community, KnowiiLimit $limit): bool
+    {
+        return self::limit($community, $limit) !== null || ($community->visibility !== KnowiiCommunityVisibility::Personal && self::exists(KnowiiFeature::Plans));
+    }
+
+    /**
      * How much a community on this plan can have, or null: no limit. For what a manager reads about the plans of the instance (#1910)
      */
     public static function limitOfPlan(Plan $plan, KnowiiLimit $limit): ?int

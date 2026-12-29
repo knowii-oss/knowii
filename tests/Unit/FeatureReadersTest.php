@@ -34,7 +34,7 @@ test('a switch never decides who reads: only these files ask for one', function 
     // An allow list. A policy, a rule about who reads a space, an export and a task that ends an access or deletes data are
     // never in it: a file that is new here needs a look
     $asks = array_filter(
-        featureFilesThatHold('/\bKnowiiFeature\b|\bFeatures::(?!limit(OfPlan)?\()|\bFeatureParts\b|\bApp.Support.Features\b/'),
+        featureFilesThatHold('/\bKnowiiFeature\b|\bFeatures::(?!limit(OfPlan|CanChange)?\()|\bFeatureParts\b|\bApp.Support.Features\b/'),
         // The features of the sign-in package have a class with the same short name
         static fn (string $file): bool => preg_match('/Laravel.(Fortify|Jetstream).Features\b/', (string) file_get_contents(dirname(__DIR__, 2).'/'.$file)) !== 1,
     );
@@ -103,7 +103,7 @@ test('a switch never decides who reads: only these files ask for one', function 
 
 test('a limit is asked where the room is given and where the managers read it, and nowhere else', function () {
     // #1909: how much a community can have never decides who reads or what is deleted
-    expect(featureFilesThatHold('/\bFeatures::limit(OfPlan)?\(|\bKnowiiLimit::/'))->toBe([
+    expect(featureFilesThatHold('/\bFeatures::limit(OfPlan|CanChange)?\(|\bKnowiiLimit::/'))->toBe([
         // What an operator reads about one community (#1910)
         'app/Console/Commands/ShowPlansCommand.php',
         // What the managers read about their plan (#1910)

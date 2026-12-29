@@ -122,7 +122,8 @@ final class StorageUse
      * same moment. The file itself is written before, and the caller deletes it when this throws.
      *
      * Two people wait for each other at the lock, and the sum is a statement of its own after it: so the second one reads the row
-     * that the first one committed. Without a limit there is no lock and no sum.
+     * that the first one committed. The limit is the one of the row under the lock, because a plan can end while the file waits (#1910).
+     * Without a limit there is no sum, and without plans no lock either.
      *
      * @template TRow of Model|null
      *
@@ -135,14 +136,16 @@ final class StorageUse
      */
     public static function reserve(Community $community, ?User $user, KnowiiStorageKind $kind, int $bytes, Closure $write, int $ownBytes = 0): ?Model
     {
-        $limit = Features::limit($community, KnowiiLimit::Storage);
-        if ($limit === null) {
+        if (! Features::limitCanChange($community, KnowiiLimit::Storage)) {
             return DB::transaction($write);
         }
 
         // The refusal leaves the transaction as a value: the message to the managers commits with it, then it is thrown
-        $result = DB::transaction(static function () use ($community, $user, $kind, $bytes, $write, $ownBytes, $limit): array|StorageFullException {
-            self::lock($community);
+        $result = DB::transaction(static function () use ($community, $user, $kind, $bytes, $write, $ownBytes): array|StorageFullException {
+            $limit = Features::limit(self::lock($community), KnowiiLimit::Storage);
+            if ($limit === null) {
+                return ['row' => $write()];
+            }
             $used = self::of($community);
             if ($used + $bytes > $limit && $bytes > $ownBytes) {
                 StorageAlerts::check($community, $used, $used, $limit);
@@ -175,11 +178,11 @@ final class StorageUse
     public static function record(Community $community, Closure $write): ?Model
     {
         return DB::transaction(static function () use ($community, $write): ?Model {
-            Community::query()->whereKey($community->id)->lock('for no key update')->firstOrFail(['id']);
+            $now = Community::query()->whereKey($community->id)->lock('for no key update')->firstOrFail();
             self::lock($community);
             $before = self::of($community);
             $row = $write();
-            $limit = Features::limit($community, KnowiiLimit::Storage);
+            $limit = Features::limit($now, KnowiiLimit::Storage);
             if ($limit !== null && $row !== null) {
                 StorageAlerts::check($community, $before, self::of($community), $limit);
             }
@@ -191,12 +194,17 @@ final class StorageUse
     /**
      * One file at a time for each storage: the community, or the account for the personal ones. `for no key update` lets every
      * other write go on: a post, a comment or a new member names the row and does not wait
+     *
+     * @return Community The community of now. No plan limits a personal one, so its row says nothing about a limit
      */
-    private static function lock(Community $community): void
+    private static function lock(Community $community): Community
     {
-        $community->visibility === KnowiiCommunityVisibility::Personal
-            ? User::query()->whereKey($community->owner_id)->lock('for no key update')->firstOrFail(['id'])
-            : Community::query()->whereKey($community->id)->lock('for no key update')->firstOrFail(['id']);
+        if ($community->visibility !== KnowiiCommunityVisibility::Personal) {
+            return Community::query()->whereKey($community->id)->lock('for no key update')->firstOrFail();
+        }
+        User::query()->whereKey($community->owner_id)->lock('for no key update')->firstOrFail(['id']);
+
+        return $community;
     }
 
     /**

@@ -16,6 +16,7 @@ use App\Models\Community;
 use App\Models\CommunityResource;
 use App\Models\CourseMaterial;
 use App\Models\Space;
+use App\Models\StorageAlert;
 use App\Models\Upload;
 use App\Models\User;
 use App\Support\ByteSizes;
@@ -315,6 +316,80 @@ test('without a setting there is no lock and no sum', function () {
     StorageFiles::article(StorageFiles::space($this->community, KnowiiSpaceType::Resources));
 
     expect(implode("\n", $queries))->not->toContain('for no key update')->not->toContain('stored_bytes, size_bytes');
+});
+
+test('with plans, a file of a shared community takes the lock also without a number, and counts nothing then', function (KnowiiCommunityVisibility $visibility, bool $waits) {
+    plansConfigured();
+    config()->set('plans.plans.3.limits.storage', null);
+    DB::table('communities')->update(['plan_key' => 'forest', 'visibility' => $visibility]);
+    $queries = [];
+    DB::listen(function ($query) use (&$queries): void {
+        $queries[] = $query->sql;
+    });
+    StorageFiles::image($this->owner, $this->community->fresh());
+
+    expect(array_filter($queries, static fn (string $sql): bool => str_ends_with($sql, 'for no key update')))->toHaveCount($waits ? 1 : 0)
+        ->and(implode("\n", $queries))->not->toContain('stored_bytes, size_bytes');
+})->with([
+    // The plan can become smaller while the file waits
+    'a shared community' => [KnowiiCommunityVisibility::Private, true],
+    // No plan limits it
+    'a personal community' => [KnowiiCommunityVisibility::Personal, false],
+]);
+
+test('the plan of now says how much room there is, and not the one that the request read before', function () {
+    $image = storageOneImage();
+    plansConfigured();
+    config()->set(['plans.plans.0.limits.storage' => $image - 1, 'plans.plans.1.limits.storage' => 10 * $image]);
+    $plan = fn (string $key) => DB::table('communities')->where('id', $this->community->id)->update(['plan_key' => $key]);
+    $plan('birch');
+    $before = $this->community->fresh();
+    $plan('acorn');
+
+    // The request read the larger plan: the file is refused, with the numbers of now
+    try {
+        StorageFiles::image($this->owner, $before);
+        $this->fail('The image was stored');
+    } catch (StorageFullException $e) {
+        expect($e->getMetadata()['limit_bytes'])->toBe($image - 1)->and(StorageFiles::paths())->toBe([]);
+    }
+    // The same for the message after a film that nobody refuses
+    $event = StorageFiles::event($this->community);
+    $event->setRelation('community', $before);
+    StorageFiles::film($event, (int) ceil($image / 1024));
+    expect(StorageAlert::query()->where('percent', StorageAlert::FULL)->sole()->limit_bytes)->toBe($image - 1);
+
+    // The request read the smaller plan, and the larger one is there now
+    $before = $this->community->fresh();
+    $plan('birch');
+    expect(StorageFiles::image($this->owner, $before)->exists)->toBeTrue();
+});
+
+test('a file that waits for the end of a plan has the room of the plan after it', function () {
+    withoutTestTransaction(function (): void {
+        $owner = User::factory()->withUserProfile()->create();
+        $community = Community::factory()->create(['owner_id' => $owner->id]);
+        plansConfigured();
+        // The larger plan has no number at all
+        config()->set(['plans.plans.0.limits.storage' => 1, 'plans.plans.3.limits.storage' => null]);
+        DB::table('communities')->update(['plan_key' => 'forest']);
+
+        $answer = changesAtTheSameMoment(
+            fn () => DB::table('communities')->where('id', $community->id)->update(['plan_key' => 'acorn']),
+            function () use ($owner, $community): string {
+                try {
+                    StorageFiles::image($owner->fresh(), Community::query()->findOrFail($community->id));
+                } catch (StorageFullException $e) {
+                    return (string) $e->getMetadata()['reason'];
+                }
+
+                return 'stored';
+            },
+            '/from "communities" .* for no key update$/',
+        );
+
+        expect($answer)->toBe('storage_full')->and(Upload::query()->count())->toBe(0)->and(StorageFiles::paths())->toBe([]);
+    });
 });
 
 /*
