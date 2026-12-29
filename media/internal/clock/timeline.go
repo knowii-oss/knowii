@@ -168,7 +168,8 @@ func (t *Timeline) alone(at int64) bool {
 func (t *Timeline) watchPause(rtp, at int64) (shifts []Shift) {
 	delay := at - t.Moment(rtp, at)
 	found := (at-t.lastAt)-t.samples.duration(rtp-t.lastRTP) > smallestHole
-	if t.pause == nil && delay < t.usually()-early {
+	// It comes earlier than ever: the count jumped. After a stop this is a second hole, not the end of the first one
+	if tooEarly := t.usually() - early; delay < tooEarly && (t.pause == nil || t.pause.least >= tooEarly) {
 		found = true
 	}
 	switch {
