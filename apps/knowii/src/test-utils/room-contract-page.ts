@@ -56,6 +56,7 @@ const world: ContractWorld = {
   sign: (...place) => ask<ConnectionPlace>('sign', ...place),
   allowCamera: (...right) => ask('allowCamera', ...right),
   mute: (...who) => ask('mute', ...who),
+  people: (room) => ask('people', room),
   remove: (...who) => ask('remove', ...who),
   endRoom: (room) => ask('endRoom', room),
   track: (kind) => (kind === 'microphone' ? microphoneTrack() : cameraTrack()),

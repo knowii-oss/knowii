@@ -92,8 +92,11 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
   // The voices belong to the connection, not to a view: a change of the view never stops them
   readonly #voices = document.createElement('div');
   readonly #shown = new Set<ShownPicture>();
-  // One change of what this person sends at a time, in the order of the calls
-  #sending: Promise<void> = Promise.resolve();
+  readonly #sounds = new Map<RemoteTrack, HTMLMediaElement>();
+  // One change of each source at a time, in the order of the calls. A microphone never waits for a camera
+  readonly #sending: Partial<Record<RoomSource, Promise<void>>> = {};
+  // The last call for each source. The client turns a track on again when it changes or unmutes one: never one that is not the last
+  readonly #last: Partial<Record<RoomSource, MediaStreamTrack | null>> = {};
   #isLeaving = false;
 
   constructor() {
@@ -104,13 +107,18 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
     this.#room
       .on(RoomEvent.TrackSubscribed, (track: RemoteTrack) => {
         if (track.kind === Track.Kind.Audio) {
-          this.#voices.append(track.attach());
+          const sound = track.attach();
+          this.#sounds.set(track, sound);
+          this.#voices.append(sound);
         }
         this.#look();
       })
       .on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => {
         if (track.kind === Track.Kind.Audio) {
-          track.detach().forEach((element) => element.remove());
+          // The client can have taken the track out of its element already
+          track.detach();
+          this.#sounds.get(track)?.remove();
+          this.#sounds.delete(track);
         }
         this.#look();
       })
@@ -125,6 +133,7 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
       })
       .on(RoomEvent.Disconnected, (reason) => {
         this.#voices.replaceChildren();
+        this.#sounds.clear();
         const { status } = this.getState();
         if (status === 'open' || status === 'again') {
           // The client also closes by itself, for example when a phone puts the page away: nobody left then
@@ -138,21 +147,39 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
   readonly unlockSound = (): Promise<void> => this.#room.startAudio().catch(() => undefined);
 
   readonly connect = async ({ url, token }: ConnectionPlace): Promise<void> => {
+    if (this.#isLeaving) {
+      throw new CannotConnect('network');
+    }
     this.set({ status: 'connecting' });
     document.body.append(this.#voices);
     try {
       await this.#room.connect(url, token, { maxRetries: 1, websocketTimeout: 8000, peerConnectionTimeout: 15_000 });
     } catch (error) {
-      this.set({ status: 'new', people: [] });
+      if (!this.#isLeaving) {
+        this.set({ status: 'new', people: [] });
+      }
       throw new CannotConnect(whyNot(error));
+    }
+    if (this.#isLeaving) {
+      // `close` came at the last moment
+      await this.#room.disconnect(false);
+      throw new CannotConnect('network');
     }
     this.set({ status: 'open', soundWaits: !this.#room.canPlaybackAudio });
     this.#look();
   };
 
   readonly send = (source: RoomSource, track: MediaStreamTrack | null): Promise<void> => {
-    const done = this.#sending.then(() => this.#send(source, track));
-    this.#sending = done.catch(() => undefined);
+    this.#last[source] = track;
+    if (track === null && source === 'microphone') {
+      // Now, and not behind a change that is on its way. The row below does it too, and says when it does not work
+      this.#room.localParticipant
+        .getTrackPublication(SOURCES.microphone)
+        ?.mute()
+        .catch(() => undefined);
+    }
+    const done = (this.#sending[source] ?? Promise.resolve()).then(() => this.#send(source, track));
+    this.#sending[source] = done.catch(() => undefined);
     return done;
   };
 
@@ -174,9 +201,13 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
       if (sent.mediaStreamTrack !== track) {
         await sent.replaceTrack(track, true);
       }
-      await publication.unmute();
+      if (this.#last[source] === track) {
+        await publication.unmute();
+      }
     } else if (await this.#mayWithin(source, RIGHT_WITHIN_MS)) {
-      await me.publishTrack(track, { source: SOURCES[source] });
+      if (this.#last[source] === track) {
+        await me.publishTrack(track, { source: SOURCES[source] });
+      }
     } else {
       throw new NotAllowed(source);
     }

@@ -10,13 +10,14 @@ import { CannotConnect, NotAllowed } from '@/Components/Rooms/connection';
 export interface ContractWorld {
   connection: () => RoomConnection;
   /**
-   * Our server: it makes a room, signs places, gives the right to send a camera, turns a microphone off, takes a person out and ends a
-   * room
+   * Our server: it makes a room, signs places, gives the right to send a camera, turns a microphone off, says who is there, takes a
+   * person out and ends a room
    */
   openRoom: () => Promise<string>;
-  sign: (room: string, cuid: string, options?: { lasts?: number; isOurs?: boolean }) => Promise<ConnectionPlace>;
+  sign: (room: string, cuid: string, options?: { isOld?: boolean; isOurs?: boolean }) => Promise<ConnectionPlace>;
   allowCamera: (room: string, cuid: string, isAllowed: boolean) => Promise<void>;
   mute: (room: string, cuid: string) => Promise<void>;
+  people: (room: string) => Promise<string[]>;
   remove: (room: string, cuid: string) => Promise<void>;
   endRoom: (room: string) => Promise<void>;
   track: (kind: 'microphone' | 'camera') => MediaStreamTrack;
@@ -84,7 +85,7 @@ export const ROOM_CONTRACT: ContractCase[] = [
     run: async (world) => {
       const room = await world.openRoom();
       // The real one accepts a place for a minute more
-      await opensNothing(world, await world.sign(room, 'ada', { lasts: -300 }));
+      await opensNothing(world, await world.sign(room, 'ada', { isOld: true }));
     },
   },
   {
@@ -140,6 +141,7 @@ export const ROOM_CONTRACT: ContractCase[] = [
       holds(track.readyState === 'live' && person(ada, 'ada')?.microphone === true, 'the first track is not stopped');
       await ada.close();
       await reaches(ben, 'Ada is gone', () => person(ben, 'ada') === undefined);
+      await becomes('no sound of her is left in the page', () => document.querySelectorAll('audio').length === 0);
       holds(ada.getState().status === 'closed' && ada.getState().closed === 'left', 'Ada left');
       await ben.close();
     },
@@ -169,6 +171,87 @@ export const ROOM_CONTRACT: ContractCase[] = [
       holds(person(ben, 'ada')?.microphone === true && ada.getState().status === 'open', 'the microphone goes on');
       await ada.close();
       await ben.close();
+    },
+  },
+  {
+    name: 'a microphone goes off at once while a camera waits for its right',
+    run: async (world) => {
+      const room = await world.openRoom();
+      const ada = await goIn(world, room, 'ada');
+      const ben = await goIn(world, room, 'ben');
+      await ada.send('microphone', world.track('microphone'));
+      await reaches(ben, 'Ben hears Ada', () => person(ben, 'ada')?.microphone === true);
+      const camera = refusal(ada.send('camera', world.track('camera')));
+      const start = Date.now();
+      await ada.send('microphone', null);
+      await reaches(ben, 'the microphone of Ada is off', () => person(ben, 'ada')?.microphone === false);
+      holds(Date.now() - start < 1500, `it does not wait for the camera (${Date.now() - start} ms)`);
+      holds((await camera) instanceof NotAllowed, 'no camera without the right');
+      await ada.close();
+      await ben.close();
+    },
+  },
+  {
+    name: 'a microphone that is off sends nothing, whatever is still on its way',
+    run: async (world) => {
+      const room = await world.openRoom();
+      const ada = await goIn(world, room, 'ada');
+      const ben = await goIn(world, room, 'ben');
+      let heard = false;
+      const stop = ben.subscribe(() => (heard ||= person(ben, 'ada')?.microphone === true));
+      // "On" and "off" in one moment, then with more and more time between them: "off" comes in each step of an "on"
+      for (const ms of [null, 0, 5, 20, 60, 150]) {
+        const track = world.track('microphone');
+        const on = ada.send('microphone', track);
+        if (ms !== null) {
+          await wait(ms);
+        }
+        track.enabled = false;
+        const off = ada.send('microphone', null);
+        let isDone = false;
+        const done = Promise.all([on, off]).then(() => (isDone = true));
+        while (!isDone) {
+          holds(!track.enabled, `the sound stays off (${ms} ms)`);
+          await wait(1);
+        }
+        await done;
+        holds(!track.enabled && person(ada, 'ada')?.microphone === false, `it is off at the end (${ms} ms)`);
+        if (ms === null) {
+          await wait(300);
+          holds(!heard, 'the others never read that it was on');
+        }
+      }
+      await reaches(ben, 'the microphone of Ada is off', () => person(ben, 'ada')?.microphone === false);
+      stop();
+      await ada.close();
+      await ben.close();
+    },
+  },
+  {
+    name: 'a connection that closes on its way in is in no room, when our server takes the person out',
+    run: async (world) => {
+      const room = await world.openRoom();
+      for (const [index, ms] of [null, 0, 10, 40, 100, 200].entries()) {
+        const cuid = `ada${index}`;
+        const ada = world.connection();
+        const going = ada.connect(await world.sign(room, cuid)).catch(() => undefined);
+        if (ms !== null) {
+          await wait(ms);
+        }
+        await ada.close();
+        // As our server does: what is still on its way is refused then
+        await world.remove(room, cuid);
+        await going;
+        holds(ada.getState().status === 'closed' && ada.getState().people.length === 0, `it is closed (${ms} ms)`);
+        await wait(300);
+        holds(!(await world.people(room)).includes(cuid), `nobody is there (${ms} ms)`);
+      }
+      await wait(2000);
+      holds((await world.people(room)).length === 0, 'nobody came later');
+      const early = world.connection();
+      await early.close();
+      await refusal(early.connect(await world.sign(room, 'ada')));
+      holds((await world.people(room)).length === 0, 'a closed connection does not open');
     },
   },
   {

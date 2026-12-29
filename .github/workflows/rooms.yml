@@ -65,6 +65,7 @@ jobs:
             tests/Unit/RecordingByForceTest.php
             tests/Unit/RoomWebhookSignatureTest.php
             tools/test/room-browser.mjs
+            tools/test/room-server.php
             tools/test/rooms.sh
             .github/workflows/rooms.yml
           )

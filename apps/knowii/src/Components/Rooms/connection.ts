@@ -99,6 +99,10 @@ export interface RoomConnection {
    * Shows the picture of a person in this element, also when a new one takes its place, until the returned stop
    */
   show: (cuid: string, source: 'camera' | 'screen', element: HTMLVideoElement) => () => void;
+  /**
+   * Also while `connect` is on its way: it ends then. The media server can hear of it some seconds later, so our server takes the person
+   * out (RoomSession)
+   */
   close: () => Promise<void>;
 }
 

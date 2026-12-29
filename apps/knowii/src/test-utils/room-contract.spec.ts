@@ -12,6 +12,7 @@ function falseWorld(): ContractWorld {
     sign: async (...place) => server.sign(...place),
     allowCamera: async (...right) => server.allowCamera(...right),
     mute: async (...who) => server.mute(...who),
+    people: async (room) => server.people(room),
     remove: async (...who) => server.remove(...who),
     endRoom: async (room) => server.endRoom(room),
     track: (kind) => falseTrack(kind),
