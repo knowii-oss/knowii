@@ -143,6 +143,16 @@ describe('a message about a failure', () => {
     expect(texts()).toEqual([FAILURE]);
   });
 
+  it('shows its text at once, and the same text moves into the live region, so that a selection in it stays', async () => {
+    say({ severity: 'error', summary: FAILURE, detail: 'Try again.' });
+    const text = screen.getByText(FAILURE);
+    expect(screen.getByRole('alert')).toBeEmptyDOMElement();
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(`${FAILURE}Try again.`));
+    expect(screen.getByRole('alert')).toContainElement(text);
+    expect(screen.getAllByText(FAILURE)).toEqual([text]);
+  });
+
   it('has a limit, the newest stay, and a message about a success pushes none away', () => {
     for (let index = 1; index <= MAX_VISIBLE_FAILURES + 1; index += 1) {
       say({ severity: 'error', summary: `Failure ${index}` });

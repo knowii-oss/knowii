@@ -41,18 +41,16 @@ function ToastItem({ toast, onDismiss, linkComponent: Link }: ToastItemProps) {
   // person closes it, or when the same action works (AppDataProvider)
   const stays = toast.severity === 'error' || toast.sticky === true || toast.action !== undefined;
   // Each toast is its own live region (#1651): an alert for an error, a status for the others. Its text shows at once,
-  // next to the region, and moves into it after the delay: the region announces it once
-  const [announced, setAnnounced] = useState(false);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setAnnounced(true), ANNOUNCE_DELAY);
+  // next to the region, and moves into it after the delay: the region announces it once. The same elements move, so a person who
+  // reads the text or selects it keeps their place
+  const [text] = useState(() => document.createElement('div'));
+  const region = useRef<HTMLDivElement>(null);
+  const besideRegion = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    besideRegion.current?.append(text);
+    const timer = window.setTimeout(() => region.current?.append(text), ANNOUNCE_DELAY);
     return () => window.clearTimeout(timer);
-  }, []);
-  const text = (
-    <>
-      <p className="font-bold wrap-anywhere">{toast.summary}</p>
-      {toast.detail && <p className="mt-0.5 text-sm wrap-anywhere text-muted">{toast.detail}</p>}
-    </>
-  );
+  }, [text]);
 
   // Auto-dismiss, paused while the pointer or the focus is on the toast (WCAG 2.2.1: timing adjustable)
   useEffect(() => {
@@ -81,14 +79,15 @@ function ToastItem({ toast, onDismiss, linkComponent: Link }: ToastItemProps) {
         {severityIcons[toast.severity]}
       </span>
       <div className="min-w-0 grow">
-        {toast.severity === 'error' ? (
-          <div role="alert">{announced && text}</div>
-        ) : (
-          <div role="status" aria-live="polite">
-            {announced && text}
-          </div>
+        {toast.severity === 'error' ? <div ref={region} role="alert" /> : <div ref={region} role="status" aria-live="polite" />}
+        <div ref={besideRegion} />
+        {createPortal(
+          <>
+            <p className="font-bold wrap-anywhere">{toast.summary}</p>
+            {toast.detail && <p className="mt-0.5 text-sm wrap-anywhere text-muted">{toast.detail}</p>}
+          </>,
+          text,
         )}
-        {!announced && text}
         {toast.action && (
           <Link
             href={toast.action.href}
