@@ -7,6 +7,7 @@ use App\Contracts\Users\UpdatesAvatars;
 use App\Exceptions\BusinessException;
 use App\Exceptions\TechnicalException;
 use App\Models\User;
+use App\Support\Files\FilePlaces;
 use App\Support\ImageProcessor;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -36,7 +37,7 @@ class UpdateAvatar implements UpdatesAvatars
 
         $image = ImageProcessor::process($validated['file']->getRealPath(), Constants::AVATAR_SIZE, true);
 
-        $disk = self::disk();
+        $disk = FilePlaces::diskOfNewImages();
         $path = sprintf('avatars/%s/%s.%s', $user->cuid, (new Cuid2)->toString(), $image['extension']);
 
         try {
@@ -66,7 +67,7 @@ class UpdateAvatar implements UpdatesAvatars
 
     final public function delete(User $user): User
     {
-        $disk = self::disk();
+        $disk = FilePlaces::diskOfNewImages();
         $previous = DB::transaction(static function () use ($user): ?string {
             // As a new avatar: the one that is stored now goes, also when it came after this model was read
             $stored = User::query()->whereKey($user->id)->lock('for no key update')->firstOrFail(['id', 'avatar_path']);
@@ -82,15 +83,5 @@ class UpdateAvatar implements UpdatesAvatars
         Log::info('Avatar removed', ['user' => $user->cuid]);
 
         return $user;
-    }
-
-    /**
-     * The disk of the uploads (#1178): avatars live next to the images of posts.
-     */
-    public static function disk(): string
-    {
-        $disk = config('filesystems.uploads_disk');
-
-        return is_string($disk) && $disk !== '' ? $disk : 'public';
     }
 }

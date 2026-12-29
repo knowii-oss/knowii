@@ -11,6 +11,7 @@ use App\Models\Replay;
 use App\Models\Upload;
 use App\Support\CommunityResourceFiles;
 use App\Support\CourseMaterials;
+use App\Support\Files\FilePlaces;
 use App\Support\Films\MediaDisk;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -38,7 +39,7 @@ final class CompareStorage implements ComparesStorage
         $before = CarbonImmutable::now()->subDay();
         $found = ['missing_files' => [], 'files_without_row' => [], 'other_sizes' => []];
 
-        foreach (self::disks(Upload::query()->distinct()->get(['disk']), CommunityResourceFiles::disk()) as $disk) {
+        foreach (self::disks(Upload::query()->distinct()->get(['disk']), FilePlaces::diskOfNewImages()) as $disk) {
             $rows = static fn (string $community): array => self::rows(Upload::query()->where('disk', $disk)->whereRelation('community', 'cuid', $community)->get(['path', 'stored_bytes', 'created_at']), static fn (Upload $row): array => [$row->path, $row->stored_bytes, $row->created_at]);
             self::folders($found, $disk, 'uploads', self::communities(Upload::query()->where('disk', $disk)->with('community:id,cuid')->distinct()->get(['community_id'])), self::imageOf(...), $rows, $before);
         }
@@ -85,7 +86,7 @@ final class CompareStorage implements ComparesStorage
      */
     private static function articles(array &$found, CarbonInterface $before): void
     {
-        $files = self::files(Storage::disk(CommunityResourceFiles::disk()), 'community-resources', static fn (string $path): string => implode('/', array_slice(explode('/', $path), 0, 3)));
+        $files = self::files(Storage::disk(FilePlaces::diskOfNewImages()), 'community-resources', static fn (string $path): string => implode('/', array_slice(explode('/', $path), 0, 3)));
         $rows = [];
         // Each resource has a row, also one without an article: it has no files, and that is no difference
         foreach (CommunityResource::query()->select(['id', 'cuid', 'captured_images_bytes', 'created_at'])->lazyById(1000) as $resource) {

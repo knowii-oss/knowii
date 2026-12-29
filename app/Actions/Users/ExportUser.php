@@ -49,6 +49,7 @@ use App\Models\Upload;
 use App\Models\User;
 use App\Models\UserEntitlement;
 use App\Models\UserIdentity;
+use App\Support\Files\FilePlaces;
 use App\Support\ItemReaders;
 use App\Support\JsonExportFile;
 use App\Support\LegalPages;
@@ -1359,7 +1360,7 @@ final class ExportUser implements ExportsUsers
 
         $extension = pathinfo($path, PATHINFO_EXTENSION);
 
-        return $this->collectFile('avatar'.($extension === '' ? '' : '.'.$extension), UpdateAvatar::disk(), $path);
+        return $this->collectFile('avatar'.($extension === '' ? '' : '.'.$extension), FilePlaces::diskOfNewImages(), $path);
     }
 
     /**

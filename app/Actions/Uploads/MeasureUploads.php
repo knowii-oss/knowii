@@ -6,6 +6,7 @@ use App\Contracts\Uploads\MeasuresUploads;
 use App\Models\CommunityResource;
 use App\Models\Upload;
 use App\Support\CommunityResourceFiles;
+use App\Support\Files\FilePlaces;
 use App\Support\UploadFiles;
 use Closure;
 use Illuminate\Support\Facades\DB;
@@ -115,7 +116,7 @@ final class MeasureUploads implements MeasuresUploads
 
     private static function sizeOfFolder(string $folder): int
     {
-        $disk = Storage::disk(CommunityResourceFiles::disk());
+        $disk = Storage::disk(FilePlaces::diskOfNewImages());
 
         return array_sum(array_map($disk->size(...), $disk->allFiles($folder)));
     }

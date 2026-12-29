@@ -6,6 +6,7 @@ use App\Constants;
 use App\Enums\KnowiiCaptureSource;
 use App\Http\Resources\ResourceCaptureResource;
 use App\Support\CommunityResourceFiles;
+use App\Support\Files\FilePlaces;
 use Carbon\Carbon;
 use Database\Factories\ResourceCaptureFactory;
 use Illuminate\Database\Eloquent\Attributes\UseResource;
@@ -88,7 +89,7 @@ class ResourceCapture extends Model
             $cuid = CommunityResource::query()->whereKey($capture->community_resource_id)->value('cuid');
             if (is_string($cuid)) {
                 CommunityResourceFiles::setImagesBytes($capture->community_resource_id, 0);
-                DB::afterCommit(static fn () => Storage::disk(CommunityResourceFiles::disk())->deleteDirectory(CommunityResourceFiles::imagesFolder($cuid)));
+                DB::afterCommit(static fn () => Storage::disk(FilePlaces::diskOfNewImages())->deleteDirectory(CommunityResourceFiles::imagesFolder($cuid)));
             }
         });
     }

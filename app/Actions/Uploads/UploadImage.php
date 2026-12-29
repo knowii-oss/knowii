@@ -9,6 +9,7 @@ use App\Exceptions\TechnicalException;
 use App\Models\Community;
 use App\Models\Upload;
 use App\Models\User;
+use App\Support\Files\FilePlaces;
 use App\Support\ImageProcessor;
 use App\Support\PlainText;
 use App\Support\StorageUse;
@@ -46,8 +47,7 @@ class UploadImage implements UploadsImages
         $image = ImageProcessor::process($validated['file']->getRealPath());
 
         $cuid = (new Cuid2)->toString();
-        $disk = config('filesystems.uploads_disk');
-        $disk = is_string($disk) && $disk !== '' ? $disk : 'public';
+        $disk = FilePlaces::diskOfNewImages();
         $path = sprintf('uploads/%s/%s/%s.%s', $community->cuid, now()->format('Y/m'), $cuid, $image['extension']);
 
         try {
