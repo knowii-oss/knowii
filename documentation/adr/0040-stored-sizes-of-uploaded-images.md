@@ -4,6 +4,7 @@
 - Date: 2026-11-15
 - Issue: #1207
 - Pull request: #1384
+- Amended by: [0098](0098-a-file-has-one-address-and-its-row-says-where-it-is.md) (point 4: the address of an upload is the same path on this instance, on every disk; consequence 2: a change of the storage needs no new rendering)
 
 ## Context
 

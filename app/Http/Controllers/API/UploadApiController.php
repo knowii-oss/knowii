@@ -19,8 +19,9 @@ class UploadApiController extends Controller
     use ApiResponses;
 
     /**
-     * Upload an image (multipart/form-data). Returns its URL, size and alt text, to insert as ![alt](url). A community without
-     * room for new files (the limit of its storage) answers 409 with `metadata.reason` set to `storage_full`.
+     * Upload an image (multipart/form-data). Returns its address, size and alt text, to insert as ![alt](url). The
+     * address starts with `/files/` on this instance, and stays the same when the file moves to another place. A community
+     * without room for new files (the limit of its storage) answers 409 with `metadata.reason` set to `storage_full`.
      *
      * @throws AuthenticationException
      */
