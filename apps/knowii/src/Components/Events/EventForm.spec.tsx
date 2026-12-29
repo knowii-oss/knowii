@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
-import type { Author, EventFormPermissions, EventFormRooms, SpaceEvent } from '@knowii/common';
+import type { ApiResult, Author, EventFormPermissions, EventFormRooms, EventRoom, SpaceEvent } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { AccountTimeZoneProvider, Toaster } from '@/Components/ui';
 import { EVENT_TEST_NOW, eventFixture, eventsCommunity, eventsRoute, eventsSpace } from '@/test-utils/events';
@@ -1643,6 +1643,42 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       await userEvent.click(choice('In a place'));
       await userEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
       await waitFor(() => expect(update).toHaveBeenCalledWith('c1', 's1', 'e1', { has_room: false }));
+    });
+
+    describe('while the event is published', () => {
+      const event = eventFixture('e1', 'Weekly review', { has_room: true, meeting_url: null, place: 'Library', host: ME });
+      const answers = (answer: object) =>
+        vi.spyOn(knowiiApiClient.communities.events.room, 'get').mockResolvedValue(answer as unknown as ApiResult<EventRoom>);
+      const takeAway = async () => {
+        renderForm({ rooms: ROOMS, event });
+        await userEvent.click(choice('In a place'));
+        await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+      };
+
+      it('takes the room away at once when nobody can be in it', async () => {
+        answers({ ok: true, data: { open: false } });
+        await takeAway();
+        await waitFor(() => expect(update).toHaveBeenCalledWith('c1', 's1', 'e1', { has_room: false }));
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+
+      it.each([
+        ['is open', { ok: true, data: { open: true } }, /The room is open now\./],
+        ['cannot be asked', { ok: false, status: 503, message: 'No.', errors: {} }, /We cannot see at the moment/],
+      ])('asks first when the room %s, and saves only with a yes', async (_name, answer, words) => {
+        answers(answer);
+        await takeAway();
+        let question = within(await screen.findByRole('dialog', { name: 'End the session in the live room?' }));
+        expect(question.getByText(words)).toBeVisible();
+        await userEvent.click(question.getByRole('button', { name: 'Cancel' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(update).not.toHaveBeenCalled();
+
+        await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+        question = within(await screen.findByRole('dialog'));
+        await userEvent.click(question.getByRole('button', { name: 'End the session and save' }));
+        await waitFor(() => expect(update).toHaveBeenCalledWith('c1', 's1', 'e1', { has_room: false }));
+      });
     });
 
     it('asks who can join the room, and says what an empty limit means there: never "no limit"', async () => {
