@@ -75,13 +75,17 @@ export interface ProgramEditorProps {
    * A course that a new program can start from
    */
   course?: CourseForProgram | null | undefined;
+  /**
+   * False: the plan of the community has no programs, so a program that is not published stays so (#1910)
+   */
+  canPublishAgain?: boolean;
 }
 
 /**
  * The editor of a program (#1863, design 6.5): the page that the members see, with its words and its steps in place. One save
  * for everything, and "Undo" in the place of questions.
  */
-export function ProgramEditor({ account, community, program, course }: ProgramEditorProps) {
+export function ProgramEditor({ account, community, program, course, canPublishAgain = true }: ProgramEditorProps) {
   const id = useId();
   const [view, setView] = useState<'edit' | 'member' | 'outside'>('edit');
   // The page that made it says so one time: the address loses it at the first save
@@ -685,7 +689,7 @@ export function ProgramEditor({ account, community, program, course }: ProgramEd
             }
           }}
           title={PROGRAM_WORDS.backToDraftTitle}
-          description={withFree(PROGRAM_WORDS.backToDraftText)}
+          description={withFree(canPublishAgain ? PROGRAM_WORDS.backToDraftText : PROGRAM_WORDS.backToDraftForNow)}
           confirmLabel={PROGRAM_WORDS.backToDraft}
           confirmVariant="primary"
           onConfirm={async () => {
@@ -708,7 +712,7 @@ export function ProgramEditor({ account, community, program, course }: ProgramEd
             }
           }}
           title={PROGRAM_WORDS.archiveTitle}
-          description={withFree(PROGRAM_WORDS.archiveText((stored?.start_here_for ?? null) !== null))}
+          description={withFree(PROGRAM_WORDS.archiveText((stored?.start_here_for ?? null) !== null, canPublishAgain))}
           confirmLabel={PROGRAM_WORDS.archive}
           confirmVariant="primary"
           onConfirm={async () => {

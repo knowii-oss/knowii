@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Link, router } from '@inertiajs/react';
 import type {
   ChatMessage,
+  ClosedGates,
   Community,
   CommunityResource,
   CourseProgress,
@@ -65,6 +66,8 @@ interface Props {
   // The program that the reader follows from step to step (#1865), when the space is one of its steps
   program: Program | null;
   inProgram: InProgram | null;
+  // Course spaces (#1910): what the plan of the community does not give, for the people who write the programs
+  closed_gates?: ClosedGates;
 }
 
 const EMPTY_STATES: Record<Space['type'], { title: string; description: string }> = {
@@ -210,8 +213,13 @@ export default function SpacePage(props: Props) {
               pages={props.pages}
               canManagePages={props.permissions.canManagePages}
               // The rule of the server (ProgramPolicy): a personal community has no programs, and no one has on an instance
-              // without them (#1908)
-              canMakeProgram={hasPrograms && props.permissions.canManageSpaces && community.visibility !== 'personal'}
+              // without them (#1908). With a plan that has none, the page "Programs" says it (#1910)
+              canMakeProgram={
+                hasPrograms &&
+                props.permissions.canManageSpaces &&
+                community.visibility !== 'personal' &&
+                props.closed_gates?.programs === undefined
+              }
               progress={props.progress}
               // A page of another space is no part of the step
               program={beside?.course && beside.program.slug}

@@ -44,7 +44,17 @@ import { SHELL_RELOAD_GAP_MS, useSpacedRun } from './use-spaced-run';
  * What a page of a community shows and an ended live connection can have left behind. Inertia ignores a prop that the page
  * does not have
  */
-const SHELL_PROPS = ['community', 'spaceGroups', 'space', 'programs', 'program', 'canManage', 'canManageMembers', 'freePreviews'];
+const SHELL_PROPS = [
+  'community',
+  'spaceGroups',
+  'space',
+  'programs',
+  'program',
+  'canManage',
+  'canManageMembers',
+  'freePreviews',
+  'closed_gates',
+];
 
 const NO_PROPS: string[] = [];
 
@@ -287,7 +297,7 @@ export function CommunityShell({
   useSocket({
     channel,
     event: 'community.programs.changed',
-    callback: () => reloadProps(['community', 'programs', 'program', 'canManage']),
+    callback: () => reloadProps(['community', 'programs', 'program', 'canManage', 'closed_gates']),
     enabled: !!user,
   });
 

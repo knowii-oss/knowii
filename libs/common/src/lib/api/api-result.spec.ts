@@ -81,6 +81,32 @@ describe('apiRequest', () => {
     });
   });
 
+  it('holds the way to the plans when the plan of the community does not give it, for a person who may read them (#1910)', async () => {
+    const refuse = async (metadata: unknown) => {
+      respond(403, { category: 'business', type: 'authorizationIssue', message: 'Programs are in the plan Oak.', metadata });
+      return apiRequest('post', '/api', null, couldNot('save the program'));
+    };
+    expect(await refuse({ reason: 'plan_required', feature: 'programs', plan: 'oak', plan_url: 'https://knowii.test/plan' })).toEqual({
+      ok: false,
+      status: 403,
+      message: 'Programs are in the plan Oak.',
+      errors: {},
+      isRule: true,
+      planUrl: 'https://knowii.test/plan',
+    });
+    // No plan has it, a person who reads no plan, an answer without metadata, and one about something else
+    for (const metadata of [
+      { reason: 'plan_required', feature: 'programs', plan: null },
+      { reason: 'not_available' },
+      undefined,
+      null,
+      { reason: 'storage_full', plan_url: 'https://knowii.test/plan' },
+      { reason: 'plan_required', plan_url: 7 },
+    ]) {
+      expect(await refuse(metadata)).not.toHaveProperty('planUrl');
+    }
+  });
+
   it('a refusal without JSON keeps its status, and a success without JSON is a failure', async () => {
     const page = (status: number) => vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('<html></html>', { status }));
     page(502);

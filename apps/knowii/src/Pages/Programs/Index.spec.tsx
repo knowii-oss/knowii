@@ -3,7 +3,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { router } from '@inertiajs/react';
-import type { CourseForProgram, Program } from '@knowii/common';
+import type { ClosedGates, CourseForProgram, Program } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import { programOf, PROGRAM_COMMUNITY, programStepOf } from '@/test-utils/programs';
@@ -37,14 +37,65 @@ const listed = (cuid: string, title: string, changes: Partial<Program> = {}): Pr
   const { stages: _stages, ...program } = programOf([programStepOf('a'), programStepOf('b')], { cuid, title, slug: cuid });
   return { ...program, ...changes };
 };
-const viewOf = (programs: Program[], canManage: boolean, course: CourseForProgram | null = null) => (
+const viewOf = (
+  programs: Program[],
+  canManage: boolean,
+  { course = null, closed }: { course?: CourseForProgram | null; closed?: ClosedGates } = {},
+) => (
   <AppDataProvider>
-    <ProgramsPage community={PROGRAM_COMMUNITY} spaceGroups={[]} programs={programs} canManage={canManage} course={course} />
+    <ProgramsPage
+      community={PROGRAM_COMMUNITY}
+      spaceGroups={[]}
+      programs={programs}
+      canManage={canManage}
+      course={course}
+      {...(closed === undefined ? {} : { closed_gates: closed })}
+    />
     <Toaster />
   </AppDataProvider>
 );
 const show = (programs: Program[], canManage = false) => render(viewOf(programs, canManage));
 const violations = async () => (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations;
+
+describe('the programs when the plan of the community has none (#1910)', () => {
+  const words = 'Programs are in the plan Oak. The programs that you have stay as they are.';
+  const forManagers = { programs: { message: words, plan_url: '/tests/plan' } };
+  const drafts = [listed('one', 'Notes that work', { state: 'published' }), listed('two', 'Letters', { state: 'draft' })];
+  const newProgram = () => screen.queryByRole('link', { name: 'New program' });
+
+  it('has the notice in the place of "New program", and everything else stays', async () => {
+    const { rerender } = render(viewOf(drafts, true, { closed: forManagers }));
+
+    expect(newProgram()).toBeNull();
+    expect(screen.getByText(words)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See the plans' })).toHaveAttribute('href', '/tests/plan');
+    expect(screen.getByRole('link', { name: 'Notes that work' })).toBeVisible();
+    expect(screen.getByText('Drafts (1)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Change the order' })).toBeInTheDocument();
+    expect(await violations()).toEqual([]);
+
+    // The community got a larger plan, and the page loaded its props again
+    rerender(viewOf(drafts, true, { closed: null }));
+    expect(newProgram()).toBeInTheDocument();
+    expect(screen.queryByText(words)).toBeNull();
+  });
+
+  it('says it in the empty catalog, without the way that starts at a course', async () => {
+    render(viewOf([], true, { closed: forManagers, course: { count: 1, name: 'Guitar basics', slug: 'guitar' } }));
+
+    expect(screen.getByText('No programs yet')).toBeInTheDocument();
+    expect(screen.getAllByText(words)).toHaveLength(1);
+    expect(newProgram()).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Guitar basics' })).toBeNull();
+    expect(await violations()).toEqual([]);
+  });
+
+  it('has no notice without plans', () => {
+    show(drafts, true);
+    expect(newProgram()).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'See the plans' })).toBeNull();
+  });
+});
 
 describe('the order of the programs, and the archived ones (#1868)', () => {
   const reorder = vi.spyOn(knowiiApiClient.communities.programs, 'reorder');
@@ -209,7 +260,7 @@ describe('the programs of a community (#1862)', () => {
     [3, 'You have courses? Make a program from one of them, for example: Guitar basics'],
   ])('says in the empty catalog that a course can become a program, with the way to it: %i', async (count, line) => {
     const course = { count, name: 'Guitar basics', slug: 'guitar' };
-    const { rerender } = render(viewOf([], true, course));
+    const { rerender } = render(viewOf([], true, { course }));
 
     const link = screen.getByRole('link', { name: 'Guitar basics' });
     expect(link).toHaveAttribute('href', '/spaces.show/tests/guitar');
@@ -217,9 +268,9 @@ describe('the programs of a community (#1862)', () => {
     expect(await violations()).toEqual([]);
 
     // Not for a member, and not beside a program
-    rerender(viewOf([], false, course));
+    rerender(viewOf([], false, { course }));
     expect(screen.queryByRole('link', { name: 'Guitar basics' })).toBeNull();
-    rerender(viewOf([listed('one', 'Notes that work')], true, course));
+    rerender(viewOf([listed('one', 'Notes that work')], true, { course }));
     expect(screen.queryByRole('link', { name: 'Guitar basics' })).toBeNull();
   });
 

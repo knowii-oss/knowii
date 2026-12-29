@@ -3,14 +3,17 @@ import { HttpStatus } from '../types/http-status.intf';
 import type { Paginated } from '../types/post.schema';
 import { paginationSchema } from '../types/post.schema';
 import { actionFailed, actionKey, actionWorked } from './failed-actions';
+import { planRefusalSchema } from '../types/plan-refusal.schema';
 
 /**
  * Result of an API call: the parsed data, or a message and the field errors. Never throws. The message of a refusal is always for the
  * person, so a screen shows it as it is (`refusalWords()`). `isRule`: the server wrote it (a field, a rule, a limit). A screen that has
- * words of its own for a status shows the ones of the server first.
+ * words of its own for a status shows the ones of the server first. `planUrl`: the plan of the community does not give it, and this
+ * person can see the plans there (#1910).
  */
 export type ApiResult<T> =
-  { ok: true; message: string; data: T } | { ok: false; status: number; message: string; errors: Record<string, string[]>; isRule?: true };
+  | { ok: true; message: string; data: T }
+  | { ok: false; status: number; message: string; errors: Record<string, string[]>; isRule?: true; planUrl?: string };
 
 /**
  * Result of a change that names the state it replaces: a 409 also holds the state of now, when the server sent it
@@ -212,8 +215,9 @@ async function send(method: ApiMethod, url: string, failureMessage: string, body
 /**
  * The refusal that a caller gets: without the envelope
  */
-function refusalOf({ envelope: _envelope, ...refusal }: Extract<ApiAnswer, { ok: false }>): Extract<ApiResult<never>, { ok: false }> {
-  return refusal;
+function refusalOf({ envelope, ...refusal }: Extract<ApiAnswer, { ok: false }>): Extract<ApiResult<never>, { ok: false }> {
+  const planUrl = planRefusalSchema.safeParse(envelope?.['metadata']).data?.plan_url;
+  return planUrl === undefined ? refusal : { ...refusal, planUrl };
 }
 
 /**
