@@ -47,6 +47,7 @@ import {
   buttonClasses,
   Checkbox,
   Combobox,
+  ConfirmDialog,
   CoverImage,
   InputError,
   InputLabel,
@@ -261,7 +262,8 @@ function storedChoice(date: string, time: string, zone: string, offsetMinutes: n
  * says so when the person leaves the field. "A replay will exist" offers the answer "Replay only".
  *
  * "Where" (#1933, rooms design 3.1): the room says how many people it holds and how long an event in it lasts. The rooms are
- * booked: a publication that they refuse names the next free times, and each one is a button that moves the event there.
+ * booked: a publication that they refuse names the next free times, and each one is a button that moves the event there. A change
+ * from the room to an address asks first when a session is open.
  *
  * After the event (#1516, design 2.4): the form of a published event that ended has the group "After the event" with
  * "Notes" (Markdown). They are sent only when they changed; an empty field clears the value. The replay is on the page of
@@ -374,6 +376,9 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
   const [savedBefore, setSavedBefore] = useState<string | null>(null);
   const [freeStarts, setFreeStarts] = useState<Date[]>([]);
   const [chosenStart, setChosenStart] = useState('');
+  // A question before a save goes on. Its words stay while it closes
+  const [roomQuestion, setRoomQuestion] = useState<{ words: string; answer: (isYes: boolean) => void } | null>(null);
+  const [isAsking, setIsAsking] = useState(false);
   const saveBlock = useRef<HTMLDivElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
   // The focus stays on the button that was pressed. The words above it push it down: the block of both comes into view, from
@@ -629,6 +634,22 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
     endChoiceAtStart.current = endChoice;
   };
 
+  /**
+   * The event leaves its live room: a session that is open ends with it, so the person who saves says yes first. True: go on
+   */
+  const mayLeaveRoom = async (ids: readonly [string, string, string]): Promise<boolean> => {
+    const room = await knowiiApiClient.communities.events.room.get(...ids);
+    if (room.ok ? !room.data.open : room.status === 404) {
+      return true;
+    }
+    const isYes = await new Promise<boolean>((answer) => {
+      setRoomQuestion({ words: room.ok ? EVENT_WORDS.endRoomOpen : EVENT_WORDS.endRoomUnknown, answer });
+      setIsAsking(true);
+    });
+    setIsAsking(false);
+    return isYes;
+  };
+
   const save = async (intent: Intent, values: EventFormValues) => {
     setFormError(null);
     setSavedBefore(null);
@@ -754,6 +775,9 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
       }
 
       const ids = [community.cuid, space.cuid, current.cuid] as const;
+      if (changes.has_room === false && current.state === 'published' && !(await mayLeaveRoom(ids))) {
+        return;
+      }
       const updated = await knowiiApiClient.communities.events.update(...ids, changes);
       if (!updated.ok) {
         fail(updated);
@@ -1339,6 +1363,14 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
           </Link>
         </div>
       </div>
+      <ConfirmDialog
+        open={isAsking}
+        onClose={() => roomQuestion?.answer(false)}
+        title={EVENT_WORDS.endRoomTitle}
+        description={roomQuestion?.words}
+        confirmLabel={EVENT_WORDS.endRoomConfirm}
+        onConfirm={() => roomQuestion?.answer(true)}
+      />
     </form>
   );
 }

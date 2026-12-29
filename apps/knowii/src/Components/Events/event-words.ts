@@ -195,6 +195,11 @@ export const EVENT_WORDS = {
   where: 'Where',
   whereRoom: 'Here, in a live room',
   whereAddress: 'At another address',
+  // A change to an address or a place while people can be in the room
+  endRoomTitle: 'End the session in the live room?',
+  endRoomOpen: 'The room is open now. When you save this change, the session ends for everybody who is in it.',
+  endRoomUnknown: 'We cannot see at the moment if the room is open. If it is, this change ends the session for everybody who is in it.',
+  endRoomConfirm: 'End the session and save',
   wherePlace: 'In a place',
   roomSize: (people: number, minutes: number) =>
     `This room holds ${people} people: the host and ${people - 1} more. An event in it lasts ${durationInWords(minutes)} at most.`,
