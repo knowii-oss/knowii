@@ -38,3 +38,13 @@ export const MarksOnly: Story = {
     await expect(canvas.queryByRole('row', { name: /video/ })).toBeNull();
   },
 };
+
+/**
+ * A question of a quiz: a field without buttons and without a preview
+ */
+export const PlainField: Story = {
+  args: { plain: true },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement).not.toHaveTextContent('Preview');
+  },
+};

@@ -13,7 +13,10 @@ import {
   InputError,
   InputLabel,
   MarkdownEditor,
+  SEND_KEYS,
   TextInput,
+  sendKeyHint,
+  sendWithKey,
   sentence,
   useFocusOnRefusal,
   whatIsMissing,
@@ -157,6 +160,8 @@ export function PostComposer({
   const errors = form.formState.errors;
   // The dialog closes with the answer: words that the person adds meanwhile would go with it (#1595)
   const isSending = form.formState.isSubmitting;
+  const verb = post ? 'save' : 'publish';
+  const missing = whatIsMissing(verb, waits, { title, body, leftTitle: form.formState.touchedFields.title, saysText: !!errors.body });
 
   return (
     <Dialog
@@ -171,13 +176,20 @@ export function PostComposer({
       footer={
         <>
           <DialogCloseButton>Cancel</DialogCloseButton>
-          <Button type="submit" form="post-form" disabled={!canSend || waits !== null} loading={isSending}>
+          <Button type="submit" form="post-form" disabled={!canSend || waits !== null} loading={isSending} aria-keyshortcuts={SEND_KEYS}>
             {post ? 'Save' : 'Publish'}
           </Button>
         </>
       }
     >
-      <form ref={fields} id="post-form" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+      <form
+        ref={fields}
+        id="post-form"
+        onSubmit={onSubmit}
+        onKeyDown={(event) => sendWithKey(event, () => void form.trigger(undefined, { shouldFocus: true }))}
+        noValidate
+        className="flex flex-col gap-4"
+      >
         <KeptTextNotice state={kept.state} changedAt={kept.changedAt} onDiscard={discardKeptText} />
         <div>
           <InputLabel htmlFor="post-title">Title</InputLabel>
@@ -224,7 +236,7 @@ export function PostComposer({
                   mentions={mentions}
                   images={images}
                   rows={POST_EDITOR_ROWS}
-                  row={{ tall: true, missing: whatIsMissing(post ? 'save' : 'publish', waits, { title, body }) }}
+                  row={{ tall: true, missing, hint: sendKeyHint(verb) }}
                   onWaits={setWaits}
                   maxLength={MAX_LENGTH_POST_BODY}
                   readOnly={isSending}

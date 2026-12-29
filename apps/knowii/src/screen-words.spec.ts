@@ -55,10 +55,6 @@ const ALLOWED: Record<string, { texts: string[]; reason: string }> = {
     texts: ['**strong words**', '_soft words_', '`a command`', '[our site](https://…)'],
     reason: 'the help of the editor: what a person types',
   },
-  'apps/knowii/src/Components/SpacePages/QuizEditor.tsx': {
-    texts: ['Markdown works. Text only: put images in the text of the lesson.'],
-    reason: 'a plain field: it has no toolbar and no help',
-  },
   'apps/knowii/src/Components/SpacePages/CourseMaterials.tsx': {
     texts: ['PDF, ZIP, EPUB, Markdown, text, CSV, JSON, Office and OpenDocument files, PNG, JPEG or WebP. Maximum'],
     reason: 'a kind of file',

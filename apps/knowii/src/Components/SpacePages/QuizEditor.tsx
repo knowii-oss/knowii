@@ -20,8 +20,10 @@ import {
 import {
   Button,
   Checkbox,
+  Collapsible,
   Dialog,
   DialogCloseButton,
+  FormattingHelp,
   InputError,
   InputLabel,
   Radio,
@@ -254,6 +256,11 @@ export function QuizEditor({ open, communityCuid, spaceCuid, pageCuid, quiz, onC
           <InputError className="mt-2" message={errors.pass_mark?.message} />
         </div>
 
+        <Collapsible title="Formatting help">
+          <p className="mb-2 text-sm">For a question and its explanation. A choice shows its text as you type it.</p>
+          <FormattingHelp plain />
+        </Collapsible>
+
         <ol data-invalid={!!questionsError || undefined} className="flex flex-col gap-5">
           {questions.fields.map((field, index) => (
             <li key={field.id}>
@@ -398,7 +405,7 @@ function QuestionFields({ formId, index, count, fieldId, control, register, setV
           aria-describedby={`${id}-prompt-hint`}
         />
         <p id={`${id}-prompt-hint`} className="mt-1 text-xs text-muted">
-          Markdown works. Text only: put images in the text of the lesson.
+          Text only: put images in the text of the lesson.
         </p>
         <InputError className="mt-2" message={questionErrors?.prompt?.message} />
       </div>

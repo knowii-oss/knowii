@@ -5,7 +5,18 @@ import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from
 import type { CommentForm as CommentFormValues } from '@knowii/common';
 import { COMMENT_EDITOR_ROWS, commentFormSchema, knowiiApiClient, MAX_LENGTH_COMMENT_BODY, useAppData } from '@knowii/common';
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
-import { Button, InputError, isComposing, MarkdownEditor, useAskBeforeReload, useDiscardQuestion, whatIsMissing } from '@/Components/ui';
+import {
+  Button,
+  InputError,
+  isComposing,
+  MarkdownEditor,
+  SEND_KEYS,
+  sendKeyHint,
+  sendWithKey,
+  useAskBeforeReload,
+  useDiscardQuestion,
+  whatIsMissing,
+} from '@/Components/ui';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
 import type { TypedText } from '@/typed-texts';
@@ -242,6 +253,14 @@ export function CommentForm({
     }
   };
 
+  const askForWords = () => {
+    if (onlyName) {
+      form.setError('body', { message: 'Write something after the name' }, { shouldFocus: true });
+    } else {
+      void form.trigger('body', { shouldFocus: true });
+    }
+  };
+
   const error = form.formState.errors.body?.message;
   // The reason is under the box: in a low window it would be under the edge
   useEffect(() => {
@@ -266,6 +285,9 @@ export function CommentForm({
           if (event.key === 'Escape' && onCancel && !isSending && !event.defaultPrevented && !isComposing(event)) {
             event.preventDefault();
             leave();
+          }
+          if (!copyOnly) {
+            sendWithKey(event, askForWords);
           }
         }}
         noValidate
@@ -302,7 +324,7 @@ export function CommentForm({
               aria-describedby={error ? `${id}-error` : undefined}
               onWaits={setWaits}
               row={{
-                missing: copyOnly ? null : whatIsMissing(verb, waits),
+                ...(copyOnly ? { missing: null } : { missing: whatIsMissing(verb, waits), hint: sendKeyHint(verb) }),
                 end: (
                   <>
                     {onCancel && (
@@ -328,6 +350,7 @@ export function CommentForm({
                         type="submit"
                         disabled={!canSend || onlyName || waits !== null}
                         loading={isSending}
+                        aria-keyshortcuts={SEND_KEYS}
                         className="max-md:h-11"
                       >
                         {submitLabel}

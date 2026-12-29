@@ -49,6 +49,7 @@ export * from './RelativeTime';
 export * from './SaveStatus';
 export * from './SegmentedControl';
 export * from './Select';
+export * from './send-key';
 export * from './sentence';
 export * from './Skeleton';
 export * from './Spinner';

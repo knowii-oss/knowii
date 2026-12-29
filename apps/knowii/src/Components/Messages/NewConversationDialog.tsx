@@ -11,7 +11,17 @@ import { FaPaperPlane } from 'react-icons/fa6';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
 import { WHO_READS_MESSAGES } from '@/Components/Communities/first-steps-words';
-import { Button, Dialog, DialogCloseButton, InputError, MarkdownEditor, whatIsMissing } from '@/Components/ui';
+import {
+  Button,
+  Dialog,
+  DialogCloseButton,
+  InputError,
+  MarkdownEditor,
+  SEND_KEYS,
+  sendKeyHint,
+  sendWithKey,
+  whatIsMissing,
+} from '@/Components/ui';
 import { MemberPicker } from './MemberPicker';
 import { wordsBesideFields } from '@/refusal-words';
 
@@ -97,14 +107,29 @@ export function NewConversationDialog({
       footer={
         <>
           <DialogCloseButton>Cancel</DialogCloseButton>
-          <Button onClick={() => void send()} disabled={waits !== null} loading={sending}>
+          <Button type="submit" form="new-conversation-form" disabled={waits !== null} loading={sending} aria-keyshortcuts={SEND_KEYS}>
             <FaPaperPlane aria-hidden="true" />
             Send
           </Button>
         </>
       }
     >
-      <div className="flex flex-col gap-4">
+      <form
+        id="new-conversation-form"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          void send();
+        }}
+        onKeyDown={(event) => {
+          sendWithKey(event, () => undefined);
+          // The name of a member is searched while the person types: Enter in that field chooses one, and never sends
+          if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+            event.preventDefault();
+          }
+        }}
+        className="flex flex-col gap-4"
+      >
         <div>
           <MemberPicker
             id="new-conversation-members"
@@ -130,15 +155,16 @@ export function NewConversationDialog({
             mentions={mentions}
             images={images}
             rows={4}
-            row={{ missing: whatIsMissing('send', waits) }}
+            row={{ missing: whatIsMissing('send', waits), hint: sendKeyHint('send') }}
             onWaits={setWaits}
+            readOnly={sending}
             maxLength={MAX_LENGTH_CHAT_MESSAGE}
             autoFocus={(initialMembers ?? []).length > 0}
             invalid={!!errors.body}
           />
           <InputError className="mt-2" message={errors.body} />
         </div>
-      </div>
+      </form>
     </Dialog>
   );
 }

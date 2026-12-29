@@ -1,0 +1,84 @@
+import type { KeyboardEvent } from 'react';
+import { isComposing } from './is-composing';
+
+/**
+ * What the button of a form with a text does, in the words of the screen
+ */
+export type SendVerb = 'send' | 'save' | 'publish' | `create the ${string}`;
+
+/**
+ * The key of `sendWithKey`, for `aria-keyshortcuts` of the button that it presses
+ */
+export const SEND_KEYS = 'Control+Enter Meta+Enter';
+
+/**
+ * The name of that key on this device: a Mac, an iPhone and an iPad have Cmd. Both keys work everywhere
+ */
+export const sendKeyName = (): string => (/\bMac OS X\b/.test(navigator.userAgent) ? 'Cmd+Enter' : 'Ctrl+Enter');
+
+/**
+ * The hint in the row of the editor: "Ctrl+Enter publishes."
+ */
+export const sendKeyHint = (verb: SendVerb): string =>
+  `${sendKeyName()} ${verb.replace(/^\w+/, (word) => (word.endsWith('sh') ? `${word}es` : `${word}s`))}.`;
+
+export const isSendKey = ({ key, ctrlKey, metaKey, altKey, shiftKey }: KeyboardEvent): boolean =>
+  key === 'Enter' && (ctrlKey || metaKey) && !altKey && !shiftKey;
+
+/**
+ * Closes "Formatting help" of the editor in `root`, when a person sees it, as a press on its button does
+ */
+export function closeOpenHelp(root: HTMLElement | null): boolean {
+  const help = root?.querySelector<HTMLElement>('[data-opens-help][aria-expanded="true"]:not([hidden])');
+  // Folded with the tools, where there is little room: the help is out of view too
+  if (!help || (typeof help.checkVisibility === 'function' && !help.checkVisibility())) {
+    return false;
+  }
+  help.click();
+  return true;
+}
+
+/**
+ * Ctrl+Enter or Cmd+Enter in a field of a form does what a press on its button does, with each lock of the button (#1581): the
+ * `onKeyDown` of the `<form>`, whose button has `SEND_KEYS`. What is open takes the key first: a list of names (it stops the key), the
+ * help (it closes), a question that waits for an answer (`data-asks-first`). While the text is on its way, the key does nothing. When
+ * the button is off, the focus goes to what misses.
+ *
+ * @param askForWords The button is off, and nothing waits in the box of the text: show the error of the field that misses its words,
+ * and give it the focus
+ */
+export function sendWithKey(event: KeyboardEvent<HTMLFormElement>, askForWords: () => void): void {
+  if (!isSendKey(event) || event.defaultPrevented || isComposing(event)) {
+    return;
+  }
+  if (!(event.target instanceof HTMLElement && event.target.matches('input, textarea'))) {
+    return;
+  }
+  event.preventDefault();
+  const form = event.currentTarget;
+  // A key that stays down is one press
+  if (event.repeat || closeOpenHelp(form)) {
+    return;
+  }
+  const question = form.querySelector<HTMLElement>('[data-asks-first]');
+  if (question) {
+    question.focus();
+    return;
+  }
+  // In the form, or in the buttons of the dialog around it
+  const button = Array.from(form.elements).find((element) => element instanceof HTMLButtonElement && element.type === 'submit');
+  if (!(button instanceof HTMLButtonElement) || button.getAttribute('aria-busy') === 'true') {
+    return;
+  }
+  if (!button.disabled) {
+    button.click();
+    return;
+  }
+  const box = form.querySelector<HTMLElement>('[data-waits]');
+  if (box) {
+    const empty = Array.from(box.querySelectorAll('input')).find((input) => input.value.trim() === '');
+    (empty ?? box.querySelector<HTMLElement>('[data-goes-on]'))?.focus();
+  } else {
+    askForWords();
+  }
+}

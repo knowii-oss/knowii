@@ -421,7 +421,7 @@ describe('what Enter does (#1582)', () => {
   it('with a finger: Enter adds a line, the button sends', async () => {
     stubPointer('coarse');
     const { onSend, field } = renderComposer({ onEditLast: vi.fn() });
-    expect(field).toHaveAccessibleDescription('Enter adds a line, the button sends. On a keyboard, Ctrl+Enter or Cmd+Enter sends.');
+    expect(field).toHaveAccessibleDescription('Enter adds a line, the button sends. On a keyboard, Ctrl+Enter sends.');
     expect(field).toHaveAttribute('enterkeyhint', 'enter');
 
     await userEvent.type(field, 'One{Enter}two');

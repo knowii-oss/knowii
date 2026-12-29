@@ -26,15 +26,19 @@ export interface FormattingHelpProps {
    * The address of a video becomes a player
    */
   videos?: boolean;
+  /**
+   * The field has no buttons and no preview: the help does not speak of them
+   */
+  plain?: boolean;
 }
 
 /**
- * What a person types, and what the others read (#1581): the help of `MarkdownEditor`, behind its button "Formatting help". It is the
- * one place with the marks of a text: no hint and no label shows them.
+ * What a person types, and what the others read (#1581): the help of `MarkdownEditor`, behind its button "Formatting help", and of a
+ * plain field whose text has marks too. It is the one place with the marks of a text: no hint and no label shows them.
  *
  * Accessibility: a table with two named columns.
  */
-export function FormattingHelp({ mentions = false, videos = false }: FormattingHelpProps) {
+export function FormattingHelp({ mentions = false, videos = false, plain = false }: FormattingHelpProps) {
   const shows = { mentions, videos };
   return (
     <>
@@ -59,8 +63,8 @@ export function FormattingHelp({ mentions = false, videos = false }: FormattingH
         </tbody>
       </table>
       <p className="mt-2 text-xs text-muted">
-        The marks do not show in the published text. Look with Preview. The buttons write them for you. An empty line ends a list or a
-        quote.
+        The marks do not show in the published text. {!plain && 'Look with Preview. The buttons write them for you. '}An empty line ends a
+        list or a quote.
       </p>
     </>
   );
