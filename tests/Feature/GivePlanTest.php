@@ -95,7 +95,7 @@ test('an administrator gives a plan with a reason and a last day, and the owner 
         'Garden Club has the plan Oak until 30 June 2027',
         'Garden Club has the plan Oak until 30 June 2027.',
         'The team of Example Site gave it. The reason: Pilot of the writing course.',
-        'You can use it from now on.',
+        'You can use it from now on. The page "Plan" says what it has.',
         'The last day of what it got is 30 June 2027.',
     ])->and(MailDelivery::query()->sole()->only(['user_id', 'kind']))->toBe(['user_id' => $this->c['owner']->id, 'kind' => KnowiiMailKind::Account]);
 });
@@ -107,7 +107,7 @@ test('an exemption by hand gives everything, and the email never says that it ha
         'Garden Club has everything that this site has',
         'Garden Club has everything that this site has.',
         'The team of Example Site gave it. The reason: Run by a friend of the site!',
-        'You can use it from now on.',
+        'You can use it from now on. The page "Plan" says what it has.',
         'It has no last day.',
     ]);
 });
@@ -120,7 +120,7 @@ test('a plan that is smaller than the one of now changes nothing, and the email 
         'Garden Club got the plan Birch until 1 April 2027',
         'Garden Club got the plan Birch until 1 April 2027.',
         'The team of Example Site gave it. The reason: Pilot of the writing course.',
-        'Now it has the plan Forest, which is more. You can use all of it.',
+        'Now it has the plan Forest, which is more. You can use all of it. The page "Plan" says what it has.',
         'The last day of what it got is 1 April 2027.',
     ]);
 });

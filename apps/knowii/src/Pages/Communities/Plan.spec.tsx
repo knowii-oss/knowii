@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import axe from 'axe-core';
 import type { Community, CommunityPlan } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
-import { actOf, givenPlanOf, limitOf, planOf } from '@/Components/Communities/plan-fixtures';
+import { actOf, givenPlanOf, limitOf, planOf, PLANS } from '@/Components/Communities/plan-fixtures';
 import CommunityPlanPage from './Plan';
 
 const page = vi.hoisted(() => ({ props: { instance: { contactEmail: 'hello@example.com' } as { contactEmail: string } | undefined } }));
@@ -18,7 +18,9 @@ vi.mock('@inertiajs/react', () => ({
 }));
 
 vi.mock('@/Layouts/AppLayout', () => ({
-  default: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
+  default: ({ children, browserPageTitle }: { children: React.ReactNode; browserPageTitle: string }) => (
+    <main data-title={browserPageTitle}>{children}</main>
+  ),
 }));
 
 beforeAll(() => {
@@ -51,7 +53,10 @@ describe('the page "Plan" (#1910)', () => {
     renderPage(planOf());
 
     expect(screen.getByRole('heading', { level: 1, name: 'Plan' })).toBeInTheDocument();
-    expect(card('Your plan')).toHaveTextContent('FreeEvery community here starts with this plan. It has no last day.');
+    expect(screen.getByRole('main')).toHaveAttribute('data-title', 'Notes & Friends - Plan');
+    // The whole sentence: it says one time that there is no last day
+    expect(within(card('Your plan')).getByText('Every community here starts with this plan. It has no last day.')).toBeInTheDocument();
+    expect(card('Your plan')).toHaveTextContent(/^Your planFreeEvery/);
     expect(card('Your plan')).not.toHaveTextContent('Why');
     expect(items('In use')).toEqual([
       'Members212 of 500 in useThe owner and everybody who joined.',
@@ -91,6 +96,18 @@ describe('the page "Plan" (#1910)', () => {
     );
     // Nothing is sold here
     expect(plans.queryByRole('button')).toBeNull();
+  });
+
+  it('never says that a larger plan without a price costs nothing, nor that everybody can join a private community', () => {
+    renderPage(planOf({ plans: PLANS.map((one) => ({ ...one, private: true, prices: null })) }));
+    const [free, standard] = within(card('The plans of this site'))
+      .getAllByRole('heading', { level: 3 })
+      .map((heading) => heading.closest('li')?.textContent);
+
+    expect(free).toContain('It costs nothing');
+    expect(free).not.toContain('Everybody can find');
+    expect(standard).toContain('The team of this site gives it');
+    expect(standard).not.toContain('It costs nothing');
   });
 
   it('says why a plan by hand is there and until when, and what the team of this site did', () => {
@@ -141,6 +158,9 @@ describe('the page "Plan" (#1910)', () => {
       /You keep what you had beforeFree has no private or invitation-only community and no programs\. .* at least 14 days before\./,
     );
     expect(items('In use')).toEqual(['Spaces14 of 30 in useEvery space, of every kind. Free has 10.']);
+    // It is on the smaller plan
+    const names = within(card('The plans of this site')).getAllByRole('heading', { level: 3 });
+    expect(names.map((name) => name.parentElement?.textContent)).toEqual(['FreeYour plan', 'Standard', 'Plus']);
   });
 
   it('shows a bar for a limit only, and no bar can be larger than its place', () => {
@@ -148,8 +168,24 @@ describe('the page "Plan" (#1910)', () => {
 
     expect(screen.getByTestId('members-bar').firstElementChild).toHaveStyle({ width: '100%' });
     expect(screen.queryByTestId('team-bar')).toBeNull();
+    expect(items('In use')[1]).toContain('Team4 in use');
     expect(screen.getByTestId('spaces-bar')).toBeEmptyDOMElement();
-    expect(screen.getByText('Nobody new can join. Everybody who is in stays.')).toBeInTheDocument();
+    // The words are for everybody, and the bar is for the eye only
+    expect(screen.getByTestId('members-bar')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByText('Nobody new can join. Everybody who is in stays. For one more, you need a larger plan.')).toHaveClass(
+      'font-bold',
+    );
+  });
+
+  it('gives a limit that is nearly used up another color than one with room', () => {
+    const bar = (state: 'room' | 'nearly_full') => {
+      const { unmount } = renderPage(planOf({ limits: [limitOf('spaces', 9, 10, { state })] }));
+      const color = screen.getByTestId('spaces-bar').firstElementChild?.className;
+      unmount();
+      return color;
+    };
+
+    expect(bar('nearly_full')).not.toBe(bar('room'));
   });
 
   it('lets the owner write to the team of the site, and tells an admin who can ask', () => {
@@ -161,8 +197,10 @@ describe('the page "Plan" (#1910)', () => {
     );
     unmount();
 
-    renderPage(planOf(), false);
+    // An admin reads at a limit too who can ask
+    renderPage(planOf({ plans: PLANS.slice(0, 1), limits: [limitOf('spaces', 10, 10, { state: 'full' })] }), false);
     expect(screen.getByText('The owner of this community can ask for another plan.')).toBeInTheDocument();
+    expect(items('In use')[0]).toContain('For one more, the owner can write to the team of this site.');
     expect(screen.queryByRole('link', { name: /Write to/ })).toBeNull();
   });
 
@@ -173,17 +211,26 @@ describe('the page "Plan" (#1910)', () => {
     expect(screen.queryByRole('link', { name: /Write to/ })).toBeNull();
   });
 
-  it('says that a community has no plan yet, and that nothing is missing', () => {
+  it('says that a community has no plan now, and that nothing is missing', () => {
     renderPage(planOf({ plan: null, source: null, can_be_private: true, features: [{ feature: 'rooms', allowed: true }] }));
 
-    expect(card('Your plan')).toHaveTextContent('No plan yetThis community can use everything until it gets a plan.');
+    expect(within(card('Your plan')).getByText('No plan now')).toBeInTheDocument();
+    // Nothing is said about a last day
+    expect(within(card('Your plan')).getByText('This community can use everything until it gets a plan.')).toBeInTheDocument();
     expect(card('What you can use')).not.toHaveTextContent('also has');
   });
 
   it('gives the names and the reasons of people their own direction', () => {
-    renderPage(givenPlanOf({ plan: { key: 'grove', name: 'חורש' }, reason: 'קורס כתיבה', acts: [actOf({ reason: 'קורס כתיבה' })] }));
+    const plans = PLANS.map((one) => (one.key === 'standard' ? { ...one, key: 'grove', name: 'חורש' } : one));
+    renderPage(givenPlanOf({ plan: { key: 'grove', name: 'חורש' }, plans, reason: 'קורס כתיבה', acts: [actOf({ reason: 'קורס כתיבה' })] }));
 
     expect(card('Your plan')).toHaveTextContent('\u2068חורש\u2069');
+    // Its heading, and "Everything in ..." of the plan after it
+    const inThePlans = within(card('The plans of this site')).getAllByText('חורש');
+    expect(inThePlans.map((name) => [name.tagName, name.getAttribute('dir')])).toEqual([
+      ['H3', 'auto'],
+      ['BDI', null],
+    ]);
     expect(screen.getAllByText('קורס כתיבה').map((reason) => reason.tagName)).toEqual(['BDI', 'BDI']);
   });
 });

@@ -33,6 +33,7 @@ describe('the card "Plan" of the settings (#1910)', () => {
     expect(screen.getByRole('status')).toHaveTextContent('The plan loads');
     expect(await screen.findByText('Standard')).toBeInTheDocument();
     expect(read).toHaveBeenCalledWith('c1');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Plan' })).toHaveTextContent('Standard until 30 June 2027');
     // Nothing is nearly used up
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
@@ -64,7 +65,7 @@ describe('the card "Plan" of the settings (#1910)', () => {
 
     read.mockResolvedValueOnce(answer(planOf({ plan: null, source: null })));
     renderCard();
-    expect(await screen.findByText('No plan yet')).toBeInTheDocument();
+    expect(await screen.findByText('No plan now')).toBeInTheDocument();
   });
 
   it('says that the plan did not load, and tries again', async () => {
@@ -72,8 +73,12 @@ describe('the card "Plan" of the settings (#1910)', () => {
     renderCard();
 
     expect(await screen.findByRole('alert')).toHaveTextContent('The plan did not load.');
-    read.mockResolvedValueOnce(answer(planOf()));
+    let give: (data: ReturnType<typeof answer>) => void = () => undefined;
+    read.mockReturnValueOnce(new Promise((resolve) => (give = resolve)));
     await userEvent.click(screen.getByRole('button', { name: /Try again/ }));
+    // It waits, and the message stays until there is an answer
+    expect(screen.getByRole('alert')).toHaveTextContent('Loading again');
+    give(answer(planOf()));
     expect(await screen.findByText('Free')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByText('Plan')).toHaveFocus());

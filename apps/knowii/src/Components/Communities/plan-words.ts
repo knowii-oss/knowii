@@ -39,6 +39,11 @@ export const LIMIT_NAMES: Record<PlanLimitName, string> = { members: 'Members', 
 const count = (value: number) => value.toLocaleString('en');
 export const usedInWords = (limit: PlanLimitName, used: number): string => (limit === 'storage' ? bytesInWords(used) : count(used));
 export const mostInWords = (limit: PlanLimitName, most: number): string => (limit === 'storage' ? limitInWords(most) : count(most));
+/**
+ * After the number that is used: "of 10 in use"
+ */
+export const inUse = (limit: PlanLimitName, most: number | null): string =>
+  most === null ? 'in use' : `of ${mostInWords(limit, most)} in use`;
 
 /**
  * One line of a plan: "10 spaces", "No limit on members"
@@ -89,13 +94,18 @@ const FULL: Record<PlanLimitName, string> = {
 };
 
 /**
- * The sentence under a limit: what it counts, or what happens near it and at it, with one thing to do
+ * The sentence under a limit: what it counts, or what happens near it and at it, with one thing to do. For the storage this is the
+ * link to its files. Only the owner writes to the team of this site
  */
-export function limitHelp({ limit, most, of_the_plan: ofThePlan, state }: PlanLimit, plan: CommunityPlan): string {
+export function limitHelp({ limit, most, of_the_plan: ofThePlan, state }: PlanLimit, plan: CommunityPlan, isOwner: boolean): string {
   const sentences = [state === 'full' ? FULL[limit] : state === 'nearly_full' ? NEARLY_FULL[limit] : HELP[limit]];
-  if (state === 'full' && (limit === 'team' || limit === 'spaces')) {
+  if (state === 'full' && limit !== 'storage') {
     const isLarger = plan.plans.some(({ limits }) => limits[limit] === null || limits[limit] > (most ?? 0));
-    sentences.push(isLarger ? 'For one more, you need a larger plan.' : 'For one more, write to the team of this site.');
+    sentences.push(
+      isLarger
+        ? 'For one more, you need a larger plan.'
+        : `For one more, ${isOwner ? '' : 'the owner can '}write to the team of this site.`,
+    );
   }
   // The community keeps the number of a larger plan
   if (plan.plan !== null && ofThePlan !== null && ofThePlan !== most) {
@@ -112,9 +122,10 @@ export const money = (hundredths: number, currency: string): string =>
 
 export const PLAN_WORDS = {
   title: 'Plan',
+  yours: 'Your plan',
   see: 'See the plan',
   everything: 'Everything',
-  noPlan: 'No plan yet',
+  noPlan: 'No plan now',
   source: {
     none: 'This community can use everything until it gets a plan.',
     first: 'Every community here starts with this plan. It has no last day.',
@@ -174,18 +185,23 @@ export const onTopOf = (plan: PlanOfInstance, before: PlanOfInstance | undefined
 ];
 
 /**
- * What the team of this site did: "Standard, until 30 June 2027"
+ * What the team of this site did: "Standard, until 30 June 2027". An exemption ends by its own name, because the community keeps
+ * everything that it had
  */
 export function actInWords({ kind, plan, ends_on: endsOn }: PlanAct): string {
+  const isExemption = plan.key === EVERYTHING_PLAN_KEY;
   const name = planName(plan);
+  const subject = isExemption ? 'The exemption' : name;
   switch (kind) {
     case 'given':
       return endsOn === null ? `${name}, without a last day` : `${name}, until ${dayInWords(endsOn)}`;
     case 'changed':
-      return endsOn === null ? `${name} has no last day any more` : `The last day of ${name} is now ${dayInWords(endsOn)}`;
+      return endsOn === null
+        ? `${subject} has no last day any more`
+        : `The last day of ${isExemption ? 'the exemption' : name} is now ${dayInWords(endsOn)}`;
     case 'ended':
-      return `${name} ended`;
+      return `${subject} ended`;
     case 'last_day':
-      return `${name} reached its last day`;
+      return `${subject} reached its last day`;
   }
 }

@@ -2,14 +2,14 @@ import { Link } from '@inertiajs/react';
 import type { CommunityPlan } from '@knowii/common';
 import { COMMUNITY_STORAGE_URL } from '@knowii/common';
 import { cn } from '@/Components/ui';
-import { LIMIT_NAMES, limitHelp, mostInWords, usedInWords } from './plan-words';
+import { inUse, LIMIT_NAMES, limitHelp, usedInWords } from './plan-words';
 import { STORAGE_WORDS } from './storage-words';
 
 /**
  * How much of each limit the community uses (#1910). The words carry all of it, and the bar is for the eye only. Without a limit there
  * is no bar.
  */
-export function PlanLimits({ plan, communitySlug }: { plan: CommunityPlan; communitySlug: string }) {
+export function PlanLimits({ plan, communitySlug, isOwner }: { plan: CommunityPlan; communitySlug: string; isOwner: boolean }) {
   return (
     <ul className="grid gap-6 sm:grid-cols-2">
       {plan.limits.map((one) => {
@@ -19,7 +19,7 @@ export function PlanLimits({ plan, communitySlug }: { plan: CommunityPlan; commu
             <p>
               <span className="block text-sm font-bold">{LIMIT_NAMES[limit]}</span>
               <strong className="text-2xl font-extrabold">{usedInWords(limit, used)}</strong>{' '}
-              <span className="text-muted">{most === null ? 'in use' : `of ${mostInWords(limit, most)} in use`}</span>
+              <span className="text-muted">{inUse(limit, most)}</span>
             </p>
             {most !== null && (
               <span
@@ -38,7 +38,7 @@ export function PlanLimits({ plan, communitySlug }: { plan: CommunityPlan; commu
                 )}
               </span>
             )}
-            <p className={cn('text-sm wrap-anywhere', state === 'full' ? 'font-bold' : 'text-muted')}>{limitHelp(one, plan)}</p>
+            <p className={cn('text-sm wrap-anywhere', state === 'full' ? 'font-bold' : 'text-muted')}>{limitHelp(one, plan, isOwner)}</p>
             {limit === 'storage' && (
               <p className="text-sm">
                 <Link href={route(COMMUNITY_STORAGE_URL, { communitySlug })} className="simple-link touch-target">

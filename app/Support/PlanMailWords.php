@@ -33,7 +33,7 @@ final class PlanMailWords
         return [
             "{$community->name} ".($isLarger ? 'got ' : 'has ').self::what($given, $grant).($until === null ? '' : ' until '.$until),
             'The team of '.config()->string('app.name').' gave it. '.self::reason($grant->reason),
-            $isLarger ? 'Now it has '.self::what($now, $grant).', which is more. You can use all of it.' : 'You can use it from now on.',
+            ($isLarger ? 'Now it has '.self::what($now, $grant).', which is more. You can use all of it.' : 'You can use it from now on.').' The page "Plan" says what it has.',
             $until === null ? 'It has no last day.' : "The last day of what it got is {$until}.",
             ...$community->kept_plan_key === null ? [] : [self::KEPT],
         ];

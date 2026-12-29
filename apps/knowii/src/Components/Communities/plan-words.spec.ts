@@ -1,7 +1,19 @@
-import { describe, expect, it } from 'vitest';
-import type { CommunityPlan, PlanLimit } from '@knowii/common';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { CommunityPlan, PlanLimit, PlanOfInstance } from '@knowii/common';
+import { PLAN_FEATURES } from '@knowii/common';
 import { actOf, givenPlanOf, limitOf, planOf, PLANS } from './plan-fixtures';
-import { actInWords, dayInWords, keepsInWords, limitHelp, limitLine, money, moreInLargerPlans, planName } from './plan-words';
+import {
+  actInWords,
+  allowedNames,
+  dayInWords,
+  keepsInWords,
+  limitHelp,
+  limitLine,
+  money,
+  moreInLargerPlans,
+  onTopOf,
+  planName,
+} from './plan-words';
 
 const GB = 1024 * 1024 * 1024;
 const plus = { key: 'plus', name: 'Plus' };
@@ -14,10 +26,23 @@ const kept = (changes: Partial<NonNullable<CommunityPlan['kept_plan']>> = {}) =>
   ...changes,
 });
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.resetModules();
+});
+
 describe('the words of the plan of a community (#1910)', () => {
   it.each<[string, PlanLimit, CommunityPlan, string]>([
     ['what it counts', limitOf('team', 1, 3), planOf(), 'The admins and the moderators, without the owner.'],
     ['near it', limitOf('spaces', 8, 10, { state: 'nearly_full' }), planOf(), 'Nothing changes until all of them are in use.'],
+    [
+      'members, near it',
+      limitOf('members', 461, 500, { state: 'nearly_full' }),
+      planOf(),
+      'Nothing changes until the last place is taken.',
+    ],
+    ['the team, near it', limitOf('team', 8, 10, { state: 'nearly_full' }), planOf(), 'Nothing changes until the last place is taken.'],
+    ['the storage, near it', limitOf('storage', 1.7 * GB, 2 * GB, { state: 'nearly_full' }), planOf(), 'Nothing changes until it is full.'],
     ['at it', limitOf('spaces', 10, 10, { state: 'full' }), planOf(), 'They stay as they are. For one more, you need a larger plan.'],
     // Nobody can follow the advice "a larger plan" on the largest one, or on a site with one plan
     [
@@ -38,7 +63,12 @@ describe('the words of the plan of a community (#1910)', () => {
       planOf({ plans: PLANS.slice(0, 2).map((one) => ({ ...one, limits: { ...one.limits, team: one.key === 'free' ? 3 : null } })) }),
       'Everybody keeps the role. For one more, you need a larger plan.',
     ],
-    ['nobody new', limitOf('members', 500, 500, { state: 'full' }), planOf(), 'Nobody new can join. Everybody who is in stays.'],
+    [
+      'nobody new',
+      limitOf('members', 500, 500, { state: 'full' }),
+      planOf(),
+      'Nobody new can join. Everybody who is in stays. For one more, you need a larger plan.',
+    ],
     // The page "Storage" has the same sentence
     [
       'the storage',
@@ -66,12 +96,24 @@ describe('the words of the plan of a community (#1910)', () => {
       'There is almost no room for new files. Nothing is deleted, and everything else goes on. Free has 2 GB.',
     ],
   ])('says about a limit: %s', (_, limit, plan, words) => {
-    expect(limitHelp(limit, plan)).toBe(words);
+    expect(limitHelp(limit, plan, true)).toBe(words);
+  });
+
+  it('tells an admin that the owner writes to the team of this site', () => {
+    const full = limitOf('spaces', 100, 100, { state: 'full' });
+
+    expect(limitHelp(full, planOf({ plan: plus }), false)).toBe(
+      'They stay as they are. For one more, the owner can write to the team of this site.',
+    );
+    // A larger plan is the same news for both
+    expect(limitHelp(limitOf('spaces', 10, 10, { state: 'full' }), planOf(), false)).toBe(
+      'They stay as they are. For one more, you need a larger plan.',
+    );
   });
 
   it('names each limit of a plan', () => {
-    expect([limitLine('members', 500), limitLine('team', 1), limitLine('spaces', 1), limitLine('storage', 200 * GB)]).toEqual([
-      '500 members',
+    expect([limitLine('members', 1500), limitLine('team', 1), limitLine('spaces', 1), limitLine('storage', 200 * GB)]).toEqual([
+      '1,500 members',
       '1 admin or moderator',
       '1 space',
       '200 GB of storage',
@@ -105,6 +147,34 @@ describe('the words of the plan of a community (#1910)', () => {
     ]);
   });
 
+  it('has the right words for each feature, on its own and in a sentence', () => {
+    const features = [...PLAN_FEATURES];
+    const none = planOf({ features: features.map((feature) => ({ feature, allowed: false })) });
+    const [first, , larger] = PLANS as [PlanOfInstance, PlanOfInstance, PlanOfInstance];
+    const everything = { ...larger, features };
+
+    expect(onTopOf(everything, first)).toEqual([
+      'A private community, or by invitation only',
+      'Programs',
+      'Cohorts of a program',
+      'Offers and sales',
+      'Live rooms',
+      'Recordings and films',
+      'Your own web address',
+      'Your own logo and colors',
+    ]);
+    expect(allowedNames({ ...none, can_be_private: true, features: features.map((feature) => ({ feature, allowed: true })) })).toEqual([
+      'Every kind of space',
+      ...onTopOf(everything, undefined),
+    ]);
+    expect(moreInLargerPlans({ ...none, plans: [first, everything] })).toEqual([
+      'Plus also has a private or invitation-only community, programs, cohorts, sales, live rooms, recordings, your own web address, and your own logo and colors.',
+    ]);
+    expect(keepsInWords(plus, kept({ features }))).toContain(
+      ' has no private or invitation-only community, no programs, no cohorts, no sales, no live rooms, no recordings, no web address of your own, and no logo and colors of your own. ',
+    );
+  });
+
   it('says what the team of this site did, and never that a plan has no end', () => {
     expect([
       actInWords(actOf()),
@@ -113,7 +183,6 @@ describe('the words of the plan of a community (#1910)', () => {
       actInWords(actOf({ kind: 'changed', ends_on: null })),
       actInWords(actOf({ kind: 'ended' })),
       actInWords(actOf({ kind: 'last_day' })),
-      actInWords(actOf({ plan: { key: 'all', name: null } })),
     ]).toEqual([
       'Standard, until 30 June 2027',
       'Standard, without a last day',
@@ -121,21 +190,50 @@ describe('the words of the plan of a community (#1910)', () => {
       'Standard has no last day any more',
       'Standard ended',
       'Standard reached its last day',
+    ]);
+  });
+
+  it('never says that everything ended: an exemption did', () => {
+    const plan = { key: 'all', name: null };
+
+    expect([
+      actInWords(actOf({ plan })),
+      actInWords(actOf({ plan, ends_on: null })),
+      actInWords(actOf({ plan, kind: 'changed' })),
+      actInWords(actOf({ plan, kind: 'changed', ends_on: null })),
+      actInWords(actOf({ plan, kind: 'ended' })),
+      actInWords(actOf({ plan, kind: 'last_day' })),
+    ]).toEqual([
       'Everything, until 30 June 2027',
+      'Everything, without a last day',
+      'The last day of the exemption is now 30 June 2027',
+      'The exemption has no last day any more',
+      'The exemption ended',
+      'The exemption reached its last day',
     ]);
   });
 
   it('gives a name its own direction, and a plan that is gone its key', () => {
     expect(planName({ key: 'grove', name: 'חורש' })).toBe('\u2068חורש\u2069');
     expect(planName({ key: 'spring-2027', name: null })).toBe('spring-2027');
-    expect(limitHelp(limitOf('spaces', 14, null, { of_the_plan: 10 }), planOf({ plan: { key: 'grove', name: 'חורש' } }))).toContain(
+    expect(limitHelp(limitOf('spaces', 14, null, { of_the_plan: 10 }), planOf({ plan: { key: 'grove', name: 'חורש' } }), true)).toContain(
       '\u2068חורש\u2069 has 10.',
     );
+    expect(moreInLargerPlans(planOf({ plans: PLANS.map((one) => ({ ...one, name: 'חורש' })) }))[0]).toMatch(/^\u2068חורש\u2069 also has /);
   });
 
   it('writes a price and a day in full', () => {
     expect([money(5900, 'EUR'), money(149000, 'EUR'), money(750, 'USD')]).toEqual(['EUR 59', 'EUR 1,490', 'USD 7.50']);
-    // The day of the server, whatever the time zone of the reader
     expect(dayInWords('2027-01-01')).toBe('1 January 2027');
+  });
+
+  it('says the day of the server to a reader in each time zone', async () => {
+    for (const zone of ['America/New_York', 'Pacific/Auckland']) {
+      vi.stubEnv('TZ', zone);
+      vi.resetModules();
+      // The time zone of this test is really another one
+      expect(new Date('2027-01-01T00:00:00Z').getHours(), zone).not.toBe(0);
+      expect((await import('./plan-words')).dayInWords('2027-01-01'), zone).toBe('1 January 2027');
+    }
   });
 });

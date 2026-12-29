@@ -58,7 +58,7 @@ export default function CommunityPlanPage({ community, plan, isOwner }: Communit
       <PageHeading className="mb-6">{PLAN_WORDS.title}</PageHeading>
       <div className="flex flex-col gap-6">
         <Card aria-labelledby="yours-title">
-          <CardHeader title={<span id="yours-title">Your plan</span>} />
+          <CardHeader title={<span id="yours-title">{PLAN_WORDS.yours}</span>} />
           <CardBody className="flex flex-col gap-4">
             <div className="flex flex-col gap-1 wrap-anywhere">
               <p className="text-2xl font-extrabold">{plan.plan === null ? PLAN_WORDS.noPlan : planName(plan.plan)}</p>
@@ -80,7 +80,7 @@ export default function CommunityPlanPage({ community, plan, isOwner }: Communit
         <Card aria-labelledby="use-title">
           <CardHeader title={<span id="use-title">In use</span>} />
           <CardBody>
-            <PlanLimits plan={plan} communitySlug={community.slug} />
+            <PlanLimits plan={plan} communitySlug={community.slug} isOwner={isOwner} />
           </CardBody>
         </Card>
 
@@ -123,7 +123,14 @@ export default function CommunityPlanPage({ community, plan, isOwner }: Communit
 
         {plan.acts.length > 0 && (
           <Card aria-labelledby="acts-title">
-            <CardHeader title={<span id="acts-title">What the team of this site did</span>} />
+            {/* On a narrow screen, this title needs two lines */}
+            <CardHeader
+              title={
+                <span id="acts-title" className="whitespace-normal">
+                  What the team of this site did
+                </span>
+              }
+            />
             <CardBody>
               <ul className="flex flex-col gap-4">
                 {plan.acts.map((act, index) => (

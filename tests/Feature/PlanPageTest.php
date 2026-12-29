@@ -1,6 +1,7 @@
 <?php
 
 use App\ApiRoutes;
+use App\Constants;
 use App\Contracts\Plans\EndsCommunityPlans;
 use App\Contracts\Plans\GivesCommunityPlans;
 use App\Enums\KnowiiCommunityJoinPolicy;
@@ -173,9 +174,15 @@ test('the acts tell what happened, the newest one first, and a plan that was giv
     $this->travel(1)->days();
     planGive('birch', 'For good');
     planEnd('birch', 'The course is over');
+    $this->travel(1)->days();
+    planGive('birch', 'Once more', '2027-06-30');
+    planEnd('birch', 'A mistake');
     [$birch, $oak] = [['key' => 'birch', 'name' => 'Birch'], ['key' => 'oak', 'name' => 'Oak']];
 
     expect(planRead()->json('data.acts'))->toBe([
+        // After its end, it is a new plan and not another last day. It ended on the day of the act
+        ['kind' => 'ended', 'plan' => $birch, 'on' => '2027-03-16', 'ends_on' => '2027-06-30', 'reason' => 'A mistake'],
+        ['kind' => 'given', 'plan' => $birch, 'on' => '2027-03-16', 'ends_on' => '2027-06-30', 'reason' => 'Once more'],
         ['kind' => 'ended', 'plan' => $birch, 'on' => '2027-03-15', 'ends_on' => null, 'reason' => 'The course is over'],
         ['kind' => 'changed', 'plan' => $birch, 'on' => '2027-03-15', 'ends_on' => null, 'reason' => 'For good'],
         // Nobody did it, so there is no reason. The day is the last one, not the day after
@@ -200,8 +207,9 @@ test('an exemption says why, in the file or by hand, and the one that lasts long
 
     planRead()->assertOk()->assertJsonPath('data.plan', ['key' => 'all', 'name' => null])->assertJsonPath('data.source', 'exemption')
         ->assertJsonPath('data.reason', $says[0])->assertJsonPath('data.ends_on', $says[1])->assertJsonPath('data.can_be_private', true)
-        // It has no number of a plan. The storage has the one of the instance
-        ->assertJsonPath('data.limits.2', ['limit' => 'spaces', 'used' => 0, 'most' => null, 'of_the_plan' => null, 'state' => null])
+        // It has no number of a plan. The spaces and the storage have the one of the instance
+        ->assertJsonPath('data.limits.1', ['limit' => 'team', 'used' => 2, 'most' => null, 'of_the_plan' => null, 'state' => null])
+        ->assertJsonPath('data.limits.2', ['limit' => 'spaces', 'used' => 0, 'most' => Constants::MAX_SPACES_PER_COMMUNITY, 'of_the_plan' => Constants::MAX_SPACES_PER_COMMUNITY, 'state' => 'room'])
         ->assertJsonPath('data.limits.3.most', 20 * ByteSizes::GB)->assertJsonPath('data.limits.3.of_the_plan', 20 * ByteSizes::GB);
 })->with([
     'in the file' => ['none', null, ['In the file', null]],
@@ -211,6 +219,27 @@ test('an exemption says why, in the file or by hand, and the one that lasts long
     'both, the file lasts longer' => ['none', '2027-05-31', ['In the file', null]],
     'both, by hand has no last day' => ['2027-04-30', 'none', ['By hand', null]],
 ]);
+
+test('the reason is the one of the plan of now, and its last day counts until the run of the night', function () {
+    $says = static fn (): array => array_values(array_intersect_key(planRead()->assertOk()->json('data'), ['source' => 1, 'reason' => 1, 'ends_on' => 1]));
+    $inFile = fn (?string $until): array => [['community' => $this->community->cuid, 'reason' => 'In the file', 'until' => $until]];
+    planGive('birch', 'A smaller plan');
+    planGive('oak', 'Of before');
+    planGive('oak', 'Pilot', '2027-03-12');
+    expect($says())->toBe(['given', 'Pilot', '2027-03-12']);
+
+    // An exemption that is in the file, and that the community has only after the next run
+    config()->set('plans.exempt', $inFile(null));
+    expect($says())->toBe(['given', 'Pilot', '2027-03-12']);
+    config()->set('plans.exempt', []);
+    $this->travelTo(CarbonImmutable::parse('2027-03-13T00:05:00Z'));
+    expect($says())->toBe(['given', 'Pilot', '2027-03-12']);
+
+    config()->set('plans.exempt', $inFile('2027-03-20'));
+    CommunityPlan::settle($this->community->refresh());
+    $this->travelTo(CarbonImmutable::parse('2027-03-21T00:05:00Z'));
+    expect($says())->toBe(['exemption', 'In the file', '2027-03-20']);
+});
 
 test('a community that keeps a larger plan reads what its plan does not have, and both numbers', function () {
     roomsConfigured();
@@ -230,6 +259,17 @@ test('a community that keeps a larger plan reads what its plan does not have, an
     planRead()->assertJsonPath('data.kept_plan', ['key' => 'oak', 'name' => 'Oak', 'since' => '2027-03-12', 'private' => true, 'features' => ['rooms']]);
 });
 
+test('a kept plan names no private community when the plan of now has it too', function () {
+    roomsConfigured();
+    config()->set('plans.plans.2.features', ['programs']);
+    planGive('oak', 'Pilot');
+    planGive('forest', 'More for a month');
+    planEnd('forest', 'The month is over');
+
+    planRead()->assertOk()->assertJsonPath('data.plan.key', 'oak')
+        ->assertJsonPath('data.kept_plan', ['key' => 'forest', 'name' => 'Forest', 'since' => '2027-03-10', 'private' => false, 'features' => ['rooms']]);
+});
+
 test('what the instance does not have is not there, and a kept plan with nothing else is not named', function () {
     planGive('birch', 'Pilot');
     planEnd('birch', 'The pilot is over');
@@ -238,6 +278,11 @@ test('what the instance does not have is not there, and a kept plan with nothing
 
     config()->set('features.off', ['programs']);
     planRead()->assertOk()->assertJsonPath('data.kept_plan', null)->assertJsonPath('data.features', [])->assertJsonPath('data.plans.3.features', []);
+
+    // A private community alone is something to name
+    planGive('oak', 'Another pilot');
+    planEnd('oak', 'It is over too');
+    planRead()->assertJsonPath('data.kept_plan', ['key' => 'oak', 'name' => 'Oak', 'since' => '2027-03-10', 'private' => true, 'features' => []]);
 });
 
 test('a limit says how near it is, and the storage says what its own page says', function () {
@@ -246,13 +291,25 @@ test('a limit says how near it is, and the storage says what its own page says',
     Space::factory()->inGroup($group)->count(4)->create();
     expect($states())->toBe(['members' => 'room', 'team' => 'full', 'spaces' => 'room', 'storage' => 'room']);
 
-    // 5 of 6 is above 80 %
+    // From 80 % on: 4 of 5 is there, 5 of 7 is not, 5 of 6 is above
+    config()->set('plans.plans.0.limits.spaces', 5);
+    expect($states()['spaces'])->toBe('nearly_full');
     Space::factory()->inGroup($group)->create();
+    config()->set('plans.plans.0.limits.spaces', 7);
+    expect($states()['spaces'])->toBe('room');
+    config()->set('plans.plans.0.limits.spaces', 6);
     $this->community->users()->updateExistingPivot($this->c['moderator']->id, ['role' => KnowiiCommunityMemberRole::Member]);
     // Almost no room for a large image, and still not at the number
     Upload::query()->create(['community_id' => $this->community->id, 'user_id' => $this->c['member']->id, 'disk' => 'public', 'path' => 'uploads/a.webp', 'mime_type' => 'image/webp', 'width' => 10, 'height' => 10, 'size_bytes' => 1, 'stored_bytes' => ByteSizes::GB / 2 - 1000, 'alt' => 'A photo', 'sizes' => []]);
     expect($states())->toBe(['members' => 'room', 'team' => 'room', 'spaces' => 'nearly_full', 'storage' => 'full'])
         ->and($this->getJson(ApiRoutes::path(ApiRoutes::COMMUNITY_STORAGE, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid]))->json('data.state'))->toBe('full');
+});
+
+test('a plan without a number of spaces or of storage has the one of the platform: nobody gets more', function () {
+    config()->set(['plans.plans.3.limits.spaces' => null, 'plans.plans.3.limits.storage' => null, 'communities.storage_bytes' => 20 * ByteSizes::GB]);
+
+    planRead()->assertOk()->assertJsonPath('data.plans.2.limits.spaces', 25)
+        ->assertJsonPath('data.plans.3.limits', ['members' => null, 'team' => null, 'spaces' => Constants::MAX_SPACES_PER_COMMUNITY, 'storage' => 20 * ByteSizes::GB]);
 });
 
 test('a community that has no plan yet can use everything, and the page says that it has none', function () {
