@@ -693,6 +693,38 @@ describe.each(Object.entries(FORMS))('%s that the server refuses', (_name, { cal
   });
 });
 
+// What the plan of the community does not give (#1910): in the form, because its way to the plans stays as long as the person needs it
+describe.each(['a new space', 'the first space'].map((name) => [name, FORMS[name] as Form] as const))(
+  '%s that the plan does not give',
+  (_name, { call, open, button, label, words }) => {
+    it.each([
+      ['with the way to the plans', { planUrl: '/tests/plan' }, 1],
+      ['without one for a person who reads no plan', {}, 0],
+    ])('says it once in the form, keeps the words, and sends them again: %s', async (_who, more, links) => {
+      const ofPlan = { ok: false, status: 403, message: 'All 10 spaces are in use.', errors: {}, isRule: true, isOfPlan: true, ...more };
+      const api = call().mockResolvedValue(ofPlan as never);
+      await open();
+      await press(button);
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent('All 10 spaces are in use.');
+      expect(screen.getAllByText('All 10 spaces are in use.')).toHaveLength(1);
+      // In a new tab, so the form stays
+      expect(within(alert).queryAllByRole('link', { name: 'See the plans (in a new tab)' })).toHaveLength(links);
+      expect(await field(label)).toHaveValue(words);
+      expect(closed).not.toHaveBeenCalled();
+
+      // The next press asks again, and an answer about something else takes the sentence away
+      api.mockResolvedValue(refusal({ status: 500, errors: {} }));
+      await press(button);
+      await waitFor(() => expect(api.mock.calls).toHaveLength(2));
+      expect(await screen.findByText('Choose other words.')).toBeInTheDocument();
+      expect(screen.queryByText('All 10 spaces are in use.')).toBeNull();
+      expect(await field(label)).toHaveValue(words);
+    });
+  },
+);
+
 describe('a dialog whose form is on its way', () => {
   // The forms of a page have no way to close
   const IN_A_PAGE = [

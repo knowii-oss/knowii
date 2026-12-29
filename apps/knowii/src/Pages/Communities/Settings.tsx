@@ -1,5 +1,5 @@
 import AppLayout from '@/Layouts/AppLayout';
-import type { Community, CommunityPermissions, CommunityRole, Space, SpaceGroup } from '@knowii/common';
+import type { ClosedGates, Community, CommunityPermissions, CommunityRole, Space, SpaceGroup } from '@knowii/common';
 import {
   COMMUNITY_URL,
   DASHBOARD_URL,
@@ -37,15 +37,20 @@ import { UpdateCommunityForm } from '@/Components/Communities/UpdateCommunityFor
 import { ModerationRulesProvider } from '@/Components/Moderation/ModerationRules';
 import { useCallback, useEffect, useState } from 'react';
 
-// What the server gives this page
-const EVERY_PROP = ['community', 'permissions', 'currentRole', 'spaceGroups'];
-
 interface Props {
   community: Community;
   spaceGroups: SpaceGroup[];
   permissions: CommunityPermissions;
   currentRole: CommunityRole;
+  // What the plan of the community does not give, for a person who could do it (#1910). An instance without plans has no such prop
+  closed_gates?: ClosedGates;
 }
+
+// The spaces, and whether the plan of the community has a place for one more
+const TREE_PROPS = ['spaceGroups', 'closed_gates'];
+
+// What the server gives this page
+const EVERY_PROP = ['community', 'permissions', 'currentRole', ...TREE_PROPS];
 
 export default function CommunitySettingsPage(props: Props) {
   // The account of the page: the transfer of the ownership asks for the code of an owner with two-factor authentication
@@ -65,7 +70,7 @@ export default function CommunitySettingsPage(props: Props) {
   });
 
   const reloadSpaceTree = useCallback(() => {
-    router.reload({ only: ['spaceGroups'] });
+    router.reload({ only: TREE_PROPS });
   }, []);
 
   // The person can have made the first space since the tab kept this page (#1575)
@@ -97,7 +102,7 @@ export default function CommunitySettingsPage(props: Props) {
       communityCuid: props.community.cuid,
     },
     event: 'community.updated',
-    callback: () => router.reload({ only: ['community', 'permissions'] }),
+    callback: () => router.reload({ only: ['community', 'permissions', 'closed_gates'] }),
   });
 
   // The members or the invitations changed (#1242): the member lists load again
@@ -232,6 +237,7 @@ export default function CommunitySettingsPage(props: Props) {
             spaceHref={spaceHref}
             lockScreenHref={lockScreenHref}
             personalCommunity={props.community.visibility === 'personal'}
+            closed={props.closed_gates?.spaces}
           />
         )}
 

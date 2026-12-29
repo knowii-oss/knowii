@@ -2,11 +2,13 @@ import { useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { router } from '@inertiajs/react';
-import type { Space } from '@knowii/common';
+import type { PlanNotice, Space } from '@knowii/common';
 import { firstPostingPolicy, knowiiApiClient, SPACE_TYPE_LABELS, SPACE_TYPES, spaceFormSchema, useAppData } from '@knowii/common';
 import { Button, Dialog, DialogCloseButton, InputError, InputLabel, Radio, TextInput } from '@/Components/ui';
 import type { FirstSpaceType } from '@/Components/Communities/first-steps-words';
 import { FIRST_SPACE_NAMES, FIRST_STEPS_WORDS, PERSONAL_FIRST_SPACE_NAMES } from '@/Components/Communities/first-steps-words';
+import { planNoticeOf } from '@/Components/Communities/plan-refusal-words';
+import { PlanRefusalAlert } from '@/Components/Communities/PlanRefusal';
 import { refusalBesideFields } from '@/refusal-words';
 
 const WORDS = FIRST_STEPS_WORDS.firstSpace;
@@ -48,6 +50,8 @@ export function FirstSpaceDialog({ open, communityCuid, personal, spaceHref, onC
   // From the press until the page of the space is there: a second Enter makes no second space
   const isCreating = useRef(false);
   const [busy, setBusy] = useState(false);
+  // The plan of the community gives no more spaces (#1910): another person took the last place meanwhile
+  const [closed, setClosed] = useState<PlanNotice | null>(null);
 
   const settle = () => {
     isCreating.current = false;
@@ -60,6 +64,7 @@ export function FirstSpaceDialog({ open, communityCuid, personal, spaceHref, onC
     }
     isCreating.current = true;
     setBusy(true);
+    setClosed(null);
     const result = await knowiiApiClient.communities.spaces.create(communityCuid, {
       name,
       description: '',
@@ -70,6 +75,11 @@ export function FirstSpaceDialog({ open, communityCuid, personal, spaceHref, onC
     });
     if (!result.ok) {
       settle();
+      const ofPlan = planNoticeOf(result);
+      if (ofPlan !== null) {
+        setClosed(ofPlan);
+        return;
+      }
       const beside = refusalBesideFields(result, ['name'], form.setError);
       if (beside !== null) {
         showToast({ severity: 'error', summary: beside });
@@ -99,7 +109,10 @@ export function FirstSpaceDialog({ open, communityCuid, personal, spaceHref, onC
           onClose();
         }
       }}
-      onAfterClose={() => form.reset(initialValues)}
+      onAfterClose={() => {
+        form.reset(initialValues);
+        setClosed(null);
+      }}
       hasUnsavedChanges={dirtyFields.name === true && !busy}
       title={WORDS.title}
       footer={
@@ -170,6 +183,7 @@ export function FirstSpaceDialog({ open, communityCuid, personal, spaceHref, onC
           />
           <InputError id="first-space-name-error" className="mt-2" message={errors.name?.message} />
         </div>
+        <PlanRefusalAlert notice={closed} />
       </form>
     </Dialog>
   );

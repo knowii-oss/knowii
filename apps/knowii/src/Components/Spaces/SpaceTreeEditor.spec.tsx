@@ -8,7 +8,10 @@ import { router } from '@inertiajs/react';
 import { Toaster } from '@/Components/ui';
 import { SpaceTreeEditor } from './SpaceTreeEditor';
 
-vi.mock('@inertiajs/react', () => ({ router: { visit: vi.fn() } }));
+vi.mock('@inertiajs/react', () => ({
+  router: { visit: vi.fn(), on: () => () => undefined },
+  Link: ({ children, ...props }: React.ComponentProps<'a'>) => <a {...props}>{children}</a>,
+}));
 
 const now = new Date();
 const groups: SpaceGroup[] = [
@@ -157,6 +160,95 @@ describe('SpaceTreeEditor', () => {
     await userEvent.keyboard('{Enter}');
     expect(reorder).toHaveBeenCalledTimes(1);
     expect(atBottom).toHaveFocus();
+  });
+
+  describe('when the plan has no space left (#1910)', () => {
+    const closed = {
+      message: 'All 2 spaces are in use. They stay as they are. For one more, you need a larger plan.',
+      plan_url: '/tests/plan',
+    };
+    const editor = (more: Partial<React.ComponentProps<typeof SpaceTreeEditor>> = {}) => (
+      <AppDataProvider>
+        <main>
+          <SpaceTreeEditor communityCuid="community" spaceHref={spaceHref} spaceGroups={groups} onChanged={vi.fn()} {...more} />
+        </main>
+        <Toaster />
+      </AppDataProvider>
+    );
+
+    it('says it once in place of "Add a space", and everything that is there still changes', async () => {
+      render(editor({ closed }));
+
+      expect(screen.getAllByText(closed.message)).toHaveLength(1);
+      expect(screen.getByRole('link', { name: 'See the plans' })).toHaveAttribute('href', '/tests/plan');
+      expect(screen.queryByRole('button', { name: 'Add a space' })).toBeNull();
+      // A space group is no space
+      for (const name of ['Add a space group', 'Edit Welcome', 'Delete Welcome', 'Move Welcome down', 'Rename Learn']) {
+        expect(screen.getByRole('button', { name })).toBeEnabled();
+      }
+      expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+    });
+
+    it('offers no first space without a place for one', () => {
+      render(editor({ closed: { message: 'New spaces are in the plan Birch.' }, spaceGroups: [] }));
+
+      expect(screen.getByText('New spaces are in the plan Birch.')).toBeInTheDocument();
+      expect(screen.getByText('No spaces yet')).toBeInTheDocument();
+      expect(screen.queryByText(/^Add the first space/)).toBeNull();
+      expect(screen.queryByRole('button')).toBeNull();
+    });
+
+    it('gives the focus to the group of the new space when it took the last place', async () => {
+      vi.spyOn(knowiiApiClient.communities.spaces, 'create').mockResolvedValue({
+        ok: true,
+        message: '',
+        data: { slug: 'lounge' } as Space,
+      });
+      const { rerender } = render(editor());
+      const add = within(screen.getByRole('region', { name: 'Space group Learn' })).getByRole('button', { name: 'Add a space' });
+      add.focus();
+      await userEvent.keyboard('{Enter}');
+      const dialog = within(await screen.findByRole('dialog', { name: 'New space' }));
+      await userEvent.type(dialog.getByLabelText('Name'), 'Lounge');
+      await userEvent.click(dialog.getByRole('button', { name: 'Create' }));
+
+      // The page reads the spaces again before the dialog is gone
+      rerender(editor({ closed }));
+      expect(add).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.getByRole('region', { name: 'Space group Learn' })).toHaveFocus(), { timeout: 2000 });
+    });
+
+    it('gives the focus to the section when another manager took the last place', () => {
+      const { rerender } = render(editor());
+      screen.getAllByRole('button', { name: 'Add a space' })[0]?.focus();
+      rerender(editor({ closed }));
+
+      expect(screen.getByRole('region', { name: 'Spaces' })).toHaveFocus();
+    });
+
+    it('reads the spaces again after a refusal, and keeps the dialog with its words', async () => {
+      const refused = {
+        ok: false as const,
+        status: 403,
+        message: closed.message,
+        errors: {},
+        isRule: true as const,
+        isOfPlan: true as const,
+      };
+      vi.spyOn(knowiiApiClient.communities.spaces, 'create').mockResolvedValue({ ...refused, planUrl: '/tests/plan' });
+      const onChanged = vi.fn();
+      const { rerender } = render(editor({ onChanged }));
+      await userEvent.click(screen.getAllByRole('button', { name: 'Add a space' })[0] as HTMLElement);
+      const dialog = within(await screen.findByRole('dialog', { name: 'New space' }));
+      await userEvent.type(dialog.getByLabelText('Name'), 'Lounge');
+      await userEvent.click(dialog.getByRole('button', { name: 'Create' }));
+
+      expect(await dialog.findByRole('alert')).toHaveTextContent(closed.message);
+      expect(onChanged).toHaveBeenCalledOnce();
+      rerender(editor({ onChanged, closed }));
+      expect(dialog.getByLabelText('Name')).toHaveValue('Lounge');
+      expect(dialog.getByRole('alert')).toHaveTextContent(closed.message);
+    });
   });
 
   it('moves a space group and saves the new order', async () => {

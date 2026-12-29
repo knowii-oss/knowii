@@ -97,10 +97,11 @@ const FULL: Record<PlanLimitName, string> = {
  * The sentence under a limit: what it counts, or what happens near it and at it, with one thing to do. For the storage this is the
  * link to its files. Only the owner writes to the team of this site
  */
-export function limitHelp({ limit, most, of_the_plan: ofThePlan, state }: PlanLimit, plan: CommunityPlan, isOwner: boolean): string {
+export function limitHelp({ limit, used, most, of_the_plan: ofThePlan, state }: PlanLimit, plan: CommunityPlan, isOwner: boolean): string {
   const sentences = [state === 'full' ? FULL[limit] : state === 'nearly_full' ? NEARLY_FULL[limit] : HELP[limit]];
   if (state === 'full' && limit !== 'storage') {
-    const isLarger = plan.plans.some(({ limits }) => limits[limit] === null || limits[limit] > (most ?? 0));
+    // A plan that has no place for one more does not help. WARNING: aligned with PlanRefusals::spaces()
+    const isLarger = plan.plans.some(({ limits }) => limits[limit] === null || limits[limit] > used);
     sentences.push(
       isLarger
         ? 'For one more, you need a larger plan.'

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Space, SpaceGroup } from '@knowii/common';
+import type { PlanNotice, Space, SpaceGroup } from '@knowii/common';
 import { knowiiApiClient, moveItem, PERSONAL_SPACE_READERS, SPACE_TYPE_LABELS, SPACE_VISIBILITY_LABELS, useAppData } from '@knowii/common';
 import { FaArrowDown, FaArrowUp, FaPen, FaPlus, FaTrash } from 'react-icons/fa6';
 import {
@@ -19,6 +19,7 @@ import {
 } from '@/Components/ui';
 import type { ConfirmDialogProps } from '@/Components/ui';
 import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
+import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
 import { FirstSpaceDialog } from './FirstSpaceDialog';
 import { SpaceDialog } from './SpaceDialog';
 import { SpaceGroupDialog } from './SpaceGroupDialog';
@@ -43,6 +44,10 @@ export interface SpaceTreeEditorProps {
    * A personal community: its spaces are never public
    */
   personalCommunity?: boolean | undefined;
+  /**
+   * The plan of the community gives no more spaces (#1910): the words stand in place of "Add a space"
+   */
+  closed?: PlanNotice | undefined;
 }
 
 type PendingDeletion = { kind: 'group'; spaceGroup: SpaceGroup } | { kind: 'space'; space: Space };
@@ -80,6 +85,7 @@ export function SpaceTreeEditor({
   spaceHref,
   lockScreenHref,
   personalCommunity,
+  closed,
 }: SpaceTreeEditorProps) {
   const { showToast } = useAppData();
   const [groupDialog, setGroupDialog] = useState<{ open: boolean; spaceGroup?: SpaceGroup | undefined }>({ open: false });
@@ -94,6 +100,8 @@ export function SpaceTreeEditor({
   const container = useRef<HTMLElement>(null);
   const focus = useFocusAfterRemoval(() => document.getElementById('space-tree-title'));
   useFocusAfterEmptyBox(container, spaceGroups.length === 0);
+  // Another manager took the last space of the plan while the focus was on "Add a space"
+  useFocusAfterEmptyBox(container, closed === undefined);
 
   useEffect(() => {
     if (movedButton.current !== null) {
@@ -211,24 +219,35 @@ export function SpaceTreeEditor({
         )}
       </div>
 
+      {closed !== undefined && <PlanRefusal notice={closed} />}
+
       {spaceGroups.length === 0 && (
         <EmptyState
           icon="🗂️"
           title="No spaces yet"
-          description="Add the first space. You can put spaces in space groups when you have more of them."
-          action={
-            <Button onClick={() => setAddsFirstSpace(true)}>
-              <FaPlus aria-hidden="true" />
-              {FIRST_STEPS_WORDS.noSpace.button}
-            </Button>
-          }
+          {...(closed === undefined && {
+            description: 'Add the first space. You can put spaces in space groups when you have more of them.',
+            action: (
+              <Button onClick={() => setAddsFirstSpace(true)}>
+                <FaPlus aria-hidden="true" />
+                {FIRST_STEPS_WORDS.noSpace.button}
+              </Button>
+            ),
+          })}
         />
       )}
 
       {spaceGroups.map((group, groupIndex) => {
         const spaces = group.spaces ?? [];
         return (
-          <Card key={group.cuid} {...focus.rowProps(group.cuid)} className={focusTargetClasses} aria-label={`Space group ${group.name}`}>
+          <Card
+            key={group.cuid}
+            {...focus.rowProps(group.cuid)}
+            // The last space of the plan takes "Add a space" away: the focus goes to the group of the new space
+            {...(spaceDialog.open && spaceDialog.spaceGroupCuid === group.cuid && { 'data-focus-place': '' })}
+            className={focusTargetClasses}
+            aria-label={`Space group ${group.name}`}
+          >
             <CardHeader
               title={group.name}
               titleAs="h3"
@@ -275,10 +294,12 @@ export function SpaceTreeEditor({
                   >
                     <FaTrash aria-hidden="true" />
                   </Button>
-                  <Button size="sm" variant="secondary" onClick={() => setSpaceDialog({ open: true, spaceGroupCuid: group.cuid })}>
-                    <FaPlus aria-hidden="true" />
-                    Add a space
-                  </Button>
+                  {closed === undefined && (
+                    <Button size="sm" variant="secondary" onClick={() => setSpaceDialog({ open: true, spaceGroupCuid: group.cuid })}>
+                      <FaPlus aria-hidden="true" />
+                      Add a space
+                    </Button>
+                  )}
                 </div>
               }
             />
@@ -390,6 +411,7 @@ export function SpaceTreeEditor({
         defaultSpaceGroupCuid={spaceDialog.spaceGroupCuid}
         onClose={() => setSpaceDialog({ open: false })}
         onSaved={onChanged}
+        onRefusedByPlan={onChanged}
         spaceHref={spaceHref}
         lockScreenHref={lockScreenHref}
         personalCommunity={personalCommunity}

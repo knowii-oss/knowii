@@ -1,12 +1,13 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { AccessGroup, Community, CommunityPermissions } from '@knowii/common';
+import type { AccessGroup, Community, CommunityPermissions, SpaceGroup } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { router } from '@inertiajs/react';
 import * as history from '@/history-moves';
 import { MODERATION_RULES, SPAM_RULE } from '@/test-utils/moderation-rules';
 import { sentenceText } from '@/test-utils/sentence-text';
+import { spaceGroupFixture } from '@/test-utils/spaces';
 import CommunitySettingsPage from './Settings';
 import { planOf } from '@/Components/Communities/plan-fixtures';
 import { storageOf } from '@/Components/Communities/storage-fixtures';
@@ -245,7 +246,7 @@ describe('the section "New members" of the community settings (#1398, design 6.1
     await waitFor(() => expect(screen.queryByText('Free tier')).toBeNull());
     // The spaces of the select too, and the rights of the reader
     expect(router.reload).toHaveBeenCalledWith(
-      expect.objectContaining({ only: ['community', 'permissions', 'currentRole', 'spaceGroups'] }),
+      expect.objectContaining({ only: ['community', 'permissions', 'currentRole', 'spaceGroups', 'closed_gates'] }),
     );
     // The box of the group that went is no change of this page any more
     expect(live.before).toHaveLength(0);
@@ -294,7 +295,7 @@ describe('the section "New members" of the community settings (#1398, design 6.1
     await userEvent.click(within(setting).getByRole('button', { name: 'Save' }));
 
     await within(setting).findByRole('alert');
-    expect(router.reload).toHaveBeenCalledWith({ only: ['spaceGroups'] });
+    expect(router.reload).toHaveBeenCalledWith({ only: ['spaceGroups', 'closed_gates'] });
   });
 
   it('gives the page of an admin to the owner who hands the community over, and keeps a change of "New members" (#1580)', async () => {
@@ -319,7 +320,9 @@ describe('the section "New members" of the community settings (#1398, design 6.1
 
     // Everything that the server gives this page: the rights and the role of the person changed. By name, so that no guard asks
     await waitFor(() =>
-      expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['community', 'permissions', 'currentRole', 'spaceGroups'] }),
+      expect(router.reload).toHaveBeenCalledExactlyOnceWith({
+        only: ['community', 'permissions', 'currentRole', 'spaceGroups', 'closed_gates'],
+      }),
     );
     expect(within(setting).getByRole('checkbox', { name: 'Free tier' })).toBeChecked();
   });
@@ -362,7 +365,7 @@ it('loads the community again after a change of another manager', () => {
   vi.mocked(router.reload).mockClear();
   act(() => [...live.handlers].find(([event]) => event.endsWith('community.updated'))?.[1]());
 
-  expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['community', 'permissions'] });
+  expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['community', 'permissions', 'closed_gates'] });
 });
 
 describe('the storage in the community settings (#1909)', () => {
@@ -392,7 +395,9 @@ describe('the settings after "Back" (#1575)', () => {
     vi.mocked(router.reload).mockClear();
     renderPage({ canManageSpaces: true });
 
-    expect(vi.mocked(router.reload).mock.calls.filter(([options]) => options?.only?.join() === 'spaceGroups')).toHaveLength(times);
+    expect(vi.mocked(router.reload).mock.calls.filter(([options]) => options?.only?.join() === 'spaceGroups,closed_gates')).toHaveLength(
+      times,
+    );
   });
 });
 
@@ -422,6 +427,37 @@ describe('the settings of a personal community (#1575)', () => {
 });
 
 describe('the plan in the community settings (#1910)', () => {
+  it('says in place of "Add a space" that no space is free, and asks again after each change of the spaces', () => {
+    const words = 'All 10 spaces are in use. They stay as they are. For one more, you need a larger plan.';
+    const page = (closed?: React.ComponentProps<typeof CommunitySettingsPage>['closed_gates']) => (
+      <AppDataProvider>
+        <CommunitySettingsPage
+          community={community}
+          permissions={{ ...permissions, canManageSpaces: true }}
+          currentRole="owner"
+          spaceGroups={[spaceGroupFixture([]) as SpaceGroup]}
+          {...(closed === undefined ? {} : { closed_gates: closed })}
+        />
+      </AppDataProvider>
+    );
+    const { rerender } = render(page({ spaces: { message: words, plan_url: '/atlas/plan' } }));
+    const spaces = within(screen.getByRole('region', { name: 'Spaces' }));
+    expect(spaces.getByText(words)).toBeInTheDocument();
+    expect(spaces.getByRole('link', { name: 'See the plans' })).toHaveAttribute('href', '/atlas/plan');
+    expect(spaces.queryByRole('button', { name: 'Add a space' })).toBeNull();
+
+    vi.mocked(router.reload).mockClear();
+    act(() => [...live.handlers].find(([event]) => event.endsWith('space_tree.changed'))?.[1]());
+    expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['spaceGroups', 'closed_gates'] });
+
+    // A place is free again, and an instance without plans
+    for (const open of [null, undefined]) {
+      rerender(page(open));
+      expect(spaces.queryByText(words)).toBeNull();
+      expect(spaces.getByRole('button', { name: 'Add a space' })).toBeInTheDocument();
+    }
+  });
+
   it('has the card above the storage for the people who read the plan, and no word and no request without the key', async () => {
     const read = vi.spyOn(knowiiApiClient.communities, 'plan').mockResolvedValue({ ok: true, message: '', data: planOf() });
     vi.spyOn(knowiiApiClient.communities, 'storage').mockResolvedValue({ ok: true, message: '', data: storageOf() });

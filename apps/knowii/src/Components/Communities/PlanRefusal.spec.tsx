@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import axe from 'axe-core';
-import { PlanRefusal } from './PlanRefusal';
+import { planNoticeOf } from './plan-refusal-words';
+import { PlanRefusal, PlanRefusalAlert } from './PlanRefusal';
 
 vi.mock('@inertiajs/react', () => ({
   Link: ({ children, ...props }: React.ComponentProps<'a'>) => <a {...props}>{children}</a>,
@@ -44,5 +45,27 @@ describe('the notice about what the plan does not give (#1910)', () => {
 
     expect(screen.getByText(words)).toBeInTheDocument();
     expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('is an alert after a press in a dialog, with the plans in a new tab, and nothing before', async () => {
+    const { rerender, container } = render(<PlanRefusalAlert notice={null} />, { wrapper: Main });
+    expect(container.querySelector('main')).toBeEmptyDOMElement();
+
+    rerender(<PlanRefusalAlert notice={notice} />);
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(notice.message);
+    expect(alert.querySelector('a')).toHaveAttribute('target', '_blank');
+    expect(await violations()).toEqual([]);
+  });
+
+  it('comes from a refusal about the plan, and from no other one', () => {
+    const refusal = { ok: false as const, status: 403, message: 'All 10 spaces are in use.', errors: {} };
+
+    expect(planNoticeOf({ ...refusal, isOfPlan: true, planUrl: '/tests/plan' })).toEqual({
+      message: refusal.message,
+      plan_url: '/tests/plan',
+    });
+    expect(planNoticeOf({ ...refusal, isOfPlan: true })).toEqual({ message: refusal.message });
+    expect(planNoticeOf(refusal)).toBeNull();
   });
 });
