@@ -196,7 +196,7 @@ test('it warns for an exemption that ends soon or is over, and for a community t
         '- exempt[0]: its last day is in less than 30 days. Does the owner know?',
         '- exempt[2]: its last day is over, so it gives nothing',
         '- exempt[3]: this instance has no community abcdefghij0123456789',
-        'This instance has no plans yet. With this file, of 3 shared communities:',
+        'This instance has no plans now. With this file, of 3 shared communities:',
     ]);
 });
 
@@ -207,16 +207,22 @@ test('it warns for an exemption of a personal community, which has no plan', fun
     expect(plansCheck($file)[1])->toContain("- exempt[0]: {$personal->cuid} is a personal community, which has no plan of its own, so it gives nothing");
 });
 
-test('a database that does not answer does not stop the check', function () {
+test('a database that does not answer does not stop the check, and the check says it one time', function (bool $hasExemption, array $settings) {
     $community = Community::factory()->create();
-    $file = plansFileWith(static fn (array $plans): array => [...$plans, 'exempt' => [['community' => $community->cuid, 'reason' => 'A test']]]);
+    config()->set($settings);
+    $file = $hasExemption ? plansFileFor($community) : base_path('tests/Fixtures/plans/plans.json');
     DB::beforeExecuting(static function (string $query, array $bindings, Connection $connection): void {
         throw new QueryException((string) $connection->getName(), $query, $bindings, new PDOException('No connection'));
     });
 
     [$code, $text] = plansCheck($file);
-    expect($code)->toBe(0)->and($text)->toContain('The file is right.')->toContain('- The communities were not compared with the file, because the database does not answer');
-});
+    expect($code)->toBe(0)->and($text)->toContain('The file is right.')->and(substr_count($text, '- The communities were not compared with the file, because the database does not answer'))->toBe(1);
+})->with([
+    'a file with an exemption' => [true, []],
+    // The check before the first plans asks the database nothing else
+    'a file without one' => [false, []],
+    'the plans switched off' => [false, ['features.off' => ['plans']]],
+]);
 
 test('a plan that gets smaller is no warning while no community has it', function () {
     plansConfigured();
@@ -251,18 +257,18 @@ test('before the first plans, the check says what each community gets and what c
     expect(plansList(plansFileFor($all['exempt'])))->toBe([
         ...$first,
         '   1 is exempt: it has everything.',
-        '   4 keep everything, without a limit, until the end of a plan is built. What they use of a plan: 1 is private, 2 are by invitation, 1 has a program, 1 has a coming live room.',
-        '   2 get the plan "acorn". 1 of these is at or over a number: it keeps what it has, and gets nothing new of it.',
-        "        writers-club ({$all['full']->cuid}): 6 of 6 spaces, 900 MB of 512 MB",
+        '   4 keep everything, without a limit of a plan, until the end of a plan is built. What they use of a plan: 1 is private, 2 are by invitation, 1 has a program, 1 has a coming live room.',
         '   1 had a plan before, and uses something that "acorn" does not give. It keeps it, and gets nothing new of it.',
         "        night-readers ({$all['before']->cuid}): private, 1 coming live room, which will not open",
+        '   2 get the plan "acorn". 1 of these is at or over a number: it keeps what it has, and gets nothing new of it.',
+        "        writers-club ({$all['full']->cuid}): 6 of 6 spaces, 900 MB of 512 MB",
         '   1 gets the plan "birch". It is at or over a number: it keeps what it has, and gets nothing new of it.',
         "        gardeners ({$all['by-hand']->cuid}): 12 of 12 spaces",
         '   1 keeps the plan "oak" from before.',
         '2 personal communities can have no new live room. 1 of them has a coming event in one: this room will not open.',
     ])->and(DB::table('communities')->orderBy('id')->get()->all())->toEqual($before);
 })->with([
-    'no file' => [['plans' => null], ['This instance has no plans yet. With this file, of 10 shared communities:']],
+    'no file' => [['plans' => null], ['This instance has no plans now. With this file, of 10 shared communities:']],
     'the switch' => [['features.off' => ['plans']], [
         '- This instance has no plans, because FEATURES_OFF names them. The start still reads the file, so a mistake in it still stops the start.',
         'With this file and with the plans on, of 10 shared communities:',
@@ -297,9 +303,51 @@ test('one community reads as one', function () {
     listedCommunity('night-owls', ['visibility' => KnowiiCommunityVisibility::Private, 'join_policy' => KnowiiCommunityJoinPolicy::Invitation]);
 
     expect(plansList())->toBe([
-        'This instance has no plans yet. With this file, of 1 shared community:',
-        '  1 keeps everything, without a limit, until the end of a plan is built. What it uses of a plan: 1 is private, 1 is by invitation.',
+        'This instance has no plans now. With this file, of 1 shared community:',
+        '  1 keeps everything, without a limit of a plan, until the end of a plan is built. What it uses of a plan: 1 is private, 1 is by invitation.',
     ]);
+});
+
+test('a community that was exempt keeps everything, also when it uses nothing of a plan', function () {
+    listedPlan(listedCommunity('quiet-garden'), 'all');
+
+    expect(array_slice(plansList(), 1))->toBe(['  1 keeps everything, without a limit of a plan, until the end of a plan is built.']);
+});
+
+test('several communities and several rooms read as several', function () {
+    $this->travelTo(CarbonImmutable::parse('2027-03-10T12:00:00Z'));
+    roomsConfigured();
+    foreach (['night-owls', 'night-readers'] as $slug) {
+        listedPlan($community = listedCommunity($slug), 'acorn');
+        listedRoom($community);
+        listedRoom($community);
+        listedRoom(Community::factory()->create(['visibility' => KnowiiCommunityVisibility::Personal]));
+    }
+
+    $lines = plansList();
+    expect($lines[1])->toBe('  2 had a plan before, and use something that "acorn" does not give. They keep it, and get nothing new of it.')
+        ->and($lines[2])->toEndWith(': 2 coming live rooms, which will not open')
+        ->and($lines[4])->toBe('2 personal communities can have no new live room. 2 of them have a coming event in one: these rooms will not open.');
+
+    plansConfigured();
+    config()->set('plans.plans.0.features', ['rooms']);
+    $lines = array_values(array_filter(plansList(), static fn (string $line): bool => ! str_starts_with($line, '- ')));
+    expect($lines[0])->toBe('This file closes something for 2 shared communities. They keep what they have, and get nothing new of it:')
+        ->and($lines[3])->toBe('2 personal communities have a coming event in a live room. These rooms will not open.');
+    listedPlan($community, 'forest');
+    expect(array_values(array_filter(plansList(), static fn (string $line): bool => ! str_starts_with($line, '- ')))[0])->toBe('This file closes something for 1 shared community. It keeps what it has, and gets nothing new of it:');
+});
+
+test('the names that an operator helps by hand come first, and a line without a name says so', function () {
+    $file = plansFileWith(static fn (array $plans): array => array_replace_recursive($plans, ['plans' => [['limits' => ['spaces' => 1]]]]));
+    listedSpaces(listedCommunity('writers-club'), 1);
+    foreach (range(1, 50) as $number) {
+        listedPlan(listedCommunity(sprintf('club-%02d', $number), ['visibility' => KnowiiCommunityVisibility::Private]), 'acorn');
+    }
+
+    $lines = plansList($file);
+    expect($lines[1])->toStartWith('  50 had a plan before')->and($lines[51])->toStartWith('        club-50 (')
+        ->and($lines[52])->toStartWith('   1 gets the plan "acorn".')->and($lines[53])->toBe('        1 name is not shown. With --all, the check prints every name.');
 });
 
 test('the numbers of the list are the ones of the plan, as the gates count', function () {
@@ -337,10 +385,13 @@ test('a community that is over the setting of the instance is not in the list: t
     listedFile($community, 2 * 1024 ** 3);
     $file = static fn (?float $most): string => plansFileWith(static fn (array $plans): array => ['plans' => [[...$plans['plans'][0], 'limits' => $most === null ? [] : ['storage_gb' => $most]]]]);
 
-    foreach ([null, 1] as $most) {
-        expect(plansList($file($most)))->toBe(['This instance has no plans yet. With this file, of 1 shared community:', '  1 gets the plan "acorn".']);
+    foreach ([null, 1, 0.5] as $most) {
+        expect(plansList($file($most)))->toBe(['This instance has no plans now. With this file, of 1 shared community:', '  1 gets the plan "acorn".']);
     }
-    expect(plansList($file(0.5))[2])->toContain('2.0 GB of 512 MB');
+    // Another one has a place today, and none with the file
+    $other = listedCommunity('quiet-garden');
+    listedFile($other, 600 * 1024 ** 2);
+    expect(array_slice(plansList($file(0.5)), 1))->toBe(['  2 get the plan "acorn". 1 of these is at or over a number: it keeps what it has, and gets nothing new of it.', "       quiet-garden ({$other->cuid}): 600 MB of 512 MB"]);
 });
 
 test('the check prints 50 names, and every name on request', function () {
@@ -353,7 +404,7 @@ test('the check prints 50 names, and every name on request', function () {
     expect($lines)->toHaveCount(53)
         ->and($lines[1])->toBe('  60 get the plan "acorn". 60 of these are at or over a number: they keep what they have, and get nothing new of it.')
         ->and($lines[2])->toStartWith('        club-01 (')->and($lines[51])->toStartWith('        club-50 (')
-        ->and($lines[52])->toBe('        and 10 more. With --all, the check prints every name.');
+        ->and($lines[52])->toBe('        10 more names are not shown. With --all, the check prints every name.');
 
     $lines = plansList($file, ['--all' => true]);
     expect($lines)->toHaveCount(62)->and($lines[61])->toStartWith('        club-60 (');
@@ -403,7 +454,7 @@ test('without live rooms on the instance, the check says nothing about them', fu
     listedRoom($community);
     listedRoom(Community::factory()->create(['visibility' => KnowiiCommunityVisibility::Personal]));
 
-    expect(plansList())->toBe(['This instance has no plans yet. With this file, of 1 shared community:', '  1 gets the plan "acorn".']);
+    expect(plansList())->toBe(['This instance has no plans now. With this file, of 1 shared community:', '  1 gets the plan "acorn".']);
 });
 
 test('a later file names the communities for which it closes something', function () {
@@ -419,10 +470,11 @@ test('a later file names the communities for which it closes something', functio
     CommunityPlanGrant::query()->create(['community_id' => $under->id, 'plan_key' => 'birch', 'reason' => 'A test', 'starts_on' => '2027-01-01']);
     CommunityPlanGrant::query()->create(['community_id' => $hall->id, 'plan_key' => 'oak', 'reason' => 'A test', 'starts_on' => '2027-01-01']);
     listedRoom($hall);
-    expect(plansList())->toBe([]);
+    expect(plansList())->toBe(['This file closes nothing that a shared community uses today.']);
 
-    // The number of birch is 8 now, and the one of oak 9. Oak has no live rooms any more. The number of acorn stays
-    $file = plansFileWith(static fn (array $plans): array => array_replace_recursive($plans, ['plans' => [1 => ['limits' => ['spaces' => 8]], 2 => ['features' => [1 => 'cohorts'], 'limits' => ['spaces' => 9]]]]));
+    // The number of birch is 8 now, and the one of oak 9. Oak has no live rooms any more
+    // One that is full today already is not named for a lower number: nothing closes for it
+    $file = plansFileWith(static fn (array $plans): array => array_replace_recursive($plans, ['plans' => [0 => ['limits' => ['spaces' => 5]], 1 => ['limits' => ['spaces' => 8]], 2 => ['features' => [1 => 'cohorts'], 'limits' => ['spaces' => 9]]]]));
     $lines = array_values(array_filter(plansList($file), static fn (string $line): bool => ! str_starts_with($line, '- ')));
     expect($lines)->toBe([
         'This file closes something for 3 shared communities. They keep what they have, and get nothing new of it:',
@@ -441,14 +493,16 @@ test('a later file says that a coming live room of a personal community will not
     expect(array_slice(plansList(), -1))->toBe(['1 personal community has a coming event in a live room. This room will not open.']);
 });
 
-test('the list of a file without a plan that is in use is not there: the instance does not start with it', function () {
+test('the list of a file without a plan that is in use is not there: the instance does not start with it', function (bool $isOff) {
+    config()->set('features.off', $isOff ? ['plans'] : []);
     $community = listedCommunity('writers-club');
     CommunityPlanGrant::query()->create(['community_id' => $community->id, 'plan_key' => 'oak', 'reason' => 'A test', 'starts_on' => '2027-01-01']);
     $file = plansFileWith(static fn (array $plans): array => ['plans' => [$plans['plans'][0]]]);
 
     [$code, $text] = plansCheck($file);
-    expect($code)->toBe(1)->and($text)->toContain('The plan "oak" is not there, and 1 community has it.')->not->toContain('With this file');
-});
+    // While the plans are off, the start does not need the plan
+    expect($code)->toBe($isOff ? 0 : 1)->and($text)->toContain('The plan "oak" is not there, and 1 community has it.')->toContain('`plans:settle` refuses the file without it')->not->toContain('With this file');
+})->with(['with plans' => false, 'with the plans switched off' => true]);
 
 test('the use of every community in one question is the use of each one', function () {
     listedCommunities();

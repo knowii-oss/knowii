@@ -27,5 +27,5 @@ body:json {
 }
 
 docs {
-  A link space (#1294, ADR 0026): a navigation item that opens a page outside Knowii in a new tab. It holds no content, so it needs no posting_policy. The url is required for a link space and refused for the other types (400). Same visibility and access groups as any space. Returns 201 with the space and its url. Needs spaces:write.
+  A link space (#1294, ADR 0026): a navigation item that opens a page outside Knowii in a new tab. It holds no content, so it needs no posting_policy. The url is required for a link space and refused for the other types (400). Same visibility and access groups as any space. Returns 201 with the space and its url. A plan that has no place for one more space refuses it: a 403 with metadata.reason "limit_reached" (#1910). At 200 spaces, a 422. Token ability: communities:write.
 }

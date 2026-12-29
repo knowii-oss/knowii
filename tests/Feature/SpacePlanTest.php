@@ -19,6 +19,7 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\Sanctum;
 
 /*
@@ -127,8 +128,10 @@ test('the words follow the numbers, and a larger plan is there only when it help
     'no plan helps' => [3, [3, 3, 3, 3], 'All 3 spaces are in use. They stay as they are. For one more, write to the team of this site.', 'All 3 spaces are in use. They stay as they are. For one more, the owner can write to the team of this site.', null],
     'over the number, and no plan helps' => [4, [3, 3, 3, 3], 'You have 4 spaces. The most is 3 now. They stay as they are. For a new one, write to the team of this site.', 'You have 4 spaces. The most is 3 now. They stay as they are. For a new one, the owner can write to the team of this site.', null],
     'a plan without a space' => [0, [0, 3, 5, null], ...array_fill(0, 2, "New spaces are in the plan \u{2068}Birch\u{2069}."), 'birch'],
-    'a plan without a space, and spaces of before' => [2, [0, 3, 5, null], ...array_fill(0, 2, "New spaces are in the plan \u{2068}Birch\u{2069}. The spaces that you have stay as they are."), 'birch'],
-    'no plan with a space' => [0, [0, 0, 0, 0], 'No plan of this site has new spaces. Write to the team of this site.', 'No plan of this site has new spaces. The owner can write to the team of this site.', null],
+    'a plan without a space, and spaces of before' => [2, [0, 3, 5, null], ...array_fill(0, 2, "New spaces are in the plan \u{2068}Birch\u{2069}. Every space that you have stays as it is."), 'birch'],
+    'no plan with a space' => [0, [0, 0, 0, 0], 'No plan of this site has a place for one more space. Write to the team of this site.', 'No plan of this site has a place for one more space. The owner can write to the team of this site.', null],
+    // Three plans have spaces, and not enough of them
+    'a plan without a space, and no plan with enough of them' => [4, [0, 3, 3, 3], ...array_map(static fn (string $who): string => "No plan of this site has a place for one more space. {$who}rite to the team of this site. Every space that you have stays as it is.", ['W', 'The owner can w']), null],
 ]);
 
 test('a community with a free place gets its space, and the number of a plan of before counts too', function (?string $plan, ?string $kept, int $used) {
@@ -277,7 +280,7 @@ test('two people at the last place: the second one waits, and reads that it is t
         DB::table('communities')->update(['plan_key' => 'acorn']);
         spacesThere(1);
         if ($setting !== null) {
-            // Without plans, the most of the platform has the same gap
+            // Without plans, the number of every community holds in the same way
             config()->set('plans', null);
             spacesThere(Constants::MAX_SPACES_PER_COMMUNITY - 1);
         }
@@ -330,6 +333,29 @@ test('a new space that waits for the end of a plan reads the plan of after it', 
     });
 });
 
+test('a space group that goes while the space waits is an error of the field, and no space comes', function () {
+    withoutTestTransaction(function (): void {
+        $owner = User::factory()->withUserProfile()->create();
+        $this->community = Community::factory()->create(['owner_id' => $owner->id]);
+        $this->group = SpaceGroup::factory()->create(['community_id' => $this->community->id]);
+
+        $answer = changesAtTheSameMoment(function (): string {
+            Community::query()->whereKey($this->community->id)->lock('for no key update')->first();
+            $this->group->delete();
+
+            return 'gone';
+        }, function () use ($owner): string {
+            try {
+                return (string) app(CreatesSpaces::class)->create($owner->fresh(), Community::query()->findOrFail(test()->community->id), oneMoreSpace())->cuid;
+            } catch (ValidationException $e) {
+                return (string) json_encode($e->errors());
+            }
+        }, '/from "communities" .* for no key update$/');
+
+        expect($answer)->toBe('{"space_group_cuid":["The space group does not exist in this community"]}')->and($this->community->spaces()->count())->toBe(0);
+    });
+});
+
 /**
  * The page of the settings for this person, or a part of it that the page asks for again
  *
@@ -365,4 +391,22 @@ test('the settings say it before a press, to the people who add spaces', functio
     // No plan limits a personal community
     $this->community->update(['visibility' => KnowiiCommunityVisibility::Personal]);
     expect(spacesSettings('owner'))->not->toHaveKey('closed_gates');
+});
+
+test('the home says that the plan has no space before a press, to the people who could make the first one', function () {
+    spacesOfThePlans(0, 3, 5, null);
+    $home = function (string $role): array {
+        app('auth')->forgetGuards();
+
+        return $this->actingAs(User::query()->findOrFail($this->c[$role]->id), 'web')
+            ->get(route('communities.show', ['communitySlug' => $this->community->slug]), ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request())])
+            ->assertOk()->json('props');
+    };
+
+    expect($home('owner')['nextStep'])->toBe('first_space')
+        ->and($home('owner')['closed_gates'])->toBe(['spaces' => ['message' => "New spaces are in the plan \u{2068}Birch\u{2069}.", 'plan_url' => $this->url]])
+        ->and($home('moderator')['closed_gates'])->toBe(['spaces' => ['message' => NO_MORE_SPACES]])
+        ->and($home('member'))->not->toHaveKey('closed_gates');
+    spacesOfThePlans(1, 3, 5, null);
+    expect($home('owner')['closed_gates'])->toBeNull();
 });

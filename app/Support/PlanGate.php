@@ -93,7 +93,7 @@ final readonly class PlanGate
     }
 
     /**
-     * One more space. Take the gate with lockToCount(), or two new spaces can share the last place
+     * One more space. Take the gate with lockToCount(): two new spaces come one after the other then, and each one counts the one before
      *
      * @throws PlanRefusalException
      */

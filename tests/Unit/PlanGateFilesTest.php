@@ -176,3 +176,12 @@ test('no rule about who reads or acts asks the gate', function () {
 
     expect(array_values(array_filter($asks, static fn (string $file): bool => preg_match('#^app/(Policies|Http/Middleware|Http/Resources|Models|Rules)/#', $file) === 1)))->toBe([]);
 });
+
+test('the page "Plan" and a refusal say the same thing to do', function () {
+    $ofTheServer = (string) file_get_contents(dirname(__DIR__, 2).'/app/Support/PlanRefusals.php');
+    $ofThePage = (string) file_get_contents(dirname(__DIR__, 2).'/apps/knowii/src/Components/Communities/plan-words.ts');
+
+    foreach (['you need a larger plan.', 'rite to the team of this site.', 'he owner can ', 'They stay as they are.', 'It stays as it is.', 'For one more, '] as $words) {
+        expect($ofTheServer)->toContain($words)->and($ofThePage)->toContain($words);
+    }
+});

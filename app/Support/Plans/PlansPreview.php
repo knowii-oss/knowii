@@ -17,7 +17,8 @@ use Closure;
  * instance reads the file, and writes to the owners that it names.
  *
  * Before the first plans it says what each shared community gets. Later it names the communities for which the new file closes
- * something that is open today. A community is at a number when it uses all of it, as the gates count (PlanGate, StorageUse).
+ * something that is open today. A community is at a number when it uses all of it, as the gates count (PlanGate, StorageUse). One that
+ * is at the number of today already is not named for a lower one: nothing closes for it.
  *
  * It names a shared community by its short name and its cuid, so its text is for the terminal of an operator only: the health check
  * never prints it. It counts the personal communities and names none, because their short names can hold the name of a person.
@@ -105,7 +106,7 @@ final class PlansPreview
     }
 
     /**
-     * The numbers that are lower than today, and that the community has reached. A plan can have no place at all for something: who has
+     * The numbers that are lower than today, that the community has reached, and that leave it a place today. A plan can have no place at all for something: who has
      * none of it is not named, or the list would hold every community
      *
      * @param  array<string, int>  $use
@@ -116,7 +117,7 @@ final class PlansPreview
         $closed = [];
         foreach (KnowiiLimit::cases() as $limit) {
             [$before, $most, $used] = [Features::limitOfPlan($now, $limit), Features::limitOfPlan($next, $limit), $use[$limit->value] ?? 0];
-            if ($most === null || ($before !== null && $most >= $before) || $used < max($most, 1)) {
+            if ($most === null || ($before !== null && ($most >= $before || $used >= $before)) || $used < max($most, 1)) {
                 continue;
             }
             $closed[] = match ($limit) {
@@ -146,14 +147,17 @@ final class PlansPreview
         $line = static fn (int $communities, string $one, string $many): string => str_pad((string) $communities, $width, ' ', STR_PAD_LEFT).' '.($communities === 1 ? $one : $many);
         $of = static fn (string $plan, bool $isKept): array => array_values(array_filter($rows, static fn (array $row): bool => $row['plan']->key === $plan && $row['isKept'] === $isKept));
 
-        $lines = [(Features::isSwitchedOff(KnowiiFeature::Plans) ? 'With this file and with the plans on, of ' : 'This instance has no plans yet. With this file, of ').self::count(count($rows), 'shared community', 'shared communities').':'];
+        $lines = [(Features::isSwitchedOff(KnowiiFeature::Plans) ? 'With this file and with the plans on, of ' : 'This instance has no plans now. With this file, of ').self::count(count($rows), 'shared community', 'shared communities').':'];
         $exempt = count($of(PlansFile::EVERYTHING, false));
         if ($exempt > 0) {
             $lines[] = $line($exempt, 'is exempt: it has everything.', 'are exempt: they have everything.');
         }
         $everything = $of(PlansFile::EVERYTHING, true);
         if ($everything !== []) {
-            $lines[] = $line(count($everything), 'keeps everything, without a limit, until the end of a plan is built. What it uses of a plan: ', 'keep everything, without a limit, until the end of a plan is built. What they use of a plan: ').$this->usesOf($everything).'.';
+            // Who was exempt before can use nothing of a plan today
+            $uses = $this->usesOf($everything);
+            $lines[] = $line(count($everything), 'keeps', 'keep').' everything, without a limit of a plan, until the end of a plan is built.'
+                .($uses === '' ? '' : (count($everything) === 1 ? ' What it uses of a plan: ' : ' What they use of a plan: ').$uses.'.');
         }
         foreach ($read['plans'] as $plan) {
             foreach ([false, true] as $isKept) {
@@ -162,14 +166,15 @@ final class PlansPreview
                 foreach ($of($plan['key'], $isKept) as $row) {
                     $row['features'] === [] ? $others[] = $row : $more[] = $row;
                 }
+                // First the ones that an operator helps with a plan by hand: with many names, the last ones are not shown
+                if ($more !== []) {
+                    $lines[] = $line(count($more), 'had a plan before, and uses', 'had a plan before, and use')." something that \"{$plan['key']}\" does not give. ".(count($more) === 1 ? 'It keeps it, and gets nothing new of it.' : 'They keep it, and get nothing new of it.');
+                    array_push($lines, ...$this->names($more, $width));
+                }
                 $full = array_values(array_filter($others, static fn (array $row): bool => $row['numbers'] !== []));
                 if ($others !== []) {
                     $lines[] = $line(count($others), $isKept ? 'keeps' : 'gets', $isKept ? 'keep' : 'get')." the plan \"{$plan['key']}\"".($isKept ? ' from before' : '').'.'.self::atANumber(count($full), count($others));
                     array_push($lines, ...$this->names($full, $width));
-                }
-                if ($more !== []) {
-                    $lines[] = $line(count($more), 'had a plan before, and uses', 'had a plan before, and use')." something that \"{$plan['key']}\" does not give. ".(count($more) === 1 ? 'It keeps it, and gets nothing new of it.' : 'They keep it, and get nothing new of it.');
-                    array_push($lines, ...$this->names($more, $width));
                 }
             }
         }
@@ -187,7 +192,7 @@ final class PlansPreview
     {
         $closed = array_values(array_filter($rows, static fn (array $row): bool => $row['features'] !== [] || $row['numbers'] !== []));
 
-        return $closed === [] ? [] : [
+        return $closed === [] ? ($rows === [] ? [] : ['This file closes nothing that a shared community uses today.']) : [
             'This file closes something for '.self::count(count($closed), 'shared community. It keeps what it has, and gets nothing new of it:', 'shared communities. They keep what they have, and get nothing new of it:'),
             ...$this->names($closed, 0, withPlan: true),
         ];
@@ -210,7 +215,7 @@ final class PlansPreview
 
         return match (true) {
             $coming === 0 => $isFirst ? [$all] : [],
-            $isFirst => [$all.' '.(count($personal) === 1 ? 'It has' : self::count($coming, 'of them has', 'of them have')).' a coming event in one: this room will not open.'],
+            $isFirst => [$all.' '.(count($personal) === 1 ? 'It has' : self::count($coming, 'of them has', 'of them have')).' a coming event in one: '.($coming === 1 ? 'this room' : 'these rooms').' will not open.'],
             default => [self::count($coming, 'personal community has a coming event in a live room. This room', 'personal communities have a coming event in a live room. These rooms').' will not open.'],
         };
     }
@@ -246,7 +251,7 @@ final class PlansPreview
         $lines = array_map(static fn (array $row): string => "{$space}{$row['community']->slug} ({$row['community']->cuid})".($withPlan ? ", plan \"{$row['plan']->key}\"" : '').': '.implode(', ', [...$row['features'], ...$row['numbers']]), $shown);
         $others = count($rows) - count($shown);
 
-        return $others === 0 ? $lines : [...$lines, "{$space}and {$others} more. With --all, the check prints every name."];
+        return $others === 0 ? $lines : [...$lines, $space.self::count($others, $shown === [] ? 'name is' : 'more name is', $shown === [] ? 'names are' : 'more names are').' not shown. With --all, the check prints every name.'];
     }
 
     private static function atANumber(int $full, int $all): string
