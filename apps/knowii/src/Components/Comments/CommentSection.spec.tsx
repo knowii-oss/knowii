@@ -1719,9 +1719,10 @@ describe('a comment that goes while a member writes about it', () => {
     expect(copy).toHaveBeenCalledExactlyOnceWith('Half');
 
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByRole('textbox', { name: /^Reply to/ })).toBeNull();
+    await discardText();
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: /^Reply to/ })).toBeNull());
     expect(document.getElementById('comment-c1')).toBeNull();
-    expect(screen.getByRole('heading', { name: '3 comments' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('heading', { name: '3 comments' })).toHaveFocus());
   });
 
   it('lets a person who can comment no more copy the words only', async () => {
@@ -1854,6 +1855,130 @@ describe('a comment that goes while a member writes about it', () => {
     expect(newField()).toHaveValue('');
     expect(screen.queryByText(/^A comment that you wrote about is gone/)).toBeNull();
   });
+
+  // A test before or after can use "Back": the page of a test comes from the server
+  beforeEach(() => startHistoryMoves());
+  afterEach(() => startHistoryMoves());
+
+  const MOVED = 'A comment that you wrote about is gone. Your words are in the field below.';
+  const marker = (cuid: string) =>
+    three.map((item) => (item.cuid === cuid ? { ...item, author: null, body: '', body_html: '', deleted_at: now } : item));
+  const more = (items: Comment[]) => ({ ok: true as const, message: '', data: onePage(items, 100, 300) });
+
+  it.each([
+    ['an answer', () => answer('c1', 'Half'), () => without('c1'), 'Half'],
+    ['an edit', () => edit('c2', ', and more'), () => marker('c2'), 'Mine, and more'],
+  ])('has the words of %s in the open field only, also when the next comments load', async (_what, write, then, words) => {
+    const list = vi.spyOn(comments, 'list').mockResolvedValue(more(then()));
+    renderSection({ initialComments: three, initialPagination: more(three).data.pagination });
+    await write();
+    act(() => emitSocketEvent(channel, 'space.comment.deleted', { space_cuid: 'space', post_cuid: 'post', comment_cuid: 'c' }));
+    await screen.findByRole('alert');
+
+    list.mockResolvedValue({ ok: true, message: '', data: onePage([comment('c50', bob, 'Fifty')], 200, 300, 100) });
+    await userEvent.click(screen.getByRole('button', { name: 'Load more comments' }));
+    await screen.findByText('Fifty');
+
+    expect(field()).toHaveValue(words);
+    expect(newField()).toHaveValue('');
+  });
+
+  it('knows an edit that the page saw go, also when the page does not have every comment later', async () => {
+    renderSection({ initialComments: three });
+    await edit('c2', ', and more');
+    await become(without('c2'));
+    view.unmount();
+
+    renderSection({ initialComments: without('c2'), initialPagination: more(without('c2')).data.pagination });
+
+    expect(newField()).toHaveValue('Mine, and more');
+  });
+
+  it('moves the words once the last comments are there, and the note goes when they are sent', async () => {
+    renderSection({ initialComments: three });
+    await answer('c1', 'Half');
+    view.unmount();
+    renderSection({ initialComments: without('c1'), initialPagination: onePage(without('c1'), 100, 101).pagination });
+    expect(newField()).toHaveValue('');
+
+    vi.spyOn(comments, 'list').mockResolvedValue({ ok: true, message: '', data: onePage([comment('c50', bob, 'Fifty')], null, 101, 100) });
+    await userEvent.click(screen.getByRole('button', { name: 'Load more comments' }));
+    expect(await screen.findByText(MOVED)).toBeInTheDocument();
+    expect(newField()).toHaveValue('Half');
+
+    vi.spyOn(comments, 'create').mockResolvedValue({ ok: true, message: '', data: comment('c9', ada, 'Half') });
+    await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+    await waitFor(() => expect(screen.queryByText(MOVED)).toBeNull());
+  });
+
+  it('finds out from the refusal of an edit when no live update came, and "Cancel" gives the focus to the title', async () => {
+    vi.spyOn(comments, 'update').mockResolvedValue({ ok: false, status: 404, message: REFUSAL_WORDS.gone, errors: {} });
+    vi.spyOn(comments, 'list').mockResolvedValue({ ok: true, message: '', data: onePage(without('c2')) });
+    renderSection({ initialComments: three });
+    await edit('c2', ', and more');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText(/^Your comment is gone\./)).toBeInTheDocument();
+    expect(field()).toHaveValue('Mine, and more');
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await discardText();
+    await waitFor(() => expect(screen.getByRole('heading', { name: '2 comments' })).toHaveFocus());
+  });
+
+  it.each([
+    ['answer', 'create', 'c1', () => answer('c1', 'Half'), 'Reply', { status: 422, errors: { parent_cuid: ['Not here'] } }, 'Half'],
+    ['edit', 'update', 'c2', () => edit('c2', ', and more'), 'Save', { status: 404, errors: {} }, 'Mine, and more'],
+  ] as const)(
+    'gives the words of an %s to the page that is open again when the refusal comes, without the comment',
+    async (_what, method, cuid, write, button, refusal, words) => {
+      let refuse: (value: never) => void = () => undefined;
+      vi.spyOn(comments, method).mockReturnValue(new Promise((resolve) => (refuse = resolve)));
+      vi.spyOn(comments, 'list').mockResolvedValue({ ok: true, message: '', data: onePage(without(cuid)) });
+      renderSection({ initialComments: three });
+      await write();
+      await userEvent.click(within(field().closest('form') as HTMLElement).getByRole('button', { name: button }));
+      view.unmount();
+      renderSection({ initialComments: without(cuid) });
+      expect(newField()).toHaveValue('');
+
+      await act(async () => refuse({ ok: false, message: 'Not here', ...refusal } as never));
+
+      await waitFor(() => expect(newField()).toHaveValue(words));
+      expect(screen.getByText(MOVED)).toBeInTheDocument();
+    },
+  );
+
+  it.each([
+    ['is there, with its answer', three, 'Half', ''],
+    ['is gone', without('c1'), null, 'Half'],
+  ])(
+    'asks for the comments of now after "Back", when the page of before does not have the comment: it %s',
+    async (_what, then, inReply, inNew) => {
+      renderSection({ initialComments: without('c1') });
+      await become(three);
+      await answer('c1', 'Half');
+      view.unmount();
+      const list = vi.spyOn(comments, 'list').mockResolvedValue({ ok: true, message: '', data: onePage(then) });
+      list.mockClear();
+      startHistoryMoves();
+      window.dispatchEvent(new PopStateEvent('popstate'));
+
+      renderSection({ initialComments: without('c1') });
+      expect(screen.queryByText(MOVED)).toBeNull();
+      await waitFor(() =>
+        expect(screen.queryByRole('textbox', { name: /^Reply to/ })?.getAttribute('id') ?? null).toEqual(
+          inReply === null ? null : expect.any(String),
+        ),
+      );
+      await waitFor(() => expect(newField()).toHaveValue(inNew));
+
+      expect(list).toHaveBeenCalledOnce();
+      if (inReply !== null) {
+        expect(field()).toHaveValue(inReply);
+        expect(screen.queryByText(MOVED)).toBeNull();
+      }
+    },
+  );
 });
 
 describe('the words that a member did not send (#1589)', () => {
@@ -2163,6 +2288,54 @@ describe('an image that waits in a reply or in an edit (#1581)', () => {
     await edit('c2');
     expect(screen.getByRole('textbox', { name: 'Edit your comment' })).toHaveValue('Second');
   });
+
+  it.each([
+    ['the reply', 'Reply to Bob', /^The comment that you answer is gone/, [], null],
+    ['the edit', 'Edit your comment', /^Your comment is gone/, [], 'First'],
+  ])(
+    'keeps %s open, without words, when its comment is deleted, and sends the image as a new comment',
+    async (_what, name, note, left, words) => {
+      const { comments } = knowiiApiClient.communities;
+      vi.spyOn(comments, 'list').mockResolvedValue({ ok: true, message: '', data: onePage(left) });
+      vi.spyOn(knowiiApiClient.communities.uploads, 'image').mockResolvedValue({
+        ok: true,
+        message: '',
+        data: { url: '/storage/uploads/a.webp' },
+      } as never);
+      const create = vi.spyOn(comments, 'create').mockResolvedValue({ ok: true, message: '', data: comment('c9', ada, 'New') });
+      renderSection({ initialComments: [comment('c1', words === null ? bob : ada, 'First')] });
+      const item = within(document.getElementById('comment-c1') as HTMLElement);
+      if (words === null) {
+        await userEvent.click(item.getByRole('button', { name }));
+      } else {
+        await chooseInMenu('the comment by Ada', 'Edit', item);
+      }
+      const field = screen.getByRole('textbox', { name });
+      await addImage(screen.getByRole('form', { name }));
+      const description = document.activeElement;
+
+      act(() =>
+        emitSocketEvent('community.community.space.space', 'space.comment.deleted', {
+          space_cuid: 'space',
+          post_cuid: 'post',
+          comment_cuid: 'c1',
+        }),
+      );
+
+      expect(await screen.findByText(note)).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name })).toBe(field);
+      expect(description).toHaveFocus();
+      const form = within(screen.getByRole('form', { name }));
+      expect(form.getByRole('button', { name: 'Comment' })).toBeDisabled();
+
+      await userEvent.keyboard('A tree');
+      await userEvent.click(form.getByRole('button', { name: /^Insert/ }));
+      await waitFor(() => expect(form.getByRole('button', { name: 'Comment' })).toBeEnabled());
+      await userEvent.click(form.getByRole('button', { name: 'Comment' }));
+      const body = expect.stringContaining('![A tree](/storage/uploads/a.webp)');
+      await waitFor(() => expect(create).toHaveBeenCalledExactlyOnceWith(expect.anything(), { body, parent_cuid: null }));
+    },
+  );
 
   it('ends its own edit only, when a save comes back: the edit of another comment stays, with its words and the focus', async () => {
     let answer: (saved: Comment) => void = () => undefined;

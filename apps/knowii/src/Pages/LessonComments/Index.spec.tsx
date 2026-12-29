@@ -285,6 +285,9 @@ describe('the list of the lesson comments for the team (#1440)', () => {
 
     expect(await screen.findByText('Not in this list any more.')).toBeInTheDocument();
     expect(screen.getByRole('textbox')).toHaveValue('You can');
+    // A colleague can have answered it: the comment is there, and the words go to it
+    expect(screen.queryByText(/^The comment that you answer is gone/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Reply' })).toBeInTheDocument();
   });
 
   it('sends the words as a new comment of the lesson when the comment that they answer is gone', async () => {

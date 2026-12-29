@@ -355,6 +355,50 @@ describe('an image that waits in a thread or in an edit (#1581)', () => {
     await waitFor(() => expect(field).toHaveFocus());
     expect(image()).toBeInTheDocument();
   });
+
+  it.each(['the room', 'a thread'])(
+    'keeps the edit open when the message is deleted, until the image is in the words to copy: %s',
+    async (place) => {
+      vi.spyOn(knowiiApiClient.communities.uploads, 'image').mockResolvedValue({
+        ok: true,
+        message: '',
+        data: { url: '/storage/uploads/a.webp' },
+      } as never);
+      render(place === 'a thread' ? room(withThread) : room());
+      if (place === 'a thread') {
+        await openThread([reply('r1', 'Mine')]);
+      }
+      const field = await startEdit(place === 'a thread' ? 'thread-message-r1' : 'message-m1');
+      await addImage(field);
+      const description = document.activeElement;
+
+      const gone = { deleted_at: new Date() };
+      await comes(place === 'a thread' ? message('r1', '', 'me', { ...gone, parent_cuid: 'm1' }) : message('m1', '', 'me', gone));
+
+      expect(editField()).toBe(field);
+      expect(description).toHaveFocus();
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Your message was deleted. Insert the image or the video in your words, then copy them.',
+      );
+      expect(screen.queryByRole('button', { name: 'Copy the words' })).toBeNull();
+
+      await userEvent.keyboard('A tree');
+      await userEvent.click(screen.getByRole('button', { name: /^Insert/ }));
+      const words = await screen.findByRole('textbox', { name: 'Your message was deleted. You can copy your words.' });
+      expect(words).toHaveDisplayValue(/!\[A tree\]\(\/storage\/uploads\/a\.webp\)/);
+      expect(screen.queryByRole('textbox', { name: 'Edit your message' })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    },
+  );
+
+  it('closes the edit of a deleted message once nothing waits in it and no word changed', async () => {
+    render(room());
+    await addImage(await startEdit('message-m1'));
+    await comes(message('m1', '', 'me', { deleted_at: new Date() }));
+    await userEvent.click(image() as HTMLElement);
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Edit your message' })).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Copy the words' })).toBeNull();
+  });
 });
 
 describe('a message that is deleted while its author edits it', () => {
@@ -405,6 +449,18 @@ describe('a message that is deleted while its author edits it', () => {
     await comes(deletedMessage('r1', { parent_cuid: 'm1' }));
 
     expect(within(panel).getByRole('textbox', { name: LABEL })).toHaveValue('First changed');
+  });
+
+  it('shows them one time when the message starts the open thread', async () => {
+    render(room({ initialMessages: [message('m1', 'Mine', 'me', { reply_count: 1 })] }));
+    await userEvent.type(await startEdit('message-m1'), ', and more');
+    const panel = await openThread([reply('r1', 'First')]);
+
+    await comes(deletedMessage('m1', { reply_count: 1 }));
+
+    // The room is under the thread, hidden for the roles
+    expect(document.querySelectorAll('#unsent-edit-m1')).toHaveLength(1);
+    expect(within(panel).getByRole('textbox', { name: LABEL })).toHaveValue('Mine, and more');
   });
 });
 
