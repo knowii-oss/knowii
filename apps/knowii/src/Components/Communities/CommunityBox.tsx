@@ -5,9 +5,9 @@ import { Link } from '@inertiajs/react';
 import CommunityIcon from './CommunityIcon';
 import { Card, cn } from '@/Components/ui';
 
-// On a phone, a row of a list (#1580): eight communities are in the window together. From md, a card of about 120 px. Both get
-// higher with a long name, so that no name is cut in its first words
-const boxHeight = 'h-full min-h-14 w-full md:min-h-30';
+// On a phone, a row of a list (#1580): eight communities are in the window together. From md, a card as high as
+// two lines of a description. Both get higher with a long name, so that no name is cut in its first words
+const boxHeight = 'h-full min-h-14 w-full md:min-h-27';
 
 interface Props {
   community: Community;
@@ -35,7 +35,8 @@ export default function CommunityBox({ community, link, isDescribed = false }: P
         // Inset focus ring: the card clips what goes outside it (overflow-hidden)
         className={cn(
           boxHeight,
-          'flex flex-col justify-center gap-1 rounded-xl px-4 py-2 md:justify-start md:gap-2 md:py-4',
+          'flex flex-col justify-center gap-1 rounded-xl px-4 md:justify-start md:gap-2 md:py-4',
+          isDescribed ? 'py-3' : 'py-2',
           'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
         )}
       >

@@ -36,12 +36,12 @@ const inRow = (text: string) => !screen.getByText(text).classList.contains('max-
 const inCard = (text: string) => !screen.getByText(text).classList.contains('md:hidden');
 
 describe('A community of the start page (#1580)', () => {
-  it('is one link: a row of 56 px on a phone, a card of 120 px on a wide screen, and higher when its name needs it', () => {
+  it('is one link: a row of 56 px on a phone, a card of about 110 px on a wide screen, and higher when its name needs it', () => {
     const link = show();
 
     expect(link).toHaveAttribute('href', '/communities/garden');
     expect(within(link).getByRole('heading', { level: 3, name: 'Garden Club' })).toBeInTheDocument();
-    expect(link).toHaveClass('min-h-14', 'md:min-h-30');
+    expect(link).toHaveClass('min-h-14', 'md:min-h-27');
     expect(link.className).not.toMatch(/(^| |:)h-(?!full)/);
     expect(screen.getByText('Garden Club')).toHaveClass('line-clamp-2');
   });
@@ -92,7 +92,7 @@ describe('The place of a new community', () => {
     render(<NewCommunityBox onClick={onClick} />);
 
     const button = screen.getByRole('button', { name: 'New community' });
-    expect(button).toHaveClass('min-h-14', 'md:min-h-30');
+    expect(button).toHaveClass('min-h-14', 'md:min-h-27');
     await userEvent.click(button);
     expect(onClick).toHaveBeenCalledOnce();
   });

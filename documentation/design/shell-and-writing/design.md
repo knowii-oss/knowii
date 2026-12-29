@@ -14,7 +14,7 @@ Every text between quotes is a word of the screen. "A phone" is a window under 9
 4. **The bars icon** opens the spaces of a community, and nothing else.
 5. **The header has room for one more control.** "Home" and at most three controls fit in one row at 320 px. "Search" of a community (#123) is the third one, before the bell.
 6. **The footer.** The full footer, with the newsletter form, is on `/` only. Every other page has a compact one: "Help", the links of the instance, "Contact us", the legal pages, "Report content" for who needs it, "Source code", and the line of the publisher.
-7. **The start page** is "Home" in the header, in the path, in the tab and in its title. "Your communities" stands above "Your programs". On a phone a community is a row of 56 px with its name, on a wide screen a card about 120 px high with its description. The search and the filter show from 12 communities.
+7. **The start page** is "Home" in the header, in the path, in the tab and in its title. "Your communities" stands above "Your programs". On a phone a community is a row of 56 px with its name, on a wide screen a card about 110 px high with two lines of its description. The search and the filter show from 12 communities.
 8. **"Help"** is a page of the application, `/help`, for everybody. For a member it names the team of each community. It needs no setting.
 9. **The names.** "Account settings" and "Notification settings" are two tabs. "API tokens" is the last part of the account page. The addresses stay.
 10. **The contact page and the legal pages** show the header of a member to a member.
