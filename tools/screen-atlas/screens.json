@@ -886,7 +886,7 @@
       "roles": ["owner", "admin"],
       "component": "Pages/Communities/Settings.tsx",
       "steps": [
-        ["click", "role=button[name=\"Role of Marc Member\"]"],
+        ["click", "role=button[name=/^Role of Marc Member/]"],
         ["wait", 500]
       ]
     },

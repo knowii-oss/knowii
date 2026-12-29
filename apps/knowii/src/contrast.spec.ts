@@ -165,6 +165,21 @@ describe.each<Theme>(['dark', 'light'])('the contrast of the %s theme', (theme) 
     expect(contrast(token(theme, 'muted'), fill)).toBeGreaterThanOrEqual(TEXT);
   });
 
+  // The active line of a list to choose from, where a name has a second, grey text: the members to mention and the ones of a new
+  // conversation, and the options with a description
+  it.each([
+    ['Components/ui/MarkdownEditor.tsx', /index === activeSuggestion\s*\? 'bg-overlay\/(\d+)/],
+    ['Components/Messages/MemberPicker.tsx', /focus && 'bg-overlay\/(\d+)/],
+    ['Components/ui/Combobox.tsx', /data-focus:bg-overlay\/(\d+)/],
+  ])(`gives muted text ${TEXT}:1 on the active line of %s`, (file, fillOf) => {
+    const percent = Number(fillOf.exec(readFileSync(`${import.meta.dirname}/${file}`, 'utf8'))?.[1]);
+    const fill: Color = {
+      rgb: blendOn({ rgb: token(theme, 'overlay').rgb, alpha: percent / 100 }, token(theme, 'surface-elevated')),
+      alpha: 1,
+    };
+    expect(contrast(token(theme, 'muted'), fill)).toBeGreaterThanOrEqual(TEXT);
+  });
+
   // The entry of the open page in a menu (NavItem, #1579): the overlay at 15 %, and at 20 % under the cursor of the menu
   it.each([15, 20])(`gives primary text ${TEXT}:1 on the open entry of a menu, with the overlay at %i %%`, (percent) => {
     const fill: Color = {

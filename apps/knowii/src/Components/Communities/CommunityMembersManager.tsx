@@ -597,7 +597,8 @@ export function CommunityMembersManager({
                       <Select<AssignableCommunityRole>
                         className="w-40"
                         size="sm"
-                        aria-label={`Role of ${member.name}`}
+                        // The list shows the role: its name holds it too (WCAG 2.5.3)
+                        aria-label={`Role of ${member.name}: ${COMMUNITY_ROLE_LABELS[member.role]}`}
                         options={roleOptions}
                         value={member.role === 'owner' ? null : member.role}
                         onChange={(role) => void changeRole(member, role)}

@@ -340,7 +340,7 @@ describe('the list of an events space (#1514, design 6.1 and 11.3)', () => {
         expect(status()).toHaveTextContent('Upcoming events: 2');
       });
 
-      it('says that the list that opened is empty, and moves "New event" to the empty state', async () => {
+      it('says that the list of the past is empty, without "New event"', async () => {
         const user = userEvent.setup();
         const view = render(tree({ canContribute: true }));
         shared.visit = (href) =>
@@ -352,8 +352,7 @@ describe('the list of an events space (#1514, design 6.1 and 11.3)', () => {
         await user.click(screen.getByRole('link', { name: 'Past' }));
 
         expect(status()).toHaveTextContent('No past events');
-        // One "New event", never two: next to the links with cards, in the empty state without
-        await waitFor(() => expect(newEvent()).toHaveLength(1));
+        await waitFor(() => expect(screen.queryByRole('link', { name: 'New event' })).toBeNull());
         expect(screen.getByText('Events that ended will show here.')).toBeInTheDocument();
       });
 

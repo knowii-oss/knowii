@@ -1195,7 +1195,7 @@ export function MarkdownEditor({
                   'flex cursor-pointer items-baseline gap-2 rounded-md px-3 py-1.5 text-sm',
                   // Forced colors show no fill: the active member gets an outline there
                   index === activeSuggestion
-                    ? 'bg-overlay/15 text-primary forced-colors:outline-2 forced-colors:-outline-offset-2'
+                    ? 'bg-overlay/10 text-primary forced-colors:outline-2 forced-colors:-outline-offset-2'
                     : 'text-primary/90',
                 )}
               >

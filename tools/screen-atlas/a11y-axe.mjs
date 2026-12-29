@@ -144,7 +144,7 @@ const screens = {
       'role-menu',
       g + '/settings',
       [
-        ['click', 'role=button[name="Role of Marc Member"]'],
+        ['click', 'role=button[name=/^Role of Marc Member/]'],
         ['wait', 500],
       ],
     ],

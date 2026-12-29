@@ -108,7 +108,8 @@ export function EventList({ community, space, initialEvents, scope, canContribut
         initialEvents={initialEvents}
         scope={scope}
         sectionRef={sectionRef}
-        emptyAction={newEventLink}
+        // A new event is to come: the empty list of the past offers none
+        emptyAction={scope === 'past' ? null : newEventLink}
         onStatus={say}
         onCount={count}
       />
