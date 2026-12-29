@@ -48,6 +48,29 @@ describe('the button "Send" (#1582)', () => {
   });
 });
 
+describe('an edit that is on its way (#1595)', () => {
+  it('stays open with its text until the server answers, for Escape and for "Cancel"', async () => {
+    let answer: (saved: boolean) => void = () => undefined;
+    const onCancel = vi.fn();
+    const onSend = vi.fn(() => new Promise<boolean>((resolve) => (answer = resolve)));
+    const { field } = renderComposer({ text: typedText('Hello'), submitLabel: 'Save', onCancel, onSend });
+    await userEvent.type(field, ' all{Enter}');
+
+    await userEvent.type(field, '{Escape}');
+
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+
+    await act(async () => {
+      answer(false);
+      await Promise.resolve();
+    });
+    expect(field).toHaveValue('Hello all');
+    await userEvent.type(field, '{Escape}');
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+});
+
 /*
  * jsdom has no layout: the test says where the field is
  */

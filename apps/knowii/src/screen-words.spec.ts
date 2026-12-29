@@ -36,19 +36,6 @@ const ALLOWED: Record<string, { texts: string[]; reason: string }> = {
     texts: ['You tried this address less than an hour ago. Try again later.'],
     reason: 'the wait is one hour, and the sentence before it says so',
   },
-  'libs/common/src/lib/api/knowii-api-client.ts': {
-    texts: [
-      'Failed to load the room.',
-      'Failed to open the room.',
-      'Failed to end the room.',
-      'Failed to join the room.',
-      'Failed to turn the camera on or off.',
-      'Failed to leave the room.',
-      'Failed to turn it off.',
-      'Failed to remove the person.',
-    ],
-    reason: 'later: the words of the live room come with its screen (#1972)',
-  },
 };
 
 interface Text {

@@ -995,7 +995,7 @@ export const knowiiApiClient = {
             'get',
             eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_API_PATH),
             eventRoomSchema,
-            'Failed to load the room.',
+            couldNot('load the room'),
           ),
         /**
          * Opens the room (201), or answers with the open one (200). 422 outside of the time of the event
@@ -1005,7 +1005,7 @@ export const knowiiApiClient = {
             'post',
             eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_SESSIONS_API_PATH),
             eventRoomSchema,
-            'Failed to open the room.',
+            couldNot('open the room'),
           ),
         /**
          * Ends the room for everyone (204, also when it is not open)
@@ -1015,7 +1015,7 @@ export const knowiiApiClient = {
             'post',
             eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_END_API_PATH),
             null,
-            'Failed to end the room.',
+            couldNot('end the room'),
           ),
         /**
          * A place for the reader. 422 while the room is not open or is full, 409 when something changed at the same moment
@@ -1025,7 +1025,7 @@ export const knowiiApiClient = {
             'post',
             eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_PLACE_API_PATH),
             roomPlaceSchema,
-            'Failed to join the room.',
+            couldNot('join the room'),
           ),
         /**
          * The right to send a camera, for the reader, who is in the room (204). 422 when the most cameras are on. A place has none
@@ -1035,7 +1035,7 @@ export const knowiiApiClient = {
             'patch',
             eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_PLACE_API_PATH),
             null,
-            'Failed to turn the camera on or off.',
+            couldNot('turn the camera on or off'),
             { camera: isOn },
           ),
         /**
@@ -1046,7 +1046,7 @@ export const knowiiApiClient = {
             'delete',
             eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_PLACE_API_PATH),
             null,
-            'Failed to leave the room.',
+            couldNot('leave the room'),
           ),
         /**
          * Turns the microphone or the shared screen of a person off. Nobody turns something of another person on
@@ -1062,7 +1062,7 @@ export const knowiiApiClient = {
             'patch',
             eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_PERSON_API_PATH).replace('{userCuid}', userCuid),
             eventRoomSchema,
-            'Failed to turn it off.',
+            couldNot('turn it off'),
             { [what]: false },
           ),
         /**
@@ -1074,7 +1074,7 @@ export const knowiiApiClient = {
             'delete',
             eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_PERSON_API_PATH).replace('{userCuid}', userCuid),
             null,
-            'Failed to remove the person.',
+            couldNot('remove the person'),
           ),
       },
       /**

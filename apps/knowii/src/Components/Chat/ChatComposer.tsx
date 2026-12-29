@@ -176,7 +176,10 @@ export function ChatComposer({
     }
     if (event.key === 'Escape' && onCancel) {
       event.preventDefault();
-      onCancel();
+      // On its way, the text is nowhere else: a refusal gives it back in this field (#1595)
+      if (!sending) {
+        onCancel();
+      }
     }
   };
 
@@ -266,7 +269,7 @@ export function ChatComposer({
           )}
         >
           {onCancel && (
-            <Button variant="ghost" size="sm" onClick={onCancel} className="h-11 md:h-8 compact-editor:h-11">
+            <Button variant="ghost" size="sm" onClick={onCancel} disabled={sending} className="h-11 md:h-8 compact-editor:h-11">
               Cancel
             </Button>
           )}
