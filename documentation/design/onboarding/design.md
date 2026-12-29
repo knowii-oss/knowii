@@ -260,7 +260,7 @@ Cases where the answer rests on a judgment: row 3 (an invitation to a member is 
 
 ### 6.3 The card on the dashboard
 
-1. Above "My communities", the same card with the heading "Getting started in <community>" and one more link, "Open <community>", to the community home. Both headings are `h2`, the card first, then "My communities".
+1. Above "Your communities", the same card with the heading "Getting started in <community>" and one more link, "Open <community>", to the community home. Both headings are `h2`, the card first, then "Your communities".
 2. "Hide" acts on that membership; the next load shows the next open card, if there is one.
 
 ### 6.4 The section on the page "About"

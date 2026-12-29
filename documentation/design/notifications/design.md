@@ -302,7 +302,7 @@ Paul was a member of the community. He did not visit for 6 months. The community
 
 ### 5.5 The "Catch up" card
 
-1. Shown as the first card of the community home and at the top of the panel, when the last visit is 7 days old or more. It is also in the menu as "Catch up".
+1. Shown as the first card of the community home and at the top of the panel, when the last visit is 7 days old or more. The user menu has "Notifications", the page with every line (#1580).
 2. Content, 5 lines at most, 2 lines of text each: up to 2 lines that need me, up to 2 announcements since my last visit, and the next event (before events exist: the thread with the most new replies in a space that I follow).
 3. When more exists, one link says "Show all" and opens the panel. The card never shows a count of missed things.
 4. After 30 days away the content is the same. Announcements are never left out because of their age.

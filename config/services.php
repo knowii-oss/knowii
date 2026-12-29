@@ -27,7 +27,7 @@ return [
         'api_key' => env('EMAILOCTOPUS_API_KEY'),
         // The list of the waitlist: it takes no new address (#1574). Only the prune of its old contacts reads it (ADR 0030)
         'waitlist_list_id' => env('EMAILOCTOPUS_WAITLIST_LIST_ID'),
-        // Newsletter form of the footer (#938): hidden while no list ID is configured. 'pending': EmailOctopus waits for the
+        // Newsletter form in the footer of the home page (#938): hidden while no list ID is configured. 'pending': EmailOctopus waits for the
         // confirmation of the address (double opt-in) before the contact is subscribed
         'newsletter_list_id' => env('EMAILOCTOPUS_NEWSLETTER_LIST_ID'),
         'newsletter_contact_status' => env('EMAILOCTOPUS_NEWSLETTER_CONTACT_STATUS', 'pending'),
