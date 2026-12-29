@@ -197,6 +197,7 @@ export default function LessonCommentsPage({ community, spaceGroups, view, space
     <li key={item.question.comment.cuid} className="min-w-0">
       <LessonQuestionLine
         community={community}
+        currentUserCuid={user?.cuid ?? ''}
         line={item}
         heading={heading}
         showsState={view === 'all'}

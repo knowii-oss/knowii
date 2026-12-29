@@ -33,7 +33,7 @@ import {
 } from './message-list';
 import { THREAD_COLUMN_QUERY } from './thread-column';
 import type { TypedText } from '@/typed-texts';
-import { textsOfRoom } from '@/typed-texts';
+import { textsOf } from '@/typed-texts';
 import { answerInTime, useMissedMessages } from './use-missed-messages';
 import { useOpenThread } from './use-open-thread';
 import { ROOM_HEIGHT, useRoomTop } from './use-room-top';
@@ -141,11 +141,11 @@ export function ChatRoom(props: ChatRoomProps) {
   // The message that the member edits, and where: the first message of a thread is in the room and in the thread
   const [editing, setEditing] = useState<{ cuid: string; place: Place } | null>(null);
   // What the member typed and did not send, in the room and in each thread: no field that goes away takes it along
-  const texts = textsOfRoom(currentUserCuid, {
+  const texts = textsOf(currentUserCuid, {
     communityCuid: props.communityCuid,
     communitySlug: props.communitySlug,
-    roomCuid: props.live.type === 'space' ? props.live.spaceCuid : props.live.conversationCuid,
-    isSpace: props.live.type === 'space',
+    cuid: props.live.type === 'space' ? props.live.spaceCuid : props.live.conversationCuid,
+    spaceCuid: props.live.type === 'space' ? props.live.spaceCuid : null,
   });
   // The message field stays in the page, out of view, when the member may no longer write: it keeps its text (a block that
   // the member takes back)

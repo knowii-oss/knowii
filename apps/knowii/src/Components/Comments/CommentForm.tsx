@@ -1,12 +1,14 @@
 import type { ReactNode, Ref } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useId, useImperativeHandle, useMemo, useRef } from 'react';
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { CommentForm as CommentFormValues } from '@knowii/common';
 import { COMMENT_EDITOR_ROWS, commentFormSchema, knowiiApiClient, MAX_LENGTH_COMMENT_BODY, useAppData } from '@knowii/common';
 import { Button, InputError, MarkdownEditor, useAskBeforeReload } from '@/Components/ui';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
+import type { TypedText } from '@/typed-texts';
+import { typedText } from '@/typed-texts';
 import { useCanSend } from '../../use-can-send';
 
 export interface CommentFormHandle {
@@ -41,6 +43,11 @@ export interface CommentFormProps {
    * comment on its own (#1584)
    */
   startsWithName?: boolean;
+  /**
+   * The text of the field, which starts with `initialBody` and stays when the field goes away: the person leaves the page and comes
+   * back (#1589). Without it, the text goes with the field
+   */
+  text?: TypedText | undefined;
   autoFocus?: boolean;
   /**
    * Saves the comment. Returns the field error to show, or null on success (the form then clears itself and puts the
@@ -59,6 +66,11 @@ export interface CommentFormProps {
 }
 
 /**
+ * What the person wrote after the text that is saved now
+ */
+const withoutSent = (now: string, sent: string) => (now.startsWith(sent) ? now.slice(sent.length).trimStart() : now);
+
+/**
  * Comment, reply and edit form: a compact Markdown editor with its buttons.
  */
 export function CommentForm({
@@ -69,6 +81,7 @@ export function CommentForm({
   submitLabel,
   initialBody = '',
   startsWithName = false,
+  text,
   autoFocus = false,
   onSubmit,
   onCancel,
@@ -81,11 +94,25 @@ export function CommentForm({
     () => (markdown: string, signal: AbortSignal) => knowiiApiClient.markdown.preview(markdown, signal, communityCuid),
     [communityCuid],
   );
+  const [ownText] = useState(() => typedText(initialBody));
+  const typed = text ?? ownText;
   const form = useForm<CommentFormValues>({
     resolver: zodResolver(commentFormSchema),
-    defaultValues: { body: initialBody },
+    defaultValues: { body: typed.get() },
     mode: 'onChange',
   });
+  // While the words are on their way they are in this field only: the page, open again before the answer, does not offer them a second time
+  const isOnItsWay = useRef(false);
+  useEffect(
+    () =>
+      typed.subscribe(() => {
+        // The refusal of a comment that the person sent before they left the page and came back
+        if (!isOnItsWay.current && typed.get() !== form.getValues('body')) {
+          form.setValue('body', typed.get());
+        }
+      }),
+    [form, typed],
+  );
 
   const canSend = useCanSend(form.control, commentFormSchema);
 
@@ -132,22 +159,47 @@ export function CommentForm({
     return () => sayDraft.current?.(false);
   }, [hasDraft]);
 
+  const change = (next: string, show: (next: string) => void) => {
+    const before = form.getValues('body');
+    show(next);
+    // The field can be gone (an image was on its way): never over what the person wrote since then
+    if (!isOnItsWay.current && (root.current !== null || typed.get() === before)) {
+      typed.set(next);
+    }
+  };
+
   const submit = async (values: CommentFormValues) => {
     const sent = form.getValues('body');
+    isOnItsWay.current = true;
+    typed.reset();
     const error = await onSubmit(values);
-    if (error && root.current === null) {
-      // The person left the page before the answer: the field is gone, a message still says it (#1595)
-      showToast({ severity: 'error', summary: error });
+    isOnItsWay.current = false;
+    const now = form.getValues('body');
+    if (root.current === null) {
+      // The person left the page before the answer: the field is gone. A message says a refusal (#1595), and the words are there when
+      // the page opens again, before the ones that the person wrote since then (#1589)
+      const left = error ? now : withoutSent(now, sent);
+      if (left.trim() !== '') {
+        typed.set(typed.changed() ? `${left}\n\n${typed.get()}` : left);
+      }
+      if (error) {
+        showToast({ severity: 'error', summary: error });
+      }
     } else if (error) {
+      typed.set(now);
       form.setError('body', { message: error });
     } else {
       // The form stays on the page: the focus goes back in the field, so that the member can write again (#1618).
       // Before the reset: the reset removes the fields until the next render, and setFocus finds no field then.
       form.setFocus('body');
       // Words that the person wrote during the request stay (#1595)
-      if (form.getValues('body') === sent) {
+      const left = withoutSent(now, sent);
+      if (left === '') {
         form.reset({ body: '' });
+      } else {
+        form.setValue('body', left);
       }
+      typed.set(left);
     }
   };
 
@@ -180,7 +232,7 @@ export function CommentForm({
           <MarkdownEditor
             id={`${id}-body`}
             value={field.value}
-            onChange={field.onChange}
+            onChange={(next) => change(next, field.onChange)}
             onBlur={field.onBlur}
             ref={field.ref}
             renderPreview={renderPreview}

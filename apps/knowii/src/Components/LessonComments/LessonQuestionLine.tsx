@@ -7,11 +7,16 @@ import { CommentForm } from '@/Components/Comments/CommentForm';
 import { MemberIdentity, UNDER_NAME } from '@/Components/Members/MemberIdentity';
 import { commentHash } from '@/Components/Notifications/notification-link';
 import { Button, Card, cn, MarkdownContent, RelativeTime, sentence, useFocusAfterRender } from '@/Components/ui';
+import { textsOf } from '@/typed-texts';
 import type { LineEnd, ListedQuestion } from './lesson-question-list';
 import { LESSON_QUESTIONS_WORDS as WORDS, stateOf } from './lesson-questions-words';
 
 export interface LessonQuestionLineProps {
   community: Community;
+  /**
+   * The person who answers: the words that they did not send stay for them (#1589)
+   */
+  currentUserCuid: string;
   line: ListedQuestion;
   /**
    * The heading of the line: `h3` under the title of a group
@@ -36,14 +41,32 @@ const LINK =
  * answer needed". A thread that got its answer stays in its place as one row. A person who writes an answer keeps the form,
  * also when the thread leaves the list in the meantime.
  */
-export function LessonQuestionLine({ community, line, heading: Heading, showsState, onAct, onChange }: LessonQuestionLineProps) {
+export function LessonQuestionLine({
+  community,
+  currentUserCuid,
+  line,
+  heading: Heading,
+  showsState,
+  onAct,
+  onChange,
+}: LessonQuestionLineProps) {
   const { showToast } = useAppData();
   const focusAfterRender = useFocusAfterRender();
   const card = useRef<HTMLDivElement>(null);
-  const [replying, setReplying] = useState(false);
   const [saving, setSaving] = useState(false);
   const { question, end } = line;
   const { comment, page, space, last_words: lastWords } = question;
+  // The same text as the one of the comments under the lesson
+  const texts = textsOf(currentUserCuid, {
+    communityCuid: community.cuid,
+    communitySlug: community.slug,
+    cuid: page.cuid,
+    spaceCuid: space.cuid,
+  });
+  // `back`: the page opened with words that were not sent, and the form does not take the focus
+  const [replying, setReplying] = useState<'pressed' | 'back' | null>(() =>
+    question.can_reply && texts.reply(comment.cuid)?.changed() ? 'back' : null,
+  );
   const name = comment.author?.name ?? WORDS.deletedMember;
   const inCard = (query: string) => () => card.current?.querySelector<HTMLElement>(query) ?? null;
 
@@ -73,6 +96,7 @@ export function LessonQuestionLine({ community, line, heading: Heading, showsSta
   };
 
   const reply = async (body: string) => {
+    const text = texts.reply(comment.cuid);
     onAct();
     const result = await knowiiApiClient.communities.comments.create(
       { communityCuid: community.cuid, spaceCuid: space.cuid, pageCuid: page.cuid },
@@ -81,7 +105,8 @@ export function LessonQuestionLine({ community, line, heading: Heading, showsSta
     if (!result.ok) {
       return result.errors['body']?.[0] ?? result.message;
     }
-    setReplying(false);
+    texts.endReply(comment.cuid, text);
+    setReplying(null);
     onChange({ end: 'answered' });
     focusAfterRender(inCard('[data-end]'));
     return null;
@@ -168,10 +193,12 @@ export function LessonQuestionLine({ community, line, heading: Heading, showsSta
               label={`Reply to ${name}`}
               shownLabel={sentence`Reply to ${name}`}
               submitLabel={WORDS.reply}
-              autoFocus
+              text={texts.reply(comment.cuid) ?? undefined}
+              autoFocus={replying === 'pressed'}
               onSubmit={(values) => reply(values.body)}
               onCancel={() => {
-                setReplying(false);
+                texts.endReply(comment.cuid, texts.reply(comment.cuid));
+                setReplying(null);
                 focusAfterRender(inCard(end === null ? '[data-reply]' : '[data-end]'));
               }}
             />
@@ -186,7 +213,10 @@ export function LessonQuestionLine({ community, line, heading: Heading, showsSta
                     // Without a background, the words start at the edge of the text
                     className={cn('touch-target', !question.waiting && '-ms-3')}
                     aria-label={`Reply to ${name}`}
-                    onClick={() => setReplying(true)}
+                    onClick={() => {
+                      texts.startReply(comment.cuid, '');
+                      setReplying('pressed');
+                    }}
                   >
                     <FaReply aria-hidden="true" />
                     {WORDS.reply}
