@@ -1,13 +1,12 @@
 import type { KeyboardEvent, ReactNode } from 'react';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect } from 'react';
 import { FaXmark } from 'react-icons/fa6';
 import type { ChatMessage, PresenceMember } from '@knowii/common';
-import { useCopy } from '@/use-copy';
 import { UNDER_NAME } from '@/Components/Members/MemberIdentity';
 import { TypingIndicator } from '@/Components/Presence/TypingIndicator';
 import type { FollowSpace } from '@/Components/Notifications/thread-follow-words';
 import { ThreadFollowControl } from '@/Components/Notifications/ThreadFollowControl';
-import { Button, cn, Drawer, EmptyState, Spinner, Textarea, useCoarsePointer } from '@/Components/ui';
+import { Button, cn, Drawer, EmptyState, Spinner, useCoarsePointer } from '@/Components/ui';
 import { ChatComposer } from './ChatComposer';
 import { ChatEditComposer } from './ChatEditComposer';
 import type { ChatMessageItemProps } from './ChatMessageItem';
@@ -15,6 +14,7 @@ import { ChatMessageItem } from './ChatMessageItem';
 import type { TypedText } from '@/typed-texts';
 import type { OpenThread } from './use-open-thread';
 import { ROOM_HEIGHT } from './use-room-top';
+import { UnsentWords } from './UnsentWords';
 import { useStickToBottom } from './use-stick-to-bottom';
 
 const TITLE_ID = 'thread-title';
@@ -70,6 +70,10 @@ interface ThreadContentProps {
   onSaveEdit: (message: ChatMessage, body: string) => Promise<boolean>;
   onCancelEdit: (message: ChatMessage) => void;
   /**
+   * The words of an edit whose message is deleted
+   */
+  lostEdit?: ReactNode;
+  /**
    * The field of the thread went away with the focus. The same function at each render
    */
   onFocusLost: () => void;
@@ -100,39 +104,6 @@ export function ThreadPanel({ thread, ...props }: ThreadPanelProps) {
     <Drawer open={thread !== null} onClose={props.onClose} side="right" title="Thread" closeLabel={CLOSE_LABEL} className="sm:max-w-md">
       {content}
     </Drawer>
-  );
-}
-
-/**
- * What the member typed for a thread where nobody can reply any more: it stays, to read and to copy
- */
-function UnsentReply({ text }: { text: TypedText }) {
-  const copyText = useCopy();
-  const value = useSyncExternalStore(text.subscribe, text.get);
-  if (value.trim() === '') {
-    return null;
-  }
-
-  const copy = () =>
-    copyText(value, { copied: 'Reply copied', failed: 'Could not copy the reply', detail: 'Select the text, then copy it.' });
-
-  return (
-    <div className="flex shrink-0 flex-col gap-2">
-      <label htmlFor="thread-unsent-reply" className="text-sm">
-        Your reply was not sent. You can copy it.
-      </label>
-      <Textarea
-        id="thread-unsent-reply"
-        readOnly
-        rows={2}
-        className="min-h-16"
-        value={value}
-        onFocus={(event) => event.currentTarget.select()}
-      />
-      <Button variant="secondary" size="sm" className="touch-target self-start" onClick={() => void copy()}>
-        Copy the reply
-      </Button>
-    </div>
   );
 }
 
@@ -189,6 +160,7 @@ function ThreadContent({
   edited,
   onSaveEdit,
   onCancelEdit,
+  lostEdit,
   onFocusLost,
   onHold,
   typists = [],
@@ -304,7 +276,16 @@ function ThreadContent({
           The first message was deleted. Nobody can reply in this thread.
         </p>
       )}
-      {parent.deleted_at && <UnsentReply text={replyText} />}
+      {parent.deleted_at && (
+        <UnsentWords
+          id="thread-unsent-reply"
+          text={replyText}
+          label="Your reply was not sent. You can copy it."
+          button="Copy the reply"
+          words={{ copied: 'Reply copied', failed: 'Could not copy the reply', detail: 'Select the text, then copy it.' }}
+        />
+      )}
+      {lostEdit}
       {edited && (
         <ChatEditComposer
           key={edited.message.cuid}
