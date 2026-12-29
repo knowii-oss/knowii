@@ -97,9 +97,9 @@ class SetEventState implements SetsEventStates
                 throw new BusinessException(self::COMMENTED_MESSAGE);
             }
             $event->state = $target;
-            // A publication and a restore give the event its place in the calendar of the rooms (#1910). An event that is over gets none,
-            // so it comes back for its replay without a question
-            if (RoomSlots::of($event) !== null) {
+            // A publication and a restore give the event its place in the calendar of the rooms (#1910). An event that is over comes back
+            // for its replay without a question, also in the last minutes of its place
+            if (RoomSlots::of($event) !== null && ! $event->isPast()) {
                 $gate?->room($user);
             }
             $event->sequence++;

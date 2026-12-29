@@ -67,16 +67,19 @@ final class PlanRefusals
 
     /**
      * The room of an event that has one, for a person who could open it
+     *
+     * @param  bool  $isOver  The event is over: another place helps nobody any more
      */
-    public static function opening(Community $community, User $reader): PlanRefusalException
+    public static function opening(Community $community, User $reader, bool $isOver): PlanRefusalException
     {
         $what = 'The room of this event cannot open:';
         $repair = 'Choose an address or a place';
-        $why = 'so that people know where to go';
+        $forManagers = $isOver ? '' : " {$repair}, so that people know where to go.";
+        $forHosts = $isOver ? ' Ask the owner or an admin.' : " {$repair}, or ask the owner or an admin.";
 
-        return self::refusal($community, $reader, static fn (string $plan): string => "{$what} live rooms are in the plan {$plan}. {$repair}, {$why}.",
-            "{$what} no plan of this site has live rooms. {$repair}, {$why}.",
-            self::isPersonal($community) ? "{$what} a personal community has no live rooms on this site. {$repair}." : "{$what} this community has no live rooms at the moment. {$repair}, or ask the owner or an admin.",
+        return self::refusal($community, $reader, static fn (string $plan): string => "{$what} live rooms are in the plan {$plan}.{$forManagers}",
+            "{$what} no plan of this site has live rooms.{$forManagers}",
+            self::isPersonal($community) ? "{$what} a personal community has no live rooms on this site.".($isOver ? '' : " {$repair}.") : "{$what} this community has no live rooms at the moment.{$forHosts}",
             KnowiiFeature::Rooms);
     }
 

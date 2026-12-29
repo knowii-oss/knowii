@@ -103,7 +103,7 @@ final class RoomSessions
                 return [$open, false];
             }
             // A new session only: the one that is open goes on without a question (#1910)
-            $gate->opening($user);
+            $gate->opening($user, $locked->isPast());
             if (now()->lt(self::opensAt($locked)) || self::isTooLate($locked)) {
                 throw new BusinessException(self::OUTSIDE_THE_TIME_MESSAGE);
             }

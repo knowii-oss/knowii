@@ -121,12 +121,14 @@ final readonly class PlanGate
     /**
      * A new session of the live room of an event. A session that is open goes on, also when the plan ends
      *
+     * @param  bool  $isOver  The event is over, and its room could still open for some time
+     *
      * @throws PlanRefusalException
      */
-    public function opening(User $person): void
+    public function opening(User $person, bool $isOver): void
     {
         if (self::isOnlyInALargerPlan($this->community, KnowiiFeature::Rooms)) {
-            throw PlanRefusals::opening($this->community, $person);
+            throw PlanRefusals::opening($this->community, $person, $isOver);
         }
     }
 
@@ -135,15 +137,16 @@ final readonly class PlanGate
      * Without a lock, because the opening asks again
      *
      * @param  bool  $canOpen  The reader could open it. Everybody else reads one sentence without the reason
+     * @param  bool  $isOver  The event is over
      * @return array{message: string, plan_url?: string}|null
      */
-    public static function cannotOpen(Community $community, User $reader, bool $canOpen): ?array
+    public static function cannotOpen(Community $community, User $reader, bool $canOpen, bool $isOver): ?array
     {
         if (! self::isOnlyInALargerPlan($community, KnowiiFeature::Rooms)) {
             return null;
         }
 
-        return $canOpen ? PlanRefusals::noticeOf(PlanRefusals::opening($community, $reader)) : PlanRefusals::closedRoom();
+        return $canOpen ? PlanRefusals::noticeOf(PlanRefusals::opening($community, $reader, $isOver)) : PlanRefusals::closedRoom();
     }
 
     /**
