@@ -267,35 +267,35 @@ test('the web challenge, the API sign-in, the deletion of the account and the tr
     lockSeriesStartChallenge($owner, '10.6.0.1');
     lockSeriesTenWrongCodes(static fn (int $i) => lockSeriesChallenge("10.6.0.$i", ['code' => '000000'])
         ->assertRedirect('/two-factor-challenge')
-        ->assertSessionHasErrors(['code' => $i < 10 ? 'This code is not correct. Enter the code that your app shows now.' : 'Too many tries. Please wait 59 minutes, then try again.']));
+        ->assertSessionHasErrors(['code' => $i < 10 ? 'This code is not correct. Enter the code that your app shows now.' : 'Too many tries. Wait 59 minutes, then try again.']));
     expect(lockSeriesWait($owner, $secret, '10.6.0.11'))->toBe(3539);
 
     // The second lock, through the deletion of the account: 2 hours, on every path
     $this->travelTo(Carbon::parse('2026-11-24 11:00:01'));
     lockSeriesTenWrongCodes(static fn (int $i) => expect(fn () => AccountDeletion::checkSecondFactor($owner->fresh(), '000000'))
-        ->toThrow(ValidationException::class, $i < 10 ? 'This code is not correct. Enter the code that your app shows now, or a recovery code.' : 'Too many tries. Please wait 2 hours, then try again.'));
+        ->toThrow(ValidationException::class, $i < 10 ? 'This code is not correct. Enter the code that your app shows now, or a recovery code.' : 'Too many tries. Wait 2 hours, then try again.'));
     expect(lockSeriesWait($owner, $secret, '10.6.1.1'))->toBe(7200);
     lockSeriesTransfer($owner, $community, $admin, lockSeriesOtp($secret))
         ->assertStatus(400)
-        ->assertJsonPath('errors.code.0', 'Too many tries. Please wait 2 hours, then try again.');
+        ->assertJsonPath('errors.code.0', 'Too many tries. Wait 2 hours, then try again.');
     lockSeriesStartChallenge($owner, '10.6.1.2');
     lockSeriesChallenge('10.6.1.2', ['code' => lockSeriesOtp($secret)])
         ->assertRedirect('/two-factor-challenge')
-        ->assertSessionHasErrors(['code' => 'Too many tries. Please wait 2 hours, then try again.']);
+        ->assertSessionHasErrors(['code' => 'Too many tries. Wait 2 hours, then try again.']);
     $this->assertGuest();
 
     // The third lock, through the transfer: 4 hours
     $this->travel(7200)->seconds();
     lockSeriesTenWrongCodes(static fn (int $i) => lockSeriesTransfer($owner, $community, $admin, '000000')
         ->assertStatus(400)
-        ->assertJsonPath('errors.code.0', $i < 10 ? 'This code is not correct. Enter the code that your app shows now, or a recovery code.' : 'Too many tries. Please wait 4 hours, then try again.'));
+        ->assertJsonPath('errors.code.0', $i < 10 ? 'This code is not correct. Enter the code that your app shows now, or a recovery code.' : 'Too many tries. Wait 4 hours, then try again.'));
     expect(lockSeriesWait($owner, $secret, '10.6.2.1'))->toBe(4 * 3600);
 
     // The fourth lock, through the API sign-in: 8 hours, and the deletion says so
     $this->travel(4 * 3600)->seconds();
     lockSeriesLockOnTheApi($owner, '10.6.3');
     expect(fn () => AccountDeletion::checkSecondFactor($owner->fresh(), 'recovery-one'))
-        ->toThrow(ValidationException::class, 'Too many tries. Please wait 8 hours, then try again.');
+        ->toThrow(ValidationException::class, 'Too many tries. Wait 8 hours, then try again.');
     expect($community->fresh()->owner_id)->toBe($owner->id);
     Mail::assertQueued(SecondFactorLocked::class, 4);
 });
@@ -416,7 +416,7 @@ test('the web challenge, the API sign-in, the deletion of the account and the tr
     lockSeriesTransfer($owner, $c['community'], $c['admin'], '000000')->assertStatus(400);
     expect(lockSeriesWait($owner, $secret, '10.10.2.2'))->toBe(3600);
     expect(fn () => AccountDeletion::checkSecondFactor($owner->fresh(), 'recovery-one'))
-        ->toThrow(ValidationException::class, 'Too many tries. Please wait 60 minutes, then try again.');
+        ->toThrow(ValidationException::class, 'Too many tries. Wait 60 minutes, then try again.');
     Mail::assertQueued(SecondFactorLocked::class, 1);
 });
 

@@ -273,9 +273,9 @@ dataset('places that check a code', [
 ]);
 
 dataset('codes that close the second step', [
-    'the 10th wrong code of an hour' => ['hour', 'Too many tries. Please wait 59 minutes, then try again.', '3540', 1],
-    'the 20th wrong code of a day' => ['day', 'Too many tries. Please wait 60 minutes, then try again.', '3600', 1],
-    'the wrong code of the next lock of a series' => ['series', 'Too many tries. Please wait 2 hours, then try again.', '7200', 2],
+    'the 10th wrong code of an hour' => ['hour', 'Too many tries. Wait 59 minutes, then try again.', '3540', 1],
+    'the 20th wrong code of a day' => ['day', 'Too many tries. Wait 60 minutes, then try again.', '3600', 1],
+    'the wrong code of the next lock of a series' => ['series', 'Too many tries. Wait 2 hours, then try again.', '7200', 2],
 ]);
 
 beforeEach(function () {
@@ -338,7 +338,7 @@ test('the API sign-in keeps the second step in its answer to the code that close
     $this->postJson(ApiRoutes::path(ApiRoutes::AUTH_LOGIN), ['email' => $user->email, 'password' => 'password', 'code' => '000000'])
         ->assertUnauthorized()
         ->assertJsonPath('metadata.two_factor_required', true)
-        ->assertJsonPath('message', 'Too many tries. Please wait 59 minutes, then try again.')
+        ->assertJsonPath('message', 'Too many tries. Wait 59 minutes, then try again.')
         ->assertHeader('Retry-After', '3540');
     $this->assertGuest();
 });
@@ -363,7 +363,7 @@ test('A failed form keeps no code of the second factor in the session.', functio
     foreach ([$place === 'web sign-in' ? '000000' : 'not-a-recovery-code', $right()] as $code) {
         $answer = $send($code);
 
-        expect($answer['words'])->toBe('Too many tries. Please wait 59 minutes, then try again.')
+        expect($answer['words'])->toBe('Too many tries. Wait 59 minutes, then try again.')
             ->and(app('session.store')->getOldInput())->not->toHaveKey($field);
     }
 })->with([

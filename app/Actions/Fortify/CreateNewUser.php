@@ -28,7 +28,7 @@ class CreateNewUser implements CreatesNewUsers
     /**
      * The error of a sign-up that did not work, for a reason that the form does not name
      */
-    public const string NOT_CREATED_MESSAGE = 'We could not create this account. Please try again.';
+    public const string NOT_CREATED_MESSAGE = 'We could not create this account. Try again.';
 
     /**
      * The unique indexes of the address of an account: the one of `email`, and the one of `lower(email)` (#1706, ADR 0058)

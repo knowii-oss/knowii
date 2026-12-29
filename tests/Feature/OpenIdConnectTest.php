@@ -1401,7 +1401,7 @@ test('the message on the sign-in page is plain: no token, no raw error, no detai
     oidcCallback($start, ['aud' => 'another-client']);
 
     $this->get('/login')->assertInertia(fn ($page) => $page
-        ->where('oidc.error', fn (string $error) => $error === 'We could not sign you in with this account. Please try again, or use another way to sign in.'
+        ->where('oidc.error', fn (string $error) => $error === 'We could not sign you in with this account. Try again, or use another way to sign in.'
             && ! str_contains($error, 'aud') && ! str_contains($error, $this->idToken)));
 });
 

@@ -106,11 +106,11 @@ describe('FinishSignUpPage (ADR 0065)', () => {
   });
 
   it('shows the error of a sign-up that did not work in the place of the words of the link', () => {
-    formErrors.current = { email: 'We could not create this account. Please try again.' };
+    formErrors.current = { email: 'We could not create this account. Try again.' };
     try {
       render(<FinishSignUpPage token="a-token" valid={false} email={null} name={null} />);
 
-      expect(screen.getByText('We could not create this account. Please try again.')).toBeInTheDocument();
+      expect(screen.getByText('We could not create this account. Try again.')).toBeInTheDocument();
       expect(screen.getByRole('link', { name: 'Sign up' })).toBeInTheDocument();
     } finally {
       formErrors.current = {};

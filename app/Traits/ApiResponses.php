@@ -122,7 +122,7 @@ trait ApiResponses
      *
      * @param  array<string, bool|int|string|array<string, int|null>|list<string>|null>|null  $metadata
      */
-    final public static function unsupportedMediaTypeIssue(string $message = 'Only JSON input is accepted. Please set the Content-Type header to application/json.', ?array $metadata = null): JsonResponse
+    final public static function unsupportedMediaTypeIssue(string $message = 'Only JSON input is accepted. Set the Content-Type header to application/json.', ?array $metadata = null): JsonResponse
     {
         $knowiiResponse = new KnowiiApiResponse(KnowiiApiResponseCategory::Technical, KnowiiApiResponseType::UnsupportedMediaType, $message, $metadata, null, null);
 

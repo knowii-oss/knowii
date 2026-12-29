@@ -44,17 +44,17 @@ final class NewSignIn
         }
         $now = now()->getTimestamp();
         if ($authTime < $now - OpenIdConnect::freshSignInSeconds()) {
-            throw new OpenIdConnectException('old_auth_time', sprintf('This sign-in was not new enough to confirm %s. Please try again, and sign in when the provider asks you to. Your account was not changed.', $what));
+            throw new OpenIdConnectException('old_auth_time', sprintf('This sign-in was not new enough to confirm %s. Try again, and sign in when the provider asks you to. Your account was not changed.', $what));
         }
         if ($authTime < $flowStartedAt - self::CLOCK_SKEW_SECONDS) {
-            throw new OpenIdConnectException('sign_in_before_flow', sprintf('The sign-in provider did not ask you to sign in again, so we cannot confirm %s. Please try again, and sign in when the provider asks you to. Your account was not changed.', $what));
+            throw new OpenIdConnectException('sign_in_before_flow', sprintf('The sign-in provider did not ask you to sign in again, so we cannot confirm %s. Try again, and sign in when the provider asks you to. Your account was not changed.', $what));
         }
         if ($authTime > $now + self::CLOCK_SKEW_SECONDS) {
-            throw new OpenIdConnectException('future_auth_time', 'The time of this sign-in could not be checked. Please try again. Your account was not changed.');
+            throw new OpenIdConnectException('future_auth_time', 'The time of this sign-in could not be checked. Try again. Your account was not changed.');
         }
 
         if (! hash_equals($connected->subject, $identity->subject)) {
-            throw new OpenIdConnectException('wrong_subject', 'You signed in with another account than the one that is connected here. Please try again with the connected account. Your account was not changed.');
+            throw new OpenIdConnectException('wrong_subject', 'You signed in with another account than the one that is connected here. Try again with the connected account. Your account was not changed.');
         }
 
         return $authTime;

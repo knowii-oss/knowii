@@ -45,7 +45,7 @@ final class Turnstile
         $verifyUrl = config('services.turnstile.verify_url');
         if (! is_string($secretKey) || $secretKey === '' || ! is_string($verifyUrl)) {
             Log::error('Request refused: Cloudflare Turnstile is not configured (TURNSTILE_SECRET_KEY)');
-            throw new TechnicalException('This form is not available right now. Please try again later.');
+            throw new TechnicalException('This form is not available right now. Try again in a few minutes.');
         }
 
         if ($token === null || $token === '') {
@@ -62,17 +62,17 @@ final class Turnstile
                 ]));
         } catch (ConnectionException $e) {
             Log::warning('Could not reach Cloudflare Turnstile', ['exception' => $e]);
-            throw new TechnicalException('The bot check is not available right now. Please try again later.', null, $e);
+            throw new TechnicalException('The bot check is not available right now. Try again in a few minutes.', null, $e);
         }
 
         if (! $response->successful()) {
             Log::warning('Cloudflare Turnstile verification failed', ['status' => $response->status()]);
-            throw new TechnicalException('The bot check is not available right now. Please try again later.');
+            throw new TechnicalException('The bot check is not available right now. Try again in a few minutes.');
         }
 
         if ($response->json('success') !== true) {
             Log::notice('Request refused: invalid Turnstile token', ['errorCodes' => $response->json('error-codes')]);
-            throw ValidationException::withMessages([$field => 'The bot check failed. Please try again.']);
+            throw ValidationException::withMessages([$field => 'The bot check failed. Try again.']);
         }
     }
 }

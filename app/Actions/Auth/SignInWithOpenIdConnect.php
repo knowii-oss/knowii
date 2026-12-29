@@ -78,7 +78,7 @@ class SignInWithOpenIdConnect implements SignsInWithOpenIdConnect
             return DB::transaction(fn (): User => $this->signInByAddress($identity, $email));
         } catch (UniqueConstraintViolationException) {
             // Two sign-ins at once for the same person: the indexes refused the second one
-            throw new OpenIdConnectException('conflict', 'We could not finish this sign-in. Please try again.');
+            throw new OpenIdConnectException('conflict', 'We could not finish this sign-in. Try again.');
         }
     }
 
@@ -87,7 +87,7 @@ class SignInWithOpenIdConnect implements SignsInWithOpenIdConnect
         $accounts = User::query()->whereRaw('lower(email) = ?', [mb_strtolower($email)])->lockForUpdate()->get();
         if ($accounts->count() > 1) {
             Log::warning('OpenID Connect: an address matches several accounts', ['issuer' => $identity->issuer]);
-            throw new OpenIdConnectException('ambiguous_address', 'More than one account has this address. Please contact the administrators of this site.');
+            throw new OpenIdConnectException('ambiguous_address', 'More than one account has this address. Contact the administrators of this site.');
         }
 
         $user = $accounts->first();
@@ -108,7 +108,7 @@ class SignInWithOpenIdConnect implements SignsInWithOpenIdConnect
         // happen), the address of the provider takes its normal path again, once
         if ($user->addressWasNeverVerified() && ! $this->takesOverAccounts->takeOver($user, KnowiiAddressProof::Provider, $email)->provesTheAccount()) {
             if ($again) {
-                throw new OpenIdConnectException('conflict', 'We could not finish this sign-in. Please try again.');
+                throw new OpenIdConnectException('conflict', 'We could not finish this sign-in. Try again.');
             }
 
             return $this->signInByAddress($identity, $email, true);

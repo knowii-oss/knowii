@@ -1020,7 +1020,7 @@ test('each change of the address in the profile counts: 6 a minute with "Send th
     foreach (range(1, 5) as $try) {
         $this->actingAs($ada->fresh())->post('/user/email-change/resend')->assertSessionHasNoErrors();
     }
-    emailChangeRequest($ada->fresh(), 'ada.2@example.com')->assertSessionHasErrorsIn('updateProfileInformation', ['email' => 'Too many tries. Please wait a minute, then try again.']);
+    emailChangeRequest($ada->fresh(), 'ada.2@example.com')->assertSessionHasErrorsIn('updateProfileInformation', ['email' => 'Too many tries. Wait a minute, then try again.']);
 
     expect($ada->fresh()->pending_email)->toBe('ada.1@example.com');
     Mail::assertQueuedCount(6);
@@ -1040,7 +1040,7 @@ test('the profile form takes 5 changes of the address a day, then the form says 
     foreach (range(1, 5) as $try) {
         emailChangeRequest($ada->fresh(), 'ada.'.$try.'@example.com')->assertSessionHasNoErrors();
     }
-    emailChangeRequest($ada->fresh(), 'ada.6@example.com')->assertSessionHasErrorsIn('updateProfileInformation', ['email' => 'Too many tries. Please wait 24 hours, then try again.']);
+    emailChangeRequest($ada->fresh(), 'ada.6@example.com')->assertSessionHasErrorsIn('updateProfileInformation', ['email' => 'Too many tries. Wait 24 hours, then try again.']);
 
     expect($ada->fresh()->pending_email)->toBe('ada.5@example.com');
     Mail::assertQueuedCount(5);

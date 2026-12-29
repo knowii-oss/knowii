@@ -126,7 +126,7 @@ test('a server error is tried again, and the last failure marks the capture as f
     $job->failed(new RuntimeException('The site answered with the HTTP status 503'));
 
     expect($resource->refresh()->capture_status)->toBe(KnowiiCaptureStatus::Failed)
-        ->and($resource->capture_failure_reason)->toBe('The page could not be loaded. Try again later.');
+        ->and($resource->capture_failure_reason)->toBe('We could not load the page. Try again.');
 });
 
 test('the job retries three times with a backoff and runs once per resource', function () {

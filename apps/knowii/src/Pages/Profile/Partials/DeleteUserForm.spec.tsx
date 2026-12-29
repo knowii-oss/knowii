@@ -247,7 +247,7 @@ describe('DeleteUserForm for an account without a password (#1521)', () => {
     expect(screen.queryByRole('button', { name: 'Delete my account' })).not.toBeInTheDocument();
     expect(
       screen.getByText(
-        'This account has no password and no connected sign-in account, so it cannot confirm its deletion here. Please write to contact@example.com to have it deleted.',
+        'This account has no password and no connected sign-in account, so it cannot confirm its deletion here. Write to contact@example.com to have it deleted.',
       ),
     ).toBeInTheDocument();
   });
@@ -258,7 +258,7 @@ describe('DeleteUserForm for an account without a password (#1521)', () => {
 
     expect(
       screen.getByText(
-        'This account has no password and no connected sign-in account, so it cannot confirm its deletion here. Please write to the operator of this site to have it deleted.',
+        'This account has no password and no connected sign-in account, so it cannot confirm its deletion here. Write to the operator of this site to have it deleted.',
       ),
     ).toBeInTheDocument();
   });

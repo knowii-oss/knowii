@@ -13,7 +13,7 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
  */
 final class AccountChangedException extends ConflictHttpException
 {
-    public const string MESSAGE = 'Your account changed during this request. Nothing was saved. Please try again.';
+    public const string MESSAGE = 'Your account changed during this request. Nothing was saved. Try again.';
 
     public function __construct()
     {

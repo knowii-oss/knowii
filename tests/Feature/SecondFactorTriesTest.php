@@ -118,7 +118,7 @@ test('the web challenge refuses the 6th wrong code of a minute and the 11th of a
     }
     triesChallenge('10.0.1.6', ['code' => '000000'])
         ->assertRedirect('/two-factor-challenge')
-        ->assertSessionHasErrors(['code' => 'Too many tries. Please wait a minute, then try again.']);
+        ->assertSessionHasErrors(['code' => 'Too many tries. Wait a minute, then try again.']);
 
     // Minute 2: 5 more wrong codes, in a new challenge from another address
     $this->travel(61)->seconds();
@@ -131,7 +131,7 @@ test('the web challenge refuses the 6th wrong code of a minute and the 11th of a
     $this->travel(61)->seconds();
     triesChallenge('10.0.2.12', ['code' => triesOtp($secret)])
         ->assertRedirect('/two-factor-challenge')
-        ->assertSessionHasErrors(['code' => 'Too many tries. Please wait 58 minutes, then try again.']);
+        ->assertSessionHasErrors(['code' => 'Too many tries. Wait 58 minutes, then try again.']);
     $this->assertGuest();
 
     // After the hour, a new sign-in passes with a right code
@@ -207,7 +207,7 @@ test('the wrong codes of the web challenge, the API sign-in and the deletion cou
 
     // The minute has no try left on any path
     triesApiLogin('10.0.7.5', ['email' => $user->email, 'password' => 'password', 'code' => triesOtp($secret)])->assertStatus(Response::HTTP_TOO_MANY_REQUESTS);
-    expect(fn () => AccountDeletion::checkSecondFactor($user, 'recovery-one'))->toThrow(ValidationException::class, 'Too many tries. Please wait a minute, then try again.');
+    expect(fn () => AccountDeletion::checkSecondFactor($user, 'recovery-one'))->toThrow(ValidationException::class, 'Too many tries. Wait a minute, then try again.');
 });
 
 test('a challenge of the web sign-in ends after 10 minutes: the person signs in again', function () {

@@ -83,7 +83,7 @@ abstract class AddsEmailOctopusContact
 
     private function unavailableMessage(): string
     {
-        return 'The '.$this->listName().' is not available right now. Please try again later.';
+        return 'The '.$this->listName().' is not available right now. Try again in a few minutes.';
     }
 
     /**

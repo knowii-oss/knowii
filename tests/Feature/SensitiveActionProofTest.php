@@ -468,7 +468,7 @@ test('the answer of a request of a link is true: sent, or a link went less than 
         AccountMailCaps::takeProofLink($member);
     }
     $this->post('/user/confirm-with-link', ['return' => 'profile'])
-        ->assertSessionHas(ActionProof::FLASH_ERROR, 'Your account got all the confirmation links that we send in a day. Please try again in a few hours.')
+        ->assertSessionHas(ActionProof::FLASH_ERROR, 'Your account got all the confirmation links that we send in a day. Try again in a few hours.')
         ->assertSessionMissing(ActionProof::FLASH_STATUS);
     Mail::assertQueued(ProofLink::class, 1);
 });

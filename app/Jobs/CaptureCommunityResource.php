@@ -88,7 +88,7 @@ class CaptureCommunityResource implements ShouldBeUnique, ShouldQueue
     public function failed(?Throwable $exception): void
     {
         Log::warning('Resource capture failed', ['resource' => $this->communityResource->cuid, 'reason' => $exception?->getMessage()]);
-        $this->markFailed('The page could not be loaded. Try again later.');
+        $this->markFailed('We could not load the page. Try again.');
         // The worker stopped it in the middle when its time was over
         ArticleImages::endStopped($this->communityResource);
     }

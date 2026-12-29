@@ -172,12 +172,12 @@ test('wrong codes of the deletion that are sent at the same time give at most 5 
     expect($checks)->toBe($left)
         ->and($started)->toBe($left + 1)
         ->and(array_count_values($answers))->toBe([
-            'Too many tries. Please wait a minute, then try again.' => 1,
+            'Too many tries. Wait a minute, then try again.' => 1,
             'This code is not correct. Enter the code that your app shows now, or a recovery code.' => $left,
         ]);
 
     // A right code is refused too, until the minute is over: then it passes
-    expect(fn () => AccountDeletion::checkSecondFactor($user, 'recovery-one'))->toThrow(ValidationException::class, 'Too many tries. Please wait a minute, then try again.');
+    expect(fn () => AccountDeletion::checkSecondFactor($user, 'recovery-one'))->toThrow(ValidationException::class, 'Too many tries. Wait a minute, then try again.');
     $this->travel(61)->seconds();
     AccountDeletion::checkSecondFactor($user, 'recovery-one');
 })->with([
@@ -201,5 +201,5 @@ test('a right code of the deletion uses no try, and a request without a code nei
     foreach (range(1, 5) as $try) {
         expect(fn () => AccountDeletion::checkSecondFactor($user, '00000'.$try))->toThrow(ValidationException::class, 'This code is not correct. Enter the code that your app shows now, or a recovery code.');
     }
-    expect(fn () => AccountDeletion::checkSecondFactor($user, '000006'))->toThrow(ValidationException::class, 'Too many tries. Please wait a minute, then try again.');
+    expect(fn () => AccountDeletion::checkSecondFactor($user, '000006'))->toThrow(ValidationException::class, 'Too many tries. Wait a minute, then try again.');
 });
