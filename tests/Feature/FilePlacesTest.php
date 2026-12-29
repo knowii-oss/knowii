@@ -550,6 +550,29 @@ test('a second capture of an article stops before its first write while another 
     });
 });
 
+test('a capture that loses its connection stores no text and deletes no image', function () {
+    withoutTestTransaction(function (): void {
+        $article = StorageFiles::article(StorageFiles::space(Community::factory()->create(), KnowiiSpaceType::Resources), 2);
+        $article->update(['type_chosen' => true]);
+        [$text, $files] = [$article->capture()->first()->markdown, Storage::disk('public')->allFiles()];
+        $image = static function (): Response {
+            // The lock ends with the connection, and another capture can start
+            DB::reconnect();
+
+            return new Response(200, ['Content-Type' => 'image/png'], StorageFiles::png());
+        };
+
+        expect(fn () => fakeCapturer(placesPage(), more: [new Response(404), $image])->capture($article->fresh()))->toThrow(RuntimeException::class, 'The connection to the database changed');
+
+        expect($article->capture()->first()->markdown)->toBe($text)
+            ->and(Storage::disk('public')->allFiles())->toContain(...$files)->toHaveCount(3);
+
+        // The next try does the rest
+        placesCapture($article);
+        expect(Storage::disk('public')->allFiles('community-resources'))->toHaveCount(1);
+    });
+});
+
 test('a capture that was killed leaves the images of the stored text only, once its job has failed', function () {
     $article = placesBefore(fn () => StorageFiles::article($this->library, 3));
     $bytes = $article->fresh()->captured_images_bytes;

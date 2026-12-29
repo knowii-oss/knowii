@@ -102,6 +102,7 @@ class CaptureResourcePage implements CapturesResourcePages
             }
 
             DB::transaction(function () use ($resource, $communityResource, $html, $title, $excerpt, $markdown, $type) {
+                ArticleImages::assertAlone($communityResource);
                 $resource->update(array_filter([
                     'name' => $title,
                     'description' => $this->getHtmlPageDescription($html),
