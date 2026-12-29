@@ -20,7 +20,10 @@ export async function launch() {
   return chromium.launch();
 }
 
-export async function newContext(browser, { width = 1920, height, theme = 'light', forcedColors, reducedMotion = 'no-preference' } = {}) {
+export async function newContext(
+  browser,
+  { width = 1920, height, theme = 'light', forcedColors, reducedMotion = 'no-preference', touch = false } = {},
+) {
   const context = await browser.newContext({
     viewport: { width, height: height ?? (width >= 1000 ? 1080 : 800) },
     colorScheme: theme,
@@ -29,6 +32,8 @@ export async function newContext(browser, { width = 1920, height, theme = 'light
     reducedMotion,
     forcedColors: forcedColors ?? 'none',
     permissions: ['clipboard-read', 'clipboard-write'],
+    hasTouch: touch,
+    isMobile: touch,
   });
   await context.addInitScript(
     ([key, value]) => {

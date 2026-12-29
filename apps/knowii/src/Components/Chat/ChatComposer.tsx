@@ -8,11 +8,13 @@ import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
 import {
   Button,
   cn,
+  isComposing,
   MarkdownEditor,
   useAskBeforeReload,
   useCoarsePointer,
   useDiscardQuestion,
   useFieldInView,
+  useFocusAfterRender,
   whatIsMissing,
 } from '@/Components/ui';
 import type { TypedText } from '@/typed-texts';
@@ -22,6 +24,10 @@ import { typedText } from '@/typed-texts';
 const SEND_A_MESSAGE = 'send a chat message';
 
 export interface ChatComposerProps {
+  /**
+   * An image or a video waits in the box, which is lost when the field goes away: each time that this changes, and "no" when it does
+   */
+  onHold?: ((holds: boolean) => void) | undefined;
   id: string;
   communityCuid: string;
   label: string;
@@ -87,6 +93,7 @@ export function ChatComposer({
   autoFocus = false,
   onTypingChange,
   onFocusLost,
+  onHold,
 }: ChatComposerProps) {
   const { showToast } = useAppData();
   const [ownText] = useState(() => text ?? typedText());
@@ -94,9 +101,22 @@ export function ChatComposer({
   const value = useSyncExternalStore(typed.subscribe, typed.get);
   // An image or a video that waits in the box: words that are not sent, and that only this field has
   const [waits, setWaits] = useState<string | null>(null);
+  const sayHold = useRef(onHold);
+  useEffect(() => {
+    sayHold.current = onHold;
+  });
+  const holds = waits !== null;
+  useEffect(() => {
+    if (!holds) {
+      return;
+    }
+    sayHold.current?.(true);
+    return () => sayHold.current?.(false);
+  }, [holds]);
   useAskBeforeReload(waits !== null || (value.trim() !== '' && typed.changed()));
   const { leave, question } = useDiscardQuestion(waits !== null || typed.changed(), () => onCancel?.());
   const [sending, setSending] = useState(false);
+  const focusAfterRender = useFocusAfterRender();
   const textarea = useRef<HTMLTextAreaElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const coarsePointer = useCoarsePointer();
@@ -168,15 +188,17 @@ export function ChatComposer({
         // Not when the member went on to the other field of the page meanwhile (the room and a thread are side by side)
         if (document.activeElement === document.body || container.current?.contains(document.activeElement)) {
           textarea.current.focus();
+          if (document.activeElement !== textarea.current) {
+            // Sent from the preview: the field shows again after this render
+            focusAfterRender(() => textarea.current);
+          }
         }
       }
     }
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    // An input method composes a word: its keys are not for the field. Safari says so with the key code 229 only, for the
-    // Enter that ends the word
-    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
+    if (isComposing(event)) {
       if (event.key === 'Escape') {
         // Not for the thread panel around the field either
         event.preventDefault();

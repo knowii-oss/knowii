@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AppDataProvider, knowiiApiClient, MAX_LENGTH_CHAT_MESSAGE } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
@@ -23,6 +23,19 @@ function renderComposer(props: Partial<ChatComposerProps> = {}) {
   );
   return { onSend, unmount, field: screen.getByRole('textbox', { name: 'Message General' }) };
 }
+
+describe('a message that goes out from the preview (#1581)', () => {
+  it('gives the focus back to the empty text', async () => {
+    vi.spyOn(knowiiApiClient.markdown, 'preview').mockResolvedValue('<p>Hello</p>');
+    const { onSend, field } = renderComposer();
+    await userEvent.type(field, 'Hello');
+    await userEvent.click(screen.getByRole('tab', { name: 'Preview' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(onSend).toHaveBeenCalledOnce();
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(field).toHaveValue('');
+  });
+});
 
 describe('the button "Send" (#1582)', () => {
   it('keeps its name, and has it in the tooltip, where it is an icon', () => {

@@ -73,6 +73,10 @@ interface ThreadContentProps {
    * The field of the thread went away with the focus. The same function at each render
    */
   onFocusLost: () => void;
+  /**
+   * An image or a video waits in the reply field, or in the edit
+   */
+  onHold: (field: 'reply' | 'edit', holds: boolean) => void;
   // Typing indicators of the thread (#1187)
   typists?: PresenceMember[];
   onTypingChange?: ((typing: boolean) => void) | undefined;
@@ -186,6 +190,7 @@ function ThreadContent({
   onSaveEdit,
   onCancelEdit,
   onFocusLost,
+  onHold,
   typists = [],
   onTypingChange,
 }: ThreadContentProps) {
@@ -309,6 +314,7 @@ function ThreadContent({
           onSave={onSaveEdit}
           onCancel={onCancelEdit}
           onFocusLost={onFocusLost}
+          onHold={(holds) => onHold('edit', holds)}
         />
       )}
       {hasField && !parent.deleted_at && (
@@ -328,6 +334,7 @@ function ThreadContent({
           }}
           onTypingChange={onTypingChange}
           onFocusLost={onFocusLost}
+          onHold={(holds) => onHold('reply', holds)}
         />
       )}
     </div>

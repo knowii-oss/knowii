@@ -1882,3 +1882,58 @@ describe('the words that a member did not send (#1589)', () => {
     expect(box('Write a comment')).toHaveValue('I agree');
   });
 });
+
+describe('an image that waits in a reply or in an edit (#1581)', () => {
+  const addImage = (form: HTMLElement) =>
+    userEvent.upload(form.querySelector('input[type=file]') as HTMLInputElement, new File(['x'], 'a.png', { type: 'image/png' }));
+  const image = () => screen.queryByRole('button', { name: 'Remove the image' });
+  beforeEach(() => {
+    // The threads that a person closed
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    URL.createObjectURL = () => 'blob:a';
+    URL.revokeObjectURL = () => undefined;
+  });
+
+  it('keeps the reply open, with the focus, when the person presses "Reply" of another comment or closes the thread', async () => {
+    renderSection({ initialComments: [...initial, comment('c3', bob, 'Third', null, [comment('r3', bob, 'Another', 'c3')])] });
+    await userEvent.click(screen.getByRole('button', { name: 'Reply to Ada' }));
+    const field = screen.getByRole('textbox', { name: 'Reply to Ada' });
+    await addImage(screen.getByRole('form', { name: 'Reply to Ada' }));
+
+    for (const name of ['Reply to Bob', 'Collapse the thread of Ada', 'Collapse all']) {
+      field.blur();
+      await userEvent.click(screen.getAllByRole('button', { name })[0] as HTMLElement);
+      expect(image()).toBeInTheDocument();
+      expect(field).toHaveFocus();
+    }
+    // "Collapse all" closes the others
+    expect(screen.getByRole('button', { name: 'Expand the thread of Bob' })).toBeInTheDocument();
+
+    await userEvent.click(image() as HTMLElement);
+    await userEvent.click(screen.getByRole('button', { name: 'Collapse the thread of Ada' }));
+    expect(screen.queryByRole('textbox', { name: 'Reply to Ada' })).toBeNull();
+  });
+
+  it('keeps the edit open when the person chooses "Edit" of another comment, or closes the thread', async () => {
+    renderSection({
+      initialComments: [comment('c1', ada, 'First', null, [comment('r1', bob, 'A reply', 'c1')]), comment('c2', ada, 'Second')],
+    });
+    const edit = async (cuid: string) => {
+      await chooseInMenu('the comment by Ada', 'Edit', within(document.getElementById(`comment-${cuid}`) as HTMLElement));
+    };
+    await edit('c1');
+    const field = screen.getByRole('textbox', { name: 'Edit your comment' });
+    await addImage(screen.getByRole('form', { name: 'Edit your comment' }));
+
+    await edit('c2');
+    expect(screen.getByRole('textbox', { name: 'Edit your comment' })).toBe(field);
+    await waitFor(() => expect(field).toHaveFocus());
+    await userEvent.click(screen.getByRole('button', { name: 'Collapse the thread of Ada' }));
+    expect(image()).toBeInTheDocument();
+
+    await userEvent.click(image() as HTMLElement);
+    await edit('c2');
+    expect(screen.getByRole('textbox', { name: 'Edit your comment' })).toHaveValue('Second');
+  });
+});

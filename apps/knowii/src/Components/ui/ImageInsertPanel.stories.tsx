@@ -76,7 +76,8 @@ function altField(canvasElement: HTMLElement, id: string): HTMLElement {
  *
  * Accessibility: a group named "Add an image" or "Add 3 images". Each description has its label and the hint in
  * `aria-describedby`; a missing description sets `aria-invalid`, shows its error as an alert, and puts the error in
- * `aria-describedby` before the hint. Enter in a description inserts (not while the uploads run), Escape anywhere in the panel cancels the images (not the dialog around the editor). The move buttons use
+ * `aria-describedby` before the hint. Enter in a description inserts (not while the uploads run), Escape anywhere in the panel is for the images, not for the dialog
+ * around the editor (`onEscape`: `MarkdownEditor` keeps the images once one has a description). The move buttons use
  * `aria-disabled` at the ends, so they keep the focus; a moved image keeps the focus on its button, and after a removal
  * the focus goes to the description of the next image. While the uploads run, the descriptions are read-only and the
  * buttons do nothing. The previews are decorative.
@@ -92,6 +93,7 @@ const meta = {
     onChange: fn(),
     onInsert: fn(),
     onCancel: fn(),
+    onEscape: fn(),
   },
   beforeEach: () => {
     if (MACHINE_REVOKE_OBJECT_URL === undefined) {
@@ -109,7 +111,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /**
- * One image: the short form. The description has its label and its hint; Enter inserts and Escape cancels.
+ * One image: the short form. The description has its label and its hint; Enter inserts.
  */
 export const OneImage: Story = {
   play: async ({ args, canvasElement }) => {
@@ -124,7 +126,7 @@ export const OneImage: Story = {
     await userEvent.keyboard('{Enter}');
     await expect(args.onInsert).toHaveBeenCalledOnce();
     await userEvent.keyboard('{Escape}');
-    await expect(args.onCancel).toHaveBeenCalledOnce();
+    await expect(args.onEscape).toHaveBeenCalledOnce();
   },
 };
 
@@ -228,6 +230,7 @@ export const Uploading: Story = {
     await userEvent.keyboard('{Escape}');
     await expect(args.onInsert).not.toHaveBeenCalled();
     await expect(args.onCancel).not.toHaveBeenCalled();
+    await expect(args.onEscape).not.toHaveBeenCalled();
     await expect(args.onChange).not.toHaveBeenCalled();
   },
 };

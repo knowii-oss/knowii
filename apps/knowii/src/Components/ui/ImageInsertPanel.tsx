@@ -43,6 +43,10 @@ export interface ImageInsertPanelProps {
   onChange: (items: PendingImageItem[]) => void;
   onInsert: () => void;
   onCancel: () => void;
+  /**
+   * Escape anywhere in the panel
+   */
+  onEscape: () => void;
 }
 
 // The words of these buttons are longer than the panel of a small phone: they take a second line there
@@ -68,6 +72,7 @@ export function ImageInsertPanel({
   onChange,
   onInsert,
   onCancel,
+  onEscape,
 }: ImageInsertPanelProps) {
   const uploaded = items.filter((item) => item.url !== null).length;
   // "Insert" goes away with the refusal: the button that takes its place gets the focus. A person who writes in the text while
@@ -153,15 +158,15 @@ export function ImageInsertPanel({
       role="group"
       aria-label={several ? `Add ${items.length} images` : 'Add an image'}
       className="mx-2 mb-2 flex flex-col gap-3 rounded-lg border border-border bg-surface p-3"
-      // Escape anywhere in the panel (a description, a move button, "Insert"): cancel the images, not the dialog
-      // around the editor, which would close with the text
+      // Escape anywhere in the panel (a description, a move button, "Insert") is for the images, not for the dialog around the
+      // editor, which would close with the text
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.preventDefault();
           event.stopPropagation();
           event.nativeEvent.stopImmediatePropagation();
           if (!busy) {
-            onCancel();
+            onEscape();
           }
         }
       }}

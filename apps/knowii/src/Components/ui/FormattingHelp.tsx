@@ -13,7 +13,7 @@ const MARKS: Mark[] = [
   { typed: '[our site](https://…)', read: <span className="underline underline-offset-2">our site</span> },
   { typed: '> what Ada said', read: <span className="border-s-2 border-border-strong ps-2 text-muted">what Ada said</span> },
   { typed: '`a command`', read: <code className="rounded-sm bg-overlay/10 px-1 text-sm">a command</code> },
-  { typed: '@ada', read: 'the name, and Ada gets a notification', needs: 'mentions' },
+  { typed: '@ada', read: 'a link to Ada', needs: 'mentions' },
   { typed: 'a YouTube or Vimeo address between two empty lines', read: 'the video', needs: 'videos' },
 ];
 

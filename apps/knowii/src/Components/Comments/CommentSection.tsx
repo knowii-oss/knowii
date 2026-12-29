@@ -275,6 +275,7 @@ export function CommentSection(props: CommentSectionProps) {
     keptReply(allComments(props.initialComments), props.initialComments),
   );
   const replyForm = useRef<CommentFormHandle>(null);
+  const editForm = useRef<CommentFormHandle>(null);
   const [editing, setEditing] = useState<{ cuid: string; isBack?: boolean } | null>(() => keptEdit(allComments(props.initialComments)));
   // "Comment posted", for a screen reader: the focus stays in the field, and the new comment comes above it (#1585)
   const [postedText, setPostedText] = useState('');
@@ -346,12 +347,24 @@ export function CommentSection(props: CommentSectionProps) {
       // Storage full or blocked: the threads stay collapsed until the page reloads
     }
   };
+  // A thread whose form holds an image or a video that waits stays open: the text of the form comes back with the thread, and the
+  // image does not. The form gets the focus, and it says what waits
+  const waitingFormIn = (thread: string) =>
+    [
+      replying?.thread === thread && replyForm.current,
+      editing !== null && threadOf(comments, editing.cuid) === thread && editForm.current,
+    ].find((form) => form && form.isWaiting()) || null;
+  const collapse = (threads: string[]) => {
+    const waiting = threads.map(waitingFormIn);
+    changeCollapsed(new Set([...collapsed, ...threads.filter((_, index) => waiting[index] === null)]));
+    waiting.find((form) => form !== null)?.focus();
+  };
   const toggleThread = (cuid: string) => {
-    const next = new Set(collapsed);
-    if (!next.delete(cuid)) {
-      next.add(cuid);
+    if (collapsed.has(cuid)) {
+      changeCollapsed(new Set([...collapsed].filter((thread) => thread !== cuid)));
+    } else {
+      collapse([cuid]);
     }
-    changeCollapsed(next);
   };
 
   // The comment that the address names. While a later page of comments holds it, the place of the next page has its anchor.
@@ -676,6 +689,14 @@ export function CommentSection(props: CommentSectionProps) {
   const repliedTo = (target: Comment) => (target.deleted_at !== null ? 'a deleted comment' : (target.author?.name ?? 'a deleted member'));
 
   const startEdit = (comment: Comment) => {
+    // The text of the edit that is open comes back, an image that waits in it does not. After the menu gave the focus back
+    if (editForm.current?.isWaiting() && editing?.cuid !== comment.cuid) {
+      focusAfterRender(() => {
+        editForm.current?.focus();
+        return null;
+      });
+      return;
+    }
     texts.startEdit(comment.cuid, comment.body ?? '');
     setEditing({ cuid: comment.cuid });
   };
@@ -798,6 +819,7 @@ export function CommentSection(props: CommentSectionProps) {
         editForm={
           editing?.cuid === comment.cuid && (
             <CommentForm
+              ref={editForm}
               communityCuid={subject.communityCuid}
               label="Edit your comment"
               submitLabel="Save"
@@ -861,7 +883,7 @@ export function CommentSection(props: CommentSectionProps) {
               variant="ghost"
               className="max-md:h-11"
               disabled={threads.every((comment) => collapsed.has(comment.cuid))}
-              onClick={() => changeCollapsed(new Set(threads.map((comment) => comment.cuid)))}
+              onClick={() => collapse(threads.map((comment) => comment.cuid))}
             >
               Collapse all
             </Button>

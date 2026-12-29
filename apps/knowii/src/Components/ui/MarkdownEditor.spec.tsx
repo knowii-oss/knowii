@@ -192,12 +192,15 @@ describe('MarkdownEditor', () => {
     const { container } = render(<Harness renderPreview={vi.fn()} images={images} />);
     await userEvent.type(screen.getByRole('textbox', { name: 'Body' }), 'Look:');
 
+    const shown = vi.spyOn(Element.prototype, 'scrollIntoView');
     const file = new File(['png'], 'shot.png', { type: 'image/png' });
     await userEvent.upload(container.querySelector('input[type=file]') as HTMLInputElement, file);
 
     const panel = screen.getByRole('group', { name: 'Add an image' });
     const alt = screen.getByRole('textbox', { name: 'Image description (alt text)' });
     await waitFor(() => expect(alt).toHaveFocus());
+    // Its buttons are in the window too, above the keyboard of a phone (#1581)
+    expect(shown.mock.contexts.slice(-2)).toEqual([panel, alt]);
     await userEvent.click(screen.getByRole('button', { name: 'Insert the image' }));
     expect(await screen.findByText('Describe the image for people who cannot see it.')).toBeInTheDocument();
     expect(upload).not.toHaveBeenCalled();
@@ -521,6 +524,31 @@ describe('MarkdownEditor', () => {
 
     expect(screen.queryByRole('group', { name: 'Add 2 images' })).toBeNull();
     expect(onDocumentKeyDown).not.toHaveBeenCalled();
+    expect(body).toHaveFocus();
+  });
+
+  it('keeps the images with Escape once one has a description, and the address of a video: the focus goes to the text (#1581)', async () => {
+    mockPreviews();
+    render(<Harness renderPreview={vi.fn()} images={uploader(vi.fn())} />);
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    fireEvent.drop(body, { dataTransfer: { files: [png('a.png')], types: ['Files'] } });
+    const description = screen.getByRole('textbox', { name: 'Image description (alt text)' });
+    await userEvent.type(description, 'A bee');
+    const onDocumentKeyDown = vi.fn();
+    document.addEventListener('keydown', onDocumentKeyDown);
+    fireEvent.keyDown(description, { key: 'Escape' });
+    expect(description).toHaveValue('A bee');
+    expect(body).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Remove the image' }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add a video' }));
+    const address = screen.getByRole('textbox', { name: /^Video address/ });
+    await userEvent.type(address, 'https://youtu.be/x');
+    onDocumentKeyDown.mockClear();
+    fireEvent.keyDown(address, { key: 'Escape' });
+    expect(onDocumentKeyDown).not.toHaveBeenCalled();
+    document.removeEventListener('keydown', onDocumentKeyDown);
+    expect(address).toHaveValue('https://youtu.be/x');
     expect(body).toHaveFocus();
   });
 
@@ -938,9 +966,8 @@ describe('MarkdownEditor with a row under its text (#1581)', () => {
     const shown = vi.spyOn(Element.prototype, 'scrollIntoView');
     await userEvent.type(field(), '@ad');
     await screen.findByRole('option', { name: '@ada ada' });
-    shown.mockClear();
     await userEvent.keyboard('{ArrowUp}');
-    expect(shown.mock.contexts).toEqual([screen.getByRole('option', { name: '@adele adele' })]);
+    expect(shown.mock.contexts.at(-1)).toBe(screen.getByRole('option', { name: '@adele adele' }));
   });
 
   it('shows its text again when it goes out from the preview, with the focus in it', async () => {

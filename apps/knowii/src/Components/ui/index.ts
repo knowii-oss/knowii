@@ -28,6 +28,7 @@ export * from './FormField';
 export * from './ImageInsertPanel';
 export * from './ImageViewer';
 export * from './InputError';
+export * from './is-composing';
 export * from './InputLabel';
 export * from './LinkTabs';
 export * from './LoadError';
