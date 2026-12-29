@@ -1,0 +1,210 @@
+<?php
+
+namespace App\Support;
+
+use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiEventState;
+use App\Enums\KnowiiFeature;
+use App\Enums\KnowiiPlanEndKind;
+use App\Models\Community;
+use App\Models\CommunityPlanGrant;
+use App\Models\Event;
+use App\Models\Program;
+use App\Support\Plans\Plan;
+use App\Support\Plans\Plans;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Which plan a community has (#1910, ADR 0090), and the only class that writes it: `plan_key`, `kept_plan_key` and `plan_lost_on` of
+ * the community.
+ *
+ * `settle` computes the plan from its reasons: an exemption, and the plans that were given by hand. The largest one counts, and
+ * without a reason it is the first plan of the file. When the plan gets smaller, the one of before is kept with the day of it: what
+ * worked until now goes on. A smaller number alone is no loss, because a community that is over a number keeps what it has.
+ *
+ * A run that comes late, or twice, gives the same result. It takes the lock of the community, so two acts come one after the other.
+ * It tells nobody, and `updated_at` stays. Without plans it reads and writes nothing: what is stored counts again when the file is
+ * back. A personal community has no plan of its own.
+ */
+final class CommunityPlan
+{
+    private const int CHUNK = 200;
+
+    /**
+     * The plan that a new community starts with. It had nothing before, so it keeps nothing
+     */
+    public static function start(Community $community): void
+    {
+        self::write($community, isNew: true);
+    }
+
+    /**
+     * Gives the community the plan of its reasons of today
+     *
+     * @return bool Whether something changed
+     */
+    public static function settle(Community $community): bool
+    {
+        return self::write($community, isNew: false);
+    }
+
+    /**
+     * Each shared community
+     *
+     * @return array{communities: int, changed: int}
+     */
+    public static function settleAll(): array
+    {
+        $result = ['communities' => 0, 'changed' => 0];
+        if (! Features::exists(KnowiiFeature::Plans)) {
+            return $result;
+        }
+        foreach (Community::query()->where('visibility', '!=', KnowiiCommunityVisibility::Personal)->select(['id', 'visibility'])->lazyById(self::CHUNK) as $community) {
+            $result['communities']++;
+            $result['changed'] += (int) self::settle($community);
+        }
+
+        return $result;
+    }
+
+    /**
+     * The key of each plan that a community needs in the file, with the number of its communities: a plan that runs, the plan of a
+     * community that got it by hand, and a kept one. The key of a community that never got a plan by hand is not here: it has the
+     * first plan, whatever the name of it
+     *
+     * @return array<string, int>
+     */
+    public static function keysInUse(): array
+    {
+        /** @var list<object{plan: string, communities: int}> $rows */
+        $rows = DB::select(
+            'SELECT plan, count(DISTINCT community_id) AS communities FROM ('
+            .'SELECT plan_key AS plan, community_id FROM community_plan_grants WHERE ended_at IS NULL AND (ends_on IS NULL OR ends_on >= ?) '
+            .'UNION ALL SELECT kept_plan_key, id FROM communities WHERE kept_plan_key IS NOT NULL '
+            .'UNION ALL SELECT communities.plan_key, communities.id FROM communities JOIN community_plan_grants ON community_plan_grants.community_id = communities.id AND community_plan_grants.plan_key = communities.plan_key'
+            .') AS needed GROUP BY plan ORDER BY plan',
+            [self::today()],
+        );
+        $keys = [];
+        foreach ($rows as $row) {
+            $keys[$row->plan] = $row->communities;
+        }
+
+        return $keys;
+    }
+
+    private static function write(Community $community, bool $isNew): bool
+    {
+        if (! Features::exists(KnowiiFeature::Plans) || $community->visibility === KnowiiCommunityVisibility::Personal) {
+            return false;
+        }
+
+        return DB::transaction(static function () use ($community, $isNew): bool {
+            // Two acts wait for each other. A post, a file or a new member does not wait for them
+            $row = Community::query()->whereKey($community->id)->lock('for no key update')->first();
+            if ($row === null) {
+                return false;
+            }
+            self::endPassed($row);
+            $next = self::next($row, $isNew);
+            if ($next === null) {
+                return false;
+            }
+            $isChanged = array_intersect_key($row->getAttributes(), $next) != $next;
+            if ($isChanged) {
+                // Not through the model: no live event, and the community did not change for its people
+                Community::query()->whereKey($row->id)->toBase()->update($next);
+            }
+            $community->forceFill($next)->syncOriginalAttributes(array_keys($next));
+
+            return $isChanged;
+        });
+    }
+
+    /**
+     * The end of each plan by hand whose last day is over: the end of that day, also when the run comes later
+     */
+    private static function endPassed(Community $community): void
+    {
+        CommunityPlanGrant::query()->where('community_id', $community->id)->whereNull('ended_at')->where('ends_on', '<', self::today())
+            ->update(['ended_at' => DB::raw('(ends_on + 1)::timestamp'), 'end_kind' => KnowiiPlanEndKind::LastDay]);
+    }
+
+    /**
+     * The three columns, or null when the file does not have a plan that the community needs: then nothing changes until it is
+     * back (`plans:settle` stops the start for it)
+     *
+     * @return array{plan_key: string, kept_plan_key: string|null, plan_lost_on: string|null}|null
+     */
+    private static function next(Community $community, bool $isNew): ?array
+    {
+        /** @var list<string> $given */
+        $given = CommunityPlanGrant::query()->where('community_id', $community->id)->running()->pluck('plan_key')->all();
+        [$plan, $kept, $lostOn] = [Plans::exemptionOf($community) === null ? Plans::first() : Plan::everything(), null, null];
+        foreach ($given as $key) {
+            $one = Plans::find($key);
+            if ($one === null) {
+                return null;
+            }
+            $plan = $plan->orLarger($one);
+        }
+        if ($isNew) {
+            return ['plan_key' => $plan->key, 'kept_plan_key' => null, 'plan_lost_on' => null];
+        }
+
+        if ($community->kept_plan_key !== null) {
+            [$kept, $lostOn] = [Plans::find($community->kept_plan_key), $community->plan_lost_on?->toDateString()];
+            if ($kept === null) {
+                return null;
+            }
+        }
+        $before = self::before($community);
+        if ($before === false) {
+            return null;
+        }
+        if ($before !== null && ! $plan->hasAllOf($before)) {
+            [$kept, $lostOn] = [$before->orLarger($kept), self::today()];
+        }
+        if ($kept !== null && $plan->hasAllOf($kept)) {
+            [$kept, $lostOn] = [null, null];
+        }
+
+        return ['plan_key' => $plan->key, 'kept_plan_key' => $kept?->key, 'plan_lost_on' => $lostOn];
+    }
+
+    /**
+     * What the community had before this run. Null: nothing that a plan could take away. False: the file does not have it
+     */
+    private static function before(Community $community): Plan|false|null
+    {
+        // The first plans of the instance: until now it had everything
+        if ($community->plan_key === null) {
+            return self::usesMoreThanAPlanGives($community) ? Plan::everything() : null;
+        }
+        $plan = Plans::find($community->plan_key);
+        if ($plan !== null) {
+            return $plan;
+        }
+
+        // The file has another key for its first plan now. A plan that was given by hand is another case
+        return CommunityPlanGrant::query()->where('community_id', $community->id)->where('plan_key', $community->plan_key)->exists() ? false : Plans::first();
+    }
+
+    /**
+     * Whether a community from before the plans uses something that needs a plan. It then keeps everything that it had, from the day
+     * of its first plan
+     */
+    private static function usesMoreThanAPlanGives(Community $community): bool
+    {
+        return $community->visibility === KnowiiCommunityVisibility::Private
+            || ! $community->isOpen()
+            || Program::query()->where('community_id', $community->id)->exists()
+            || Event::query()->where('community_id', $community->id)->where('has_room', true)->where('state', '!=', KnowiiEventState::Cancelled)->where('ends_at', '>=', now())->exists();
+    }
+
+    private static function today(): string
+    {
+        return CarbonImmutable::now('UTC')->toDateString();
+    }
+}

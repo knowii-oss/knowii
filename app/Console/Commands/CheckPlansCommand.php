@@ -10,6 +10,7 @@ use App\Support\Plans\PlansFileRefused;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Database\QueryException;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
 /**
@@ -19,7 +20,7 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
  * It says more than the start: an exemption that ends soon, a community that is not there, and what the communities of a plan would
  * lose. These are warnings.
  *
- * Exit codes: 0 when the file is right, 1 when it has a mistake.
+ * Exit codes: 0 when the file is right, 1 when it has a mistake or lacks a plan that communities have.
  */
 #[Signature('plans:check {file? : The path of the file to check. Without it, the file of this instance}')]
 #[Description('Check a file of plans before the instance reads it')]
@@ -54,6 +55,28 @@ class CheckPlansCommand extends Command
             $this->warn(OutputFormatter::escape('- '.$warning));
         }
 
-        return self::SUCCESS;
+        return $this->isMissingAPlan(array_column($read['plans'], 'key')) ? self::FAILURE : self::SUCCESS;
+    }
+
+    /**
+     * Whether communities need a plan that the file does not have. While the plans are off, or without a database, nobody knows it
+     *
+     * @param  list<string>  $keys
+     */
+    private function isMissingAPlan(array $keys): bool
+    {
+        if (Features::isSwitchedOff(KnowiiFeature::Plans)) {
+            return false;
+        }
+        try {
+            $missing = PlansCheck::missing($keys);
+        } catch (QueryException) {
+            return false;
+        }
+        foreach ($missing as $problem) {
+            $this->error(OutputFormatter::escape($problem.'. The instance does not start without it.'));
+        }
+
+        return $missing !== [];
     }
 }

@@ -48,6 +48,8 @@ test('a switch never decides who reads: only these files ask for one', function 
         'app/Console/Commands/HealthCheckCommand.php',
         'app/Console/Commands/RoomsIdleCommand.php',
         'app/Console/Commands/RoomsSettleCommand.php',
+        // Without plans it does nothing (#1910)
+        'app/Console/Commands/SettlePlansCommand.php',
         'app/Enums/KnowiiFeature.php',
         'app/Events/Programs/ProgramsChanged.php',
         'app/Http/Controllers/API/AccessGroupApiController.php',
@@ -64,6 +66,8 @@ test('a switch never decides who reads: only these files ask for one', function 
         'app/Jobs/CheckRoomPlaces.php',
         'app/Jobs/EndRooms.php',
         'app/Support/AccountPlaces.php',
+        // It writes the plan of a community, only where there are plans (#1910)
+        'app/Support/CommunityPlan.php',
         'app/Support/FeatureParts.php',
         'app/Support/Features.php',
         // The two parts of the check `media`, for the operator (#1937, #1938)

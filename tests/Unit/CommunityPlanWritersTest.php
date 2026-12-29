@@ -1,0 +1,59 @@
+<?php
+
+/*
+ * One class writes the plan of a community, and a plan never decides who reads (#1910, ADR 0090)
+ */
+
+/**
+ * The files of the application whose code holds the expression, without the comments
+ *
+ * @return list<string>
+ */
+function planFilesThatHold(string $expression): array
+{
+    $root = dirname(__DIR__, 2);
+    $files = [];
+    foreach (['app', 'bootstrap', 'routes', 'resources/views'] as $place) {
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/'.$place, FilesystemIterator::SKIP_DOTS)) as $file) {
+            if ($file->getExtension() !== 'php' || str_contains($file->getPathname(), 'bootstrap/cache')) {
+                continue;
+            }
+            $code = implode('', array_map(
+                static fn (PhpToken $token): string => in_array($token->id, [T_COMMENT, T_DOC_COMMENT], true) ? '' : $token->text,
+                PhpToken::tokenize((string) file_get_contents($file->getPathname())),
+            ));
+            if (preg_match($expression, $code) === 1) {
+                $files[] = substr($file->getPathname(), strlen($root) + 1);
+            }
+        }
+    }
+    sort($files);
+
+    return $files;
+}
+
+test('only these files name the plan of a community', function () {
+    // An allow list. A policy, a rule about who reads a space and a task that deletes data are never in it
+    expect(planFilesThatHold('/\b(plan_key|kept_plan_key|plan_lost_on|CommunityPlanGrant|community_plan_grants)\b/'))->toBe([
+        'app/Models/Community.php',
+        'app/Models/CommunityPlanGrant.php',
+        'app/Support/CommunityPlan.php',
+        // How many communities have a plan that gets smaller (`plans:check`)
+        'app/Support/Plans/PlansCheck.php',
+    ]);
+});
+
+test('only one class writes the plan, and only the acts of an administrator write what they gave', function () {
+    // The model only says that the day is a date
+    expect(planFilesThatHold('/(plan_key|kept_plan_key|plan_lost_on)[\'"]?\s*(=>(?! .date.)|=(?![=>]))/'))->toBe(['app/Support/CommunityPlan.php'])
+        ->and(planFilesThatHold('/CommunityPlanGrant::[^;]*->(create|insert|update|delete|save|upsert|forceDelete)\(/'))->toBe(['app/Support/CommunityPlan.php'])
+        ->and(planFilesThatHold('/\bCommunityPlan::(settle|start|settleAll)\(/'))->toBe([
+            'app/Actions/Communities/CreateCommunity.php',
+            'app/Console/Commands/SettlePlansCommand.php',
+        ]);
+});
+
+test('one class reads the file of the plans', function () {
+    expect(planFilesThatHold('/config\([^)]*[\'"]plans\b/'))->toBe(['app/Support/Plans/Plans.php'])
+        ->and(planFilesThatHold('/config\(\)->\w+\([\'"]plans\b/'))->toBe([]);
+});

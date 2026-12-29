@@ -9,6 +9,7 @@ use App\Exceptions\TechnicalException;
 use App\Models\Community;
 use App\Models\User;
 use App\Rules\AvailableCommunityName;
+use App\Support\CommunityPlan;
 use App\Support\LegalPages;
 use App\Support\OwnedCommunities;
 use App\Support\PlainText;
@@ -94,6 +95,7 @@ class CreateCommunity implements CreatesCommunities
                     'dpa_accepted_at' => $acceptsDpa ? now() : null,
                     'dpa_version' => $acceptsDpa ? LegalPages::updated('dpa') : null,
                 ]);
+                CommunityPlan::start($retVal);
 
                 Log::info('New community created successfully', ['community' => $retVal->cuid]);
 

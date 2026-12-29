@@ -30,6 +30,7 @@ use App\Support\ByteSizes;
 use App\Support\Features;
 use App\Support\StorageUse;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Jetstream\Jetstream;
 
@@ -44,6 +45,16 @@ beforeEach(function () {
     $this->group = SpaceGroup::factory()->create(['community_id' => $this->community->id]);
     roomsConfigured();
 });
+
+// Why an instance has no plans. In the second case a file is there, and the community of the test is on its smallest plan
+dataset('no plans', [
+    'no file' => [static function (): void {}],
+    'a file, and the switch is off' => [static function (): void {
+        plansConfigured();
+        config()->set('features.off', ['plans']);
+        DB::table('communities')->update(['plan_key' => 'acorn']);
+    }],
+]);
 
 /**
  * The properties of a page for this person, without the list of the routes of the application
@@ -61,8 +72,9 @@ function noPlanPage(string $role, string $address): array
     return $page;
 }
 
-test('a community has every feature of the instance, and the storage of the settings', function (KnowiiCommunityVisibility $visibility) {
+test('a community has every feature of the instance, and the storage of the settings', function (KnowiiCommunityVisibility $visibility, Closure $noPlans) {
     $community = communityWithMembers($visibility)['community'];
+    $noPlans();
     foreach (KnowiiFeature::cases() as $feature) {
         expect(Features::allows($community, $feature))->toBe(Features::exists($feature), $feature->value);
     }
@@ -72,10 +84,12 @@ test('a community has every feature of the instance, and the storage of the sett
 
     config()->set(['communities.storage_bytes' => 5 * ByteSizes::GB, 'communities.personal_storage_bytes' => ByteSizes::GB]);
     expect(Features::limit($community, KnowiiLimit::Storage))->toBe($visibility === KnowiiCommunityVisibility::Personal ? ByteSizes::GB : 5 * ByteSizes::GB);
-})->with(KnowiiCommunityVisibility::cases());
+})->with(KnowiiCommunityVisibility::cases())->with('no plans');
 
-test('the managers do everything that a plan could stop', function () {
+test('the managers do everything that a plan could stop', function (Closure $noPlans) {
     $owner = $this->c['owner'];
+    $noPlans();
+    $before = DB::table('communities')->pluck('plan_key', 'id')->all();
 
     // Private, and by invitation
     $private = app(CreatesCommunities::class)->create($owner, ['name' => 'Night Readers', 'visibility' => KnowiiCommunityVisibility::Private->value]);
@@ -119,9 +133,17 @@ test('the managers do everything that a plan could stop', function () {
 
     // A file that is larger than the storage of a small plan
     expect(StorageUse::reserve($this->community, $owner, KnowiiStorageKind::Images, 300 * ByteSizes::GB, static fn () => null))->toBeNull();
-});
 
-test('nothing that a person reads says that there could be a plan', function () {
+    // No act and no run of the night gave a plan to a community
+    $this->artisan('plans:settle')->expectsOutput('This instance has no plans.')->assertSuccessful();
+    expect(array_filter(array_diff_key(DB::table('communities')->pluck('plan_key', 'id')->all(), $before)))->toBe([])
+        ->and(DB::table('communities')->whereIn('id', array_keys($before))->pluck('plan_key', 'id')->all())->toBe($before)
+        ->and(DB::table('communities')->whereNotNull('kept_plan_key')->orWhereNotNull('plan_lost_on')->count())->toBe(0)
+        ->and(DB::table('community_plan_grants')->count())->toBe(0);
+})->with('no plans');
+
+test('nothing that a person reads says that there could be a plan', function (Closure $noPlans) {
+    $noPlans();
     $home = route('communities.show', ['communitySlug' => $this->community->slug]);
     $settings = route('communities.settings', ['communitySlug' => $this->community->slug]);
 
@@ -134,16 +156,17 @@ test('nothing that a person reads says that there could be a plan', function () 
         }
     }
     expect($this->getJson('/'.ApiRoutes::BASE_PATH.'/'.ApiRoutes::FEATURES)->assertOk()->json('data.features'))->toBe(['programs', 'rooms']);
-});
+})->with('no plans');
 
-test('no ability of a token is about a plan, also for an administrator of the instance', function () {
+test('no ability of a token is about a plan, also for an administrator of the instance', function (Closure $noPlans) {
+    $noPlans();
     config()->set('communities.reserved_names_owners', [$this->c['owner']->email]);
     $tokens = noPlanPage('owner', route('api-tokens.index'))['props'];
     foreach (['availablePermissions', 'defaultPermissions', 'offPermissions'] as $list) {
         expect(array_filter($tokens[$list], static fn (string $ability): bool => str_starts_with($ability, 'instance:') || str_starts_with($ability, 'plan')))->toBe([], $list);
     }
     expect($tokens['availablePermissions'])->toBe(array_values(array_filter(Jetstream::$permissions, static fn (string $ability): bool => ! str_starts_with($ability, 'instance:'))));
-});
+})->with('no plans');
 
 test('the export of a community and the one of a person have no plan', function () {
     Storage::fake('local');

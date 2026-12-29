@@ -3,12 +3,15 @@
 namespace App\Support\Plans;
 
 use App\Models\Community;
+use App\Support\CommunityPlan;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Cache;
 
 /**
- * What an operator wants to know about a file of plans that is right (#1910, ADR 0090), for `plans:check`: what changes for the
- * communities when the instance starts with it. A text names a community of the file by its cuid only.
+ * The file of the plans beside the communities of the instance (#1910, ADR 0090): which plan is missing (`plans:settle` stops the
+ * start for it), what a new file changes (`plans:check`), and the check `plans` of `app:health`. A text names a community by its
+ * cuid only.
  *
  * @phpstan-import-type PlansRow from PlansFile
  * @phpstan-import-type ExemptRow from PlansFile
@@ -20,20 +23,87 @@ final class PlansCheck
      */
     private const int EXEMPTION_ENDS_SOON_DAYS = 30;
 
+    private const string CACHE_KEY = 'plans:last-run-ended-at';
+
     /**
+     * `plans:settle` runs each night. The check waits a little longer than a day for it
+     */
+    private const int LATEST_RUN_HOURS = 26;
+
+    private const int RUN_KEPT_SECONDS = 604800;
+
+    /**
+     * A problem for each plan that communities need and that is not in the list
+     *
+     * @param  list<string>  $keys  The keys of the plans
+     * @return list<string>
+     */
+    public static function missing(array $keys): array
+    {
+        $problems = [];
+        foreach (array_diff_key(CommunityPlan::keysInUse(), array_flip([...$keys, PlansFile::EVERYTHING])) as $key => $communities) {
+            $problems[] = "The plan \"{$key}\" is not there, and ".self::have($communities).' it. Put it back, or end it with `plans:end` first. A plan without prices is not for sale';
+        }
+
+        return $problems;
+    }
+
+    /**
+     * What the operator wants to know about a file that is right
+     *
      * @param  PlansRow  $read
      * @return list<string>
      */
     public static function warnings(array $read): array
     {
-        return [...self::ofExemptions($read['exempt']), ...self::ofPlans(array_map(Plan::of(...), $read['plans'], array_keys($read['plans'])))];
+        $warnings = self::ofLastDays($read['exempt']);
+        try {
+            return [...$warnings, ...self::ofCommunities(array_column($read['exempt'], 'community')), ...self::ofPlans(array_map(Plan::of(...), $read['plans'], array_keys($read['plans'])))];
+        } catch (QueryException) {
+            return [...$warnings, 'The communities were not compared with the file, because the database does not answer'];
+        }
+    }
+
+    /**
+     * The end of a run of `plans:settle`, for the check of the health
+     */
+    public static function recordRun(): void
+    {
+        Cache::put(self::CACHE_KEY, CarbonImmutable::now()->getTimestamp(), self::RUN_KEPT_SECONDS);
+    }
+
+    /**
+     * The check `plans` of `app:health`: the first problem, or null
+     */
+    public static function problem(): ?string
+    {
+        $missing = self::missing(self::keysOf(Plans::all()));
+        if ($missing !== []) {
+            return $missing[0];
+        }
+        $last = Cache::get(self::CACHE_KEY);
+        // A cache store can give a number back as text
+        if (! is_numeric($last) || CarbonImmutable::createFromTimestampUTC((int) $last)->isBefore(CarbonImmutable::now()->subHours(self::LATEST_RUN_HOURS))) {
+            return 'plans:settle did not end for '.self::LATEST_RUN_HOURS.' hours, so a plan whose last day is over still runs. Run it by hand, and look at the scheduler';
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  list<Plan>  $plans
+     * @return list<string>
+     */
+    public static function keysOf(array $plans): array
+    {
+        return array_map(static fn (Plan $plan): string => $plan->key, $plans);
     }
 
     /**
      * @param  list<ExemptRow>  $rows
      * @return list<string>
      */
-    private static function ofExemptions(array $rows): array
+    private static function ofLastDays(array $rows): array
     {
         $today = CarbonImmutable::now('UTC')->startOfDay();
         $warnings = [];
@@ -46,13 +116,17 @@ final class PlansCheck
             }
         }
 
-        $cuids = array_column($rows, 'community');
-        try {
-            /** @var list<string> $known */
-            $known = $cuids === [] ? [] : Community::query()->whereIn('cuid', $cuids)->pluck('cuid')->all();
-        } catch (QueryException) {
-            return [...$warnings, 'exempt: the communities were not compared, because the database does not answer'];
-        }
+        return $warnings;
+    }
+
+    /**
+     * @param  list<string>  $cuids
+     * @return list<string>
+     */
+    private static function ofCommunities(array $cuids): array
+    {
+        $known = $cuids === [] ? [] : Community::query()->whereIn('cuid', $cuids)->get(['cuid'])->map(static fn (Community $community): string => $community->cuid)->all();
+        $warnings = [];
         foreach (array_diff($cuids, $known) as $index => $cuid) {
             $warnings[] = "exempt[{$index}]: this instance has no community {$cuid}";
         }
@@ -61,7 +135,7 @@ final class PlansCheck
     }
 
     /**
-     * What a plan of now does not have any more
+     * What the plans of now lose with the file. A plan that stays under its key takes the feature away at once, and nothing is kept
      *
      * @param  list<Plan>  $plans
      * @return list<string>
@@ -71,17 +145,18 @@ final class PlansCheck
         $warnings = [];
         foreach (Plans::all() as $now) {
             $next = array_find($plans, static fn (Plan $plan): bool => $plan->key === $now->key);
-            if ($next === null) {
-                $warnings[] = "The plan \"{$now->key}\" of this instance is not in the file";
-
-                continue;
-            }
-            $lost = [...array_diff($now->features, $next->features), ...$now->private && ! $next->private ? ['private'] : []];
-            if ($lost !== []) {
-                $warnings[] = "The plan \"{$now->key}\" loses: ".implode(', ', $lost).'. Its communities can make nothing new with it from the next start';
+            $lost = $next === null ? [] : [...array_diff($now->features, $next->features), ...$now->private && ! $next->private ? ['private'] : []];
+            $communities = $lost === [] ? 0 : Community::query()->where('plan_key', $now->key)->count();
+            if ($communities > 0) {
+                $warnings[] = "The plan \"{$now->key}\" loses: ".implode(', ', $lost).'. '.self::have($communities).' it, and can make nothing new with this from the next start';
             }
         }
 
         return $warnings;
+    }
+
+    private static function have(int $communities): string
+    {
+        return $communities === 1 ? '1 community has' : "{$communities} communities have";
     }
 }

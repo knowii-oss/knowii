@@ -2,6 +2,8 @@
 
 use App\Models\Community;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Connection;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 /*
@@ -77,24 +79,25 @@ test('it warns for an exemption that ends soon or is over, and for a community t
     ]);
 });
 
-test('it reads no data when the file names no community', function () {
-    DB::enableQueryLog();
-    plansCheck(base_path('deploy/plans.example.json'));
+test('a database that does not answer does not stop the check', function () {
+    $community = Community::factory()->create();
+    $file = plansFileWith(static fn (array $plans): array => [...$plans, 'exempt' => [['community' => $community->cuid, 'reason' => 'A test']]]);
+    DB::beforeExecuting(static function (string $query, array $bindings, Connection $connection): void {
+        throw new QueryException((string) $connection->getName(), $query, $bindings, new PDOException('No connection'));
+    });
 
-    expect(DB::getQueryLog())->toBe([]);
+    [$code, $text] = plansCheck($file);
+    expect($code)->toBe(0)->and($text)->toContain('The file is right.')->toContain('- The communities were not compared with the file, because the database does not answer');
 });
 
-test('it says what the plans of now would lose with the file', function () {
+test('a plan that gets smaller is no warning while no community has it', function () {
     plansConfigured();
     $file = plansFileWith(static function (array $plans): array {
         $plans['plans'][2]['features'] = ['programs'];
-        $plans['plans'][1]['private'] = $plans['plans'][2]['private'] = false;
         unset($plans['plans'][1]);
 
         return [...$plans, 'plans' => array_values($plans['plans'])];
     });
 
-    [$code, $text] = plansCheck($file);
-    expect($code)->toBe(0)->and($text)->toContain('- The plan "birch" of this instance is not in the file')
-        ->toContain('- The plan "oak" loses: rooms, private.')->not->toContain('"forest"')->not->toContain('"acorn"');
+    expect(plansCheck($file))->toBe([0, "The file is right. Plans: Acorn, Oak, Forest. Packs: 1. Exemptions: 0.\n"]);
 });
