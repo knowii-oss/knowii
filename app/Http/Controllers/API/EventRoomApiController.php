@@ -116,20 +116,28 @@ class EventRoomApiController extends Controller
     }
 
     /**
-     * Turn your camera on or off in the live room. With `true`, you get the right to send a camera, for this connection: send it
-     * within half a minute. With `false`, somebody else can have it, also when you were not there. A camera that you stop sending
-     * is free too. 422 when as many cameras are on as the instance allows, and 404 when you are not in the room.
+     * Turn your camera or your shared screen on or off in the live room, one of them in a call. With `true`, you get the right to
+     * send it, for this connection: send it within half a minute. With `false`, somebody else can have it, also when you were not
+     * there. What you stop sending is free too. 422 when as many cameras are on as the instance allows, and 404 when you are not in
+     * the room.
+     *
+     * One person shares a screen at a time, with the sound of a browser tab. While somebody else does, the answer is 409, and
+     * `metadata.shared_by` names them. The same call with their cuid in `instead_of` ends their shared screen and gives you the right.
+     * When a third person shares meanwhile, it is 409 again, with the new name.
      *
      * @throws AuthenticationException
      */
-    #[BodyParameter('camera', description: 'true: you may send a camera. false: not any more', required: true, type: 'bool', example: true)]
-    #[OpenApiResponse(204, 'You may send a camera, or not any more')]
+    #[BodyParameter('camera', description: 'true: you may send a camera. false: not any more. Send this or screen', required: false, type: 'bool', example: true)]
+    #[BodyParameter('screen', description: 'true: you may share a screen, with its sound. false: not any more. Send this or camera', required: false, type: 'bool')]
+    #[BodyParameter('instead_of', description: 'With screen: the cuid of the person whose shared screen ends for yours', required: false, type: 'string')]
+    #[OpenApiResponse(204, 'You may send it, or not any more')]
+    #[OpenApiResponse(409, 'Somebody else shares the screen: "Ben Achterberg is sharing the screen."', type: 'array{message: string, metadata: array{shared_by: array{cuid: string, name: string}}}')]
     #[OpenApiResponse(422, 'The most cameras are on: "12 cameras are on, and that is the most. You can still speak and see the others."', type: 'array{message: string}')]
     #[OpenApiResponse(503, 'The media server does not answer. Try again', type: 'array{message: string}')]
     final public function change(Request $request, Community $community, Space $space, Event $event): JsonResponse|Response
     {
         $user = $request->user() ?? throw new AuthenticationException;
-        $input = $request->only(['camera']);
+        $input = $request->only(['camera', 'screen', 'instead_of']);
 
         return self::ask(static function () use ($user, $event, $input): Response {
             app(JoinsRooms::class)->change($user, $event, $input);
@@ -180,8 +188,8 @@ class EventRoomApiController extends Controller
 
     /**
      * Turn off the microphone or the shared screen of a person in the live room: the host, the owner, the admins, and the
-     * moderators of the space who can join. The person can turn it on again. Nobody turns something of another person on: `true` is
-     * a field error. 404 when the person is not in the room.
+     * moderators of the space who can join. The person can turn the microphone on again, and ask again for the right to share. Nobody
+     * turns something of another person on: `true` is a field error. 404 when the person is not in the room.
      *
      * @throws AuthenticationException
      */

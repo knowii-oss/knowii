@@ -306,10 +306,11 @@ return [
             'origins' => [],
         ],
 
+        // A shared screen in a live room (#1934)
         'display-capture' => [
             'none' => false,
             '*' => false,
-            'self' => false,
+            'self' => $cspRooms !== [],
             'origins' => [],
         ],
 

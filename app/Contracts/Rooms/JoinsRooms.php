@@ -15,9 +15,9 @@ interface JoinsRooms
     public function join(User $user, Event $event): RoomPlace;
 
     /**
-     * Change what the member may send in the room (#1933).
+     * Change what the member may send in the room beside the microphone (#1933, #1934): the camera or the shared screen, one at a time.
      *
-     * @param  array<mixed>  $input  `camera`: true or false
+     * @param  array<mixed>  $input  `camera` or `screen`: true or false. `instead_of`: the cuid of the person whose shared screen ends for it
      */
     public function change(User $user, Event $event, array $input): void;
 

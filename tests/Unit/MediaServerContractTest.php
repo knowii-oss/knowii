@@ -353,7 +353,7 @@ test('a participant that nobody sees is in the list, and is no person who counts
         ->and(enterRoom($server, $server->signRecorder($room, 'recorder')))->toBe(101)
         ->and(waitUntil(static fn (): bool => identitiesIn($server, $room) === ['first', 'recorder']))->toBeTrue()
         ->and(MediaPerson::counted($server->people($room)))->toBe(['first'])
-        // It has the right to send nothing, so it never takes a camera (RoomCameras)
+        // It has the right to send nothing, so it never takes a camera (RoomSources)
         ->and(array_find($server->people($room), static fn (MediaPerson $person): bool => $person->isHidden)?->sources)->toBe([]);
 
     $server->endRoom($room);
