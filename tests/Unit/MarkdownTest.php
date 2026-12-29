@@ -87,6 +87,17 @@ it('makes a new line of a single Enter, and of nothing else', function (string $
         "See ![our\nsite](/a.png) here",
         "<p>See <img src=\"/a.png\" alt=\"our\nsite\" /> here</p>",
     ],
+    // An image has its own line already
+    'a line under an image' => ["![bee](/a.png)\nTwo of them", "<p><img src=\"/a.png\" alt=\"bee\" />\nTwo of them</p>"],
+    'a line under an image that is a link' => [
+        "[![bee](/a.png)](/c)\nTwo of them",
+        "<p><a href=\"/c\"><img src=\"/a.png\" alt=\"bee\" /></a>\nTwo of them</p>",
+    ],
+    'a line, then two images' => [
+        "Bees:\n![one](/a.png)\n![two](/b.png)",
+        "<p>Bees:<br />\n<img src=\"/a.png\" alt=\"one\" />\n<img src=\"/b.png\" alt=\"two\" /></p>",
+        "<p>Bees:\n<img src=\"/a.png\" alt=\"one\" />\n<img src=\"/b.png\" alt=\"two\" /></p>",
+    ],
 ]);
 
 it('keeps a gallery and a video of lines that follow each other (#1581)', function () {

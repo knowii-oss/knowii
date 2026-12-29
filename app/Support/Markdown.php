@@ -85,8 +85,8 @@ final class Markdown
      * @param  bool  $imageSizes  False to skip the query that finds the uploads of the images (a count of images needs none)
      * @param  bool  $videos  False to keep a video link as a link: the lock screen of a space has no player (#1421, ADR 0082)
      * @param  bool  $lowersHeadings  False for a text that holds the title of its page: a legal page (#1889)
-     * @param  bool  $newLines  False for a text that no person typed in a field, whose lines a program or a file cut: a captured
-     *                          article, a legal page, an import (#1581)
+     * @param  bool  $newLines  False for a text whose line ends are only a wrap of its source, not the ones that a person typed: a
+     *                          captured article, a legal page (#1581)
      */
     public static function render(
         string $markdown,
