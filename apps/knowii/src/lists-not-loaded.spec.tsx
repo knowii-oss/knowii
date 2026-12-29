@@ -105,7 +105,7 @@ const LISTS: Record<string, List> = {
     empty: [],
     view: <NewMembersSetting communityCuid="c" spaceGroups={[]} />,
     message: 'The setting for new members did not load.',
-    none: /No access group yet/,
+    none: 'No access groups yet',
   },
   'the member tags': {
     load: () => vi.spyOn(memberTags, 'list'),
