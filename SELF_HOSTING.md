@@ -399,7 +399,7 @@ What a limit does:
 
 ### Plans
 
-**Put no file of plans yet on an instance that people use.** This version reads the plans, gives them to communities and answers with them. But only two places ask for the plan of a community so far: the storage, and an event that gets a live room. Programs, private communities, and the numbers of members, spaces and people in the team come with a later version (#1910). The page "Plan" in the settings of a community already names these numbers.
+**Put no file of plans yet on an instance that people use.** This version reads the plans, gives them to communities and answers with them. But only three places ask for the plan of a community so far: the storage, the programs, and a new event with a live room. Private communities, and the numbers of members, spaces and people in the team come with a later version (#1910). The page "Plan" in the settings of a community already names these numbers.
 
 An instance can offer plans to its communities: which features the managers can use, and how much ([ADR 0090](documentation/adr/0090-plans-are-configuration-and-open-tools-for-the-managers.md)). Without a file there are no plans: each community has every feature that is on, and nobody reads a word about a plan. A plan never decides who reads something, and a personal community has no plan of its own: it has the features of the first plan, and the storage of `PERSONAL_STORAGE_GB`.
 
@@ -465,7 +465,7 @@ docker compose -f compose.production.yaml up -d --force-recreate --wait
    ```
 
 3. A file without a plan that a community got by hand, or that is kept for it, is refused by `plans:settle`, which changes nothing then. With Docker this stops the start. Without Docker your list of commands goes on: stop there, because these communities have everything until the plan is back. `php artisan app:health` warns. Put the plan back: without `prices` it is not for sale. In this version a plan that a community got cannot leave the file, because the community keeps it also after its end.
-4. With your first plans, each community that is private, joined by invitation, or has a program or a coming event in a live room keeps everything that it had. Until the end of a plan is built (#1911), what is kept has no last day.
+4. With your first plans, each community that is private, joined by invitation, or has a program or a coming event in a live room keeps everything that it had. Until the end of a plan is built (#1911), what is kept has no last day. This happens one time, when the community gets its first plan. Later, a community on the first plan that uses more than this plan has keeps what exists, and makes nothing new of it: give it a plan or an exemption by hand.
 5. To stop, put `plans` in `FEATURES_OFF`, or take the file away and empty `PLANS_FILE`. Then run the commands above. Every community has everything that is on, and nothing is deleted. The start reads a file in its place also while `FEATURES_OFF` names the plans.
 
 #### Give a plan by hand
