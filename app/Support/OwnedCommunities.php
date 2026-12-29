@@ -8,8 +8,8 @@ use App\Models\User;
 /**
  * The most shared communities that one account owns on the instance (ADR 0077): `COMMUNITY_MAX_OWNED`, 10 by default,
  * 0 for no limit. Personal communities do not count. The count reads the communities that the account owns now: a
- * transfer out frees a place, a transfer in takes one. The administrators of the instance (the accounts of
- * `COMMUNITY_RESERVED_NAMES_OWNERS`, with a verified address, ADR 0036) have no limit.
+ * transfer out frees a place, a transfer in takes one. The administrators of the instance
+ * (InstanceAdministrators, ADR 0036) have no limit.
  */
 final class OwnedCommunities
 {
@@ -44,7 +44,7 @@ final class OwnedCommunities
     {
         $max = self::max();
 
-        return $max > 0 && ! ReservedCommunityNames::canBeUsedBy($user) && self::sharedCount($user) >= $max;
+        return $max > 0 && ! InstanceAdministrators::has($user) && self::sharedCount($user) >= $max;
     }
 
     /**

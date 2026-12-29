@@ -42,14 +42,18 @@ test('a switch never decides who reads: only these files ask for one', function 
     expect(array_values($asks))->toBe([
         // Whether an event can get a live room (#1931)
         'app/Actions/Events/CreateEvent.php',
-        // Whether the operator switched the plans off (#1910)
+        // The acts and the commands of the plans, for an administrator of the instance (#1910)
+        'app/Actions/Plans/EndCommunityPlan.php',
+        'app/Actions/Plans/GiveCommunityPlan.php',
         'app/Console/Commands/CheckPlansCommand.php',
+        'app/Console/Commands/EndPlanCommand.php',
+        'app/Console/Commands/GivePlanCommand.php',
         // The tools of an operator: whether the media server is set (#1930)
         'app/Console/Commands/HealthCheckCommand.php',
         'app/Console/Commands/RoomsIdleCommand.php',
         'app/Console/Commands/RoomsSettleCommand.php',
-        // Without plans it does nothing (#1910)
         'app/Console/Commands/SettlePlansCommand.php',
+        'app/Console/Commands/ShowPlansCommand.php',
         'app/Enums/KnowiiFeature.php',
         'app/Events/Programs/ProgramsChanged.php',
         'app/Http/Controllers/API/AccessGroupApiController.php',
@@ -65,6 +69,8 @@ test('a switch never decides who reads: only these files ask for one', function 
         // The jobs of the live rooms call nobody without a media server (#1931). While the feature is off, `rooms:settle` ends every room
         'app/Jobs/CheckRoomPlaces.php',
         'app/Jobs/EndRooms.php',
+        // No email about a plan goes out while the plans are off (#1910)
+        'app/Mail/PlanNotice.php',
         'app/Support/AccountPlaces.php',
         // It writes the plan of a community, only where there are plans (#1910)
         'app/Support/CommunityPlan.php',
@@ -91,6 +97,8 @@ test('a switch never decides who reads: only these files ask for one', function 
 test('a limit is asked where the room is given and where the managers read it, and nowhere else', function () {
     // #1909: how much a community can have never decides who reads or what is deleted
     expect(featureFilesThatHold('/\bFeatures::limit\(|\bKnowiiLimit::/'))->toBe([
+        // What an operator reads about one community (#1910)
+        'app/Console/Commands/ShowPlansCommand.php',
         'app/Support/CommunityStorage.php',
         // How much a community uses of each one (#1910)
         'app/Support/CommunityUse.php',

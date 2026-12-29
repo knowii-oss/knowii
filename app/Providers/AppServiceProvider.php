@@ -114,6 +114,8 @@ use App\Actions\Pages\SetCommentsClosed;
 use App\Actions\Pages\SetFreePreview;
 use App\Actions\Pages\TrackLessonProgress;
 use App\Actions\Pages\UpdatePage;
+use App\Actions\Plans\EndCommunityPlan;
+use App\Actions\Plans\GiveCommunityPlan;
 use App\Actions\Posts\CreatePost;
 use App\Actions\Posts\DeletePost;
 use App\Actions\Posts\PinPost;
@@ -285,6 +287,8 @@ use App\Contracts\Pages\SetsCommentsClosed;
 use App\Contracts\Pages\SetsFreePreviews;
 use App\Contracts\Pages\TracksLessonProgress;
 use App\Contracts\Pages\UpdatesPages;
+use App\Contracts\Plans\EndsCommunityPlans;
+use App\Contracts\Plans\GivesCommunityPlans;
 use App\Contracts\Posts\CreatesPosts;
 use App\Contracts\Posts\DeletesPosts;
 use App\Contracts\Posts\PinsPosts;
@@ -531,6 +535,9 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(ChangesAccessEnds::class, ChangeAccessEnd::class);
         app()->singleton(EndsAccessReasons::class, EndAccessReason::class);
         app()->singleton(RemovesAccessGroupMembers::class, RemoveAccessGroupMember::class);
+        // The plans that an administrator of the instance gives by hand (#1910, ADR 0090)
+        app()->singleton(GivesCommunityPlans::class, GiveCommunityPlan::class);
+        app()->singleton(EndsCommunityPlans::class, EndCommunityPlan::class);
         // Invitations from a file (#1390, ADR 0061)
         app()->singleton(CreatesInvitationImports::class, CreateInvitationImport::class);
         app()->singleton(ConfirmsInvitationImports::class, ConfirmInvitationImport::class);
