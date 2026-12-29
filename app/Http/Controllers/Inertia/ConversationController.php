@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Inertia;
 
 use App\Constants;
+use App\Enums\KnowiiCommunityVisibility;
 use App\Http\Resources\AuthorResource;
 use App\Models\ChatMessage;
 use App\Models\Community;
@@ -66,7 +67,8 @@ class ConversationController extends Controller
             'conversation' => $conversation === null ? null : Conversations::of($user, $community)->where('conversations.id', $conversation->id)->first()?->toResource(),
             'messages' => $conversation === null ? null : self::messages($conversation, $user),
             'permissions' => [
-                'canStart' => $community->allowsDirectMessages(),
+                // A personal community has nobody to write to (#1575)
+                'canStart' => $community->visibility !== KnowiiCommunityVisibility::Personal && $community->allowsDirectMessages(),
                 'canSend' => $conversation !== null && Gate::check('send', $conversation),
             ],
             // A one-to-one conversation: whether the member blocked the other one (Block or Unblock)

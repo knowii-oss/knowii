@@ -349,3 +349,28 @@ describe('the storage in the community settings (#1909)', () => {
     expect(read).not.toHaveBeenCalled();
   });
 });
+
+describe('the settings of a personal community (#1575)', () => {
+  // What the server says to its owner
+  const ownerOfOne = { canUpdateCommunity: true, canManageSpaces: true, canDeleteCommunity: true } as CommunityPermissions;
+  const renderAs = (visibility: Community['visibility']) =>
+    render(
+      <AppDataProvider>
+        <CommunitySettingsPage community={{ ...community, visibility }} permissions={ownerOfOne} currentRole="owner" spaceGroups={[]} />
+      </AppDataProvider>,
+    );
+
+  it('have no switch for the direct messages, and keep the details, the spaces and the deletion', () => {
+    renderAs('personal');
+
+    expect(screen.queryByText('Direct messages')).toBeNull();
+    expect(screen.getByLabelText('Name')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Spaces' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Delete/ })).toBeInTheDocument();
+  });
+
+  it('have the switch in a shared community', () => {
+    renderAs('private');
+    expect(screen.getByText('Direct messages')).toBeInTheDocument();
+  });
+});

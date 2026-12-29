@@ -9,7 +9,7 @@
 
 The create and rename forms of a community need a name check, like the username check (#1136). Until now, two communities could have the same name: the slug library added `-1`, `-2` to the address, and nothing else told them apart. Two public communities named "Knowledge Builders" confuse the members, and a copy of a known community could take its name to mislead people.
 
-Personal communities are different. Every member gets one at sign-up, named after them ("Ada Lovelace's Space"), and nobody else sees it. Two members can have the same name.
+Personal communities are different. Every member gets one at sign-up, named after them ("Ada Lovelace's place"), and nobody else sees it. Two members can have the same name.
 
 The address (slug) of a community never changes after a rename (#508), so an old name keeps pointing to its community.
 

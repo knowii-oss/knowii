@@ -41,7 +41,7 @@ use Illuminate\Support\Str;
 class SignInWithOpenIdConnect implements SignsInWithOpenIdConnect
 {
     /**
-     * The name of the provider goes into the name of the personal community too ("<name>'s Space"): a long name is cut
+     * The name of the provider goes into the name of the personal community too ("<name>'s place"): a long name is cut
      */
     private const int MAX_NAME_LENGTH = 100;
 

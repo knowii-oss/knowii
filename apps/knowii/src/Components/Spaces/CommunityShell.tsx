@@ -210,53 +210,56 @@ export function CommunityShell({
     enabled: showsLessonComments,
   });
   // The links of a member above the spaces: the messages, the programs when there is one to see (the server says it), then
-  // the member directory. A personal community has one
-  // member: it gets no directory link
-  const memberLinks = isMember ? (
-    <div className="flex flex-col gap-1">
-      <NavItem
-        href={messagesHref}
-        current={onMessagesPage}
-        icon={<FaEnvelope />}
-        end={<CountBadge count={community.unread_direct_messages ?? 0} label="unread" />}
-        onClick={() => setDrawerOpen(false)}
-      >
-        Messages
-      </NavItem>
-      {community.shows_programs === true && (
-        <NavItem href={programsHref} current={onProgramsPage} icon={<FaRoute />} onClick={() => setDrawerOpen(false)}>
-          {PROGRAM_WORDS.title}
-        </NavItem>
-      )}
-      {community.visibility !== 'personal' && (
-        <NavItem href={membersHref} current={onMembersPage} icon={<FaUsers />} onClick={() => setDrawerOpen(false)}>
-          Members
-        </NavItem>
-      )}
-      {showsLessonComments && (
-        <NavItem
-          href={lessonCommentsHref}
-          current={onLessonCommentsPage}
-          icon={<FaComments />}
-          end={<CountBadge count={community.lesson_comments_waiting ?? 0} label={LESSON_QUESTIONS_WORDS.menuCountLabel} />}
-          onClick={() => setDrawerOpen(false)}
-        >
-          {LESSON_QUESTIONS_WORDS.title}
-        </NavItem>
-      )}
-      {showsReports && (
-        <NavItem
-          href={reportsHref}
-          current={onReportsPage}
-          icon={<FaFlag />}
-          end={<CountBadge count={community.open_moderation_cases ?? 0} label={MODERATION_WORDS.menuCountLabel} />}
-          onClick={() => setDrawerOpen(false)}
-        >
-          {MODERATION_WORDS.menuLabel}
-        </NavItem>
-      )}
-    </div>
-  ) : null;
+  // the member directory. A personal community has one member: no messages, no directory, nobody online (#1575)
+  const hasOthers = isMember && community.visibility !== 'personal';
+  const memberLinks =
+    hasOthers || (isMember && community.shows_programs === true) ? (
+      <div className="flex flex-col gap-1">
+        {hasOthers && (
+          <NavItem
+            href={messagesHref}
+            current={onMessagesPage}
+            icon={<FaEnvelope />}
+            end={<CountBadge count={community.unread_direct_messages ?? 0} label="unread" />}
+            onClick={() => setDrawerOpen(false)}
+          >
+            Messages
+          </NavItem>
+        )}
+        {community.shows_programs === true && (
+          <NavItem href={programsHref} current={onProgramsPage} icon={<FaRoute />} onClick={() => setDrawerOpen(false)}>
+            {PROGRAM_WORDS.title}
+          </NavItem>
+        )}
+        {hasOthers && (
+          <NavItem href={membersHref} current={onMembersPage} icon={<FaUsers />} onClick={() => setDrawerOpen(false)}>
+            Members
+          </NavItem>
+        )}
+        {showsLessonComments && (
+          <NavItem
+            href={lessonCommentsHref}
+            current={onLessonCommentsPage}
+            icon={<FaComments />}
+            end={<CountBadge count={community.lesson_comments_waiting ?? 0} label={LESSON_QUESTIONS_WORDS.menuCountLabel} />}
+            onClick={() => setDrawerOpen(false)}
+          >
+            {LESSON_QUESTIONS_WORDS.title}
+          </NavItem>
+        )}
+        {showsReports && (
+          <NavItem
+            href={reportsHref}
+            current={onReportsPage}
+            icon={<FaFlag />}
+            end={<CountBadge count={community.open_moderation_cases ?? 0} label={MODERATION_WORDS.menuCountLabel} />}
+            onClick={() => setDrawerOpen(false)}
+          >
+            {MODERATION_WORDS.menuLabel}
+          </NavItem>
+        )}
+      </div>
+    ) : null;
 
   const fetchOnlineMembers = useCallback(() => knowiiApiClient.communities.onlineMembers(community.cuid), [community.cuid]);
   const online = usePresence({
@@ -360,7 +363,7 @@ export function CommunityShell({
             getSpaceHref={getSpaceHref}
             markPublicSpaces={markPublicSpaces}
           />
-          {isMember && (
+          {hasOthers && (
             <OnlineMembers
               communitySlug={community.slug}
               members={online.members}
@@ -392,7 +395,7 @@ export function CommunityShell({
           // The drawer is a raised surface: the ring of the new content dot takes its color
           surface="surface"
         />
-        {isMember && (
+        {hasOthers && (
           <OnlineMembers
             communitySlug={community.slug}
             members={online.members}

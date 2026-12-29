@@ -46,6 +46,11 @@ export const SPACE_VISIBILITY_LABELS: Record<SpaceVisibility, string> = {
   groups: 'Access groups only',
 };
 
+/**
+ * Who reads the spaces of a personal community, whatever their visibility: it has one member (#1575)
+ */
+export const PERSONAL_SPACE_READERS = 'Only you';
+
 export const SPACE_POSTING_POLICY_LABELS: Record<SpacePostingPolicy, string> = {
   members: 'All members can post',
   // The server also lets the owner and the admins post (SpacePolicy::contribute)

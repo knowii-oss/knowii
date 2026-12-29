@@ -467,15 +467,25 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
     expect(screen.queryByRole('link', { name: 'Messages' })).toBeNull();
   });
 
-  it('does not show "Members" in a personal community, which has one member; "Messages" stays', async () => {
+  it('shows nothing about other people in a personal community, which has one member, and leaves no gap (#1575)', async () => {
     renderFor({ visibility: 'personal' });
 
-    expect(within(sidebar()).queryByRole('link', { name: 'Members' })).toBeNull();
-    expect(within(sidebar()).getByRole('link', { name: 'Messages' })).toBeInTheDocument();
+    const showsNobodyElse = (place: HTMLElement) => {
+      expect(within(place).queryByRole('link', { name: 'Members' })).toBeNull();
+      expect(within(place).queryByRole('link', { name: 'Messages' })).toBeNull();
+      expect(within(place).queryByText(/^Online now/)).toBeNull();
+    };
+    showsNobodyElse(sidebar());
+    // The spaces come first: no empty box above them
+    expect(sidebar().firstElementChild?.firstElementChild).toBe(within(sidebar()).getByRole('navigation'));
+    // An open drawer hides the page behind it
+    showsNobodyElse(await openDrawer());
+  });
 
-    const drawer = await openDrawer();
-    expect(within(drawer).queryByRole('link', { name: 'Members' })).toBeNull();
-    expect(within(drawer).getByRole('link', { name: 'Messages' })).toBeInTheDocument();
+  it('keeps the programs of a personal community, when the server shows them', () => {
+    renderFor({ visibility: 'personal', shows_programs: true });
+    expect(within(sidebar()).getByRole('link', { name: 'Programs' })).toBeInTheDocument();
+    expect(within(sidebar()).queryByRole('link', { name: 'Messages' })).toBeNull();
   });
 
   it('marks "Members" as the open page on the directory, with a marker that is not only a color', () => {

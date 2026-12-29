@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Inertia;
 
+use App\Enums\KnowiiCommunityVisibility;
 use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\InvitationImport;
@@ -48,6 +49,8 @@ class InvitationImportController extends Controller
     {
         $community = Community::query()->where('slug', $slug)->firstOrFail();
         abort_unless(Gate::check('addCommunityMember', $community), 403);
+        // Nobody joins a personal community: it has no such page (#1575)
+        abort_if($community->visibility === KnowiiCommunityVisibility::Personal, 404);
         JsonResource::withoutWrapping();
 
         return $community;

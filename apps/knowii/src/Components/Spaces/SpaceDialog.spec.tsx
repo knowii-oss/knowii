@@ -526,14 +526,12 @@ describe('SpaceDialog after a create (#1576)', () => {
 });
 
 describe('SpaceDialog in a personal community', () => {
-  it('does not offer a public space: a personal community has none', async () => {
+  it('says who can read and asks nothing: only the owner is there', async () => {
     renderDialog(undefined, true);
     const dialog = await screen.findByRole('dialog', { name: 'New space' });
 
-    await userEvent.click(within(dialog).getByRole('button', { name: /Who can read/ }));
-
-    expect(await screen.findByRole('option', { name: 'Members only' })).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: 'Public: anyone can read' })).not.toBeInTheDocument();
+    expect(within(dialog).getByText('Only you')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: /Who can read/ })).toBeNull();
   });
 
   it('offers a public space in a shared community', async () => {

@@ -70,7 +70,7 @@ class AccessGroupApiController extends Controller
     }
 
     /**
-     * Create an access group (owner and admins).
+     * Create an access group (owner and admins). A personal community has none: 400 on `community`.
      *
      * @throws AuthenticationException
      */

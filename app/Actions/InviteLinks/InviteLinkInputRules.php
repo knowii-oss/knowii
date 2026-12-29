@@ -3,7 +3,6 @@
 namespace App\Actions\InviteLinks;
 
 use App\Constants;
-use App\Enums\KnowiiCommunityVisibility;
 use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\InviteLink;
@@ -12,6 +11,7 @@ use App\Models\User;
 use App\Rules\WholeNumber;
 use App\Support\InvitationGrants;
 use App\Support\InviteLinkTexts;
+use App\Support\PersonalCommunities;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection;
@@ -93,9 +93,7 @@ final class InviteLinkInputRules
      */
     public static function ensureShared(Community $community): void
     {
-        if ($community->visibility === KnowiiCommunityVisibility::Personal) {
-            throw ValidationException::withMessages(['community' => InviteLinkTexts::PERSONAL_COMMUNITY]);
-        }
+        PersonalCommunities::refuse($community, InviteLinkTexts::PERSONAL_COMMUNITY);
     }
 
     /**

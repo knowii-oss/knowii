@@ -156,8 +156,13 @@ export default function CommunitySettingsPage(props: Props) {
           <>
             <UpdateCommunityForm community={props.community} onSaved={() => router.reload({ only: ['community'] })} />
             <Divider className="my-10" />
-            <DirectMessagesSetting community={props.community} onSaved={() => router.reload({ only: ['community'] })} />
-            <Divider className="my-10" />
+            {/* A personal community has nobody to write to (#1575) */}
+            {props.community.visibility !== 'personal' && (
+              <>
+                <DirectMessagesSetting community={props.community} onSaved={() => router.reload({ only: ['community'] })} />
+                <Divider className="my-10" />
+              </>
+            )}
           </>
         )}
 

@@ -31,7 +31,7 @@ import { YourAccess } from '@/Components/Communities/AccessReasons';
 import { ACCESS_ONCE, comeBackSentence, LEAVE_GROUP_CONVERSATIONS } from '@/Components/Communities/membership-texts';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Avatar, buttonClasses, Card, CardBody, CardHeader, PageHeading, RelativeTime } from '@/Components/ui';
+import { Avatar, buttonClasses, Card, CardBody, CardHeader, cn, PageHeading, RelativeTime } from '@/Components/ui';
 
 interface Props {
   community: Community;
@@ -54,9 +54,11 @@ const TREE_PROPS = ['access', 'team', 'permissions', 'currentRole'];
  */
 function capabilities(props: Props, hasPrograms: boolean): string[] {
   const { permissions, community, currentRole } = props;
-  const items = ['Read the spaces open to members, post, comment and react'];
+  // Nobody else is there, and a personal community has no programs (#1575)
+  const isPersonal = community.visibility === 'personal';
+  const items = [isPersonal ? 'Read and write in every space' : 'Read the spaces open to members, post, comment and react'];
   if (permissions.canManageSpaces) {
-    items.push(hasPrograms ? 'Create, edit, move and delete spaces and programs' : 'Create, edit, move and delete spaces');
+    items.push(hasPrograms && !isPersonal ? 'Create, edit, move and delete spaces and programs' : 'Create, edit, move and delete spaces');
   }
   if (permissions.canAddCommunityMembers) {
     items.push(currentRole === 'owner' ? 'Invite members and give any role' : 'Invite members and change the roles below your own');
@@ -67,7 +69,7 @@ function capabilities(props: Props, hasPrograms: boolean): string[] {
   if (moderates && can('pin_posts')) {
     items.push('Pin posts');
   }
-  if (moderates && can('delete_content')) {
+  if (moderates && !isPersonal && can('delete_content')) {
     items.push('Delete the posts and comments of other members');
   }
   if (permissions.canManageModeratorPermissions) {
@@ -90,6 +92,8 @@ export default function CommunityAboutPage(props: Props) {
   const { community, team, permissions, currentRole } = props;
   const hasPrograms = useFeature('programs');
   const labels = moderatorPermissionLabels(hasPrograms);
+  // One person, always: no team, no members, no moderators (#1575)
+  const isPersonal = community.visibility === 'personal';
 
   useSocket({
     channel: { type: 'community', communityCuid: community.cuid },
@@ -142,9 +146,12 @@ export default function CommunityAboutPage(props: Props) {
           </PageHeading>
           <Card as="section" aria-labelledby="about-title">
             <CardBody className="flex flex-col gap-4 pt-5">
-              <p dir="auto" className="whitespace-pre-line">
-                {community.description || 'No description yet.'}
-              </p>
+              {/* The part "Visibility" below says what a personal community is for */}
+              {(community.description || !isPersonal) && (
+                <p dir="auto" className="whitespace-pre-line">
+                  {community.description || 'No description yet.'}
+                </p>
+              )}
               <dl className="grid gap-4 @md:grid-cols-2 @3xl:grid-cols-4">
                 <div>
                   <dt className="text-sm text-muted">Visibility</dt>
@@ -153,10 +160,12 @@ export default function CommunityAboutPage(props: Props) {
                     <span className="block text-sm font-normal text-muted">{COMMUNITY_VISIBILITY_DESCRIPTIONS[community.visibility]}</span>
                   </dd>
                 </div>
-                <div>
-                  <dt className="text-sm text-muted">Members</dt>
-                  <dd className="font-bold">{community.member_count ?? team.length}</dd>
-                </div>
+                {!isPersonal && (
+                  <div>
+                    <dt className="text-sm text-muted">Members</dt>
+                    <dd className="font-bold">{community.member_count ?? team.length}</dd>
+                  </div>
+                )}
                 <div>
                   <dt className="text-sm text-muted">Created</dt>
                   <dd className="font-bold">
@@ -175,54 +184,58 @@ export default function CommunityAboutPage(props: Props) {
 
           <YourAccess access={props.access} role={currentRole} />
 
-          <div className="grid gap-6 @3xl:grid-cols-2">
-            <Card as="section" aria-labelledby="team-title">
-              <CardHeader title={<span id="team-title">Team</span>} icon={<FaUsers aria-hidden="true" />} />
-              <CardBody>
-                <ul className="flex flex-col divide-y divide-border" aria-labelledby="team-title">
-                  {team.map((member) => (
-                    <li key={member.cuid} className="flex items-center gap-3 py-3">
-                      <Avatar name={member.name} imageUrl={member.avatar_url} size="sm" />
-                      <div className="flex min-w-0 flex-1 flex-col">
-                        <Link
-                          dir="auto"
-                          href={route(MEMBER_URL, { communitySlug: community.slug, username: member.username })}
-                          className="font-bold wrap-anywhere hover:underline"
-                        >
-                          {member.name}
-                        </Link>
-                        <span className="text-sm wrap-anywhere text-muted">@{member.username}</span>
-                      </div>
-                      <span className="shrink-0 rounded-full bg-overlay/10 px-3 py-1 text-sm">{COMMUNITY_ROLE_LABELS[member.role]}</span>
-                    </li>
-                  ))}
-                </ul>
-              </CardBody>
-            </Card>
-
-            <div className="flex flex-col gap-6">
-              <Card as="section" aria-labelledby="moderators-can-title">
-                <CardHeader
-                  title={<span id="moderators-can-title">What moderators can do</span>}
-                  icon={<FaUserShield aria-hidden="true" />}
-                />
+          <div className={cn('grid gap-6', !isPersonal && '@3xl:grid-cols-2')}>
+            {!isPersonal && (
+              <Card as="section" aria-labelledby="team-title">
+                <CardHeader title={<span id="team-title">Team</span>} icon={<FaUsers aria-hidden="true" />} />
                 <CardBody>
-                  <ul className="flex flex-col gap-2">
-                    {MODERATOR_PERMISSIONS.map((right) => (
-                      <li key={right} className="flex items-start justify-between gap-3">
-                        <span>
-                          <span className="font-bold">{labels[right].name}</span>
-                          <span className="block text-sm text-muted">{labels[right].description}</span>
-                        </span>
-                        <span className={community.moderator_permissions?.[right] ? 'font-bold text-success' : 'text-muted'}>
-                          {community.moderator_permissions?.[right] ? 'Yes' : 'No'}
-                        </span>
+                  <ul className="flex flex-col divide-y divide-border" aria-labelledby="team-title">
+                    {team.map((member) => (
+                      <li key={member.cuid} className="flex items-center gap-3 py-3">
+                        <Avatar name={member.name} imageUrl={member.avatar_url} size="sm" />
+                        <div className="flex min-w-0 flex-1 flex-col">
+                          <Link
+                            dir="auto"
+                            href={route(MEMBER_URL, { communitySlug: community.slug, username: member.username })}
+                            className="font-bold wrap-anywhere hover:underline"
+                          >
+                            {member.name}
+                          </Link>
+                          <span className="text-sm wrap-anywhere text-muted">@{member.username}</span>
+                        </div>
+                        <span className="shrink-0 rounded-full bg-overlay/10 px-3 py-1 text-sm">{COMMUNITY_ROLE_LABELS[member.role]}</span>
                       </li>
                     ))}
                   </ul>
-                  <p className="mt-3 text-xs text-muted">The owner and the admins choose these rights. They can always do all of it.</p>
                 </CardBody>
               </Card>
+            )}
+
+            <div className="flex flex-col gap-6">
+              {!isPersonal && (
+                <Card as="section" aria-labelledby="moderators-can-title">
+                  <CardHeader
+                    title={<span id="moderators-can-title">What moderators can do</span>}
+                    icon={<FaUserShield aria-hidden="true" />}
+                  />
+                  <CardBody>
+                    <ul className="flex flex-col gap-2">
+                      {MODERATOR_PERMISSIONS.map((right) => (
+                        <li key={right} className="flex items-start justify-between gap-3">
+                          <span>
+                            <span className="font-bold">{labels[right].name}</span>
+                            <span className="block text-sm text-muted">{labels[right].description}</span>
+                          </span>
+                          <span className={community.moderator_permissions?.[right] ? 'font-bold text-success' : 'text-muted'}>
+                            {community.moderator_permissions?.[right] ? 'Yes' : 'No'}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="mt-3 text-xs text-muted">The owner and the admins choose these rights. They can always do all of it.</p>
+                  </CardBody>
+                </Card>
+              )}
 
               <Card as="section" aria-labelledby="you-can-title">
                 <CardHeader title={<span id="you-can-title">What you can do</span>} />

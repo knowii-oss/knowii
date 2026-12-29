@@ -13,6 +13,7 @@ import {
   SPACE_POSTING_POLICY_LABELS,
   SPACE_TYPE_LABELS,
   SPACE_TYPES,
+  PERSONAL_SPACE_READERS,
   SPACE_VISIBILITIES,
   SPACE_VISIBILITY_LABELS,
   openingAccessGroups,
@@ -78,7 +79,6 @@ const typeOptions = SPACE_TYPES.map((type) => ({
   icon: SPACE_TYPE_LABELS[type].emoji,
 }));
 const visibilityOptions = SPACE_VISIBILITIES.map((visibility) => ({ value: visibility, label: SPACE_VISIBILITY_LABELS[visibility] }));
-const personalVisibilityOptions = visibilityOptions.filter((option) => option.value !== 'public');
 const postingPolicyOptions = SPACE_POSTING_POLICIES.map((policy) => ({ value: policy, label: SPACE_POSTING_POLICY_LABELS[policy] }));
 
 type DefaultLevel = 'all' | 'mine';
@@ -429,23 +429,33 @@ export function SpaceDialog({
           </div>
 
           <div className="sm:col-span-3">
-            <InputLabel htmlFor="space-visibility">Who can read</InputLabel>
-            <Controller
-              name="visibility"
-              control={form.control}
-              render={({ field }) => (
-                <Select<SpaceVisibility>
-                  id="space-visibility"
-                  className="mt-1"
-                  options={personalCommunity ? personalVisibilityOptions : visibilityOptions}
-                  value={field.value}
-                  onChange={(value) => {
-                    field.onChange(value);
-                    void form.trigger('access_groups');
-                  }}
+            {/* A personal community has one reader: nothing to choose (#1575) */}
+            {personalCommunity ? (
+              <>
+                <p className="text-sm font-bold text-primary">Who can read</p>
+                <p className="mt-1 text-sm text-muted">{PERSONAL_SPACE_READERS}</p>
+              </>
+            ) : (
+              <>
+                <InputLabel htmlFor="space-visibility">Who can read</InputLabel>
+                <Controller
+                  name="visibility"
+                  control={form.control}
+                  render={({ field }) => (
+                    <Select<SpaceVisibility>
+                      id="space-visibility"
+                      className="mt-1"
+                      options={visibilityOptions}
+                      value={field.value}
+                      onChange={(value) => {
+                        field.onChange(value);
+                        void form.trigger('access_groups');
+                      }}
+                    />
+                  )}
                 />
-              )}
-            />
+              </>
+            )}
           </div>
 
           {/* There before its words, so that a screen reader speaks them after the choice */}

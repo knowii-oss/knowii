@@ -9,6 +9,7 @@ use App\Exceptions\BusinessException;
 use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\User;
+use App\Support\PersonalCommunities;
 use App\Support\PlainText;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -22,6 +23,7 @@ class CreateAccessGroup implements CreatesAccessGroups
     final public function create(User $user, Community $community, array $input): AccessGroup
     {
         Gate::forUser($user)->authorize('manageAccessGroups', $community);
+        PersonalCommunities::refuse($community, PersonalCommunities::NO_ACCESS_GROUPS);
 
         PlainText::clean($input, ['name'], ['description']);
         /** @var array{name: string, description?: string|null} $validated */

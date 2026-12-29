@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { router } from '@inertiajs/react';
 import { FaChevronDown } from 'react-icons/fa6';
 import type { Community, Space } from '@knowii/common';
-import { SPACE_POSTING_POLICY_LABELS, SPACE_TYPE_LABELS } from '@knowii/common';
+import { PERSONAL_SPACE_READERS, SPACE_POSTING_POLICY_LABELS, SPACE_TYPE_LABELS } from '@knowii/common';
 import Footer from '@/Components/Footer';
 import { JoinCommunity } from '@/Components/Communities/JoinCommunity';
 import { SpaceLevelControl } from '@/Components/Notifications/SpaceLevelControl';
@@ -90,7 +90,13 @@ export function SpaceHeader({ community, space, folds = false }: SpaceHeaderProp
         <p className="flex flex-wrap gap-2 text-xs text-muted">
           <span className="rounded-full border border-border px-2 py-0.5">{typeLabel.name}</span>
           <span className="rounded-full border border-border px-2 py-0.5">
-            {space.visibility === 'public' ? 'Public' : space.visibility === 'groups' ? 'Access groups only' : 'Members only'}
+            {community.visibility === 'personal'
+              ? PERSONAL_SPACE_READERS
+              : space.visibility === 'public'
+                ? 'Public'
+                : space.visibility === 'groups'
+                  ? 'Access groups only'
+                  : 'Members only'}
           </span>
           {space.posting_policy === 'moderators' && (
             <span className="rounded-full border border-border px-2 py-0.5">{SPACE_POSTING_POLICY_LABELS.moderators}</span>

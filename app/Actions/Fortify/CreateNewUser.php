@@ -207,18 +207,13 @@ class CreateNewUser implements CreatesNewUsers
      */
     final public function createCommunity(User $user): void
     {
-        $communityName = $user->name;
-        if ($user->name[-1] === 's') {
-            $communityName .= "' Space";
-        } else {
-            $communityName .= "'s Space";
-        }
+        // Not "Space": a space is a part of a community (#1575)
+        $communityName = $user->name.($user->name[-1] === 's' ? "' place" : "'s place");
 
         $user->ownedCommunities()->save(Community::forceCreate([
             'owner_id' => $user->id,
             'name' => $communityName,
-            // The slug is generated automatically
-            'description' => $user->name."'s Space",
+            // The slug is generated automatically. No description: the pages say what a personal community is for
             'visibility' => KnowiiCommunityVisibility::Personal,
         ]));
     }
