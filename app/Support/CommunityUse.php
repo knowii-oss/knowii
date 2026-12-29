@@ -47,4 +47,33 @@ final class CommunityUse
             KnowiiLimit::Storage->value => StorageUse::of($community),
         ];
     }
+
+    /**
+     * The same for every community, by its id: each table is read one time, for an operator who reads about all of them. A personal
+     * community has its own files here, without the other ones of the account
+     *
+     * @return array<int, array<string, int>>
+     */
+    public static function ofEach(): array
+    {
+        /** @var list<object{id: int, members: int, team: int, spaces: int}> $rows */
+        $rows = DB::select(
+            'SELECT communities.id, coalesce(people.members, 0) + 1 AS members, coalesce(people.team, 0) AS team, coalesce(rooms.spaces, 0) AS spaces FROM communities '
+            .'LEFT JOIN (SELECT community_id, count(*) AS members, count(*) FILTER (WHERE role IN (?, ?)) AS team FROM community_members GROUP BY community_id) AS people ON people.community_id = communities.id '
+            .'LEFT JOIN (SELECT community_id, count(*) AS spaces FROM spaces GROUP BY community_id) AS rooms ON rooms.community_id = communities.id',
+            [KnowiiCommunityMemberRole::Admin->value, KnowiiCommunityMemberRole::Moderator->value],
+        );
+        $bytes = StorageUse::ofEach();
+        $each = [];
+        foreach ($rows as $row) {
+            $each[$row->id] = [
+                KnowiiLimit::Members->value => $row->members,
+                KnowiiLimit::Team->value => $row->team,
+                KnowiiLimit::Spaces->value => $row->spaces,
+                KnowiiLimit::Storage->value => $bytes[$row->id] ?? 0,
+            ];
+        }
+
+        return $each;
+    }
 }

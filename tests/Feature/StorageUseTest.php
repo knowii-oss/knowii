@@ -109,6 +109,19 @@ test('the kinds together are the sum', function () {
     ])->and(min($kinds))->toBeGreaterThan(0)->and(array_sum($kinds))->toBe(StorageUse::of($this->community));
 });
 
+test('the sums of every community in one question are the ones of each community', function () {
+    $other = Community::factory()->create(['owner_id' => $this->owner->id]);
+    $empty = Community::factory()->create(['owner_id' => $this->owner->id]);
+    StorageFiles::image($this->owner, $this->community);
+    StorageFiles::material($this->owner, $this->course, kilobytes: 7);
+    StorageFiles::article($this->library);
+    StorageFiles::film(StorageFiles::event($this->community));
+    StorageFiles::material($this->owner, StorageFiles::space($other, KnowiiSpaceType::Course), kilobytes: 3);
+
+    expect(StorageUse::ofEach())->toEqual([$this->community->id => StorageUse::of($this->community), $other->id => StorageUse::of($other)])
+        ->not->toHaveKey($empty->id)->and(min(StorageUse::ofKinds($this->community)))->toBeGreaterThan(0);
+});
+
 test('rows and files that are put back count at once, with no action of the application', function () {
     StorageFiles::image($this->owner, $this->community);
     $full = StorageUse::of($this->community);

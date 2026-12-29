@@ -52,6 +52,27 @@ final class StorageUse
     }
 
     /**
+     * The bytes of each community that has a file, by its id: in one question, for an operator who reads about all of them. It counts
+     * the same rows as `sums`. A personal community has its own files here, without the other ones of the account
+     *
+     * @return array<int, int>
+     */
+    public static function ofEach(): array
+    {
+        /** @var list<object{community_id: int, bytes: int}> $rows */
+        $rows = DB::select(
+            'SELECT community_id, sum(bytes)::bigint AS bytes FROM ('
+            .'SELECT community_id, size_bytes AS bytes FROM replays WHERE size_bytes IS NOT NULL '
+            .'UNION ALL SELECT community_id, coalesce(stored_bytes, size_bytes) FROM uploads '
+            .'UNION ALL SELECT community_id, size_bytes FROM course_materials WHERE size_bytes IS NOT NULL '
+            .'UNION ALL SELECT community_id, captured_images_bytes FROM community_resources WHERE captured_images_bytes > 0'
+            .') AS files GROUP BY community_id',
+        );
+
+        return array_column($rows, 'bytes', 'community_id');
+    }
+
+    /**
      * How many films, images, course files and articles with images there are
      *
      * @return array{replays: int, images: int, course_files: int, article_images: int}

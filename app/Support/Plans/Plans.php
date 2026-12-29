@@ -5,6 +5,7 @@ namespace App\Support\Plans;
 use App\Enums\KnowiiFeature;
 use App\Models\Community;
 use Carbon\CarbonImmutable;
+use Closure;
 
 /**
  * The plans of this instance (#1910, ADR 0090), from its file: the only reader of config/plans.php. Which plan a community has is
@@ -105,6 +106,28 @@ final class Plans
         $ceiling = config('communities.storage_bytes');
 
         return PlansFile::read($file, is_int($ceiling) ? $ceiling : null);
+    }
+
+    /**
+     * Asks with another file in the place of the one of the instance, for `plans:check`: what `$ask` reads here comes from that file.
+     * After it, the instance has its own plans again
+     *
+     * @template TKey of array-key
+     * @template TAnswer
+     *
+     * @param  PlansRow  $read
+     * @param  Closure(): array<TKey, TAnswer>  $ask
+     * @return array<TKey, TAnswer>
+     */
+    public static function during(array $read, Closure $ask): array
+    {
+        $own = config('plans');
+        config()->set('plans', $read);
+        try {
+            return $ask();
+        } finally {
+            config()->set('plans', $own);
+        }
     }
 
     /**

@@ -13,6 +13,7 @@ use App\Models\Program;
 use App\Support\Plans\Plan;
 use App\Support\Plans\Plans;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -103,6 +104,55 @@ final class CommunityPlan
     }
 
     /**
+     * What the next run gives each of these communities, by its id: the plan that counts after it, and whether it is a kept one. It
+     * writes nothing. `plans:check` asks it with the file that comes next, so the list and the run have one rule. A personal
+     * community is not in the answer: it has no plan of its own.
+     *
+     * @param  list<Community>  $communities  With the columns of the plan, the visibility and who can join
+     * @param  array{programs: array<int, int>, rooms: array<int, int>}  $uses  The answer of `usesOfEach`
+     * @return array<int, array{plan: Plan, isKept: bool}>
+     */
+    public static function afterTheNextRun(array $communities, array $uses): array
+    {
+        $given = CommunityPlanGrant::query()->running()->get(['community_id', 'plan_key'])->groupBy('community_id');
+        $wasGiven = CommunityPlanGrant::query()->distinct()->get(['community_id', 'plan_key'])->groupBy('community_id');
+        $after = [];
+        foreach ($communities as $community) {
+            if ($community->visibility === KnowiiCommunityVisibility::Personal) {
+                continue;
+            }
+            $id = $community->id;
+            $next = self::decide($community, false, array_values($given->get($id)?->map(static fn (CommunityPlanGrant $one): string => $one->plan_key)->all() ?? []),
+                static fn (string $key): bool => $wasGiven->get($id)?->contains('plan_key', $key) ?? false,
+                static fn (): bool => isset($uses['programs'][$id]) || isset($uses['rooms'][$id]));
+            // No answer: the file lacks a plan that the community needs, and the run changes nothing
+            $row = (clone $community)->forceFill($next ?? []);
+            $plan = self::current($row);
+            $after[$id] = ['plan' => $plan, 'isKept' => $plan->key !== $row->plan_key];
+        }
+
+        return $after;
+    }
+
+    /**
+     * How much the communities use of the features that a plan can hold, by their id: the programs, and the coming events in a live
+     * room. A community that uses nothing has no line
+     *
+     * @return array{programs: array<int, int>, rooms: array<int, int>}
+     */
+    public static function usesOfEach(): array
+    {
+        $count = static function (Builder $rows): array {
+            /** @var array<int, int> $numbers */
+            $numbers = $rows->toBase()->groupBy('community_id')->selectRaw('community_id, count(*) AS number')->pluck('number', 'community_id')->all();
+
+            return $numbers;
+        };
+
+        return ['programs' => $count(Program::query()), 'rooms' => $count(self::comingRooms())];
+    }
+
+    /**
      * Whether the export of a community tells about plans: the instance has them, or something is stored about a plan of this
      * community. A feature that is off still has its data in the exports (ADR 0087)
      */
@@ -182,8 +232,25 @@ final class CommunityPlan
      */
     private static function next(Community $community, bool $isNew): ?array
     {
+        $grants = CommunityPlanGrant::query()->where('community_id', $community->id);
         /** @var list<string> $given */
-        $given = CommunityPlanGrant::query()->where('community_id', $community->id)->running()->pluck('plan_key')->all();
+        $given = $grants->clone()->running()->pluck('plan_key')->all();
+
+        return self::decide($community, $isNew, $given,
+            static fn (string $key): bool => $grants->clone()->where('plan_key', $key)->exists(),
+            static fn (): bool => Program::query()->where('community_id', $community->id)->exists() || self::comingRooms()->where('community_id', $community->id)->exists());
+    }
+
+    /**
+     * The one rule: from what is stored about the community and from the plans that it got by hand, to the three columns
+     *
+     * @param  list<string>  $given  The keys of its plans by hand that run today
+     * @param  Closure(string): bool  $wasGiven  Whether it got the plan with this key by hand, today or before
+     * @param  Closure(): bool  $usesFeatures  Whether it has a program, or a coming event in a live room
+     * @return array{plan_key: string, kept_plan_key: string|null, plan_lost_on: string|null}|null
+     */
+    private static function decide(Community $community, bool $isNew, array $given, Closure $wasGiven, Closure $usesFeatures): ?array
+    {
         [$plan, $kept, $lostOn] = [Plans::exemptionOf($community) === null ? Plans::first() : Plan::everything(), null, null];
         foreach ($given as $key) {
             $one = Plans::find($key);
@@ -202,7 +269,7 @@ final class CommunityPlan
                 return null;
             }
         }
-        $before = self::before($community);
+        $before = self::before($community, $wasGiven, $usesFeatures);
         if ($before === false) {
             return null;
         }
@@ -218,12 +285,15 @@ final class CommunityPlan
 
     /**
      * What the community had before this run. Null: nothing that a plan could take away. False: the file does not have it
+     *
+     * @param  Closure(string): bool  $wasGiven
+     * @param  Closure(): bool  $usesFeatures
      */
-    private static function before(Community $community): Plan|false|null
+    private static function before(Community $community, Closure $wasGiven, Closure $usesFeatures): Plan|false|null
     {
         // The first plans of the instance: until now it had everything
         if ($community->plan_key === null) {
-            return self::usesMoreThanAPlanGives($community) ? Plan::everything() : null;
+            return self::usesMoreThanAPlanGives($community, $usesFeatures) ? Plan::everything() : null;
         }
         $plan = Plans::find($community->plan_key);
         if ($plan !== null) {
@@ -231,20 +301,29 @@ final class CommunityPlan
         }
 
         // The file has another key for its first plan now. A plan that was given by hand is another case
-        return CommunityPlanGrant::query()->where('community_id', $community->id)->where('plan_key', $community->plan_key)->exists() ? false : Plans::first();
+        return $wasGiven($community->plan_key) ? false : Plans::first();
     }
 
     /**
      * Whether a community from before the plans uses something that needs a plan. It then keeps everything that it had, from the day
      * of its first plan. Asked at this moment only: a community that has a plan already gets nothing for what it uses, or one copy
      * of an old event with its room would give it everything
+     *
+     * @param  Closure(): bool  $usesFeatures
      */
-    private static function usesMoreThanAPlanGives(Community $community): bool
+    private static function usesMoreThanAPlanGives(Community $community, Closure $usesFeatures): bool
     {
-        return $community->visibility === KnowiiCommunityVisibility::Private
-            || ! $community->isOpen()
-            || Program::query()->where('community_id', $community->id)->exists()
-            || Event::query()->where('community_id', $community->id)->where('has_room', true)->where('state', '!=', KnowiiEventState::Cancelled)->where('ends_at', '>=', now())->exists();
+        return $community->visibility === KnowiiCommunityVisibility::Private || ! $community->isOpen() || $usesFeatures();
+    }
+
+    /**
+     * The events in a live room that people still wait for
+     *
+     * @return Builder<Event>
+     */
+    private static function comingRooms(): Builder
+    {
+        return Event::query()->where('has_room', true)->where('state', '!=', KnowiiEventState::Cancelled)->where('ends_at', '>=', now());
     }
 
     private static function today(): string

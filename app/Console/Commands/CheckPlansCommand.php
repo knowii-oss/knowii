@@ -7,6 +7,7 @@ use App\Support\Features;
 use App\Support\Plans\Plans;
 use App\Support\Plans\PlansCheck;
 use App\Support\Plans\PlansFileRefused;
+use App\Support\Plans\PlansPreview;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -18,11 +19,12 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
  * Without a file it reads the one of the instance again, so a change is checked before the next start. It changes nothing.
  *
  * It says more than the start: an exemption that ends soon, a community that is not there, and what the communities of a plan would
- * lose. These are warnings.
+ * lose. These are warnings. Then it names the communities for which the file closes something, so that the operator writes to their
+ * owners first (PlansPreview).
  *
  * Exit codes: 0 when the file is right, 1 when it has a mistake or lacks a plan that communities have.
  */
-#[Signature('plans:check {file? : The path of the file to check. Without it, the file of this instance}')]
+#[Signature('plans:check {file? : The path of the file to check. Without it, the file of this instance} {--all : Print the name of every community in the list, and not only the first 50}')]
 #[Description('Check a file of plans before the instance reads it')]
 class CheckPlansCommand extends Command
 {
@@ -61,7 +63,21 @@ class CheckPlansCommand extends Command
             $this->warn(OutputFormatter::escape('- '.$warning));
         }
 
-        return $this->isMissingAPlan(array_column($read['plans'], 'key')) ? self::FAILURE : self::SUCCESS;
+        if ($this->isMissingAPlan(array_column($read['plans'], 'key'))) {
+            // The instance does not start with this file, so it gives nobody anything
+            return self::FAILURE;
+        }
+        try {
+            foreach (PlansPreview::lines($read, (bool) $this->option('all')) as $line) {
+                $this->line(OutputFormatter::escape($line));
+            }
+        } catch (QueryException) {
+            if ($isOff) {
+                $this->warn('- '.PlansCheck::NOT_COMPARED);
+            }
+        }
+
+        return self::SUCCESS;
     }
 
     /**
