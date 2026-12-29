@@ -3,8 +3,10 @@
 namespace App\Actions\Search;
 
 use App\Contracts\Search\BuildsSearch;
+use App\Enums\KnowiiSearchKind;
 use App\Support\AdvisoryLocks;
 use App\Support\Search\SearchBuilds;
+use App\Support\Search\SearchIndex;
 use App\Support\Search\SearchText;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -13,7 +15,7 @@ use Illuminate\Support\Facades\Log;
 final class BuildSearch implements BuildsSearch
 {
     /**
-     * The accounts of one transaction
+     * The accounts, or the texts, of one transaction
      */
     public const int PART = 100;
 
@@ -28,22 +30,61 @@ final class BuildSearch implements BuildsSearch
             return null;
         }
         try {
-            $written = self::buildMembers();
-            $isComplete = ! self::membersToWrite()->exists();
-            if ($isComplete && ! SearchBuilds::isComplete(SearchBuilds::MEMBERS)) {
-                // The database counts the new words before a list asks for them, so that the first searches after a build are fast too. It
-                // stops no read and no write, and it leaves the work to the automatic one when that one is there
-                DB::statement('analyze (skip_locked) users (name_words)');
-                DB::table('search_builds')->upsert(['part' => SearchBuilds::MEMBERS, 'version' => SearchText::VERSION, 'completed_at' => now()], ['part'], ['version', 'completed_at']);
+            $accounts = self::buildMembers();
+            $hasAccounts = ! self::membersToWrite()->exists();
+            if ($hasAccounts) {
+                self::complete(SearchBuilds::MEMBERS, 'users (name_words)');
+            }
+            ['written' => $texts, 'removed' => $removed, 'left' => $left] = self::buildTexts();
+            if ($left === 0) {
+                self::complete(SearchBuilds::TEXTS, 'search_entries');
             }
         } finally {
             DB::select('select pg_advisory_unlock(?, ?)', [AdvisoryLocks::SEARCH_BUILD, 0]);
         }
-        if ($written > 0) {
-            Log::info('Search words written', ['members' => $written, 'is_complete' => $isComplete]);
+        $isComplete = $hasAccounts && $left === 0;
+        if ($accounts + $texts + $removed > 0) {
+            Log::info('Search words written', ['members' => $accounts, 'texts' => $texts, 'removed' => $removed, 'is_complete' => $isComplete]);
         }
 
-        return ['written' => $written, 'isComplete' => $isComplete];
+        return ['accounts' => $accounts, 'texts' => $texts, 'removed' => $removed, 'isComplete' => $isComplete];
+    }
+
+    /**
+     * Every row of this part of the search has its words. The database counts them before a list asks for them, so that the first searches
+     * after a build are fast too. This stops no read and no write, and it leaves the work to the automatic one when that one is there
+     *
+     * @param  'users (name_words)'|'search_entries'  $words
+     */
+    private static function complete(string $part, string $words): void
+    {
+        if (! SearchBuilds::isComplete($part)) {
+            DB::statement("analyze (skip_locked) {$words}");
+            SearchBuilds::complete($part);
+        }
+    }
+
+    /**
+     * The entries of the posts, of the lessons and pages, and of the comments. A run reads each text once, from the newest one back
+     *
+     * @return array{written: int, removed: int, left: int}
+     */
+    private static function buildTexts(): array
+    {
+        $sum = ['written' => 0, 'removed' => 0, 'left' => 0];
+        foreach (KnowiiSearchKind::cases() as $kind) {
+            $below = PHP_INT_MAX;
+            while (($next = SearchIndex::toFill($kind, $below)) !== null) {
+                foreach (array_chunk($next['ids'], self::PART) as $ids) {
+                    foreach (SearchIndex::fill($kind, $ids) as $what => $count) {
+                        $sum[$what] += $count;
+                    }
+                }
+                $below = $next['below'];
+            }
+        }
+
+        return $sum;
     }
 
     /**

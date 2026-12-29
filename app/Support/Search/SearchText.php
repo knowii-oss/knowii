@@ -214,7 +214,8 @@ final class SearchText
         $chain = [];
         foreach (self::tokens($text) as ['text' => $text, 'isEmoji' => $isEmoji, 'tie' => $after]) {
             if ($isEmoji) {
-                $words[] = self::word($text, ++$place, 'word');
+                // An emoji of many parts has no end of its own, and PostgreSQL takes a word of 2,046 bytes at most
+                $words[] = self::word(mb_substr($text, 0, self::MAX_WORD), ++$place, 'word');
                 $before = '';
 
                 continue;

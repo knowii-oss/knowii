@@ -372,3 +372,12 @@ test('a name: every word that a person types starts a word of the name or of the
         // The first 100 characters and 10 words, as a question
         ->and(substr_count((string) SearchText::nameQuestion(str_repeat('a ', 40)), "'a'"))->toBe(10);
 });
+
+test('an emoji of many parts is one word that the database takes (#123)', function () {
+    $long = '👩'.str_repeat("\u{200D}👩", 5000);
+
+    expect(searchFinds('garden', "<p>{$long} garden</p>"))->toBeTrue()
+        ->and(searchFinds($long, "<p>{$long}</p>"))->toBeTrue()
+        ->and(searchFinds('👩‍👩', "<p>{$long}</p>"))->toBeTrue()
+        ->and(searchFinds('👨', "<p>{$long}</p>"))->toBeFalse();
+});

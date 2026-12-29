@@ -15,8 +15,18 @@ final class SearchBuilds
      */
     public const string MEMBERS = 'members';
 
+    /**
+     * The posts, the lessons, the pages and the comments (`search_entries`)
+     */
+    public const string TEXTS = 'texts';
+
     public static function isComplete(string $part): bool
     {
         return DB::table('search_builds')->where('part', $part)->where('version', SearchText::VERSION)->exists();
+    }
+
+    public static function complete(string $part): void
+    {
+        DB::table('search_builds')->upsert(['part' => $part, 'version' => SearchText::VERSION, 'completed_at' => now()], ['part'], ['version', 'completed_at']);
     }
 }

@@ -67,6 +67,16 @@ function memberSearchBefore(User ...$users): void
 }
 
 /**
+ * What `search_builds` says now, to put it back after a test without its transaction
+ *
+ * @return list<array<string, mixed>>
+ */
+function memberSearchBuilt(): array
+{
+    return array_values(DB::table('search_builds')->get()->map(static fn (object $row): array => (array) $row)->all());
+}
+
+/**
  * The accounts without words
  */
 function memberSearchLeft(): int
@@ -287,7 +297,7 @@ test('`search:build` writes the words that are missing or old, and nothing else 
     DB::table('users')->where('id', $old->id)->update(['name_words' => "'wrong':1", 'name_words_version' => SearchText::VERSION - 1, 'updated_at' => '2026-01-01 10:00:00']);
     $rightBefore = (array) DB::table('users')->where('id', $right->id)->selectRaw('*, xmin')->first();
 
-    expect(app(BuildsSearch::class)->build())->toBe(['written' => 2, 'isComplete' => true])
+    expect(app(BuildsSearch::class)->build())->toBe(['accounts' => 2, 'texts' => 0, 'removed' => 0, 'isComplete' => true])
         ->and(SearchBuilds::isComplete(SearchBuilds::MEMBERS))->toBeTrue()
         ->and(memberSearch('soren'))->toBe(['ms-old', 'ms-right'])
         ->and(memberSearch('wrong'))->toBe([])
@@ -299,7 +309,7 @@ test('`search:build` writes the words that are missing or old, and nothing else 
 
     // Nothing to do: no write at all
     DB::enableQueryLog();
-    expect(app(BuildsSearch::class)->build())->toBe(['written' => 0, 'isComplete' => true])
+    expect(app(BuildsSearch::class)->build())->toBe(['accounts' => 0, 'texts' => 0, 'removed' => 0, 'isComplete' => true])
         ->and(array_filter(array_column(DB::getQueryLog(), 'query'), static fn (string $sql): bool => ! str_starts_with($sql, 'select')))->toBe([]);
 });
 
@@ -355,14 +365,14 @@ test('a build that stops keeps its parts, the lists work, and the next run goes 
         ->and(memberSearch('søren'))->toBe(['ms-first', 'ms-last'])
         ->and(memberSearch('soren'))->toBe([]);
 
-    expect(app(BuildsSearch::class)->build())->toBe(['written' => $all - BuildSearch::PART, 'isComplete' => true])
+    expect(app(BuildsSearch::class)->build())->toBe(['accounts' => $all - BuildSearch::PART, 'texts' => 0, 'removed' => 0, 'isComplete' => true])
         ->and(memberSearchLeft())->toBe(0)
         ->and(memberSearch('soren'))->toBe(['ms-first', 'ms-last']);
 });
 
 test('the build leaves out an account that is in use, and does not wait for it (#123)', function () {
     withoutTestTransaction(function () {
-        $built = (array) DB::table('search_builds')->sole();
+        $built = memberSearchBuilt();
         try {
             $inUse = memberSearchPerson('ms-in-use', 'Søren Busy');
             memberSearchPerson('ms-free', 'Søren Free');
@@ -374,12 +384,12 @@ test('the build leaves out an account that is in use, and does not wait for it (
             $other->table('users')->where('id', $inUse->id)->update(['show_online_status' => false]);
             DB::statement("SET lock_timeout = '300ms'");
 
-            expect(app(BuildsSearch::class)->build())->toBe(['written' => 1, 'isComplete' => false])
+            expect(app(BuildsSearch::class)->build())->toBe(['accounts' => 1, 'texts' => 0, 'removed' => 0, 'isComplete' => false])
                 ->and(SearchBuilds::isComplete(SearchBuilds::MEMBERS))->toBeFalse();
-            $this->artisan('search:build')->expectsOutput('Some accounts are in use now. The next run writes their words.')->assertSuccessful();
+            $this->artisan('search:build')->expectsOutput('Some accounts or texts are in use now. The next run writes their words.')->assertSuccessful();
 
             $other->rollBack();
-            expect(app(BuildsSearch::class)->build())->toBe(['written' => 1, 'isComplete' => true]);
+            expect(app(BuildsSearch::class)->build())->toBe(['accounts' => 1, 'texts' => 0, 'removed' => 0, 'isComplete' => true]);
 
             // Another run is at work
             $other->select('select pg_advisory_lock(?, ?)', [AdvisoryLocks::SEARCH_BUILD, 0]);
@@ -395,7 +405,7 @@ test('the build leaves out an account that is in use, and does not wait for it (
 
 test('the build does not leave out a person who writes a comment at the same moment (#123)', function () {
     withoutTestTransaction(function () {
-        $built = (array) DB::table('search_builds')->sole();
+        $built = memberSearchBuilt();
         try {
             $writes = memberSearchPerson('ms-writes', 'Søren Writes');
             memberSearchBefore();
@@ -405,7 +415,7 @@ test('the build does not leave out a person who writes a comment at the same mom
             // The lock that a new row takes on its author
             $other->select('select id from users where id = ? for key share', [$writes->id]);
 
-            expect(app(BuildsSearch::class)->build())->toBe(['written' => DB::table('users')->count(), 'isComplete' => true]);
+            expect(app(BuildsSearch::class)->build())->toBe(['accounts' => DB::table('users')->count(), 'texts' => 0, 'removed' => 0, 'isComplete' => true]);
             $other->rollBack();
         } finally {
             DB::purge('second_change');
@@ -429,17 +439,18 @@ test('after a change of the rules, the lists search as before until the build wr
     // The database knows the words before the lists read them
     $steps = array_values(array_filter(array_column(DB::getQueryLog(), 'query'), static fn (string $sql): bool => preg_match('/^(update users|analyze|insert into "search_builds")/', $sql) === 1));
     DB::disableQueryLog();
-    expect($steps)->toHaveCount(3)
+    // Then the texts have their own two steps (SearchBuildTest)
+    expect($steps)->toHaveCount(5)
         ->and($steps[1])->toBe('analyze (skip_locked) users (name_words)')
         ->and($steps[2])->toStartWith('insert into "search_builds"')
         ->and(SearchBuilds::isComplete(SearchBuilds::MEMBERS))->toBeTrue()
-        ->and(DB::table('search_builds')->pluck('version', 'part')->all())->toBe([SearchBuilds::MEMBERS => SearchText::VERSION])
+        ->and(DB::table('search_builds')->pluck('version', 'part')->all())->toMatchArray([SearchBuilds::MEMBERS => SearchText::VERSION])
         ->and(memberSearch('soren'))->toBe(['ms-rules']);
 });
 
 test('the migration of an instance with accounts leaves the words to the build, and it can go back and stop in the middle (#123)', function () {
     withoutTestTransaction(function () {
-        $built = (array) DB::table('search_builds')->sole();
+        $built = memberSearchBuilt();
         $migration = require database_path('migrations/2027_01_08_100000_add_the_words_of_a_name_to_users.php');
         $index = static fn (): ?object => DB::table('pg_index')->whereRaw("indexrelid = to_regclass('users_name_words_index')")
             ->selectRaw('indisvalid, pg_get_indexdef(indexrelid) as definition')->first();
@@ -476,8 +487,8 @@ test('it runs each hour, one run at a time, and says what it wrote (#123)', func
 
     memberSearchBefore();
     $this->artisan('search:build')
-        ->expectsTable(['Words written for', 'Count'], [['Accounts', DB::table('users')->count()]])
-        ->expectsOutput('Every account has its words.')
+        ->expectsTable(['Words written for', 'Count'], [['Accounts', DB::table('users')->count()], ['Texts', 0]])
+        ->expectsOutput('Every account and every text has its words.')
         ->assertSuccessful();
 });
 
