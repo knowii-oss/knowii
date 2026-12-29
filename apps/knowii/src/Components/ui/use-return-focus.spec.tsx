@@ -84,9 +84,11 @@ describe('useReturnFocus (#1301)', () => {
     }
     render(<Page />);
     await userEvent.click(screen.getByRole('button', { name: 'Spaces' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Guides' }));
-    const question = await screen.findByRole('dialog', { name: 'Discard your changes?' });
+    const guides = await screen.findByRole('button', { name: 'Guides' });
+    // Before the press: the question can have the focus before this test sees it
     const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    await userEvent.click(guides);
+    const question = await screen.findByRole('dialog', { name: 'Discard your changes?' });
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Guides' })).toBeNull());
     await act(() => new Promise((resolve) => setTimeout(resolve, RETURN_DELAY_MS)));
 
