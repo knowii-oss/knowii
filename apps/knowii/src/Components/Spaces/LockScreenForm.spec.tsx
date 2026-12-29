@@ -148,7 +148,8 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
     const title = screen.getByRole('textbox', { name: 'Title' });
     expect(title).toHaveValue('');
     expect(title).toHaveAttribute('placeholder', 'Advanced course');
-    expect(screen.getByText('No way in yet. Without one, the lock screen tells members to ask the team.')).toBeInTheDocument();
+    expect(screen.getByText('No way in yet')).toBeInTheDocument();
+    expect(screen.getByText('Without one, the lock screen tells members to ask the team.')).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Image description' })).toBeNull();
 
     // The preview is the lock screen of an empty lock screen, its headings under the h2 "Preview"

@@ -296,7 +296,7 @@ Places where the answer rests on a feature that is not built yet: row 9 (search)
 
 1. Navigation: a member without access to any space and no locked space sees what they see today.
 2. Lock page with an empty lock screen: 3.12.
-3. Editor: no way in yet: "No way in yet. Without one, the lock screen tells members to ask the team." "Add a way in" is `aria-disabled` with the reason as text when five exist.
+3. Editor: no way in yet: "No way in yet", and under it "Without one, the lock screen tells members to ask the team." "Add a way in" is `aria-disabled` with the reason as text when five exist.
 4. Editor errors: a link that is not http or https ("Use an address that starts with http:// or https://"), a name that is missing, a field too long, a space that is not for access groups (the form does not offer the switch then; the API answers 400).
 5. A space deleted while a member reads its lock page: the next navigation reload drops it; opening it answers 404.
 

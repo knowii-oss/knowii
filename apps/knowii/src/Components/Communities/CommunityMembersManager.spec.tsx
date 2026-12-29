@@ -157,7 +157,7 @@ describe('CommunityMembersManager', () => {
       expect(label.closest('[aria-busy="true"]')).toBeNull();
     }
     expect(screen.queryByText('No members yet')).not.toBeInTheDocument();
-    expect(screen.queryByText('No pending invitations.')).not.toBeInTheDocument();
+    expect(screen.queryByText('No pending invitations')).not.toBeInTheDocument();
   });
 
   it('says that the members did not load, and loads them again with "Try again" (#1588)', async () => {
@@ -214,7 +214,7 @@ describe('CommunityMembersManager', () => {
     renderManager('admin');
 
     expect(await screen.findByText('The pending invitations did not load.')).toHaveAttribute('role', 'alert');
-    expect(screen.queryByText('No pending invitations.')).not.toBeInTheDocument();
+    expect(screen.queryByText('No pending invitations')).not.toBeInTheDocument();
     expect(screen.queryByText('The server failed')).not.toBeInTheDocument();
 
     list.mockResolvedValue({ ok: true, message: '', data: page([invitation]) });
@@ -419,7 +419,7 @@ describe('CommunityMembersManager', () => {
     await userEvent.click(within(list).getByRole('button', { name: 'Cancel the invitation to grace@example.com' }));
 
     await waitFor(() => expect(cancel).toHaveBeenCalledWith('c1', 'i1'));
-    await waitFor(() => expect(screen.getByText('No pending invitations.')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('No pending invitations')).toBeInTheDocument());
   });
 
   it('shows the report of the mail provider on a pending invitation, in words (#1478)', async () => {

@@ -1,6 +1,7 @@
 import { format } from 'date-fns';
 import type { AccountEntitlements } from '@knowii/common';
 import ActionSection from '@/Components/ActionSection';
+import { EmptyState } from '@/Components/ui';
 
 interface Props {
   entitlements: AccountEntitlements;
@@ -23,7 +24,7 @@ export default function EntitlementsCard({ entitlements }: Props) {
       description="The communities of this site may open spaces for you because of what your connected account holds."
     >
       {entitlements.keys.length === 0 ? (
-        <p className="text-sm">Nothing yet.</p>
+        <EmptyState size="inline" title="Nothing yet" description="What the provider reports for your account will show here." />
       ) : (
         <ul aria-label="What your account gives access to" className="flex flex-wrap gap-2">
           {entitlements.keys.map((key) => (

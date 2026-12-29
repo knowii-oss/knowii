@@ -54,6 +54,13 @@ describe('Online lists in a side panel (#1299)', () => {
     expect(screen.getByRole('link', { name: 'Change it in your profile' })).toHaveClass('touch-target');
   });
 
+  it('shows no number while nobody is online (#1589)', () => {
+    render(<OnlineMembers communitySlug="tests" members={[]} hidden={false} headingId="online" />);
+
+    expect(screen.getByRole('heading', { name: 'Online now' })).toBeInTheDocument();
+    expect(screen.getByText('Nobody is online')).toBeInTheDocument();
+  });
+
   it('turns "and N more" under the navigation into a button that shows everybody', async () => {
     render(<OnlineMembers communitySlug="tests" members={members} hidden={false} headingId="online" />);
 

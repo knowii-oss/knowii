@@ -1,8 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { InviteLink, InviteLinkUse } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
-import { FaUserPlus } from 'react-icons/fa6';
-import { Avatar, Dialog, DialogCloseButton, EmptyState, LoadMoreButton, RelativeTime } from '@/Components/ui';
+import {
+  Avatar,
+  cn,
+  Dialog,
+  DialogCloseButton,
+  EmptyState,
+  focusTargetClasses,
+  LoadError,
+  LoadMoreButton,
+  RelativeTime,
+} from '@/Components/ui';
 import { INVITE_LINK_WORDS } from './invite-link-words';
 
 // The entries of one page of the list
@@ -26,7 +35,11 @@ export function InviteLinkUsesDialog({ communityCuid, link, open, onClose }: Inv
   const [uses, setUses] = useState<InviteLinkUse[]>([]);
   const [nextOffset, setNextOffset] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  // A list that did not come is not an empty list (#1589)
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const place = useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = useState('');
   const linkCuid = link.cuid;
 
@@ -37,8 +50,8 @@ export function InviteLinkUsesDialog({ communityCuid, link, open, onClose }: Inv
         return;
       }
       setLoading(false);
+      setFailed(!result.ok);
       if (!result.ok) {
-        setError(result.message);
         return;
       }
       setUses(result.data.items);
@@ -47,13 +60,14 @@ export function InviteLinkUsesDialog({ communityCuid, link, open, onClose }: Inv
     return () => {
       active = false;
     };
-  }, [communityCuid, linkCuid]);
+  }, [communityCuid, linkCuid, tries]);
 
   const loadMore = async () => {
     if (nextOffset === null || loading) {
       return;
     }
     setLoading(true);
+    setError(null);
     const result = await knowiiApiClient.communities.inviteLinks.uses(communityCuid, linkCuid, PAGE_SIZE, nextOffset);
     setLoading(false);
     if (!result.ok) {
@@ -72,14 +86,24 @@ export function InviteLinkUsesDialog({ communityCuid, link, open, onClose }: Inv
       title={INVITE_LINK_WORDS.whoJoinedTitle(link.name)}
       footer={<DialogCloseButton variant="primary">{INVITE_LINK_WORDS.close}</DialogCloseButton>}
     >
-      <div className="flex flex-col gap-4">
+      <div ref={place} tabIndex={-1} className={cn('flex flex-col gap-4', focusTargetClasses)}>
         {error && (
           <p role="alert" className="text-sm text-danger-text">
             {error}
           </p>
         )}
-        {!loading && error === null && uses.length === 0 ? (
-          <EmptyState icon={<FaUserPlus aria-hidden="true" />} title={INVITE_LINK_WORDS.whoJoinedEmpty} />
+        {failed ? (
+          <LoadError
+            message={INVITE_LINK_WORDS.whoJoinedNotLoaded}
+            retrying={loading}
+            onRetry={() => {
+              setLoading(true);
+              setTries((all) => all + 1);
+            }}
+            focusAfterLoad={() => place.current}
+          />
+        ) : !loading && uses.length === 0 ? (
+          <EmptyState size="inline" title={INVITE_LINK_WORDS.whoJoinedEmpty} />
         ) : (
           <ul className="flex flex-col divide-y divide-border" aria-label={INVITE_LINK_WORDS.whoJoined} aria-busy={loading}>
             {uses.map((use) => (

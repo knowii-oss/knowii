@@ -116,6 +116,7 @@ export const EVENT_WORDS = {
   nobodyAnswered: (answer: EventAnswerValue) => `Nobody answered ${ANSWER_NAMES[answer]} yet`,
   // For screen readers, while the names load
   answersLoading: 'Loading the answers',
+  answersNotLoaded: 'The answers did not load.',
   // The name of the list of the members: "Members who answered Yes"
   answersList: (answer: EventAnswerValue) => `Members who answered ${ANSWER_NAMES[answer]}`,
 

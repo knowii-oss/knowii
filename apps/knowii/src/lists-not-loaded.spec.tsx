@@ -2,12 +2,15 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ApiResult, Space, SpaceGroup } from '@knowii/common';
+import type { ApiResult, Community, CommunityMember, InviteLink, Space, SpaceEvent, SpaceGroup } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { CommunityMembersManager } from '@/Components/Communities/CommunityMembersManager';
 import { InviteLinksManager } from '@/Components/Communities/InviteLinksManager';
+import { MemberTagsDialog } from '@/Components/Communities/MemberTagsDialog';
 import { MemberTagsManager } from '@/Components/Communities/MemberTagsManager';
 import { NewMembersSetting } from '@/Components/Communities/NewMembersSetting';
+import { EventAnswersDialog } from '@/Components/Events/EventAnswersDialog';
+import { InviteLinkUsesDialog } from '@/Components/InviteLinks/InviteLinkUsesDialog';
 import { CourseMaterials } from '@/Components/SpacePages/CourseMaterials';
 import { SpaceDialog } from '@/Components/Spaces/SpaceDialog';
 import { Toaster } from '@/Components/ui';
@@ -28,7 +31,7 @@ vi.mock('@inertiajs/react', () => ({
 }));
 vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }: { children: ReactNode }) => <main>{children}</main> }));
 
-const { accessGroups, inviteLinks, invitationImports, invitations, materials, members, memberTags, onboarding } =
+const { accessGroups, events, inviteLinks, invitationImports, invitations, materials, members, memberTags, onboarding } =
   knowiiApiClient.communities;
 const nothing = () => undefined;
 const good = <T,>(data: T): ApiResult<T> => ({ ok: true, message: '', data });
@@ -73,7 +76,7 @@ const LISTS: Record<string, List> = {
       />
     ),
     message: 'The access groups did not load.',
-    none: /This community has no access group yet/,
+    none: 'No access groups yet',
   },
   'the admins who can own the community': {
     load: () => vi.spyOn(members, 'list'),
@@ -116,7 +119,44 @@ const LISTS: Record<string, List> = {
     empty: [],
     view: <CourseMaterials communityCuid="c" spaceCuid="s" targets={[{ pageCuid: null }]} canManage />,
     message: 'The materials did not load.',
-    none: 'No materials yet.',
+    none: 'No materials yet',
+  },
+  'the tags that a member can get': {
+    load: () => vi.spyOn(memberTags, 'list'),
+    empty: [],
+    view: (
+      <MemberTagsDialog
+        communityCuid="c"
+        member={{ cuid: 'u', name: 'Ursula', username: 'ursula', tags: [] } as unknown as CommunityMember}
+        onClose={nothing}
+        onChange={nothing}
+      />
+    ),
+    message: 'The member tags did not load.',
+    none: 'No member tags yet',
+  },
+  'the people who joined through a link': {
+    load: () => vi.spyOn(inviteLinks, 'uses'),
+    empty: page(),
+    view: <InviteLinkUsesDialog communityCuid="c" link={{ cuid: 'l1', name: 'Newsletter' } as InviteLink} open onClose={nothing} />,
+    message: 'The people who joined did not load.',
+    none: 'Nobody joined through this link, or they left.',
+  },
+  'the answers of an event': {
+    load: () => vi.spyOn(events.answers, 'list'),
+    empty: { ...page(), counts: { yes: 0, no: 0, replay: 0 } },
+    view: (
+      <EventAnswersDialog
+        open
+        community={{ cuid: 'c', slug: 'tests' } as Community}
+        space={{ cuid: 's' } as Space}
+        event={{ cuid: 'e1', capacity: null, replay_expected: false } as SpaceEvent}
+        onClose={nothing}
+        onGone={nothing}
+      />
+    ),
+    message: 'The answers did not load.',
+    none: 'Nobody answered Yes yet',
   },
 };
 

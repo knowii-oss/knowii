@@ -1,7 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Community, EventAnswerCounts, EventAnswerMember, Space, SpaceEvent } from '@knowii/common';
 import { EVENT_ANSWERS_PER_PAGE, HttpStatus, knowiiApiClient } from '@knowii/common';
-import { Dialog, EmptyState, InputError, LoadMoreButton, SegmentedControl, Skeleton, useFocusAfterRender } from '@/Components/ui';
+import {
+  Dialog,
+  EmptyState,
+  focusTargetClasses,
+  InputError,
+  LoadError,
+  LoadMoreButton,
+  SegmentedControl,
+  Skeleton,
+  useFocusAfterRender,
+} from '@/Components/ui';
 import { EVENT_WORDS } from './event-words';
 import { EventMemberLine } from './EventMemberLine';
 
@@ -60,6 +70,8 @@ function EventAnswersList({ community, space, event, onGone }: EventAnswersListP
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The first names did not come: never "Nobody answered" (#1589)
+  const [listFailed, setListFailed] = useState(false);
   const [status, setStatus] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
   const focusAfterRender = useFocusAfterRender();
@@ -82,7 +94,7 @@ function EventAnswersList({ community, space, event, onGone }: EventAnswersListP
    * What the server answered: the names of the part. Null: the answer came too late, the load failed, or the list is no
    * longer for this reader
    */
-  const take = (mine: number, result: Part): EventAnswerMember[] | null => {
+  const take = (mine: number, result: Part, isFirst: boolean): EventAnswerMember[] | null => {
     if (closed.current || mine !== request.current) {
       return null;
     }
@@ -91,12 +103,14 @@ function EventAnswersList({ community, space, event, onGone }: EventAnswersListP
         onGone();
         return null;
       }
-      // The words of the server
-      setError(result.message);
+      setListFailed(isFirst);
+      // The names on the screen stay, and "Load more" is there for the next try
+      setError(isFirst ? null : result.message);
       setLoading(false);
       setLoadingMore(false);
       return null;
     }
+    setListFailed(false);
     setCounts(result.data.counts);
     setNextOffset(result.data.pagination.nextOffset);
     return result.data.items;
@@ -105,7 +119,7 @@ function EventAnswersList({ community, space, event, onGone }: EventAnswersListP
   const loadFirst = (which: NamedAnswer) => {
     const { mine, part } = ask(which, 0);
     void part.then((result) => {
-      const items = take(mine, result);
+      const items = take(mine, result, true);
       if (items !== null) {
         setMembers(items);
         setLoading(false);
@@ -132,6 +146,7 @@ function EventAnswersList({ community, space, event, onGone }: EventAnswersListP
     setLoading(true);
     setLoadingMore(false);
     setError(null);
+    setListFailed(false);
     setStatus('');
     loadFirst(which);
   };
@@ -144,7 +159,7 @@ function EventAnswersList({ community, space, event, onGone }: EventAnswersListP
     setError(null);
     setStatus('');
     const { mine, part } = ask(answer, nextOffset);
-    const items = take(mine, await part);
+    const items = take(mine, await part, false);
     if (items === null) {
       return;
     }
@@ -188,7 +203,7 @@ function EventAnswersList({ community, space, event, onGone }: EventAnswersListP
       )}
 
       {/* The place of the names. The skeleton is next to it, never inside: what a busy element holds may not be read */}
-      <div ref={listRef} aria-busy={loading} data-slot="event-answers-list">
+      <div ref={listRef} tabIndex={-1} className={focusTargetClasses} aria-busy={loading} data-slot="event-answers-list">
         {!loading && members.length > 0 && (
           <ul aria-label={EVENT_WORDS.answersList(answer)} className="flex flex-col gap-3">
             {members.map((member) => (
@@ -198,9 +213,9 @@ function EventAnswersList({ community, space, event, onGone }: EventAnswersListP
             ))}
           </ul>
         )}
-        {!loading && members.length === 0 && error === null && <EmptyState title={EVENT_WORDS.nobodyAnswered(answer)} />}
+        {!loading && members.length === 0 && !listFailed && <EmptyState size="inline" title={EVENT_WORDS.nobodyAnswered(answer)} />}
       </div>
-      {loading && <Skeleton label={EVENT_WORDS.answersLoading} rows={5} lines={1} avatar />}
+      {loading && !listFailed && <Skeleton label={EVENT_WORDS.answersLoading} rows={5} lines={1} avatar />}
 
       {!loading && nextOffset !== null && (
         <LoadMoreButton onClick={() => void loadMore()} loading={loadingMore}>
@@ -218,7 +233,19 @@ function EventAnswersList({ community, space, event, onGone }: EventAnswersListP
       <p role="status" aria-live="polite" className="sr-only">
         {status}
       </p>
-      <InputError message={error ?? undefined} />
+      {listFailed ? (
+        <LoadError
+          message={EVENT_WORDS.answersNotLoaded}
+          retrying={loading}
+          onRetry={() => {
+            setLoading(true);
+            loadFirst(answer);
+          }}
+          focusAfterLoad={() => listRef.current}
+        />
+      ) : (
+        <InputError message={error ?? undefined} />
+      )}
     </div>
   );
 }

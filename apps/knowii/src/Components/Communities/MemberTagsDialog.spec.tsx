@@ -121,9 +121,8 @@ describe('MemberTagsDialog (#1389)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Tags of Ursula' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Tags of Ursula' });
-    expect(await within(dialog).findByText(/This community has no member tags yet/)).toHaveTextContent(
-      'section "Member tags" of the settings',
-    );
+    expect(await within(dialog).findByText('No member tags yet')).toBeInTheDocument();
+    expect(dialog).toHaveTextContent('The owner and the admins create them in the section "Member tags" of the settings.');
     expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
   });
 

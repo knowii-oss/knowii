@@ -284,7 +284,7 @@ export function SpaceTreeEditor({
             />
             <CardBody>
               {spaces.length === 0 ? (
-                <p className="text-sm text-muted">No spaces to show in this group.</p>
+                <EmptyState size="inline" title="No spaces to show in this group" />
               ) : (
                 <ul className="flex flex-col gap-2" aria-label={`Spaces of ${group.name}`}>
                   {spaces.map((space, spaceIndex) => (

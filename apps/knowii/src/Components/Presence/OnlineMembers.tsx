@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from '@inertiajs/react';
 import type { PresenceMember } from '@knowii/common';
 import { USER_PROFILE_URL } from '@knowii/common';
-import { cn } from '@/Components/ui';
+import { cn, EmptyState } from '@/Components/ui';
 import { OnlineListPanel } from './OnlineListPanel';
 import { PresenceAvatars } from './PresenceAvatars';
 
@@ -24,10 +24,10 @@ export function OnlineMembers({ communitySlug, members, hidden, headingId, class
   return (
     <section aria-labelledby={headingId} className={cn('flex flex-col gap-2', className)}>
       <h2 id={headingId} className="px-2 text-xs font-bold tracking-wide text-muted uppercase">
-        Online now ({members.length})
+        Online now{members.length > 0 && ` (${members.length})`}
       </h2>
       {members.length === 0 ? (
-        <p className="px-2 text-sm text-muted">Nobody is online.</p>
+        <EmptyState size="inline" className="px-2" title="Nobody is online" />
       ) : (
         <PresenceAvatars
           communitySlug={communitySlug}

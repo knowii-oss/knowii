@@ -20,7 +20,7 @@ describe('EntitlementsCard (#1386)', () => {
   it('says so when there is nothing yet and the account was never checked', () => {
     render(<EntitlementsCard entitlements={{ keys: [], checked_at: null }} />);
 
-    expect(screen.getByText('Nothing yet.')).toBeInTheDocument();
+    expect(screen.getByText('Nothing yet')).toBeInTheDocument();
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
     expect(screen.getByText(/Not checked yet\./)).toBeInTheDocument();
   });

@@ -40,7 +40,8 @@ describe('the ways in of the lock screen editor (#1421, design 6.4 point 3, 6.5 
   it('no way in yet: the sentence of the design, and "Add a way in" puts the focus on the name of the new one', async () => {
     const { container } = render(<Harness waysIn={[]} />);
 
-    expect(screen.getByText('No way in yet. Without one, the lock screen tells members to ask the team.')).toBeInTheDocument();
+    expect(screen.getByText('No way in yet')).toBeInTheDocument();
+    expect(screen.getByText('Without one, the lock screen tells members to ask the team.')).toBeInTheDocument();
     expect((await axe.run(container, AXE_OPTIONS)).violations).toEqual([]);
 
     await userEvent.click(screen.getByRole('button', { name: 'Add a way in' }));

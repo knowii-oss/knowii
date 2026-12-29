@@ -12,6 +12,7 @@ import {
   focusTargetClasses,
   InputError,
   InputLabel,
+  EmptyState,
   LoadError,
   LoadMoreButton,
   neighbourOf,
@@ -359,9 +360,11 @@ export function GroupMembersDialog(props: { communityCuid: string; group: Access
       ) : members.length === 0 ? (
         // The last one of the list can go while "Show more" has other people
         pagination?.nextOffset == null && (
-          <p className="mt-4 text-sm text-muted">
-            {endsBefore === null ? 'No members in this group yet.' : `No access to this group ends in the next ${SOON_DAYS} days.`}
-          </p>
+          <EmptyState
+            size="inline"
+            className="mt-4"
+            title={endsBefore === null ? 'No members in this group yet' : `No access to this group ends in the next ${SOON_DAYS} days`}
+          />
         )
       ) : (
         <ul className="mt-4 flex flex-col divide-y divide-border" aria-label={`Members of ${group?.name ?? ''}`}>

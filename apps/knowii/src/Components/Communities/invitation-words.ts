@@ -46,6 +46,8 @@ export const INVITATION_WORDS = {
   downloadTemplate: 'Download a template',
   earlierImports: 'Earlier imports',
   noImport: 'No import yet',
+  noImportText: 'Each file that you upload will show here, with what happened to its rows.',
+  pendingEmpty: 'Invitations wait here until the person opens the link of the email.',
   importsNotLoaded: 'The imports did not load.',
   // Empty when both lists are there
   choicesNotLoaded: (groups: boolean, tags: boolean) =>

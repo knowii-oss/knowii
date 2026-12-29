@@ -22,6 +22,7 @@ import {
   CardHeader,
   ConfirmDialog,
   Dialog,
+  EmptyState,
   focusTargetClasses,
   InputError,
   neighbourOf,
@@ -356,7 +357,7 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
                   {items.map((material, index) => row(target, material, index, items.length))}
                 </ul>
               ) : (
-                <p className="text-sm text-muted">No materials yet.</p>
+                <EmptyState size="inline" title="No materials yet" />
               )}
               {canManage && items.length < MAX_COURSE_MATERIALS_PER_TARGET && (
                 <div>

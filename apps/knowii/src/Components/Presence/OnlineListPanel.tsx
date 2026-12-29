@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from '@inertiajs/react';
 import type { PresenceMember } from '@knowii/common';
 import { MEMBER_URL } from '@knowii/common';
-import { Avatar, Dot, Drawer, TextInput } from '@/Components/ui';
+import { Avatar, Dot, Drawer, EmptyState, TextInput } from '@/Components/ui';
 
 export interface OnlineListPanelProps {
   open: boolean;
@@ -27,7 +27,13 @@ export function OnlineListPanel({ open, onClose, title, communitySlug, members }
   const shown = needle === '' ? sorted : sorted.filter((member) => `${member.name} ${member.username}`.toLowerCase().includes(needle));
 
   return (
-    <Drawer open={open} onClose={onClose} side="right" closeLabel="Close the list" title={`${title} (${members.length})`}>
+    <Drawer
+      open={open}
+      onClose={onClose}
+      side="right"
+      closeLabel="Close the list"
+      title={members.length === 0 ? title : `${title} (${members.length})`}
+    >
       <div className="flex flex-col gap-3">
         {members.length > SEARCH_FROM && (
           <div>
@@ -45,7 +51,7 @@ export function OnlineListPanel({ open, onClose, title, communitySlug, members }
           </div>
         )}
         {shown.length === 0 ? (
-          <p className="text-sm text-muted">{members.length === 0 ? 'Nobody is online.' : 'No member matches.'}</p>
+          <EmptyState size="inline" title={members.length === 0 ? 'Nobody is online' : 'No member matches'} />
         ) : (
           <ul aria-label={title} className="flex flex-col gap-1">
             {shown.map((member) => (

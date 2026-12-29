@@ -8,7 +8,7 @@ import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
 import { EMAIL_SETTINGS_WORDS } from '@/Components/Notifications/email-settings-words';
 import { EmailStatusBox } from '@/Components/Notifications/EmailStatusBox';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Divider, PageHeading, sentence } from '@/Components/ui';
+import { Divider, EmptyState, PageHeading, sentence } from '@/Components/ui';
 import { EmailSettingsForm } from '@/Pages/Profile/Partials/EmailSettingsForm';
 import { PopupsForm } from '@/Pages/Profile/Partials/PopupsForm';
 import { SpaceLevelsForm } from '@/Pages/Profile/Partials/SpaceLevelsForm';
@@ -102,7 +102,7 @@ export default function NotificationSettings({ communities }: Props) {
       <Divider className="my-10" />
 
       {communities.length === 0 ? (
-        <p>You do not belong to a community yet.</p>
+        <EmptyState size="inline" title="You do not belong to a community" description="When you join one, its spaces show here." />
       ) : (
         communities.map((community, index) => (
           <div key={community.cuid}>

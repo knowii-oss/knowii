@@ -84,7 +84,7 @@ describe('the way to comment of a person who is not a member (#1578)', () => {
   it('a signed-in person who is not a member of an open community: "Join to comment", with what joining does', () => {
     renderSection({ visitor: false, community: community() });
 
-    expect(screen.getByText('No comments yet.')).toBeInTheDocument();
+    expect(screen.getByText('No comments yet')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Join to comment' })).toHaveAccessibleDescription(
       'Members see your name and profile. You can leave at any time.',
     );

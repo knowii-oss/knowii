@@ -16,7 +16,7 @@ export const canHoldLessonComments = (type: SpaceType) => type === 'course' || t
  * The words of the comments on lessons and pages (#1440)
  */
 export const LESSON_COMMENTS_WORDS = {
-  empty: (kind: LessonKind) => (kind === 'lesson' ? 'No comments yet. Ask a question, or say what helped you.' : 'No comments yet.'),
+  empty: (kind: LessonKind) => (kind === 'lesson' ? 'Ask a question, or say what helped you.' : undefined),
   afterQuiz: 'The comments open after you answer the quiz, because they can give its answers away.',
   goToQuiz: 'Go to the quiz',
   // For a screen reader, after the first answer

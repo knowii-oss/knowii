@@ -549,7 +549,7 @@ export function CommunityMembersManager({
               <Skeleton label="Loading the members" rows={MEMBERS_SKELETON_ROWS} avatar />
             )
           ) : !loading && members.length === 0 ? (
-            <EmptyState title={query === '' ? 'No members yet' : 'No member matches this search'} />
+            <EmptyState size="inline" title={query === '' ? 'No members yet' : 'No member matches this search'} />
           ) : (
             <ul ref={membersRef} className="flex flex-col divide-y divide-border" aria-label="Members" aria-busy={loading}>
               {members.map((member) => {
@@ -658,7 +658,7 @@ export function CommunityMembersManager({
                 focusAfterLoad={() => document.getElementById('invitations-title')}
               />
             ) : invitations.length === 0 ? (
-              <p className="text-sm text-muted">No pending invitations.</p>
+              <EmptyState size="inline" title="No pending invitations" description={INVITATION_WORDS.pendingEmpty} />
             ) : (
               <ul ref={invitationsRef} className="flex flex-col divide-y divide-border" aria-label="Pending invitations">
                 {invitations.map((invitation) => (

@@ -81,7 +81,8 @@ describe('open comments', () => {
       .mockResolvedValue({ ok: true, message: '', data: { ...question, body: 'Mine' } });
     render(section({ comments: empty }));
 
-    expect(screen.getByText('No comments yet. Ask a question, or say what helped you.')).toBeInTheDocument();
+    expect(screen.getByText('No comments yet')).toBeInTheDocument();
+    expect(screen.getByText('Ask a question, or say what helped you.')).toBeInTheDocument();
     await userEvent.type(screen.getByRole('textbox', { name: 'Write a comment' }), 'Mine');
     await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
 
@@ -97,7 +98,7 @@ describe('open comments', () => {
   it('gives a person who cannot comment the plain words and the way to comment', () => {
     render(section({ comments: empty, permissions: { ...member, canComment: false }, community: { ...community, is_member: false } }));
 
-    expect(screen.getByText('No comments yet.')).toBeInTheDocument();
+    expect(screen.getByText('No comments yet')).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByText(/off/)).toBeNull();
   });

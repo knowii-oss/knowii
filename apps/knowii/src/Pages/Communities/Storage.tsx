@@ -65,7 +65,7 @@ export default function CommunityStoragePage({ community, storage }: CommunitySt
           <CardHeader title={<span id="largest-title">Largest files</span>} />
           <CardBody>
             {storage.largest_files.length === 0 ? (
-              <EmptyState title="No files yet" description="The largest images and files will show here, with their place." />
+              <EmptyState size="inline" title="No files yet" description="The largest images and files will show here, with their place." />
             ) : (
               <>
                 <p className="mb-6 text-sm text-muted">

@@ -22,6 +22,7 @@ import {
   useAppData,
 } from '@knowii/common';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { NO_ACCESS_GROUPS } from '@/Components/Communities/access-group-words';
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
 import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
 import { canHoldLessonComments, LESSON_COMMENTS_WORDS, lessonKind } from '@/Components/LessonComments/lesson-comments-words';
@@ -31,6 +32,7 @@ import {
   Checkbox,
   Dialog,
   DialogCloseButton,
+  EmptyState,
   InputError,
   InputLabel,
   LoadError,
@@ -527,7 +529,7 @@ export function SpaceDialog({
               ) : accessGroups === null ? (
                 <p className="mt-2 text-sm text-muted">Loading the access groups…</p>
               ) : accessGroups.length === 0 ? (
-                <p className="mt-2 text-sm">This community has no access group yet. Create one in the settings first.</p>
+                <EmptyState size="inline" className="mt-2" title={NO_ACCESS_GROUPS.title} description={NO_ACCESS_GROUPS.description} />
               ) : (
                 <Controller
                   name="access_groups"

@@ -34,6 +34,7 @@ import {
   DialogCloseButton,
 } from '@/Components/ui';
 import { GroupMembersDialog } from './GroupMembersDialog';
+import { NO_ACCESS_GROUPS } from './access-group-words';
 import { ONBOARDING_WORDS } from './onboarding-texts';
 import { refusalBesideFields } from '@/refusal-words';
 
@@ -344,7 +345,12 @@ function GroupSpaceGroupsDialog(props: { communityCuid: string; group: AccessGro
           ) : spaceGroups === null ? (
             <p className="mt-2 text-sm text-muted">Loading the space groups…</p>
           ) : spaceGroups.length === 0 ? (
-            <p className="mt-2 text-sm">This community has no space group yet.</p>
+            <EmptyState
+              size="inline"
+              className="mt-2"
+              title="No space groups yet"
+              description='Add the first space of the community in "Spaces". It brings its group.'
+            />
           ) : (
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               {spaceGroups.map((spaceGroup) => (
@@ -581,7 +587,15 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
             focusAfterLoad={() => document.getElementById('access-groups-title')}
           />
         ) : groups !== null && groups.length === 0 ? (
-          <EmptyState title="No access groups yet" description="Create a group, add members to it, then give it spaces." />
+          <EmptyState
+            size="inline"
+            title={NO_ACCESS_GROUPS.title}
+            description={
+              permissions.canManageAccessGroups
+                ? 'Create a group with the form above, add members to it, then give it spaces.'
+                : 'The owner and the admins create them.'
+            }
+          />
         ) : (
           <ul className="flex flex-col divide-y divide-border" aria-label="Access groups">
             {(groups ?? []).map((group) => (

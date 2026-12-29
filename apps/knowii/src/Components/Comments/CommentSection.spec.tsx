@@ -226,9 +226,15 @@ describe('CommentSection', () => {
     renderSection({ initialComments: [], emptyText: 'Ask a question.' });
     expect(screen.getByText('Ask a question.')).toBeInTheDocument();
     cleanup();
+    renderSection({ initialComments: [] });
+    expect(screen.getByText('Write the first one.')).toBeInTheDocument();
+    cleanup();
+    renderSection({ initialComments: [], canComment: false });
+    expect(screen.queryByText('Write the first one.')).toBeNull();
+    cleanup();
     renderSection({ initialComments: [], emptyText: 'Ask a question.', canComment: false });
     expect(screen.queryByText('Ask a question.')).toBeNull();
-    expect(screen.getByText('No comments yet.')).toBeInTheDocument();
+    expect(screen.getByText('No comments yet')).toBeInTheDocument();
   });
 
   it('puts the focus back in the field after a comment is sent with the keyboard (#1618)', async () => {

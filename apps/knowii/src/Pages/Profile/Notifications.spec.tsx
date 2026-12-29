@@ -154,7 +154,7 @@ describe('the notification settings page (#1497)', () => {
   it('says so when the member belongs to no community', () => {
     renderPage([]);
 
-    expect(screen.getByText('You do not belong to a community yet.')).toBeInTheDocument();
+    expect(screen.getByText('You do not belong to a community')).toBeInTheDocument();
   });
 
   it('offers Everything for a discussion space and a chat space only', async () => {

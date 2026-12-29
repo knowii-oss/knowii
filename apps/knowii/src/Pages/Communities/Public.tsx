@@ -10,7 +10,7 @@ import { NextEvents } from '@/Components/Events/NextEvents';
 import { MemberIdentity } from '@/Components/Members/MemberIdentity';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Card, CardBody, CardHeader, PageHeading, RelativeTime } from '@/Components/ui';
+import { Card, CardBody, CardHeader, EmptyState, PageHeading, RelativeTime } from '@/Components/ui';
 
 interface Props {
   // The public shape: no member count, no rights, no settings (#1485)
@@ -87,7 +87,7 @@ export default function PublicCommunityPage({ community, spaceGroups, newestPost
                   ))}
                 </ul>
               ) : (
-                <p className="text-sm text-muted">No posts yet.</p>
+                <EmptyState size="inline" title="No posts yet" description="The newest posts of the public spaces will show here." />
               )}
             </CardBody>
           </Card>
