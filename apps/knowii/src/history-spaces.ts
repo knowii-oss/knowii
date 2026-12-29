@@ -21,7 +21,7 @@ import { forgetTextsOfClosedSpaces, forgetTextsOfCommunity } from './typed-texts
  * To forget the key changes nothing on the screen: no visit starts, and an open form keeps its text. The key is one for the
  * whole history of the tab, so the pages of the other spaces are asked again too.
  *
- * What the member typed in a chat space and did not send goes too (typed-texts.ts): at a navigation without the space, and
+ * What the member typed in a chat space, or as a comment in a space, and did not send goes too (typed-texts.ts): at a navigation without the space, and
  * for the whole community, its conversations too, at each page that says that the reader is not a member of it. Not at the
  * other refusals, which can be a wrong address, and not at case 3, which says nothing of an access.
  *

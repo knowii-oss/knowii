@@ -1,5 +1,5 @@
 /**
- * A text that a member types: a message, a reply or an edit. It lives outside the field, so it stays when the field goes
+ * A text that a member types: a message, a comment, a reply or an edit. It lives outside the field, so it stays when the field goes
  * away and comes back in another place (#1582)
  */
 export interface TypedText {
@@ -10,37 +10,44 @@ export interface TypedText {
    * Whether the member changed the text that it started with
    */
   changed: () => boolean;
+  /**
+   * Back to the text that it started with
+   */
+  reset: () => void;
 }
 
 export function typedText(start = ''): TypedText {
   let text = start;
   const listeners = new Set<() => void>();
+  const set = (next: string) => {
+    if (next !== text) {
+      text = next;
+      listeners.forEach((listener) => listener());
+    }
+  };
   return {
     get: () => text,
-    set: (next) => {
-      if (next !== text) {
-        text = next;
-        listeners.forEach((listener) => listener());
-      }
-    },
+    set,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     changed: () => text !== start,
+    reset: () => set(start),
   };
 }
 
 /**
- * The texts of one room that are not sent: the message, one reply per thread, one edit per message
+ * The texts of one place that are not sent. In a chat: the message, one reply per thread, one edit per message. Under a post, an event, a
+ * lesson or a resource (#1589): the comment, one reply per comment that it answers, one edit per comment
  */
-export interface RoomTexts {
+export interface PlaceTexts {
   /**
-   * The text of the message field (null), or of the reply field of the thread with this cuid
+   * The text of the field of a message or of a comment (null), or of the reply field of the chat thread with this cuid
    */
   field: (threadCuid: string | null) => TypedText;
   /**
-   * The edit of a message: what the member typed before, else the text of the message
+   * The edit of a message or of a comment: what the member typed before, else its text of now
    */
   startEdit: (messageCuid: string, body: string) => TypedText;
   edit: (messageCuid: string) => TypedText | null;
@@ -48,67 +55,92 @@ export interface RoomTexts {
    * Forgets an edit that is saved or cancelled. A newer edit of the same message stays
    */
   endEdit: (messageCuid: string, text: TypedText | null) => void;
+  /**
+   * The answer to a comment: what the member typed before, else its first words (the name of the person that it answers)
+   */
+  startReply: (commentCuid: string, start: string) => TypedText;
+  reply: (commentCuid: string) => TypedText | null;
+  endReply: (commentCuid: string, text: TypedText | null) => void;
 }
 
-function roomTexts(): RoomTexts {
+/**
+ * Texts that start with some words, by the cuid of what they are about
+ */
+function startedTexts() {
+  const texts = new Map<string, TypedText>();
+  return {
+    start: (cuid: string, start: string): TypedText => {
+      const known = texts.get(cuid);
+      const text = known && (known.changed() || known.get() === start) ? known : typedText(start);
+      texts.set(cuid, text);
+      return text;
+    },
+    get: (cuid: string): TypedText | null => texts.get(cuid) ?? null,
+    end: (cuid: string, text: TypedText | null): void => {
+      if (texts.get(cuid) === text) {
+        texts.delete(cuid);
+      }
+    },
+  };
+}
+
+function placeTexts(): PlaceTexts {
   const fields = new Map<string | null, TypedText>();
-  const edits = new Map<string, TypedText>();
+  const edits = startedTexts();
+  const replies = startedTexts();
   return {
     field: (threadCuid) => {
       const text = fields.get(threadCuid) ?? typedText();
       fields.set(threadCuid, text);
       return text;
     },
-    startEdit: (messageCuid, body) => {
-      const known = edits.get(messageCuid);
-      const text = known?.changed() ? known : typedText(body);
-      edits.set(messageCuid, text);
-      return text;
-    },
-    edit: (messageCuid) => edits.get(messageCuid) ?? null,
-    endEdit: (messageCuid, text) => {
-      if (edits.get(messageCuid) === text) {
-        edits.delete(messageCuid);
-      }
-    },
+    startEdit: edits.start,
+    edit: edits.get,
+    endEdit: edits.end,
+    startReply: replies.start,
+    reply: replies.get,
+    endReply: replies.end,
   };
 }
 
 /**
- * Where a room is. The community has its address too: the page that the server refuses says no more than its address
+ * Where a text is typed. The community has its address too: the page that the server refuses says no more than its address
  */
-export interface RoomPlace {
+export interface TextPlace {
   communityCuid: string;
   communitySlug: string;
-  roomCuid: string;
   /**
-   * A chat space, which the navigation of its community names. Else a conversation of direct messages
+   * The chat space, the conversation, or the item that the comments are about
    */
-  isSpace: boolean;
+  cuid: string;
+  /**
+   * The space, which the navigation of its community names. Null: a conversation of direct messages
+   */
+  spaceCuid: string | null;
 }
 
-const rooms = new Map<string, { place: RoomPlace; texts: RoomTexts }>();
+const places = new Map<string, { place: TextPlace; texts: PlaceTexts }>();
 
-function forgetRooms(isClosed: (place: RoomPlace) => boolean): void {
-  rooms.forEach(({ place }, key) => {
+function forgetPlaces(isClosed: (place: TextPlace) => boolean): void {
+  places.forEach(({ place }, key) => {
     if (isClosed(place)) {
-      rooms.delete(key);
+      places.delete(key);
     }
   });
 }
 
 /**
- * The texts of a room, for one account. They are in the memory of the tab: they stay when the page of the room goes away
+ * The texts of a place, for one account. They are in the memory of the tab: they stay when the page of the place goes away
  * and comes back ("Back", another space), until the tab loads the application again. Nothing is written in the browser.
  *
  * The tab forgets them where it forgets the pages of its history: all of them at a page for another account or for no
  * account (history-account.ts), and those of a space or of a community when a page says that the access ended
  * (history-spaces.ts)
  */
-export function textsOfRoom(accountCuid: string | null, place: RoomPlace): RoomTexts {
-  const key = `${accountCuid ?? ''} ${place.roomCuid}`;
-  const texts = rooms.get(key)?.texts ?? roomTexts();
-  rooms.set(key, { place, texts });
+export function textsOf(accountCuid: string | null, place: TextPlace): PlaceTexts {
+  const key = `${accountCuid ?? ''} ${place.cuid}`;
+  const texts = places.get(key)?.texts ?? placeTexts();
+  places.set(key, { place, texts });
   return texts;
 }
 
@@ -116,16 +148,16 @@ export function textsOfRoom(accountCuid: string | null, place: RoomPlace): RoomT
  * The texts of the spaces of a community that are not among the ones that the reader can open
  */
 export function forgetTextsOfClosedSpaces(communityCuid: string, openSpaces: ReadonlySet<string>): void {
-  forgetRooms((place) => place.isSpace && place.communityCuid === communityCuid && !openSpaces.has(place.roomCuid));
+  forgetPlaces((place) => place.spaceCuid !== null && place.communityCuid === communityCuid && !openSpaces.has(place.spaceCuid));
 }
 
 /**
- * The texts of every room of a community, its conversations too
+ * The texts of every place of a community, its conversations too
  */
 export function forgetTextsOfCommunity(communitySlug: string): void {
-  forgetRooms((place) => place.communitySlug === communitySlug);
+  forgetPlaces((place) => place.communitySlug === communitySlug);
 }
 
 export function forgetTypedTexts(): void {
-  rooms.clear();
+  places.clear();
 }

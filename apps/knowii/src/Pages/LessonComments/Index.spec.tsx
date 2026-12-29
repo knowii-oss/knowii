@@ -281,6 +281,24 @@ describe('the list of the lesson comments for the team (#1440)', () => {
     expect(screen.getByRole('textbox')).toHaveValue('You can');
   });
 
+  it('has the words that were not sent when the person comes back, until "Cancel" (#1589)', async () => {
+    const lines = () => page([question('q1', 'Ada'), question('q2', 'Ben')]);
+    let view = render(lines());
+    await userEvent.click(screen.getByRole('button', { name: 'Reply to Ada' }));
+    await userEvent.type(screen.getByRole('textbox'), 'You can');
+    view.unmount();
+
+    view = render(lines());
+    expect(screen.getAllByRole('textbox')).toHaveLength(1);
+    expect(within(card('Ada')).getByRole('textbox')).toHaveValue('You can');
+    expect(document.body).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    view.unmount();
+
+    render(lines());
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
   it('drops an update that the server gave before an act of the person', async () => {
     let give: (value: Awaited<ReturnType<typeof api.list>>) => void = () => undefined;
     vi.spyOn(api, 'list').mockReturnValue(new Promise((resolve) => (give = resolve)));

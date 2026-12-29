@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { http, router } from '@inertiajs/react';
-import { textsOfRoom } from './typed-texts';
+import { textsOf } from './typed-texts';
 import { startHistoryOfOneAccount } from './history-account';
 import {
   forgetFreeLessons,
@@ -428,14 +428,14 @@ describe('the pages of the free lessons leave the history when a mark may be gon
   });
 });
 
-describe('the typed texts of a chat go with the access (#1582)', () => {
-  const textOf = (roomCuid: string, communityCuid: string, isSpace = true) =>
-    textsOfRoom('ada', { communityCuid, communitySlug: communityCuid, roomCuid, isSpace }).field(null);
+describe('the typed texts of a chat and of a comment go with the access (#1582, #1589)', () => {
+  const textOf = (cuid: string, communityCuid: string, spaceCuid: string | null = cuid) =>
+    textsOf('ada', { communityCuid, communitySlug: communityCuid, cuid, spaceCuid }).field(null);
   const texts = () => ({
     plans: textOf('plans', 'harbour').get(),
     talk: textOf('talk', 'harbour').get(),
     lounge: textOf('lounge', 'harbour').get(),
-    grace: textOf('grace', 'harbour', false).get(),
+    grace: textOf('grace', 'harbour', null).get(),
     books: textOf('books', 'library').get(),
   });
   const ALL = { plans: 'a', talk: 'b', lounge: 'c', grace: 'd', books: 'e' };
@@ -448,7 +448,7 @@ describe('the typed texts of a chat go with the access (#1582)', () => {
     textOf('plans', 'harbour').set('a');
     textOf('talk', 'harbour').set('b');
     textOf('lounge', 'harbour').set('c');
-    textOf('grace', 'harbour', false).set('d');
+    textOf('grace', 'harbour', null).set('d');
     textOf('books', 'library').set('e');
   });
 

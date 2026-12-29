@@ -32,6 +32,7 @@ import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
 import { contentMenuButton } from '@/Components/Content/ContentMenu';
 import { MemberIdentity, UNDER_NAME } from '@/Components/Members/MemberIdentity';
 import { useIsVisitor } from '@/Components/Reader/Reader';
+import { textsOf } from '@/typed-texts';
 import { onHistoryMove } from '../../history-moves';
 import { CommentWayIn } from './CommentWayIn';
 
@@ -219,8 +220,16 @@ export function CommentSection(props: CommentSectionProps) {
   const { showToast } = useAppData();
   const copyToClipboard = useCopyLink();
   const isVisitor = useIsVisitor();
+  const subjectCuid = commentSubjectCuid(subject);
+  // What the member wrote and did not send: no page that goes away takes it along (#1589)
+  const texts = textsOf(currentUserCuid, {
+    communityCuid: community.cuid,
+    communitySlug: community.slug,
+    cuid: subjectCuid,
+    spaceCuid: subject.spaceCuid,
+  });
   // The comments can close while a member writes (#1440): the field stays with its words, and the note says why nothing goes out
-  const [hasDraft, setHasDraft] = useState(false);
+  const [hasDraft, setHasDraft] = useState(() => texts.field(null).changed());
   // The fields with words that are not sent: the one under the comments, a reply, an edit
   const drafts = useRef(new Set<string>());
   const sayDraft = (field: string, has: boolean) => {
@@ -251,10 +260,17 @@ export function CommentSection(props: CommentSectionProps) {
     loaded: countAll(props.initialComments),
   }));
   // The open reply form: its thread, and the comment or the reply that it answers, as it was when the form opened. A live
-  // update changes neither the form nor its text (#1584)
-  const [replying, setReplying] = useState<{ thread: string; target: Comment } | null>(null);
+  // update changes neither the form nor its text (#1584). `isBack`: the page opened with it, so it does not take the focus
+  const [replying, setReplying] = useState<{ thread: string; target: Comment; isBack?: boolean } | null>(() => {
+    const target = canComment ? allComments(props.initialComments).find((comment) => texts.reply(comment.cuid)?.changed()) : undefined;
+    return target ? { thread: threadOf(props.initialComments, target.cuid) ?? target.cuid, target, isBack: true } : null;
+  });
   const replyForm = useRef<CommentFormHandle>(null);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ cuid: string; isBack?: boolean } | null>(() => {
+    const isOwn = (comment: Comment) => currentUserCuid !== null && comment.deleted_at === null && comment.author?.cuid === currentUserCuid;
+    const target = allComments(props.initialComments).find((comment) => isOwn(comment) && texts.edit(comment.cuid)?.changed());
+    return target ? { cuid: target.cuid, isBack: true } : null;
+  });
   // "Comment posted", for a screen reader: the focus stays in the field, and the new comment comes above it (#1585)
   const [postedText, setPostedText] = useState('');
   const [pendingDeletion, setPendingDeletion] = useState<Comment | null>(null);
@@ -306,7 +322,6 @@ export function CommentSection(props: CommentSectionProps) {
     () => ({ type: 'space' as const, communityCuid: subject.communityCuid, spaceCuid: subject.spaceCuid }),
     [subject.communityCuid, subject.spaceCuid],
   );
-  const subjectCuid = commentSubjectCuid(subject);
 
   // Collapsed threads (#1205), kept per post or resource in the browser. A link to a comment opens its thread.
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => {
@@ -605,10 +620,13 @@ export function CommentSection(props: CommentSectionProps) {
       form.focus();
       return;
     }
-    setReplying({ thread: topLevel.cuid, target: comment });
+    const next = { thread: topLevel.cuid, target: comment };
+    texts.startReply(comment.cuid, replyStart(next));
+    setReplying(next);
   };
 
   const cancelReply = (target: Comment) => {
+    texts.endReply(target.cuid, texts.reply(target.cuid));
     setReplying(null);
     focusAfterRender(() => replyButton(target.cuid));
   };
@@ -625,11 +643,30 @@ export function CommentSection(props: CommentSectionProps) {
 
   const repliedTo = (target: Comment) => (target.deleted_at !== null ? 'a deleted comment' : (target.author?.name ?? 'a deleted member'));
 
+  /**
+   * The answer to a comment or to a reply. Its text is forgotten once it is saved
+   */
+  const answer = async ({ thread, target }: { thread: string; target: Comment }, body: string): Promise<string | null> => {
+    const text = texts.reply(target.cuid);
+    const error = await create(body, thread);
+    if (error === null) {
+      texts.endReply(target.cuid, text);
+    }
+    return error;
+  };
+
+  const startEdit = (comment: Comment) => {
+    texts.startEdit(comment.cuid, comment.body ?? '');
+    setEditing({ cuid: comment.cuid });
+  };
+
   const save = async (target: Comment, body: string): Promise<string | null> => {
+    const text = texts.edit(target.cuid);
     const result = await knowiiApiClient.communities.comments.update(subject, target.cuid, { body });
     if (!result.ok) {
       return notSaved(result);
     }
+    texts.endEdit(target.cuid, text);
     const replace = (comment: Comment): Comment =>
       comment.cuid === target.cuid
         ? { ...comment, body: result.data.body, body_html: result.data.body_html, edited_at: result.data.edited_at }
@@ -642,6 +679,7 @@ export function CommentSection(props: CommentSectionProps) {
   };
 
   const cancelEdit = (target: Comment) => {
+    texts.endEdit(target.cuid, texts.edit(target.cuid));
     setEditing(null);
     // "Edit" is in the menu of the comment
     focusAfterRender(() => contentMenuButton(commentElement(target.cuid)));
@@ -737,13 +775,14 @@ export function CommentSection(props: CommentSectionProps) {
         canDelete={comment.deleted_at !== null ? canModerate : (comment.can_delete ?? isAuthor)}
         hasToggle={comment === topLevel && (comment.replies?.length ?? 0) > 0}
         editForm={
-          editing === comment.cuid && (
+          editing?.cuid === comment.cuid && (
             <CommentForm
               communityCuid={subject.communityCuid}
               label="Edit your comment"
               submitLabel="Save"
               initialBody={comment.body ?? ''}
-              autoFocus
+              text={texts.edit(comment.cuid) ?? undefined}
+              autoFocus={!editing.isBack}
               onSubmit={(values) => save(comment, values.body)}
               onCancel={() => cancelEdit(comment)}
               onDraft={(has) => sayDraft(comment.cuid, has)}
@@ -752,7 +791,7 @@ export function CommentSection(props: CommentSectionProps) {
         }
         onReply={() => openReply(comment, topLevel)}
         onCopyLink={() => void copyLink(comment)}
-        onEdit={() => setEditing(comment.cuid)}
+        onEdit={() => startEdit(comment)}
         onDelete={() => askDeletion(comment)}
         onReacted={(reactions) => showReactions(comment, reactions)}
       />
@@ -893,8 +932,9 @@ export function CommentSection(props: CommentSectionProps) {
                                 submitLabel="Reply"
                                 initialBody={replyStart(replying)}
                                 startsWithName={replyStart(replying) !== ''}
-                                autoFocus
-                                onSubmit={(values) => create(values.body, comment.cuid)}
+                                text={texts.reply(replying.target.cuid) ?? undefined}
+                                autoFocus={!replying.isBack}
+                                onSubmit={(values) => answer(replying, values.body)}
                                 onCancel={() => cancelReply(replying.target)}
                                 onDraft={(has) => sayDraft('reply', has)}
                               />
@@ -933,6 +973,7 @@ export function CommentSection(props: CommentSectionProps) {
             communityCuid={subject.communityCuid}
             label="Write a comment"
             submitLabel="Comment"
+            text={texts.field(null)}
             onSubmit={(values) => create(values.body, null)}
             onDraft={onDraft}
           />

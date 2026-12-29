@@ -63,9 +63,11 @@ const memberView = {
 
 const initial = [comment('c1', ada, 'First', null, [comment('r1', bob, 'A reply', 'c1')]), comment('c2', bob, 'Second')];
 
+let view: ReturnType<typeof render>;
+
 function renderSection(overrides: Partial<Parameters<typeof CommentSection>[0]> = {}) {
   const onCountChange = vi.fn();
-  render(
+  view = render(
     <AppDataProvider>
       <CommentSection
         community={memberView}
@@ -346,7 +348,8 @@ describe('CommentSection', () => {
     await act(async () => answer());
 
     expect(await screen.findByText('One', { selector: 'p' })).toBeInTheDocument();
-    expect(editor).toHaveValue('One and two');
+    // Without the part that is saved: the next press does not send it a second time
+    expect(editor).toHaveValue('and two');
   });
 
   it.each([
@@ -1598,5 +1601,109 @@ describe('CommentSection delete that keeps the replies of other people (#1565)',
       delete_replies: true,
     });
     expect(screen.queryByText('Still here')).not.toBeInTheDocument();
+  });
+});
+
+describe('the words that a member did not send (#1589)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** The member goes to another page, and comes back */
+  const comeBack = (overrides: Parameters<typeof renderSection>[0] = {}) => {
+    view.unmount();
+    renderSection(overrides);
+  };
+  const box = (name: string) => screen.queryByRole('textbox', { name });
+  const own = [comment('c1', bob, 'First', null, [comment('r1', bob, 'A reply', 'c1'), comment('r2', ada, 'Mine', 'c1')])];
+
+  it('are in the field of a new comment when they come back, under the same item only and for the same account only', async () => {
+    renderSection();
+    await userEvent.type(box('Write a comment') as HTMLElement, 'I agree');
+    comeBack({ subject: { communityCuid: 'community', spaceCuid: 'space', postCuid: 'other' } });
+    expect(box('Write a comment')).toHaveValue('');
+    comeBack({ currentUserCuid: 'bob' });
+    expect(box('Write a comment')).toHaveValue('');
+
+    const onDraft = vi.fn();
+    comeBack({ onDraft });
+    expect(box('Write a comment')).toHaveValue('I agree');
+    expect(onDraft).toHaveBeenLastCalledWith(true);
+  });
+
+  it('are in the reply and in the edit, which are open again and take no focus', async () => {
+    renderSection({ initialComments: own });
+    await userEvent.click(within(document.getElementById('comment-r1') as HTMLElement).getByRole('button', { name: 'Reply to Bob' }));
+    await waitFor(() => expect(box('Reply to Bob')).toHaveFocus());
+    await userEvent.type(box('Reply to Bob') as HTMLElement, 'Yes');
+    await chooseInMenu('the comment by Ada', 'Edit');
+    await userEvent.type(box('Edit your comment') as HTMLElement, ' too');
+
+    comeBack({ initialComments: own });
+    expect(box('Reply to Bob')).toHaveValue('@bob Yes');
+    expect(box('Edit your comment')).toHaveValue('Mine too');
+    expect(document.body).toHaveFocus();
+    // Nobody changed the start of the text: the name alone is no reply
+    await userEvent.clear(box('Reply to Bob') as HTMLElement);
+    await userEvent.type(box('Reply to Bob') as HTMLElement, '@bob ');
+    comeBack({ initialComments: own });
+    expect(box('Reply to Bob')).toBeNull();
+    expect(box('Edit your comment')).toHaveValue('Mine too');
+  });
+
+  it('go with "Cancel", and once they are saved', async () => {
+    vi.spyOn(knowiiApiClient.communities.comments, 'create').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: comment('r3', ada, 'Yes', 'c1'),
+    });
+    vi.spyOn(knowiiApiClient.communities.comments, 'update').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: comment('r2', ada, 'Mine too', 'c1'),
+    });
+    const write = async () => {
+      await userEvent.click(within(document.getElementById('comment-c1') as HTMLElement).getByRole('button', { name: 'Reply to Bob' }));
+      await userEvent.type(box('Reply to Bob') as HTMLElement, 'Yes');
+      await chooseInMenu('the comment by Ada', 'Edit', within(document.getElementById('comment-r2') as HTMLElement));
+      await userEvent.type(box('Edit your comment') as HTMLElement, ' too');
+    };
+    for (const [closesReply, closesEdit] of [
+      ['Cancel', 'Cancel'],
+      ['Reply', 'Save'],
+    ] as const) {
+      renderSection({ initialComments: own });
+      await write();
+      const formOf = (name: string) => within(box(name)?.closest('form') as HTMLElement);
+      await userEvent.click(formOf('Reply to Bob').getByRole('button', { name: closesReply }));
+      await waitFor(() => expect(box('Reply to Bob')).toBeNull());
+      await userEvent.click(formOf('Edit your comment').getByRole('button', { name: closesEdit }));
+      await waitFor(() => expect(box('Edit your comment')).toBeNull());
+      comeBack({ initialComments: own });
+      expect(box('Reply to Bob')).toBeNull();
+      expect(box('Edit your comment')).toBeNull();
+      view.unmount();
+    }
+  });
+
+  it('come back in a reply that the server refused when the member was away', async () => {
+    let answer: (value: never) => void = () => undefined;
+    vi.spyOn(knowiiApiClient.communities.comments, 'create').mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    renderSection({ initialComments: own });
+    await userEvent.click(within(document.getElementById('comment-c1') as HTMLElement).getByRole('button', { name: 'Reply to Bob' }));
+    await userEvent.type(box('Reply to Bob') as HTMLElement, 'Yes');
+    await userEvent.click(within(box('Reply to Bob')?.closest('form') as HTMLElement).getByRole('button', { name: 'Reply' }));
+    view.unmount();
+    await act(async () => answer({ ok: false, status: 500, message: 'We could not publish the comment. Try again.', errors: {} } as never));
+
+    renderSection({ initialComments: own });
+    expect(box('Reply to Bob')).toHaveValue('Yes');
+  });
+
+  it('stay in the field, with the note, when the comments closed meanwhile', async () => {
+    renderSection();
+    await userEvent.type(box('Write a comment') as HTMLElement, 'I agree');
+    comeBack({ canComment: false, closed: true, closedNote: <p>The comments are off.</p> });
+
+    expect(screen.getByText('The comments are off.')).toBeInTheDocument();
+    expect(box('Write a comment')).toHaveValue('I agree');
   });
 });
