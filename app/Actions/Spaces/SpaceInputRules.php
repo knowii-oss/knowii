@@ -51,6 +51,9 @@ final class SpaceInputRules
         return [
             ...self::editable(true),
             'type' => ['required', Rule::enum(KnowiiSpaceType::class)],
+            // Without it, CreateSpace takes the first group of the navigation (#1575). Never for a space with access groups: the
+            // groups of its space group open it too (ADR 0041), so the person chooses it
+            'space_group_cuid' => ['required_if:visibility,'.KnowiiSpaceVisibility::Groups->value, 'string'],
             // A link space holds no content: nobody posts in it, its posting policy is the default
             'posting_policy' => ['required_unless:type,'.KnowiiSpaceType::Link->value, Rule::enum(KnowiiSpacePostingPolicy::class)],
             'url' => ['required_if:type,'.KnowiiSpaceType::Link->value, 'prohibited_unless:type,'.KnowiiSpaceType::Link->value, 'string', Constants::RULE_WEB_ADDRESS, 'max:'.Constants::MAX_LENGTH_SPACE_URL],

@@ -41,7 +41,8 @@ class SpaceApiController extends Controller
     }
 
     /**
-     * Create a space at the end of a space group. The type cannot change later.
+     * Create a space at the end of a space group, the first one of the navigation when the request names none. The type cannot
+     * change later.
      *
      * @throws AuthenticationException
      */
@@ -51,7 +52,7 @@ class SpaceApiController extends Controller
     #[BodyParameter('visibility', description: 'public (anyone can read), members, or groups (the members of its access groups, the owner and the admins)', required: true, type: 'string', example: 'members')]
     #[BodyParameter('access_groups', description: 'Cuids of access groups of the community. Required with the groups visibility, unless the access groups of its space group open it (ADR 0041)', required: false, type: 'array', example: ['k2j4h6g8f0d2s4a6p8o0i2u4'])]
     #[BodyParameter('posting_policy', description: 'members or moderators (who can post). Not needed for a link space', required: true, type: 'string', example: 'members')]
-    #[BodyParameter('space_group_cuid', description: 'Space group of the community. On update: moves the space to the end of that group', required: true, type: 'string')]
+    #[BodyParameter('space_group_cuid', description: 'Space group of the community. Without it, the space goes to the first space group of the navigation; a community without one gets a space group "Spaces". Required with the groups visibility', required: false, type: 'string')]
     #[BodyParameter('type', description: 'discussion, chat, pages, course, resources, or link (a navigation link to a page outside Knowii). Cannot change later', required: true, type: 'string', example: 'discussion')]
     #[BodyParameter('comments_enabled', description: 'Course and pages spaces only: whether members comment on the lessons or the pages. Without it, on for a course and off for a pages space. Off: nobody adds a comment, and the ones that are there stay readable', required: false, type: 'bool', example: true)]
     #[BodyParameter('url', description: 'Link spaces only, and required for them: the absolute http or https URL that the navigation opens', required: false, type: 'string', format: 'uri', example: 'https://example.com/book-a-call')]
