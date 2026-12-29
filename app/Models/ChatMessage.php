@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\TextWithAddresses;
 use App\Http\Resources\ChatMessageResource;
 use App\Traits\GeneratesCuid;
 use App\Traits\HasMentions;
@@ -106,6 +107,7 @@ class ChatMessage extends Model
     final public function casts(): array
     {
         return [
+            'body' => TextWithAddresses::class,
             'reply_count' => 'integer',
             'last_reply_at' => 'datetime',
             'edited_at' => 'datetime',

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\TextWithAddresses;
 use App\Http\Resources\SpaceLockScreenResource;
 use App\Traits\GeneratesCuid;
 use App\Traits\UsesUploads;
@@ -111,6 +112,7 @@ class SpaceLockScreen extends Model
     final public function casts(): array
     {
         return [
+            'body' => TextWithAddresses::class,
             'ways_in' => 'array',
         ];
     }

@@ -38,6 +38,8 @@ use App\Models\SpaceLockScreen;
 use App\Models\Upload;
 use App\Models\User;
 use App\Support\CommunityPlan;
+use App\Support\Files\FilePlaces;
+use App\Support\Files\TextAddresses;
 use App\Support\Films\MediaDisk;
 use App\Support\JsonExportFile;
 use App\Support\OpenFiles;
@@ -976,7 +978,7 @@ final class ExportCommunity implements ExportsCommunities
 
     /**
      * Copies a stored file to the work directory, to put it in the zip file. Returns its path in the zip file, null
-     * when the file is not on its disk any more.
+     * when the file is not on its disk any more, or when the configuration does not have the disk.
      */
     private function collectFile(string $folder, string $cuid, ?string $disk, ?string $path): ?string
     {
@@ -984,8 +986,8 @@ final class ExportCommunity implements ExportsCommunities
             return null;
         }
 
-        $storage = Storage::disk($disk);
-        $stream = $storage->exists($path) ? $storage->readStream($path) : null;
+        $storage = FilePlaces::open($disk);
+        $stream = $storage?->exists($path) === true ? $storage->readStream($path) : null;
         if ($stream === null) {
             return null;
         }
@@ -1088,6 +1090,7 @@ final class ExportCommunity implements ExportsCommunities
             $lines[] = $name.': '.$descriptions[$name];
         }
         $lines[] = 'files/uploads/: the uploaded images, named after their cuid (see uploads.json)';
+        $lines[] = 'An image in a text has its address on '.TextAddresses::instance().'. The last part of the address starts with the cuid of the image, as the name of its file in files/uploads/.';
         $lines[] = 'files/materials/: the files of the course materials, named after their cuid (see course-materials.json)';
         if ($this->withFilms) {
             $lines[] = 'files/replays/: the stored films of the replays, named after the cuid of their event (see events.json)';
