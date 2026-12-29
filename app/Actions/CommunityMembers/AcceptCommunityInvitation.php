@@ -23,6 +23,7 @@ use App\Support\NewMemberGrants;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class AcceptCommunityInvitation implements AcceptsCommunityInvitations
 {
@@ -51,7 +52,7 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
         $community = $invitation->community;
 
         if (mb_strtolower($user->email) !== mb_strtolower($invitation->email)) {
-            throw new BusinessException('This invitation is for another email address. Sign in with the account of '.$invitation->email);
+            throw new BusinessException('This invitation is for another email address: it starts with "'.self::startOf($invitation->email).'". Sign in with the account of that address.');
         }
 
         if ($invitation->isExpired()) {
@@ -119,5 +120,16 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
         EntitlementReads::afterJoin($user, $community);
 
         return new AcceptedInvitation($community, $joined, AccessReasonFor::earlier($user, $community, $hadBefore));
+    }
+
+    /**
+     * The start of an address: enough for the person who has it to know which account to use, and never the whole name
+     * before the "@"
+     */
+    private static function startOf(string $email): string
+    {
+        $name = Str::before($email, '@');
+
+        return mb_substr($name, 0, mb_strlen($name) < 4 ? 1 : 2);
     }
 }
