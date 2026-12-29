@@ -277,8 +277,35 @@ describe('a live room (#1933)', () => {
       await passes(50);
       await press('Show everybody');
       expect(screen.queryByRole('region', { name: 'Ben Host shares the screen' })).toBeNull();
-      await press('Show the speaker');
+      await press('Show the shared screen');
       expect(screen.getByRole('region', { name: 'Ben Host shares the screen' })).toBeVisible();
+    });
+
+    it('is large when it starts, also for a person who chose "Show everybody" before', async () => {
+      await goIn(['u2', 'u3', 'u4', 'u5']);
+      await press('Show everybody');
+      await world.api.shares('u2');
+      await passes(50);
+      expect(screen.getByRole('region', { name: 'Ben Host shares the screen' })).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Show everybody' })).toBeVisible();
+    });
+
+    it('is said to a screen reader when it is the own one, and the focus stays in the room after "Stop sharing" on the card', async () => {
+      await goIn();
+      await press('Share screen');
+      expect(screen.getByText('You share your screen.').closest('[role=status]')).not.toBeNull();
+      const button = within(screen.getByRole('region', { name: 'You share your screen' })).getByRole('button', { name: 'Stop sharing' });
+      button.focus();
+      fireEvent.click(button);
+      await passes(50);
+      expect(screen.getByRole('heading', { name: 'Review of the week' })).toHaveFocus();
+      // Also when the screen of another person ends
+      await world.api.shares('u2');
+      await passes(50);
+      screen.getByRole('button', { name: 'Enlarge the screen of Ben Host' }).focus();
+      await other('u2').send('screen', null);
+      await passes(50);
+      expect(screen.getByRole('heading', { name: 'Review of the week' })).toHaveFocus();
     });
   });
 
@@ -320,6 +347,16 @@ describe('a live room (#1933)', () => {
       expect(other('u3').sent('screen')).toBeUndefined();
       await openMenu('Cem Aksoy');
       expect(screen.getAllByRole('menuitem')).toHaveLength(1);
+    });
+
+    it('has no "Remove from the session" for a person whom the reader does not remove', async () => {
+      world.api.room = { ...world.api.room, can_moderate: true };
+      await goIn(['u2']);
+      await other('u2').send('microphone', falseTrack('microphone'));
+      await passes(50);
+      await press('2 people');
+      await openMenu('Ben Host');
+      expect(screen.getAllByRole('menuitem').map((one) => one.textContent?.trim())).toEqual(['Turn the microphone off']);
     });
 
     it('says a refusal in the list, and changes nothing before our server did it', async () => {

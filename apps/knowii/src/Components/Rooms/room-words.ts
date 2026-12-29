@@ -139,6 +139,7 @@ export const ROOM_WORDS = {
   keepThisLarge: (name: string) => `Keep large: ${isolate(name)}`,
   everybody: 'Show everybody',
   speaker: 'Show the speaker',
+  showScreen: 'Show the shared screen',
   andMore: (count: number) => `and ${count} more`,
   andMoreList: (count: number) => `and ${count} more: show the list of the people`,
   peopleCount: people,

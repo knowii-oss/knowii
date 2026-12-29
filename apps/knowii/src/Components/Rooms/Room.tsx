@@ -255,6 +255,14 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
     setHadOthers(true);
   }
   const sharer = people.find((one) => one.screen) ?? null;
+  // A shared screen that starts is large for everybody, also after "Show everybody" (rooms design 6.1)
+  const [lastSharer, setLastSharer] = useState<string | null>(null);
+  if ((sharer?.cuid ?? null) !== lastSharer) {
+    setLastSharer(sharer?.cuid ?? null);
+    if (sharer !== null && choices.everybody) {
+      setChoices({ ...choices, everybody: false });
+    }
+  }
   const removable = useMemo(() => new Set([...named].filter(([, one]) => one.can_remove).map(([cuid]) => cuid)), [named]);
   const turnOffOf = async (cuid: string, what: 'microphone' | 'screen') => {
     setListNotice('');
@@ -273,7 +281,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
     setChoices((before) => ({ pinned: null, everybody: !before.everybody }));
     setPanel(null);
   };
-  const everybodyLabel = choices.everybody ? ROOM_WORDS.speaker : ROOM_WORDS.everybody;
+  const everybodyLabel = choices.everybody ? (sharer === null ? ROOM_WORDS.speaker : ROOM_WORDS.showScreen) : ROOM_WORDS.everybody;
   // Our server can end it a moment later than it said
   const closes =
     room?.closes_at && room.closes_because
@@ -318,7 +326,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
       {/* Never over a picture. Always in the page, so that a screen reader reads what comes */}
       <div role="status" aria-live="polite" className="flex flex-col gap-1 empty:sr-only">
         {status === 'again' && <Banner tone="warning">{ROOM_WORDS.again}</Banner>}
-        {sharer !== null && !sharer.isMe && <p className="sr-only">{ROOM_WORDS.shares(nameOf(sharer))}.</p>}
+        {sharer !== null && <p className="sr-only">{sharer.isMe ? ROOM_WORDS.youShare : ROOM_WORDS.shares(nameOf(sharer))}.</p>}
         {closes !== null && <Banner tone="warning">{closes}</Banner>}
         {devices.microphone.on && devices.microphone.held && <Banner tone="warning">{ROOM_WORDS.held}</Banner>}
         {ROOM_DEVICE_KINDS.filter((kind) => devices[kind].problem === 'gone').map((kind) => (

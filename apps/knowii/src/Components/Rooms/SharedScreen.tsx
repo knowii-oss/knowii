@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
 import { FaDisplay, FaExpand, FaMagnifyingGlassMinus, FaMagnifyingGlassPlus, FaXmark } from 'react-icons/fa6';
 import { Button } from '@/Components/ui';
@@ -37,14 +37,26 @@ export interface SharedScreenProps {
  */
 export function SharedScreen({ connection, cuid, name, isMe, hasSound, onStop, style }: SharedScreenProps) {
   const [isLarge, setIsLarge] = useState(false);
+  const section = useRef<HTMLElement>(null);
+  // A press on "Stop sharing", or the end of the screen, takes the buttons away: the title gets the focus that one of them had
+  useLayoutEffect(() => {
+    const here = section.current;
+    return () => {
+      if (here?.contains(document.activeElement)) {
+        document.getElementById('room-title')?.focus();
+      }
+    };
+  }, []);
   return (
     <section
+      ref={section}
       aria-label={isMe ? ROOM_WORDS.youShare : ROOM_WORDS.shares(name)}
       style={style}
       className="relative isolate flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-well outline-1 -outline-offset-1 outline-border"
     >
       {isMe ? (
-        <div className="flex flex-col items-center gap-2 overflow-y-auto p-3 text-center">
+        // At 400 % zoom the card is lower than its words: it scrolls, from its first word on
+        <div className="flex max-h-full flex-col items-center gap-2 overflow-y-auto p-3 text-center">
           <FaDisplay aria-hidden="true" className="size-8 text-success max-sm:hidden" />
           <p className="font-extrabold sm:text-lg">{ROOM_WORDS.youShare}</p>
           <p className="max-w-md text-sm">
