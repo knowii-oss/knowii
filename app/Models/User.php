@@ -8,6 +8,7 @@ use App\Notifications\VerifyEmailAddress;
 use App\Support\Files\FileAddress;
 use App\Support\Landing;
 use App\Support\Retention;
+use App\Support\Search\SearchText;
 use App\Traits\GeneratesCuid;
 use App\Traits\HasCommunities;
 use Carbon\Carbon;
@@ -41,6 +42,8 @@ use TaylorNetwork\UsernameGenerator\GeneratesUsernames;
  * @property string $username
  * @property string $name
  * @property string $email
+ * @property ?string $name_words The words of the username and of the name (App\Support\Search\SearchText, #123): written with them, for the lists of members. Null for an account of before, until `search:build`. Hidden from every serialization
+ * @property ?int $name_words_version The number of the rules that made the words (#123). Hidden from every serialization
  * @property bool $show_online_status Whether the other members see when this member is online (#1187)
  * @property bool $show_in_member_list Whether the other members find this member in the member list of their communities (#1466)
  * @property ?string $time_zone The IANA zone that the member chose (#1476); null: the zone of the instance. Only the member reads it
@@ -242,6 +245,9 @@ class User extends Authenticatable implements MustVerifyEmail
         // ownPendingEmailChange()
         'pending_email',
         'pending_email_requested_at',
+        // The words of the name (#123): only the search reads them
+        'name_words',
+        'name_words_version',
         // The version of the sessions (ADR 0059): only the server reads it
         'session_version',
         'two_factor_recovery_codes',
@@ -255,11 +261,30 @@ class User extends Authenticatable implements MustVerifyEmail
      */
     protected static function booted(): void
     {
+        static::saving(static function (User $user): void {
+            if ($user->isDirty(['name', 'username'])) {
+                $user->makeNameWords();
+            }
+        });
         static::updated(static function (User $user): void {
             if ($user->wasChanged('email')) {
                 EmailSuppression::query()->where('user_id', $user->id)->where('email', '!=', mb_strtolower($user->email))->delete();
             }
         });
+    }
+
+    /**
+     * The words of the name go with each write of the name or of the username (#123, ADR 0099), on every path that saves the account:
+     * the sign-up, the profile form, the seeders. The value that this write does not change comes from the row, which stays locked
+     * until the end of the transaction: two changes at the same moment keep the words of both.
+     */
+    private function makeNameWords(): void
+    {
+        $stored = $this->exists ? $this->newQuery()->toBase()->where('id', $this->getKey())->lock('for no key update')->first(['username', 'name']) : null;
+        $now = [...(array) $stored, ...$this->getDirty()];
+        $text = static fn (string $column): string => is_string($now[$column] ?? null) ? $now[$column] : '';
+        $this->name_words = SearchText::nameVector($text('username'), $text('name'));
+        $this->name_words_version = SearchText::VERSION;
     }
 
     /**
@@ -273,6 +298,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'email_verified_at' => 'datetime',
             'pending_email_requested_at' => 'datetime',
             'session_version' => 'integer',
+            'name_words_version' => 'integer',
             'password' => 'hashed',
             'show_online_status' => 'boolean',
             'show_in_member_list' => 'boolean',

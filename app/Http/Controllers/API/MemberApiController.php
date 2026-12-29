@@ -36,13 +36,14 @@ class MemberApiController extends Controller
 
     /**
      * List the members of the community with their role. Without `sort`: owner first, then admins, moderators and
-     * members. With a query: the members whose username, or a word of their name, starts with it. Each entry holds the
+     * members. With a query: the members for whom each word of it starts a word of the username or of the name,
+     * without the capitals and the accents (`soren` finds `Søren`, `obrien` finds `O'Brien`). Each entry holds the
      * member tags that the caller may see (`tags`, by name): every tag for the people who manage the members, the tags
      * that the managers show to the members for another member. The list leaves out the members who chose to hide from
      * it (#1466), except the owner, the admins, the moderators and the caller; the people who manage the members get
      * everyone. `in_member_list` tells whether the other members find the person in the list. Limited per minute.
      */
-    #[QueryParameter('query', description: 'Beginning of the username or of a word of the name. The server keeps its first 100 characters. Empty: every member', type: 'string', example: 'ada')]
+    #[QueryParameter('query', description: 'One or more words, in any order: each one is the beginning of a word of the username or of the name. Capitals and accents do not count. The server keeps the first 100 characters. Empty: every member. Only signs, as %: nobody', type: 'string', example: 'ada')]
     #[QueryParameter('sort', description: 'The order. role: owner, admins, moderators, members, each by username. name: the name from A to Z. newest: the date of joining, the newest first. Any other value: role', type: "'role'|'name'|'newest'", default: 'role', example: 'name')]
     #[QueryParameter('limit', description: 'Number of members (default 10, maximum 100)', type: 'int', example: 20)]
     #[QueryParameter('offset', description: 'Number of members to skip', type: 'int', example: 0)]

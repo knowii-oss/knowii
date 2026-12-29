@@ -41,7 +41,7 @@ The owner decided on 2026-11-20: the directory is a page for the members, with a
 
 ### The search and the sorts
 
-14. One search for the directory, the settings, the member fields and the mention list: `CommunityMemberQuery::for()`. It keeps the members whose username starts with the text, or whose name has a word that starts with it, without the case, with the accents as typed, and with the wildcards of the input as plain characters.
+14. One search for the directory, the settings, the member fields and the mention list: `CommunityMemberQuery::for()`. It keeps the members whose username starts with the text, or whose name has a word that starts with it, without the case, with the accents as typed, and with the wildcards of the input as plain characters. Changed by [ADR 0099](0099-a-search-reads-only-what-its-reader-can-open.md): each word of the text starts a word of the username or of the name, and the accents do not count.
 15. The search reads `users.username` and `users.name` only. A text that is equal to an email address, or to a word of a headline, a bio or a location, finds nobody (unless the name or the username starts with it).
 16. The search never leaves the community: the query reads only the people of one community (its membership rows and its owner), so a person outside it is never in the result or in the count.
 17. The search text is trimmed, and the server keeps its first 100 characters (`Constants::MEMBER_SEARCH_MAX_LENGTH`). A value that is not a text is an empty search.
