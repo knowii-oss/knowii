@@ -1,0 +1,444 @@
+<?php
+
+namespace App\Support\Search;
+
+use Closure;
+use Normalizer;
+
+/**
+ * The words of a text and of a question (#123, ADR 0099): the one place that makes them, with the same rules for every
+ * language. A text says no language, and one text can have two, so PostgreSQL gets the words as they are, without a dictionary
+ * (`::tsvector`, `::tsquery`). The rules and their examples are in documentation/design/search/design.md, section 4.
+ *
+ * A word holds letters, digits and marks, an emoji, or a `+` or `#` at its end (C++, C#): never a quote, a backslash or a sign that
+ * PostgreSQL reads as a command.
+ */
+final class SearchText
+{
+    /**
+     * The number of these rules. A change of a rule that changes a stored word adds 1: `search:build` then writes the words again
+     */
+    public const int VERSION = 1;
+
+    public const int MAX_QUESTION = 100;
+
+    public const int MAX_QUESTION_WORDS = 10;
+
+    /**
+     * The signs of a word that count
+     */
+    private const int MAX_WORD = 64;
+
+    /**
+     * A chain of words with hyphens is also one word up to this number of parts: "e-mail", not "a-b-c-d-e-f"
+     */
+    private const int MAX_JOINED_PARTS = 5;
+
+    /**
+     * PostgreSQL keeps fewer than 256 places for one word (and counts a place after 16,383 as 16,383): it gets no more than these
+     */
+    private const int MAX_PLACES = 255;
+
+    /**
+     * The accents and the vowel signs that do not count: Latin, Greek and Cyrillic, Hebrew, Arabic; and the soft hyphen
+     */
+    private const string MARKS = '/[\x{00AD}\x{0300}-\x{036F}\x{0591}-\x{05BD}\x{05BF}\x{05C1}\x{05C2}\x{05C4}\x{05C5}\x{0610}-\x{061A}\x{064B}-\x{065F}\x{0670}\x{0640}]+/u';
+
+    /**
+     * The other forms of the apostrophe. The accent of a keyboard goes first: Unicode takes it for a space with an accent
+     */
+    private const array APOSTROPHES = ['´' => "'", '‘' => "'", '’' => "'", 'ʼ' => "'"];
+
+    /**
+     * The letters that have no separate accent in Unicode, and the hyphen of Unicode
+     */
+    private const array LETTERS = ['ø' => 'o', 'ł' => 'l', 'đ' => 'd', 'ð' => 'd', 'þ' => 'th', 'æ' => 'ae', 'œ' => 'oe', 'ı' => 'i', 'ħ' => 'h', 'ß' => 'ss', '‐' => '-'];
+
+    /**
+     * The scripts that put no space between two words
+     */
+    private const string NO_SPACES = '\p{Han}\p{Hiragana}\p{Katakana}\p{Thai}\p{Lao}\p{Khmer}\p{Myanmar}ー';
+
+    /**
+     * A flag, an emoji with its joiners, or a run of letters and digits, with ++ or # at the end
+     */
+    private const string WORD = '/(?<emoji>[\x{1F1E6}-\x{1F1FF}]{2}|(?![0-9#*©®™])\p{Extended_Pictographic}(?:[\x{FE0F}\x{1F3FB}-\x{1F3FF}]|\x{200D}\p{Extended_Pictographic})*)|[\p{L}\p{N}\p{M}]+(?:\+\+|#(?![\p{L}\p{N}]))?/u';
+
+    /**
+     * The form and the color of the skin of an emoji: they do not count
+     */
+    private const string EMOJI_FORMS = '/[\x{FE0F}\x{1F3FB}-\x{1F3FF}]+/u';
+
+    /**
+     * The short words beside an apostrophe, which nobody asks for: l'idée and qu'il before it, it's and we're after it
+     */
+    private const array BEFORE_APOSTROPHE = ['l', 'd', 'j', 'm', 't', 's', 'n', 'c', 'qu'];
+
+    private const array AFTER_APOSTROPHE = ['s', 't', 'd', 'm', 're', 'll', 've'];
+
+    /**
+     * The attributes of a mark of HTML: a value in quotes can hold a `>`
+     */
+    private const string ATTRIBUTES = '(?:[^>"\']++|"[^"]*+"|\'[^\']*+\')*+';
+
+    /**
+     * The marks that end a line or a cell, and a picture: the words on their two sides are two words
+     */
+    private const string BREAKS = 'p|h[1-6]|li|ul|ol|dl|dt|dd|td|th|tr|table|caption|thead|tbody|tfoot|pre|blockquote|div|figure|figcaption|details|summary|section|br|hr|img|iframe|video|audio|input';
+
+    /**
+     * The text that a reader reads: the words of the stored HTML with its code, without the address of a link and the description
+     * of a picture. A mark inside a word does not end it: "week<b>ly</b>" is one word
+     */
+    public static function ofHtml(string $html): string
+    {
+        $text = preg_replace(['~</?(?:'.self::BREAKS.')\b'.self::ATTRIBUTES.'>~i', '~</?[a-z!]'.self::ATTRIBUTES.'>~i'], [' ', ''], $html) ?? '';
+
+        return html_entity_decode($text, ENT_QUOTES | ENT_HTML5);
+    }
+
+    /**
+     * A text without its capitals and its accents: "Søren" and "Straße" are "soren" and "strasse"
+     */
+    public static function fold(string $text): string
+    {
+        $text = self::normalize(strtr(mb_scrub($text, 'UTF-8'), self::APOSTROPHES), Normalizer::FORM_KD);
+        $text = mb_convert_case(preg_replace(self::MARKS, '', $text) ?? '', MB_CASE_FOLD, 'UTF-8');
+
+        return self::normalize(strtr($text, self::LETTERS), Normalizer::FORM_C);
+    }
+
+    private static function normalize(string $text, int $form): string
+    {
+        $normalized = Normalizer::normalize($text, $form);
+
+        return is_string($normalized) ? $normalized : '';
+    }
+
+    /**
+     * The value of a `tsvector` for a title and the HTML of its text: each word with its places, and each word of the title once
+     * more, with `^` before it
+     */
+    public static function vector(string $title, string $html): string
+    {
+        $titleWords = self::words($title);
+        $lexemes = self::lexemes([$titleWords, self::words(self::ofHtml($html))]);
+        foreach (array_unique(array_column($titleWords, 'word')) as $word) {
+            $lexemes[] = "'^{$word}'";
+        }
+
+        return implode(' ', $lexemes);
+    }
+
+    /**
+     * The value of a `tsvector` for a person (`users.name_words`): the words of the username and of the name
+     */
+    public static function nameVector(string $username, string $name): string
+    {
+        return implode(' ', self::lexemes([self::words($username, true), self::words($name, true)]));
+    }
+
+    /**
+     * What a person types in a list of names, as the text of a `tsquery`: every word of it starts a word of the name or of the
+     * username, in any order. It helps while a person types, so one letter is enough, an "s" at the end stays, and quotes mean
+     * nothing. Null: there is no word in it
+     */
+    public static function nameQuestion(string $question): ?string
+    {
+        $pieces = [];
+        foreach (self::split(mb_substr(trim(mb_scrub($question, 'UTF-8')), 0, self::MAX_QUESTION)) as $piece) {
+            $asked = self::piece(self::words($piece, true), static fn (string $word): string => "'{$word}':*");
+            if ($asked !== null) {
+                $pieces[] = $asked['wide'];
+            }
+        }
+
+        return $pieces === [] ? null : implode('&', array_slice($pieces, 0, self::MAX_QUESTION_WORDS));
+    }
+
+    /**
+     * A question, as the texts of three `tsquery`. `wide`: what a result must have. `exact`: the same, without a word that is only
+     * the start of a longer one. `title`: the words of `wide` in the title, to ask together with `wide`. `isCut`: only the first
+     * words count. Null: there is no word in it, so there is nothing to search
+     *
+     * @return array{wide: string, exact: string, title: string, isCut: bool}|null
+     */
+    public static function question(string $question): ?array
+    {
+        $question = trim(mb_scrub($question, 'UTF-8'));
+        $isCut = mb_strlen($question) > self::MAX_QUESTION;
+        $question = strtr(mb_substr($question, 0, self::MAX_QUESTION), ['“' => '"', '”' => '"', '„' => '"', '«' => '"', '»' => '"']);
+
+        $asked = [];
+        $left = self::MAX_QUESTION_WORDS;
+        // Each second part is between two quotes. A quote that nobody closed goes to the end
+        foreach (explode('"', $question) as $number => $part) {
+            $isPhrase = $number % 2 === 1;
+            foreach ($isPhrase ? [$part] : self::split($part) as $piece) {
+                $words = self::words($piece);
+                $count = count(array_filter($words, static fn (array $one): bool => $one['as'] === 'word'));
+                if ($count > $left) {
+                    $isCut = true;
+                    $words = self::first($words, $left);
+                }
+                $left -= min($count, $left);
+                $asked[] = self::piece($words, $isPhrase ? self::whole(...) : self::start(...), $isPhrase);
+            }
+        }
+        $asked = array_filter($asked);
+
+        return $asked === [] ? null : [
+            'wide' => implode('&', array_column($asked, 'wide')),
+            'exact' => implode('&', array_column($asked, 'exact')),
+            'title' => implode('&', array_column($asked, 'title')),
+            'isCut' => $isCut,
+        ];
+    }
+
+    /**
+     * The words of a text, each with its place. `as`:
+     * - `word`;
+     * - `short`: a short word beside an apostrophe, which a question leaves out;
+     * - `joined`: the parts of "e-mail" as one word, at the place of the first part and of the last one, so a phrase finds it on both
+     *   sides. In a name the short words are in it too ("D'Angelo" is "dangelo");
+     * - `end`: the last sign of a run without spaces, which starts no pair.
+     *
+     * @return list<array{word: string, place: int, as: 'word'|'short'|'joined'|'end'}>
+     */
+    private static function words(string $text, bool $isName = false): array
+    {
+        $words = [];
+        $place = 0;
+        $before = '';
+        $chain = [];
+        foreach (self::tokens($text) as ['text' => $text, 'isEmoji' => $isEmoji, 'tie' => $after]) {
+            if ($isEmoji) {
+                $words[] = self::word($text, ++$place, 'word');
+                $before = '';
+
+                continue;
+            }
+
+            $isShort = ($after === "'" && in_array($text, self::BEFORE_APOSTROPHE, true)) || ($before === "'" && in_array($text, self::AFTER_APOSTROPHE, true));
+            if ($before === '') {
+                $chain = [];
+            }
+            foreach (self::signs($text) as [$word, $isEnd]) {
+                $words[] = self::word($word, ++$place, $isEnd ? 'end' : ($isShort ? 'short' : 'word'));
+            }
+            if ($isName || ! $isShort) {
+                $chain[] = ['text' => $text, 'place' => $place];
+            }
+            if ($after === '' && count($chain) > 1 && count($chain) <= self::MAX_JOINED_PARTS) {
+                $joined = mb_substr(implode('', array_column($chain, 'text')), 0, self::MAX_WORD);
+                $words[] = self::word($joined, $chain[0]['place'], 'joined');
+                $words[] = self::word($joined, $place, 'joined');
+            }
+            $before = $after;
+        }
+
+        return $words;
+    }
+
+    /**
+     * @param  'word'|'short'|'joined'|'end'  $as
+     * @return array{word: string, place: int, as: 'word'|'short'|'joined'|'end'}
+     */
+    private static function word(string $word, int $place, string $as): array
+    {
+        return ['word' => $word, 'place' => $place, 'as' => $as];
+    }
+
+    /**
+     * The runs of letters and the emoji of a text, in small letters and without accents. `tie`: the hyphen or the apostrophe that
+     * holds a run to the next one, or nothing
+     *
+     * @return list<array{text: string, isEmoji: bool, tie: ''|'-'|"'"}>
+     */
+    private static function tokens(string $text): array
+    {
+        $text = self::fold($text);
+        preg_match_all(self::WORD, $text, $found, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+
+        $tokens = [];
+        foreach ($found as $number => $match) {
+            [$run, $at] = $match[0];
+            $isEmoji = ($match['emoji'][0] ?? '') !== '';
+            $end = $at + strlen($run);
+            $next = $found[$number + 1] ?? null;
+            $isBesideNext = ! $isEmoji && $next !== null && $next[0][1] === $end + 1 && ($next['emoji'][0] ?? '') === '';
+            $tokens[] = [
+                'text' => $isEmoji ? (string) preg_replace(self::EMOJI_FORMS, '', $run) : $run,
+                'isEmoji' => $isEmoji,
+                'tie' => match (true) {
+                    ! $isBesideNext => '',
+                    $text[$end] === '-' => '-',
+                    $text[$end] === "'" => "'",
+                    default => '',
+                },
+            ];
+        }
+
+        return $tokens;
+    }
+
+    /**
+     * The words of one run. A script without spaces is cut in pairs, and its last sign counts alone too: 知識管理 is 知識, 識管,
+     * 管理 and 理. The second value says that a word is this last sign
+     *
+     * @return list<array{string, bool}>
+     */
+    private static function signs(string $run): array
+    {
+        $words = [];
+        $parts = preg_split('/(['.self::NO_SPACES.']['.self::NO_SPACES.'\p{M}]*)/u', $run, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
+        foreach ($parts === false ? [] : $parts as $part) {
+            if (! self::hasNoSpaces($part)) {
+                $words[] = [mb_substr($part, 0, self::MAX_WORD), false];
+
+                continue;
+            }
+            $signs = mb_str_split($part);
+            $last = count($signs) - 1;
+            foreach ($signs as $number => $sign) {
+                $words[] = [$sign.($signs[$number + 1] ?? ''), $number === $last && $number > 0];
+            }
+        }
+
+        return $words;
+    }
+
+    /**
+     * The words with their places, as PostgreSQL reads them. The parts are one after the other with a free place between them, so a
+     * phrase never goes from the title to the text
+     *
+     * @param  list<list<array{word: string, place: int, as: string}>>  $parts
+     * @return list<string>
+     */
+    private static function lexemes(array $parts): array
+    {
+        $places = [];
+        $shift = 0;
+        foreach ($parts as $words) {
+            foreach ($words as $one) {
+                $places[$one['word']][] = $one['place'] + $shift;
+            }
+            $shift += $words === [] ? 0 : max(array_column($words, 'place')) + 1;
+        }
+
+        $lexemes = [];
+        foreach ($places as $word => $at) {
+            $lexemes[] = "'{$word}':".implode(',', array_slice(array_unique($at), 0, self::MAX_PLACES));
+        }
+
+        return $lexemes;
+    }
+
+    /**
+     * One piece of a question: its words side by side, or all of them as one word. Null: it has no word
+     *
+     * @param  list<array{word: string, place: int, as: string}>  $words
+     * @param  Closure(string): string  $last  Writes the last word of the piece: whole, or as the start of a longer one
+     * @param  bool  $isPhrase  Between quotes: every word counts, the short ones too
+     * @return array{wide: string, exact: string, title: string}|null
+     */
+    private static function piece(array $words, Closure $last, bool $isPhrase = false): ?array
+    {
+        $as = static fn (string ...$kinds): array => array_values(array_filter($words, static fn (array $one): bool => in_array($one['as'], $kinds, true)));
+        $parts = $isPhrase ? $as('word', 'short') : $as('word');
+        if ($parts === []) {
+            // Only a short word is there: "l'"
+            $parts = $as('short');
+        }
+        if ($parts === []) {
+            return null;
+        }
+        $joined = $isPhrase ? null : ($as('joined')[0]['word'] ?? null);
+
+        return [
+            'wide' => self::orJoined(self::sideBySide($parts, $last), $joined, $last),
+            'exact' => self::orJoined(self::sideBySide($parts, self::whole(...)), $joined, self::whole(...)),
+            'title' => self::inTitle(self::orJoined(self::sideBySide($parts, $last, false), $joined, $last)),
+        ];
+    }
+
+    /**
+     * The words one after the other, at the distance that they have in the question, or only all of them
+     *
+     * @param  non-empty-list<array{word: string, place: int, as: string}>  $words
+     * @param  Closure(string): string  $last
+     */
+    private static function sideBySide(array $words, Closure $last, bool $withPlaces = true): string
+    {
+        $end = count($words) - 1;
+        $query = '';
+        foreach ($words as $number => $one) {
+            if ($number > 0) {
+                $query .= $withPlaces ? '<'.($one['place'] - $words[$number - 1]['place']).'>' : '&';
+            }
+            $query .= $number === $end ? $last($one['word']) : self::whole($one['word']);
+        }
+
+        return "({$query})";
+    }
+
+    /**
+     * @param  Closure(string): string  $last
+     */
+    private static function orJoined(string $query, ?string $joined, Closure $last): string
+    {
+        return $joined === null ? $query : "({$query}|{$last($joined)})";
+    }
+
+    /**
+     * The same words in the title: `vector()` writes each one with a `^` before it, and without a place
+     */
+    private static function inTitle(string $query): string
+    {
+        return (string) preg_replace("/'([^']+)'/", "'^$1'", $query);
+    }
+
+    /**
+     * The first words of a piece that is too long. A word that joins them all would ask for the others too
+     *
+     * @param  list<array{word: string, place: int, as: 'word'|'short'|'joined'|'end'}>  $words
+     * @return list<array{word: string, place: int, as: 'word'|'short'|'joined'|'end'}>
+     */
+    private static function first(array $words, int $count): array
+    {
+        return array_values(array_filter($words, static fn (array $one): bool => $one['place'] <= $count && $one['as'] !== 'joined'));
+    }
+
+    private static function whole(string $word): string
+    {
+        return "'{$word}'";
+    }
+
+    /**
+     * The word and each word that starts with it, from two signs on: one letter would find nearly every text. One sign of a script
+     * without spaces is a word. The "s" at the end of a word of four letters or more goes, so "notes" finds "note" too
+     */
+    private static function start(string $word): string
+    {
+        if (mb_strlen($word) < 2 && ! self::hasNoSpaces($word)) {
+            return self::whole($word);
+        }
+
+        return "'".(preg_match('/^[a-z]{2,}[a-rt-z]s$/', $word) === 1 ? substr($word, 0, -1) : $word)."':*";
+    }
+
+    private static function hasNoSpaces(string $word): bool
+    {
+        return preg_match('/^['.self::NO_SPACES.']/u', $word) === 1;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function split(string $question): array
+    {
+        $pieces = preg_split('/\s+/u', $question, -1, PREG_SPLIT_NO_EMPTY);
+
+        return $pieces === false ? [] : $pieces;
+    }
+}
