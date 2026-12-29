@@ -1,0 +1,532 @@
+import type { ApiResult, DateInput, EventRoom } from '@knowii/common';
+import { knowiiApiClient, toDate } from '@knowii/common';
+import type { ClosedBecause, MakesConnection, RoomConnection } from './connection';
+import { CannotConnect } from './connection';
+import type { RoomDeviceKind } from './room-devices';
+import { ROOM_DEVICE_KINDS, RoomDevices } from './room-devices';
+import { ROOM_WORDS } from './room-words';
+import { Watched } from './watched';
+
+/*
+ * One session of this person in a live room (#1933), from the page of the event to the end. It is no component: a view shows it, and
+ * the small window of R3 is a second view of the same object. It holds what our server says (`room`), the connection to the media
+ * server and the devices together, and copies nothing out of them.
+ */
+
+export type RoomIds = readonly [communityCuid: string, spaceCuid: string, eventCuid: string];
+
+export type RoomStep = 'page' | 'door' | 'joining' | 'in';
+
+/**
+ * What the door says when a "Join" did not work
+ */
+export interface JoinRefusal {
+  text: string;
+  /**
+   * The door asks again by itself at this moment (milliseconds). Null: it does not
+   */
+  againAt: number | null;
+}
+
+export interface RoomSessionState {
+  step: RoomStep;
+  /**
+   * GET /room. Null: not read yet, or this person may not know it
+   */
+  room: EventRoom | null;
+  /**
+   * The first answer came: what `room` says is known
+   */
+  isKnown: boolean;
+  noAnswer: boolean;
+  refusal: JoinRefusal | null;
+  /**
+   * Why this person is back on the page
+   */
+  back: ClosedBecause | null;
+  opening: boolean;
+  /**
+   * One short line for some seconds: "12 cameras are on, and that is the most."
+   */
+  notice: string | null;
+  connection: RoomConnection | null;
+}
+
+export interface EventTimes {
+  starts_at: DateInput;
+  ends_at: DateInput;
+}
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
+const FULL_AGAIN_MS = 30 * SECOND;
+const NOTICE_MS = 8 * SECOND;
+// A place that opens nothing yet, and a 409, get better in a second or two
+const TRIES = 4;
+// What this person sends can be away for a moment while it is changed
+const STAYS_AWAY_MS = SECOND;
+// WARNING: aligned with RoomSessions::OPENS_MINUTES_BEFORE and CLOSES_HOURS_AFTER
+const OPENS_BEFORE_MS = HOUR;
+const CLOSES_AFTER_MS = 2 * HOUR;
+
+const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+
+/**
+ * When the page asks for the room again, in milliseconds. Null: nothing can change any more
+ */
+export function nextLookIn({ step, room }: Pick<RoomSessionState, 'step' | 'room'>, times: EventTimes, now: number): number | null {
+  if (step === 'in') {
+    return 30 * SECOND;
+  }
+  if (step !== 'page') {
+    return 10 * SECOND;
+  }
+  const start = toDate(times.starts_at).getTime();
+  const opensAt = room === null ? start - OPENS_BEFORE_MS : toDate(room.opens_at).getTime();
+  if (room?.open) {
+    return MINUTE;
+  }
+  if (now < opensAt) {
+    return Math.min(opensAt - now, HOUR);
+  }
+  if (now >= toDate(times.ends_at).getTime() + CLOSES_AFTER_MS) {
+    return null;
+  }
+  // Each 10 seconds from 10 minutes before the start until it opens, else once a minute
+  const soon = start - 10 * MINUTE;
+  if (now < soon) {
+    return Math.min(MINUTE, Math.max(soon - now, 10 * SECOND));
+  }
+  return room !== null && hasSessionEnded(room, times) ? MINUTE : 10 * SECOND;
+}
+
+/**
+ * The session of the event is over. `ended_at` can be from long before: a try of the host, or an event that moved. The room opens an
+ * hour before the start, so an end after the start is an end after `opens_at` too
+ */
+export function hasSessionEnded(room: Pick<EventRoom, 'open' | 'ended_at'>, times: Pick<EventTimes, 'starts_at'>): boolean {
+  return !room.open && room.ended_at !== null && toDate(room.ended_at).getTime() >= toDate(times.starts_at).getTime();
+}
+
+class JoinRefused extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'JoinRefused';
+  }
+}
+
+/**
+ * This person went back to the page while they were going in
+ */
+class WentBack extends Error {}
+
+export class RoomSession extends Watched<RoomSessionState> {
+  readonly devices = new RoomDevices();
+  readonly #ids: RoomIds;
+  readonly #makes: MakesConnection;
+  #times: EventTimes | null = null;
+  #lookTimer: ReturnType<typeof setTimeout> | undefined;
+  #againTimer: ReturnType<typeof setTimeout> | undefined;
+  #noticeTimer: ReturnType<typeof setTimeout> | undefined;
+  // The newest answer wins, whatever the order in which they come
+  #asked = 0;
+  #answered = 0;
+  #join = 0;
+  #isLeaving = false;
+  #stops: (() => void)[] = [];
+  // The people whose name was asked for: once for each
+  readonly #strangers = new Set<string>();
+
+  // What this person sends, or what is on its way
+  #sent: Record<RoomDeviceKind, MediaStreamTrack | null> = { microphone: null, camera: null };
+  #arrived: Record<RoomDeviceKind, boolean> = { microphone: false, camera: false };
+  // Our server gave the right to send a camera, and did not get it back
+  #hasCameraRight = false;
+  #sending: Record<RoomDeviceKind, Promise<void>> = { microphone: Promise.resolve(), camera: Promise.resolve() };
+  #awayTimers: Partial<Record<RoomDeviceKind, ReturnType<typeof setTimeout>>> = {};
+
+  constructor(ids: RoomIds, makes: MakesConnection) {
+    super({
+      step: 'page',
+      room: null,
+      isKnown: false,
+      noAnswer: false,
+      refusal: null,
+      back: null,
+      opening: false,
+      notice: null,
+      connection: null,
+    });
+    this.#ids = ids;
+    this.#makes = makes;
+  }
+
+  /**
+   * A page shows the event: it asks for the room from now on. Returns the stop
+   */
+  readonly start = (times: EventTimes): (() => void) => {
+    this.#times = times;
+    const stopDevices = this.devices.start();
+    const seen = () => {
+      if (document.visibilityState === 'visible') {
+        void this.look();
+      }
+    };
+    // The tab closes, or a phone puts the page away: nothing of this person stays open
+    const hide = () => void this.leave();
+    document.addEventListener('visibilitychange', seen);
+    window.addEventListener('pagehide', hide);
+    void this.look();
+    return () => {
+      this.#times = null;
+      clearTimeout(this.#lookTimer);
+      stopDevices();
+      document.removeEventListener('visibilitychange', seen);
+      window.removeEventListener('pagehide', hide);
+    };
+  };
+
+  readonly look = async (): Promise<void> => {
+    clearTimeout(this.#lookTimer);
+    const turn = (this.#asked += 1);
+    const answer = await knowiiApiClient.communities.events.room.get(...this.#ids);
+    if (turn > this.#answered) {
+      this.#answered = turn;
+      this.#hears(answer);
+    }
+    this.#lookLater();
+  };
+
+  #hears(answer: ApiResult<EventRoom>): void {
+    if (answer.ok) {
+      this.set({ room: answer.data, isKnown: true, noAnswer: answer.data.people === null });
+      if (this.getState().step === 'door' && !answer.data.open) {
+        // The room closed while this person stood at the door
+        this.toPage();
+      }
+    } else if (answer.status === 404) {
+      this.set({ room: null, isKnown: true, noAnswer: false });
+      if (this.getState().step === 'door') {
+        this.toPage();
+        this.set({ back: 'out' });
+      }
+    } else {
+      this.set({ noAnswer: true });
+    }
+  }
+
+  #lookLater(): void {
+    clearTimeout(this.#lookTimer);
+    if (this.#times === null) {
+      return;
+    }
+    const delay = nextLookIn(this.getState(), this.#times, Date.now());
+    if (delay === null) {
+      return;
+    }
+    // Some seconds more for each page: 100 people do not ask at the same moment
+    this.#lookTimer = setTimeout(
+      () => {
+        if (document.visibilityState === 'visible' || this.getState().step === 'in') {
+          void this.look();
+        } else {
+          this.#lookLater();
+        }
+      },
+      delay + Math.random() * Math.min(5 * SECOND, delay * 0.3),
+    );
+  }
+
+  /**
+   * Opens the room and goes to the door. Returns the words of a refusal
+   */
+  readonly open = async (): Promise<string | null> => {
+    if (this.getState().opening) {
+      return null;
+    }
+    this.set({ opening: true });
+    const answer = await knowiiApiClient.communities.events.room.open(...this.#ids);
+    this.set({ opening: false });
+    if (!answer.ok) {
+      return answer.message;
+    }
+    // Every answer to an earlier question is older than this one
+    this.#answered = this.#asked;
+    this.#hears(answer);
+    this.toDoor();
+    return null;
+  };
+
+  readonly toDoor = (): void => {
+    if (this.getState().step !== 'page') {
+      return;
+    }
+    this.set({ step: 'door', refusal: null, back: null });
+    this.#lookLater();
+    void this.devices.turnOnAsBefore(() => this.getState().step === 'door');
+  };
+
+  readonly toPage = (): void => {
+    if (this.getState().step === 'in') {
+      return;
+    }
+    clearTimeout(this.#againTimer);
+    this.#join += 1;
+    this.devices.stop();
+    this.set({ step: 'page', refusal: null });
+    this.#lookLater();
+  };
+
+  readonly join = async (): Promise<void> => {
+    if (this.getState().step !== 'door') {
+      return;
+    }
+    clearTimeout(this.#againTimer);
+    const turn = (this.#join += 1);
+    this.set({ step: 'joining', refusal: null });
+    let connection: RoomConnection | null = null;
+    try {
+      connection = await this.#makes();
+      // As near to the press as it can be: a phone gives sound to a press only
+      void connection.unlockSound();
+      await this.#connect(connection, turn);
+    } catch (error) {
+      await connection?.close();
+      if (turn === this.#join) {
+        await this.#refuse(error, turn);
+      }
+      return;
+    }
+    this.#isLeaving = false;
+    this.set({ step: 'in', connection });
+    this.#stops = [connection.subscribe(this.#follow), this.devices.subscribe(this.#send)];
+    this.#send();
+    // It can have ended meanwhile
+    this.#follow();
+    void this.look();
+  };
+
+  async #connect(connection: RoomConnection, turn: number): Promise<void> {
+    const assertStays = () => {
+      if (turn !== this.#join) {
+        throw new WentBack();
+      }
+    };
+    for (let tries = 1; ; tries += 1) {
+      assertStays();
+      const place = await knowiiApiClient.communities.events.room.join(...this.#ids);
+      assertStays();
+      if (place.ok) {
+        try {
+          await connection.connect(place.data);
+          assertStays();
+          return;
+        } catch (error) {
+          if (!(error instanceof CannotConnect) || error.why !== 'place' || tries === TRIES) {
+            throw error;
+          }
+        }
+      } else if (place.status !== 409 || tries === TRIES) {
+        throw new JoinRefused(place.status, place.message);
+      }
+      await wait(SECOND);
+    }
+  }
+
+  async #refuse(error: unknown, turn: number): Promise<void> {
+    const status = error instanceof JoinRefused ? error.status : null;
+    if (status === 404) {
+      this.toPage();
+      this.set({ back: 'out' });
+      void this.look();
+      return;
+    }
+    let text: string = ROOM_WORDS.cannotDo;
+    let isFull = false;
+    if (error instanceof JoinRefused && status === 422) {
+      // Full, or not open any more: the page of a closed room says so
+      this.set({ step: 'door' });
+      await this.look();
+      if (turn !== this.#join) {
+        return;
+      }
+      text = error.message;
+      isFull = true;
+    } else if (error instanceof CannotConnect && error.why === 'network') {
+      text = ROOM_WORDS.networkBlocks;
+    } else if (error instanceof CannotConnect && error.why === 'browser') {
+      text = ROOM_WORDS.browserCannot;
+    }
+    this.set({ step: 'door', refusal: { text, againAt: isFull ? Date.now() + FULL_AGAIN_MS : null } });
+    this.#lookLater();
+    if (isFull) {
+      this.#againTimer = setTimeout(() => void this.join(), FULL_AGAIN_MS);
+    }
+  }
+
+  // What this person sends follows the devices, and nothing else
+  readonly #send = (): void => {
+    const { connection } = this.getState();
+    if (connection === null) {
+      return;
+    }
+    ROOM_DEVICE_KINDS.forEach((kind) => {
+      const track = this.devices.outgoing(kind);
+      if (this.#sent[kind] === track) {
+        return;
+      }
+      this.#sent[kind] = track;
+      this.#arrived[kind] = false;
+      // In the order of the presses: a quick "on, off" never ends as "on"
+      this.#sending[kind] = this.#sending[kind].then(() => this.#sendOne(connection, kind, track));
+    });
+  };
+
+  async #sendOne(connection: RoomConnection, kind: RoomDeviceKind, track: MediaStreamTrack | null): Promise<void> {
+    const isWanted = () => this.getState().connection === connection && this.#sent[kind] === track;
+    if (track !== null && !isWanted()) {
+      return;
+    }
+    try {
+      if (kind === 'camera' && track !== null) {
+        // Our server gives the right to send a camera for each new place and after each stop (ROOMS_MAX_CAMERAS)
+        const answer = await knowiiApiClient.communities.events.room.setCamera(...this.#ids, true);
+        if (!answer.ok) {
+          if (isWanted()) {
+            this.devices.turnOff('camera');
+            this.say(answer.status === 422 ? answer.message : ROOM_WORDS.cannotDo);
+          }
+          return;
+        }
+        this.#hasCameraRight = true;
+        if (!isWanted()) {
+          // The next one in the row gives the right back, or uses it
+          return;
+        }
+      }
+      await connection.send(kind, track);
+      this.#arrived[kind] = track !== null;
+      if (kind === 'camera' && track === null && this.#hasCameraRight && this.getState().connection === connection) {
+        this.#hasCameraRight = false;
+        // The picture stops first, then its right is free for somebody else
+        await knowiiApiClient.communities.events.room.setCamera(...this.#ids, false);
+      }
+    } catch {
+      if (isWanted()) {
+        this.devices.turnOff(kind, { keepsOpen: true });
+        this.say(ROOM_WORDS.cannotDo);
+      }
+    }
+  }
+
+  readonly #follow = (): void => {
+    const state = this.getState().connection?.getState();
+    if (state === undefined) {
+      return;
+    }
+    if (state.status === 'closed') {
+      this.#end(state.closed ?? 'lost');
+      return;
+    }
+    this.#learn(state.people.map((one) => one.cuid));
+    const me = state.people.find((one) => one.isMe);
+    ROOM_DEVICE_KINDS.forEach((kind) => {
+      // Somebody of the team turned it off, or our server took the right back. The button says so too
+      const isAway = state.status === 'open' && me !== undefined && this.#arrived[kind] && !me[kind];
+      if (!isAway) {
+        clearTimeout(this.#awayTimers[kind]);
+        delete this.#awayTimers[kind];
+      } else {
+        this.#awayTimers[kind] ??= setTimeout(() => {
+          delete this.#awayTimers[kind];
+          if (this.#arrived[kind]) {
+            this.devices.turnOff(kind, { keepsOpen: true });
+            this.say(kind === 'camera' ? ROOM_WORDS.cameraTurnedOff : ROOM_WORDS.microphoneTurnedOff);
+          }
+        }, STAYS_AWAY_MS);
+      }
+    });
+  };
+
+  // Somebody whose name we do not know yet: one more look
+  #learn(cuids: readonly string[]): void {
+    const known = new Set((this.getState().room?.people ?? []).map((one) => one.author.cuid));
+    const strangers = cuids.filter((cuid) => !known.has(cuid) && !this.#strangers.has(cuid));
+    if (strangers.length > 0) {
+      strangers.forEach((cuid) => this.#strangers.add(cuid));
+      void this.look();
+    }
+  }
+
+  readonly say = (notice: string): void => {
+    clearTimeout(this.#noticeTimer);
+    this.set({ notice });
+    this.#noticeTimer = setTimeout(() => this.set({ notice: null }), NOTICE_MS);
+  };
+
+  // Nothing follows the devices and the connection any more
+  #letGo(): RoomConnection | null {
+    this.#stops.forEach((stop) => stop());
+    this.#stops = [];
+    ROOM_DEVICE_KINDS.forEach((kind) => clearTimeout(this.#awayTimers[kind]));
+    this.#awayTimers = {};
+    this.#sent = { microphone: null, camera: null };
+    this.#arrived = { microphone: false, camera: false };
+    this.#hasCameraRight = false;
+    this.#strangers.clear();
+    clearTimeout(this.#noticeTimer);
+    this.devices.stop();
+    return this.getState().connection;
+  }
+
+  #end(back: ClosedBecause): void {
+    if (this.getState().step !== 'in') {
+      return;
+    }
+    // Also a connection that is closed: its place in the page goes
+    void this.#letGo()?.close();
+    this.set({ step: 'page', back, connection: null, notice: null });
+    void this.look().then(() => {
+      // A connection that only broke gives no reason. Our server knows it: the room is closed, or it is not for this person any more
+      const { room, noAnswer, back: said, step } = this.getState();
+      if (said === 'lost' && step === 'page' && !noAnswer && room?.open !== true) {
+        this.set({ back: room === null ? 'out' : 'over' });
+      }
+    });
+  }
+
+  /**
+   * The camera and the microphone stop first, then the connection, then our server frees the place. From the door, back to the page
+   */
+  readonly leave = async (): Promise<void> => {
+    if (this.getState().step !== 'in') {
+      this.toPage();
+      return;
+    }
+    if (this.#isLeaving) {
+      return;
+    }
+    this.#isLeaving = true;
+    await this.#letGo()?.close();
+    this.set({ step: 'page', back: 'left', connection: null, notice: null });
+    await knowiiApiClient.communities.events.room.leave(...this.#ids);
+    void this.look();
+  };
+
+  /**
+   * Returns the words of a refusal
+   */
+  readonly endForEveryone = async (): Promise<string | null> => {
+    const answer = await knowiiApiClient.communities.events.room.end(...this.#ids);
+    if (!answer.ok) {
+      return answer.message;
+    }
+    // The media server can have said it before our server answered
+    this.#end('over');
+    return null;
+  };
+}

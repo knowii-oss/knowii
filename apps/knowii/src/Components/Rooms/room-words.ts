@@ -1,0 +1,253 @@
+import type { DateInput, EventRoom } from '@knowii/common';
+import { browserTimeZone, formatEventStart, isKnownTimeZone, readsTheSameInZones, toDate } from '@knowii/common';
+import type { DeviceProblem, RoomDeviceKind } from './room-devices';
+
+const list = (names: readonly string[]): string =>
+  names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+const people = (count: number): string => (count === 1 ? '1 person' : `${count} people`);
+
+/**
+ * Every word of a live room (#1933), in one place. The ones of the design (3, 6 and 13) are as they are there
+ */
+export const ROOM_WORDS = {
+  title: 'Live room',
+
+  // The page of the event, before
+  here: 'This event is here, in a live room.',
+  opensFrom: (time: string) => `The room can open from ${time} on.`,
+  youOpenFrom: (time: string) => `You can open the room from ${time} on.`,
+  notOpen: 'The room is not open yet. This page tells you when it opens.',
+  hostNotHere: (host: string) => `${host} is not here yet. This page tells you when the room opens.`,
+  firstIn: (count: number) => `The first ${count} people get in.`,
+  open: 'The room is open',
+  openRoom: 'Open the room',
+  openAgain: 'Open the room again',
+  youOpen: 'You can open the room now. The members come in when you do.',
+  join: 'Join',
+  joining: 'You are going in',
+  nobodyThere: 'Nobody is there yet.',
+  there: (names: readonly string[], count: number) =>
+    count <= names.length
+      ? `${list(names)} ${count === 1 ? 'is' : 'are'} there.`
+      : `${names.join(', ')} and ${count - names.length} more are there.`,
+  hosts: (name: string) => `${name} hosts this session.`,
+  noAnswer: 'The rooms do not answer at the moment. We try again.',
+
+  // The page of the event, after
+  over: 'This session is over.',
+  overBecause: {
+    no_host: 'Nobody who can run it was there any more.',
+    too_long: 'It lasted as long as a session can.',
+    booked: 'The rooms are booked for another event.',
+  } as Partial<Record<NonNullable<EventRoom['ended_because']>, string>>,
+  youLeft: 'You left the session.',
+  elsewhere: 'You went on with another device.',
+  out: 'You are not in this session any more.',
+  lost: 'You are not connected.',
+  joinAgain: 'Join again',
+
+  // The door
+  door: 'Before you go in',
+  back: 'Back to the event',
+  nobodyHears: 'Nobody sees or hears you yet.',
+  yourPicture: 'Your picture',
+  useMicrophone: 'Use my microphone',
+  useCamera: 'Use my camera',
+  asking: 'Your browser asks. Choose "Allow".',
+  say: 'Say something: the bar moves when we hear you.',
+  silent: 'We hear nothing. Is the microphone muted on the device? You can choose another one.',
+  heard: 'We hear you.',
+  testSound: 'Test the sound',
+  testing: 'You hear three notes now. No sound? Turn the volume up, and look if a headset is connected.',
+  devices: 'Camera and microphone',
+  chooseOther: 'Choose another microphone or camera',
+  chooseMicrophone: 'Microphone',
+  chooseCamera: 'Camera',
+  withoutIt: 'You can go in without it.',
+  joinWith: {
+    both: '',
+    microphone: 'You go in with the camera off.',
+    camera: 'You go in with the microphone off.',
+    none: 'You go in with the microphone and the camera off. You can turn them on in the room.',
+  },
+  manyThere: 'With so many people, you go in with the microphone off.',
+  // Until K1b of the design nothing can record. After it, our server says it
+  notRecorded: 'This session is not recorded.',
+  noList: 'We keep no list of who came.',
+  tryAgain: 'Try again',
+  againIn: (seconds: number) => `We try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`,
+  cannotDo: 'We could not do this. Try again.',
+  networkBlocks: 'Your network blocks the session. Try your phone with mobile data.',
+  browserCannot: 'This browser cannot open a live room. Try a newer version, or another browser.',
+
+  // The room
+  soundWaits: 'Your browser holds the sound back.',
+  hearOthers: 'Hear the others',
+  microphone: (on: boolean) => (on ? 'Microphone on' : 'Microphone off'),
+  camera: (on: boolean) => (on ? 'Camera on' : 'Camera off'),
+  controls: 'Your controls',
+  more: 'More',
+  leave: 'Leave',
+  you: 'You',
+  isYou: (name: string) => `${name} (you)`,
+  someone: 'Somebody new',
+  speaking: 'speaking',
+  microphoneOff: 'microphone off',
+  weak: 'weak connection',
+  yourPictureLower: 'your picture',
+  pin: (name: string) => `Keep ${name} large`,
+  unpin: (name: string) => `Stop keeping ${name} large`,
+  pinned: 'Kept large',
+  keepLarge: 'Keep large',
+  everybody: 'Show everybody',
+  speaker: 'Show the speaker',
+  andMore: (count: number) => `and ${count} more`,
+  andMoreList: (count: number) => `and ${count} more: show the list of the people`,
+  peopleCount: people,
+  peopleTitle: 'Who is here',
+  canRun: 'can run the session',
+  alone: 'Nobody else is here yet.',
+  aloneHost: 'The members who open the event read "The room is open".',
+  muted: 'You are muted. Hold the space bar to speak, or turn the microphone on.',
+  mutedTouch: 'You are muted. Turn the microphone on to speak.',
+  held: 'Nobody hears you. Another app or a call uses the microphone.',
+  microphoneTurnedOff: 'Your microphone was turned off. You can turn it on again.',
+  cameraTurnedOff: 'Your camera was turned off. You can turn it on again.',
+  keys: 'Keys',
+  keyList: [
+    ['Ctrl+D', 'Microphone on or off'],
+    ['Ctrl+E', 'Camera on or off'],
+    ['Space bar, held', 'Speak while you are muted'],
+  ] as const,
+  keysOn: 'Use these keys',
+  openPage: 'Open the page of the event in a new tab',
+  again: 'Connecting again',
+  closes: (time: string, why: NonNullable<EventRoom['closes_because']>) =>
+    ({
+      booked: `This room closes at ${time}. The rooms are booked after that.`,
+      too_long: `This room closes at ${time}. A session cannot last longer.`,
+      no_host: `The host left. The room closes at ${time} unless a host comes back.`,
+    })[why],
+  closesNow: 'This room closes in a moment.',
+  ends: (time: string) => `ends at ${time}`,
+
+  // Leaving
+  leaveTitle: 'Leave the session?',
+  leaveOnly: 'Nobody else can run this session. It closes 10 minutes after you leave.',
+  leaveEmpty: 'The room stays open for 5 minutes without anybody in it.',
+  leaveOthers: 'The session goes on without you.',
+  endForAll: 'End for everyone',
+  endWhat: (count: number) =>
+    count === 0
+      ? 'Nobody else is here.'
+      : `${people(count)} ${count === 1 ? 'goes' : 'go'} out now, and everybody reads that the session is over.`,
+  stay: 'Stay',
+} as const;
+
+/**
+ * "16:30", in the zone of the person
+ */
+export function roomTime(at: DateInput, zone: string | null): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    ...(isKnownTimeZone(zone) ? { timeZone: zone } : {}),
+  }).format(toDate(at));
+}
+
+/**
+ * The start at the door: "Tue 18 Nov, 17:00". The zone is named only when the device of the person reads another time
+ */
+export function doorTime(start: DateInput, zone: string | null, now: Date): string {
+  const browserZone = browserTimeZone();
+  if (isKnownTimeZone(zone) && browserZone !== null && !readsTheSameInZones(start, zone, browserZone)) {
+    return formatEventStart(start, zone, now);
+  }
+  const day = new Intl.DateTimeFormat('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    ...(isKnownTimeZone(zone) ? { timeZone: zone } : {}),
+  })
+    .format(toDate(start))
+    .replace(',', '');
+  return `${day}, ${roomTime(start, zone)}`;
+}
+
+/**
+ * The browsers whose steps differ
+ */
+export type RoomBrowser = 'iphone' | 'android' | 'firefox' | 'safari' | 'chrome';
+
+export function roomBrowser(agent = navigator.userAgent, touches = navigator.maxTouchPoints): RoomBrowser {
+  // An iPad says that it is a Mac
+  if (/iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && touches > 1)) {
+    return 'iphone';
+  }
+  if (/Android/.test(agent)) {
+    return /Firefox\//.test(agent) ? 'firefox' : 'android';
+  }
+  if (/Firefox\//.test(agent)) {
+    return 'firefox';
+  }
+  return /Safari\//.test(agent) && !/Chrome|Chromium|Edg\//.test(agent) ? 'safari' : 'chrome';
+}
+
+const PRESS_TRY_AGAIN = 'Press "Try again" here.';
+
+function stepsOfRefusal(kind: RoomDeviceKind, browser: RoomBrowser): string[] {
+  switch (browser) {
+    case 'iphone':
+      return [
+        'Press the button at the left of the address of this page, then "Website Settings".',
+        `Set the ${kind} to "Allow".`,
+        'Load the page again, and come back to the door.',
+      ];
+    case 'android':
+      return ['Press the sign at the left of the address of this page, then "Permissions".', `Allow the ${kind}.`, PRESS_TRY_AGAIN];
+    case 'firefox':
+      return [
+        `Press the crossed out ${kind} at the left of the address of this page.`,
+        'Remove the block with the cross beside it.',
+        PRESS_TRY_AGAIN,
+      ];
+    case 'safari':
+      return ['Open the menu "Safari", then "Settings for This Website".', `Set the ${kind} to "Allow".`, PRESS_TRY_AGAIN];
+    case 'chrome':
+      return ['Press the sign at the left of the address of this page.', `Turn the ${kind} on.`, PRESS_TRY_AGAIN];
+  }
+}
+
+/**
+ * What went wrong with a device, and what the person does about it
+ */
+export function problemWords(
+  kind: RoomDeviceKind,
+  problem: DeviceProblem,
+  name: string | null,
+  browser: RoomBrowser,
+): { title: string; steps: string[] } {
+  switch (problem) {
+    case 'dismissed':
+      return { title: `Your browser asked for the ${kind}, and got no answer.`, steps: ['Press "Try again", then choose "Allow".'] };
+    case 'refused':
+      return { title: `Your browser does not give us the ${kind}.`, steps: stepsOfRefusal(kind, browser) };
+    case 'system':
+      return {
+        title: `Your device does not let the browser use the ${kind}.`,
+        steps: ['Open the settings of the device, then "Privacy".', `Allow the ${kind} for this browser.`, PRESS_TRY_AGAIN],
+      };
+    case 'none':
+      return { title: `We found no ${kind}.`, steps: [`Connect a ${kind}, then press "Try again".`] };
+    case 'busy':
+      return {
+        title: `Another program uses ${name ?? `your ${kind}`}.`,
+        steps: ['Close the program or the tab that uses it, then press "Try again".', `Or choose another ${kind}.`],
+      };
+    case 'gone':
+      return { title: `${name ?? `The ${kind}`} went away.`, steps: ['Connect it again, or choose another one.'] };
+    case 'other':
+      return { title: `The ${kind} does not work.`, steps: ['Press "Try again". When it stays so, start the browser again.'] };
+  }
+}

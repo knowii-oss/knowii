@@ -1,0 +1,479 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { knowiiApiClient } from '@knowii/common';
+import { EVENT_END, EVENT_START } from '@/test-utils/events';
+import { FalseMediaDevices, deviceError } from '@/test-utils/false-devices';
+import { FalseRoomApi, ROOM_IDS, refused } from '@/test-utils/false-room-api';
+import { CannotConnect } from './connection';
+import type { NoWay } from './connection';
+import { RoomSession, hasSessionEnded, nextLookIn } from './room-session';
+
+const TIMES = { starts_at: EVENT_START, ends_at: EVENT_END };
+const START = Date.parse(EVENT_START);
+const MINUTE = 60_000;
+const { room: calls } = knowiiApiClient.communities.events;
+
+let api: FalseRoomApi;
+let browser: FalseMediaDevices;
+let session: RoomSession;
+let stop: () => void;
+
+const settle = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
+const state = () => session.getState();
+
+beforeEach(async () => {
+  localStorage.clear();
+  vi.useFakeTimers({ now: START });
+  vi.spyOn(Math, 'random').mockReturnValue(0);
+  api = new FalseRoomApi().install();
+  browser = new FalseMediaDevices().install();
+  api.openRoom();
+  await api.comesIn('u2');
+  session = new RoomSession(ROOM_IDS, api.makes);
+  stop = session.start(TIMES);
+  await settle();
+});
+afterEach(() => {
+  stop();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+async function goIn(kinds: readonly ('microphone' | 'camera')[] = []): Promise<void> {
+  session.toDoor();
+  for (const kind of kinds) {
+    await session.devices.turnOn(kind);
+  }
+  await session.join();
+  await settle();
+}
+
+describe('when the page asks for the room again (#1933)', () => {
+  const closed = { open: false, opens_at: new Date(START - 60 * MINUTE), ended_at: null };
+  const roomOf = (changes: object) => ({ ...api.answer(), ...closed, ...changes });
+
+  it.each([
+    ['a day before: at most once an hour', -24 * 60, 60 * MINUTE],
+    ['70 minutes before: when it can open', -70, 10 * MINUTE],
+    ['30 minutes before: once a minute', -30, MINUTE],
+    ['10 minutes before: each 10 seconds', -10, 10_000],
+    ['after the start, while nobody opened it', 20, 10_000],
+    ['2 hours after the end: not any more', 180, null],
+  ])('%s', (_when, minutes, delay) => {
+    const now = START + minutes * MINUTE;
+    expect(nextLookIn({ step: 'page', room: roomOf({}) }, TIMES, now)).toBe(delay);
+    // The same before the first answer
+    expect(nextLookIn({ step: 'page', room: null }, TIMES, now)).toBe(delay);
+  });
+
+  it('asks once a minute while it is open and after its end, and more often at the door and in the room', () => {
+    const now = START + 5 * MINUTE;
+    expect(nextLookIn({ step: 'page', room: roomOf({ open: true }) }, TIMES, now)).toBe(MINUTE);
+    expect(nextLookIn({ step: 'page', room: roomOf({ ended_at: new Date(now) }) }, TIMES, now)).toBe(MINUTE);
+    expect(nextLookIn({ step: 'door', room: roomOf({ open: true }) }, TIMES, now)).toBe(10_000);
+    expect(nextLookIn({ step: 'in', room: roomOf({ open: true }) }, TIMES, now + 600 * MINUTE)).toBe(30_000);
+  });
+
+  it('counts an end only when it is one of this session', () => {
+    const ended = (minutes: number) => hasSessionEnded({ open: false, ended_at: new Date(START + minutes * MINUTE) }, TIMES);
+    // An event that moved, a try of the host, the real one
+    expect([ended(-3 * 24 * 60), ended(-30), ended(0), ended(50)]).toEqual([false, false, true, true]);
+    expect(hasSessionEnded({ open: true, ended_at: new Date(START + MINUTE) }, TIMES)).toBe(false);
+  });
+
+  it('adds some seconds that differ for each page', async () => {
+    vi.mocked(Math.random).mockReturnValue(1);
+    api.closeRoom('event', new Date(START - 60 * MINUTE));
+    await session.look();
+    vi.mocked(calls.get).mockClear();
+    await settle(12_900);
+    expect(calls.get).not.toHaveBeenCalled();
+    await settle(200);
+    expect(calls.get).toHaveBeenCalledOnce();
+  });
+
+  it('asks nothing while the page is hidden, and at once when it shows again', async () => {
+    const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    vi.mocked(calls.get).mockClear();
+    await settle(10 * MINUTE);
+    expect(calls.get).not.toHaveBeenCalled();
+    visible.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(calls.get).toHaveBeenCalledOnce();
+  });
+
+  it('asks nothing after its stop', async () => {
+    stop();
+    vi.mocked(calls.get).mockClear();
+    await settle(60 * MINUTE);
+    expect(calls.get).not.toHaveBeenCalled();
+  });
+});
+
+describe('what our server says about the room', () => {
+  it('knows who is there', () => {
+    expect(state()).toMatchObject({ step: 'page', isKnown: true, noAnswer: false });
+    expect(state().room?.people?.map((one) => one.author.name)).toEqual(['Ben Host']);
+  });
+
+  it('says that the rooms do not answer, and keeps what it knew', async () => {
+    api.next.get = [refused(503)];
+    await session.look();
+    expect(state()).toMatchObject({ noAnswer: true, room: { open: true } });
+    api.isAnswering = false;
+    await session.look();
+    expect(state()).toMatchObject({ noAnswer: true, room: { people: null } });
+    api.isAnswering = true;
+    await session.look();
+    expect(state().noAnswer).toBe(false);
+  });
+
+  it('drops an older answer that comes after a newer one', async () => {
+    let late: (value: Awaited<ReturnType<typeof calls.get>>) => void = () => undefined;
+    const old = { ok: true, data: { ...api.answer(), open: false } } as Awaited<ReturnType<typeof calls.get>>;
+    vi.mocked(calls.get).mockImplementationOnce(() => new Promise((done) => (late = done)));
+    const first = session.look();
+    await session.look();
+    late(old);
+    await first;
+    expect(state().room?.open).toBe(true);
+  });
+
+  it('goes back to the page when the room closes at the door, and when this person may not know it any more', async () => {
+    session.toDoor();
+    await session.devices.turnOn('camera');
+    api.closeRoom();
+    await settle(10_000);
+    expect(state()).toMatchObject({ step: 'page', room: { open: false } });
+    expect(browser.live('camera')).toEqual([]);
+
+    api.openRoom();
+    await session.look();
+    session.toDoor();
+    api.next.get = [refused(404)];
+    await session.look();
+    expect(state()).toMatchObject({ step: 'page', back: 'out', room: null });
+  });
+});
+
+describe('opening the room', () => {
+  beforeEach(async () => {
+    api.closeRoom('event', new Date(START - 60 * MINUTE));
+    await session.look();
+  });
+
+  it('leads to the door', async () => {
+    expect(await session.open()).toBeNull();
+    expect(state()).toMatchObject({ step: 'door', opening: false, room: { open: true } });
+  });
+
+  it('gives the words of a refusal, and opens once for two presses', async () => {
+    api.next.open = [refused(422, 'The rooms are free at 16:30.')];
+    const both = await Promise.all([session.open(), session.open()]);
+    expect(both).toEqual(['The rooms are free at 16:30.', null]);
+    expect(calls.open).toHaveBeenCalledOnce();
+    expect(state()).toMatchObject({ step: 'page', opening: false });
+  });
+
+  it('does not hear an answer from before the opening', async () => {
+    let late: () => void = () => undefined;
+    const before = { ok: true, data: api.answer() } as Awaited<ReturnType<typeof calls.get>>;
+    vi.mocked(calls.get).mockImplementationOnce(() => new Promise((done) => (late = () => done(before))));
+    const look = session.look();
+    await session.open();
+    late();
+    await look;
+    expect(state().step).toBe('door');
+  });
+});
+
+describe('going in', () => {
+  it('sends what is on, and asks for the camera first', async () => {
+    await goIn(['microphone', 'camera']);
+    expect(state()).toMatchObject({ step: 'in', refusal: null });
+    expect(calls.setCamera).toHaveBeenCalledWith(...ROOM_IDS, true);
+    expect(api.connection.asPerson(true)).toMatchObject({ microphone: true, camera: true });
+    // One question to the browser for each device, from the door into the room
+    expect(browser.asked).toHaveLength(2);
+  });
+
+  it('works without any device', async () => {
+    browser.refuses = { camera: deviceError('NotFoundError'), microphone: deviceError('NotFoundError') };
+    await goIn(['microphone', 'camera']);
+    expect(state().step).toBe('in');
+    expect(calls.setCamera).not.toHaveBeenCalled();
+  });
+
+  it('loads the connection after the press only, and unlocks the sound with it', async () => {
+    session.toDoor();
+    await settle(MINUTE);
+    expect(api.made).toEqual([]);
+    const unlock = vi.fn(() => Promise.resolve());
+    session = new RoomSession(ROOM_IDS, async () => Object.assign(await api.makes(), { unlockSound: unlock }));
+    session.toDoor();
+    await session.join();
+    expect(unlock).toHaveBeenCalledOnce();
+  });
+
+  it('tries again when something changed at the same moment', async () => {
+    api.next.join = [refused(409), refused(409), refused(409)];
+    session.toDoor();
+    const going = session.join();
+    await settle(2000);
+    expect(state().step).toBe('joining');
+    await settle(1000);
+    await going;
+    expect(state().step).toBe('in');
+  });
+
+  it('says after four tries that it did not work', async () => {
+    api.next.join = [refused(409), refused(409), refused(409), refused(409)];
+    session.toDoor();
+    void session.join();
+    await settle(5000);
+    expect(state()).toMatchObject({ step: 'door', refusal: { text: 'We could not do this. Try again.', againAt: null } });
+    await session.join();
+    expect(state()).toMatchObject({ step: 'in', refusal: null });
+  });
+
+  it('takes a new place when the first one opens nothing yet', async () => {
+    api.media.remove(api.name, 'u1');
+    session.toDoor();
+    void session.join();
+    await settle(3000);
+    expect(state().step).toBe('in');
+    expect(vi.mocked(calls.join).mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it('waits before a full room, asks again after 30 seconds, and goes in', async () => {
+    api.next.join = [refused(422, '12 of 12 people are in the room.')];
+    session.toDoor();
+    await session.join();
+    expect(state()).toMatchObject({ step: 'door', refusal: { text: '12 of 12 people are in the room.', againAt: Date.now() + 30_000 } });
+    await settle(29_000);
+    expect(state().step).toBe('door');
+    await settle(1000);
+    expect(state().step).toBe('in');
+  });
+
+  it('does not go in by itself after the way back to the page', async () => {
+    api.next.join = [refused(422, 'Full.')];
+    session.toDoor();
+    await session.join();
+    session.toPage();
+    await settle(MINUTE);
+    expect(state().step).toBe('page');
+    expect(api.made).toHaveLength(1);
+  });
+
+  it('goes to the page when the room closed before the press', async () => {
+    session.toDoor();
+    api.closeRoom();
+    await session.join();
+    expect(state()).toMatchObject({ step: 'page', refusal: null, room: { open: false } });
+  });
+
+  it('goes to the page when this person is not in it any more', async () => {
+    api.next.join = [refused(404)];
+    session.toDoor();
+    await session.join();
+    expect(state()).toMatchObject({ step: 'page', back: 'out' });
+  });
+
+  it.each<[NoWay, string]>([
+    ['network', 'Your network blocks the session. Try your phone with mobile data.'],
+    ['browser', 'This browser cannot open a live room. Try a newer version, or another browser.'],
+  ])('says what stops it: %s', async (why, text) => {
+    session = new RoomSession(ROOM_IDS, async () =>
+      Object.assign(await api.makes(), { connect: () => Promise.reject(new CannotConnect(why)) }),
+    );
+    session.toDoor();
+    await session.join();
+    expect(state()).toMatchObject({ step: 'door', refusal: { text } });
+  });
+
+  it('says that it did not work when the client does not load', async () => {
+    session = new RoomSession(ROOM_IDS, () => Promise.reject(new TypeError('Failed to fetch')));
+    session.toDoor();
+    await session.join();
+    expect(state()).toMatchObject({ step: 'door', refusal: { text: 'We could not do this. Try again.' } });
+  });
+
+  it('ends a connection that comes after the way back', async () => {
+    let made: () => void = () => undefined;
+    const waits = new Promise<void>((done) => (made = done));
+    session = new RoomSession(ROOM_IDS, async () => waits.then(api.makes));
+    session.toDoor();
+    const going = session.join();
+    session.toPage();
+    made();
+    await going;
+    expect(state()).toMatchObject({ step: 'page', connection: null });
+    expect(api.connection.getState().status).toBe('closed');
+  });
+});
+
+describe('the camera in the room', () => {
+  it('asks again for each new place and after each stop, and gives the right back', async () => {
+    await goIn(['camera']);
+    session.devices.turnOff('camera');
+    await settle();
+    await session.devices.turnOn('camera');
+    await settle();
+    expect(vi.mocked(calls.setCamera).mock.calls.map((call) => call[3])).toEqual([true, false, true]);
+    await session.leave();
+    session.toDoor();
+    await settle();
+    void session.join();
+    await settle(3000);
+    expect(vi.mocked(calls.setCamera).mock.calls.map((call) => call[3])).toEqual([true, false, true, true]);
+    expect(api.connection.asPerson(true).camera).toBe(true);
+  });
+
+  it('turns it off when the most cameras are on, with the words of our server', async () => {
+    api.next.setCamera = [refused(422, '12 cameras are on, and that is the most.')];
+    await goIn(['microphone', 'camera']);
+    expect(state().notice).toBe('12 cameras are on, and that is the most.');
+    expect(session.devices.getState().camera.on).toBe(false);
+    expect(api.connection.asPerson(true)).toMatchObject({ microphone: true, camera: false });
+    // Nothing to give back
+    expect(calls.setCamera).toHaveBeenCalledOnce();
+    await settle(8000);
+    expect(state().notice).toBeNull();
+  });
+
+  it('says that it did not work when our server or the media server refuses', async () => {
+    api.next.setCamera = [refused(503)];
+    await goIn(['camera']);
+    expect(state().notice).toBe('We could not do this. Try again.');
+    vi.mocked(calls.setCamera).mockResolvedValueOnce({ ok: true, data: undefined } as never);
+    await session.devices.turnOn('camera');
+    await settle();
+    expect(session.devices.getState().camera.on).toBe(false);
+    // The right that was given is free again
+    expect(vi.mocked(calls.setCamera).mock.calls.at(-1)?.[3]).toBe(false);
+  });
+
+  it('never ends as "on" after a quick "on, off"', async () => {
+    await goIn();
+    const on = session.devices.turnOn('camera');
+    await on;
+    session.devices.turnOff('camera');
+    await settle(100);
+    expect(api.connection.asPerson(true).camera).toBe(false);
+    expect(vi.mocked(calls.setCamera).mock.calls.at(-1)?.[3]).not.toBe(true);
+  });
+
+  it('follows our server when it takes the right back, and the team when it turns the microphone off', async () => {
+    await goIn(['microphone', 'camera']);
+    api.media.allowCamera(api.name, 'u1', false);
+    await settle(1000);
+    expect(session.devices.getState().camera.on).toBe(false);
+    expect(state().notice).toBe('Your camera was turned off. You can turn it on again.');
+    api.media.mute(api.name, 'u1');
+    await settle(1000);
+    expect(session.devices.getState().microphone).toMatchObject({ on: false });
+    expect(session.devices.getState().microphone.track).not.toBeNull();
+    expect(state().notice).toBe('Your microphone was turned off. You can turn it on again.');
+    await session.devices.turnOn('microphone');
+    await settle();
+    expect(api.connection.asPerson(true).microphone).toBe(true);
+  });
+
+  it('turns nothing off while the connection breaks', async () => {
+    await goIn(['microphone']);
+    api.connection.breaks(true);
+    api.media.mute(api.name, 'u1');
+    await settle(5000);
+    expect(session.devices.getState().microphone.on).toBe(true);
+  });
+});
+
+describe('the end', () => {
+  it('leaves: the devices stop, the connection closes, and then our server frees the place', async () => {
+    await goIn(['microphone', 'camera']);
+    const { connection } = api;
+    const order: string[] = [];
+    vi.mocked(calls.leave).mockImplementationOnce(async () => {
+      order.push(`${browser.live('camera').length} ${browser.live('microphone').length} ${connection.getState().status}`);
+      return { ok: true, data: undefined } as never;
+    });
+    await Promise.all([session.leave(), session.leave()]);
+    expect(order).toEqual(['0 0 closed']);
+    expect(calls.leave).toHaveBeenCalledOnce();
+    expect(state()).toMatchObject({ step: 'page', back: 'left', connection: null });
+    // The camera that stopped here asks for nothing
+    expect(calls.setCamera).toHaveBeenCalledOnce();
+  });
+
+  it('leaves when the page goes away', async () => {
+    await goIn(['camera']);
+    window.dispatchEvent(new Event('pagehide'));
+    await settle();
+    expect(browser.live('camera')).toEqual([]);
+    expect(state()).toMatchObject({ step: 'page', back: 'left' });
+  });
+
+  it('goes back in right after a "Leave"', async () => {
+    await goIn();
+    await session.leave();
+    session.toDoor();
+    void session.join();
+    await settle(3000);
+    expect(state()).toMatchObject({ step: 'in', back: null });
+  });
+
+  it('ends for everyone', async () => {
+    await goIn();
+    api.next.end = [refused(503, 'The rooms do not answer at the moment. Try again.')];
+    expect(await session.endForEveryone()).toBe('The rooms do not answer at the moment. Try again.');
+    expect(state().step).toBe('in');
+    expect(await session.endForEveryone()).toBeNull();
+    expect(state()).toMatchObject({ step: 'page', back: 'over' });
+    expect(api.others.get('u2')?.getState().closed).toBe('over');
+  });
+
+  it.each(['over', 'out', 'elsewhere'] as const)('says why the media server closed it: %s', async (closed) => {
+    await goIn(['microphone']);
+    api.connection.end(closed);
+    await settle();
+    expect(state()).toMatchObject({ step: 'page', back: closed, connection: null });
+    expect(browser.live('microphone')).toEqual([]);
+    expect(calls.leave).not.toHaveBeenCalled();
+  });
+
+  it('asks our server why a connection broke', async () => {
+    await goIn();
+    api.connection.end('lost');
+    await settle();
+    expect(state().back).toBe('lost');
+
+    session.toDoor();
+    await session.join();
+    api.name = '';
+    api.connection.end('lost');
+    await settle();
+    expect(state().back).toBe('over');
+
+    api.openRoom();
+    await session.look();
+    session.toDoor();
+    await session.join();
+    api.next.get = [refused(404)];
+    api.connection.end('lost');
+    await settle();
+    expect(state().back).toBe('out');
+  });
+});
+
+it('asks once for the name of a person who came', async () => {
+  await goIn();
+  vi.mocked(calls.get).mockClear();
+  await api.comesIn('u3');
+  await settle();
+  expect(calls.get).toHaveBeenCalledOnce();
+  expect(state().room?.people?.map((one) => one.author.cuid)).toContain('u3');
+  api.others.get('u3')?.is({ speaking: true });
+  await settle();
+  expect(calls.get).toHaveBeenCalledOnce();
+});
