@@ -60,6 +60,9 @@ function whyNot(error: unknown): NoWay {
   return isRefused || error.status === 404 ? 'place' : 'network';
 }
 
+// How long `close` waits for a connection that is on its way
+const CLOSES_WITHIN_MS = 5000;
+
 interface ShownPicture {
   cuid: string;
   source: 'camera' | 'screen';
@@ -98,6 +101,8 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
   // The last call for each source. The client turns a track on again when it changes or unmutes one: never one that is not the last
   readonly #last: Partial<Record<RoomSource, MediaStreamTrack | null>> = {};
   #isLeaving = false;
+  // Until the media server knows this person, or the connection failed
+  #arriving: Promise<unknown> = Promise.resolve();
 
   constructor() {
     super();
@@ -106,7 +111,7 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
     CHANGES.forEach((event) => this.#room.on(event, look));
     this.#room
       .on(RoomEvent.TrackSubscribed, (track: RemoteTrack) => {
-        if (track.kind === Track.Kind.Audio) {
+        if (track.kind === Track.Kind.Audio && !this.#isLeaving) {
           const sound = track.attach();
           this.#sounds.set(track, sound);
           this.#voices.append(sound);
@@ -153,7 +158,10 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
     this.set({ status: 'connecting' });
     document.body.append(this.#voices);
     try {
-      await this.#room.connect(url, token, { maxRetries: 1, websocketTimeout: 8000, peerConnectionTimeout: 15_000 });
+      const isKnown = new Promise<void>((done) => this.#room.once(RoomEvent.SignalConnected, done));
+      const connecting = this.#room.connect(url, token, { maxRetries: 1, websocketTimeout: 8000, peerConnectionTimeout: 15_000 });
+      this.#arriving = Promise.race([connecting.catch(() => undefined), isKnown]);
+      await connecting;
     } catch (error) {
       if (!this.#isLeaving) {
         this.set({ status: 'new', people: [] });
@@ -258,10 +266,17 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
     }
   }
 
+  /**
+   * A connection that is on its way arrives first, and then says that it leaves: the media server can keep the name of a person whose
+   * connection broke off half way. Nothing is sent or heard meanwhile
+   */
   readonly close = async (): Promise<void> => {
     this.#isLeaving = true;
-    await this.#room.disconnect(false);
     this.#voices.remove();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([this.#arriving, new Promise((done) => (timer = setTimeout(done, CLOSES_WITHIN_MS)))]);
+    clearTimeout(timer);
+    await this.#room.disconnect(false);
     if (this.getState().status !== 'closed') {
       this.set({ status: 'closed', closed: 'left', people: [] });
     }

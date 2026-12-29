@@ -43,7 +43,8 @@ function BarButton({ label, icon, look = 'plain', ...props }: BarButtonProps) {
       <span aria-hidden="true" className="text-xl">
         {icon}
       </span>
-      <span aria-hidden="true" className="max-sm:hidden">
+      {/* A phone has no room for four words, and the sign of "Leave" is the one that people do not know */}
+      <span aria-hidden="true" className={cn(look !== 'leave' && 'max-sm:hidden')}>
         {label}
       </span>
     </button>
@@ -214,6 +215,10 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
   const canRun = room?.can_run === true;
   const nameOf = (one: ConnectedPerson) => (one.isMe ? ROOM_WORDS.isYou(me.name) : (authors.get(one.cuid)?.name ?? ROOM_WORDS.someone));
   const others = people.filter((one) => !one.isMe);
+  const [hadOthers, setHadOthers] = useState(false);
+  if (others.length > 0 && !hadOthers) {
+    setHadOthers(true);
+  }
   const hasOtherRunner = others.some((one) => runners.has(one.cuid));
   const pin = (pinned: string | null) => setChoices((before) => ({ ...before, pinned }));
   const canShowEverybody = people.length > 4;
@@ -285,7 +290,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
         {speaksMuted && <Banner tone="plain">{isTouch ? ROOM_WORDS.mutedTouch : ROOM_WORDS.muted}</Banner>}
         {others.length === 0 && (
           <Banner tone="plain">
-            {ROOM_WORDS.alone} {canRun && <span className="font-normal">{ROOM_WORDS.aloneHost}</span>}
+            {hadOthers ? ROOM_WORDS.aloneAgain : ROOM_WORDS.alone} {canRun && <span className="font-normal">{ROOM_WORDS.aloneHost}</span>}
           </Banner>
         )}
       </div>
@@ -293,7 +298,15 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
         <Banner
           tone="warning"
           action={
-            <Button size="sm" className={TALL} onClick={() => void connection.unlockSound()}>
+            <Button
+              size="sm"
+              className={TALL}
+              onClick={() => {
+                // The button goes with the banner
+                document.getElementById('room-title')?.focus();
+                void connection.unlockSound();
+              }}
+            >
               {ROOM_WORDS.hearOthers}
             </Button>
           }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import type { Author, SpaceEvent } from '@knowii/common';
-import { formatEventSoon, toDate, useTypedPage } from '@knowii/common';
+import { toDate, useTypedPage } from '@knowii/common';
 import { FaVideo } from 'react-icons/fa6';
 import { canStillJoin, isOver } from '@/Components/Events/event-state';
 import { Button, cn, useAccountTimeZone } from '@/Components/ui';
@@ -9,8 +9,8 @@ import type { MakesConnection } from './connection';
 import { OPENS_BEFORE_MS, isInLiveRoom } from './live-room';
 import { PeopleThere, othersOf } from './PeopleThere';
 import type { RoomIds, RoomSessionState } from './room-session';
-import { RoomSession, hasSessionEnded } from './room-session';
-import { ROOM_WORDS, doorTime, roomTime } from './room-words';
+import { RoomSession, hasEndedBeforeStart, hasSessionEnded } from './room-session';
+import { ROOM_WORDS, doorTime, openingTime, roomTime } from './room-words';
 import type { RoomFrame } from './RoomFrame';
 
 /**
@@ -29,6 +29,10 @@ export interface EventRoomProps {
    * The tests give a false one
    */
   makes?: MakesConnection;
+  /**
+   * The block comes after "Try again": its title takes the focus that the button had
+   */
+  takesFocus?: boolean;
 }
 
 const BACK_WORDS: Record<NonNullable<RoomSessionState['back']>, string> = {
@@ -44,7 +48,7 @@ const BACK_WORDS: Record<NonNullable<RoomSessionState['back']>, string> = {
  * changes by itself. The page can lose the room while the person is in it, for example when the event is cancelled: the block then stays
  * until it said what happened
  */
-export function EventRoom({ event, ids, now, makes = makesConnection }: EventRoomProps) {
+export function EventRoom({ event, ids, now, makes = makesConnection, takesFocus = false }: EventRoomProps) {
   const isHere = isInLiveRoom(event);
   const [session, setSession] = useState<RoomSession | null>(null);
   const { starts_at: startsAt, ends_at: endsAt } = event;
@@ -62,7 +66,7 @@ export function EventRoom({ event, ids, now, makes = makesConnection }: EventRoo
     [session],
   );
 
-  return session === null ? null : <EventRoomBlock {...{ session, event, now, isHere }} />;
+  return session === null ? null : <EventRoomBlock {...{ session, event, now, isHere, takesFocus }} />;
 }
 
 interface EventRoomBlockProps {
@@ -70,9 +74,12 @@ interface EventRoomBlockProps {
   event: SpaceEvent;
   now: Date;
   isHere: boolean;
+  takesFocus: boolean;
 }
 
-function EventRoomBlock({ session, event, now, isHere }: EventRoomBlockProps) {
+const hasNoFocus = (): boolean => document.activeElement === null || document.activeElement === document.body;
+
+function EventRoomBlock({ session, event, now, isHere, takesFocus }: EventRoomBlockProps) {
   const { room, isKnown, noAnswer, back, opening, step } = useSyncExternalStore(session.subscribe, session.getState);
   const user = useTypedPage().props.auth.user;
   const zone = useAccountTimeZone();
@@ -81,6 +88,12 @@ function EventRoomBlock({ session, event, now, isHere }: EventRoomBlockProps) {
   const [Frame, setFrame] = useState<typeof RoomFrame | null>(null);
   const [isComing, setIsComing] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (takesFocus && hasNoFocus()) {
+      heading.current?.focus();
+    }
+  }, [takesFocus]);
 
   // After the room, the focus and the eyes go to what happened. After the door, the button that opened it gets the focus from the
   // dialog; when that button is gone, the title gets it
@@ -92,8 +105,7 @@ function EventRoomBlock({ session, event, now, isHere }: EventRoomBlockProps) {
       return;
     }
     const timer = setTimeout(() => {
-      const isLost = document.activeElement === null || document.activeElement === document.body;
-      if (before === 'in' || isLost) {
+      if (before === 'in' || hasNoFocus()) {
         heading.current?.focus();
         heading.current?.scrollIntoView({ block: 'nearest' });
       }
@@ -134,6 +146,8 @@ function EventRoomBlock({ session, event, now, isHere }: EventRoomBlockProps) {
   const isEarly = now < opensAt;
   const isOpen = isHere && room?.open === true;
   const hasEnded = !isOpen && (!isHere || isOver(event, now) || (room !== null && hasSessionEnded(room, event)));
+  // The room can open again: the page says that this session is over, and what comes
+  const isOverEarly = !hasEnded && isHere && room !== null && hasEndedBeforeStart(room, event);
   const canEnter = isOpen && (room.can_join || room.can_run);
   const canOpen = isHere && room !== null && !room.open && room.can_run && !isEarly && canStillJoin(event, now);
   const backWords = back === null ? null : BACK_WORDS[back];
@@ -155,8 +169,12 @@ function EventRoomBlock({ session, event, now, isHere }: EventRoomBlockProps) {
       return people.length === 0 ? ROOM_WORDS.nobodyThere : '';
     }
     if (isEarly) {
-      const time = formatEventSoon(opensAt, zone, now);
-      return room?.can_run ? ROOM_WORDS.youOpenFrom(time) : `${ROOM_WORDS.here} ${ROOM_WORDS.opensFrom(time)}`;
+      return room?.can_run
+        ? ROOM_WORDS.youOpenFrom(openingTime(opensAt, zone, now, 'from'))
+        : `${ROOM_WORDS.here} ${ROOM_WORDS.opensAt(openingTime(opensAt, zone, now, 'at'))}`;
+    }
+    if (isOverEarly) {
+      return room.can_run ? ROOM_WORDS.youOpenAgain : ROOM_WORDS.overBefore;
     }
     if (!isKnown) {
       return ROOM_WORDS.here;
@@ -200,7 +218,7 @@ function EventRoomBlock({ session, event, now, isHere }: EventRoomBlockProps) {
       {/* Polite, and never the focus: the page changes by itself when the room opens */}
       <div role="status" aria-live="polite" className="flex flex-col gap-1">
         {isOpen && <span className="sr-only">{ROOM_WORDS.open}.</span>}
-        {backWords !== null && backWords !== text && <p className="font-bold">{backWords}</p>}
+        {backWords !== null && backWords !== text && !(isOverEarly && back === 'over') && <p className="font-bold">{backWords}</p>}
         {text !== '' && (
           <p>
             {text} {why}
@@ -214,7 +232,7 @@ function EventRoomBlock({ session, event, now, isHere }: EventRoomBlockProps) {
         {closes !== null && <p>{closes}</p>}
       </div>
       {isOpen && <PeopleThere people={people} form="pictures" />}
-      {room && !room.open && !room.can_run && !hasEnded && event.location_visibility === 'members' && (
+      {room && !room.open && !room.can_run && !hasEnded && !isOverEarly && event.location_visibility === 'members' && (
         <p className="text-sm text-muted">{ROOM_WORDS.firstIn(room.max_people)}</p>
       )}
       {canEnter && (

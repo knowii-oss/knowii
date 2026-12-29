@@ -250,16 +250,16 @@ describe('going in', () => {
   });
 
   it('waits before a full room, asks again after 30 seconds, and goes in with a press only', async () => {
-    api.next.join = [refused(422, '12 of 12 people are in the room.')];
+    api.next.join = [refused(422, '12 of 12 places are taken.')];
     session.toDoor();
     await session.join();
-    expect(state()).toMatchObject({ step: 'door', refusal: { text: '12 of 12 people are in the room.', againAt: Date.now() + 30_000 } });
-    api.next.join = [refused(422, '11 of 12 people are in the room.'), refused(503, 'No answer.')];
+    expect(state()).toMatchObject({ step: 'door', refusal: { text: '12 of 12 places are taken.', againAt: Date.now() + 30_000 } });
+    api.next.join = [refused(422, '11 of 12 places are taken.'), refused(503, 'No answer.')];
     await settle(30_000);
-    expect(state()).toMatchObject({ step: 'door', refusal: { text: '11 of 12 people are in the room.' } });
+    expect(state()).toMatchObject({ step: 'door', refusal: { text: '11 of 12 places are taken.' } });
     // No answer is no other reason
     await settle(30_000);
-    expect(state()).toMatchObject({ step: 'door', refusal: { text: '11 of 12 people are in the room.' } });
+    expect(state()).toMatchObject({ step: 'door', refusal: { text: '11 of 12 places are taken.' } });
     await settle(30_000);
     expect(state()).toMatchObject({ step: 'door', refusal: { hasPlace: true, againAt: null } });
     const asked = vi.mocked(calls.join).mock.calls.length;
@@ -302,30 +302,255 @@ describe('going in', () => {
     stop();
   });
 
-  it('ends the connection that is on its way with "Back"', async () => {
+  /**
+   * The next connection is on its way until this is called
+   */
+  const connectsLater = (): (() => void) => {
     let arrives = (): void => undefined;
-    session = new RoomSession(ROOM_IDS, async () => {
-      const connection = await api.makes();
-      const { connect } = connection;
-      return Object.assign(connection, {
-        connect: async (place: Parameters<typeof connect>[0]) => {
-          await new Promise<void>((done) => (arrives = done));
-          await connect(place);
-        },
-      });
-    });
+    api.connectsAfter = new Promise((done) => (arrives = done));
+    return () => {
+      api.connectsAfter = Promise.resolve();
+      arrives();
+    };
+  };
+
+  it('ends the connection that is on its way with "Back": the devices at once, and nobody stays there (#1976)', async () => {
+    const arrives = connectsLater();
     session.toDoor();
+    await session.devices.turnOn('microphone');
+    await session.devices.turnOn('camera');
     const going = session.join();
     await settle(0);
     session.toPage();
-    expect(api.connection.getState().status).toBe('closed');
-    // The media server can know this person already: our server takes them out at once
-    expect(calls.leave).toHaveBeenCalledOnce();
+    expect(state()).toMatchObject({ step: 'page', connection: null });
+    expect([...browser.live('microphone'), ...browser.live('camera')]).toEqual([]);
+    // The media server would keep somebody who breaks off half way
+    expect(api.connection.getState().status).toBe('connecting');
+    expect(calls.giveBack).not.toHaveBeenCalled();
     arrives();
     await going;
-    await settle(MINUTE);
+    await settle();
+    expect(api.connection.getState().status).toBe('closed');
+    expect(api.media.people(api.name)).toEqual(['u2']);
+    expect(api.placed.has('u1')).toBe(false);
+    expect(calls.leave).not.toHaveBeenCalled();
     expect(state()).toMatchObject({ step: 'page', connection: null });
-    expect(api.media.people(api.name)).not.toContain('u1');
+  });
+
+  /**
+   * Our server gives the next place when this is called
+   */
+  const placeComesLater = (): (() => void) => {
+    let answers = (): void => undefined;
+    const waits = new Promise<void>((done) => (answers = done));
+    const join = vi.mocked(calls.join).getMockImplementation();
+    vi.mocked(calls.join).mockImplementationOnce(async (...ids) => {
+      const answer = await join?.(...ids);
+      await waits;
+      return answer as Awaited<ReturnType<typeof calls.join>>;
+    });
+    return answers;
+  };
+
+  it('goes in again after "Back" only when the connection of before is out (#1976)', async () => {
+    const arrives = connectsLater();
+    session.toDoor();
+    void session.join();
+    await settle(0);
+    session.toPage();
+    session.toDoor();
+    void session.join();
+    await settle(3000);
+    expect(calls.join).toHaveBeenCalledOnce();
+    arrives();
+    await settle(3000);
+    expect(state().step).toBe('in');
+    expect(api.connection.getState().status).toBe('open');
+    expect(vi.mocked(calls.join).mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it('goes in again only when the place of before is given back (#1976)', async () => {
+    api.next.join = [refused(422, 'Full.')];
+    session.toDoor();
+    await session.join();
+    await settle(30_000);
+    expect(state().refusal?.hasPlace).toBe(true);
+    let answers = (): void => undefined;
+    const giveBack = vi.mocked(calls.giveBack).getMockImplementation();
+    vi.mocked(calls.giveBack).mockImplementationOnce(async (...ids) => {
+      await new Promise<void>((done) => (answers = done));
+      return (await giveBack?.(...ids)) as Awaited<ReturnType<typeof calls.giveBack>>;
+    });
+    session.toPage();
+    vi.mocked(calls.join).mockClear();
+    session.toDoor();
+    void session.join();
+    await settle(3000);
+    expect(calls.join).not.toHaveBeenCalled();
+    answers();
+    await settle(3000);
+    expect(state().step).toBe('in');
+  });
+
+  it('goes in again also when the connection of before did not close as it must (#1976)', async () => {
+    const arrives = connectsLater();
+    session.toDoor();
+    const going = session.join().catch(() => undefined);
+    await settle(0);
+    Object.assign(api.connection, { close: () => Promise.reject(new Error('It broke')) });
+    session.toPage();
+    arrives();
+    await going;
+    session.toDoor();
+    void session.join();
+    await settle(3000);
+    expect(state().step).toBe('in');
+  });
+
+  it('never ends the first device with "Back" on a second one that is not in the room (#1976)', async () => {
+    const first = await api.comesIn('u1');
+    session.toDoor();
+    session.toPage();
+    // While our server gives the place
+    const answers = placeComesLater();
+    session.toDoor();
+    const going = session.join();
+    await settle();
+    session.toPage();
+    answers();
+    await settle(2000);
+    await going;
+    expect(calls.giveBack).toHaveBeenCalledOnce();
+    // With a place that is not used
+    api.next.join = [refused(422, 'Full.')];
+    session.toDoor();
+    await session.join();
+    await settle(30_000);
+    expect(state().refusal?.hasPlace).toBe(true);
+    session.toPage();
+    await settle(MINUTE);
+    expect(first.getState().status).toBe('open');
+    expect(calls.leave).not.toHaveBeenCalled();
+  });
+
+  describe('gives a place back that was not used (#1976)', () => {
+    const waitsWithPlace = async () => {
+      api.next.join = [refused(422, 'Full.')];
+      session.toDoor();
+      await session.join();
+      await settle(30_000);
+      expect(api.placed.has('u1')).toBe(true);
+    };
+
+    it.each([
+      ['"Back to the event"', () => session.toPage()],
+      ['the page that goes away', () => void window.dispatchEvent(new Event('pagehide'))],
+    ])('with %s', async (_name, goes) => {
+      await waitsWithPlace();
+      goes();
+      // At once: the page can be gone a moment later
+      expect(calls.giveBack).toHaveBeenCalledOnce();
+      await settle();
+      expect(api.placed.has('u1')).toBe(false);
+      session.toDoor();
+      session.toPage();
+      expect(calls.giveBack).toHaveBeenCalledOnce();
+    });
+
+    it('and says which one: a newer one of another device stays', async () => {
+      await waitsWithPlace();
+      const expires_at = new Date(Date.now() + 120_000);
+      await settle(5000);
+      // Another device asks
+      await calls.join(...ROOM_IDS);
+      session.toPage();
+      await settle();
+      expect(calls.giveBack).toHaveBeenCalledExactlyOnceWith(...ROOM_IDS, { expires_at });
+      expect(api.placed.has('u1')).toBe(true);
+    });
+
+    it('with the page that goes away while the connection is on its way', async () => {
+      connectsLater();
+      session.toDoor();
+      void session.join();
+      await settle(0);
+      expect(api.connection.getState().status).toBe('connecting');
+      window.dispatchEvent(new Event('pagehide'));
+      // Nothing waits for the connection: the page is gone
+      expect(calls.giveBack).toHaveBeenCalledOnce();
+      expect(calls.leave).not.toHaveBeenCalled();
+      await settle();
+      expect(calls.giveBack).toHaveBeenCalledOnce();
+    });
+
+    it('at the end of its time', async () => {
+      await waitsWithPlace();
+      await settle(3 * MINUTE);
+      expect(calls.giveBack).toHaveBeenCalledOnce();
+      expect(state().step).toBe('door');
+    });
+
+    it('when the answer comes after "Back"', async () => {
+      const answers = placeComesLater();
+      session.toDoor();
+      const going = session.join();
+      await settle();
+      session.toPage();
+      expect(api.placed.has('u1')).toBe(true);
+      answers();
+      await going;
+      await settle();
+      expect(api.placed.has('u1')).toBe(false);
+      expect(calls.giveBack).toHaveBeenCalledOnce();
+    });
+
+    it('after a connection that did not work', async () => {
+      session = new RoomSession(ROOM_IDS, async () =>
+        Object.assign(await api.makes(), { connect: () => Promise.reject(new CannotConnect('network')) }),
+      );
+      session.toDoor();
+      await session.join();
+      expect(calls.giveBack).not.toHaveBeenCalled();
+      session.toPage();
+      expect(calls.giveBack).toHaveBeenCalledOnce();
+    });
+
+    it('and never one that was used, or none', async () => {
+      session.toDoor();
+      session.toPage();
+      await goIn();
+      await session.leave();
+      session.toDoor();
+      session.toPage();
+      await settle();
+      expect(calls.giveBack).not.toHaveBeenCalled();
+    });
+  });
+
+  it('asks who is there when the door opens, and says nothing about it before the answer (#1976)', async () => {
+    await api.comesIn('u3');
+    vi.mocked(calls.get).mockClear();
+    session.toDoor();
+    expect(calls.get).toHaveBeenCalledOnce();
+    expect(state().isFresh).toBe(false);
+    await settle();
+    expect(state()).toMatchObject({ isFresh: true });
+    expect(state().room?.people).toHaveLength(2);
+    session.toPage();
+
+    // An answer to a question of the page is older than the door
+    let answers = (): void => undefined;
+    const get = vi.mocked(calls.get).getMockImplementation();
+    vi.mocked(calls.get).mockImplementationOnce(async (...ids) => {
+      await new Promise<void>((done) => (answers = done));
+      return (await get?.(...ids)) as Awaited<ReturnType<typeof calls.get>>;
+    });
+    void session.look();
+    vi.mocked(calls.get).mockImplementationOnce(() => new Promise(() => undefined));
+    session.toDoor();
+    answers();
+    await settle();
+    expect(state().isFresh).toBe(false);
   });
 
   it('takes nobody out with "Back" from the door: another device can be in the room', async () => {
@@ -366,7 +591,8 @@ describe('going in', () => {
     api.next.join = [refused(422, 'Full.')];
     session.toDoor();
     await session.join();
-    await session.join();
+    void session.join();
+    await settle(3000);
     expect(state().step).toBe('in');
     const asked = vi.mocked(calls.join).mock.calls.length;
     await settle(MINUTE);
@@ -483,6 +709,16 @@ describe('the camera in the room', () => {
     await settle(3000);
     expect(vi.mocked(calls.setCamera).mock.calls.map((call) => call[3])).toEqual([true, false, true, true]);
     expect(api.connection.asPerson(true).camera).toBe(true);
+  });
+
+  it('keeps the right for a camera that is on again before the first one ended (#1976)', async () => {
+    await goIn(['camera']);
+    vi.mocked(calls.setCamera).mockClear();
+    session.devices.turnOff('camera');
+    void session.devices.turnOn('camera');
+    await settle(3000);
+    expect(vi.mocked(calls.setCamera).mock.calls.map((call) => call[3])).toEqual([true]);
+    expect(api.connection.sent('camera')).toBeDefined();
   });
 
   it('turns it off when the most cameras are on, with the words of our server', async () => {

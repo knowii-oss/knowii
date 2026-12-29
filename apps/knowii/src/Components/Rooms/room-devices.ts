@@ -61,8 +61,8 @@ const COMES_BACK_MS = 1000;
 /**
  * What the browser is asked for. 640 by 360 is the size that the media server was measured with (design 7.1)
  */
-function wanted(kind: RoomDeviceKind, id: string | null, isSame: boolean): MediaStreamConstraints {
-  const device = id === null ? {} : { deviceId: isSame ? { exact: id } : { ideal: id } };
+function wanted(kind: RoomDeviceKind, id: string | null, isExact: boolean): MediaStreamConstraints {
+  const device = id === null ? {} : { deviceId: isExact ? { exact: id } : { ideal: id } };
   return kind === 'microphone'
     ? { audio: { ...device, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }
     : {
@@ -147,6 +147,9 @@ export class RoomDevices extends Watched<RoomDevicesState> {
   // It was on, and the system took it while the page was away: a call, another application (design 6, 9). Only then does it come back by
   // itself, and only when the device was there the whole time: a headset that somebody pulled out stays off
   readonly #takenAway: Record<RoomDeviceKind, boolean> = { microphone: false, camera: false };
+  // The person chose it in the list since the page opened: this one, and no other. For `ideal`, a browser can give another device. One that
+  // is remembered from another day can be gone, and then any device is good
+  readonly #picked: Record<RoomDeviceKind, string | null> = { microphone: null, camera: null };
   // The piece of hardware behind the id: "default" can be another one a moment later
   readonly #hardware: Partial<Record<RoomDeviceKind, string | undefined>> = {};
 
@@ -235,12 +238,13 @@ export class RoomDevices extends Watched<RoomDevicesState> {
       this.#change(kind, { ...OFF, asking: true });
       before.track?.stop();
     }
+    const isPicked = id !== null && id === this.#picked[kind];
     try {
       const media = navigator.mediaDevices as MediaDevices | undefined;
       if (media === undefined) {
         throw new Error('No media devices');
       }
-      const [track] = (await media.getUserMedia(wanted(kind, id, isSame))).getTracks();
+      const [track] = (await media.getUserMedia(wanted(kind, id, isSame || isPicked))).getTracks();
       if (track === undefined) {
         throw new Error('No track');
       }
@@ -262,8 +266,13 @@ export class RoomDevices extends Watched<RoomDevicesState> {
       await this.#list();
       return true;
     } catch (error) {
-      const problem = await problemOf(kind, error);
+      let problem = await problemOf(kind, error);
       if (press === this.#presses[kind]) {
+        if (problem === 'none' && isPicked) {
+          // This one is gone. "Try again" takes another one
+          problem = 'gone';
+          this.#picked[kind] = null;
+        }
         const name = before.choices.find((one) => one.id === id)?.label ?? null;
         if (kind === 'microphone') {
           this.#closeMicrophone();
@@ -299,6 +308,7 @@ export class RoomDevices extends Watched<RoomDevicesState> {
    * Another device. One that is off stays off: it is the one of the next "on"
    */
   choose(kind: RoomDeviceKind, id: string): void {
+    this.#picked[kind] = id;
     if (this.getState()[kind].on) {
       void this.turnOn(kind, id);
       return;
@@ -358,6 +368,8 @@ export class RoomDevices extends Watched<RoomDevicesState> {
           return;
         }
         this.#takenAway[kind] = document.visibilityState === 'hidden';
+        // The page says that it is gone, and "Try again" takes another one
+        this.#picked[kind] = null;
         this.#change(kind, { problem: 'gone', name: track.label || null });
         void this.#list();
       }

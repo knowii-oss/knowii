@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
+import { knowiiApiClient } from '@knowii/common';
 import { deviceError } from '@/test-utils/false-devices';
 import { refused } from '@/test-utils/false-room-api';
 import type { RoomWorld } from '@/test-utils/room-page';
@@ -53,6 +54,25 @@ describe('the door of a live room (#1933)', () => {
     expect(screen.getByText('This session is not recorded. We keep no list of who came.')).toBeVisible();
     expect(screen.getByText('You go in with the microphone and the camera off. You can turn them on in the room.')).toBeVisible();
     expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+  });
+
+  it('says nothing about who is there before it knows it (#1976)', async () => {
+    let answers = (): void => undefined;
+    const cem = await world.api.comesIn('u3');
+    stop = world.session.start(ROOM_TIMES);
+    await passes();
+    await cem.close();
+    await world.api.comesIn('u2');
+    vi.mocked(knowiiApiClient.communities.events.room.get).mockImplementationOnce(async () => {
+      await new Promise<void>((done) => (answers = done));
+      return { ok: true, data: world.api.answer() } as Awaited<ReturnType<typeof knowiiApiClient.communities.events.room.get>>;
+    });
+    world.session.toDoor();
+    await show(<Door session={world.session} me={me} hostName={null} />);
+    expect(screen.queryByText(/ there/)).toBeNull();
+    answers();
+    await passes();
+    expect(screen.getByRole('heading', { name: 'Ben Host is there.' })).toBeVisible();
   });
 
   it('goes in without any device', async () => {
