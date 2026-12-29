@@ -648,6 +648,27 @@ test('the words and the text are one transaction (#123)', function () {
     });
 });
 
+test('HTML that is rendered again is the one of the text of that moment (#1207, #123)', function (Closure $change, string $html, array $found) {
+    withoutTestTransaction(function () use ($change, $html, $found) {
+        searchIndexSetUp();
+        $post = searchIndexPost('Post', 'A kumquat');
+        searchIndexComment($post, 'An answer', test()->c['admin']);
+        DB::table('posts')->where('id', $post->id)->update(['body_html' => '<p>Old</p>']);
+        $second = app(RendersContentAgain::class);
+
+        // The post is read, and it changes before its new HTML is written
+        $counts = changesAtTheSameMoment(static fn () => $change($post->fresh()), static fn () => $second->renderAgain(), '/ for no key update|^update "posts" set "body_html"/');
+
+        expect($post->fresh()->body_html)->toBe($html)
+            ->and($counts['posts'])->toBe(['checked' => 1, 'changed' => 0])
+            ->and(searchIndexFinds('kumquat'))->toBe([])
+            ->and(searchIndexFinds('quince'))->toHaveCount(count($found));
+    });
+})->with([
+    'an edit' => [fn (Post $post) => app(UpdatesPosts::class)->update(test()->c['member'], $post, ['body' => 'A quince']), '<p>A quince</p>', ['post']],
+    'a marker' => [fn (Post $post) => app(DeletesPosts::class)->delete(test()->c['member'], $post), '', []],
+]);
+
 test('each writer brings its own transaction (#123)', function () {
     // The other tests run inside the transaction of the test, so they do not see a writer without one
     withoutTestTransaction(function () {

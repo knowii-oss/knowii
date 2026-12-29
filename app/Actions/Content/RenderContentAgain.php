@@ -21,6 +21,9 @@ use Illuminate\Support\Facades\DB;
  * Renders the stored HTML of member Markdown again (#1207, ADR 0040), in chunks, so that old content gets what the
  * renderer learned since (galleries, `srcset`). Safe to run again: a row whose HTML does not change is not written.
  *
+ * An item that needs new HTML is read again under its lock, in one transaction with the write: the new HTML is always the one of the
+ * text of that moment.
+ *
  * It writes with the query builder (no model event, no `updated_at`) and never syncs the mentions: the mentions, the
  * notifications and the broadcast events belong to the moment a member writes. The mention links are rendered as
  * they are today (`Markdown::renderWithMentions`), with the members of the community now.
@@ -93,41 +96,60 @@ final class RenderContentAgain implements RendersContentAgain
     {
         $counts = ['checked' => 0, 'changed' => 0];
 
-        $query->orderBy($query->getModel()->getKeyName())->chunkById(self::CHUNK, function ($models) use ($columns, $render, $dryRun, &$counts) {
+        $query->orderBy($query->getModel()->getKeyName())->chunkById(self::CHUNK, static function ($models) use ($query, $columns, $render, $dryRun, &$counts) {
             foreach ($models as $model) {
                 $counts['checked']++;
-
-                $changes = [];
-                foreach ($columns as [$markdownColumn, $htmlColumn]) {
-                    $markdown = $model->getAttribute($markdownColumn);
-                    if (! is_string($markdown)) {
-                        continue;
-                    }
-
-                    $html = $render($model, $markdown);
-                    if ($html !== $model->getAttribute($htmlColumn)) {
-                        $changes[$htmlColumn] = $html;
-                    }
-                }
-
-                if ($changes === []) {
+                if (self::changesOf($model, $columns, $render) === []) {
                     continue;
                 }
 
-                $counts['changed']++;
-                if (! $dryRun) {
-                    DB::transaction(static function () use ($model, $changes): void {
-                        // The query builder: no model event, and `updated_at` stays as it is
-                        $model->newQuery()->whereKey($model->getKey())->toBase()->update($changes);
-                        // The words of the search are the ones of the HTML (#123)
-                        if ($model instanceof Post || $model instanceof Page || $model instanceof Comment) {
-                            SearchIndex::put($model);
-                        }
-                    });
-                }
+                $counts['changed'] += $dryRun ? 1 : DB::transaction(static function () use ($query, $model, $columns, $render): int {
+                    // The lock of an edit: a new comment or a reaction does not wait for it
+                    $now = (clone $query)->whereKey($model->getKey())->lock('for no key update')->first();
+                    $changes = $now === null ? [] : self::changesOf($now, $columns, $render);
+                    if ($now === null || $changes === []) {
+                        return 0;
+                    }
+                    // The query builder: no model event, and `updated_at` stays as it is
+                    $now->newQuery()->whereKey($now->getKey())->toBase()->update($changes);
+                    // The words of the search are the ones of the HTML (#123)
+                    if ($now instanceof Post || $now instanceof Page || $now instanceof Comment) {
+                        SearchIndex::put($now);
+                    }
+
+                    return 1;
+                });
             }
         });
 
         return $counts;
+    }
+
+    /**
+     * The HTML columns of an item that change when its Markdown is rendered now
+     *
+     * @template TModel of Model
+     *
+     * @param  TModel  $model
+     * @param  list<array{0: string, 1: string}>  $columns
+     * @param  Closure(TModel, string): string  $render
+     * @return array<string, string>
+     */
+    private static function changesOf(Model $model, array $columns, Closure $render): array
+    {
+        $changes = [];
+        foreach ($columns as [$markdownColumn, $htmlColumn]) {
+            $markdown = $model->getAttribute($markdownColumn);
+            if (! is_string($markdown)) {
+                continue;
+            }
+
+            $html = $render($model, $markdown);
+            if ($html !== $model->getAttribute($htmlColumn)) {
+                $changes[$htmlColumn] = $html;
+            }
+        }
+
+        return $changes;
     }
 }
