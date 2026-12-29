@@ -63,7 +63,7 @@ class DeleteCommunity implements DeletesCommunities
                 throw $e;
             }
             Log::warning('Failed to delete the community', ['exception' => $e]);
-            throw new TechnicalException('Failed to delete the community', null, $e);
+            throw new TechnicalException('We could not delete the community', null, $e);
         }
 
         $files->deleteAfterCommit();

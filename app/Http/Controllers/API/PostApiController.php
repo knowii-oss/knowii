@@ -89,7 +89,7 @@ class PostApiController extends Controller
 
         NotificationFollowStates::attach($request->user(), [$post]);
 
-        return self::created(self::loaded($post)->toResource()->withLargeFields(), 'Post created successfully');
+        return self::created(self::loaded($post)->toResource()->withLargeFields(), 'Post created');
     }
 
     /**
@@ -122,7 +122,7 @@ class PostApiController extends Controller
 
         NotificationFollowStates::attach($request->user(), [$post]);
 
-        return self::success('Post updated successfully', null, self::loaded($post)->toResource()->withLargeFields());
+        return self::success('Post updated', null, self::loaded($post)->toResource()->withLargeFields());
     }
 
     /**

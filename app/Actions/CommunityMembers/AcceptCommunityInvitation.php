@@ -52,7 +52,7 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
         $community = $invitation->community;
 
         if (mb_strtolower($user->email) !== mb_strtolower($invitation->email)) {
-            throw new BusinessException('This invitation is for another email address: it starts with "'.self::startOf($invitation->email).'". Sign in with the account of that address.');
+            throw new BusinessException('This invitation is for another email address, which starts with "'.self::startOf($invitation->email).'". Sign in with the address that got the invitation email, or create an account with it.');
         }
 
         if ($invitation->isExpired()) {
@@ -123,8 +123,8 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
     }
 
     /**
-     * The start of an address: enough for the person who has it to know which account to use, and never the whole name
-     * before the "@"
+     * The start of an address, one or two letters: enough for the person who has it to know which account to use. Never
+     * the domain
      */
     private static function startOf(string $email): string
     {

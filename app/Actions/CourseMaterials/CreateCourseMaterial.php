@@ -164,7 +164,7 @@ class CreateCourseMaterial implements CreatesCourseMaterials
 
         $path = Storage::disk($disk)->putFileAs(self::directory($space, $cuid), $file, $storedName, ['visibility' => 'private']);
         if (! is_string($path)) {
-            throw new TechnicalException('Failed to store the file');
+            throw new TechnicalException('We could not store the file');
         }
 
         return [

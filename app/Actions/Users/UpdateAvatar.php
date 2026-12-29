@@ -42,7 +42,7 @@ class UpdateAvatar implements UpdatesAvatars
 
         try {
             if (! Storage::disk($disk)->put($path, $image['contents'], ['visibility' => 'public'])) {
-                throw new TechnicalException('Failed to store the avatar');
+                throw new TechnicalException('We could not store the picture');
             }
             $previous = $this->replace($user, $path, $disk);
         } catch (Throwable $e) {

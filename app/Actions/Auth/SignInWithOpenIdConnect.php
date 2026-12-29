@@ -87,7 +87,7 @@ class SignInWithOpenIdConnect implements SignsInWithOpenIdConnect
         $accounts = User::query()->whereRaw('lower(email) = ?', [mb_strtolower($email)])->lockForUpdate()->get();
         if ($accounts->count() > 1) {
             Log::warning('OpenID Connect: an address matches several accounts', ['issuer' => $identity->issuer]);
-            throw new OpenIdConnectException('ambiguous_address', 'More than one account has this address. Contact the administrators of this site.');
+            throw new OpenIdConnectException('ambiguous_address', 'More than one account has this address. Write to the operator of this site.');
         }
 
         $user = $accounts->first();

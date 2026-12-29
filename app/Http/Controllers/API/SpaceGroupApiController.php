@@ -93,7 +93,7 @@ class SpaceGroupApiController extends Controller
 
         $spaceGroup = app(CreatesSpaceGroups::class)->create($request->user() ?? throw new AuthenticationException, $community, $input);
 
-        return self::created($spaceGroup->toResource(), 'Space group created successfully');
+        return self::created($spaceGroup->toResource(), 'Space group created');
     }
 
     /**
@@ -108,7 +108,7 @@ class SpaceGroupApiController extends Controller
 
         $spaceGroup = app(UpdatesSpaceGroups::class)->update($request->user() ?? throw new AuthenticationException, $spaceGroup, $input);
 
-        return self::success('Space group updated successfully', null, $spaceGroup->toResource());
+        return self::success('Space group updated', null, $spaceGroup->toResource());
     }
 
     /**
@@ -135,7 +135,7 @@ class SpaceGroupApiController extends Controller
 
         $groups = app(ReordersSpaceGroups::class)->reorder($request->user() ?? throw new AuthenticationException, $community, $input);
 
-        return self::success('Space groups reordered successfully', null, $groups->toResourceCollection());
+        return self::success('Space groups reordered', null, $groups->toResourceCollection());
     }
 
     /**

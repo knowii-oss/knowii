@@ -17,6 +17,6 @@ class FeatureApiController extends Controller
      */
     final public function index(): JsonResponse
     {
-        return self::success('Features retrieved successfully', null, ['features' => Features::names()]);
+        return self::success('Features retrieved', null, ['features' => Features::names()]);
     }
 }

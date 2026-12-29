@@ -96,9 +96,9 @@ class CommunityApiController extends Controller
         Log::debug('Input', [$input]);
 
         $creator = app(CreatesCommunities::class);
-        $createdItem = $creator->create($request->user() ?? throw new AuthenticationException('User must be authenticated'), $input);
+        $createdItem = $creator->create($request->user() ?? throw new AuthenticationException, $input);
 
-        return self::created($createdItem->toResource()->withLargeFields(), 'Community created successfully');
+        return self::created($createdItem->toResource()->withLargeFields(), 'Community created');
     }
 
     /**
@@ -177,7 +177,7 @@ class CommunityApiController extends Controller
         Log::debug('User: ', [$request->user()]);
 
         $deleter = app(DeletesCommunities::class);
-        $deleter->deleteWithName($request->user() ?? throw new AuthenticationException('User must be authenticated'), $community, $request->only(['name']));
+        $deleter->deleteWithName($request->user() ?? throw new AuthenticationException, $community, $request->only(['name']));
 
         return self::deleted();
     }
