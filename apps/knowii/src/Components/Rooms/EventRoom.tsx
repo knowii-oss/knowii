@@ -119,11 +119,12 @@ function EventRoomBlock({ session, event, now, isHere, takesFocus }: EventRoomBl
   const openButton = useCallback((button: HTMLButtonElement) => () => void (hadFocus.current = document.activeElement === button), []);
   const cannotOpen = room?.cannot_open !== undefined;
   useEffect(() => {
-    if (cannotOpen && hadFocus.current && hasNoFocus()) {
+    if (cannotOpen && hadFocus.current) {
       heading.current?.focus();
     }
+    // After each render: the button can go for another reason, and its focus counts for that moment only
     hadFocus.current = false;
-  }, [cannotOpen]);
+  });
 
   // The event has no room any more, and nothing is left to say about it. Or the reader may not know it: they were removed, or the
   // rooms went off meanwhile
@@ -164,8 +165,8 @@ function EventRoomBlock({ session, event, now, isHere, takesFocus }: EventRoomBl
   // The room can open again: the page says that this session is over, and what comes
   const isOverEarly = !hasEnded && isHere && room !== null && hasEndedBeforeStart(room, event);
   const canEnter = isOpen && (room.can_join || room.can_run);
-  // The plan of the community has no live rooms (#1910): the server says it for this person. A member of an event that is over needs no word
-  const closed = isHere && !isOpen && canStillJoin(event, now) && (room?.can_run || !hasEnded) ? room?.cannot_open : undefined;
+  // The plan of the community has no live rooms (#1910): the server says it for this person
+  const closed = isHere && !isOpen && canStillJoin(event, now) ? room?.cannot_open : undefined;
   const canOpen = isHere && room !== null && !room.open && room.can_run && !isEarly && canStillJoin(event, now) && closed === undefined;
   const backWords = outWords ?? (back === null ? null : BACK_WORDS[back]);
   const why = hasEnded && room?.ended_because && hasSessionEnded(room, event) ? ROOM_WORDS.overBecause[room.ended_because] : undefined;
@@ -173,7 +174,7 @@ function EventRoomBlock({ session, event, now, isHere, takesFocus }: EventRoomBl
   // One sentence says what is true now
   const sentence = (): string => {
     if (closed !== undefined && !hasEnded) {
-      // The people who run the room read the notice
+      // The people who run the room read the notice. A member of an event that is over needs no word
       return room?.can_run ? '' : closed.message;
     }
     if (noAnswer) {

@@ -363,6 +363,80 @@ describe('the live room on the page of an event (#1933)', () => {
       expect(isOnButton ? screen.getByRole('heading', { name: 'Live room' }) : other).toHaveFocus();
     });
 
+    it('keeps "Join" in a session that is open, also when the answer has the words of the plan', async () => {
+      world.api.openRoom();
+      world.api.room = { ...world.api.room, can_run: true, cannot_open: OWNER };
+      await show(block());
+      expect(screen.getByRole('button', { name: 'Join' })).toBeVisible();
+      expect(region()).not.toHaveTextContent('cannot open');
+    });
+
+    it('says nothing about the plan when the event is cancelled while a person is in its room', async () => {
+      world.api.openRoom();
+      world.api.room = { ...world.api.room, can_run: true };
+      const { rerender } = await show(block());
+      await press('Join');
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Join' }));
+      await passes(100);
+      world.api.room = { ...world.api.room, cannot_open: OWNER };
+      world.api.closeRoom('host');
+      rerender(block(roomEvent({ state: 'cancelled' })));
+      await passes(200);
+      expect(region()).toHaveTextContent('This session is over.');
+      expect(region()).not.toHaveTextContent('cannot open');
+    });
+
+    it('keeps the words of the plan when the next question gets no answer', async () => {
+      world.api.room = { cannot_open: MEMBER };
+      await show(block());
+      world.api.next.get = [refused(503)];
+      document.dispatchEvent(new Event('visibilitychange'));
+      await passes();
+      expect(region()).toHaveTextContent(MEMBER.message);
+      expect(region()).not.toHaveTextContent('do not answer');
+    });
+
+    it('goes on asking: the page says it when the plan is back and the room opens', async () => {
+      world.api.room = { cannot_open: MEMBER };
+      await show(block());
+      await passes(80_000);
+      expect(region()).toHaveTextContent(MEMBER.message);
+      world.api.room = {};
+      world.api.openRoom();
+      await passes(80_000);
+      expect(screen.getByRole('button', { name: 'Join' })).toBeVisible();
+    });
+
+    it.each([
+      ['on nothing', false],
+      ['on another button', true],
+    ])('takes no focus later, when the button went away with it for an open room: the focus is %s', async (_name, isElsewhere) => {
+      const look = async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+        await passes();
+      };
+      world.api.room = { can_run: true };
+      await show(
+        <div>
+          <button type="button">Something else</button>
+          {block()}
+        </div>,
+      );
+      screen.getByRole('button', { name: 'Open the room' }).focus();
+      world.api.openRoom();
+      await look();
+      expect(screen.queryByRole('button', { name: 'Open the room' })).toBeNull();
+      const other = screen.getByRole('button', { name: 'Something else' });
+      if (isElsewhere) {
+        other.focus();
+      }
+      world.api.room = { can_run: true, cannot_open: HOST };
+      world.api.closeRoom('host');
+      await look();
+      expect(region()).toHaveTextContent(HOST.message);
+      expect(isElsewhere ? other : document.body).toHaveFocus();
+    });
+
     it('takes no focus from the page when nobody was on the button', async () => {
       world.api.room = { can_run: true };
       await show(block());

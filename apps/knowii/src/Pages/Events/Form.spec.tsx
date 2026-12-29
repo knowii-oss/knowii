@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { ClosedGates } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
 import { eventFixture, eventsCommunity, eventsRoute, eventsSpace } from '@/test-utils/events';
@@ -21,7 +21,7 @@ vi.mock('@inertiajs/react', () => ({
     </a>
   ),
   Head: () => null,
-  router: { visit: vi.fn() },
+  router: { visit: vi.fn(), on: vi.fn(() => () => undefined) },
   usePage: () => ({
     props: { auth: { user: { cuid: 'me', name: 'Ada Lovelace', username: 'ada', avatar_url: null, time_zone: 'Europe/Brussels' } } },
     url: '/',
@@ -96,6 +96,20 @@ describe('the page of the form of an event (#1514, design 6.3)', () => {
       expect(screen.queryByText(message)).toBeNull();
       expect(screen.queryByRole('radio', { name: 'Here, in a live room' })).toBeNull();
     }
+  });
+
+  it('keeps the text when the plan ends and comes back while the form is open (#1910)', () => {
+    const page = (rooms: typeof props.rooms | null, closed_gates: ClosedGates) => (
+      <AppDataProvider>
+        <EventFormPage {...props} rooms={rooms} event={null} closed_gates={closed_gates} />
+      </AppDataProvider>
+    );
+    const { rerender } = render(page(props.rooms, null));
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Office hour' } });
+    rerender(page(null, { rooms: { message: 'Live rooms are in the plan Oak.' } }));
+    expect(screen.getByLabelText('Title')).toHaveValue('Office hour');
+    rerender(page(props.rooms, null));
+    expect(screen.getByLabelText('Title')).toHaveValue('Office hour');
   });
 
   it('has no field "Host" for a member: they host the event that they create', () => {
