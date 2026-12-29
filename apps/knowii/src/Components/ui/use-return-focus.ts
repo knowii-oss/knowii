@@ -2,6 +2,10 @@ import { useEffect, useRef } from 'react';
 
 // The leave transition of the dialogs and drawers takes 200 ms
 export const RETURN_DELAY_MS = 250;
+// How long a list can take to load again after a dialog closed
+const WATCH_MS = 5000;
+// The page is inert until the dialog is gone, and a focus does not arrive then
+const RETRY_MS = 50;
 
 // The element that had the focus last, outside every dialog: the trigger of the next dialog that opens
 let lastFocusOutsideDialogs: HTMLElement | null = null;
@@ -23,13 +27,19 @@ if (typeof document !== 'undefined') {
  * Give the focus back to the element that opened a dialog or a drawer once it closes (#1301). Headless UI should do
  * it, but with our transitions the focus stays on the body of the page, and keyboard users lose their place. Does
  * nothing when the focus already went somewhere else.
+ *
+ * The first action of an empty list is in its box, and the box leaves when the first item is there. A list with
+ * `data-focus-place` and `tabIndex={-1}` says where the focus goes then: to the first link of its first `data-list-item`,
+ * or to the list itself.
  */
 export function useReturnFocus(open: boolean): void {
   const trigger = useRef<HTMLElement | null>(null);
+  const place = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (open) {
       trigger.current = lastFocusOutsideDialogs;
+      place.current = lastFocusOutsideDialogs?.closest<HTMLElement>('[data-focus-place]') ?? null;
       return;
     }
     const element = trigger.current;
@@ -37,14 +47,63 @@ export function useReturnFocus(open: boolean): void {
     if (!element) {
       return;
     }
-    const timer = setTimeout(() => {
-      const active = document.activeElement;
-      if (element.isConnected && (active === null || active === document.body)) {
+    return place.current ? watchPlace(element, place.current) : returnOnce(element);
+  }, [open]);
+}
+
+const isFocusLost = () => document.activeElement === null || document.activeElement === document.body;
+
+function returnOnce(element: HTMLElement): () => void {
+  const timer = window.setTimeout(() => {
+    if (element.isConnected && isFocusLost()) {
+      element.focus();
+    }
+  }, RETURN_DELAY_MS);
+  return () => window.clearTimeout(timer);
+}
+
+/**
+ * The opener can leave after the dialog (the list loads again), and Headless UI can give the focus to the last control that it
+ * knew, somewhere else on the page. So this looks again until the person does something.
+ */
+function watchPlace(element: HTMLElement, place: HTMLElement): () => void {
+  const timers: number[] = [];
+
+  const settle = () => {
+    if (document.activeElement?.closest('[role="dialog"]')) {
+      return;
+    }
+    if (element.isConnected) {
+      if (isFocusLost()) {
         element.focus();
       }
-    }, RETURN_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [open]);
+      return;
+    }
+    if (!place.isConnected || place.contains(document.activeElement)) {
+      return;
+    }
+    const target = place.querySelector<HTMLElement>('[data-list-item] a[href]') ?? place;
+    target.focus();
+    if (document.activeElement !== target) {
+      timers.push(window.setTimeout(settle, RETRY_MS));
+    }
+  };
+
+  const observer = new MutationObserver(settle);
+  const stop = () => {
+    observer.disconnect();
+    document.removeEventListener('focusin', settle);
+    document.removeEventListener('keydown', stop, true);
+    document.removeEventListener('pointerdown', stop, true);
+    timers.forEach((timer) => window.clearTimeout(timer));
+  };
+
+  timers.push(window.setTimeout(settle, RETURN_DELAY_MS), window.setTimeout(stop, WATCH_MS));
+  observer.observe(place, { childList: true, subtree: true });
+  document.addEventListener('focusin', settle);
+  document.addEventListener('keydown', stop, true);
+  document.addEventListener('pointerdown', stop, true);
+  return stop;
 }
 
 /**

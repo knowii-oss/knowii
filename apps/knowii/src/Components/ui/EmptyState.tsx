@@ -1,9 +1,20 @@
 import type { ReactNode } from 'react';
 import { cn } from './cn';
 
+export type EmptyStateSize = 'box' | 'inline';
+
 export interface EmptyStateProps {
   /**
-   * Decorative icon or emoji, hidden from screen readers
+   * `box` for the empty place of a page or of a list. `inline` for a small list in a card or in a form: text at the start of the
+   * line, without a border and without an icon.
+   */
+  size?: EmptyStateSize;
+  /**
+   * The element of the title. A heading only when the empty place is the main part of the page, with the level that comes next.
+   */
+  titleAs?: 'p' | 'h2' | 'h3';
+  /**
+   * Decorative icon or emoji, hidden from screen readers. The inline form does not show it.
    */
   icon?: ReactNode;
   title: ReactNode;
@@ -15,18 +26,29 @@ export interface EmptyStateProps {
   className?: string;
 }
 
+const boxClasses: Record<EmptyStateSize, string> = {
+  box: 'flex flex-col items-center gap-3 rounded-xl border border-dashed border-border px-6 py-10 text-center',
+  inline: 'flex flex-col items-start gap-1 text-sm',
+};
+
+const titleClasses: Record<EmptyStateSize, string> = {
+  box: 'text-lg font-bold text-primary',
+  inline: 'font-semibold text-primary',
+};
+
 /**
- * What a list or a page shows when it has nothing yet: what will be here, and what to do first.
+ * What a list or a page shows when it has nothing yet: what will be here, and what to do first. The first action is here, and not
+ * a second time in the header of the list.
  */
-export function EmptyState({ icon, title, description, action, className }: EmptyStateProps) {
+export function EmptyState({ size = 'box', titleAs: Title = 'p', icon, title, description, action, className }: EmptyStateProps) {
   return (
-    <div className={cn('flex flex-col items-center gap-3 rounded-xl border border-dashed border-border px-6 py-10 text-center', className)}>
-      {icon && (
+    <div className={cn(boxClasses[size], className)}>
+      {icon && size === 'box' && (
         <div aria-hidden="true" className="text-4xl text-muted">
           {icon}
         </div>
       )}
-      <p className="text-lg font-bold text-primary">{title}</p>
+      <Title className={titleClasses[size]}>{title}</Title>
       {description && <p className="max-w-prose text-sm text-muted">{description}</p>}
       {action && <div className="mt-2">{action}</div>}
     </div>
