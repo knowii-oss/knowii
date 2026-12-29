@@ -149,7 +149,7 @@ export function Toaster() {
   return (
     <section
       ref={region}
-      aria-label="Notifications"
+      aria-label="Status messages"
       className="pointer-events-none fixed inset-x-0 top-[var(--toaster-top,auto)] bottom-[var(--toaster-bottom,1rem)] z-60 px-4"
       onFocus={rememberFocusBefore}
     >

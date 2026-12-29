@@ -288,6 +288,24 @@ describe('the bars of the page on a phone (#1873)', () => {
     expect(screen.queryByRole('region', { name: 'Page actions' })).toBeNull();
   });
 
+  it('has one landmark with the name "Notifications": the open panel of the bell, beside the messages of the page', async () => {
+    page.user = { cuid: 'u1', name: 'Ada', email: 'ada@example.com', avatar_url: null };
+    render(
+      <AppDataProvider>
+        <AppLayout browserPageTitle="A space">
+          <p>Content</p>
+        </AppLayout>
+        <Toaster />
+      </AppDataProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: /^Notifications/ }));
+
+    expect(await screen.findAllByRole('region', { name: 'Notifications' })).toHaveLength(1);
+    expect(screen.getByRole('region', { name: 'Status messages' })).toBeInTheDocument();
+    const { violations } = await axe.run(document.body, { runOnly: ['region', 'landmark-unique'] });
+    expect(violations).toEqual([]);
+  });
+
   it.each(['Open the main menu', /^Open the user menu/, /^Notifications/, /theme/])('gives the button %s 44 px', (name) => {
     page.user = { cuid: 'u1', name: 'Ada', email: 'ada@example.com', avatar_url: null };
     renderLayout();
@@ -509,7 +527,7 @@ describe('AppLayout with a message of the server (#1396)', () => {
       </AppDataProvider>,
     );
 
-    const messages = screen.getByRole('region', { name: 'Notifications' });
+    const messages = screen.getByRole('region', { name: 'Status messages' });
     await waitFor(() => expect(within(messages).getByRole('alert')).toHaveTextContent('Could not join'));
     expect(screen.getByText('The chat did not load')).toBeInTheDocument();
     // The style sheet gives the variable for this selector (styles.spec.ts); the messages read it

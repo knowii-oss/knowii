@@ -92,7 +92,7 @@ function ToasterInTheApplication({ toasts }: StoryArgs) {
 }
 
 function region(canvasElement: HTMLElement): HTMLElement {
-  return within(canvasElement).getByRole('region', { name: 'Notifications' });
+  return within(canvasElement).getByRole('region', { name: 'Status messages' });
 }
 
 /**
@@ -101,7 +101,7 @@ function region(canvasElement: HTMLElement): HTMLElement {
  * a toast with `sticky` or with a link (`action`) stays until the member closes it or follows the link (WCAG 2.2.1). At
  * most five show at once. Do not use a toast for an error that the member must fix in a form: show it at the field.
  *
- * Accessibility: a region named "Notifications" with a list of the toasts. Each toast is its own live region: a status,
+ * Accessibility: a region named "Status messages" with a list of the toasts. Each toast is its own live region: a status,
  * or an alert for an error (inside its list item, so the list stays a list). The region is in the page before its text,
  * so a screen reader reads every new toast, once. A new toast never takes the focus. The pointer
  * or the focus on a toast pauses its timer. When a toast that holds the focus goes away, the focus goes back to the

@@ -66,22 +66,22 @@ export function NotificationPopup({ text, href, gone = false, onOpen, onClose }:
     }
   }, [gone, focused]);
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     // The event comes from inside the pop-up: the focus is in it
     if (event.key === 'Escape') {
       event.stopPropagation();
       onClose();
     }
   };
-  const onBlur = (event: FocusEvent<HTMLDivElement>) => {
+  const onBlur = (event: FocusEvent<HTMLElement>) => {
     if (!event.currentTarget.contains(event.relatedTarget)) {
       setFocused(false);
     }
   };
 
   return (
-    <div
-      role="group"
+    // A landmark: it is outside the parts of the page, and a person finds it with the list of the landmarks
+    <section
       aria-label="New for you"
       data-testid="notification-popup"
       onPointerEnter={() => setHovered(true)}
@@ -107,6 +107,6 @@ export function NotificationPopup({ text, href, gone = false, onOpen, onClose }:
       <Button variant="ghost" size="sm" iconOnly aria-label="Close the notification" onClick={onClose} className="shrink-0">
         <FaXmark aria-hidden="true" />
       </Button>
-    </div>
+    </section>
   );
 }

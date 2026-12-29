@@ -491,7 +491,7 @@ describe('SpaceDialog after a create (#1576)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
 
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-    const region = screen.getByRole('region', { name: 'Notifications' });
+    const region = screen.getByRole('region', { name: 'Status messages' });
     expect(within(region).getByText('Space created')).toBeInTheDocument();
     expect(within(region).getByRole('link', { name: 'Open the space' })).toHaveAttribute('href', '/community/gardeners/space/lounge');
   });
@@ -519,7 +519,7 @@ describe('SpaceDialog after a create (#1576)', () => {
     await userEvent.type(within(dialog).getByLabelText('Name'), ' 2');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    const region = screen.getByRole('region', { name: 'Notifications' });
+    const region = screen.getByRole('region', { name: 'Status messages' });
     expect(await within(region).findByText('Space updated')).toBeInTheDocument();
     expect(within(region).queryByRole('link')).not.toBeInTheDocument();
   });

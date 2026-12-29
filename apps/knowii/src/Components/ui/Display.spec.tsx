@@ -200,7 +200,7 @@ describe('Toaster', () => {
 
     act(() => showToast({ severity: 'success', summary: 'Community created', detail: 'Welcome', life: 1000 }));
 
-    const region = screen.getByRole('region', { name: 'Notifications' });
+    const region = screen.getByRole('region', { name: 'Status messages' });
     // Both can hold the name of a person: a long one breaks
     expect(within(region).getByText('Community created')).toHaveClass('wrap-anywhere');
     expect(within(region).getByText('Welcome')).toHaveClass('wrap-anywhere');
@@ -215,7 +215,7 @@ describe('Toaster', () => {
 
     act(() => showToast({ severity: 'success', summary: 'Welcome', sticky: true }));
 
-    const region = screen.getByRole('region', { name: 'Notifications' });
+    const region = screen.getByRole('region', { name: 'Status messages' });
     const classes = region.className.split(' ');
     // 1rem from the edge, more on a page that has a field there (#1582)
     expect(classes).toContain('bottom-[var(--toaster-bottom,1rem)]');
@@ -270,7 +270,7 @@ describe('Toaster', () => {
     // Far more than the life of a toast: a link needs time to be reached with the keyboard (WCAG 2.2.1)
     act(() => vi.advanceTimersByTime(DEFAULT_TOAST_LIFE * 20));
     vi.useRealTimers();
-    const region = screen.getByRole('region', { name: 'Notifications' });
+    const region = screen.getByRole('region', { name: 'Status messages' });
     const link = within(region).getByRole('link', { name: 'Open the space' });
     expect(link).toHaveAttribute('href', '/space/lounge');
 
