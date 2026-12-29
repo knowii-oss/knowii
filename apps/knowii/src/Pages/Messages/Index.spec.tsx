@@ -165,7 +165,7 @@ describe('the Messages page on a small screen (#1582)', () => {
 
 describe('the Messages page without a conversation (#1589)', () => {
   const WHO_READS =
-    'Write to one member or to a small group. Other members and the team do not see your messages here. When someone reports a message, the team sees it and up to 5 messages before it.';
+    'Write to one member or to a small group. Other members and the team do not see your messages here. When someone reports a message, the team sees it and some messages before it.';
 
   it('is one box, which says who reads the messages and holds the first action', async () => {
     const { container } = renderPage(null);
