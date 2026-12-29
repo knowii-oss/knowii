@@ -333,7 +333,7 @@ test('the page of an invitation shows the start of the address only (#1595)', fu
     $invitation = $this->c['community']->communityInvitations()->create(['email' => $email, 'role' => KnowiiCommunityMemberRole::Member]);
 
     $response = $this->actingAs($this->c['outsider'])->get(acceptUrl($invitation))
-        ->assertSessionHas('flash.banner', 'This invitation is for another email address: it starts with "'.$start.'". Sign in with the account of that address.');
+        ->assertSessionHas('flash.banner', 'This invitation is for another email address, which starts with "'.$start.'". Sign in with the address that got the invitation email, or create an account with it.');
     $page = $this->get($response->headers->get('Location') ?? '')->assertOk();
 
     // The rest of the name and the domain are on no part of the page that the person sees

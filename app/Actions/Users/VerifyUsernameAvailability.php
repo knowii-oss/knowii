@@ -55,7 +55,7 @@ class VerifyUsernameAvailability implements VerifiesUsernameAvailability
             return $retVal;
         } catch (\Exception $e) {
             Log::warning('Failed to check the username availability', ['exception' => $e]);
-            throw new TechnicalException('Failed to check the username availability', null, $e);
+            throw new TechnicalException('We could not check the username', null, $e);
         }
     }
 }

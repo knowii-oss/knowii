@@ -52,7 +52,7 @@ class UploadImage implements UploadsImages
 
         try {
             if (! Storage::disk($disk)->put($path, $image['contents'], ['visibility' => 'public'])) {
-                throw new TechnicalException('Failed to store the image');
+                throw new TechnicalException('We could not store the image');
             }
             // The smaller versions (#1207): a small image has none
             $smaller = UploadSizes::store($disk, $path, $image['contents'], $image['width']);

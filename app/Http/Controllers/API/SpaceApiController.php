@@ -62,7 +62,7 @@ class SpaceApiController extends Controller
 
         $space = app(CreatesSpaces::class)->create($request->user() ?? throw new AuthenticationException, $community, $input);
 
-        return self::created($space->load('accessGroups')->toResource(), 'Space created successfully');
+        return self::created($space->load('accessGroups')->toResource(), 'Space created');
     }
 
     /**
@@ -86,7 +86,7 @@ class SpaceApiController extends Controller
 
         $space = app(UpdatesSpaces::class)->update($request->user() ?? throw new AuthenticationException, $space, $input);
 
-        return self::success('Space updated successfully', null, $space->load('accessGroups')->toResource());
+        return self::success('Space updated', null, $space->load('accessGroups')->toResource());
     }
 
     /**
@@ -115,6 +115,6 @@ class SpaceApiController extends Controller
         // One query for the free previews of all of them (#1881)
         PreviewAccess::loadCounts($spaces->each(static fn (Space $space) => $space->setRelation('community', $community)));
 
-        return self::success('Spaces reordered successfully', null, $spaces->toResourceCollection());
+        return self::success('Spaces reordered', null, $spaces->toResourceCollection());
     }
 }

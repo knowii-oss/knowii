@@ -102,7 +102,7 @@ class CreateCommunity implements CreatesCommunities
                 return $retVal;
             } catch (\Exception $e) {
                 Log::warning('Failed to create the community', ['exception' => $e]);
-                throw new TechnicalException('Failed to create the community', null, $e);
+                throw new TechnicalException('We could not create the community', null, $e);
             }
         });
     }

@@ -54,15 +54,34 @@ function refusalWordsAnswerTo(Closure $outcome): TestResponse
 }
 
 /**
- * The texts of a source that break the rules of "Words on the screen" (documentation/conventions/rules.md). The comments are no texts
+ * The texts of a source that break the rules of "Words on the screen" (documentation/conventions/rules.md). The comments are no texts,
+ * and nobody but the operator reads a line of the log
  *
  * @return list<string>
  */
 function refusalWordsNotOurs(string $source): array
 {
-    $texts = array_filter(token_get_all($source), static fn (array|string $token): bool => is_array($token) && in_array($token[0], [T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE], true));
+    $texts = [];
+    $depth = null;
+    foreach (token_get_all($source) as $token) {
+        [$kind, $text] = is_array($token) ? $token : [null, $token];
+        if ($kind === T_STRING && $text === 'Log') {
+            $depth = 0;
+        } elseif ($depth !== null) {
+            $depth += match ($text) {
+                '(' => 1,
+                ')' => -1,
+                default => 0,
+            };
+            if ($text === ';' || ($text === ')' && $depth === 0)) {
+                $depth = null;
+            }
+        } elseif (in_array($kind, [T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE], true)) {
+            $texts[] = $text;
+        }
+    }
 
-    return array_values(preg_grep('/\\b[Pp]lease\\b|\\b[Tt]ry again later\\b/', array_column($texts, 1)) ?: []);
+    return array_values(preg_grep('/\b[Pp]lease\b|\b[Tt]ry again later\b|\bsuccessfully\b|\b[Ff]ailed to\b/', $texts) ?: []);
 }
 
 test('a standard text never comes as words for the person', function (int $status, Closure $outcome) {
@@ -111,11 +130,14 @@ test('the category changes neither the type nor the status of a refusal with wor
     refusalWordsAnswerTo(fn () => new AuthorizationException(REFUSAL_WORDS_OWN))->assertForbidden()->assertJsonPath('type', 'authorizationIssue');
 });
 
-test('no text of the application asks with "Please", and none says to try again later without a time', function (string $source, int $found) {
+test('no text of the application says "Please", "successfully" or "Failed to", or to try again later without a time', function (string $source, int $found) {
     expect(refusalWordsNotOurs($source))->toHaveCount($found);
 })->with([
     'the sources' => [fn () => implode("\n", array_map(static fn (SplFileInfo $file): string => File::get($file->getPathname()), File::allFiles(app_path()))), 0],
     'a text that asks' => ["<?php \$text = 'We could not save it. Please try again.';", 1],
     'a text with a value in it' => ['<?php $text = "The bot check of $name failed. Try again later.";', 1],
+    'a success' => ["<?php return self::success('Post updated successfully');", 1],
+    'what the application tried' => ["<?php throw new TechnicalException('Failed to store the file');", 1],
+    'a line of the log, and a text after it' => ["<?php Log::warning('Failed to store the file', ['path' => basename(\$path)]); \$text = 'Please wait';", 1],
     'a comment' => ['<?php // Please try again later', 0],
 ]);

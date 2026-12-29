@@ -27,8 +27,8 @@ class NewsletterApiController extends Controller
         app(SubscribesToNewsletter::class)->subscribe($request->all(), $request->ip());
 
         $message = config('services.emailoctopus.newsletter_contact_status') === 'subscribed'
-            ? 'You are subscribed. Thank you!'
-            : 'Almost there! Check your inbox to confirm your email address.';
+            ? 'You are subscribed.'
+            : 'Check your inbox to confirm your email address.';
 
         return self::success($message);
     }

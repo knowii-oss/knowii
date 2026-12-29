@@ -90,7 +90,7 @@ class CommunityResourceApiController extends Controller
 
         return self::created(
             $resource->load(['resource', 'curator', 'capture', 'space'])->toResource()->withLargeFields(),
-            'Resource created successfully'
+            'Resource created'
         );
     }
 
