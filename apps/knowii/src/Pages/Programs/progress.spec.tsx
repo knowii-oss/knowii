@@ -102,12 +102,10 @@ describe('before the start (#1864)', () => {
     try {
       fireEvent.click(screen.getByRole('button', { name: 'Start this program' }));
       expect(await screen.findByText(REFUSAL_WORDS.notAllowed)).toBeInTheDocument();
-      // The message starts its own clock in an effect: that comes first
+      // A message with a life starts its own clock in an effect: that would come first
       await act(() => Promise.resolve());
-      act(() => vi.advanceTimersByTime(7000));
+      act(() => vi.advanceTimersByTime(60_000));
       expect(screen.getByText(REFUSAL_WORDS.notAllowed)).toBeInTheDocument();
-      act(() => vi.advanceTimersByTime(2000));
-      expect(screen.queryByText(REFUSAL_WORDS.notAllowed)).toBeNull();
     } finally {
       vi.useRealTimers();
     }

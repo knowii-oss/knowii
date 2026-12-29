@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { HttpStatus } from '../types/http-status.intf';
 import type { Paginated } from '../types/post.schema';
 import { paginationSchema } from '../types/post.schema';
+import { actionFailed, actionKey, actionWorked } from './failed-actions';
 
 /**
  * Result of an API call: the parsed data, or a message and the field errors. Never throws. The message of a refusal is always for the
@@ -148,9 +149,26 @@ type ApiAnswer =
   | (Extract<ApiResult<never>, { ok: false }> & { envelope: Record<string, unknown> | null });
 
 /**
- * Send one request to the Knowii API (session cookie, JSON or a FormData) and read the envelope of the answer. Never throws.
+ * Call the Knowii API, and say what failed and what worked: a message about a failure goes when the same action works
  */
 async function callApi(method: ApiMethod, url: string, failureMessage: string, body?: unknown, signal?: AbortSignal): Promise<ApiAnswer> {
+  const answer = await send(method, url, failureMessage, body, signal);
+  // Nobody reads about a request that the page itself stopped
+  if (signal?.aborted !== true) {
+    const action = actionKey(method, url);
+    if (answer.ok) {
+      actionWorked(action);
+    } else {
+      actionFailed(action, [answer.message, ...Object.values(answer.errors).flat()]);
+    }
+  }
+  return answer;
+}
+
+/**
+ * Send one request to the Knowii API (session cookie, JSON or a FormData) and read the envelope of the answer. Never throws.
+ */
+async function send(method: ApiMethod, url: string, failureMessage: string, body?: unknown, signal?: AbortSignal): Promise<ApiAnswer> {
   try {
     const response = await fetch(url, {
       // fetch() uppercases GET, POST, DELETE... but not PATCH: servers reject a lowercase "patch" method

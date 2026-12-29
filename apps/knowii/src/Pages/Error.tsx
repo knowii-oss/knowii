@@ -29,6 +29,10 @@ interface Props {
    * The community of the address, only for a member of it
    */
   communityOfReader: { name: string; slug: string } | null;
+  /**
+   * Whether it answers a form, and not the page that a form led to. For LostConnection
+   */
+  isOfForm?: boolean;
 }
 
 // 44 px high on a phone (WCAG 2.5.8), like the other links outside running text. A long name takes more lines

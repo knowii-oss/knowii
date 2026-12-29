@@ -14,6 +14,7 @@ import {
 } from '@knowii/common';
 import { useRoute } from 'ziggy-js';
 import { FaLock, FaUser } from 'react-icons/fa';
+import { inWords } from '@/visit-action';
 
 interface FinishSignUpFormData {
   name: string;
@@ -57,6 +58,7 @@ export default function FinishSignUpPage({ token, valid, email, name }: Props) {
   const submit: FormEventHandler = (e) => {
     e.preventDefault();
     form.post(route(REGISTER_LINK_STORE_URL, { token }), {
+      ...inWords('create your account'),
       // Not in onFinish: without an answer of the server, the password stays, and the person tries again
       onError: () => {
         form.reset('password', 'password_confirmation');

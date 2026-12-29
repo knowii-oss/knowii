@@ -12,6 +12,7 @@ import OpenIdConnectButton from '@/Components/Auth/OpenIdConnectButton';
 import { ProgramLinkLine } from '@/Components/Auth/ProgramLinkLine';
 import { PROGRAM_LINK_SIGN_IN_ID } from '@/Components/Communities/no-access-texts';
 import { Button, Checkbox, FormField, PasswordInput, TextInput, useFocusOnRefusal } from '@/Components/ui';
+import { inWords } from '@/visit-action';
 
 interface LoginFormData {
   email: string;
@@ -53,12 +54,17 @@ export default function LoginPage({ canResetPassword, status, warning, opensProg
   const { fields: linkFields, refused: linkRefused } = useFocusOnRefusal<HTMLFormElement>({ busy: linkForm.processing });
   const sendLink: FormEventHandler = (event) => {
     event.preventDefault();
-    linkForm.post(route(LOGIN_LINK_STORE_URL), { onSuccess: () => setLinkMode(false), onError: () => linkRefused() });
+    linkForm.post(route(LOGIN_LINK_STORE_URL), {
+      ...inWords('send the link'),
+      onSuccess: () => setLinkMode(false),
+      onError: () => linkRefused(),
+    });
   };
 
   const submit: FormEventHandler = (e) => {
     e.preventDefault();
     form.post(route(LOGIN_URL), {
+      ...inWords('sign you in'),
       // Not in onFinish: without an answer of the server, the password stays, and the person tries again
       onError: (errors) => {
         // A form that came too late was not checked: the password stays, as without an answer

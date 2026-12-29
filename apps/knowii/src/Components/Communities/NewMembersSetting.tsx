@@ -13,10 +13,10 @@ import {
   Checkbox,
   InputError,
   InputLabel,
+  LoadError,
   SaveStatus,
   Select,
   Skeleton,
-  useFocusAfterRender,
   useFocusOnRefusal,
 } from '@/Components/ui';
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
@@ -127,12 +127,11 @@ export function NewMembersSetting({ communityCuid, spaceGroups, refreshKey = 0, 
   const { isDirty, isSubmitting, defaultValues } = form.formState;
   // Null until the first load: no form, so a save never replaces a setting that this page did not read
   const [accessGroups, setAccessGroups] = useState<AccessGroup[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [notLoaded, setNotLoaded] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [refusals, setRefusals] = useState<Refusals>(NO_REFUSALS);
   const [saveState, setSaveState] = useState<SaveState>({ status: 'idle' });
   const titleRef = useRef<HTMLSpanElement>(null);
-  const focusAfterRender = useFocusAfterRender();
   // What the server holds, as this page last read it
   const stored = useRef<FormValues>({ groups: [], landing: COMMUNITY_HOME });
   // The number of the last load or save: the answer of an older load does not replace what came after it
@@ -174,12 +173,8 @@ export function NewMembersSetting({ communityCuid, spaceGroups, refreshKey = 0, 
       if (mine !== turn.current || saving.current) {
         return false;
       }
-      if (!setting.ok) {
-        setLoadError(setting.message);
-        return false;
-      }
-      if (!groups.ok) {
-        setLoadError(groups.message);
+      if (!setting.ok || !groups.ok) {
+        setNotLoaded(true);
         return false;
       }
       follow(valuesOf(setting.data), stored.current);
@@ -194,7 +189,7 @@ export function NewMembersSetting({ communityCuid, spaceGroups, refreshKey = 0, 
         );
       }
       setAccessGroups(groups.data);
-      setLoadError(null);
+      setNotLoaded(false);
       return true;
     },
     [follow, form],
@@ -214,12 +209,8 @@ export function NewMembersSetting({ communityCuid, spaceGroups, refreshKey = 0, 
 
   const retry = async () => {
     setRetrying(true);
-    const loaded = take(await read());
+    take(await read());
     setRetrying(false);
-    if (loaded) {
-      // The button goes away with the focus: the title of the section takes it
-      focusAfterRender(() => titleRef.current);
-    }
   };
 
   const spaces = spaceGroups.flatMap((spaceGroup) =>
@@ -335,14 +326,14 @@ export function NewMembersSetting({ communityCuid, spaceGroups, refreshKey = 0, 
       <CardBody className="flex flex-col gap-6">
         <p className="text-sm text-muted">{ONBOARDING_WORDS.intro}</p>
 
-        {accessGroups === null && loadError === null && <Skeleton label={ONBOARDING_WORDS.loading} rows={2} />}
-        {accessGroups === null && loadError !== null && (
-          <div className="flex flex-col items-start gap-3">
-            <InputError message={loadError} />
-            <Button variant="secondary" loading={retrying} onClick={() => void retry()}>
-              {ONBOARDING_WORDS.tryAgain}
-            </Button>
-          </div>
+        {accessGroups === null && !notLoaded && <Skeleton label={ONBOARDING_WORDS.loading} rows={2} />}
+        {accessGroups === null && notLoaded && (
+          <LoadError
+            message={ONBOARDING_WORDS.notLoaded}
+            retrying={retrying}
+            onRetry={() => void retry()}
+            focusAfterLoad={() => titleRef.current}
+          />
         )}
 
         {accessGroups !== null && (

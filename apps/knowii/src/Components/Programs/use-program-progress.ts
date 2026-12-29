@@ -419,7 +419,7 @@ export function useProgramProgress(
           isStale.current ||= result.ok || isOutdated(result);
           if (!result.ok) {
             const toast = refusalToast(result, done ? PROGRAM_WORDS.notMarked(name) : PROGRAM_WORDS.stillMarked(name));
-            void showRefusal(showToast, result, isOutdated(result) ? outdatedToast(PROGRAM_WORDS.lessonGone) : toast);
+            void showRefusal(showToast, result, isOutdated(result) ? outdatedToast(result, PROGRAM_WORDS.lessonGone) : toast);
           }
           return result.ok;
         }),
@@ -444,7 +444,7 @@ export function useProgramProgress(
         if (result.ok) {
           show(result.data);
         } else if (isOutdated(result)) {
-          showToast({ severity: 'error', summary: PROGRAM_WORDS.programChanged });
+          showToast(outdatedToast(result, PROGRAM_WORDS.programChanged));
           readAgain();
         } else {
           void showRefusal(showToast, result, refusalToast(result, PROGRAM_WORDS.stepsStillMarked));
@@ -484,7 +484,7 @@ export function useProgramProgress(
             return;
           }
           const toast = refusalToast(result, isMarked ? PROGRAM_WORDS.resultStillMarked : PROGRAM_WORDS.resultNotMarked);
-          void showRefusal(showToast, result, isOutdated(result) ? outdatedToast(PROGRAM_WORDS.stageGone) : toast);
+          void showRefusal(showToast, result, isOutdated(result) ? outdatedToast(result, PROGRAM_WORDS.stageGone) : toast);
           if (isOutdated(result)) {
             isStale.current = true;
           }

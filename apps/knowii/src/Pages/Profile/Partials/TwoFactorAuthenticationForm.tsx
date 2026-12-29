@@ -10,6 +10,7 @@ import {
   TWO_FACTOR_RECOVERY_CODES_URL,
   TWO_FACTOR_REGENERATE_RECOVERY_CODES_URL,
   TWO_FACTOR_SECRET_KEY_URL,
+  actionWorked,
   useAppData,
   useTypedPage,
 } from '@knowii/common';
@@ -19,10 +20,16 @@ import ConfirmsPassword from '@/Components/ConfirmsPassword';
 import { Button, FormField, TextInput, useFocusAfterRender } from '@/Components/ui';
 import type { FailedRequest } from '@/refusal-words';
 import { wordsOfFailedRequest } from '@/refusal-words';
+import { inWords } from '@/visit-action';
 
 interface Props {
   requiresConfirmation: boolean;
 }
+
+// What the form loads or makes, in the words of a failure
+const LOAD_SET_UP = 'load the code to scan';
+const LOAD_RECOVERY_CODES = 'load the recovery codes';
+const MAKE_RECOVERY_CODES = 'make new recovery codes';
 
 export const RECOVERY_CODES_NOT_SHOWN = 'Your new recovery codes are ready, but we could not show them. Choose "Show the recovery codes".';
 
@@ -60,9 +67,13 @@ export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Pr
     setRecoveryCodes([]);
   }
 
-  const loadRecoveryCodes = () => axios.get<string[]>(route(TWO_FACTOR_RECOVERY_CODES_URL)).then((response) => response.data);
+  const loadRecoveryCodes = () =>
+    axios.get<string[]>(route(TWO_FACTOR_RECOVERY_CODES_URL)).then((response) => {
+      actionWorked(LOAD_RECOVERY_CODES);
+      return response.data;
+    });
   const notDone = (action: string) => (reason: FailedRequest) =>
-    showToast({ severity: 'error', summary: wordsOfFailedRequest(reason, action) });
+    showToast({ severity: 'error', summary: wordsOfFailedRequest(reason, action), failedAction: action });
 
   // All of it or nothing: without the QR code, the button "Show the QR code" stays for the next try
   const loadSetUp = () =>
@@ -71,11 +82,12 @@ export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Pr
       axios.get<{ secretKey: string }>(route(TWO_FACTOR_SECRET_KEY_URL)),
       loadRecoveryCodes(),
     ]).then(([qr, key, codes]) => {
+      actionWorked(LOAD_SET_UP);
       setQrCode(qr.data.svg);
       setSetupKey(key.data.secretKey);
       setRecoveryCodes(codes);
-    }, notDone('load the code to scan'));
-  const showRecoveryCodes = () => loadRecoveryCodes().then(setRecoveryCodes, notDone('load the recovery codes'));
+    }, notDone(LOAD_SET_UP));
+  const showRecoveryCodes = () => loadRecoveryCodes().then(setRecoveryCodes, notDone(LOAD_RECOVERY_CODES));
 
   const enable = () => {
     setEnabling(true);
@@ -87,6 +99,7 @@ export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Pr
       route(TWO_FACTOR_ENABLE_URL),
       {},
       {
+        ...inWords('turn on two-factor authentication'),
         preserveScroll: true,
         onSuccess: () => void loadSetUp(),
         onFinish: () => {
@@ -99,6 +112,7 @@ export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Pr
 
   const confirm = () => {
     confirmationForm.post(route(TWO_FACTOR_CONFIRM_URL), {
+      ...inWords('check the code'),
       errorBag: 'confirmTwoFactorAuthentication',
       preserveScroll: true,
       preserveState: true,
@@ -117,21 +131,21 @@ export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Pr
   };
 
   const regenerateRecoveryCodes = () => {
-    void axios.post(route(TWO_FACTOR_REGENERATE_RECOVERY_CODES_URL)).then(
-      () =>
-        loadRecoveryCodes().then(setRecoveryCodes, () => {
-          // The new codes are there, so the ones on the screen open nothing any more
-          setRecoveryCodes([]);
-          focusAfterRender(() => showCodesButton.current);
-          showToast({ severity: 'error', summary: RECOVERY_CODES_NOT_SHOWN });
-        }),
-      notDone('make new recovery codes'),
-    );
+    void axios.post(route(TWO_FACTOR_REGENERATE_RECOVERY_CODES_URL)).then(() => {
+      actionWorked(MAKE_RECOVERY_CODES);
+      return loadRecoveryCodes().then(setRecoveryCodes, () => {
+        // The new codes are there, so the ones on the screen open nothing any more
+        setRecoveryCodes([]);
+        focusAfterRender(() => showCodesButton.current);
+        showToast({ severity: 'error', summary: RECOVERY_CODES_NOT_SHOWN, failedAction: LOAD_RECOVERY_CODES });
+      });
+    }, notDone(MAKE_RECOVERY_CODES));
   };
 
   const disable = () => {
     setDisabling(true);
     router.delete(route(TWO_FACTOR_DISABLE_URL), {
+      ...inWords('turn off two-factor authentication'),
       preserveScroll: true,
       onSuccess: () => {
         setConfirming(false);

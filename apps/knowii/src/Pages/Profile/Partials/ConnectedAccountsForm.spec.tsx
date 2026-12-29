@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type * as Common from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import type { ActionProofState, ConnectedAccount } from '@knowii/common';
+import { inWords } from '@/visit-action';
 import ConnectedAccountsForm from './ConnectedAccountsForm';
 
 const reload = vi.hoisted(() => vi.fn());
@@ -59,7 +60,7 @@ describe('ConnectedAccountsForm (#1385)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Connect Example account' }));
 
     expect(axiosGet).toHaveBeenCalledWith('/route/password.confirmation');
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/route/oidc.connect'));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/route/oidc.connect', {}, inWords('connect the account')));
   });
 
   it('asks for the password first when it was not confirmed a moment ago', async () => {
@@ -102,7 +103,7 @@ describe('ConnectedAccountsForm (#1385)', () => {
     renderCard([], false, { kind: 'sign_in_link', label: 'Example account', proved_until: until, error: null, status: null });
     await userEvent.click(screen.getByRole('button', { name: 'Connect Example account' }));
     // The state of the proof comes from the server, never the password
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/route/oidc.connect'));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/route/oidc.connect', {}, inWords('connect the account')));
     expect(axiosGet).toHaveBeenCalledWith('/route/action-proof.status');
     expect(axiosGet).not.toHaveBeenCalledWith('/route/password.confirmation');
   });

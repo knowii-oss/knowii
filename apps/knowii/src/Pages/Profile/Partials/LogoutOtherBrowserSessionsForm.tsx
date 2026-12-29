@@ -1,5 +1,5 @@
 import type { ActionProofState, Session } from '@knowii/common';
-import { DESTROY_OTHER_BROWSER_SESSIONS_URL, useAppData } from '@knowii/common';
+import { actionKey, DESTROY_OTHER_BROWSER_SESSIONS_URL, useAppData } from '@knowii/common';
 import { router, useForm } from '@inertiajs/react';
 import { useRoute } from 'ziggy-js';
 import type { FormEventHandler } from 'react';
@@ -9,6 +9,7 @@ import ConfirmsPassword from '@/Components/ConfirmsPassword';
 import { EXPIRED_FORM_ERROR } from '@/Components/LostConnection';
 import { FaDesktop, FaLock, FaMobile } from 'react-icons/fa';
 import { Button, Dialog, InputError, PasswordInput, useFocusOnRefusal } from '@/Components/ui';
+import { inWords } from '@/visit-action';
 
 interface Props {
   sessions: Session[];
@@ -41,6 +42,7 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
     e.preventDefault();
 
     form.delete(route(DESTROY_OTHER_BROWSER_SESSIONS_URL), {
+      ...inWords('sign out your other browsers'),
       preserveScroll: true,
       onSuccess: () => {
         closeModal();
@@ -54,12 +56,17 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
   // An account without a password: the proof of a new sign-in of this session stands for the password (ADR 0078)
   const logoutWithProof = () => {
     router.delete(route(DESTROY_OTHER_BROWSER_SESSIONS_URL), {
+      ...inWords('sign out your other browsers'),
       preserveScroll: true,
       onSuccess: () => showToast({ severity: 'success', summary: 'Your other browsers are signed out' }),
       onError: (errors) => {
         // The message of the application says that the page was open for too long (LostConnection)
         if (!(EXPIRED_FORM_ERROR in errors)) {
-          showToast({ severity: 'error', summary: errors['proof'] ?? 'Your other browsers are not signed out. Try again.' });
+          showToast({
+            severity: 'error',
+            summary: errors['proof'] ?? 'Your other browsers are not signed out. Try again.',
+            failedAction: actionKey('delete', route(DESTROY_OTHER_BROWSER_SESSIONS_URL)),
+          });
         }
       },
     });

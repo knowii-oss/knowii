@@ -6,6 +6,7 @@ import { useRoute } from 'ziggy-js';
 import { PASSWORD_CONFIRM_URL } from '@knowii/common';
 import AuthenticationCard from '@/Components/AuthenticationCard';
 import { FaLock } from 'react-icons/fa';
+import { inWords } from '@/visit-action';
 
 interface ConfirmPasswordFormData {
   password: string;
@@ -22,6 +23,7 @@ export default function ConfirmPasswordPage() {
   const submit: FormEventHandler = (e) => {
     e.preventDefault();
     form.post(route(PASSWORD_CONFIRM_URL), {
+      ...inWords('check the password'),
       // Not in onFinish: without an answer of the server, the password stays, and the person tries again
       onError: () => {
         form.reset();

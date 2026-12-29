@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { HttpNetworkError, HttpResponseError } from '@inertiajs/core';
 import { http, router } from '@inertiajs/react';
 import { AppDataProvider, REFUSAL_WORDS } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
-import { EMPTY_ANSWER, EXPIRED_FORM_ERROR, LOST_CONNECTION, LostConnection } from './LostConnection';
+import { inWords } from '@/visit-action';
+import { EMPTY_ANSWER, EXPIRED_FORM_ERROR, LOST_CONNECTION, LostConnection, notYet, PAGE_NOT_BACK } from './LostConnection';
 
 /*
  * A visit without an answer, with the real router of Inertia: only the network is replaced
@@ -92,11 +93,14 @@ describe('LostConnection', () => {
     expect(panel()).toBeNull();
   });
 
-  it('says it again at the next try', async () => {
+  it('says it again at the next try, and the screen shows it once', async () => {
     await visit(noNetwork);
+    const first = screen.getByText(LOST_CONNECTION.summary).closest('li');
     await visit(noNetwork);
 
-    expect(messages()).toBe(2);
+    expect(messages()).toBe(1);
+    // Another message, so that a screen reader says it again
+    expect(screen.getByText(LOST_CONNECTION.summary).closest('li')).not.toBe(first);
   });
 
   it('says nothing for a load in the background without a network, also not in the console', async () => {
@@ -197,15 +201,15 @@ describe('LostConnection', () => {
     expect(onSuccess).not.toHaveBeenCalled();
   });
 
-  it('gives the time to read the message of a form that came too late, also on the page of the sign-in', async () => {
+  it('keeps the message of a form that came too late until the form works, also on the page of the sign-in', async () => {
     const words = 'This page was open for too long. Nothing is saved yet: try again.';
     const late = { ...page, props: { errors: { [EXPIRED_FORM_ERROR]: words } } };
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true });
     try {
       await visit(() => Promise.resolve({ status: 200, data: JSON.stringify(late), headers: { 'x-inertia': 'true' } }), { method: 'post' });
-      act(() => vi.advanceTimersByTime(7000));
+      act(() => vi.advanceTimersByTime(60_000));
       expect(screen.getByText(words)).toBeInTheDocument();
-      act(() => vi.advanceTimersByTime(2000));
+      await visit(works, { method: 'post' });
       expect(screen.queryByText(words)).toBeNull();
     } finally {
       vi.useRealTimers();
@@ -264,10 +268,197 @@ describe('LostConnection', () => {
     expect(panel()).toBeNull();
   });
 
-  it('leaves an answer with a text to Inertia', async () => {
+  it('leaves an answer with a text to Inertia, for a page that the person opens', async () => {
     await visit(answers(500, '<p>An error</p>'));
 
     expect(messages()).toBe(0);
     expect(panel()).not.toBeNull();
+  });
+
+  /*
+   * A form (a visit with another method than GET) hears of a success only when the server gave one
+   */
+  describe('a form', () => {
+    const WORDS = 'We could not save the harbour. Try again.';
+    const pageOf = (status: number, component: string) => () =>
+      Promise.reject(
+        new HttpResponseError(
+          `Request failed with status ${status}`,
+          { status, data: JSON.stringify({ ...page, component, props: { errors: {}, status } }), headers: { 'x-inertia': 'true' } },
+          PAGE,
+        ),
+      );
+    const heard = () => ({ onSuccess: vi.fn(), onError: vi.fn(), onFinish: vi.fn() });
+    const send = async (request: Request, options: Options = {}, address = PAGE) => {
+      http.setClient({ request });
+      const callbacks = heard();
+      const shown: string[] = [];
+      const stopListening = router.on('beforeUpdate', (event) => {
+        shown.push(event.detail.page.component);
+      });
+      await act(async () => {
+        router.post(address, {}, { ...inWords('save the harbour'), ...callbacks, ...options });
+        await vi.waitFor(() => expect(callbacks.onFinish).toHaveBeenCalled());
+      });
+      await settle();
+      stopListening();
+      return { ...callbacks, shown };
+    };
+
+    it.each<[string, Request, string]>([
+      ['the page of a 500', pageOf(500, 'Error'), WORDS],
+      ['the page of a 503', pageOf(503, 'Error'), WORDS],
+      ['the page of a 429', pageOf(429, 'Error'), REFUSAL_WORDS.tooManyTries],
+      ['the page of a 403', pageOf(403, 'Error'), REFUSAL_WORDS.notAllowed],
+      ['the page of a 404', pageOf(404, 'Error'), REFUSAL_WORDS.gone],
+      ['the page of a 419', pageOf(419, 'Error'), REFUSAL_WORDS.pageExpired],
+      ['a 500 with a text', answers(500, '<p>An error</p>'), WORDS],
+      ['a 500 with nothing in it', answers(500, ''), WORDS],
+      ['a 200 that is no page', answers(200, '<p>A page of a proxy</p>'), WORDS],
+      ['a proxy without the application', answers(502, ''), LOST_CONNECTION.summary],
+      ['no answer', noNetwork, LOST_CONNECTION.summary],
+    ])('says it once and keeps the open page: %s', async (_name, request, words) => {
+      const { onSuccess, onError, shown } = await send(request);
+
+      expect(screen.getAllByText(words)).toHaveLength(1);
+      expect(within(screen.getByRole('region', { name: 'Status messages' })).getAllByRole('listitem')).toHaveLength(1);
+      expect(shown).toEqual([]);
+      expect(panel()).toBeNull();
+      expect(onSuccess).not.toHaveBeenCalled();
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    it('hears of a success when the server gave one, and the message of its failure goes', async () => {
+      await send(pageOf(500, 'Error'));
+      expect(screen.getByText(WORDS)).toBeInTheDocument();
+      // Another action that works says nothing about this one
+      await send(works, {}, '/community/garden');
+      expect(screen.getByText(WORDS)).toBeInTheDocument();
+
+      const { onSuccess, shown } = await send(works);
+
+      expect(onSuccess).toHaveBeenCalledOnce();
+      expect(shown).toEqual(['Home']);
+      expect(screen.queryByText(WORDS)).toBeNull();
+    });
+
+    it('hears of no success when the server answers with a page of its own for a refusal, and shows this page', async () => {
+      const { onSuccess, shown } = await send(pageOf(403, 'Communities/NoAccess'));
+
+      expect(shown).toEqual(['Communities/NoAccess']);
+      expect(onSuccess).not.toHaveBeenCalled();
+      expect(screen.queryAllByRole('alert')).toEqual([]);
+    });
+
+    it('hears of no success when the server asks for the password first', async () => {
+      const asks = { ...page, component: 'Auth/ConfirmPassword' };
+      const { onSuccess, shown } = await send(() =>
+        Promise.resolve({ status: 200, headers: { 'x-inertia': 'true' }, data: JSON.stringify(asks) }),
+      );
+
+      expect(shown).toEqual(['Auth/ConfirmPassword']);
+      expect(onSuccess).not.toHaveBeenCalled();
+      // Also after the password: the page of the form comes back, and the server did not do it
+      expect(screen.getByText(notYet('save the harbour'))).toBeInTheDocument();
+      await send(works);
+      expect(screen.queryByText(notYet('save the harbour'))).toBeNull();
+    });
+
+    it.each(['Auth/Login', 'Auth/VerifyEmail', 'Dashboard'])('hears of no success when another page comes: %s', async (component) => {
+      const other = () =>
+        Promise.resolve({ status: 200, headers: { 'x-inertia': 'true' }, data: JSON.stringify({ ...page, component, url: '/another' }) });
+      await send(pageOf(500, 'Error'));
+      const { onSuccess, shown } = await send(other);
+
+      expect(shown).toEqual([component]);
+      expect(onSuccess).not.toHaveBeenCalled();
+      // The earlier failure is over
+      expect(screen.queryByText(WORDS)).toBeNull();
+    });
+
+    it('hears of the success of a form that leaves the page', async () => {
+      const home = () =>
+        Promise.resolve({ status: 200, headers: { 'x-inertia': 'true' }, data: JSON.stringify({ ...page, url: '/another' }) });
+      const { onSuccess } = await send(home, inWords('save the harbour', { leavesThePage: true }));
+
+      expect(onSuccess).toHaveBeenCalledOnce();
+    });
+
+    const pageAt = (component: string, url: string) => () =>
+      Promise.resolve({ status: 200, headers: { 'x-inertia': 'true' }, data: JSON.stringify({ ...page, component, url }) });
+
+    it('says it on its page only: not when another page opens, and still with new data of the same page', async () => {
+      await send(noNetwork);
+      await visit(pageAt('Home', `${page.url}?tab=two`));
+      expect(screen.getByText(LOST_CONNECTION.summary)).toBeInTheDocument();
+
+      await visit(pageAt('Dashboard', '/another'));
+      expect(screen.queryByText(LOST_CONNECTION.summary)).toBeNull();
+    });
+
+    it('says that it did not work after the password, on the page of the form, and not on another page', async () => {
+      await send(pageAt('Auth/ConfirmPassword', '/user/confirm-password'));
+      await visit(pageAt('Auth/ConfirmPassword', '/user/confirm-password'));
+      await visit(pageAt('Home', page.url));
+      expect(screen.getByText(notYet('save the harbour'))).toBeInTheDocument();
+
+      await visit(pageAt('Dashboard', '/another'));
+      expect(screen.queryByText(notYet('save the harbour'))).toBeNull();
+    });
+
+    // The server took the form, and the page that it leads to fails
+    const afterForm = (status: number, url: string) => () =>
+      Promise.reject(
+        new HttpResponseError(
+          `Request failed with status ${status}`,
+          {
+            status,
+            data: JSON.stringify({ ...page, url, component: 'Error', props: { errors: {}, status, isOfForm: false } }),
+            headers: { 'x-inertia': 'true' },
+          },
+          PAGE,
+        ),
+      );
+
+    it.each([403, 404, 500])('shows the error of the next page when the server took the form: %s', async (status) => {
+      await send(pageOf(500, 'Error'));
+      const { onSuccess, shown } = await send(afterForm(status, '/another'));
+
+      expect(shown).toEqual(['Error']);
+      expect(onSuccess).not.toHaveBeenCalled();
+      expect(screen.queryAllByRole('alert')).toEqual([]);
+      expect(screen.queryByText(WORDS)).toBeNull();
+    });
+
+    it('does not say that the form failed when the open page did not come back', async () => {
+      const { onSuccess, shown } = await send(afterForm(500, window.location.pathname));
+
+      expect(shown).toEqual([]);
+      expect(onSuccess).not.toHaveBeenCalled();
+      expect(screen.queryByText(WORDS)).toBeNull();
+      expect(screen.getByText(PAGE_NOT_BACK.summary)).toBeInTheDocument();
+    });
+
+    it('speaks also when it runs beside other requests', async () => {
+      const { onSuccess } = await send(pageOf(500, 'Error'), { async: true });
+
+      expect(screen.getByText(WORDS)).toBeInTheDocument();
+      expect(onSuccess).not.toHaveBeenCalled();
+    });
+
+    it('says nothing here when it has a message of its own', async () => {
+      const { shown, onSuccess } = await send(pageOf(500, 'Error'), { onHttpException: () => false });
+
+      expect(screen.queryByText(WORDS)).toBeNull();
+      expect(shown).toEqual([]);
+      expect(onSuccess).not.toHaveBeenCalled();
+    });
+
+    it('has words also when nobody gave them', async () => {
+      http.setClient({ request: pageOf(500, 'Error') });
+      router.post(PAGE);
+
+      expect(await screen.findByText('We could not do this. Try again.')).toBeInTheDocument();
+    });
   });
 });

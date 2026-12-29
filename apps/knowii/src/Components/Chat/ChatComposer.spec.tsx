@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient, MAX_LENGTH_CHAT_MESSAGE } from '@knowii/common';
+import { Toaster } from '@/Components/ui';
 import { stubPointer } from '@/test-utils/pointer';
 import { ChatComposer } from './ChatComposer';
 import type { ChatComposerProps } from './ChatComposer';
@@ -16,6 +17,7 @@ function renderComposer(props: Partial<ChatComposerProps> = {}) {
   const onSend = vi.fn(() => Promise.resolve(true));
   const { unmount } = render(
     <AppDataProvider>
+      <Toaster />
       <ChatComposer id="composer" communityCuid="c1" label="Message General" onSend={onSend} {...props} />
     </AppDataProvider>,
   );
@@ -46,6 +48,19 @@ describe('the button "Send" (#1582)', () => {
     expect(blurred).not.toHaveBeenCalled();
     expect(field).toHaveFocus();
   });
+});
+
+it('says that a message cannot be sent, until one is sent', async () => {
+  const { onSend, field } = renderComposer({ text: typedText('a'.repeat(MAX_LENGTH_CHAT_MESSAGE + 1)) });
+
+  await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await vi.waitFor(() => expect(screen.getByRole('alert')).not.toBeEmptyDOMElement());
+  expect(onSend).not.toHaveBeenCalled();
+
+  fireEvent.change(field, { target: { value: 'Short' } });
+  await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+  expect(onSend).toHaveBeenCalledOnce();
+  await vi.waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
 });
 
 describe('an edit that is on its way (#1595)', () => {

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { KeyboardEvent } from 'react';
-import { chatMessageFormSchema, knowiiApiClient, MAX_LENGTH_CHAT_MESSAGE, useAppData } from '@knowii/common';
+import { actionWorked, chatMessageFormSchema, knowiiApiClient, MAX_LENGTH_CHAT_MESSAGE, useAppData } from '@knowii/common';
 import { FaCheck, FaPaperPlane } from 'react-icons/fa6';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
@@ -8,6 +8,9 @@ import { Button, cn, MarkdownEditor, useCoarsePointer, useAskBeforeReload } from
 import type { TypedText } from './typed-texts';
 import { useFieldInView } from './use-field-in-view';
 import { typedText } from './typed-texts';
+
+// The action of a message about a text that cannot be sent: it goes when a message is sent
+const SEND_A_MESSAGE = 'send a chat message';
 
 export interface ChatComposerProps {
   id: string;
@@ -130,7 +133,11 @@ export function ChatComposer({
     const parsed = chatMessageFormSchema.safeParse({ body: value });
     if (!parsed.success) {
       if (value.trim() !== '') {
-        showToast({ severity: 'error', summary: parsed.error.issues[0]?.message ?? 'The message is not valid' });
+        showToast({
+          severity: 'error',
+          summary: parsed.error.issues[0]?.message ?? 'The message is not valid',
+          failedAction: SEND_A_MESSAGE,
+        });
       }
       return;
     }
@@ -138,6 +145,7 @@ export function ChatComposer({
     const saved = await onSend(value);
     setSending(false);
     if (saved) {
+      actionWorked(SEND_A_MESSAGE);
       // What the member typed after the sent text stays in the field. The field can be gone, or in another place by now
       const now = typed.get();
       const left = now.startsWith(value) ? now.slice(value.length).trimStart() : now;

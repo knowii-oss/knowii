@@ -108,8 +108,9 @@ describe('ConfirmsPassword', () => {
     ['the password', '/password.confirmation', { response: { status: 401 } }, 'You are signed out. Sign in, then try again.'],
     ['the code', '/two-factor.code.status', { response: { status: 500 } }, 'We could not ask for a code of your second factor. Try again.'],
   ])('says that the action did not start when the question of %s does not come (%s)', async (_question, broken, reason, words) => {
+    let isBroken = true;
     axiosGet.mockImplementation((url: string) =>
-      url === broken ? Promise.reject(reason) : Promise.resolve({ data: { confirmed: true } }),
+      url === broken && isBroken ? Promise.reject(reason) : Promise.resolve({ data: { confirmed: true } }),
     );
     render(
       <ConfirmsPassword withSecondFactorCode onConfirm={onConfirm}>
@@ -122,6 +123,11 @@ describe('ConfirmsPassword', () => {
     expect(await screen.findByText(words)).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(onConfirm).not.toHaveBeenCalled();
+    // The question comes at the next try: the message goes
+    isBroken = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+    await vi.waitFor(() => expect(onConfirm).toHaveBeenCalledOnce());
+    expect(screen.queryByText(words)).not.toBeInTheDocument();
   });
 
   it('goes to the sign-in page when the session ended at its last wrong password (401)', async () => {

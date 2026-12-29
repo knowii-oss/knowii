@@ -6,6 +6,7 @@ import type { FormEventHandler } from 'react';
 import { MIN_LENGTH_USER_PASSWORD, PASSWORD_UPDATE_URL } from '@knowii/common';
 import { useRoute } from 'ziggy-js';
 import { FaAt, FaLock } from 'react-icons/fa';
+import { inWords } from '@/visit-action';
 
 interface Props {
   token: string;
@@ -34,6 +35,7 @@ export default function ResetPasswordPage(props: Props) {
   const submit: FormEventHandler = (e) => {
     e.preventDefault();
     form.post(route(PASSWORD_UPDATE_URL), {
+      ...inWords('save your new password'),
       // Not in onFinish: without an answer of the server, the password stays, and the person tries again
       onError: () => {
         form.reset('password', 'password_confirmation');

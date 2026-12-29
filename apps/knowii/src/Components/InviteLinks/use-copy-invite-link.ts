@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { useAppData } from '@knowii/common';
+import { useCopy } from '@/use-copy';
 import { INVITE_LINK_WORDS } from './invite-link-words';
 
 /**
@@ -7,17 +7,10 @@ import { INVITE_LINK_WORDS } from './invite-link-words';
  * link" with the address, so that the person copies it by hand (as the link of a comment)
  */
 export function useCopyInviteLink(): (url: string) => Promise<void> {
-  const { showToast } = useAppData();
+  const copy = useCopy();
 
   return useCallback(
-    async (url: string) => {
-      try {
-        await navigator.clipboard.writeText(url);
-        showToast({ severity: 'success', summary: INVITE_LINK_WORDS.linkCopied });
-      } catch {
-        showToast({ severity: 'error', summary: INVITE_LINK_WORDS.copyFailed, detail: url });
-      }
-    },
-    [showToast],
+    (url: string) => copy(url, { copied: INVITE_LINK_WORDS.linkCopied, failed: INVITE_LINK_WORDS.copyFailed, detail: url }),
+    [copy],
   );
 }

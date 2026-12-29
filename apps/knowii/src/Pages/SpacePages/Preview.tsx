@@ -17,7 +17,7 @@ import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import type { InProgram } from '@/Components/Programs/InProgramLine';
 import { InProgramLine } from '@/Components/Programs/InProgramLine';
-import { refusalToast, showRefusal } from '@/Components/Programs/mark-refusal';
+import { outdatedToast, refusalToast, showRefusal } from '@/Components/Programs/mark-refusal';
 import { programCrumb } from '@/Components/Programs/program-crumb';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { ProgramOutline } from '@/Components/Programs/ProgramOutline';
@@ -186,7 +186,7 @@ function OwnMark({ communityCuid, pageCuid, loaded }: { communityCuid: string; p
       showToast,
       result,
       result.status === HttpStatus.NOT_FOUND
-        ? { severity: 'error', summary: FREE_PREVIEW_WORDS.notFree('lesson') }
+        ? outdatedToast(result, FREE_PREVIEW_WORDS.notFree('lesson'))
         : refusalToast(result, done ? FREE_PREVIEW_WORDS.stillMarked : FREE_PREVIEW_WORDS.notMarked),
     );
   };

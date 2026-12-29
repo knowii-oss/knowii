@@ -226,7 +226,7 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
     it.each(['the setting', 'the access groups'])(
       'when %s does not load: the message and "Try again", and no form that could replace the setting',
       async (which) => {
-        const failure = refused({}, 'Failed to load.', 500);
+        const failure = refused({}, 'We could not load it. Try again.', 500);
         if (which === 'the setting') {
           get.mockResolvedValueOnce(failure);
         } else {
@@ -234,7 +234,9 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
         }
         render(ui());
 
-        expect(await screen.findByRole('alert')).toHaveTextContent('Failed to load.');
+        expect(await screen.findByRole('alert')).toHaveTextContent(/^The setting for new members did not load\.$/);
+        // Once: the button says it
+        expect(screen.getAllByText(/Try again/)).toHaveLength(1);
         expect(screen.queryByRole('form')).toBeNull();
         await expectNoViolation();
 

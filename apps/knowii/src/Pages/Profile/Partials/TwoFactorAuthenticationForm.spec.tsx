@@ -144,8 +144,9 @@ describe('TwoFactorAuthenticationForm', () => {
     ['2026-11-09T10:00:00Z', 'Show the recovery codes', '/two-factor.recovery-codes', 'We could not load the recovery codes. Try again.'],
   ])('says it when a part does not load, and the button stays (confirmed: %s)', async (confirmedAt, button, broken, words) => {
     user = { two_factor_enabled: true, two_factor_confirmed_at: confirmedAt };
+    let isBroken = true;
     vi.mocked(axios.get).mockImplementation((url: string) =>
-      url === broken
+      url === broken && isBroken
         ? Promise.reject(Object.assign(new Error('Server Error'), { response: { status: 500 } }))
         : Promise.resolve({ data: { confirmed: true, svg: '', secretKey: 'KEY' } }),
     );
@@ -155,6 +156,10 @@ describe('TwoFactorAuthenticationForm', () => {
 
     expect(await screen.findByText(words)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: button })).toBeInTheDocument();
+    // The next try works: the message goes
+    isBroken = false;
+    await userEvent.click(screen.getByRole('button', { name: button }));
+    await waitFor(() => expect(screen.queryByText(words)).not.toBeInTheDocument());
   });
 
   describe('new recovery codes', () => {
@@ -178,6 +183,9 @@ describe('TwoFactorAuthenticationForm', () => {
 
       expect(await screen.findByText('We could not make new recovery codes. Try again.')).toBeInTheDocument();
       expect(screen.getByText('old-code')).toBeInTheDocument();
+      vi.mocked(axios.post).mockResolvedValueOnce({});
+      await userEvent.click(screen.getByRole('button', { name: 'New recovery codes' }));
+      await waitFor(() => expect(screen.queryByText('We could not make new recovery codes. Try again.')).not.toBeInTheDocument());
     });
 
     it('takes the old codes away when the new ones are made and do not load: the old ones open nothing any more', async () => {
@@ -195,6 +203,7 @@ describe('TwoFactorAuthenticationForm', () => {
       answerWith(() => Promise.resolve({ data: ['new-code'] }));
       await userEvent.click(button);
       expect(await screen.findByText('new-code')).toBeInTheDocument();
+      expect(screen.queryByText(/we could not show them/)).not.toBeInTheDocument();
     });
   });
 });

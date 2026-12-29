@@ -1,7 +1,8 @@
 import type React from 'react';
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Toast, ToastMessage } from '../types/toast.intf';
-import { MAX_VISIBLE_TOASTS } from '../constants';
+import { actionThatFailedWith, onActionWorked } from '../api/failed-actions';
+import { MAX_VISIBLE_FAILURES, MAX_VISIBLE_TOASTS } from '../constants';
 
 interface AppData {
   /**
@@ -40,6 +41,34 @@ export const useToasts = (): ToastsData => {
   return context;
 };
 
+function failedActionsOf({ severity, summary, detail, failedAction }: ToastMessage): string[] {
+  if (severity !== 'error') {
+    return [];
+  }
+  const action = failedAction ?? actionThatFailedWith(summary) ?? actionThatFailedWith(detail);
+  return action === undefined ? [] : [action];
+}
+
+/**
+ * The messages with one more. A failure takes the place of one that says the same, and of the one of an earlier try of the same
+ * action: it is new, so a screen reader says it, and the screen shows only the last one. The oldest messages go when there are too many; the failures have a limit of
+ * their own, so that a message about a success does not push one away.
+ */
+function withToast(current: readonly Toast[], added: Toast): Toast[] {
+  const saysTheSame = (toast: Toast) => toast.summary === added.summary && toast.detail === added.detail;
+  const isEarlierTry = (toast: Toast) =>
+    toast.failedActions.length > 0 && toast.failedActions.every((action) => added.failedActions.includes(action));
+  const isSame = (toast: Toast) => added.severity === 'error' && toast.severity === 'error' && (saysTheSame(toast) || isEarlierTry(toast));
+  const same = current.filter(isSame);
+  const all = [
+    ...current.filter((toast) => !isSame(toast)),
+    { ...added, failedActions: [...new Set([...same.flatMap((toast) => toast.failedActions), ...added.failedActions])] },
+  ];
+  const failures = all.filter((toast) => toast.severity === 'error').slice(-MAX_VISIBLE_FAILURES);
+  const others = all.filter((toast) => toast.severity !== 'error').slice(-(MAX_VISIBLE_TOASTS - failures.length));
+  return all.filter((toast) => failures.includes(toast) || others.includes(toast));
+}
+
 /**
  * Provides application-wide services. Rendered once around the Inertia app, so it stays mounted across page visits
  * (toasts survive Inertia page visits).
@@ -53,17 +82,30 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
     () => ({
       showToast: (message) => {
         const messages = Array.isArray(message) ? message : [message];
-        setToasts((current) =>
-          [
-            ...current,
-            ...messages.map((item) => {
-              nextToastId.current += 1;
-              return { ...item, id: `toast-${nextToastId.current}` };
-            }),
-          ].slice(-MAX_VISIBLE_TOASTS),
-        );
+        const added = messages.map((item): Toast => {
+          nextToastId.current += 1;
+          return { ...item, id: `toast-${nextToastId.current}`, failedActions: failedActionsOf(item) };
+        });
+        setToasts((current) => added.reduce(withToast, current));
       },
     }),
+    [],
+  );
+
+  // The same action worked: what the message says is not true any more
+  useEffect(
+    () =>
+      onActionWorked((action) => {
+        setToasts((current) =>
+          current.some((toast) => toast.failedActions.includes(action))
+            ? current.flatMap((toast) => {
+                const left = toast.failedActions.filter((failed) => failed !== action);
+                const isOver = left.length === 0 && toast.failedActions.length > 0;
+                return isOver ? [] : [{ ...toast, failedActions: left }];
+              })
+            : current,
+        );
+      }),
     [],
   );
 

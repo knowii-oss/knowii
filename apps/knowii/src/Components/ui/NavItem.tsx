@@ -72,7 +72,15 @@ export function NavItem({ children, icon, end, current = false, external = false
   );
 
   if (external) {
-    const { as: _as, method: _method, preserveState: _state, preserveScroll: _scroll, replace: _replace, ...anchor } = attributes;
+    const {
+      as: _as,
+      method: _method,
+      preserveState: _state,
+      preserveScroll: _scroll,
+      replace: _replace,
+      onStart: _start,
+      ...anchor
+    } = attributes;
     return (
       <a {...anchor} target="_blank" rel="noopener noreferrer">
         {content}

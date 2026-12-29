@@ -8,7 +8,7 @@ export const ONBOARDING_WORDS = {
   title: 'New members',
   intro: 'What every person who joins gets, from now on. It never changes the members who are already here.',
   loading: 'Loading the setting of new members',
-  tryAgain: 'Try again',
+  notLoaded: 'The setting for new members did not load.',
 
   groups: 'Access groups for every new member',
   groupsHint: 'Whatever the way in: an invitation, an invite link or a join by themselves.',

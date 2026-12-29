@@ -17,6 +17,7 @@ import {
   useAccountTimeZone,
   useFocusOnRefusal,
 } from '@/Components/ui';
+import { inWords } from '@/visit-action';
 
 interface DeleteUserFormData {
   password: string;
@@ -82,6 +83,7 @@ export default function DeleteUserForm({ deletion }: Props) {
     e.preventDefault();
 
     form.delete(route(DELETE_USER_URL), {
+      ...inWords('delete your account', { leavesThePage: true }),
       preserveScroll: true,
       onSuccess: () => {
         // The account is gone and signed out: the texts that it did not send leave the browser too (#1622)
@@ -101,7 +103,7 @@ export default function DeleteUserForm({ deletion }: Props) {
     router.post(
       route(OIDC_CONFIRM_DELETION_URL),
       { delete_content: form.data.delete_content },
-      { onFinish: () => setStartingProof(false) },
+      { ...inWords('start the new sign-in'), onFinish: () => setStartingProof(false) },
     );
   };
 

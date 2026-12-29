@@ -31,6 +31,7 @@ import ConfirmsPassword from '@/Components/ConfirmsPassword';
 import { useNow } from '@/Components/Events/event-state';
 import { FaAt, FaBookReader, FaIdBadge, FaLock, FaMapMarkerAlt, FaPassport, FaPhone, FaUser } from 'react-icons/fa';
 import { Button, Checkbox, Collapsible, FormField, PasswordInput, TextInput, Textarea, useFocusOnRefusal } from '@/Components/ui';
+import { inWords, visitInWords } from '@/visit-action';
 
 interface Props {
   user: CurrentUser;
@@ -130,12 +131,17 @@ export default function UpdateProfileInformationForm(props: Props) {
 
   const resendEmailChange = () => {
     setEmailChangeAction('resend');
-    router.post(route(EMAIL_CHANGE_RESEND_URL), {}, { preserveScroll: true, onFinish: () => setEmailChangeAction(null) });
+    router.post(
+      route(EMAIL_CHANGE_RESEND_URL),
+      {},
+      { ...inWords('send the link again'), preserveScroll: true, onFinish: () => setEmailChangeAction(null) },
+    );
   };
 
   const cancelEmailChange = () => {
     setEmailChangeAction('cancel');
     router.delete(route(EMAIL_CHANGE_CANCEL_URL), {
+      ...inWords('cancel the change of your email address'),
       preserveScroll: true,
       onFinish: () => setEmailChangeAction(null),
       // The line and its buttons go: the focus goes to the email field
@@ -237,6 +243,7 @@ export default function UpdateProfileInformationForm(props: Props) {
     const changesEmail = emailChanged;
 
     form.put(route(USER_PROFILE_INFORMATION_UPDATE_URL), {
+      ...inWords('save your profile'),
       // WARNING: aligned with the error bag of UpdateUserProfileInformation.php. Without it, the errors of the server
       // come under the name of the bag, and no field shows its error
       errorBag: 'updateProfileInformation',
@@ -358,7 +365,10 @@ export default function UpdateProfileInformationForm(props: Props) {
                 as="button"
                 className="simple-link cursor-pointer"
                 preserveScroll
-                onStart={() => setVerificationLinkSent(false)}
+                onStart={(visit) => {
+                  visitInWords('send the verification email')(visit);
+                  setVerificationLinkSent(false);
+                }}
                 onSuccess={() => setVerificationLinkSent(true)}
               >
                 Send the verification email again

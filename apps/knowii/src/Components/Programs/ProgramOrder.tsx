@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import type { Community, Program } from '@knowii/common';
-import { knowiiApiClient, useAppData } from '@knowii/common';
+import { actionThatFailedWith, knowiiApiClient, useAppData } from '@knowii/common';
 import { FaArrowDown, FaArrowUp } from 'react-icons/fa6';
 import { Badge, Button } from '@/Components/ui';
 import { PROGRAM_WORDS } from './program-words';
@@ -48,7 +48,11 @@ export function ProgramOrder({ community, groups, onOrder }: ProgramOrderProps) 
         wantedRef.current = null;
         onOrder(saved);
         setSaid('');
-        showToast({ severity: 'error', summary: result.status === 0 ? PROGRAM_WORDS.notMovedOffline : result.message });
+        showToast({
+          severity: 'error',
+          summary: result.status === 0 ? PROGRAM_WORDS.notMovedOffline : result.message,
+          failedAction: actionThatFailedWith(result.message),
+        });
         // Another manager made or archived a program: the next move needs the list of now
         if (result.status !== 0) {
           router.reload({ only: ['programs', 'canManage'] });

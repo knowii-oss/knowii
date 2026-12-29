@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { LOGIN_URL, REGISTER_URL, SIGNUP_HONEYPOT_FIELD } from '@knowii/common';
 import { useRoute } from 'ziggy-js';
 import { FaAt, FaUser } from 'react-icons/fa';
+import { inWords } from '@/visit-action';
 
 interface RegisterFormData {
   name: string;
@@ -47,6 +48,7 @@ export default function RegisterPage({ turnstileSiteKey = null, status = null, o
   const submit: FormEventHandler = (e) => {
     e.preventDefault();
     form.post(route(REGISTER_URL), {
+      ...inWords('create your account'),
       onError: () => refused(),
       onFinish: () => {
         form.reset('turnstile_token');

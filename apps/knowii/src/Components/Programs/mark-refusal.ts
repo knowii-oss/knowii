@@ -1,5 +1,5 @@
 import type { ApiResult, Community, Program, ProgramStep, ToastMessage } from '@knowii/common';
-import { HttpStatus, knowiiApiClient, LOGIN_URL, LONG_TOAST_LIFE, PROGRAM_URL, PROGRAMS_URL, REFUSAL_WORDS } from '@knowii/common';
+import { actionThatFailedWith, HttpStatus, knowiiApiClient, LOGIN_URL, PROGRAM_URL, PROGRAMS_URL, REFUSAL_WORDS } from '@knowii/common';
 import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
 import { isTried } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
@@ -14,7 +14,7 @@ export const isOutdated = ({ status }: Refusal): boolean => status === HttpStatu
 const signIn = () => ({ label: PROGRAM_WORDS.signIn, href: route(LOGIN_URL) });
 
 /**
- * It says why nothing changed, and nothing else on the page does: it stays longer than a usual message
+ * It says why nothing changed, and nothing else on the page does
  *
  * @param what What did not happen, as a sentence: "Step 1 is not marked as done."
  */
@@ -25,25 +25,25 @@ export function refusalToast(refusal: Refusal, what: string): ToastMessage {
         severity: 'error',
         summary: what,
         detail: REFUSAL_WORDS.noAnswer,
-        life: LONG_TOAST_LIFE,
+        failedAction: actionThatFailedWith(refusal.message),
       };
     case HttpStatus.UNAUTHORIZED:
       return {
         severity: 'error',
         summary: PROGRAM_WORDS.signedOut(what),
         action: signIn(),
-        life: LONG_TOAST_LIFE,
+        failedAction: actionThatFailedWith(refusal.message),
       };
     default:
-      return { severity: 'error', summary: refusal.message, life: LONG_TOAST_LIFE };
+      return { severity: 'error', summary: refusal.message };
   }
 }
 
 /**
- * What a person marked is closed or gone: the mark comes back, and only this message says why. So it stays long enough to read
+ * What a person marked is closed or gone: the mark comes back, and only this message says why
  */
-export function outdatedToast(summary: string): ToastMessage {
-  return { severity: 'error', summary, life: LONG_TOAST_LIFE };
+export function outdatedToast(refusal: Refusal, summary: string): ToastMessage {
+  return { severity: 'error', summary, failedAction: actionThatFailedWith(refusal.message) };
 }
 
 /**
@@ -53,9 +53,10 @@ export function outdatedToast(summary: string): ToastMessage {
 export function markRefusalToast(refusal: Refusal, what: string, step: Pick<ProgramStep, 'type' | 'free_preview'>): ToastMessage {
   switch (refusal.status) {
     case HttpStatus.NOT_FOUND:
-      return outdatedToast(PROGRAM_WORDS.stepGone);
+      return outdatedToast(refusal, PROGRAM_WORDS.stepGone);
     case HttpStatus.FORBIDDEN:
       return outdatedToast(
+        refusal,
         step.free_preview ? FREE_PREVIEW_WORDS.notFree(step.type === 'lesson' ? 'lesson' : 'page') : PROGRAM_WORDS.stepClosed,
       );
     default:

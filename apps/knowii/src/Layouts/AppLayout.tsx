@@ -54,6 +54,7 @@ import {
   NavItem,
 } from '@/Components/ui';
 import { TitleBarEndContext } from './title-bar-end';
+import { visitInWords } from '@/visit-action';
 
 interface Props {
   browserPageTitle: string;
@@ -296,7 +297,14 @@ export default function AppLayout(props: Props) {
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuItem>
-                  <NavItem href={route(LOGOUT_URL)} method="post" as="button" icon={<FaSignOutAlt />} className={dropdownMenuItemClasses}>
+                  <NavItem
+                    href={route(LOGOUT_URL)}
+                    method="post"
+                    as="button"
+                    onStart={visitInWords('sign you out')}
+                    icon={<FaSignOutAlt />}
+                    className={dropdownMenuItemClasses}
+                  >
                     Log out
                   </NavItem>
                 </DropdownMenuItem>

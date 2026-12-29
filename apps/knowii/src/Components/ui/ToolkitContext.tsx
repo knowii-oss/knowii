@@ -24,6 +24,8 @@ export interface ToolkitLinkProps extends Omit<AnchorHTMLAttributes<HTMLElement>
   preserveState?: boolean;
   preserveScroll?: boolean;
   replace?: boolean;
+  // The visit of the application starts: the default link has none
+  onStart?: (visit: object) => void;
   onClick?: (event: MouseEvent) => void;
 }
 
@@ -52,7 +54,7 @@ export interface ToolkitValues {
 /**
  * The default link: a plain element. The visit options are for the link of the application: they are no HTML attributes.
  */
-function PlainLink({ as, method, preserveState, preserveScroll, replace, href, children, ...attributes }: ToolkitLinkProps) {
+function PlainLink({ as, method, preserveState, preserveScroll, replace, onStart, href, children, ...attributes }: ToolkitLinkProps) {
   return as === 'button' ? (
     <button type="button" {...attributes}>
       {children}

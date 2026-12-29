@@ -7,6 +7,7 @@ import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { CommunityMembersManager } from '@/Components/Communities/CommunityMembersManager';
 import { InviteLinksManager } from '@/Components/Communities/InviteLinksManager';
 import { MemberTagsManager } from '@/Components/Communities/MemberTagsManager';
+import { NewMembersSetting } from '@/Components/Communities/NewMembersSetting';
 import { CourseMaterials } from '@/Components/SpacePages/CourseMaterials';
 import { SpaceDialog } from '@/Components/Spaces/SpaceDialog';
 import { Toaster } from '@/Components/ui';
@@ -27,7 +28,8 @@ vi.mock('@inertiajs/react', () => ({
 }));
 vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }: { children: ReactNode }) => <main>{children}</main> }));
 
-const { accessGroups, inviteLinks, invitationImports, invitations, materials, members, memberTags } = knowiiApiClient.communities;
+const { accessGroups, inviteLinks, invitationImports, invitations, materials, members, memberTags, onboarding } =
+  knowiiApiClient.communities;
 const nothing = () => undefined;
 const good = <T,>(data: T): ApiResult<T> => ({ ok: true, message: '', data });
 const page = (items: unknown[] = []) => ({
@@ -95,6 +97,13 @@ const LISTS: Record<string, List> = {
     message: 'The invite links did not load.',
     none: 'No invite link yet',
   },
+  'the setting for new members': {
+    load: () => vi.spyOn(accessGroups, 'list'),
+    empty: [],
+    view: <NewMembersSetting communityCuid="c" spaceGroups={[]} />,
+    message: 'The setting for new members did not load.',
+    none: /No access group yet/,
+  },
   'the member tags': {
     load: () => vi.spyOn(memberTags, 'list'),
     empty: [],
@@ -125,6 +134,7 @@ beforeEach(() => {
   Object.defineProperty(globalThis, 'route', { value: (name: string) => `/${name}`, writable: true });
   vi.spyOn(accessGroups, 'list').mockResolvedValue(good([]));
   vi.spyOn(memberTags, 'list').mockResolvedValue(good([]));
+  vi.spyOn(onboarding, 'get').mockResolvedValue(good({ access_groups: [], landing_space: null }));
   vi.spyOn(inviteLinks, 'list').mockResolvedValue(good([]));
   vi.spyOn(members, 'list').mockResolvedValue(good(page()) as never);
   vi.spyOn(members, 'joinBlocks').mockResolvedValue(good([]));

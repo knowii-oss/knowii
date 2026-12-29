@@ -261,6 +261,14 @@ test('"Try again" is on the page of an error that can go away, and goes to the s
     }
 });
 
+test('the page of an error says whether it answers the form itself, or the page that the form led to', function (int $status) {
+    Route::middleware('web')->post('/error-pages-form', static fn () => redirect("/error-pages-test/{$status}"));
+
+    $this->post("/error-pages-test/{$status}")->assertInertia(fn ($page) => $page->where('isOfForm', true));
+    $this->followingRedirects()->post('/error-pages-form')->assertStatus($status)
+        ->assertInertia(fn ($page) => $page->component('Error')->where('isOfForm', false));
+})->with([403, 404, 429, 500, 503]);
+
 test('"Try again" never leaves the instance', function (string $sender) {
     $this->post('/error-pages-test/500', [], ['Referer' => $sender])->assertInertia(fn ($page) => $page->where('tryAgain', null));
 

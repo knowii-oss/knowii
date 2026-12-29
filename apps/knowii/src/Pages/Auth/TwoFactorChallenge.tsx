@@ -7,6 +7,7 @@ import { FaKey } from 'react-icons/fa';
 import AuthenticationCard from '@/Components/AuthenticationCard';
 import Footer from '@/Components/Footer';
 import { Button, FormField, TextInput, useFocusOnRefusal } from '@/Components/ui';
+import { inWords } from '@/visit-action';
 
 /**
  * The second step of the sign-in for an account with two-factor authentication (#690): the code of the authenticator
@@ -34,7 +35,7 @@ export default function TwoFactorChallengePage() {
 
   const submit: FormEventHandler = (event) => {
     event.preventDefault();
-    form.post(route(TWO_FACTOR_LOGIN_URL), { onError: () => refused() });
+    form.post(route(TWO_FACTOR_LOGIN_URL), { ...inWords('check the code'), onError: () => refused() });
   };
 
   return (
