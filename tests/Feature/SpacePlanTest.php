@@ -147,6 +147,14 @@ test('a community with a free place gets its space, and the number of a plan of 
     'nobody settled it yet' => [null, null, 6],
 ]);
 
+test('every space of this community counts, whatever its type is, and no space of another one', function () {
+    spacesThere(1);
+    Space::factory()->count(3)->create();
+
+    spaceCall(overrides: ['type' => 'link', 'url' => 'https://example.com/shop'])->assertCreated();
+    spaceCall()->assertForbidden()->assertJsonPath('metadata.used', 2);
+});
+
 test('the number of a plan of before is the one that counts at its end', function () {
     spacesPlan('acorn', 'oak');
     spacesThere(5);
@@ -165,12 +173,12 @@ test('the right of the person and the fields come first, as before', function ()
     spacesThere(2);
     $this->community->update(['moderator_permissions' => ['manage_spaces' => false]]);
     $calls = fn (): array => array_map(static fn (array $call): array => [($answer = spaceCall(...$call))->status(), $answer->getContent()], [
-        ['member'], ['moderator'], ['outsider'], ['owner', ['name' => '']], ['owner', ['space_group_cuid' => 'nogroup']], ['owner', ['type' => 'forum']],
+        ['member'], ['moderator'], ['outsider'], ['member', ['name' => '']], ['owner', ['name' => '']], ['owner', ['space_group_cuid' => 'nogroup']], ['owner', ['type' => 'forum']],
     ]);
 
     $refused = $calls();
     config()->set('plans', null);
-    expect($refused)->toBe($calls())->and(array_column($refused, 0))->toBe([403, 403, 403, 400, 400, 400]);
+    expect($refused)->toBe($calls())->and(array_column($refused, 0))->toBe([403, 403, 403, 403, 400, 400, 400]);
 });
 
 test('the most of the platform answers first, with its own words and before a press with none', function () {
@@ -356,6 +364,21 @@ test('a space group that goes while the space waits is an error of the field, an
     });
 });
 
+test('the group of a new space stays until the space is there, named or not: it is read under a lock', function () {
+    $locks = [];
+    DB::listen(function (QueryExecuted $query) use (&$locks): void {
+        if (preg_match('/ from "(communities|space_groups)" .* for (no key update|key share)$/', $query->sql, $match) === 1) {
+            $locks[] = "{$match[1]} for {$match[2]}";
+        }
+    });
+    foreach ([oneMoreSpace(), array_diff_key(oneMoreSpace(), ['space_group_cuid' => 0])] as $input) {
+        $locks = [];
+        app(CreatesSpaces::class)->create($this->c['owner'], $this->community, $input);
+
+        expect($locks)->toBe(['communities for no key update', 'space_groups for key share']);
+    }
+});
+
 /**
  * The page of the settings for this person, or a part of it that the page asks for again
  *
@@ -409,4 +432,15 @@ test('the home says that the plan has no space before a press, to the people who
         ->and($home('member'))->not->toHaveKey('closed_gates');
     spacesOfThePlans(1, 3, 5, null);
     expect($home('owner')['closed_gates'])->toBeNull();
+
+    // A member opens this page all the time, and a plan asks the database nothing more for them
+    $queries = 0;
+    DB::listen(static function () use (&$queries): void {
+        $queries++;
+    });
+    $home('member');
+    [$withPlans, $queries] = [$queries, 0];
+    config()->set('plans', null);
+    $home('member');
+    expect($withPlans)->toBe($queries);
 });
