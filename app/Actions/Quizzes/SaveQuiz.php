@@ -49,7 +49,7 @@ class SaveQuiz implements SavesQuizzes
         $quiz = DB::transaction(static function () use ($page, $questions, $passMark): Quiz {
             // One save at a time per lesson: two managers must not create two quizzes. The lesson stays, so not `for update`
             // (ADR 0084, point 36)
-            Page::query()->whereKey($page->id)->lock('for no key update')->first();
+            Page::query()->whereKey($page->id)->lock('for no key update')->firstOrFail(['id']);
 
             $quiz = Quiz::query()->where('page_id', $page->id)->with('questions.choices')->first();
             if ($quiz === null) {
