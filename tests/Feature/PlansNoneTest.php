@@ -174,7 +174,7 @@ test('no page has a prop about what is closed', function (Closure $noPlans) {
     $program = Program::factory()->create(['community_id' => $this->community->id]);
     $noPlans();
     $slug = ['communitySlug' => $this->community->slug];
-    foreach ([route('programs.index', $slug), route('programs.create', $slug), route('programs.edit', [...$slug, 'programSlug' => $program->slug]), route('spaces.show', [...$slug, 'spaceSlug' => $course->slug]), route('communities.settings', $slug)] as $address) {
+    foreach ([route('programs.index', $slug), route('programs.create', $slug), route('programs.edit', [...$slug, 'programSlug' => $program->slug]), route('spaces.show', [...$slug, 'spaceSlug' => $course->slug]), route('communities.settings', $slug), route('communities.show', $slug)] as $address) {
         expect(noPlanPage('owner', $address)['props'])->not->toHaveKey('closed_gates', message: $address);
     }
 })->with('no plans');

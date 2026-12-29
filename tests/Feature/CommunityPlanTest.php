@@ -438,7 +438,8 @@ test('the check of a new file names each loss, for the communities that have the
     $file = (string) tempnam(sys_get_temp_dir(), 'plans');
     file_put_contents($file, json_encode($change($new)));
 
-    expect(Artisan::call('plans:check', ['file' => $file]))->toBe(0)->and(array_slice(explode("\n", trim(Artisan::output())), 1))->toBe($warnings);
+    // The lines after the warnings name the communities (PlansCheckCommandTest)
+    expect(Artisan::call('plans:check', ['file' => $file]))->toBe(0)->and(array_values(array_filter(explode("\n", trim(Artisan::output())), static fn (string $line): bool => str_starts_with($line, '- '))))->toBe($warnings);
     unlink($file);
 })->with([
     'nothing changes' => [['oak', KnowiiCommunityVisibility::Public], null, fn (array $file): array => $file, []],

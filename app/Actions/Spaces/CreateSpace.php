@@ -48,7 +48,8 @@ class CreateSpace implements CreatesSpaces
                 throw new BusinessException('A community can have at most '.Constants::MAX_SPACES_PER_COMMUNITY.' spaces');
             }
             $gate->space($user);
-            $spaceGroup = $namedGroup ?? self::firstSpaceGroup($community);
+            // The group can go while this space waits for the lock. From here on, a delete of the group waits for the space
+            $spaceGroup = $namedGroup === null ? self::firstSpaceGroup($community) : self::findSpaceGroup($community, $namedGroup->cuid, 'for key share');
             $position = Positions::next($spaceGroup->spaces());
 
             $space = Space::create([
@@ -81,9 +82,10 @@ class CreateSpace implements CreatesSpaces
     /**
      * The space group must belong to the same community (never trust a cuid from the client).
      */
-    public static function findSpaceGroup(Community $community, string $spaceGroupCuid): SpaceGroup
+    public static function findSpaceGroup(Community $community, string $spaceGroupCuid, ?string $lock = null): SpaceGroup
     {
-        $spaceGroup = $community->spaceGroups()->where('cuid', $spaceGroupCuid)->first();
+        $named = $community->spaceGroups()->where('cuid', $spaceGroupCuid);
+        $spaceGroup = $lock === null ? $named->first() : $named->lock($lock)->first();
 
         if ($spaceGroup === null) {
             throw ValidationException::withMessages([

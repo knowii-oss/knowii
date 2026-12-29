@@ -25,5 +25,5 @@ body:json {
 }
 
 docs {
-  A space without space_group_cuid (#1575): it goes to the end of the first space group of the navigation. A community without a space group gets one called "Spaces" with it, in the same request. With visibility groups, space_group_cuid is required (400): the access groups of the space group open the space too. An empty or an unknown space_group_cuid gives a 400. Returns 201 with the space and its space_group_cuid. Needs spaces:write.
+  A space without space_group_cuid (#1575): it goes to the end of the first space group of the navigation. A community without a space group gets one called "Spaces" with it, in the same request. With visibility groups, space_group_cuid is required (400): the access groups of the space group open the space too. An empty or an unknown space_group_cuid gives a 400. Returns 201 with the space and its space_group_cuid. A plan that has no place for one more space refuses it: a 403 with metadata.reason "limit_reached" (#1910). At 200 spaces, a 422. Token ability: communities:write.
 }

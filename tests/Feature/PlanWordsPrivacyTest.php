@@ -104,7 +104,7 @@ test('a moderator who meets a closed gate reads no word about a plan, before a p
     $draft = Program::factory()->create(['community_id' => $this->community->id]);
     $slug = ['communitySlug' => $this->community->slug];
 
-    $pages = [route('programs.index', $slug), route('programs.create', $slug), route('programs.edit', [...$slug, 'programSlug' => $draft->slug]), route('spaces.show', [...$slug, 'spaceSlug' => $course->slug]), route('communities.settings', $slug)];
+    $pages = [route('programs.index', $slug), route('programs.create', $slug), route('programs.edit', [...$slug, 'programSlug' => $draft->slug]), route('spaces.show', [...$slug, 'spaceSlug' => $course->slug]), route('communities.settings', $slug), route('communities.show', $slug)];
     foreach ($pages as $address) {
         expect(planWordsAnswer('moderator', $address))->toStartWith('200')->toContain('closed_gates')->toContain('at the moment')->not->toMatch(PLAN_WORDS, $address)
             // The scan sees what it looks for

@@ -59,7 +59,8 @@ class CheckPlansCommand extends Command
         if ($isOff) {
             $this->warn('- This instance has no plans, because FEATURES_OFF names them. The start still reads the file, so a mistake in it still stops the start.');
         }
-        foreach (PlansCheck::warnings($read, withCommunities: ! $isOff) as $warning) {
+        $warnings = PlansCheck::warnings($read, withCommunities: ! $isOff);
+        foreach ($warnings as $warning) {
             $this->warn(OutputFormatter::escape('- '.$warning));
         }
 
@@ -68,11 +69,17 @@ class CheckPlansCommand extends Command
             return self::FAILURE;
         }
         try {
-            foreach (PlansPreview::lines($read, (bool) $this->option('all')) as $line) {
+            // While the plans are off, nobody needs the plan that is not there. Turned on with this file, they do
+            $missing = $isOff ? PlansCheck::missing(array_column($read['plans'], 'key')) : [];
+            foreach ($missing as $problem) {
+                $this->warn(OutputFormatter::escape('- '.$problem.'. With the plans on, `plans:settle` refuses the file without it.'));
+            }
+            foreach ($missing === [] ? PlansPreview::lines($read, (bool) $this->option('all')) : [] as $line) {
                 $this->line(OutputFormatter::escape($line));
             }
         } catch (QueryException) {
-            if ($isOff) {
+            // An operator never reads "The file is right" alone when nobody looked at the communities
+            if (! in_array(PlansCheck::NOT_COMPARED, $warnings, true)) {
                 $this->warn('- '.PlansCheck::NOT_COMPARED);
             }
         }

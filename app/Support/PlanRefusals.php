@@ -61,8 +61,8 @@ final class PlanRefusals
         // A plan whose number is too small for one more helps nobody
         $plan = array_find(Plans::all(), static fn (Plan $one): bool => (Features::limitOfPlan($one, KnowiiLimit::Spaces) ?? PHP_INT_MAX) > $used);
         $message = match (true) {
-            $most === 0 => ($plan === null ? 'No plan of this site has new spaces. '.self::whoWrites($community, $reader) : 'New spaces are in the plan '.sprintf(self::ISOLATED, $plan->name).'.')
-                .($used === 0 ? '' : ' The spaces that you have stay as they are.'),
+            $most === 0 => ($plan === null ? 'No plan of this site has a place for one more space. '.self::whoWrites($community, $reader) : 'New spaces are in the plan '.sprintf(self::ISOLATED, $plan->name).'.')
+                .($used === 0 ? '' : ' Every space that you have stays as it is.'),
             $used > $most => "You have {$used} spaces. The most is {$most} now. They stay as they are. For a new one, ".self::whatHelps($community, $reader, $plan),
             $most === 1 => 'The one space is in use. It stays as it is. For one more, '.self::whatHelps($community, $reader, $plan),
             default => "All {$most} spaces are in use. They stay as they are. For one more, ".self::whatHelps($community, $reader, $plan),
