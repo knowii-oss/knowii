@@ -135,7 +135,7 @@ FEATURES_OFF=programs,payments
 | The API document            | It describes the product. A route of a feature says "404 when the instance has this feature off"                                                                                        |
 | What people read            | Nothing changes. The lessons of a program stay in their spaces                                                                                                                          |
 
-The data stays. When the feature is on again, everything is as before.
+The data stays. When the feature is on again, everything is as before. The two permissions of the administrators of the instance (`instance:read`, `instance:write`) show "Your account cannot use this now".
 
 `App\Support\FeatureParts` lists, for each feature, its route names, jobs, commands, notification kinds, mail kinds, abilities and rights. The menus and the settings read it. The test of rule 4 walks it, and a second test fails when a route, a job or a command that belongs to a feature is not in it.
 
@@ -337,7 +337,7 @@ Reason for the sum: a space that is deleted takes its rows by a cascade of the d
     }
   ],
   "packs": [{ "key": "spaces", "name": "10 more spaces", "limit": "spaces", "adds": 10, "month": 1000, "year": 10000 }],
-  "exempt": [{ "community": "<cuid>", "reason": "Run by the operator", "until": null }]
+  "exempt": [{ "community": "<cuid>", "reason": "Run by the team of this site", "until": null }]
 }
 ```
 

@@ -23,7 +23,7 @@ A personal API token (created on the "API tokens" page of the user menu) has abi
 | `user:read`         | Read the current user, their blocks and their frequently used emoji   |
 | `user:write`        | Change the avatar, the online status, the choice to be in the member lists and the time zone; send the link of a change of the email address again, or cancel the change |
 | `account:delete`    | Delete your own account for good, with your password (and your two-factor code), `DELETE /v1/user`. Never in the default set of a new token |
-| `communities:read`  | Read communities, space groups, spaces, members and invitations, and your own access groups with the reasons for each |
+| `communities:read`  | Read communities, space groups, spaces, members and invitations, and your own access groups with the reasons for each. For the owner and the admins, also the storage and the plan of the community |
 | `communities:write` | Create and change communities; create, change and delete spaces, members, invitations; join an open community, leave a community, let a removed member join again, change who can join, choose the access groups of every new member (with `groups:write`) and the landing space, let search engines index the public spaces, transfer its ownership. It does not delete a community |
 | `communities:delete` | Delete a community that you own for good, with its name in the body, `DELETE /v1/communities/{community}`. Never in the default set of a new token |
 | `posts:read`        | Read posts, comments and reactions, preview Markdown                  |
@@ -66,19 +66,19 @@ A personal API token (created on the "API tokens" page of the user menu) has abi
 
 ## The features of the instance
 
-An operator can switch features off ([ADR 0087](../adr/0087-one-class-answers-which-features-an-instance-has.md), #1908). `GET /features` (`Features - List`) gives the names of the ones that exist, for example `{ "features": ["programs"] }`. It needs no token. `plans` is never in the list, because only the managers of a community read about plans (#1910). Each route of a feature that is not in the list answers 404, before the check of the token and of its abilities. A token keeps the abilities of a feature that is off. They work again when the feature is back.
+An operator can switch features off ([ADR 0087](../adr/0087-one-class-answers-which-features-an-instance-has.md), #1908). `GET /features` (`Features - List`) gives the names of the ones that exist, for example `{ "features": ["programs"] }`. It needs no token. `plans` is never in the list, also when the instance has plans, because only the managers of a community read about them (#1910). Each route of a feature that the instance does not have answers 404, before the check of the token and of its abilities. A token keeps the abilities of a feature that is off. They work again when the feature is back.
 
 ## The plans that an administrator gives
 
-An operator can give an instance plans ([ADR 0090](../adr/0090-plans-are-configuration-and-open-tools-for-the-managers.md), #1910). An administrator of the instance, which is a verified account of `COMMUNITY_RESERVED_NAMES_OWNERS`, gives a community a plan by hand, or an exemption: the plan `all`. The routes do the same as the commands `plans:show`, `plans:give` and `plans:end`.
+An operator can give an instance plans ([ADR 0090](../adr/0090-plans-are-configuration-and-open-tools-for-the-managers.md), #1910). An administrator of the instance, which is a verified account of `COMMUNITY_RESERVED_NAMES_OWNERS`, gives a community a plan by hand, or an exemption: the plan `all`. The routes give and end a plan as the commands `plans:give` and `plans:end` do. The `GET` says what counts now and what was given; the use of each limit is in `plans:show` only.
 
 | Route | What it does |
 | ----- | ------------ |
 | `GET /v1/instance/communities/{community}/plan-grants` | `plan`, `kept_plan` (the larger plan of before, which still counts, with `since`), `exemption` (the line of the file) and `grants`: each plan that was given by hand, the newest one first, with its reasons, its days and the names of the administrators. Ability `instance:read` |
-| `POST /v1/instance/communities/{community}/plan-grants` | Give a plan. Body: `plan`, `reason` (one line, the owner gets it by email), `until` (the last day in UTC, optional). 201 with what the `GET` gives. Ability `instance:write` |
-| `DELETE /v1/instance/communities/{community}/plan-grants/{plan_grant}` | End a plan. Body: `reason`. What the community could do until now is kept for it. 409 for a plan that ended already. Ability `instance:write` |
+| `POST /v1/instance/communities/{community}/plan-grants` | Give a plan. Body: `plan`, `reason` (at most 500 characters, the owner gets it by email), `until` (the last day in UTC; null, or left out: no last day). 201 with what the `GET` gives. Ability `instance:write` |
+| `DELETE /v1/instance/communities/{community}/plan-grants/{planGrant}` | End a plan. Body: `reason`. What the community could do until now is kept for it. 409 for a plan that ended already. Ability `instance:write` |
 
-The person comes first, before the ability and before the community. Everybody who is not an administrator gets the 404 of an address that does not exist, with the same body and the same headers: without an account, with the session, and with a token that has every ability. An instance without plans answers the same to everybody. A body that the server refuses is a 400 as everywhere, and `errors` names the fields.
+The person comes first, before the ability and before the community. Everybody who is not an administrator gets the 404 of an address that does not exist, with the same body and the same headers: without an account, with the session, and with a token that has every ability. An instance without plans answers the same to everybody. A body that the server refuses is a 400 as everywhere, and `errors` names the fields. Both writes answer 422 while the file of the instance does not have a plan that communities have.
 
 ## Member tags
 
@@ -331,11 +331,11 @@ An upload (`POST /v1/communities/{community}/uploads`) and a course file (`POST 
 
 ## The plan of a community
 
-An operator can give an instance plans ([ADR 0090](../adr/0090-plans-are-configuration-and-open-tools-for-the-managers.md), #1910). The owner and the admins of a shared community read its plan; for everybody else, for a personal community and on an instance without plans, the address does not exist (404).
+An operator can give an instance plans ([ADR 0090](../adr/0090-plans-are-configuration-and-open-tools-for-the-managers.md), #1910). The owner and the admins of a shared community read its plan. For a moderator, a member and an outsider, for a personal community and on an instance without plans, the address does not exist (404). The sign-in and the ability of a token are asked first, as on every route.
 
 | Route | What it does |
 | ----- | ------------ |
-| `GET /v1/communities/{community}/plan` | `plan` (`key` and `name`; the key `all` is an exemption and has no name), `source` (`first`, `given` or `exemption`), `reason` and `ends_on` (the last day, in UTC). `kept_plan`: a larger plan of before that still counts, with what the plan of now does not have. `can_be_private` and `features`: what the community can use, of the features that the instance has. `limits`: `used`, `most` (null without a limit), `of_the_plan` and `state` (`room`, `nearly_full`, `full`) of `members`, `team`, `spaces` and `storage` (in bytes). `plans`: the plans of the instance, from small to large, with `prices` in hundredths, without tax. `acts`: what the administrators of the instance did, with the reasons and without a name. Ability `communities:read` |
+| `GET /v1/communities/{community}/plan` | `plan` (`key` and `name`; the key `all` is an exemption and has no name), `source` (`first`, `given` or `exemption`), `reason` and `ends_on` (the last day, in UTC). `plan` and `source` are null until the first run of `plans:settle`: the community can use everything until then. `kept_plan`: a larger plan of before that still counts, with what the plan of now does not have. `can_be_private` and `features`: what the community can use, of the features that the instance has. `limits`: `used`, `most` (null without a limit), `of_the_plan` and `state` (`room`, `nearly_full`, `full`) of `members`, `team`, `spaces` and `storage` (in bytes). `plans`: the plans of the instance, from small to large, with `prices` in hundredths, without tax. `acts`: what the administrators of the instance did, with the reasons and without a name. Ability `communities:read` |
 
 No route buys or changes a plan for a manager. An administrator of the instance gives one (see "The plans that an administrator gives").
 

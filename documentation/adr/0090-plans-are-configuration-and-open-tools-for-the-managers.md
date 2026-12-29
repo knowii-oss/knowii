@@ -20,6 +20,7 @@ An operator can offer plans to the communities of an instance: a free one and pa
 7. The platform never opens a private community, deletes nothing, and demotes nobody. A smaller plan with too much in it is possible: what is new waits. Every plan has every kind of space.
 8. A plan has a price for a month and for a year, and the platform takes no share of a sale.
 9. `plans:settle` refuses a file without a plan that communities have, and changes nothing then. The image runs it after the migrations, so there the start stops. A feature that the operator takes out of a plan is gone at once for its communities, because their key does not change. `plans:check` says so before.
+10. The owner and the admins of a community read its plan on the page "Plan" and with the API. For a moderator, a member and an outsider, this page and this address do not exist (404), because no word about a plan is for them. The routes of the administrators of the instance are under `/api/v1/instance/`. They check the person before the ability of the token, and everybody else gets the 404 of an address that does not exist.
 
 ## Consequences
 
