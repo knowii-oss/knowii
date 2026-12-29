@@ -4,6 +4,8 @@ import {
   COMMUNITY_MODERATION_CASE_API_PATH,
   COMMUNITY_MODERATION_CASE_DECISION_API_PATH,
   COMMUNITY_API_PARAM_REPORT,
+  COMMUNITY_LESSON_COMMENT_SETTLED_API_PATH,
+  COMMUNITY_LESSON_COMMENTS_API_PATH,
   COMMUNITY_MODERATION_CASES_API_PATH,
   COMMUNITY_REPORT_API_PATH,
   COMMUNITY_REPORTS_API_PATH,
@@ -275,6 +277,8 @@ import type { Space, SpaceCreateInput, SpaceForm, SpaceGroup, SpaceGroupForm } f
 import { spaceGroupSchema, spaceSchema } from '../types/space.schema';
 import type { LockScreenUpdateInput, SpaceLockScreen } from '../types/space-lock-screen.schema';
 import { spaceLockScreenSchema } from '../types/space-lock-screen.schema';
+import type { LessonQuestion, LessonQuestionsView } from '../types/lesson-question.schema';
+import { lessonQuestionSchema } from '../types/lesson-question.schema';
 import type { FreePreviewLink } from '../types/free-preview.schema';
 import { freePreviewSchema } from '../types/free-preview.schema';
 import type { Author, Paginated, Pagination, Post, PostCreateInput, PostForm } from '../types/post.schema';
@@ -383,6 +387,8 @@ const accessGroupPath = (communityCuid: string, groupCuid: string, path = COMMUN
     [COMMUNITY_API_PARAM_ACCESS_GROUP]: groupCuid,
     [COMMUNITY_API_PARAM_MEMBER]: memberCuid,
   });
+const lessonCommentPath = (communityCuid: string, commentCuid: string) =>
+  apiPath(COMMUNITY_LESSON_COMMENT_SETTLED_API_PATH, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, '{commentCuid}': commentCuid });
 const moderationCasePath = (path: string, communityCuid: string, caseCuid: string) =>
   apiPath(path, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [COMMUNITY_API_PARAM_MODERATION_CASE]: caseCuid });
 const invitationImportPath = (path: string, communityCuid: string, importCuid: string) =>
@@ -1799,6 +1805,33 @@ export const knowiiApiClient = {
           null,
           'Your report was not withdrawn. Try again.',
         ),
+    },
+    lessonComments: {
+      /**
+       * A page of the comments of the lessons that the person manages (#1440, ADR 0097): the threads that wait for an answer, or
+       * every one. `space` keeps one course
+       */
+      list: (
+        communityCuid: string,
+        { view, space, limit, offset }: { view: LessonQuestionsView; space: string | null; limit: number; offset: number },
+      ): Promise<ApiResult<Paginated<LessonQuestion>>> =>
+        apiPageRequest(
+          `${communityPath(COMMUNITY_LESSON_COMMENTS_API_PATH, communityCuid)}?view=${view}${space === null ? '' : `&space=${encodeURIComponent(space)}`}&limit=${limit}&offset=${offset}`,
+          lessonQuestionSchema,
+          'The comments did not load.',
+        ),
+      /**
+       * Say that a thread needs no answer. `lastRead` is its last comment that the person read: a newer one still waits
+       */
+      settle: (communityCuid: string, commentCuid: string, lastRead: string): Promise<ApiResult<LessonQuestion>> =>
+        apiRequest('put', lessonCommentPath(communityCuid, commentCuid), lessonQuestionSchema, 'The comment still waits. Try again.', {
+          last_comment: lastRead,
+        }),
+      /**
+       * Take "No answer needed" back
+       */
+      unsettle: (communityCuid: string, commentCuid: string): Promise<ApiResult<LessonQuestion>> =>
+        apiRequest('delete', lessonCommentPath(communityCuid, commentCuid), lessonQuestionSchema, 'The comment did not change. Try again.'),
     },
     moderationCases: {
       /**

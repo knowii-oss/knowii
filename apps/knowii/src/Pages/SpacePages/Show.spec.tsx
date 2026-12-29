@@ -559,6 +559,41 @@ describe('SpacePage', () => {
       expect(screen.queryByRole('heading', { name: 'Comments' })).toBeNull();
     });
 
+    it('load the number of the navigation again after an answer of the team, and for nobody else', async () => {
+      vi.mocked(router.reload).mockClear();
+      const now = new Date('2026-12-20T09:00:00Z');
+      const author = { cuid: 'u1', name: 'Me', username: 'me', avatar_url: null };
+      vi.spyOn(knowiiApiClient.communities.comments, 'create').mockResolvedValue({
+        ok: true,
+        message: '',
+        data: {
+          cuid: 'r1',
+          body: 'Yes',
+          body_html: '<p>Yes</p>',
+          edited_at: null,
+          deleted_at: null,
+          author,
+          parent_cuid: null,
+          created_at: now,
+          updated_at: now,
+        },
+      });
+      const write = async () => {
+        await userEvent.type(screen.getByRole('textbox', { name: 'Write a comment' }), 'Yes');
+        await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+        expect((await screen.findAllByText('Yes')).length).toBeGreaterThan(0);
+      };
+      const open = { comments: { ...waiting, state: 'open' as const, count: 0 }, permissions: { ...lesson.permissions, canComment: true } };
+      const { unmount } = render(pageWith(open));
+      await write();
+      expect(router.reload).not.toHaveBeenCalled();
+      unmount();
+
+      render(pageWith({ ...open, community: { ...lesson.community, lesson_comments_waiting: 1 } }));
+      await write();
+      await waitFor(() => expect(router.reload).toHaveBeenCalledWith({ only: ['community'] }));
+    });
+
     it('do not load again after an answer when they are open already', async () => {
       vi.mocked(router.reload).mockClear();
       const attempt = vi.spyOn(knowiiApiClient.communities.quizzes, 'attempt').mockResolvedValue(answerOf(false));

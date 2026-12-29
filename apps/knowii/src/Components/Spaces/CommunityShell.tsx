@@ -7,6 +7,8 @@ import {
   COMMUNITY_URL,
   communityOnlineChannel,
   knowiiApiClient,
+  LESSON_COMMENTS_URL,
+  isLockedSpace,
   LONG_TOAST_LIFE,
   MEMBERS_URL,
   MESSAGES_URL,
@@ -20,12 +22,13 @@ import {
   useSocketRefused,
   useTypedPage,
 } from '@knowii/common';
-import { FaBars, FaEnvelope, FaFlag, FaRoute, FaUsers } from 'react-icons/fa6';
+import { FaBars, FaComments, FaEnvelope, FaFlag, FaRoute, FaUsers } from 'react-icons/fa6';
 import { Button, cn, CountBadge, Drawer, isCurrentUrl, NavItem } from '@/Components/ui';
 import { TitleBarEndContext } from '@/Layouts/title-bar-end';
 import { SPACE_CONTENT_ID } from '@/Components/SkipLink';
 import { useContentKey } from '@/Components/content-key';
 import { OnlineMembers } from '@/Components/Presence/OnlineMembers';
+import { LESSON_QUESTIONS_WORDS } from '@/Components/LessonComments/lesson-questions-words';
 import { MODERATION_WORDS } from '@/Components/Moderation/moderation-words';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
@@ -44,6 +47,8 @@ import { SHELL_RELOAD_GAP_MS, useSpacedRun } from './use-spaced-run';
 const SHELL_PROPS = ['community', 'spaceGroups', 'space', 'programs', 'program', 'canManage', 'canManageMembers', 'freePreviews'];
 
 const NO_PROPS: string[] = [];
+
+const COMMENTS_THAT_COUNT = ['space.comment.created' as const, 'space.comment.deleted' as const];
 
 // The two pages of a lesson: for the readers of its space, and for every other member while it is free (PageController.php)
 const LESSON_PAGE = 'SpacePages/Show';
@@ -71,6 +76,23 @@ export interface CommunityShellProps {
 }
 
 /**
+ * Hears the comments of the lessons of the open space
+ */
+function LessonCommentsOfSpace({ communityCuid, spaceCuid, onChange }: { communityCuid: string; spaceCuid: string; onChange: () => void }) {
+  useSocket({
+    channel: useMemo(() => ({ type: 'space' as const, communityCuid, spaceCuid }), [communityCuid, spaceCuid]),
+    event: COMMENTS_THAT_COUNT,
+    callback: (_event, payload) => {
+      // A comment on a post, a resource or an event is not one of them
+      if (payload.page_cuid) {
+        onChange();
+      }
+    },
+  });
+  return null;
+}
+
+/**
  * Community pages: the space navigation in a sidebar (desktop) or a drawer (mobile), next to the content. The button of
  * the drawer sits at the end of the title bar (#1873), and the drawer starts with the page actions when the bar has no room.
  * The navigation reloads when the space tree of the community changes (SpaceTreeChanged event), when the live connection
@@ -80,7 +102,8 @@ export interface CommunityShellProps {
  * online under it (#1187), and get links above the spaces: their messages (#1186), the programs when there is one to see
  * (#1862) and the member directory (#148).
  * The people who decide on reports get a third one, "Reports", with the count of the open reports that they may decide
- * on (#1394, reports design 6.4 point 1); the count follows the live updates of their queue. A visitor (nobody signed in, #1387) gets a static page: no channel, no presence, and none of these links.
+ * on (#1394, reports design 6.4 point 1); the count follows the live updates of their queue. The people who manage the lessons
+ * get "Lesson comments" above it, with the count of the threads that wait for an answer (#1440, ADR 0097). A visitor (nobody signed in, #1387) gets a static page: no channel, no presence, and none of these links.
  * The content, with its report dialog, starts again when the address shows another space (PageOfAddress): the shell stays.
  */
 export function CommunityShell({
@@ -116,6 +139,10 @@ export function CommunityShell({
   const reportsHref = route(MODERATION_CASES_URL, { communitySlug: community.slug });
   // The queue and the page of each case
   const onReportsPage = isCurrentUrl(reportsHref, pageUrl, 'prefix');
+  // The comments of the lessons (#1440): the server gives the count to the people who manage a space that has some
+  const showsLessonComments = isMember && community.lesson_comments_waiting !== undefined;
+  const lessonCommentsHref = route(LESSON_COMMENTS_URL, { communitySlug: community.slug });
+  const onLessonCommentsPage = isCurrentUrl(lessonCommentsHref, pageUrl);
   // Every reload of the shell goes through here. The server may refuse the open page at a reload: the space closed for the
   // member, or the right to read the queue went away (`handleRefusedReload`)
   const { showToast } = useAppData();
@@ -167,6 +194,21 @@ export function CommunityShell({
     },
     enabled: showsReports,
   });
+  // A comment came or went in the open space, or a notification about one: the count of "Lesson comments" loads again (#1440)
+  const reloadLessonComments = useSpacedRun(
+    useCallback((done: () => void) => reloadProps(['community'], done), [reloadProps]),
+    SHELL_RELOAD_GAP_MS,
+  );
+  useSocket({
+    channel: userChannel,
+    event: 'notifications.changed',
+    callback: (_event, payload) => {
+      if (payload.community_cuid === community.cuid) {
+        reloadLessonComments();
+      }
+    },
+    enabled: showsLessonComments,
+  });
   // The links of a member above the spaces: the messages, the programs when there is one to see (the server says it), then
   // the member directory. A personal community has one
   // member: it gets no directory link
@@ -189,6 +231,17 @@ export function CommunityShell({
       {community.visibility !== 'personal' && (
         <NavItem href={membersHref} current={onMembersPage} icon={<FaUsers />} onClick={() => setDrawerOpen(false)}>
           Members
+        </NavItem>
+      )}
+      {showsLessonComments && (
+        <NavItem
+          href={lessonCommentsHref}
+          current={onLessonCommentsPage}
+          icon={<FaComments />}
+          end={<CountBadge count={community.lesson_comments_waiting ?? 0} label={LESSON_QUESTIONS_WORDS.menuCountLabel} />}
+          onClick={() => setDrawerOpen(false)}
+        >
+          {LESSON_QUESTIONS_WORDS.title}
         </NavItem>
       )}
       {showsReports && (
@@ -259,6 +312,10 @@ export function CommunityShell({
     [community.cuid, activeSpaceCuid],
   );
   useSocketRefused(spaceChannel, reloadShell, !!user && !!activeSpaceCuid);
+  // Nobody joins the channel of a space that they do not read: a space that the navigation shows locked, or does not show
+  const readsActiveSpace = spaceGroups.some(({ spaces }) =>
+    (spaces ?? []).some((space) => space.cuid === activeSpaceCuid && !isLockedSpace(space)),
+  );
 
   // The community was renamed or changed: the breadcrumb and the titles follow (#1128)
   useSocket({
@@ -291,6 +348,9 @@ export function CommunityShell({
 
   return (
     <div className={cn('flex flex-col gap-6 md:flex-row', fillsScreen && 'fill-screen-part max-md:gap-2')}>
+      {showsLessonComments && activeSpaceCuid !== undefined && readsActiveSpace && (
+        <LessonCommentsOfSpace communityCuid={community.cuid} spaceCuid={activeSpaceCuid} onChange={reloadLessonComments} />
+      )}
       <aside aria-label={`${community.name} spaces`} className="hidden w-60 shrink-0 md:block">
         <div className="sticky top-4 flex flex-col gap-6">
           {memberLinks}
