@@ -207,6 +207,8 @@ export function LessonQuestionLine({
           {replying ? (
             <CommentForm
               communityCuid={community.cuid}
+              // The list does not know the pass mark of each quiz, and the pass mark decides who reads
+              readers={null}
               label={`Reply to ${name}`}
               shownLabel={sentence`Reply to ${name}`}
               submitLabel={isDeleted ? GONE_WORDS.send : WORDS.reply}

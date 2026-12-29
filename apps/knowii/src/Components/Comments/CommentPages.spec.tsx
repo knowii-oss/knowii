@@ -84,6 +84,7 @@ function open(onCommentsChange = vi.fn()) {
   render(
     <AppDataProvider>
       <CommentSection
+        readers={null}
         community={{ cuid: 'community', name: 'Tests', slug: 'tests', is_member: true } as Community}
         subject={subject}
         initialComments={first.items}

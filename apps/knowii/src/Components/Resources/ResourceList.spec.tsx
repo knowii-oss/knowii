@@ -107,6 +107,20 @@ describe('ResourceList', () => {
     expect(screen.getByRole('heading', { level: 2, name: /Smart notes/ })).toBeInTheDocument();
   });
 
+  it('says who reads the text of a new resource, and follows the space (#1581)', async () => {
+    const list = (visibility: Space['visibility']) => (
+      <AppDataProvider>
+        <ResourceList community={community} space={{ ...space, visibility }} initialResources={page([])} canContribute />
+      </AppDataProvider>
+    );
+    const { rerender } = render(list('groups'));
+    await userEvent.click(screen.getByRole('button', { name: 'Add a resource' }));
+    const text = await screen.findByRole('textbox', { name: /^Why it is useful/ });
+    expect(text).toHaveAccessibleDescription('Only members with access to this space can read this.');
+    rerender(list('public'));
+    expect(text).toHaveAccessibleDescription('Anyone on the internet can read this, with your name.');
+  });
+
   it('never links to a URL that is not http or https', () => {
     renderList([resource('a', 'Bad link', 'ftp://example.com/file')]);
 

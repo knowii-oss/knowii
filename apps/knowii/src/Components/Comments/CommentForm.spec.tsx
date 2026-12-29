@@ -16,7 +16,9 @@ function renderForm() {
   const page = (isOpen: boolean) => (
     <AppDataProvider>
       <Toaster />
-      {isOpen && <CommentForm communityCuid="c1" label="Write a comment" submitLabel="Comment" text={text} onSubmit={onSubmit} />}
+      {isOpen && (
+        <CommentForm readers={null} communityCuid="c1" label="Write a comment" submitLabel="Comment" text={text} onSubmit={onSubmit} />
+      )}
     </AppDataProvider>
   );
   const { rerender } = render(page(true));
@@ -61,6 +63,7 @@ it('opens an edit with the caret after the text, and with its buttons in the win
   render(
     <AppDataProvider>
       <CommentForm
+        readers={null}
         communityCuid="c1"
         label="Edit the comment"
         submitLabel="Save"
@@ -84,7 +87,15 @@ it('does not send a reply that is only the name of the person, with Ctrl+Enter e
   const onSubmit = vi.fn(() => Promise.resolve(null));
   render(
     <AppDataProvider>
-      <CommentForm communityCuid="c1" label="Reply to Ada" submitLabel="Reply" initialBody="@ada " startsWithName onSubmit={onSubmit} />
+      <CommentForm
+        readers={null}
+        communityCuid="c1"
+        label="Reply to Ada"
+        submitLabel="Reply"
+        initialBody="@ada "
+        startsWithName
+        onSubmit={onSubmit}
+      />
     </AppDataProvider>,
   );
   const text = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply to Ada' });
@@ -104,7 +115,7 @@ describe('a reply that the person closes (#1581)', () => {
     const onCancel = vi.fn();
     render(
       <AppDataProvider>
-        <CommentForm communityCuid="c1" label="Reply to Ada" submitLabel="Reply" onSubmit={vi.fn()} onCancel={onCancel} />
+        <CommentForm readers={null} communityCuid="c1" label="Reply to Ada" submitLabel="Reply" onSubmit={vi.fn()} onCancel={onCancel} />
       </AppDataProvider>,
     );
     return { onCancel, text: screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply to Ada' }) };
@@ -322,7 +333,15 @@ describe('the buttons of a comment, in the box of its text (#1581)', () => {
   it('come after the text, and are as high as a finger needs', () => {
     render(
       <AppDataProvider>
-        <CommentForm communityCuid="c1" label="Reply" submitLabel="Reply" initialBody="@ada " onSubmit={vi.fn()} onCancel={vi.fn()} />
+        <CommentForm
+          readers={null}
+          communityCuid="c1"
+          label="Reply"
+          submitLabel="Reply"
+          initialBody="@ada "
+          onSubmit={vi.fn()}
+          onCancel={vi.fn()}
+        />
       </AppDataProvider>,
     );
     const text = screen.getByRole('textbox', { name: 'Reply' });

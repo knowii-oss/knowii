@@ -11,7 +11,7 @@ const space = { cuid: 's1', name: 'Cool links', slug: 'cool-links', type: 'resou
 function renderDialog(onResourceCreated = vi.fn(), onClose = vi.fn()) {
   render(
     <AppDataProvider>
-      <CreateResourceDialog open communityCuid="c1" space={space} onClose={onClose} onResourceCreated={onResourceCreated} />
+      <CreateResourceDialog readers={null} open communityCuid="c1" space={space} onClose={onClose} onResourceCreated={onResourceCreated} />
     </AppDataProvider>,
   );
   return { onResourceCreated, onClose };

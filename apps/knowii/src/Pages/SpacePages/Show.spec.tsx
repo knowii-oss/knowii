@@ -32,11 +32,13 @@ vi.mock('@inertiajs/react', () => ({
 vi.mock('@/Components/SpacePages/PageEditor', async () => {
   const { readersSentence } = await import('@/Components/Spaces/readers-words');
   return {
-    PageEditor: ({ open, readers, onSaved }: { open: boolean; readers: Readers | null; onSaved: () => void }) =>
-      open ? (
+    PageEditor: (props: { open: boolean; page: Page; readers: Readers | null; onSaved: () => void; onClose: () => void }) =>
+      props.open ? (
         <>
-          <p data-testid="readers-of-the-page">{readers && readersSentence(readers)}</p>
-          <button onClick={onSaved}>Save the lesson</button>
+          <p>The form has: {props.page.title}</p>
+          <p data-testid="readers-of-the-page">{props.readers && readersSentence(props.readers)}</p>
+          <button onClick={props.onSaved}>Save the lesson</button>
+          <button onClick={props.onClose}>Close the editor</button>
         </>
       ) : null,
   };
@@ -165,11 +167,14 @@ describe('SpacePage', () => {
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
   });
 
-  it('follows the comments, and the mark "Free preview" for the people who manage the pages, but not under an open editor', async () => {
-    const pageOf = (canManagePages: boolean) => (
+  it('follows the comments, and the mark "Free preview" for the people who manage the pages, also under the open editor, whose words stay (#1581)', async () => {
+    vi.mocked(router.reload).mockClear();
+    reader.user = { cuid: 'me' };
+    const pageOf = (canManagePages: boolean, title = props.page.title) => (
       <AppDataProvider>
         <SpacePage
           {...props}
+          page={{ ...props.page, title }}
           permissions={{ canManagePages, canManageFreePreview: false, canComment: false, canModerateComments: false }}
         />
       </AppDataProvider>
@@ -181,7 +186,18 @@ describe('SpacePage', () => {
     expect(treeProps()).toBe('page pages comments permissions');
 
     await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
-    expect(treeProps()).toBe('');
+    expect(treeProps()).toBe('page pages comments permissions');
+    act(() => emitSocketEvent('community.c1.space.s1', 'space.page.updated', { space_cuid: 's1', page_cuid: 'p2' }));
+    expect(router.reload).toHaveBeenCalledOnce();
+    // Another manager gave the page a new title
+    rerender(pageOf(true, 'New rules'));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('New rules');
+    expect(screen.getByText(/^The form has/)).toHaveTextContent(`The form has: ${props.page.title}`);
+    // The next press on "Edit" takes the page as it is then
+    await userEvent.click(screen.getByRole('button', { name: 'Close the editor' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(screen.getByText(/^The form has/)).toHaveTextContent('The form has: New rules');
+    reader.user = null;
   });
 
   it('follows the quiz of a lesson, but not under its open editor', async () => {

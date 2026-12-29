@@ -44,7 +44,7 @@ export interface PostComposerProps {
   /**
    * Who can read the text now (`readersOf`). Null: not known, and the form says nothing
    */
-  readers?: Readers | null | undefined;
+  readers: Readers | null;
   /**
    * The post to edit (with its Markdown body). Absent: write a new post.
    */

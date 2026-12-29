@@ -142,6 +142,7 @@ const press = async (name: string) => userEvent.click(await screen.findByRole('b
 
 const comments = (
   <CommentSection
+    readers={null}
     community={{ cuid: 'c', name: 'Tests', slug: 'tests', visibility: 'private', join_policy: 'open', is_member: true } as Community}
     subject={{ communityCuid: 'c', spaceCuid: 's', postCuid: 'p' }}
     initialComments={[comment]}
@@ -170,7 +171,18 @@ const FORMS: Record<string, Form> = {
   'a new post': {
     call: () => vi.spyOn(communities.posts, 'create'),
     open: async () => {
-      show(<PostComposer open communityCuid="c" spaceCuid="s" spaceName="Talk" canModerate={false} onClose={closed} onSaved={nothing} />);
+      show(
+        <PostComposer
+          readers={null}
+          open
+          communityCuid="c"
+          spaceCuid="s"
+          spaceName="Talk"
+          canModerate={false}
+          onClose={closed}
+          onSaved={nothing}
+        />,
+      );
       await write('Title', 'Field notes');
       await userEvent.type(document.querySelector('#post-body') as HTMLElement, 'What I saw');
     },
@@ -182,7 +194,18 @@ const FORMS: Record<string, Form> = {
   'a new page': {
     call: () => vi.spyOn(communities.pages, 'create'),
     open: async () => {
-      show(<PageEditor open communityCuid="c" spaceCuid="s" spaceName="Guides" mode="page" onClose={closed} onSaved={nothing} />);
+      show(
+        <PageEditor
+          readers={null}
+          open
+          communityCuid="c"
+          spaceCuid="s"
+          spaceName="Guides"
+          mode="page"
+          onClose={closed}
+          onSaved={nothing}
+        />,
+      );
       await write('Title', 'Field notes');
       await userEvent.type(document.querySelector('#page-body') as HTMLElement, 'What I saw');
     },
@@ -195,7 +218,18 @@ const FORMS: Record<string, Form> = {
   'a new lesson': {
     call: () => vi.spyOn(communities.pages, 'create'),
     open: async () => {
-      show(<PageEditor open communityCuid="c" spaceCuid="s" spaceName="Course" mode="lesson" onClose={closed} onSaved={nothing} />);
+      show(
+        <PageEditor
+          readers={null}
+          open
+          communityCuid="c"
+          spaceCuid="s"
+          spaceName="Course"
+          mode="lesson"
+          onClose={closed}
+          onSaved={nothing}
+        />,
+      );
       await write('Title', 'Field notes');
       await userEvent.type(document.querySelector('#page-body') as HTMLElement, 'What I saw');
       await write(/^Video/, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
@@ -208,7 +242,18 @@ const FORMS: Record<string, Form> = {
   'a new section, whose form shows no text': {
     call: () => vi.spyOn(communities.pages, 'create'),
     open: async () => {
-      show(<PageEditor open communityCuid="c" spaceCuid="s" spaceName="Course" mode="section" onClose={closed} onSaved={nothing} />);
+      show(
+        <PageEditor
+          readers={null}
+          open
+          communityCuid="c"
+          spaceCuid="s"
+          spaceName="Course"
+          mode="section"
+          onClose={closed}
+          onSaved={nothing}
+        />,
+      );
       await write('Title', 'Basics');
     },
     button: 'Create',
@@ -298,7 +343,7 @@ const FORMS: Record<string, Form> = {
     call: () => vi.spyOn(knowiiApiClient.resources, 'create'),
     open: async () => {
       const space = { cuid: 's', name: 'Links', slug: 'links', type: 'resources' } as Space;
-      show(<CreateResourceDialog open communityCuid="c" space={space} onClose={closed} onResourceCreated={nothing} />);
+      show(<CreateResourceDialog readers={null} open communityCuid="c" space={space} onClose={closed} onResourceCreated={nothing} />);
       await write('Link', 'https://example.com/article');
     },
     button: 'Add',

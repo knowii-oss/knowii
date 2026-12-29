@@ -107,7 +107,9 @@ export default function SpacePage(props: Props) {
   const currentUser = useTypedPage().props.auth.user;
   const isCourse = space.type === 'course';
   const noun = isCourse ? 'Lesson' : 'Page';
-  const [editing, setEditing] = useState(false);
+  // The page as it was at the press on "Edit". Under the open editor the page follows the other managers, because the mark "Free
+  // preview" says who reads the text; the words in the form do not
+  const [edited, setEdited] = useState<Page | null>(null);
   const [editingQuiz, setEditingQuiz] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [progress, setProgress] = useState(props.progress);
@@ -208,7 +210,7 @@ export default function SpacePage(props: Props) {
         leaveGonePage({ href: spaceHref, words: 'This page was deleted', showToast });
         return;
       }
-      if (!editing && !editingQuiz) {
+      if (!editingQuiz) {
         router.reload({
           only: [
             'page',
@@ -312,8 +314,8 @@ export default function SpacePage(props: Props) {
         activeSpaceCuid={space.cuid}
         contentWidth={pathOutline ? 'wide' : 'readable'}
         // The comments, and the mark "Free preview", which the people who manage the pages see. As at a change of the page: not
-        // under an open editor
-        treeProps={editing || editingQuiz ? NO_PROPS : props.permissions.canManagePages ? managerTreeProps : memberTreeProps}
+        // under the open editor of the quiz
+        treeProps={editingQuiz ? NO_PROPS : props.permissions.canManagePages ? managerTreeProps : memberTreeProps}
       >
         {/* The outline comes in the lesson or after it in the code too: the keyboard follows what the eye sees. The lesson
             keeps its place, so a window that changes its width keeps the answers of a quiz */}
@@ -359,7 +361,7 @@ export default function SpacePage(props: Props) {
                 </p>
                 {props.permissions.canManagePages && (
                   <div className="flex flex-wrap gap-2">
-                    <Button variant="secondary" size="sm" className="touch-target" onClick={() => setEditing(true)}>
+                    <Button variant="secondary" size="sm" className="touch-target" onClick={() => setEdited(page)}>
                       <FaPen aria-hidden="true" />
                       Edit
                     </Button>
@@ -611,14 +613,14 @@ export default function SpacePage(props: Props) {
 
       {props.permissions.canManagePages && (
         <PageEditor
-          open={editing}
+          open={edited !== null}
           communityCuid={community.cuid}
           spaceCuid={space.cuid}
           spaceName={space.name}
           readers={readersOf(community, space, { free: page.free_preview ? (isCourse ? 'lesson' : 'page') : null })}
-          page={page}
+          page={edited ?? page}
           mode={isCourse ? 'lesson' : 'page'}
-          onClose={() => setEditing(false)}
+          onClose={() => setEdited(null)}
           onSaved={() => router.reload({ only: ['page', 'previous', 'next', 'position', 'section', 'pages', ...programProp] })}
         />
       )}

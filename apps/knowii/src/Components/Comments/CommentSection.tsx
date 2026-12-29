@@ -59,7 +59,7 @@ export interface CommentSectionProps {
   /**
    * Who can read a comment now (`readersOf`). A reply and an edit say it only where people outside the community read
    */
-  readers?: Readers | null | undefined;
+  readers: Readers | null;
   /**
    * Nobody adds a comment here, member or not: a person who is not a member then gets no way to comment either (#1578).
    * The comments of a post marker (#1344), and the ones of a lesson that are off (#1440): apart from them, the comment

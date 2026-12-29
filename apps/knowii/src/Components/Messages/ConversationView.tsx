@@ -143,6 +143,8 @@ export function ConversationView(props: ConversationViewProps) {
         communitySlug={props.communitySlug}
         label={`Conversation with ${title}`}
         composerLabel={`Message ${title}`}
+        // The page and the dialog of a new conversation say it (`WHO_READS_MESSAGES`)
+        readers={null}
         backend={backend}
         live={{ type: 'conversation', conversationCuid: conversation.cuid }}
         initialMessages={props.messages.items}

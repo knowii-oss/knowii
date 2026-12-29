@@ -43,6 +43,7 @@ function EditorHarness({ page, mode = 'page', onClose }: { page?: Page; mode?: P
   return (
     <AppDataProvider>
       <PageEditor
+        readers={null}
         open={open}
         communityCuid="c1"
         spaceCuid="s1"
