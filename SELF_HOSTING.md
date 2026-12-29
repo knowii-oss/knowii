@@ -399,7 +399,7 @@ What a limit does:
 
 ### Plans
 
-**Put no file of plans yet on an instance that people use.** This version reads the plans, gives them to communities and answers with them. But only four places ask for the plan of a community so far: the storage, the programs, a new space, and an event that gets a live room. Private communities, and the numbers of members and of people in the team come with a later version (#1910). The page "Plan" in the settings of a community already names these numbers.
+**Put no file of plans yet on an instance that people use.** This version reads the plans, gives them to communities and answers with them. But only four things ask for the plan of a community so far: the storage, the programs, the spaces and the live rooms. Private communities, and the numbers of members and of people in the team come with a later version (#1910). The page "Plan" in the settings of a community already names these numbers.
 
 An instance can offer plans to its communities: which features the managers can use, and how much ([ADR 0090](documentation/adr/0090-plans-are-configuration-and-open-tools-for-the-managers.md)). Without a file there are no plans: each community has every feature that is on, and nobody reads a word about a plan. A plan never decides who reads something, and a personal community has no plan of its own: it has the features of the first plan, and the storage of `PERSONAL_STORAGE_GB`.
 
