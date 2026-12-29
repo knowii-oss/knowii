@@ -82,7 +82,19 @@ describe('an edit that is on its way (#1595)', () => {
     });
     expect(field).toHaveValue('Hello all');
     await userEvent.type(field, '{Escape}');
-    expect(onCancel).toHaveBeenCalledOnce();
+    expect(await screen.findByRole('dialog', { name: 'Discard your text?' })).toBeInTheDocument();
+    expect(onCancel).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    await vi.waitFor(() => expect(onCancel).toHaveBeenCalledOnce());
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('closes at once while its text is not changed', async () => {
+    const onCancel = vi.fn();
+    const { field } = renderComposer({ text: typedText('Hello'), submitLabel: 'Save', onCancel });
+    await userEvent.type(field, '{Escape}');
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onCancel).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -469,7 +481,7 @@ describe('what Enter does (#1582)', () => {
     },
   );
 
-  it('says less of the hint with little room, and nothing with a finger: the Enter key of the phone says it', () => {
+  it('says less of the hint with little room, and nothing with a finger: the Enter key of the phone says it', async () => {
     const changePointer = stubPointer('fine');
     renderComposer({ onEditLast: vi.fn() });
     const hint = document.getElementById('composer-hint');
@@ -478,6 +490,12 @@ describe('what Enter does (#1582)', () => {
 
     changePointer('coarse');
     expect(hint).toHaveClass('compact-editor:sr-only');
+    // What is missing shows at each width
+    await userEvent.click(screen.getByRole('button', { name: 'Add a video' }));
+    await userEvent.type(screen.getByRole('textbox', { name: /^Video address/ }), 'https://youtu.be/x');
+    expect(hint).not.toHaveClass('compact-editor:sr-only');
+    expect(hint).toHaveTextContent(/^Insert the video or remove it, then send\.$/);
+    expect(hint).toContainElement(screen.getAllByRole('status').find((status) => status.textContent !== '') as HTMLElement);
   });
 
   it('says "saves" for an edit', () => {

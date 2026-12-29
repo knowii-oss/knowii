@@ -1,6 +1,6 @@
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { LessonForm, Page } from '@knowii/common';
 import {
   knowiiApiClient,
@@ -23,6 +23,7 @@ import {
   TextInput,
   sentence,
   useFocusOnRefusal,
+  whatIsMissing,
 } from '@/Components/ui';
 import { KeptTextNotice } from '@/Components/KeptText/KeptTextNotice';
 import { useKeptText } from '@/Components/KeptText/use-kept-text';
@@ -81,6 +82,9 @@ export function PageEditor({ open, communityCuid, spaceCuid, spaceName, mode = '
     mode: 'onChange',
   });
   const canSend = useCanSend(form.control, SCHEMAS[mode]);
+  const [title, body] = useWatch({ control: form.control, name: ['title', 'body'] });
+  // An image or a video that waits in the box of the text: the browser does not keep it
+  const [waits, setWaits] = useState<string | null>(null);
   const noun = NOUNS[mode];
   // The text of a page or a lesson stays in the browser until it is saved or discarded (#1622): the place is the page
   // for an edit, the space for a new one. A section is a title only and is not kept.
@@ -183,14 +187,14 @@ export function PageEditor({ open, communityCuid, spaceCuid, spaceName, mode = '
       title={page ? `Edit the ${noun}` : sentence`New ${noun} in ${spaceName}`}
       description={mode === 'section' ? 'A section is a heading for the lessons or pages that follow it.' : undefined}
       // Escape, a click outside and "Cancel" ask before they lose the text (#1563). A save closes without a question.
-      hasUnsavedChanges={form.formState.isDirty && !form.formState.isSubmitting}
+      hasUnsavedChanges={(form.formState.isDirty || waits !== null) && !form.formState.isSubmitting}
       sending={form.formState.isSubmitting}
       // While the kept text waits for a choice ("Use my text" or "Discard"), the browser keeps no new words
-      keepsText={mode !== 'section' && kept.state !== 'changed'}
+      keepsText={mode !== 'section' && kept.state !== 'changed' && waits === null}
       footer={
         <>
           <DialogCloseButton>Cancel</DialogCloseButton>
-          <Button type="submit" form="page-form" disabled={!canSend} loading={form.formState.isSubmitting}>
+          <Button type="submit" form="page-form" disabled={!canSend || waits !== null} loading={form.formState.isSubmitting}>
             {page ? 'Save' : 'Create'}
           </Button>
         </>
@@ -273,7 +277,8 @@ export function PageEditor({ open, communityCuid, spaceCuid, spaceName, mode = '
                     renderPreview={renderPreview}
                     images={images}
                     rows={POST_EDITOR_ROWS}
-                    row={{ tall: true }}
+                    row={{ tall: true, missing: whatIsMissing(page ? 'save' : 'create', waits, { title, body }) }}
+                    onWaits={setWaits}
                     maxLength={MAX_LENGTH_POST_BODY}
                     invalid={!!errors.body}
                     aria-describedby={errors.body ? 'page-body-error' : undefined}

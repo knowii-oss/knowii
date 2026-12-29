@@ -796,10 +796,28 @@ describe('MarkdownEditor with a row under its text (#1581)', () => {
     // A post has its buttons in its dialog: the row is for a phone only, and not beside the preview
     show({ row: {} });
     const row = toggle().parentElement;
-    expect(row).toHaveClass('hidden', 'little-room:flex');
+    expect(row).toHaveClass('little-room:min-h-11');
+    expect(row).not.toHaveClass('min-h-11');
     await userEvent.click(screen.getByRole('tab', { name: 'Preview' }));
-    expect(row).toHaveClass('hidden');
-    expect(row).not.toHaveClass('little-room:flex');
+    expect(row?.className).not.toContain('min-h-11');
+  });
+
+  it('says what is missing in the row, also to a screen reader, and for the field', () => {
+    const { rerender } = render(
+      <MarkdownEditor id="a" value="" onChange={vi.fn()} renderPreview={vi.fn()} aria-describedby="b" row={{}} />,
+    );
+    // In the page before its words, else nobody hears them
+    const said = toggle().parentElement?.querySelector('[role="status"]');
+    expect(said).toBeEmptyDOMElement();
+    expect(said).toHaveClass('empty:sr-only');
+    expect(screen.getByRole('textbox')).toHaveAttribute('aria-describedby', 'b');
+
+    const words = 'Add a title to publish.';
+    rerender(<MarkdownEditor id="a" value="x" onChange={vi.fn()} renderPreview={vi.fn()} aria-describedby="b" row={{ missing: words }} />);
+    expect(said).toHaveTextContent(words);
+    expect(said?.parentElement).toHaveClass('min-h-11');
+    expect(screen.getByRole('textbox')).toHaveAttribute('aria-describedby', `b ${said?.id}`);
+    expect(screen.getByRole('textbox')).toHaveAccessibleDescription(words);
   });
 
   it.each([
@@ -977,5 +995,76 @@ describe('MarkdownEditor with a row under its text (#1581)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
     expect(field()).toBeVisible();
     expect(screen.getByRole('textbox', { name: 'Title' })).toHaveFocus();
+  });
+});
+
+describe('what waits in the box and is not in the text (#1581)', () => {
+  const png = (name: string) => new File(['x'], name, { type: 'image/png' });
+  const show = (upload = vi.fn()) => {
+    const onWaits = vi.fn();
+    const { container, unmount } = render(
+      <MarkdownEditor
+        id="a"
+        value="hi"
+        onChange={vi.fn()}
+        renderPreview={vi.fn()}
+        images={{ upload, maxSizeBytes: 1000, acceptedTypes: ['image/png'] }}
+        onWaits={onWaits}
+      />,
+    );
+    const add = (...files: File[]) => userEvent.upload(container.querySelector('input[type=file]') as HTMLInputElement, files);
+    return { add, onWaits, unmount };
+  };
+
+  it('has words for one image and for several, until they are removed', async () => {
+    const { add, onWaits } = show();
+    expect(onWaits).not.toHaveBeenCalled();
+    await add(png('a.png'));
+    expect(onWaits).toHaveBeenLastCalledWith('Insert the image or remove it');
+    await add(png('b.png'));
+    expect(onWaits).toHaveBeenLastCalledWith('Insert the images or remove them');
+    await userEvent.click(screen.getByRole('button', { name: 'Remove the images' }));
+    expect(onWaits).toHaveBeenLastCalledWith(null);
+    await add(png('a.png'));
+    await userEvent.click(screen.getByRole('button', { name: 'Remove the image' }));
+    expect(onWaits).toHaveBeenLastCalledWith(null);
+  });
+
+  it('names the way on when there is no room for an image', async () => {
+    const { add, onWaits } = show(vi.fn().mockResolvedValue({ error: 'No room', noRoom: { href: null } }));
+    await add(png('a.png'), png('b.png'));
+    for (const field of screen.getAllByRole('textbox', { name: /^Description/ })) {
+      await userEvent.type(field, 'A tree');
+    }
+    await userEvent.click(screen.getByRole('button', { name: 'Insert the 2 images' }));
+    await screen.findByRole('button', { name: 'Go on without the images' });
+    expect(onWaits).toHaveBeenLastCalledWith('Go on without the images');
+    await userEvent.click(screen.getByRole('button', { name: 'Go on without the images' }));
+    await add(png('a.png'));
+    await userEvent.type(screen.getByRole('textbox', { name: /^Image description/ }), 'A tree');
+    await userEvent.click(screen.getByRole('button', { name: 'Insert the image' }));
+    await screen.findByRole('button', { name: 'Go on without the image' });
+    expect(onWaits).toHaveBeenLastCalledWith('Go on without the image');
+  });
+
+  it('has words for the address of a video, not for an empty box, and none once the box is gone', async () => {
+    const { onWaits, unmount } = show();
+    await userEvent.click(screen.getByRole('button', { name: 'Add a video' }));
+    expect(onWaits).not.toHaveBeenCalled();
+    const address = screen.getByRole('textbox', { name: /^Video address/ });
+    await userEvent.type(address, 'x');
+    expect(onWaits).toHaveBeenLastCalledWith('Insert the video or remove it');
+    await userEvent.click(screen.getByRole('button', { name: 'Remove the video' }));
+    expect(onWaits).toHaveBeenLastCalledWith(null);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add a video' }));
+    await userEvent.type(screen.getByRole('textbox', { name: /^Video address/ }), 'https://youtu.be/dQw4w9WgXcQ');
+    await userEvent.click(screen.getByRole('button', { name: 'Insert the video' }));
+    expect(onWaits).toHaveBeenLastCalledWith(null);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add a video' }));
+    await userEvent.type(screen.getByRole('textbox', { name: /^Video address/ }), 'x');
+    unmount();
+    expect(onWaits).toHaveBeenLastCalledWith(null);
   });
 });

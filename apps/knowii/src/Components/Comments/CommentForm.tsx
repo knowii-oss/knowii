@@ -4,7 +4,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { CommentForm as CommentFormValues } from '@knowii/common';
 import { COMMENT_EDITOR_ROWS, commentFormSchema, knowiiApiClient, MAX_LENGTH_COMMENT_BODY, useAppData } from '@knowii/common';
-import { Button, InputError, MarkdownEditor, useAskBeforeReload } from '@/Components/ui';
+import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
+import { Button, InputError, MarkdownEditor, useAskBeforeReload, useDiscardQuestion, whatIsMissing } from '@/Components/ui';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
 import type { TypedText } from '@/typed-texts';
@@ -29,11 +30,11 @@ export interface CommentFormProps {
    */
   communityCuid: string;
   /**
-   * Accessible name of the editor ("Write a comment", "Reply to Ada")
+   * The label above the field, and the name of the form ("Write a comment", "Reply to Ada")
    */
   label: string;
   /**
-   * The label above the field, for all to see: a reply says who it answers (#1584). Else the label is for screen readers only
+   * The label above the field, when it holds a name: a reply says who it answers (#1584)
    */
   shownLabel?: ReactNode;
   submitLabel: string;
@@ -55,8 +56,8 @@ export interface CommentFormProps {
    */
   onSubmit: (values: CommentFormValues) => Promise<string | null>;
   /**
-   * Closes the form: "Cancel", and Escape while the text is not changed (#1624). The parent puts the focus back on the
-   * button that opened the form.
+   * Closes the form: "Cancel" and Escape (#1624), after a question when the person wrote something (#1581). The parent puts the
+   * focus back on the button that opened the form.
    */
   onCancel?: () => void;
   /**
@@ -146,8 +147,12 @@ export function CommentForm({
   const body = useWatch({ control: form.control, name: 'body' });
   const onlyName = startsWithName && body.trim() === initialBody.trim();
 
-  const hasDraft = body.trim() !== '' && body !== initialBody;
+  // An image or a video that waits in the box: words that are not sent, and that only this field has
+  const [waits, setWaits] = useState<string | null>(null);
+  const hasDraft = waits !== null || (body.trim() !== '' && body !== initialBody);
   const isSending = form.formState.isSubmitting;
+  const verb = submitLabel === 'Save' ? 'save' : 'send';
+  const { leave, question } = useDiscardQuestion(hasDraft, () => onCancel?.());
   useAskBeforeReload(hasDraft && !isSending);
   const sayDraft = useRef(onDraft);
   useEffect(() => {
@@ -213,62 +218,79 @@ export function CommentForm({
   const error = form.formState.errors.body?.message;
 
   return (
-    <form
-      ref={root}
-      onSubmit={(event) => void form.handleSubmit(submit)(event)}
-      // Escape closes a reply or an edit form, like "Cancel" (#1624), but only while the text is not changed: one key
-      // must not lose what a person wrote (#1563). The editor keeps Escape while its suggestions or one of its panels
-      // are open (they prevent the default).
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && onCancel && !isSending && !event.defaultPrevented && form.getValues('body') === initialBody) {
+    <>
+      <form
+        ref={root}
+        onSubmit={(event) => {
           event.preventDefault();
-          onCancel();
-        }
-      }}
-      noValidate
-      className="flex flex-col gap-2"
-      aria-label={label}
-    >
-      <label htmlFor={`${id}-body`} className={shownLabel ? 'text-sm font-bold wrap-anywhere' : 'sr-only'}>
-        {shownLabel ?? label}
-      </label>
-      <Controller
-        name="body"
-        control={form.control}
-        render={({ field }) => (
-          <MarkdownEditor
-            id={`${id}-body`}
-            value={field.value}
-            onChange={(next) => change(next, field.onChange)}
-            onBlur={field.onBlur}
-            ref={field.ref}
-            renderPreview={renderPreview}
-            mentions={mentions}
-            images={images}
-            rows={COMMENT_EDITOR_ROWS}
-            maxLength={MAX_LENGTH_COMMENT_BODY}
-            // A reply or an edit goes away with the answer: words that the person adds meanwhile would go with it (#1595)
-            readOnly={isSending && onCancel !== undefined}
-            invalid={!!error}
-            aria-describedby={error ? `${id}-error` : undefined}
-            row={{
-              end: (
-                <>
-                  {onCancel && (
-                    <Button size="sm" variant="secondary" onClick={onCancel} disabled={isSending} className="max-md:h-11">
-                      Cancel
+          if (waits === null) {
+            void form.handleSubmit(submit)(event);
+          }
+        }}
+        // Escape closes a reply or an edit form, like "Cancel" (#1624): both ask before they lose what a person wrote (#1563). The
+        // editor keeps Escape while its suggestions, its tools or one of its panels are open (they prevent the default).
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && onCancel && !isSending && !event.defaultPrevented) {
+            event.preventDefault();
+            leave();
+          }
+        }}
+        noValidate
+        className="flex flex-col gap-2"
+        aria-label={label}
+      >
+        <label htmlFor={`${id}-body`} className="font-bold wrap-anywhere">
+          {shownLabel ?? label}
+        </label>
+        <Controller
+          name="body"
+          control={form.control}
+          render={({ field }) => (
+            <MarkdownEditor
+              id={`${id}-body`}
+              value={field.value}
+              onChange={(next) => change(next, field.onChange)}
+              onBlur={field.onBlur}
+              ref={field.ref}
+              renderPreview={renderPreview}
+              mentions={mentions}
+              images={images}
+              rows={COMMENT_EDITOR_ROWS}
+              maxLength={MAX_LENGTH_COMMENT_BODY}
+              // A reply or an edit goes away with the answer: words that the person adds meanwhile would go with it (#1595)
+              readOnly={isSending && onCancel !== undefined}
+              invalid={!!error}
+              aria-describedby={error ? `${id}-error` : undefined}
+              onWaits={setWaits}
+              row={{
+                missing: whatIsMissing(verb, waits),
+                end: (
+                  <>
+                    {onCancel && (
+                      <Button size="sm" variant="secondary" onClick={leave} disabled={isSending} className="max-md:h-11">
+                        Cancel
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      type="submit"
+                      disabled={!canSend || onlyName || waits !== null}
+                      loading={isSending}
+                      className="max-md:h-11"
+                    >
+                      {submitLabel}
                     </Button>
-                  )}
-                  <Button size="sm" type="submit" disabled={!canSend || onlyName} loading={isSending} className="max-md:h-11">
-                    {submitLabel}
-                  </Button>
-                </>
-              ),
-            }}
-          />
-        )}
-      />
-      <InputError id={`${id}-error`} message={error} />
-    </form>
+                  </>
+                ),
+              }}
+            />
+          )}
+        />
+        <InputError id={`${id}-error`} message={error} />
+      </form>
+      {question}
+      {/* A link of the page keeps the text (`text`), but not an image or a video that waits */}
+      <LeaveGuard when={waits !== null} />
+    </>
   );
 }

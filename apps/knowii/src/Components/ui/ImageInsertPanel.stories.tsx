@@ -220,7 +220,7 @@ export const Uploading: Story = {
     const insert = canvas.getByRole('button', { name: 'Insert the 2 images' });
     await expect(insert).toHaveAttribute('aria-busy', 'true');
     await userEvent.click(insert);
-    await userEvent.click(canvas.getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Remove the images' }));
     await userEvent.click(canvas.getByRole('button', { name: 'Remove image 1' }));
     // Enter in a description does nothing while busy, as a click on "Insert"
     field.focus();
