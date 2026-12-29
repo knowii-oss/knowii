@@ -1,0 +1,26 @@
+meta {
+  name: Events - Room - Share my screen
+  type: http
+  seq: 330
+}
+
+patch {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event with a live room>/room/place
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "screen": true
+  }
+}
+
+docs {
+  The right to share a screen with its sound in the live room (#1934), for yourself, once you are in it. One person shares at a time. 204, then send it within half a minute. "screen": false gives it back. While somebody else shares: 409, and metadata.shared_by has their cuid and name. The same call with "instead_of": "<that cuid>" ends their shared screen and gives you the right. 404 when you are not in the room, and for a person who may not join it. 503 when the media server does not answer. Ability rooms:join.
+}

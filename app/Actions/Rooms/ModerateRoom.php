@@ -15,6 +15,7 @@ use App\Support\Rooms\RoomNote;
 use App\Support\Rooms\RoomPlaces;
 use App\Support\Rooms\RoomRights;
 use App\Support\Rooms\RoomSessions;
+use App\Support\Rooms\RoomSources;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -42,15 +43,12 @@ class ModerateRoom implements ModeratesRooms
 
         $session = RoomSessions::openOf($event) ?? throw RoomRights::notFound($event);
         $person = self::personIn($session, $personCuid) ?? throw RoomRights::notFound($event);
-        $sources = [
-            ...(isset($validated['microphone']) ? [KnowiiMediaSource::Microphone] : []),
-            // The sound of a shared screen goes with it
-            ...(isset($validated['screen']) ? [KnowiiMediaSource::Screen, KnowiiMediaSource::ScreenSound] : []),
-        ];
-        foreach ($sources as $source) {
-            if ($person->track($source)?->isMuted === false) {
-                app(MediaServer::class)->mute($session->room_name, $person->identity, $source);
-            }
+        if (isset($validated['microphone']) && $person->track(KnowiiMediaSource::Microphone)?->isMuted === false) {
+            app(MediaServer::class)->mute($session->room_name, $person->identity, KnowiiMediaSource::Microphone);
+        }
+        // The right goes too: the place is free for somebody else, and the person asks our server again
+        if (isset($validated['screen']) && $person->maySend(KnowiiMediaSource::Screen)) {
+            RoomSources::endScreen($session, $person->identity);
         }
         Log::info('Something of a person in a live room was turned off', ['event' => $event->cuid, 'what' => array_keys($validated)]);
     }

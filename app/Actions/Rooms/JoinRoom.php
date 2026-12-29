@@ -5,10 +5,10 @@ namespace App\Actions\Rooms;
 use App\Contracts\Rooms\JoinsRooms;
 use App\Models\Event;
 use App\Models\User;
-use App\Support\Rooms\RoomCameras;
 use App\Support\Rooms\RoomPlace;
 use App\Support\Rooms\RoomPlaces;
 use App\Support\Rooms\RoomRights;
+use App\Support\Rooms\RoomSources;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Validator;
 
@@ -26,10 +26,19 @@ class JoinRoom implements JoinsRooms
     final public function change(User $user, Event $event, array $input): void
     {
         RoomRights::assertJoins($user, $event);
-        /** @var array{camera: bool|int|string} $validated */
-        $validated = Validator::make($input, ['camera' => ['required', 'boolean']])->validate();
+        /** @var array{camera?: bool|int|string, screen?: bool|int|string, instead_of?: string|null} $validated */
+        $validated = Validator::make($input, [
+            'camera' => ['required_without:screen', 'boolean'],
+            // One at a time: a refusal of the second one would leave the first one changed
+            'screen' => ['required_without:camera', 'prohibits:camera', 'boolean'],
+            'instead_of' => ['nullable', 'string', 'max:255'],
+        ])->validate();
 
-        RoomCameras::turn($user, $event, filter_var($validated['camera'], FILTER_VALIDATE_BOOLEAN));
+        if (isset($validated['screen'])) {
+            RoomSources::turnScreen($user, $event, filter_var($validated['screen'], FILTER_VALIDATE_BOOLEAN), $validated['instead_of'] ?? null);
+        } else {
+            RoomSources::turnCamera($user, $event, filter_var($validated['camera'] ?? false, FILTER_VALIDATE_BOOLEAN));
+        }
     }
 
     final public function leave(User $user, Event $event): void

@@ -155,10 +155,11 @@ it('lets a page connect to the media server of the live rooms, and to it alone, 
 
     expect(array_values(array_diff($with, $without)))->toBe(['wss://rooms.example.com', 'https://rooms.example.com'])
         ->and(array_values(array_diff($local, $without)))->toBe(['ws://localhost:3402', 'http://localhost:3402'])
-        // The screen of a phone stays on in a room. A shared screen comes later
+        // The screen of a phone stays on in a room, and a person can share a screen there
         ->and($closed['screen-wake-lock']['self'])->toBeFalse()
         ->and($open['screen-wake-lock']['self'])->toBeTrue()
-        ->and($open['display-capture']['self'])->toBeFalse()
+        ->and($closed['display-capture']['self'])->toBeFalse()
+        ->and($open['display-capture']['self'])->toBeTrue()
         ->and($open['camera']['self'])->toBeTrue()
         ->and($open['microphone']['self'])->toBeTrue();
 });

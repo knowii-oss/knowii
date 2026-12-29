@@ -48,19 +48,19 @@ test('the people who run the room and the moderators turn a microphone or a shar
     $answer = roomCall('PATCH', $path, $reader, ['microphone' => false])->assertOk();
     expect($answer->json('data.people.0'))->toMatchArray(['microphone' => false, 'camera' => true, 'screen' => true]);
     roomCall('PATCH', $path, $reader, ['screen' => false])->assertOk();
-    expect(roomSends('member'))->toBe(['microphone' => false, 'camera' => true, 'screen_share' => false, 'screen_share_audio' => false]);
+    expect(roomSends('member'))->toBe(['microphone' => false, 'camera' => true]);
 
     // A second time changes nothing, and asks nothing of the media server but who is there
     $this->media->calls = [];
     roomCall('PATCH', $path, $reader, ['microphone' => false, 'screen' => false])->assertOk();
-    expect($this->media->calls)->not->toContain('mute');
+    expect($this->media->calls)->not->toContain('mute')->not->toContain('allow');
 
     foreach ([['microphone' => true], ['screen' => true], ['microphone' => 'yes'], ['microphone' => false, 'screen' => true]] as $on) {
         roomCall('PATCH', $path, $reader, $on)->assertBadRequest()->assertJsonPath('errors.'.array_key_last($on), [ModerateRoom::ONLY_OFF_MESSAGE]);
     }
     roomCall('PATCH', $path, $reader)->assertBadRequest();
     roomCall('PATCH', $path, $reader, ['camera' => false])->assertBadRequest();
-    expect(roomSends('member'))->toBe(['microphone' => false, 'camera' => true, 'screen_share' => false, 'screen_share_audio' => false]);
+    expect(roomSends('member'))->toBe(['microphone' => false, 'camera' => true]);
 })->with(['host', 'owner', 'admin', 'moderator']);
 
 test('a member turns nothing of another person off, and removes nobody', function () {

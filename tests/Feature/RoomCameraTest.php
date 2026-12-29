@@ -8,8 +8,8 @@ use App\Models\RoomSession;
 use App\Models\RoomSessionRemoval;
 use App\Models\User;
 use App\Support\Rooms\MediaPlace;
-use App\Support\Rooms\RoomCameras;
 use App\Support\Rooms\RoomPlaces;
+use App\Support\Rooms\RoomSources;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
@@ -114,7 +114,7 @@ test('a camera is free again for somebody else', function (Closure $end) {
     $session = cameraRoom('host', 'member', 'other');
     expect(cameraStarts('host'))->toBeTrue()->and(cameraStarts('member'))->toBeTrue()->and(cameraCall('other'))->toBe(422);
     // After the time in which a camera starts
-    $this->travel(RoomCameras::SECONDS_TO_START)->seconds();
+    $this->travel(RoomSources::SECONDS_TO_START)->seconds();
     expect(cameraCall('other'))->toBe(422);
 
     $end->call($this, $session);
@@ -156,7 +156,7 @@ test('a right counts while its camera starts, and a camera that never comes is f
     cameraRoom('host', 'member', 'other');
     expect(cameraStarts('host'))->toBeTrue()->and(cameraCall('member'))->toBe(204);
 
-    $this->travel(RoomCameras::SECONDS_TO_START - 1)->seconds();
+    $this->travel(RoomSources::SECONDS_TO_START - 1)->seconds();
     expect(cameraCall('other'))->toBe(422);
     $this->travel(1)->seconds();
     expect(cameraCall('other'))->toBe(204)
@@ -181,7 +181,7 @@ test('a call without an answer leaves no camera counted for ever', function (boo
 
     // It can have arrived: it counts as long as a right whose camera starts
     expect(cameraCall('other'))->toBe(422);
-    $this->travel(RoomCameras::SECONDS_TO_START)->seconds();
+    $this->travel(RoomSources::SECONDS_TO_START)->seconds();
     expect(cameraStarts('other'))->toBeTrue()
         ->and(cameraRights())->toBe(['host', 'other']);
 })->with(['the media server did it' => [true], 'the media server did not get it' => [false]]);
@@ -278,7 +278,7 @@ test('a person leaves also while the cameras of the session are busy', function 
     Sleep::fake(syncWithCarbon: true);
     $session = cameraRoom('member', 'other');
     expect(cameraCall('member'))->toBe(204);
-    Cache::lock('rooms:cameras:'.$session->cuid.':lock', 60)->get();
+    Cache::lock('rooms:sources:'.$session->cuid.':lock', 60)->get();
     roomCall('DELETE', '/place', 'member')->assertNoContent();
     expect($this->media->people($session->room_name))->toHaveCount(1);
 });
@@ -290,7 +290,7 @@ test('a camera that is muted keeps its right while there is a free one', functio
     foreach (['host', 'member'] as $person) {
         $this->media->mute($session->room_name, $this->c[$person]->cuid, KnowiiMediaSource::Camera);
     }
-    $this->travel(RoomCameras::SECONDS_TO_START)->seconds();
+    $this->travel(RoomSources::SECONDS_TO_START)->seconds();
     expect(cameraCall('other'))->toBe(204)->and(cameraRights())->toBe(['host', 'member', 'other']);
 });
 
@@ -318,7 +318,7 @@ test('a session whose cameras are busy keeps no other session from its check', f
     $gone = User::factory()->withUserProfile()->create();
     $this->media->join($this->media->signPlace(new MediaPlace($second->room_name, $gone->cuid, RoomPlaces::SOURCES)));
 
-    Cache::lock('rooms:cameras:'.$first->cuid.':lock', 60)->get();
+    Cache::lock('rooms:sources:'.$first->cuid.':lock', 60)->get();
     $this->artisan('rooms:settle')->assertSuccessful();
     expect($this->media->people($second->room_name))->toBe([])
         ->and($this->media->people($first->room_name))->toHaveCount(3);
@@ -331,7 +331,7 @@ test('a hidden participant has no camera of the room, and is nobody whose right 
         ->and(cameraStarts('member'))->toBeTrue()
         ->and(cameraRights())->toBe(['host', 'member']);
 
-    RoomCameras::trim($session, $this->media->people($session->room_name));
+    RoomSources::trim($session, $this->media->people($session->room_name));
     expect(cameraRights())->toBe(['host', 'member'])
         ->and(array_column($this->media->people($session->room_name), 'identity'))->toContain('recorder');
 });
@@ -349,7 +349,7 @@ test('a person who comes back with the camera that somebody else got meanwhile d
     expect(cameraStarts('member'))->toBeTrue()->and(cameraStarts('host'))->toBeTrue();
     $this->media->leave($session->room_name, $this->c['member']->cuid);
     expect(cameraStarts('other'))->toBeTrue();
-    $this->travel(RoomCameras::SECONDS_TO_START)->seconds();
+    $this->travel(RoomSources::SECONDS_TO_START)->seconds();
 
     cameraReturns($session, 'member');
     if ($sends) {
@@ -397,7 +397,7 @@ test('only a person who is in the open room asks for a camera', function () {
     // Also when the most cameras are on, and then nobody loses a right for them
     config()->set('rooms.max_cameras', 1);
     expect(cameraCall('member'))->toBe(204)->and(cameraCall('other'))->toBe(404);
-    $this->travel(RoomCameras::SECONDS_TO_START)->seconds();
+    $this->travel(RoomSources::SECONDS_TO_START)->seconds();
     expect(cameraCall('other'))->toBe(404)->and(cameraRights())->toBe(['member']);
     cameraCall('member', false);
     // They may not join: the answer of an event that does not exist, for both
@@ -449,8 +449,8 @@ test('no log line says who has a camera, and the memory of it goes after some se
     }
     cameraCall('member', false);
     expect($lines)->toBe([])
-        ->and(Cache::get('rooms:cameras:'.$session->cuid))->toBe([$this->c['host']->cuid => now()->getTimestamp()]);
+        ->and(Cache::get('rooms:sources:'.$session->cuid))->toBe(['camera' => [$this->c['host']->cuid => now()->getTimestamp()]]);
 
-    $this->travel(RoomCameras::SECONDS_TO_START + 1)->seconds();
-    expect(Cache::get('rooms:cameras:'.$session->cuid))->toBeNull();
+    $this->travel(RoomSources::SECONDS_TO_START + 1)->seconds();
+    expect(Cache::get('rooms:sources:'.$session->cuid))->toBeNull();
 });
