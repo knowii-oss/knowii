@@ -10,7 +10,7 @@ const turnDevice = (isLight: boolean) => {
 const theme = () => document.documentElement.getAttribute('data-theme');
 const barOfBrowser = () => document.head.querySelector('meta[name="theme-color"]')?.getAttribute('content');
 
-let stop = () => {};
+let stop: () => void = () => undefined;
 
 describe('The theme of every page (#1580)', () => {
   beforeEach(() => {
