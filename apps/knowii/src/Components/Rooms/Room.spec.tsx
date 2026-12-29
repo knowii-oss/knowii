@@ -147,11 +147,14 @@ describe('a live room (#1933)', () => {
     const list = screen.getByRole('dialog', { name: 'Who is here (5)' });
     expect(within(list).getByText('Ada Lovelace (you)')).toBeVisible();
     expect(within(list).getByText(/can run the session/)).toBeVisible();
-    fireEvent.click(within(list).getByRole('button', { name: 'Keep Cem Aksoy large' }));
+    fireEvent.click(within(list).getByRole('button', { name: 'Keep large: Cem Aksoy' }));
     await passes(500);
-    expect(screen.getByRole('button', { name: 'Stop keeping Cem Aksoy large' })).toHaveAttribute('aria-pressed', 'true');
-    await press('Stop keeping Cem Aksoy large');
-    expect(screen.queryByRole('button', { name: 'Stop keeping Cem Aksoy large' })).toBeNull();
+    await press('5 people');
+    expect(screen.getByRole('button', { name: 'Keep large: Cem Aksoy' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await passes(500);
+    await press('Kept large: stop keeping Cem Aksoy large');
+    expect(screen.queryByRole('button', { name: /stop keeping Cem Aksoy/ })).toBeNull();
     await press('Show everybody');
     expect(screen.getByRole('button', { name: 'Show the speaker' })).toBeVisible();
   });

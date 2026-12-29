@@ -54,7 +54,7 @@ export function RoomFrame({ session, title, when, endsAt, me, hostName }: RoomFr
           <Room {...{ session, connection, title, endsAt, me, backPresses }} />
         ) : (
           <div className="grow overflow-y-auto overscroll-contain">
-            <header className="mx-auto flex w-full max-w-5xl items-center gap-2 px-2 pt-2 md:px-4 md:pt-4">
+            <div className="mx-auto flex w-full max-w-5xl items-center gap-2 px-2 pt-2 md:px-4 md:pt-4">
               <Button
                 variant="ghost"
                 size="sm"
@@ -77,7 +77,7 @@ export function RoomFrame({ session, title, when, endsAt, me, hostName }: RoomFr
                 </DialogTitle>
                 <p className="mt-1 text-sm text-muted">{when}</p>
               </div>
-            </header>
+            </div>
             <Door session={session} me={me} hostName={hostName} />
           </div>
         )}

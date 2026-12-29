@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ApiResult } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import { EVENT_END, EVENT_START } from '@/test-utils/events';
 import { FalseMediaDevices, deviceError } from '@/test-utils/false-devices';
@@ -440,6 +441,21 @@ describe('the end', () => {
     expect(state()).toMatchObject({ step: 'page', back: closed, connection: null });
     expect(browser.live('microphone')).toEqual([]);
     expect(calls.leave).not.toHaveBeenCalled();
+  });
+
+  it('ends when our server says so before the media server does', async () => {
+    await goIn(['microphone']);
+    api.next.get = [{ ok: true, data: { ...api.answer(), open: false } } as unknown as ApiResult<never>];
+    await session.look();
+    await settle();
+    expect(state()).toMatchObject({ step: 'page', back: 'over', connection: null });
+    expect(browser.live('microphone')).toEqual([]);
+
+    await goIn();
+    api.next.get = [refused(404)];
+    await session.look();
+    await settle();
+    expect(state()).toMatchObject({ step: 'page', back: 'out' });
   });
 
   it('asks our server why a connection broke', async () => {

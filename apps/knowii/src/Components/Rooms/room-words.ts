@@ -96,9 +96,11 @@ export const ROOM_WORDS = {
   weak: 'weak connection',
   yourPictureLower: 'your picture',
   pin: (name: string) => `Keep ${name} large`,
-  unpin: (name: string) => `Stop keeping ${name} large`,
+  // It begins with the words that the button shows
+  unpin: (name: string) => `Kept large: stop keeping ${name} large`,
   pinned: 'Kept large',
   keepLarge: 'Keep large',
+  keepThisLarge: (name: string) => `Keep large: ${name}`,
   everybody: 'Show everybody',
   speaker: 'Show the speaker',
   andMore: (count: number) => `and ${count} more`,

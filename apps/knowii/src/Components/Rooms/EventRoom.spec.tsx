@@ -155,6 +155,19 @@ describe('the live room on the page of an event (#1933)', () => {
     expect(within(region()).queryByRole('button')).toBeNull();
   });
 
+  it('never says "open" and "over" together, also before our server answers', async () => {
+    world.api.openRoom();
+    await show(block());
+    await press('Join');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Join' }));
+    await passes(100);
+    vi.mocked(calls.get).mockImplementation(() => new Promise(() => undefined));
+    world.api.closeRoom('host');
+    await passes(100);
+    expect(region()).toHaveTextContent('This session is over.');
+    expect(region()).not.toHaveTextContent('The room is open');
+  });
+
   it('gives the camera, the microphone and the place back when the page goes', async () => {
     world.api.openRoom();
     const { unmount } = await show(block());

@@ -5,14 +5,19 @@ import {
   ConnectionQuality,
   DisconnectReason,
   LocalTrack,
+  LogLevel,
   ConnectionState as MediaState,
   Room as MediaRoom,
   RoomEvent,
   Track,
   VideoPresets,
+  setLogLevel,
 } from 'livekit-client';
 import type { ClosedBecause, ConnectedPerson, ConnectionPlace, NoWay, RoomConnection, RoomSource } from './connection';
 import { CannotConnect, NotAllowed, WatchedConnection } from './connection';
+
+// It writes errors about each connection that closes as it must, and who is there. The page says what a person needs to know
+setLogLevel(LogLevel.silent);
 
 const SOURCES: Record<RoomSource, Track.Source> = {
   microphone: Track.Source.Microphone,
