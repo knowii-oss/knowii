@@ -1733,6 +1733,10 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       expect(within(times).getAllByRole('button')).toHaveLength(2);
       // The sentence that names the free times is the last one, over the buttons
       expect(formError()).toHaveTextContent(/^Your changes are saved\. The event is not published\. The rooms are not free at this time\./);
+
+      // The new time is not saved: no sentence says that everything is
+      await userEvent.click(within(times).getAllByRole('button')[0] as HTMLElement);
+      expect(formError()).toBeEmptyDOMElement();
     });
 
     it('leaves nothing of a refusal of the rooms when the next one is about something else, or the event goes elsewhere', async () => {
@@ -1814,6 +1818,67 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
       await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
       expect(create.mock.calls[1]?.[2]).toMatchObject({ place: 'Library', state: 'published' });
+    });
+
+    it('keeps what is wrong with every choice of "Where"', async () => {
+      renderForm({ rooms: ROOMS });
+      fillTimes();
+      const publish = () => userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+      const FIELDS = 'Not saved. Some fields need a change: see the message next to each one.';
+      const LIMIT = /^Use a whole number from 1 to/;
+
+      // Only the place is missing: the sentence above the buttons goes with it
+      await userEvent.click(choice('In a place'));
+      await publish();
+      await waitFor(() => expect(formError()).toHaveTextContent(FIELDS));
+      await userEvent.click(choice('Here, in a live room'));
+      expect(formError()).toBeEmptyDOMElement();
+
+      // The limit is no number, wherever the event is
+      fill('Limit of places', 'many');
+      await publish();
+      expect(await screen.findByText(LIMIT)).toBeVisible();
+      await userEvent.click(choice('At another address'));
+      await waitFor(() => expect(screen.getByLabelText('Limit of places')).toBeInvalid());
+      expect(screen.getByText(LIMIT)).toBeVisible();
+      expect(formError()).toHaveTextContent(FIELDS);
+      fill('Limit of places', '');
+
+      // The end is before the start: no field of the form library
+      fill('End time', '01:00');
+      fill('End date', '2026-11-17');
+      await userEvent.click(choice('In a place'));
+      await publish();
+      await waitFor(() => expect(screen.getByLabelText('End time')).toBeInvalid());
+      expect(formError()).toHaveTextContent(FIELDS);
+      await userEvent.click(choice('At another address'));
+      expect(formError()).toHaveTextContent(FIELDS);
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [403, 'This action is unauthorized.', true],
+      [429, 'Too Many Requests', true],
+      [422, 'An event in a live room lasts 3 hours and 40 minutes at most.', false],
+    ])('after a refusal %s of the event in a room, another choice keeps the words: %s (%s)', async (status, message, stays) => {
+      create.mockResolvedValue({ ...refused(null), status, message });
+      renderForm({ rooms: ROOMS });
+      fillTimes();
+      await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+      await waitFor(() => expect(formError()).toHaveTextContent(message));
+      await userEvent.click(choice('At another address'));
+      expect(formError()?.textContent).toBe(stays ? message : '');
+    });
+
+    it('keeps "Your changes are saved" when the event goes elsewhere after a refusal in two steps', async () => {
+      const event = eventFixture('e1', 'Weekly review', { state: 'draft', has_room: true, meeting_url: null, host: ME });
+      update.mockResolvedValue({ ok: true, message: '', data: event });
+      setState.mockResolvedValueOnce(refused(FREE));
+      renderForm({ rooms: ROOMS, event });
+      await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+      await waitFor(() => expect(formError()).toHaveTextContent('The rooms are not free'));
+      await userEvent.click(choice('At another address'));
+      expect(formError()?.textContent).toBe('Your changes are saved. The event is not published.');
     });
 
     it('asks for the place of a published event too', async () => {
