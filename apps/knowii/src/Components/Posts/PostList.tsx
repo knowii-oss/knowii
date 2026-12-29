@@ -3,7 +3,8 @@ import type { Community, Paginated, Post, Space, SpaceContentPayload } from '@kn
 import { knowiiApiClient, POST_URL, POSTS_PER_PAGE, useAppData, useSocket } from '@knowii/common';
 import { FaArrowUp, FaPen } from 'react-icons/fa6';
 import { SignInPrompt, useIsVisitor } from '@/Components/Reader/Reader';
-import { Button, EmptyState, ErrorBoundary, LoadMoreButton } from '@/Components/ui';
+import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
+import { Button, cn, EmptyState, ErrorBoundary, focusTargetClasses, LoadMoreButton, useFocusAfterEmptyBox } from '@/Components/ui';
 import { useListAfterDrop } from '@/Components/ShownAgain/use-list-after-drop';
 import { PostCard } from './PostCard';
 import { PostComposer } from './PostComposer';
@@ -145,6 +146,11 @@ export function PostList({ community, space, initialPosts, canContribute, canRea
     }
   };
 
+  // The first action is in the box, and in the header once there are posts (#1589). A new post of another person is no "No posts yet"
+  const isEmpty = posts.length === 0 && newPosts.length === 0;
+  useFocusAfterEmptyBox(sectionRef, isEmpty);
+  const signIn = isVisitor && space.posting_policy === 'members';
+
   const onPublished = (post: Post) => {
     setPosts((current) => {
       const pinned = current.filter((item) => item.is_pinned);
@@ -154,8 +160,14 @@ export function PostList({ community, space, initialPosts, canContribute, canRea
   };
 
   return (
-    <section ref={sectionRef} aria-label={`Posts in ${space.name}`} className="flex flex-col gap-4">
-      {canContribute && (
+    <section
+      ref={sectionRef}
+      data-focus-place
+      tabIndex={-1}
+      aria-label={`Posts in ${space.name}`}
+      className={cn('flex flex-col gap-4', focusTargetClasses)}
+    >
+      {canContribute && !isEmpty && (
         <div className="flex justify-end">
           <Button onClick={() => setComposerOpen(true)}>
             <FaPen aria-hidden="true" />
@@ -163,7 +175,7 @@ export function PostList({ community, space, initialPosts, canContribute, canRea
           </Button>
         </div>
       )}
-      {isVisitor && space.posting_policy === 'members' && <SignInPrompt className="text-right">Sign in to post</SignInPrompt>}
+      {signIn && !isEmpty && <SignInPrompt className="text-right">Sign in to post</SignInPrompt>}
 
       <div role="status" aria-live="polite" className="flex justify-center empty:hidden">
         {newPosts.length > 0 && (
@@ -174,13 +186,31 @@ export function PostList({ community, space, initialPosts, canContribute, canRea
         )}
       </div>
 
-      {posts.length === 0 ? (
+      {isEmpty && (
         <EmptyState
+          titleAs="h2"
           icon="💬"
           title="No posts yet"
-          description={canContribute ? 'Start the conversation: write the first post.' : 'Posts and their comments will show here.'}
+          description={
+            !canContribute
+              ? 'Posts and their comments will show here.'
+              : community.visibility === 'personal'
+                ? FIRST_STEPS_WORDS.personalLists.posts
+                : 'Say hello, ask a question or tell people what this space is for.'
+          }
+          action={
+            canContribute ? (
+              <Button className="min-h-11 md:min-h-10" onClick={() => setComposerOpen(true)}>
+                <FaPen aria-hidden="true" />
+                Write the first post
+              </Button>
+            ) : (
+              signIn && <SignInPrompt>Sign in to post</SignInPrompt>
+            )
+          }
         />
-      ) : (
+      )}
+      {posts.length > 0 && (
         <ul className="flex flex-col gap-3">
           {posts.map((post) => (
             <li key={post.cuid} data-list-item={post.cuid}>

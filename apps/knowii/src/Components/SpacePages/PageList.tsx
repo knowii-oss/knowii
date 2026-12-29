@@ -3,6 +3,7 @@ import { Link, router } from '@inertiajs/react';
 import type { Community, CourseProgress, Page, Space } from '@knowii/common';
 import { knowiiApiClient, PAGE_URL, useAppData, useSocket } from '@knowii/common';
 import { FaArrowDown, FaArrowRight, FaArrowUp, FaHeading, FaPen, FaPlus, FaTrash } from 'react-icons/fa6';
+import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
 import { ProgramFromCourse } from '@/Components/Programs/ProgramFromCourse';
 import { useIsVisitor } from '@/Components/Reader/Reader';
 import {
@@ -13,6 +14,7 @@ import {
   EmptyState,
   focusTargetClasses,
   neighbourOf,
+  useFocusAfterEmptyBox,
   useFocusAfterRemoval,
   sentence,
 } from '@/Components/ui';
@@ -101,6 +103,16 @@ export function PageList({
     route(PAGE_URL, { communitySlug: community.slug, spaceSlug: space.slug, pageSlug: page.slug, ...(program ? { program } : {}) });
   const items = pages.filter((page) => page.kind !== 'section');
   const first = items[0];
+
+  // The first action is in the box, and over the list once there is a page or a section (#1589)
+  const isEmpty = pages.length === 0;
+  useFocusAfterEmptyBox(container, isEmpty);
+  const addWords = isCourse ? 'Add a lesson' : 'Add a page';
+  const personalWords = isCourse ? FIRST_STEPS_WORDS.personalLists.lessons : FIRST_STEPS_WORDS.personalLists.pages;
+  const managerWords = isCourse
+    ? 'Add sections and lessons, with a video each when you want.'
+    : 'Write the first page: a welcome, the rules, a guide.';
+  const readerWords = isCourse ? 'The lessons of this course will show here, in order.' : 'The pages of this space will show here.';
 
   // Where the course button leads: the first lesson, or the first one that is not done (#1304)
   const nextLesson = progress?.next_lesson ? items.find((page) => page.cuid === progress.next_lesson) : undefined;
@@ -211,49 +223,61 @@ export function PageList({
   return (
     <section
       ref={container}
+      data-focus-place
       tabIndex={-1}
       aria-label={isCourse ? `Lessons of ${space.name}` : `Pages of ${space.name}`}
       className={cn('flex flex-col gap-4', focusTargetClasses)}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted">
-          {items.length === 1 ? `1 ${noun}` : `${items.length} ${noun}s`}
-          {isCourse && progress && progress.total > 0 && ` · ${progress.completed} of ${progress.total} done`}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {isCourse && courseLink && (
-            <Link href={href(courseLink.page)} className={buttonClasses({ variant: canManagePages ? 'secondary' : 'primary' })}>
-              {courseLink.label}
-              <FaArrowRight aria-hidden="true" />
-            </Link>
-          )}
-          {canManagePages && (
-            <>
-              <Button variant="secondary" onClick={() => setEditor({ mode: 'section' })}>
-                <FaHeading aria-hidden="true" />
-                Add a section
-              </Button>
-              <Button onClick={() => setEditor({ mode: itemMode })}>
-                <FaPlus aria-hidden="true" />
-                {isCourse ? 'Add a lesson' : 'Add a page'}
-              </Button>
-            </>
-          )}
+      {!isEmpty && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted">
+            {items.length > 0 && (items.length === 1 ? `1 ${noun}` : `${items.length} ${noun}s`)}
+            {isCourse && progress && progress.total > 0 && ` · ${progress.completed} of ${progress.total} done`}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {isCourse && courseLink && (
+              <Link href={href(courseLink.page)} className={buttonClasses({ variant: canManagePages ? 'secondary' : 'primary' })}>
+                {courseLink.label}
+                <FaArrowRight aria-hidden="true" />
+              </Link>
+            )}
+            {canManagePages && (
+              <>
+                <Button variant="secondary" onClick={() => setEditor({ mode: 'section' })}>
+                  <FaHeading aria-hidden="true" />
+                  Add a section
+                </Button>
+                <Button onClick={() => setEditor({ mode: itemMode })}>
+                  <FaPlus aria-hidden="true" />
+                  {addWords}
+                </Button>
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
-      {pages.length === 0 ? (
+      {isEmpty ? (
         <EmptyState
+          titleAs="h2"
           icon={isCourse ? '🎓' : '📄'}
           title={isCourse ? 'No lessons yet' : 'No pages yet'}
-          description={
-            canManagePages
-              ? isCourse
-                ? 'Add sections and lessons, with a video each when you want.'
-                : 'Write the first page: a welcome, the rules, a guide.'
-              : isCourse
-                ? 'The lessons of this course will show here, in order.'
-                : 'The pages of this space will show here.'
+          description={!canManagePages ? readerWords : community.visibility === 'personal' ? personalWords : managerWords}
+          action={
+            canManagePages && (
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button className="min-h-11 md:min-h-10" onClick={() => setEditor({ mode: itemMode })}>
+                  <FaPlus aria-hidden="true" />
+                  {addWords}
+                </Button>
+                {isCourse && (
+                  <Button variant="secondary" className="min-h-11 md:min-h-10" onClick={() => setEditor({ mode: 'section' })}>
+                    <FaHeading aria-hidden="true" />
+                    Add a section
+                  </Button>
+                )}
+              </div>
+            )
           }
         />
       ) : (

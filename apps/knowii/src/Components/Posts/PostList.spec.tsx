@@ -5,6 +5,7 @@ import type { Community, Post, Space } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { PostList } from './PostList';
 import { menuEntries } from '@/test-utils/content-menu';
+import { VisitorProvider } from '@/Components/Reader/Reader';
 import { dropAndReconnect, emitSocketEvent } from '@/test-utils/fake-echo';
 
 vi.mock('@inertiajs/react', () => ({
@@ -29,7 +30,7 @@ vi.mock('@inertiajs/react', () => ({
 beforeAll(() => {
   // Ziggy's route() helper is a global in the app
   Object.defineProperty(globalThis, 'route', {
-    value: (_name: string, params: Record<string, string>) =>
+    value: (_name: string, params: Record<string, string> = {}) =>
       params['username']
         ? `/community/${params['communitySlug']}/member/${params['username']}`
         : `/community/${params['communitySlug']}/space/${params['spaceSlug']}/post/${params['postSlug']}`,
@@ -404,5 +405,80 @@ describe('PostList live updates (#1180)', () => {
     act(() => emitSocketEvent(channel, 'space.reactions.changed', { space_cuid: 's1', post_cuid: 'p2', comment_cuid: 'c1' }));
 
     expect(get).not.toHaveBeenCalled();
+  });
+});
+
+describe('the first post (#1575, #1589)', () => {
+  const live = 'community.c1.space.s1';
+  const emptyList = (props: Partial<React.ComponentProps<typeof PostList>> = {}, visitor = false) => (
+    <AppDataProvider>
+      <VisitorProvider value={visitor}>
+        <PostList
+          community={community}
+          space={space}
+          initialPosts={{ items: [], pagination: pagination(null, 0) }}
+          canContribute={false}
+          canReact={false}
+          {...props}
+        />
+      </VisitorProvider>
+    </AppDataProvider>
+  );
+  const membersPost = { ...space, posting_policy: 'members' } as Space;
+
+  it('has its button in the box, once, and it opens the composer', async () => {
+    render(emptyList({ canContribute: true }));
+
+    expect(screen.getByRole('heading', { level: 2, name: 'No posts yet' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Write the first post']);
+    await userEvent.click(screen.getByRole('button', { name: 'Write the first post' }));
+    expect(await screen.findByRole('dialog', { name: 'New post in General' })).toBeInTheDocument();
+  });
+
+  it('says who sees it in a personal community', () => {
+    render(emptyList({ canContribute: true, community: { ...community, visibility: 'personal' } }));
+    expect(screen.getByText('Write the first post. Only you see it.')).toBeInTheDocument();
+  });
+
+  it('is no button for a person who cannot post', () => {
+    render(emptyList());
+    expect(screen.getByText('Posts and their comments will show here.')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('is a way to sign in for a visitor, once, where members post', () => {
+    const { unmount } = render(emptyList({ space: membersPost }, true));
+    expect(screen.getAllByRole('link', { name: 'Sign in to post' })).toHaveLength(1);
+    expect(screen.queryByRole('button')).toBeNull();
+    unmount();
+
+    render(emptyList({ space: { ...membersPost, posting_policy: 'moderators' } }, true));
+    expect(screen.queryByRole('link', { name: 'Sign in to post' })).toBeNull();
+  });
+
+  it('leaves the box for the header once there is a post', () => {
+    render(emptyList({ canContribute: true, initialPosts: { items: [post('p1', 'Hello')], pagination: pagination(null, 1) } }));
+    expect(screen.getByRole('button', { name: 'New post' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Write the first post' })).toBeNull();
+  });
+
+  it('does not say "No posts yet" beside the first post of another person, and keeps the focus in the list', async () => {
+    render(emptyList({ canContribute: true }));
+    screen.getByRole('button', { name: 'Write the first post' }).focus();
+
+    act(() => emitSocketEvent(live, 'space.post.created', { space_cuid: 's1', post_cuid: 'p9' }));
+
+    expect(screen.getByRole('button', { name: '1 new post' })).toBeInTheDocument();
+    expect(screen.queryByText('No posts yet')).toBeNull();
+    expect(screen.getByRole('button', { name: 'New post' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Posts in General' })).toHaveFocus();
+  });
+
+  it('says where the focus goes after it: to the first item of the list', () => {
+    render(emptyList({ canContribute: true, initialPosts: { items: [post('p1', 'Hello')], pagination: pagination(null, 1) } }));
+    const list = screen.getByRole('region', { name: 'Posts in General' });
+    expect(list).toHaveAttribute('data-focus-place');
+    expect(list.querySelector('[data-list-item] a[href]')).toHaveTextContent('Hello');
   });
 });

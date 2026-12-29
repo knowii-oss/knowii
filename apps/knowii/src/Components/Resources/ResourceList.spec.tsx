@@ -272,3 +272,50 @@ describe('ResourceList', () => {
     expect(list).toHaveBeenLastCalledWith('c1', 's1', 24, 48);
   });
 });
+
+describe('the first resource (#1575, #1589)', () => {
+  const emptyList = (props: Partial<React.ComponentProps<typeof ResourceList>> = {}, visitor = false) => (
+    <AppDataProvider>
+      <VisitorProvider value={visitor}>
+        <ResourceList community={community} space={space} initialResources={page([])} canContribute={false} {...props} />
+      </VisitorProvider>
+    </AppDataProvider>
+  );
+
+  it('has its button in the box, once, without a count of nothing', async () => {
+    render(emptyList({ canContribute: true }));
+
+    expect(screen.getByRole('heading', { level: 2, name: 'No resources yet' })).toBeInTheDocument();
+    expect(screen.queryByText('0 resources')).toBeNull();
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Add a resource']);
+    await userEvent.click(screen.getByRole('button', { name: 'Add a resource' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('says who sees it in a personal community', () => {
+    render(emptyList({ canContribute: true, community: { ...community, visibility: 'personal' } }));
+    expect(screen.getByText('Add the first useful link. Only you see it.')).toBeInTheDocument();
+  });
+
+  it('has the way to sign in once for a visitor, in the box', () => {
+    render(emptyList({ space: { ...space, posting_policy: 'members' } }, true));
+    expect(screen.getAllByRole('link', { name: 'Sign in to add a resource' })).toHaveLength(1);
+  });
+
+  it('says the number when the first one arrives, and the list keeps the focus of the box', async () => {
+    apiHolds(resource('b', 'First of all'));
+    const { container } = render(emptyList({ canContribute: true }));
+    // The live region is there before its text: a screen reader hears the change
+    const count = container.querySelector('[aria-live="polite"]');
+    expect(count).toBeEmptyDOMElement();
+    screen.getByRole('button', { name: 'Add a resource' }).focus();
+
+    act(() => emitSocketEvent(CHANNEL, 'community.resource.created', ids('b')));
+
+    expect(await screen.findByText('1 resource')).toBe(count);
+    expect(screen.getByRole('region', { name: 'Resources in Cool links' })).toHaveFocus();
+    expect(screen.getAllByRole('button', { name: 'Add a resource' })).toHaveLength(1);
+    expect(screen.getByRole('region', { name: 'Resources in Cool links' }).querySelector('[data-list-item] a[href]')).not.toBeNull();
+    expect(screen.getByRole('region', { name: 'Resources in Cool links' })).toHaveAttribute('data-focus-place');
+  });
+});

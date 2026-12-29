@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Dialog } from './Dialog';
 import { Drawer } from './Drawer';
-import { RETURN_DELAY_MS, useReturnFocus } from './use-return-focus';
+import { RETURN_DELAY_MS, useFocusAfterEmptyBox, useReturnFocus } from './use-return-focus';
 
 function Harness({ open }: { open: boolean }) {
   useReturnFocus(open);
@@ -197,5 +197,43 @@ describe('useReturnFocus (#1301)', () => {
 
       expect(side).toHaveFocus();
     });
+  });
+});
+
+describe('useFocusAfterEmptyBox (#1575)', () => {
+  function LiveList({ items }: { items: string[] }) {
+    const list = useRef<HTMLElement>(null);
+    useFocusAfterEmptyBox(list, items.length === 0);
+    return (
+      <>
+        <a href="#side">Side column</a>
+        <section ref={list} tabIndex={-1} aria-label="Posts">
+          {items.length === 0 ? <button type="button">Write the first post</button> : items.map((item) => <p key={item}>{item}</p>)}
+        </section>
+      </>
+    );
+  }
+
+  it('gives the focus to the list when a live update takes the box and its button away', () => {
+    const { rerender } = render(<LiveList items={[]} />);
+    screen.getByRole('button', { name: 'Write the first post' }).focus();
+    rerender(<LiveList items={['Hello']} />);
+    expect(screen.getByRole('region', { name: 'Posts' })).toHaveFocus();
+  });
+
+  it('leaves the focus where it is when it was not in the box', () => {
+    const { rerender } = render(<LiveList items={[]} />);
+    const side = screen.getByRole('link', { name: 'Side column' });
+    side.focus();
+    rerender(<LiveList items={['Hello']} />);
+    expect(side).toHaveFocus();
+  });
+
+  it('takes no focus when nothing had it', () => {
+    const { rerender } = render(<LiveList items={[]} />);
+    screen.getByRole('link', { name: 'Side column' }).focus();
+    (document.activeElement as HTMLElement).blur();
+    rerender(<LiveList items={['Hello']} />);
+    expect(document.body).toHaveFocus();
   });
 });
