@@ -70,11 +70,15 @@ final class PlansCheck
      * What the operator wants to know about a file that is right
      *
      * @param  PlansRow  $read
+     * @param  bool  $withCommunities  Whether to compare it with the communities. Not while the plans are off: nothing reads them then
      * @return list<string>
      */
-    public static function warnings(array $read): array
+    public static function warnings(array $read, bool $withCommunities): array
     {
         $warnings = self::ofLastDays($read['exempt']);
+        if (! $withCommunities) {
+            return $warnings;
+        }
         try {
             return [...$warnings, ...self::ofCommunities(array_column($read['exempt'], 'community')), ...self::ofPlans(array_map(Plan::of(...), $read['plans'], array_keys($read['plans'])))];
         } catch (QueryException) {
@@ -163,10 +167,9 @@ final class PlansCheck
     private static function ofPlans(array $plans): array
     {
         $warnings = [];
-        $needed = CommunityPlan::keysInUse();
         foreach (Plans::all() as $index => $now) {
             // A plan that communities need and that is not in the file is a mistake, and no warning
-            $next = array_find($plans, static fn (Plan $plan): bool => $plan->key === $now->key) ?? (array_key_exists($now->key, $needed) ? null : $plans[0]);
+            $next = array_find($plans, static fn (Plan $plan): bool => $plan->key === $now->key) ?? (array_key_exists($now->key, CommunityPlan::keysInUse()) ? null : $plans[0]);
             if ($next === null) {
                 continue;
             }

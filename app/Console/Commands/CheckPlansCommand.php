@@ -53,10 +53,11 @@ class CheckPlansCommand extends Command
         }
 
         $this->line(OutputFormatter::escape('The file is right. Plans: '.implode(', ', array_column($read['plans'], 'name')).'. Packs: '.count($read['packs']).'. Exemptions: '.count($read['exempt']).'.'));
-        if (Features::isSwitchedOff(KnowiiFeature::Plans)) {
+        $isOff = Features::isSwitchedOff(KnowiiFeature::Plans);
+        if ($isOff) {
             $this->warn('- This instance has no plans, because FEATURES_OFF names them. The start still reads the file, so a mistake in it still stops the start.');
         }
-        foreach (PlansCheck::warnings($read) as $warning) {
+        foreach (PlansCheck::warnings($read, withCommunities: ! $isOff) as $warning) {
             $this->warn(OutputFormatter::escape('- '.$warning));
         }
 
