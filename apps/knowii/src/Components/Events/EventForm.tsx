@@ -406,8 +406,9 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
   const [freeStarts, setFreeStarts] = useState<Date[]>([]);
   // The refusal above the buttons, when it is one of the plan of the community (#1910)
   const [ofPlan, setOfPlan] = useState<PlanNotice | null>(null);
-  // The same words under "Where", for a page from before the end of the plan. The next answer of the server about the rooms counts more
-  const [learned, setLearned] = useState<{ notice: PlanNotice; rooms: EventFormRooms | null } | null>(null);
+  // The same words under "Where", for a page from before the end of the plan. The next answer of the server for this page counts more
+  const [learned, setLearned] = useState<PlanNotice | null>(null);
+  useEffect(() => router.on('success', () => setLearned(null)), []);
   const [chosenStart, setChosenStart] = useState('');
   // A question before a save goes on. Its words stay while it closes
   const [roomQuestion, setRoomQuestion] = useState<{ words: string; answer: (isYes: boolean) => void } | null>(null);
@@ -427,7 +428,7 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
   const [startedInRoom] = useState(where === 'room');
   const inRoom = where === 'room';
   // Nothing to say about the plan while the event goes elsewhere, and the choice "Here" is still open
-  const planNotice = rooms === null || inRoom ? (noRooms ?? (learned?.rooms === rooms ? learned?.notice : undefined)) : undefined;
+  const planNotice = inRoom || rooms === null ? (noRooms ?? (inRoom ? learned : null) ?? undefined) : undefined;
   // The address that the person typed comes back with "At another address"
   const typedAddress = useRef(initial.meeting_url);
 
@@ -453,7 +454,7 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
     }
     setFreeStarts([]);
     if (ofPlan !== null) {
-      setLearned({ notice: ofPlan, rooms });
+      setLearned(ofPlan);
       setOfPlan(null);
     }
     // A hidden field never stops a save
@@ -1142,25 +1143,28 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
       <fieldset className="flex flex-col gap-4 rounded-xl border border-border p-4">
         <legend className="px-1 text-base font-extrabold">{EVENT_WORDS.where}</legend>
         <div className="flex flex-col gap-1">
-          {([...(rooms === null && noRooms === undefined ? [] : ['room' as const]), 'address', 'place'] as const).map((value) => (
-            <label
-              key={value}
-              className="flex min-h-11 cursor-pointer items-center gap-3 has-disabled:cursor-not-allowed has-disabled:text-muted md:min-h-0 md:py-1"
-            >
-              <Radio
-                name="event-where"
-                value={value}
-                checked={where === value}
-                disabled={value === 'room' && rooms === null}
-                onChange={() => chooseWhere(value)}
-                aria-describedby={describedBy(
-                  value === 'room' && planNotice !== undefined && 'event-room-plan',
-                  value === 'room' && inRoom && 'event-room-size',
-                )}
-              />
-              {WHERE_LABELS[value]}
-            </label>
-          ))}
+          {/* The rooms can go while the form is open: a chosen "Here" stays, or no choice would be there */}
+          {([...(rooms === null && noRooms === undefined && !inRoom ? [] : ['room' as const]), 'address', 'place'] as const).map(
+            (value) => (
+              <label
+                key={value}
+                className="flex min-h-11 cursor-pointer items-center gap-3 has-disabled:cursor-not-allowed has-disabled:text-muted md:min-h-0 md:py-1"
+              >
+                <Radio
+                  name="event-where"
+                  value={value}
+                  checked={where === value}
+                  disabled={value === 'room' && rooms === null}
+                  onChange={() => chooseWhere(value)}
+                  aria-describedby={describedBy(
+                    value === 'room' && planNotice !== undefined && 'event-room-plan',
+                    value === 'room' && inRoom && 'event-room-size',
+                  )}
+                />
+                {WHERE_LABELS[value]}
+              </label>
+            ),
+          )}
         </div>
         {/* As the line under it: it comes and goes with the choice */}
         <div role="status" aria-live="polite" className="empty:sr-only">

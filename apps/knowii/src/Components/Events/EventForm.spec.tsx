@@ -14,7 +14,7 @@ import { EventForm } from './EventForm';
 const NOT_AN_ADDRESS = ['java', 'script:alert(1)'].join('');
 
 type BeforeVisit = (event: { detail: { visit: object }; preventDefault: () => void }) => void;
-const shared = vi.hoisted(() => ({ visit: vi.fn(), guards: new Set<unknown>() }));
+const shared = vi.hoisted(() => ({ visit: vi.fn(), guards: new Set<unknown>(), answered: new Set<() => void>() }));
 
 vi.mock('@inertiajs/react', () => ({
   Link: ({
@@ -33,9 +33,10 @@ vi.mock('@inertiajs/react', () => ({
   ),
   router: {
     visit: shared.visit,
-    on: (_name: string, guard: unknown) => {
-      shared.guards.add(guard);
-      return () => shared.guards.delete(guard);
+    on: (name: string, listener: () => void) => {
+      const listeners: Set<unknown> = name === 'success' ? shared.answered : shared.guards;
+      listeners.add(listener);
+      return () => listeners.delete(listener);
     },
   },
   // Nobody is signed in for the editor: it keeps no text in the browser
@@ -2170,6 +2171,7 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       const { container } = renderForm({ noRooms: NOTICE, permissions: OWNER });
 
       expect(here()).toBeDisabled();
+      expect(here().closest('label')).toHaveClass('has-disabled:text-muted');
       expect(here()).not.toBeChecked();
       expect(here()).toHaveAccessibleDescription(NOTICE.message);
       expect(choice('At another address')).toBeChecked();
@@ -2321,8 +2323,26 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       expect(screen.getByLabelText('Title')).toHaveValue('Office hour');
     });
 
-    it('forgets the words of a refusal when the server says something new about the rooms', async () => {
-      const page = (rooms: EventFormRooms) => (
+    it('forgets the words of a refusal at the next answer of the server for the page', async () => {
+      create.mockResolvedValueOnce(refusal());
+      const { unmount } = renderForm({ rooms: ROOMS, permissions: OWNER });
+      fillTimes();
+      await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+      await waitFor(() => expect(links()).toHaveLength(1));
+      await userEvent.click(choice('At another address'));
+      await userEvent.click(here());
+      expect(where()).toHaveTextContent(NOTICE.message);
+      // The rooms are the same as before: only the answer says that it is new
+      act(() => shared.answered.forEach((listener) => listener()));
+      expect(where()).not.toHaveTextContent(NOTICE.message);
+      expect(here()).toBeChecked();
+      unmount();
+      expect(shared.answered.size).toBe(0);
+    });
+
+    it('keeps the chosen room of a host when the rooms go, also without a notice', async () => {
+      create.mockResolvedValueOnce(refusal({}));
+      const page = (rooms: EventFormRooms | null) => (
         <AppDataProvider>
           <main>
             <h1 id="event-form-title">New event</h1>
@@ -2332,22 +2352,115 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
               event={null}
               timeZones={ZONES}
               rooms={rooms}
+              permissions={HOST}
+              currentUser={ME}
+            />
+          </main>
+        </AppDataProvider>
+      );
+      const { rerender } = render(page(ROOMS));
+      expect(here()).toBeChecked();
+      rerender(page(null));
+      expect(here()).toBeChecked();
+      expect(here()).toBeDisabled();
+      expect(where()).not.toHaveTextContent(NOTICE.message);
+      // The person sees "Here", so the save asks for it, and the words of the refusal go with another choice
+      fillTimes();
+      await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+      await waitFor(() => expect(formError()).toHaveTextContent(NOTICE.message));
+      expect(create.mock.calls[0]?.[2]).toMatchObject({ has_room: true, state: 'published' });
+      await userEvent.click(choice('At another address'));
+      expect(formError()).toBeEmptyDOMElement();
+      expect(where()).not.toHaveTextContent(NOTICE.message);
+      expect(screen.queryByRole('radio', { name: 'Here, in a live room' })).toBeNull();
+    });
+
+    it('asks for the room that the person chose also when the plan ended before the save of an event', async () => {
+      update.mockResolvedValueOnce(refusal());
+      const event = eventFixture('e1', 'Weekly review', { host: ME, meeting_url: 'https://meet.example.com/x' });
+      const page = (rooms: EventFormRooms | null, noRooms?: PlanNotice) => (
+        <AppDataProvider>
+          <main>
+            <h1 id="event-form-title">Edit the event</h1>
+            <EventForm
+              community={eventsCommunity}
+              space={eventsSpace}
+              event={event}
+              timeZones={ZONES}
+              rooms={rooms}
+              noRooms={noRooms}
               permissions={OWNER}
               currentUser={ME}
             />
           </main>
         </AppDataProvider>
       );
-      create.mockResolvedValueOnce(refusal());
       const { rerender } = render(page(ROOMS));
+      await userEvent.click(here());
+      rerender(page(null, NOTICE));
+      await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => expect(update).toHaveBeenCalledOnce());
+      expect(update.mock.calls[0]?.[3]).toEqual({ has_room: true, meeting_url: null });
+    });
+
+    it('shows the newer words of the page in the place of the ones of a refusal', async () => {
+      const event = inARoom({ state: 'draft' });
+      update.mockResolvedValue({ ok: true, message: '', data: event });
+      setState.mockResolvedValueOnce(refusal());
+      const page = (noRooms?: PlanNotice) => (
+        <AppDataProvider>
+          <main>
+            <h1 id="event-form-title">Edit the event</h1>
+            <EventForm
+              community={eventsCommunity}
+              space={eventsSpace}
+              event={event}
+              timeZones={ZONES}
+              rooms={ROOMS}
+              noRooms={noRooms}
+              permissions={OWNER}
+              currentUser={ME}
+            />
+          </main>
+        </AppDataProvider>
+      );
+      const { rerender } = render(page());
+      await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+      await waitFor(() => expect(links()).toHaveLength(1));
+      await userEvent.click(choice('In a place'));
+      await userEvent.click(here());
+      expect(where()).toHaveTextContent(NOTICE.message);
+      rerender(page({ message: 'Live rooms are in the plan Elm.' }));
+      expect(where()).toHaveTextContent('Live rooms are in the plan Elm.');
+      expect(where()).not.toHaveTextContent(NOTICE.message);
+    });
+
+    it('names the words of the plan for "Here" only', async () => {
+      create.mockResolvedValueOnce(refusal());
+      renderForm({ rooms: ROOMS, permissions: OWNER });
       fillTimes();
       await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
       await waitFor(() => expect(links()).toHaveLength(1));
       await userEvent.click(choice('At another address'));
+      expect(here()).not.toHaveAccessibleDescription();
       await userEvent.click(here());
-      expect(where()).toHaveTextContent(NOTICE.message);
-      rerender(page({ ...ROOMS }));
-      expect(where()).not.toHaveTextContent(NOTICE.message);
+      expect(here()).toHaveAccessibleDescription(expect.stringContaining(NOTICE.message));
+      expect(choice('At another address')).not.toHaveAccessibleDescription();
+      expect(choice('In a place')).not.toHaveAccessibleDescription();
+    });
+
+    it('counts another choice in "Where" as a change of a new event', async () => {
+      renderForm({ rooms: ROOMS });
+      expect(asksBeforeReload()).toBe(false);
+      await userEvent.click(choice('In a place'));
+      expect(asksBeforeReload()).toBe(true);
+    });
+
+    it.each([null, 12])('gives the places of the room while it is not larger than the ones of today: %s', (own_people) => {
+      renderForm({ rooms: { ...ROOMS, own_people }, event: inARoom({ location_visibility: 'going' }) });
+      expect(screen.getByLabelText('Limit of places')).toHaveAccessibleDescription(
+        'Leave empty for all the places of the room: 11, and one for the host.',
+      );
     });
 
     it('has no way to the plans for a host, and none is left after another refusal', async () => {

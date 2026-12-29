@@ -285,6 +285,32 @@ describe('the calls of events (#1514, ADR 0053)', () => {
       expect(result.ok).toBe(true);
     });
 
+    it('reads why a live room cannot open, with the way to the plans when there is one (#1910)', async () => {
+      const room = {
+        open: false,
+        opened_at: null,
+        opens_at: '2026-11-18T15:00:00.000000Z',
+        closes_at: null,
+        closes_because: null,
+        ended_at: null,
+        ended_because: null,
+        max_people: 12,
+        can_join: true,
+        can_run: true,
+        can_moderate: false,
+        people: [],
+      };
+      const read = async (more: object) => {
+        answer({ message: 'Room', data: { ...room, ...more } });
+        const result = await knowiiApiClient.communities.events.room.get('c1', 's1', 'e1');
+        return result.ok ? result.data : null;
+      };
+      for (const cannot_open of [{ message: 'The room cannot open.', plan_url: '/plan' }, { message: 'The room cannot open.' }]) {
+        expect((await read({ cannot_open }))?.cannot_open).toEqual(cannot_open);
+      }
+      expect(await read({})).not.toHaveProperty('cannot_open');
+    });
+
     it('reads, opens and ends the live room of an event, and acts on the people in it (#1931)', async () => {
       const room = {
         open: true,

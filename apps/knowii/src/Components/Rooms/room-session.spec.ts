@@ -3,7 +3,7 @@ import type { ApiResult } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import { EVENT_END, EVENT_START } from '@/test-utils/events';
 import { FalseMediaDevices, deviceError } from '@/test-utils/false-devices';
-import { FalseRoomApi, ROOM_IDS, refused } from '@/test-utils/false-room-api';
+import { FalseRoomApi, ROOM_IDS, refused, refusedByPlan } from '@/test-utils/false-room-api';
 import { CannotConnect } from './connection';
 import type { NoWay } from './connection';
 import { RoomSession, hasSessionEnded, nextLookIn } from './room-session';
@@ -176,6 +176,28 @@ describe('opening the room', () => {
     expect(both).toEqual(['The rooms are free at 16:30.', null]);
     expect(calls.open).toHaveBeenCalledOnce();
     expect(state()).toMatchObject({ step: 'page', opening: false });
+  });
+
+  it.each([
+    ['the room went away', () => (api.next.get = [refused(404)]), null],
+    [
+      'the room has another size',
+      () => (api.room = { can_run: true, max_people: 7 }),
+      { max_people: 7, cannot_open: { message: 'No live rooms.' } },
+    ],
+  ])('writes a refusal of the plan on the newest answer about the room: %s', async (_name, change, room) => {
+    let refuse: () => void = () => undefined;
+    vi.mocked(calls.open).mockImplementationOnce(() => new Promise((done) => (refuse = () => done(refusedByPlan('No live rooms.')))));
+    const opens = session.open();
+    change();
+    await session.look();
+    refuse();
+    expect(await opens).toBe(room === null ? 'No live rooms.' : null);
+    if (room === null) {
+      expect(state().room).toBeNull();
+    } else {
+      expect(state().room).toMatchObject(room);
+    }
   });
 
   it('does not hear an answer from before the opening', async () => {

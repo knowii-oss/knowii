@@ -1478,6 +1478,23 @@ describe('the page of an event (#1514, design 6.2)', () => {
       },
     );
 
+    it('takes the words of the plan away with the next press (#1910)', async () => {
+      const message = 'The words of the server about the live rooms.';
+      let answer: (value: { ok: true; message: string; data: SpaceEvent }) => void = () => undefined;
+      vi.spyOn(knowiiApiClient.communities.events, 'setState')
+        .mockResolvedValueOnce({ ok: false, status: 403, message, errors: { has_room: [message] }, isRule: true, isOfPlan: true })
+        .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      const event = withBody({ state: 'draft', has_room: true });
+      renderPage(event, { permissions: ALL });
+      const alert = document.querySelector<HTMLElement>('[data-slot="event-actions-error"]') as HTMLElement;
+      await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+      await waitFor(() => expect(alert).toHaveTextContent(message));
+      await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+      expect(alert).toBeEmptyDOMElement();
+      await act(async () => answer({ ok: true, message: '', data: { ...event, state: 'published' } }));
+      expect(alert).toBeEmptyDOMElement();
+    });
+
     it('keeps the focus on "Publish" while it works, and sends one request for two clicks', async () => {
       let answer: (value: { ok: true; message: string; data: SpaceEvent }) => void = () => undefined;
       const setState = vi.spyOn(knowiiApiClient.communities.events, 'setState').mockImplementation(

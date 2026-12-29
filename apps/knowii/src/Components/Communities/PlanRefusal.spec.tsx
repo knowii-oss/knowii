@@ -26,7 +26,7 @@ describe('the notice about what the plan does not give (#1910)', () => {
     expect(link).toHaveAttribute('href', '/tests/plan');
     expect(link).not.toHaveAttribute('target');
     // 44 px high on a touch screen
-    expect(link).toHaveClass('touch-target');
+    expect(link).toHaveClass('touch-target', 'mt-2');
     expect(await violations()).toEqual([]);
   });
 
