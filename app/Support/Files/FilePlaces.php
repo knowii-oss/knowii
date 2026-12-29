@@ -108,7 +108,7 @@ final class FilePlaces
             $reason = $e->getMessage();
         }
         if ($reason !== null) {
-            Log::error('Files of a row that is gone are still on their disk', ['disk' => $disk, 'path' => $path, 'reason' => $reason]);
+            Log::error('Files that a delete could not take are still on their disk', ['disk' => $disk, 'path' => $path, 'reason' => $reason]);
         }
 
         return $reason === null;

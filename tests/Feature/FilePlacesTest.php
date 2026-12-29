@@ -412,7 +412,7 @@ test('the files of a community go when one row of each kind names a disk that is
 
     // The folder of the films goes as a whole. The other two files are for the operator
     expect($left())->toBe([3, 1, 0]);
-    Log::shouldHaveReceived('error')->with('Files of a row that is gone are still on their disk', Mockery::on(static fn (array $context): bool => $context['disk'] === 'gone'))->times(3);
+    Log::shouldHaveReceived('error')->with('Files that a delete could not take are still on their disk', Mockery::on(static fn (array $context): bool => $context['disk'] === 'gone'))->times(3);
 });
 
 test('the export of a community goes on when a disk is not in the configuration', function () {
@@ -692,7 +692,7 @@ test('a delete that the disk refuses is an error in the log', function () {
 
     FilePlaces::deleteFile('public', 'avatars/a.webp');
 
-    Log::shouldHaveReceived('error')->with('Files of a row that is gone are still on their disk', ['disk' => 'public', 'path' => 'avatars/a.webp', 'reason' => 'The disk refused'])->once();
+    Log::shouldHaveReceived('error')->with('Files that a delete could not take are still on their disk', ['disk' => 'public', 'path' => 'avatars/a.webp', 'reason' => 'The disk refused'])->once();
 });
 
 test('the migration stops before its first change when the configuration does not have the disk of the setting', function () {
