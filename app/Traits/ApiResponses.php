@@ -5,6 +5,7 @@ namespace App\Traits;
 use App\Enums\KnowiiApiResponseCategory;
 use App\Enums\KnowiiApiResponseType;
 use App\Http\Controllers\API\KnowiiApiResponse;
+use App\Support\StandardRefusals;
 use BackedEnum;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -61,37 +62,43 @@ trait ApiResponses
     }
 
     /**
-     * Return an authentication issue response.
+     * Return an authentication issue response. Words that the application wrote for the person are `business` (ADR 0011): a screen
+     * shows them. The standard text of the framework stays `security`.
      *
      * @param  array<string, bool|int|string|array<string, int|null>|list<string>|null>|null  $metadata
      * @param  array<string, array<int, string>>|null  $errorDetails
      */
     final public static function authenticationIssue(string $message, ?array $metadata = null, ?array $errorDetails = []): JsonResponse
     {
-        $knowiiResponse = new KnowiiApiResponse(KnowiiApiResponseCategory::Security, KnowiiApiResponseType::AuthenticationIssue, $message, $metadata, null, $errorDetails);
+        $category = StandardRefusals::holds($message) ? KnowiiApiResponseCategory::Security : KnowiiApiResponseCategory::Business;
+        $knowiiResponse = new KnowiiApiResponse($category, KnowiiApiResponseType::AuthenticationIssue, $message, $metadata, null, $errorDetails);
 
         return response()->json($knowiiResponse->jsonSerialize(), Response::HTTP_UNAUTHORIZED);
     }
 
     /**
-     * Return an authorization issue response.
+     * Return an authorization issue response, with the same rule for the category as `authenticationIssue()`.
      *
      * @param  array<string, bool|int|string|array<string, int|null>|list<string>|null>|null  $metadata
      * @param  array<string, array<int, string>>|null  $errorDetails
      */
     final public static function authorizationIssue(string $message, ?array $metadata = null, ?array $errorDetails = []): JsonResponse
     {
-        $knowiiResponse = new KnowiiApiResponse(KnowiiApiResponseCategory::Security, KnowiiApiResponseType::AuthorizationIssue, $message, $metadata, null, $errorDetails);
+        $category = StandardRefusals::holds($message) ? KnowiiApiResponseCategory::Security : KnowiiApiResponseCategory::Business;
+        $knowiiResponse = new KnowiiApiResponse($category, KnowiiApiResponseType::AuthorizationIssue, $message, $metadata, null, $errorDetails);
 
         return response()->json($knowiiResponse->jsonSerialize(), Response::HTTP_FORBIDDEN);
     }
 
     /**
      * Return a not found issue response.
+     *
+     * @param  ?string  $message  Words that the application writes for the person; null: the standard text
      */
-    final public static function notFoundIssue(string $message = 'Not found'): JsonResponse
+    final public static function notFoundIssue(?string $message = null): JsonResponse
     {
-        $knowiiResponse = new KnowiiApiResponse(KnowiiApiResponseCategory::Technical, KnowiiApiResponseType::NotFound, $message, null, null, null);
+        $category = $message === null ? KnowiiApiResponseCategory::Technical : KnowiiApiResponseCategory::Business;
+        $knowiiResponse = new KnowiiApiResponse($category, KnowiiApiResponseType::NotFound, $message ?? 'Not found', null, null, null);
 
         return response()->json($knowiiResponse->jsonSerialize(), Response::HTTP_NOT_FOUND);
     }
@@ -111,13 +118,13 @@ trait ApiResponses
     }
 
     /**
-     * Return an unsupported media type response (the request body was not JSON).
+     * Return an unsupported media type response (the request body was not JSON). Its text is for the person who writes a program.
      *
      * @param  array<string, bool|int|string|array<string, int|null>|list<string>|null>|null  $metadata
      */
     final public static function unsupportedMediaTypeIssue(string $message = 'Only JSON input is accepted. Please set the Content-Type header to application/json.', ?array $metadata = null): JsonResponse
     {
-        $knowiiResponse = new KnowiiApiResponse(KnowiiApiResponseCategory::Business, KnowiiApiResponseType::UnsupportedMediaType, $message, $metadata, null, null);
+        $knowiiResponse = new KnowiiApiResponse(KnowiiApiResponseCategory::Technical, KnowiiApiResponseType::UnsupportedMediaType, $message, $metadata, null, null);
 
         return response()->json($knowiiResponse->jsonSerialize(), Response::HTTP_UNSUPPORTED_MEDIA_TYPE);
     }
@@ -164,6 +171,9 @@ trait ApiResponses
             Response::HTTP_TOO_MANY_REQUESTS => [KnowiiApiResponseCategory::Security, KnowiiApiResponseType::TooManyRequests],
             default => [KnowiiApiResponseCategory::Technical, KnowiiApiResponseType::HttpIssue],
         };
+
+        // Words for the person: a screen shows them (ADR 0011)
+        $category = $message === null ? $category : KnowiiApiResponseCategory::Business;
 
         // WARNING: never use the message of an exception of the framework: it can expose internal details
         $message ??= Response::$statusTexts[$statusCode] ?? 'HTTP error';

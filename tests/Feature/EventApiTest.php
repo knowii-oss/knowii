@@ -449,7 +449,7 @@ test('the changes of the state of an event are limited per member, and the refus
         $state()->assertOk();
     }
 
-    $state()->assertStatus(429)->assertJsonPath('message', 'Too many tries. Please wait a minute, then try again.')->assertHeader('Retry-After');
+    $state()->assertStatus(429)->assertJsonPath('category', 'business')->assertJsonPath('message', 'Too many tries. Please wait a minute, then try again.')->assertHeader('Retry-After');
     // Another person has a count of their own
     $this->actingAs($this->c['owner']);
     $state()->assertOk();

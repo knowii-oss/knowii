@@ -140,7 +140,7 @@ test('the answers of the refusals: 400, 403, 422 and 429', function () {
         ->assertJsonPath('message', $this->c['owner']->name.' runs this community, so its team cannot decide on what they write. To report it, write to Example Ltd (Ireland), who runs this platform: operator@example.com.');
 
     RateLimiter::increment('reports-daily:'.$this->c['member']->id.':'.$this->c['community']->id, 86400, 10);
-    rpaReport(rpaPostBody())->assertStatus(429)->assertHeader('Retry-After')
+    rpaReport(rpaPostBody())->assertStatus(429)->assertHeader('Retry-After')->assertJsonPath('category', 'business')
         ->assertJsonPath('message', 'You sent many reports today. You can send more tomorrow, or write to operator@example.com.');
 });
 
@@ -150,7 +150,7 @@ test('the limit of reports in one minute answers in words for the dialog', funct
         rpaReport(rpaPostBody())->assertSuccessful();
     }
 
-    rpaReport(rpaPostBody())->assertStatus(429)->assertHeader('Retry-After')
+    rpaReport(rpaPostBody())->assertStatus(429)->assertHeader('Retry-After')->assertJsonPath('category', 'business')
         ->assertJsonPath('message', 'You sent several reports in a short time. Wait a minute, then send again.');
 });
 

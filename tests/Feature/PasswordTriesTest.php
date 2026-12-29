@@ -197,7 +197,7 @@ test('the fifth wrong password of a session ends that session, and the session o
     // The fifth one ends the session: the sign-in page, which says why, or a 401 for a call of the API
     $last = passwordTry($place, $another, 'wrong-5', $member);
     if ($api) {
-        $last->assertUnauthorized()->assertJsonPath('type', KnowiiApiResponseType::AuthenticationIssue->value)->assertJsonPath('message', PASSWORD_TRIES_SIGN_IN_AGAIN);
+        $last->assertUnauthorized()->assertJsonPath('type', KnowiiApiResponseType::AuthenticationIssue->value)->assertJsonPath('message', PASSWORD_TRIES_SIGN_IN_AGAIN)->assertJsonPath('category', 'business');
     } else {
         $last->assertRedirect(route('login'));
     }

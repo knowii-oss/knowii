@@ -66,7 +66,7 @@ const LESSON_COMMENTS_OPEN = ['list' => 200, 'write' => 201, 'react' => 200, 'wh
 test('before the quiz, a member reads how many comments there are, and nothing else', function () {
     expect(lessonCommentsAsSeenBy($this->c['member'], $this->quizLesson))->toBe(LESSON_COMMENTS_CLOSED);
     previewAsk($this->c['member'], 'POST', lessonCommentsPath($this->quizLesson), ['body' => 'Hello'])
-        ->assertForbidden()->assertJsonPath('message', 'Answer the quiz first. The comments can give its answers away.');
+        ->assertForbidden()->assertJsonPath('category', 'business')->assertJsonPath('message', 'Answer the quiz first. The comments can give its answers away.');
 });
 
 test('one attempt opens the comments, also when the member did not pass', function (bool $passes) {
