@@ -1,0 +1,217 @@
+import type { ClosedBecause, ConnectedPerson, ConnectionPlace, RoomConnection, RoomSource } from '@/Components/Rooms/connection';
+import { CannotConnect, NotAllowed, WatchedConnection } from '@/Components/Rooms/connection';
+
+interface FalsePlace {
+  room: string;
+  cuid: string;
+  signedAt: number;
+  endsAt: number;
+  isOurs: boolean;
+}
+
+const seconds = (): number => Math.floor(Date.now() / 1000);
+
+/**
+ * A media server in memory, for the tests of the live room. It refuses what the real one refuses: room-contract.ts runs against both
+ */
+export class FalseMediaServer {
+  readonly #rooms = new Set<string>();
+  readonly #people = new Map<string, FalseConnection>();
+  readonly #rights = new Set<string>();
+  readonly #goodFrom = new Map<string, number>();
+  #count = 0;
+
+  openRoom(): string {
+    const room = `room-${(this.#count += 1)}`;
+    this.#rooms.add(room);
+    return room;
+  }
+
+  sign(room: string, cuid: string, { lasts = 120, isOurs = true } = {}): ConnectionPlace {
+    const place: FalsePlace = { room, cuid, signedAt: seconds(), endsAt: seconds() + lasts, isOurs };
+    return { url: 'wss://rooms.test', token: JSON.stringify(place) };
+  }
+
+  allowCamera(room: string, cuid: string, isAllowed: boolean): void {
+    const key = `${room}/${cuid}`;
+    if (isAllowed) {
+      this.#rights.add(key);
+    } else {
+      this.#rights.delete(key);
+      this.#people.get(key)?.stopSending('camera');
+    }
+  }
+
+  mute(room: string, cuid: string): void {
+    this.#people.get(`${room}/${cuid}`)?.stopSending('microphone');
+  }
+
+  remove(room: string, cuid: string): void {
+    this.#goodFrom.set(`${room}/${cuid}`, seconds() + 1);
+    this.#people.get(`${room}/${cuid}`)?.end('out');
+  }
+
+  endRoom(room: string): void {
+    this.#rooms.delete(room);
+    this.inRoom(room).forEach((one) => one.end('over'));
+  }
+
+  // The rest is for FalseConnection
+
+  enter(token: string, connection: FalseConnection): { room: string; cuid: string } {
+    const place = JSON.parse(token) as FalsePlace;
+    const key = `${place.room}/${place.cuid}`;
+    if (!place.isOurs || place.endsAt < seconds() || place.signedAt < (this.#goodFrom.get(key) ?? 0) || !this.#rooms.has(place.room)) {
+      throw new CannotConnect('place');
+    }
+    this.#people.get(key)?.end('elsewhere');
+    // A place gives no camera
+    this.#rights.delete(key);
+    this.#people.set(key, connection);
+    return place;
+  }
+
+  goOut(room: string, cuid: string, connection: FalseConnection): void {
+    if (this.#people.get(`${room}/${cuid}`) === connection) {
+      this.#people.delete(`${room}/${cuid}`);
+    }
+    this.tell(room);
+  }
+
+  maySend(room: string, cuid: string, source: RoomSource): boolean {
+    return source === 'microphone' || (source === 'camera' && this.#rights.has(`${room}/${cuid}`));
+  }
+
+  inRoom(room: string): FalseConnection[] {
+    return [...this.#people].filter(([key]) => key.startsWith(`${room}/`)).map(([, connection]) => connection);
+  }
+
+  tell(room: string): void {
+    this.inRoom(room).forEach((one) => one.look());
+  }
+}
+
+export class FalseConnection extends WatchedConnection implements RoomConnection {
+  readonly #server: FalseMediaServer;
+  #here: { room: string; cuid: string } | null = null;
+  readonly #sent = new Map<RoomSource, MediaStreamTrack>();
+  /**
+   * What a test says about this person: that they speak, or that their connection is weak
+   */
+  #more: Partial<Pick<ConnectedPerson, 'speaking' | 'weak'>> = {};
+
+  constructor(server: FalseMediaServer) {
+    super();
+    this.#server = server;
+  }
+
+  readonly unlockSound = (): Promise<void> => Promise.resolve(this.set({ soundWaits: false }));
+
+  readonly connect = async (place: ConnectionPlace): Promise<void> => {
+    this.set({ status: 'connecting' });
+    await Promise.resolve();
+    try {
+      this.#here = this.#server.enter(place.token, this);
+    } catch (error) {
+      this.set({ status: 'new' });
+      throw error;
+    }
+    this.set({ status: 'open' });
+    this.#server.tell(this.#here.room);
+  };
+
+  readonly send = async (source: RoomSource, track: MediaStreamTrack | null): Promise<void> => {
+    await Promise.resolve();
+    if (this.#here === null) {
+      return;
+    }
+    if (track === null) {
+      this.#sent.delete(source);
+    } else if (this.#server.maySend(this.#here.room, this.#here.cuid, source)) {
+      this.#sent.set(source, track);
+    } else {
+      throw new NotAllowed(source);
+    }
+    this.#server.tell(this.#here.room);
+  };
+
+  readonly show = (cuid: string, source: 'camera' | 'screen', element: HTMLVideoElement): (() => void) => {
+    const track =
+      this.#here === null
+        ? undefined
+        : this.#server
+            .inRoom(this.#here.room)
+            .find((one) => one.cuid === cuid)
+            ?.sent(source);
+    element.srcObject = track ? ({ id: track.id } as MediaStream) : null;
+    return () => {
+      element.srcObject = null;
+    };
+  };
+
+  readonly close = (): Promise<void> => Promise.resolve(this.end('left'));
+
+  get cuid(): string | null {
+    return this.#here?.cuid ?? null;
+  }
+
+  sent(source: RoomSource): MediaStreamTrack | undefined {
+    return this.#sent.get(source);
+  }
+
+  stopSending(source: RoomSource): void {
+    this.#sent.delete(source);
+    if (this.#here !== null) {
+      this.#server.tell(this.#here.room);
+    }
+  }
+
+  is(more: Partial<Pick<ConnectedPerson, 'speaking' | 'weak'>>): void {
+    this.#more = more;
+    if (this.#here !== null) {
+      this.#server.tell(this.#here.room);
+    }
+  }
+
+  holdSound(): void {
+    this.set({ soundWaits: true });
+  }
+
+  breaks(isBroken: boolean): void {
+    this.set({ status: isBroken ? 'again' : 'open' });
+  }
+
+  end(closed: ClosedBecause): void {
+    const here = this.#here;
+    this.#here = null;
+    this.#sent.clear();
+    if (this.getState().status !== 'closed') {
+      this.set({ status: 'closed', closed, people: [] });
+    }
+    if (here !== null) {
+      this.#server.goOut(here.room, here.cuid, this);
+    }
+  }
+
+  look(): void {
+    const here = this.#here;
+    if (here === null) {
+      return;
+    }
+    const people = this.#server.inRoom(here.room).map((one) => one.asPerson(one === this));
+    this.set({ people: people.toSorted((a, b) => Number(b.isMe) - Number(a.isMe)) });
+  }
+
+  asPerson(isMe: boolean): ConnectedPerson {
+    const has = (source: RoomSource): boolean => this.#sent.has(source);
+    return {
+      cuid: this.cuid ?? '',
+      isMe,
+      microphone: has('microphone'),
+      camera: has('camera'),
+      screen: has('screen'),
+      speaking: this.#more.speaking ?? false,
+      weak: this.#more.weak ?? false,
+    };
+  }
+}
