@@ -5,7 +5,7 @@ namespace App\Models;
 use App\Http\Resources\UserResource;
 use App\Notifications\ResetPasswordLink;
 use App\Notifications\VerifyEmailAddress;
-use App\Support\Files\FilePlaces;
+use App\Support\Files\FileAddress;
 use App\Support\Landing;
 use App\Support\Retention;
 use App\Traits\GeneratesCuid;
@@ -150,8 +150,8 @@ class User extends Authenticatable implements MustVerifyEmail
     ];
 
     /**
-     * The URL of the avatar, null without one (#109, ADR 0021): the initials show instead. Never a third-party
-     * placeholder service (CSP, privacy).
+     * The address of the avatar on this instance (#1945), null without one (#109, ADR 0021): the initials show instead. Never a
+     * third-party placeholder service (CSP, privacy).
      *
      * @return Attribute<?string, never>
      */
@@ -160,9 +160,8 @@ class User extends Authenticatable implements MustVerifyEmail
         return Attribute::get(function (): ?string {
             // A query may select some columns only: no avatar then, instead of an error in strict mode
             $path = $this->attributes['avatar_path'] ?? null;
-            $disk = $this->attributes['avatar_disk'] ?? null;
 
-            return is_string($path) && is_string($disk) ? FilePlaces::url($disk, $path) : null;
+            return is_string($path) ? FileAddress::of($path) : null;
         });
     }
 

@@ -7,6 +7,7 @@ use App\Enums\KnowiiStorageKind;
 use App\Exceptions\BusinessException;
 use App\Models\CommunityResource;
 use App\Models\ResourceCapture;
+use App\Support\Files\FileAddress;
 use App\Support\Files\FilePlaces;
 use Closure;
 use Illuminate\Support\Facades\DB;
@@ -235,7 +236,7 @@ final class ArticleImages
                 return null;
             }
 
-            return Storage::disk($disk)->url($path);
+            return FileAddress::of($path);
         } catch (BusinessException $e) {
             Log::debug('Article image skipped', ['reason' => $e->getMessage()]);
 

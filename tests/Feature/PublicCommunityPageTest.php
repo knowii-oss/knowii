@@ -299,7 +299,7 @@ test('page: the newest posts show the title, an excerpt, the author as name, use
 
 test('page and API: the excerpt of a newest post is the one of the list of its space (#1593)', function () {
     publicPageCommunity('discussion');
-    $body = "I <3 notes\n\n| Plant | Water |\n|---|---|\n| Basil | Daily |\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ\n\n![IMG_1](/storage/a.webp)";
+    $body = "I <3 notes\n\n| Plant | Water |\n|---|---|\n| Basil | Daily |\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ\n\n![IMG_1](/files/a.webp)";
     $this->publicPost->update(['body' => $body, 'body_html' => Markdown::render($body)]);
     $community = [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid];
 

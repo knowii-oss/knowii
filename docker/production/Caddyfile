@@ -26,6 +26,14 @@
 	@build path /build/*
 	header @build Cache-Control "public, max-age=31536000, immutable"
 
+	# The images of the members (#1945, ADR 0098): one address has one content, so a browser keeps an image for 30 days, and a proxy
+	# for one day. Only on a file that is there: every other address under /files/ goes to the application
+	@files {
+		path_regexp ^/files/.*[^/]$
+		file
+	}
+	header @files Cache-Control "public, max-age=2592000, s-maxage=86400"
+
 	# Errors go to stderr (the container log). The access log is the job of the proxy in front.
 	log {
 		output stderr

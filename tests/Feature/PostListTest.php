@@ -133,7 +133,7 @@ test('the marker of a deleted post has no preview, whatever the row holds', func
     $post = Post::factory()->inSpace($this->space)->create(['author_id' => $this->c['member']->id]);
     Comment::factory()->onPost($post)->create();
     app(LeavesMarkers::class)->markPosts([$post->id]);
-    DB::table('posts')->where('id', $post->id)->update(['body_html' => '<p>OLD-TEXT <img src="/storage/a.webp" width="300" height="200" /></p>']);
+    DB::table('posts')->where('id', $post->id)->update(['body_html' => '<p>OLD-TEXT <img src="/files/a.webp" width="300" height="200" /></p>']);
 
     $data = $this->actingAs($this->c['admin'])->getJson(postListPath($post->cuid, ApiRoutes::COMMUNITY_SPACE_POST))->assertOk()->json('data');
 

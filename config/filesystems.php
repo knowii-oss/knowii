@@ -94,6 +94,9 @@ return [
     */
 
     'links' => [
+        // The address of a stored image (#1945, ADR 0098), WARNING: aligned with App\Support\Files\FileAddress
+        public_path('files') => storage_path('app/public'),
+        // The address of before: for the pages that are open during the update
         public_path('storage') => storage_path('app/public'),
     ],
 

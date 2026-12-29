@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Http\Resources\UploadResource;
+use App\Support\Files\FileAddress;
 use App\Support\UploadFiles;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
@@ -10,7 +11,6 @@ use Illuminate\Database\Eloquent\Attributes\UseResource;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * An image uploaded by a member (#1178).
@@ -96,11 +96,11 @@ class Upload extends Model
     }
 
     /**
-     * Public URL of the file.
+     * The address of the file on this instance (#1945): the same on every disk
      */
     final public function url(): string
     {
-        return Storage::disk($this->disk)->url($this->path);
+        return FileAddress::of($this->path);
     }
 
     /**
@@ -112,11 +112,11 @@ class Upload extends Model
     }
 
     /**
-     * Public URL of the version that is `$width` pixels wide.
+     * The address of the version that is `$width` pixels wide.
      */
     final public function sizeUrl(int $width): string
     {
-        return Storage::disk($this->disk)->url($this->sizePath($width));
+        return FileAddress::of($this->sizePath($width));
     }
 
     /**

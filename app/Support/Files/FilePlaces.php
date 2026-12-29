@@ -54,14 +54,6 @@ final class FilePlaces
     }
 
     /**
-     * The address of an image, or null without one
-     */
-    public static function url(?string $disk, ?string $path): ?string
-    {
-        return $disk === null || $path === null ? null : self::open($disk)?->url($path);
-    }
-
-    /**
      * Delete the image that a row held
      */
     public static function deleteFile(?string $disk, ?string $path): void

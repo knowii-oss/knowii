@@ -133,8 +133,8 @@ test('a captured page gets its cover and icon, and lists show their URLs (#1063)
         ->getJson('api/v1/communities/'.$space->community->cuid.'/spaces/'.$space->cuid.'/resources')
         ->assertOk()
         ->json('data.0.resource');
-    expect($item['cover_image_thumbnail_url'])->toBe(Storage::disk('public')->url($resource->cover_image_path))
-        ->and($item['favicon_url'])->toBe(Storage::disk('public')->url($resource->favicon_path))
+    expect($item['cover_image_thumbnail_url'])->toBe('/files/'.$resource->cover_image_path)
+        ->and($item['favicon_url'])->toBe('/files/'.$resource->favicon_path)
         ->and($item)->not->toHaveKey('cover_image_base64');
 });
 

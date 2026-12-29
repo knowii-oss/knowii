@@ -78,3 +78,5 @@ jobs:
           docker run --rm --entrypoint sh "${image}" -c 'test -f public/build/manifest.json && test "$(id -u)" != 0'
           # The web server sends the stored films, and nothing outside their folder (#1937)
           bash tools/test/web-server-films.sh "${image}"
+          # It sends the images of the members with a time to keep them, and the other addresses go to the application (#1945)
+          bash tools/test/web-server-files.sh "${image}"

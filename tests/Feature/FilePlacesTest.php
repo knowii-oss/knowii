@@ -33,12 +33,12 @@ use Tests\StorageFiles;
 
 /*
  * The row of an image names its disk (#1945): the setting is for the new images only. In these tests, the images of before are on
- * the disk `archive`, and the new ones go to the disk `public`. Each disk has its own address, so a test sees which one answers
+ * the disk `archive`, and the new ones go to the disk `public`. The address of a file never names its disk: StoredFilesTest
  */
 
 beforeEach(function () {
-    Storage::fake('public', ['url' => 'https://public.example.com']);
-    Storage::fake('archive', ['url' => 'https://archive.example.com']);
+    Storage::fake('public');
+    Storage::fake('archive');
     config()->set('filesystems.disks.archive', ['driver' => 'local', 'root' => Storage::disk('archive')->path('')]);
     Storage::fake('local');
     Storage::fake('replays');
@@ -104,18 +104,12 @@ test('the files of a row are on the disks that it names, and on the one of new i
         ->and(FilePlaces::disksOf())->toBe(['public']);
 });
 
-test('each image is read from the disk of its row', function () {
+test('the row of a new image names its disk', function () {
     $user = placesBefore(fn () => placesAvatar($this->c['member']));
     $article = placesBefore(placesArticle(...));
     expect(placesCount())->toBe(['public' => 0, 'archive' => 5]);
 
-    expect($user->fresh())->avatar_disk->toBe('archive')->avatar_url->toBe('https://archive.example.com/'.$user->avatar_path)
-        ->and($article->captured_images_disk)->toBe('archive')
-        ->and($article->capture->markdown)->toContain('](https://archive.example.com/community-resources/');
-
-    $item = $this->actingAs($this->c['member'])->getJson('api/v1/communities/'.$this->c['community']->cuid.'/spaces/'.$this->library->cuid.'/resources')->assertOk()->json('data.0.resource');
-    expect($item['cover_image_thumbnail_url'])->toBe('https://archive.example.com/'.$article->resource->cover_image_path)
-        ->and($item['favicon_url'])->toBe('https://archive.example.com/'.$article->resource->favicon_path);
+    expect($user->fresh())->avatar_disk->toBe('archive')->and($article->captured_images_disk)->toBe('archive');
 });
 
 test('the disk of an avatar stays on the server', function () {
@@ -183,16 +177,6 @@ test('the avatar of an account that goes after a new sign-in goes from its own d
         ->and(placesCount())->toBe(['public' => 0, 'archive' => 0]);
 });
 
-test('a cover and an icon on two disks have each their own address', function () {
-    $resource = placesBefore(placesArticle(...))->resource;
-    ResourceImages::store($resource, StorageFiles::png(), null);
-
-    $item = $this->actingAs($this->c['member'])->getJson('api/v1/communities/'.$this->c['community']->cuid.'/spaces/'.$this->library->cuid.'/resources')->assertOk()->json('data.0.resource');
-
-    expect($item['cover_image_thumbnail_url'])->toBe('https://public.example.com/'.$resource->cover_image_path)
-        ->and($item['favicon_url'])->toBe('https://archive.example.com/'.$resource->favicon_path);
-});
-
 test('the images of an article go to the disk of new images when it is captured again', function () {
     $article = placesBefore(fn () => StorageFiles::article($this->library, 3));
 
@@ -200,7 +184,6 @@ test('the images of an article go to the disk of new images when it is captured 
 
     expect($article->fresh()->captured_images_disk)->toBe('public')
         ->and(placesCount())->toBe(['public' => 2, 'archive' => 0])
-        ->and($text)->toContain('](https://public.example.com/')->not->toContain('archive')
         ->and(StorageUse::of($this->c['community']))->toBe(StorageFiles::bytesOnDisk());
 });
 
@@ -371,21 +354,6 @@ function placesGone(string $table, int $id, string $column): void
 {
     DB::table($table)->where('id', $id)->update([$column => 'gone']);
 }
-
-test('a page shows no image when the disk of its row is not in the configuration', function () {
-    placesAvatar($this->c['member']);
-    $article = placesArticle();
-    placesGone('users', $this->c['member']->id, 'avatar_disk');
-    placesGone('resources', $article->resource_id, 'cover_image_disk');
-    $community = 'api/v1/communities/'.$this->c['community']->cuid;
-    $this->actingAs($this->c['owner']);
-
-    $item = $this->getJson($community.'/spaces/'.$this->library->cuid.'/resources')->assertOk()->json('data.0.resource');
-    expect($item['cover_image_thumbnail_url'])->toBeNull()
-        ->and($item['favicon_url'])->toBe('https://public.example.com/'.$article->resource->favicon_path)
-        ->and($this->c['member']->fresh()->avatar_url)->toBeNull();
-    $this->getJson($community.'/members')->assertOk();
-});
 
 test('a new avatar stays when the disk of the one before is not in the configuration', function () {
     placesAvatar($this->c['member']);
@@ -613,7 +581,6 @@ test('a disk that is in the configuration and does not open is an error, and a d
     Log::spy();
 
     expect(fn () => FilePlaces::open('broken'))->toThrow(InvalidArgumentException::class, $reason)
-        ->and(fn () => FilePlaces::url('broken', 'a.webp'))->toThrow(InvalidArgumentException::class, $reason)
         ->and(FilePlaces::open('gone'))->toBeNull();
 
     FilePlaces::deleteFolder('resources/a', 'broken', 'gone');
