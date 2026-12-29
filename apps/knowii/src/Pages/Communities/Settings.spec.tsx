@@ -400,7 +400,7 @@ describe('the plan in the community settings (#1910)', () => {
     vi.spyOn(knowiiApiClient.communities, 'storage').mockResolvedValue({ ok: true, message: '', data: storageOf() });
     const { unmount } = renderPage({ canViewPlan: true, canViewStorage: true });
     const plan = await screen.findByRole('region', { name: 'Plan' });
-    expect(await within(plan).findByText('Free')).toBeInTheDocument();
+    expect(await within(plan).findByText('Acorn')).toBeInTheDocument();
     expect(plan.compareDocumentPosition(screen.getByRole('region', { name: 'Storage' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     unmount();
     read.mockClear();

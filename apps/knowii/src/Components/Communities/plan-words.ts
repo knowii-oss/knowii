@@ -190,15 +190,14 @@ export const onTopOf = (plan: PlanOfInstance, before: PlanOfInstance | undefined
  */
 export function actInWords({ kind, plan, ends_on: endsOn }: PlanAct): string {
   const isExemption = plan.key === EVERYTHING_PLAN_KEY;
-  const name = planName(plan);
-  const subject = isExemption ? 'The exemption' : name;
+  // planName() gives a name its own direction
+  const what = planName(plan);
+  const [subject, object] = isExemption ? ['The exemption', 'the exemption'] : [what, what];
   switch (kind) {
     case 'given':
-      return endsOn === null ? `${name}, without a last day` : `${name}, until ${dayInWords(endsOn)}`;
+      return endsOn === null ? `${what}, without a last day` : `${what}, until ${dayInWords(endsOn)}`;
     case 'changed':
-      return endsOn === null
-        ? `${subject} has no last day any more`
-        : `The last day of ${isExemption ? 'the exemption' : name} is now ${dayInWords(endsOn)}`;
+      return endsOn === null ? `${subject} has no last day any more` : `The last day of ${object} is now ${dayInWords(endsOn)}`;
     case 'ended':
       return `${subject} ended`;
     case 'last_day':

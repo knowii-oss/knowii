@@ -54,7 +54,7 @@ class InstancePlanGrantApiController extends Controller
      *
      * @throws AuthenticationException
      */
-    #[BodyParameter('plan', description: 'The key of a plan in the file of the instance, not the first one: every community has it. `all` is everything, as an exemption', required: true, type: 'string', example: 'standard')]
+    #[BodyParameter('plan', description: 'The key of a plan in the file of the instance, not the first one: every community has it. `all` is everything, as an exemption', required: true, type: 'string', example: 'oak')]
     #[BodyParameter('reason', description: 'Why, at most 500 characters. Line breaks become spaces. The owner and the admins of the community read it', required: true, type: 'string', example: 'Pilot of the writing course')]
     #[BodyParameter('until', description: 'The last day, in UTC, today or later. It counts in full. Null, or left out: no last day', required: false, type: 'string|null', format: 'date', example: '2027-06-30')]
     final public function store(Request $request, Community $community): JsonResponse

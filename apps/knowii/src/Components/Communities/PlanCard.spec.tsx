@@ -31,10 +31,10 @@ describe('the card "Plan" of the settings (#1910)', () => {
     renderCard();
 
     expect(screen.getByRole('status')).toHaveTextContent('The plan loads');
-    expect(await screen.findByText('Standard')).toBeInTheDocument();
+    expect(await screen.findByText('Oak')).toBeInTheDocument();
     expect(read).toHaveBeenCalledWith('c1');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Plan' })).toHaveTextContent('Standard until 30 June 2027');
+    expect(screen.getByRole('region', { name: 'Plan' })).toHaveTextContent('Oak until 30 June 2027');
     // Nothing is nearly used up
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'See the plan' })).toHaveAttribute('href', '/communities.plan/garden');
@@ -50,7 +50,7 @@ describe('the card "Plan" of the settings (#1910)', () => {
     vi.spyOn(knowiiApiClient.communities, 'plan').mockResolvedValue(answer(planOf({ limits })));
     renderCard();
 
-    expect(await screen.findByText('Free')).toBeInTheDocument();
+    expect(await screen.findByText('Acorn')).toBeInTheDocument();
     expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       'Members: 461 of 500 in use',
       'Spaces: 10 of 10 in use',
@@ -79,7 +79,7 @@ describe('the card "Plan" of the settings (#1910)', () => {
     // It waits, and the message stays until there is an answer
     expect(screen.getByRole('alert')).toHaveTextContent('Loading again');
     give(answer(planOf()));
-    expect(await screen.findByText('Free')).toBeInTheDocument();
+    expect(await screen.findByText('Acorn')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByText('Plan')).toHaveFocus());
   });

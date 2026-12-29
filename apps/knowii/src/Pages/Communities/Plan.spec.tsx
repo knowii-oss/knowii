@@ -56,7 +56,7 @@ describe('the page "Plan" (#1910)', () => {
     expect(screen.getByRole('main')).toHaveAttribute('data-title', 'Notes & Friends - Plan');
     // The whole sentence: it says one time that there is no last day
     expect(within(card('Your plan')).getByText('Every community here starts with this plan. It has no last day.')).toBeInTheDocument();
-    expect(card('Your plan')).toHaveTextContent(/^Your planFreeEvery/);
+    expect(card('Your plan')).toHaveTextContent(/^Your planAcornEvery/);
     expect(card('Your plan')).not.toHaveTextContent('Why');
     expect(items('In use')).toEqual([
       'Members212 of 500 in useThe owner and everybody who joined.',
@@ -66,9 +66,7 @@ describe('the page "Plan" (#1910)', () => {
     ]);
     expect(within(card('In use')).getByRole('link', { name: 'See the files' })).toHaveAttribute('href', '/communities.storage/garden');
     expect(items('What you can use')).toEqual(['Every kind of space']);
-    expect(card('What you can use')).toHaveTextContent(
-      'Standard also has a private or invitation-only community, programs, and live rooms.',
-    );
+    expect(card('What you can use')).toHaveTextContent('Oak also has a private or invitation-only community, programs, and live rooms.');
     expect(screen.queryByRole('region', { name: 'What the team of this site did' })).toBeNull();
     expect(
       (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })).violations,
@@ -80,19 +78,19 @@ describe('the page "Plan" (#1910)', () => {
     const plans = within(card('The plans of this site'));
 
     expect(plans.getAllByRole('heading', { level: 3 }).map((heading) => heading.parentElement?.textContent)).toEqual([
-      'Free',
-      'StandardYour plan',
-      'Plus',
+      'Acorn',
+      'OakYour plan',
+      'Forest',
     ]);
-    const [free, standard, larger] = plans.getAllByRole('heading', { level: 3 }).map((heading) => heading.closest('li')?.textContent);
-    expect(free).toBe(
-      'FreeIt costs nothing500 members3 admins and moderators10 spaces2 GB of storageEvery kind of spaceEverybody can find and join the community',
+    const [acorn, oak, larger] = plans.getAllByRole('heading', { level: 3 }).map((heading) => heading.closest('li')?.textContent);
+    expect(acorn).toBe(
+      'AcornIt costs nothing500 members3 admins and moderators10 spaces2 GB of storageEvery kind of spaceEverybody can find and join the community',
     );
-    expect(standard).toBe(
-      'StandardYour planEUR 59 a monthor EUR 590 a year, without taxNo limit on members10 admins and moderators30 spaces200 GB of storageEverything in Free, and:A private community, or by invitation onlyProgramsLive rooms',
+    expect(oak).toBe(
+      'OakYour planEUR 59 a monthor EUR 590 a year, without taxNo limit on members10 admins and moderators30 spaces200 GB of storageEverything in Acorn, and:A private community, or by invitation onlyProgramsLive rooms',
     );
     expect(larger).toBe(
-      'PlusEUR 149 a monthor EUR 1,490 a year, without taxNo limit on members50 admins and moderators100 spaces500 GB of storageEverything in Standard',
+      'ForestEUR 149 a monthor EUR 1,490 a year, without taxNo limit on members50 admins and moderators100 spaces500 GB of storageEverything in Oak',
     );
     // Nothing is sold here
     expect(plans.queryByRole('button')).toBeNull();
@@ -100,14 +98,14 @@ describe('the page "Plan" (#1910)', () => {
 
   it('never says that a larger plan without a price costs nothing, nor that everybody can join a private community', () => {
     renderPage(planOf({ plans: PLANS.map((one) => ({ ...one, private: true, prices: null })) }));
-    const [free, standard] = within(card('The plans of this site'))
+    const [acorn, oak] = within(card('The plans of this site'))
       .getAllByRole('heading', { level: 3 })
       .map((heading) => heading.closest('li')?.textContent);
 
-    expect(free).toContain('It costs nothing');
-    expect(free).not.toContain('Everybody can find');
-    expect(standard).toContain('The team of this site gives it');
-    expect(standard).not.toContain('It costs nothing');
+    expect(acorn).toContain('It costs nothing');
+    expect(acorn).not.toContain('Everybody can find');
+    expect(oak).toContain('The team of this site gives it');
+    expect(oak).not.toContain('It costs nothing');
   });
 
   it('says why a plan by hand is there and until when, and what the team of this site did', () => {
@@ -116,7 +114,7 @@ describe('the page "Plan" (#1910)', () => {
     );
 
     expect(card('Your plan')).toHaveTextContent(
-      'StandardThe team of this site gave this plan to your community. Its last day is 30 June 2027.Why: Pilot of the writing course',
+      'OakThe team of this site gave this plan to your community. Its last day is 30 June 2027.Why: Pilot of the writing course',
     );
     expect(items('What you can use')).toEqual([
       'Every kind of space',
@@ -125,9 +123,9 @@ describe('the page "Plan" (#1910)', () => {
       'Live rooms',
     ]);
     expect(items('What the team of this site did')).toEqual([
-      'The last day of Standard is now 30 June 202720 December 2026. Why: Pilot of the writing course',
+      'The last day of Oak is now 30 June 202720 December 2026. Why: Pilot of the writing course',
       // Nobody did this one: no reason
-      'Standard reached its last day10 December 2026',
+      'Oak reached its last day10 December 2026',
     ]);
   });
 
@@ -149,18 +147,18 @@ describe('the page "Plan" (#1910)', () => {
   it('says what the community keeps of before, with the lower number of its plan', () => {
     renderPage(
       planOf({
-        kept_plan: { key: 'standard', name: 'Standard', since: '2027-03-12', private: true, features: ['programs'] },
+        kept_plan: { key: 'oak', name: 'Oak', since: '2027-03-12', private: true, features: ['programs'] },
         limits: [limitOf('spaces', 14, 30, { of_the_plan: 10 })],
       }),
     );
 
     expect(card('Your plan')).toHaveTextContent(
-      /You keep what you had beforeFree has no private or invitation-only community and no programs\. .* at least 14 days before\./,
+      /You keep what you had beforeAcorn has no private or invitation-only community and no programs\. .* at least 14 days before\./,
     );
-    expect(items('In use')).toEqual(['Spaces14 of 30 in useEvery space, of every kind. Free has 10.']);
+    expect(items('In use')).toEqual(['Spaces14 of 30 in useEvery space, of every kind. Acorn has 10.']);
     // It is on the smaller plan
     const names = within(card('The plans of this site')).getAllByRole('heading', { level: 3 });
-    expect(names.map((name) => name.parentElement?.textContent)).toEqual(['FreeYour plan', 'Standard', 'Plus']);
+    expect(names.map((name) => name.parentElement?.textContent)).toEqual(['AcornYour plan', 'Oak', 'Forest']);
   });
 
   it('shows a bar for a limit only, and no bar can be larger than its place', () => {
@@ -221,7 +219,7 @@ describe('the page "Plan" (#1910)', () => {
   });
 
   it('gives the names and the reasons of people their own direction', () => {
-    const plans = PLANS.map((one) => (one.key === 'standard' ? { ...one, key: 'grove', name: 'חורש' } : one));
+    const plans = PLANS.map((one) => (one.key === 'oak' ? { ...one, key: 'grove', name: 'חורש' } : one));
     renderPage(givenPlanOf({ plan: { key: 'grove', name: 'חורש' }, plans, reason: 'קורס כתיבה', acts: [actOf({ reason: 'קורס כתיבה' })] }));
 
     expect(card('Your plan')).toHaveTextContent('\u2068חורש\u2069');

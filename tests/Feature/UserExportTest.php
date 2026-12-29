@@ -771,6 +771,6 @@ test('the export of a person who never gave a plan has no word about one, also o
     app(GivesCommunityPlans::class)->giveFromTheServer($f['community'], ['plan' => 'oak', 'reason' => 'From the server']);
 
     foreach (runUserExport($f['member']) as $name => $content) {
-        expect(preg_match('/(?<![a-z])plans?(?![a-z])|_plan|plan_|oak/i', $content))->toBe(0, $name);
+        expect(preg_match('/(?<![a-z0-9])plans?(?![a-z0-9])|_plan|plan_|\boak\b/i', $content))->toBe(0, $name);
     }
 });

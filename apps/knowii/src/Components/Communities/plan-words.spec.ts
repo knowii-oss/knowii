@@ -16,7 +16,7 @@ import {
 } from './plan-words';
 
 const GB = 1024 * 1024 * 1024;
-const plus = { key: 'plus', name: 'Plus' };
+const forest = { key: 'forest', name: 'Forest' };
 const kept = (changes: Partial<NonNullable<CommunityPlan['kept_plan']>> = {}) => ({
   key: 'all',
   name: null,
@@ -48,7 +48,7 @@ describe('the words of the plan of a community (#1910)', () => {
     [
       'at the largest number',
       limitOf('spaces', 100, 100, { state: 'full' }),
-      planOf({ plan: plus }),
+      planOf({ plan: forest }),
       'They stay as they are. For one more, write to the team of this site.',
     ],
     [
@@ -60,7 +60,7 @@ describe('the words of the plan of a community (#1910)', () => {
     [
       'a larger plan without a limit',
       limitOf('team', 3, 3, { state: 'full' }),
-      planOf({ plans: PLANS.slice(0, 2).map((one) => ({ ...one, limits: { ...one.limits, team: one.key === 'free' ? 3 : null } })) }),
+      planOf({ plans: PLANS.slice(0, 2).map((one) => ({ ...one, limits: { ...one.limits, team: one.key === 'acorn' ? 3 : null } })) }),
       'Everybody keeps the role. For one more, you need a larger plan.',
     ],
     [
@@ -81,19 +81,19 @@ describe('the words of the plan of a community (#1910)', () => {
       'no limit, and the plan has one',
       limitOf('spaces', 14, null, { of_the_plan: 10 }),
       planOf(),
-      'Every space, of every kind. Free has 10.',
+      'Every space, of every kind. Acorn has 10.',
     ],
     [
       'another number than the plan',
       limitOf('spaces', 29, 30, { of_the_plan: 10, state: 'nearly_full' }),
       planOf(),
-      'Nothing changes until all of them are in use. Free has 10.',
+      'Nothing changes until all of them are in use. Acorn has 10.',
     ],
     [
       'another number, at it',
       limitOf('storage', 200 * GB, 200 * GB, { of_the_plan: 2 * GB, state: 'full' }),
       planOf(),
-      'There is almost no room for new files. Nothing is deleted, and everything else goes on. Free has 2 GB.',
+      'There is almost no room for new files. Nothing is deleted, and everything else goes on. Acorn has 2 GB.',
     ],
   ])('says about a limit: %s', (_, limit, plan, words) => {
     expect(limitHelp(limit, plan, true)).toBe(words);
@@ -102,7 +102,7 @@ describe('the words of the plan of a community (#1910)', () => {
   it('tells an admin that the owner writes to the team of this site', () => {
     const full = limitOf('spaces', 100, 100, { state: 'full' });
 
-    expect(limitHelp(full, planOf({ plan: plus }), false)).toBe(
+    expect(limitHelp(full, planOf({ plan: forest }), false)).toBe(
       'They stay as they are. For one more, the owner can write to the team of this site.',
     );
     // A larger plan is the same news for both
@@ -127,23 +127,23 @@ describe('the words of the plan of a community (#1910)', () => {
   });
 
   it('names everything that the community keeps and its plan does not have', () => {
-    const free = { key: 'free', name: 'Free' };
+    const acorn = { key: 'acorn', name: 'Acorn' };
 
-    expect(keepsInWords(free, kept())).toBe(
-      'Free has no private or invitation-only community, no programs, and no live rooms. Your community can still use all of this, and what it has stays as it is. Before anything stops, the owner gets an email, at least 14 days before.',
+    expect(keepsInWords(acorn, kept())).toBe(
+      'Acorn has no private or invitation-only community, no programs, and no live rooms. Your community can still use all of this, and what it has stays as it is. Before anything stops, the owner gets an email, at least 14 days before.',
     );
-    expect(keepsInWords(free, kept({ private: false, features: ['programs'] }))).toMatch(
-      /^Free has no programs\. Your community can still use this,/,
+    expect(keepsInWords(acorn, kept({ private: false, features: ['programs'] }))).toMatch(
+      /^Acorn has no programs\. Your community can still use this,/,
     );
   });
 
   it('names what is missing at the smallest plan that has it, and nothing that no plan has', () => {
-    expect(moreInLargerPlans(planOf())).toEqual(['Standard also has a private or invitation-only community, programs, and live rooms.']);
+    expect(moreInLargerPlans(planOf())).toEqual(['Oak also has a private or invitation-only community, programs, and live rooms.']);
     expect(moreInLargerPlans(givenPlanOf())).toEqual([]);
-    const steps = PLANS.map((one) => ({ ...one, features: one.key === 'plus' ? ['programs' as const] : [] }));
+    const steps = PLANS.map((one) => ({ ...one, features: one.key === 'forest' ? ['programs' as const] : [] }));
     expect(moreInLargerPlans(planOf({ plans: steps }))).toEqual([
-      'Standard also has a private or invitation-only community.',
-      'Plus also has programs.',
+      'Oak also has a private or invitation-only community.',
+      'Forest also has programs.',
     ]);
   });
 
@@ -168,9 +168,9 @@ describe('the words of the plan of a community (#1910)', () => {
       ...onTopOf(everything, undefined),
     ]);
     expect(moreInLargerPlans({ ...none, plans: [first, everything] })).toEqual([
-      'Plus also has a private or invitation-only community, programs, cohorts, sales, live rooms, recordings, your own web address, and your own logo and colors.',
+      'Forest also has a private or invitation-only community, programs, cohorts, sales, live rooms, recordings, your own web address, and your own logo and colors.',
     ]);
-    expect(keepsInWords(plus, kept({ features }))).toContain(
+    expect(keepsInWords(forest, kept({ features }))).toContain(
       ' has no private or invitation-only community, no programs, no cohorts, no sales, no live rooms, no recordings, no web address of your own, and no logo and colors of your own. ',
     );
   });
@@ -184,12 +184,12 @@ describe('the words of the plan of a community (#1910)', () => {
       actInWords(actOf({ kind: 'ended' })),
       actInWords(actOf({ kind: 'last_day' })),
     ]).toEqual([
-      'Standard, until 30 June 2027',
-      'Standard, without a last day',
-      'The last day of Standard is now 30 June 2027',
-      'Standard has no last day any more',
-      'Standard ended',
-      'Standard reached its last day',
+      'Oak, until 30 June 2027',
+      'Oak, without a last day',
+      'The last day of Oak is now 30 June 2027',
+      'Oak has no last day any more',
+      'Oak ended',
+      'Oak reached its last day',
     ]);
   });
 

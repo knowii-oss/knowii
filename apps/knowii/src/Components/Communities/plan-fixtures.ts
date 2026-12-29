@@ -3,18 +3,25 @@ import type { CommunityPlan, PlanAct, PlanLimit, PlanLimitName, PlanOfInstance }
 const GB = 1024 * 1024 * 1024;
 
 export const PLANS: PlanOfInstance[] = [
-  { key: 'free', name: 'Free', private: false, features: [], limits: { members: 500, team: 3, spaces: 10, storage: 2 * GB }, prices: null },
   {
-    key: 'standard',
-    name: 'Standard',
+    key: 'acorn',
+    name: 'Acorn',
+    private: false,
+    features: [],
+    limits: { members: 500, team: 3, spaces: 10, storage: 2 * GB },
+    prices: null,
+  },
+  {
+    key: 'oak',
+    name: 'Oak',
     private: true,
     features: ['programs', 'rooms'],
     limits: { members: null, team: 10, spaces: 30, storage: 200 * GB },
     prices: { currency: 'EUR', month: 5900, year: 59000 },
   },
   {
-    key: 'plus',
-    name: 'Plus',
+    key: 'forest',
+    name: 'Forest',
     private: true,
     features: ['programs', 'rooms'],
     limits: { members: null, team: 50, spaces: 100, storage: 500 * GB },
@@ -33,7 +40,7 @@ export const limitOf = (limit: PlanLimitName, used: number, most: number | null,
 
 export const actOf = (changes: Partial<PlanAct> = {}): PlanAct => ({
   kind: 'given',
-  plan: { key: 'standard', name: 'Standard' },
+  plan: { key: 'oak', name: 'Oak' },
   on: '2026-12-02',
   ends_on: '2027-06-30',
   reason: 'Pilot of the writing course',
@@ -44,7 +51,7 @@ export const actOf = (changes: Partial<PlanAct> = {}): PlanAct => ({
  * A community on the first plan, with room for everything
  */
 export const planOf = (changes: Partial<CommunityPlan> = {}): CommunityPlan => ({
-  plan: { key: 'free', name: 'Free' },
+  plan: { key: 'acorn', name: 'Acorn' },
   source: 'first',
   reason: null,
   ends_on: null,
@@ -61,11 +68,11 @@ export const planOf = (changes: Partial<CommunityPlan> = {}): CommunityPlan => (
 });
 
 /**
- * Standard, given by hand until a last day
+ * Oak, given by hand until a last day
  */
 export const givenPlanOf = (changes: Partial<CommunityPlan> = {}): CommunityPlan =>
   planOf({
-    plan: { key: 'standard', name: 'Standard' },
+    plan: { key: 'oak', name: 'Oak' },
     source: 'given',
     reason: 'Pilot of the writing course',
     ends_on: '2027-06-30',

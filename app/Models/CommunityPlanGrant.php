@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use App\Enums\KnowiiPlanEndKind;
+use App\Http\Resources\CommunityPlanGrantResource;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Attributes\UseResource;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -39,6 +41,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  *
  * @mixin \Eloquent
  */
+#[UseResource(CommunityPlanGrantResource::class)]
 class CommunityPlanGrant extends Model
 {
     use GeneratesCuid;
