@@ -13,7 +13,7 @@ export const ONBOARDING_WORDS = {
   groups: 'Access groups for every new member',
   groupsHint: 'Whatever the way in: an invitation, an invite link or a join by themselves.',
   fedByRule: 'An entitlement rule feeds this group: new members do not get it from here.',
-  noGroup: 'No access group yet.',
+  // The section of the same page
   noGroupLink: 'Access groups',
 
   landing: 'Landing space',

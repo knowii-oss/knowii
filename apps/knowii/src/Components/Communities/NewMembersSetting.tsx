@@ -11,6 +11,7 @@ import {
   CardBody,
   CardHeader,
   Checkbox,
+  EmptyState,
   InputError,
   InputLabel,
   LoadError,
@@ -20,6 +21,7 @@ import {
   useFocusOnRefusal,
 } from '@/Components/ui';
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
+import { NO_ACCESS_GROUPS } from './access-group-words';
 import { ONBOARDING_WORDS } from './onboarding-texts';
 
 export interface NewMembersSettingProps {
@@ -356,15 +358,19 @@ export function NewMembersSetting({ communityCuid, spaceGroups, refreshKey = 0, 
             >
               <legend className="text-sm font-bold">{ONBOARDING_WORDS.groups}</legend>
               {accessGroups.length === 0 ? (
-                <p className="mt-2 text-sm">
-                  {ONBOARDING_WORDS.noGroup} {/* The section "Access groups" of the same page (AccessGroupsManager) */}
-                  <a
-                    href="#access-groups-title"
-                    className="touch-target text-secondary-text underline focus-visible:outline-2 focus-visible:outline-primary"
-                  >
-                    {ONBOARDING_WORDS.noGroupLink}
-                  </a>
-                </p>
+                <EmptyState
+                  size="inline"
+                  className="mt-2"
+                  title={NO_ACCESS_GROUPS.title}
+                  action={
+                    <a
+                      href="#access-groups-title"
+                      className="text-secondary-text underline focus-visible:outline-2 focus-visible:outline-primary"
+                    >
+                      {ONBOARDING_WORDS.noGroupLink}
+                    </a>
+                  }
+                />
               ) : (
                 <>
                   <ul className="mt-2 flex flex-col gap-1">

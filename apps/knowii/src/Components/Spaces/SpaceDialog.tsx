@@ -511,8 +511,7 @@ export function SpaceDialog({
                 Access groups that can read
               </legend>
               <p id="space-access-groups-help" className="text-xs text-muted">
-                The owner and the admins always see the space. The access groups of its space group open it too. Manage the groups in the
-                settings of the community.
+                The owner and the admins always see the space. The access groups of its space group open it too.
               </p>
               {accessGroups === null && (groupsFailed || groupTries > 0) ? (
                 <div className="mt-2">

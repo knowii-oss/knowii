@@ -167,7 +167,7 @@ describe('the list of the lesson comments for the team (#1440)', () => {
     unmount();
 
     render(page([]));
-    expect(screen.getByText('No comment waits for an answer.')).toBeInTheDocument();
+    expect(screen.getByText('No comment waits for an answer')).toBeInTheDocument();
   });
 
   it('answers in its place: the line becomes one row, the focus goes there, and the number loads again', async () => {

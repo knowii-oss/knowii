@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CommunitySpaceLevel, SpaceNotificationLevel } from '@knowii/common';
 import {
@@ -7,12 +6,15 @@ import {
   SPACE_NOTIFICATION_LEVELS_ORDER,
   spaceNotificationLevelsFor,
 } from '@knowii/common';
-import { Select } from '@/Components/ui';
+import type { EmptyStateProps } from '@/Components/ui';
+import { EmptyState, Select } from '@/Components/ui';
 
 export interface SpaceLevelsFormProps {
   communityCuid: string;
-  // What a community without a space with notifications says
-  emptyText: ReactNode;
+  /**
+   * What a community without a space with notifications says
+   */
+  empty: Pick<EmptyStateProps, 'title' | 'description'>;
   // The status region of the page ("Saved", "Applied to 6 spaces")
   onStatus: (text: string) => void;
 }
@@ -46,7 +48,7 @@ function groupsOf(levels: CommunitySpaceLevel[]): SpaceGroupLevels[] {
  * above the control, controls of 44 px. A change is saved at once and the page says "Saved". On an error the old value stays,
  * an alert next to the control says "Not saved. Retry." and the focus stays on the control.
  */
-export function SpaceLevelsForm({ communityCuid, emptyText, onStatus }: SpaceLevelsFormProps) {
+export function SpaceLevelsForm({ communityCuid, empty, onStatus }: SpaceLevelsFormProps) {
   const [levels, setLevels] = useState<CommunitySpaceLevel[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   // The controls that did not save: a space cuid, or `group:<cuid>`
@@ -172,7 +174,7 @@ export function SpaceLevelsForm({ communityCuid, emptyText, onStatus }: SpaceLev
     );
   }
   if (groups.length === 0) {
-    return <p className="text-sm">{emptyText}</p>;
+    return <EmptyState size="inline" {...empty} />;
   }
 
   const groupOptions = SPACE_NOTIFICATION_LEVELS_ORDER.map((level) => ({

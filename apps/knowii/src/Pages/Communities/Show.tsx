@@ -261,7 +261,7 @@ export default function CommunityPage(props: Props) {
                       ))}
                     </ul>
                   ) : (
-                    <EmptyState size="inline" {...FIRST_STEPS_WORDS.noResources} />
+                    <EmptyState size="inline" {...FIRST_STEPS_WORDS.noRecentResources} />
                   )}
                 </CardBody>
               </Card>

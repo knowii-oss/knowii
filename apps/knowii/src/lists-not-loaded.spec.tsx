@@ -140,7 +140,7 @@ const LISTS: Record<string, List> = {
     empty: page(),
     view: <InviteLinkUsesDialog communityCuid="c" link={{ cuid: 'l1', name: 'Newsletter' } as InviteLink} open onClose={nothing} />,
     message: 'The people who joined did not load.',
-    none: 'Nobody joined through this link, or they left.',
+    none: 'Nobody joined through this link, or they left',
   },
   'the answers of an event': {
     load: () => vi.spyOn(events.answers, 'list'),

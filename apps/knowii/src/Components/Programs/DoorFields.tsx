@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { AccessGroup, Community, ProgramDoorGroup } from '@knowii/common';
-import { COMMUNITY_SETTINGS_URL, knowiiApiClient, MAX_LENGTH_PROGRAM_WAY_IN_NAME } from '@knowii/common';
+import { knowiiApiClient, MAX_LENGTH_PROGRAM_WAY_IN_NAME } from '@knowii/common';
 import { NO_ACCESS_GROUPS } from '@/Components/Communities/access-group-words';
-import { Checkbox, EmptyState, InputError, InputLabel, LinkButton, LoadError, Radio, TextInput } from '@/Components/ui';
+import { Checkbox, EmptyState, focusTargetClasses, InputError, InputLabel, LoadError, Radio, TextInput } from '@/Components/ui';
 import { LineField } from './LineField';
 import type { DoorDraft, DoorErrors } from './program-door';
 import { countOf } from './program-words';
@@ -12,7 +12,7 @@ export interface DoorFieldsProps {
    * The start of the ids of the fields: `<id>-groups`
    */
   id: string;
-  community: Pick<Community, 'cuid' | 'slug'>;
+  community: Pick<Community, 'cuid'>;
   door: DoorDraft;
   errors: DoorErrors;
   onChange: (changes: Partial<DoorDraft>) => void;
@@ -114,7 +114,7 @@ function DoorGroups({
   onChange,
 }: {
   id: string;
-  community: Pick<Community, 'cuid' | 'slug'>;
+  community: Pick<Community, 'cuid'>;
   chosen: ProgramDoorGroup[];
   isWrong: boolean;
   onChange: (groups: ProgramDoorGroup[]) => void;
@@ -197,22 +197,17 @@ function DoorGroups({
         />
       )}
       {isLoaded && rows.length === 0 && (
-        <EmptyState
-          size="inline"
-          title={NO_ACCESS_GROUPS.title}
-          description={NO_ACCESS_GROUPS.description}
-          action={
-            <LinkButton
-              id={`${id}-groups`}
-              href={route(COMMUNITY_SETTINGS_URL, { communitySlug: community.slug })}
-              variant="secondary"
-              size="sm"
-              aria-describedby={describedBy}
-            >
-              Open the settings
-            </LinkButton>
-          }
-        />
+        // No link: a moderator writes programs too, and only the owner and the admins create a group
+        <div
+          id={`${id}-groups`}
+          role="group"
+          aria-label="Access groups"
+          aria-describedby={describedBy}
+          tabIndex={-1}
+          className={focusTargetClasses}
+        >
+          <EmptyState size="inline" {...NO_ACCESS_GROUPS} />
+        </div>
       )}
     </>
   );

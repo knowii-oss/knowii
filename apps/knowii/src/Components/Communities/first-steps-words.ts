@@ -49,6 +49,8 @@ export const FIRST_STEPS_WORDS = {
     lessons: 'Add lessons, and sections to group them. Only you see them.',
   },
   noResources: { title: 'No resources yet', description: 'Useful links will show here.' },
+  // The home: other resources can be in spaces that the reader does not see
+  noRecentResources: { title: 'No resources to show', description: 'Useful links will show here.' },
   messages: {
     title: 'Your direct messages',
     text: `Write to one member or to a small group. ${WHO_READS_MESSAGES}`,
@@ -58,7 +60,7 @@ export const FIRST_STEPS_WORDS = {
     alone: 'Nobody else is here yet. When people join, you can write to them here.',
     choose: 'Choose a conversation',
   },
-  notifications: 'When you join a community, its spaces show here.',
+  notifications: { title: 'No spaces to show', description: 'When you join a community, its spaces show here.' },
   spaces: {
     title: 'Spaces',
     others: (count: number) => `The list of spaces shows all ${count}.`,

@@ -177,7 +177,7 @@ describe('The public community page (#1485)', () => {
     page.user = null;
     renderPage([]);
 
-    expect(screen.getByText('No posts yet')).toBeInTheDocument();
+    expect(screen.getByText('No public posts yet')).toBeInTheDocument();
   });
 
   it('shows nothing of the members: no count, no team, no member list', () => {

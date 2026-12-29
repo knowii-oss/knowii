@@ -12,8 +12,9 @@ export const LESSON_QUESTIONS_WORDS = {
   all: 'All',
   // The threads that somebody of the team answered, and whose author wrote after that
   wroteAgainTitle: 'They wrote again',
-  emptyWaiting: 'No comment waits for an answer.',
-  emptyAll: 'No comments yet.',
+  emptyWaiting: 'No comment waits for an answer',
+  // The list holds what members wrote, where the reader answers: the team can have written comments that are not in it
+  emptyAll: 'No comments from members to show',
   emptyText: 'When a member writes under a lesson, it shows here.',
   wroteAgain: (name: string) => sentence`${name} wrote again:`,
   replies: (count: number) => (count === 1 ? '1 reply' : `${count} replies`),

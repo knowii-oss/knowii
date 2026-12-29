@@ -117,7 +117,7 @@ export function MemberTagsDialog({ communityCuid, member, onClose, onChange }: M
       description="Each change is saved at once. The member is not told."
       footer={<DialogCloseButton>Done</DialogCloseButton>}
     >
-      <div ref={place} tabIndex={-1} className={focusTargetClasses}>
+      <div ref={place} role="group" aria-label="Member tags" tabIndex={-1} className={focusTargetClasses}>
         {allTags === null ? (
           load.state === 'first' ? (
             <Skeleton label="Loading the tags" rows={3} lines={1} />

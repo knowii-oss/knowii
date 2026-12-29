@@ -219,13 +219,13 @@ describe('the queue of the team (#1394, design 6.4 points 2 to 4)', () => {
 
   it('says when nothing is open, and when nothing was decided', async () => {
     const { unmount } = renderPage('open', []);
-    expect(screen.getByText('No open reports.')).toBeInTheDocument();
+    expect(screen.getByText('No open reports')).toBeInTheDocument();
     expect(screen.getByText('When a member reports something you can act on, it shows here.')).toBeInTheDocument();
     await expectNoAxeViolations();
     unmount();
 
     renderPage('closed', []);
-    expect(screen.getByText('No decision yet.')).toBeInTheDocument();
+    expect(screen.getByText('No decisions to show')).toBeInTheDocument();
     await expectNoAxeViolations();
   });
 

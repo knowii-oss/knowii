@@ -62,7 +62,10 @@ describe('DoorFields', () => {
     render(<Fields />);
     expect(await screen.findByText('No access groups yet')).toBeInTheDocument();
     expect(screen.getByText('The owner and the admins create them in the settings of the community.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open the settings' })).toHaveAttribute('id', 'p-groups');
+    // A moderator writes a program and cannot create a group: no link that leads to nothing (#1589)
+    expect(screen.queryByRole('link')).toBeNull();
+    // The check of the program and a new try of the list give the focus to it
+    expect(screen.getByRole('group', { name: 'Access groups' })).toHaveAttribute('id', 'p-groups');
   });
 
   it('never says that there is no group when the list did not load, and keeps the chosen ones', async () => {

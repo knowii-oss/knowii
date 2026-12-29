@@ -756,7 +756,7 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
 
         {main.status === 'ready' &&
           (lines.length === 0 ? (
-            <EmptyState size="inline" title="Nothing needs you." description="Everything is quiet. That is fine." className="px-2" />
+            <EmptyState size="inline" title="Nothing needs you" description="Everything is quiet. That is fine." className="px-2" />
           ) : (
             <ul aria-busy={main.loadingMore || undefined} className="flex flex-col">
               {lines.map((notification) => renderLine(main, notification, false))}

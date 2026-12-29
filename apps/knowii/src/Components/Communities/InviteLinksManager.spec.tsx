@@ -520,6 +520,7 @@ describe('InviteLinksManager (#1391)', () => {
     // The button of the box went with it: the focus is in the list, not lost
     await waitFor(() => expect(document.body).not.toHaveFocus());
     expect(row.closest('[tabindex="-1"]')).toContainElement(document.activeElement as HTMLElement);
+    expect(document.activeElement).toHaveAccessibleName(INVITE_LINK_WORDS.sectionTitle);
     expect(list).toHaveBeenCalledTimes(1);
   });
 
@@ -574,7 +575,18 @@ describe('InviteLinksManager (#1391)', () => {
 
     await userEvent.click(within(await rowOf('Newsletter')).getByRole('button', { name: 'Who joined through the link Newsletter' }));
     const empty = await screen.findByRole('dialog', { name: 'Who joined through "Newsletter"' });
-    expect(await within(empty).findByText('Nobody joined through this link, or they left.')).toBeInTheDocument();
+    expect(await within(empty).findByText('Nobody joined through this link, or they left')).toBeInTheDocument();
+    expect(within(empty).getByRole('group', { name: 'Who joined' })).toBeInTheDocument();
+  });
+
+  it('says that the names load, and shows no empty list', async () => {
+    vi.spyOn(knowiiApiClient.communities.inviteLinks, 'uses').mockReturnValue(new Promise(() => undefined));
+    renderManager();
+
+    await userEvent.click(within(await rowOf('Course buyers')).getByRole('button', { name: 'Who joined through the link Course buyers' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Who joined through "Course buyers"' });
+    expect(within(dialog).getByText('Loading the people who joined')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('list')).toBeNull();
   });
 
   it('has no automated violation (axe), with the list', async () => {

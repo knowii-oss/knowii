@@ -91,7 +91,8 @@ export const INVITE_LINK_WORDS = {
 
   // "Who joined"
   whoJoinedTitle: (name: string) => sentence`Who joined through "${name}"`,
-  whoJoinedEmpty: 'Nobody joined through this link, or they left.',
+  whoJoinedLoading: 'Loading the people who joined',
+  whoJoinedEmpty: 'Nobody joined through this link, or they left',
   whoJoinedNotLoaded: 'The people who joined did not load.',
   loadMore: 'Load more',
   loaded: (count: number) => `${count} more loaded`,

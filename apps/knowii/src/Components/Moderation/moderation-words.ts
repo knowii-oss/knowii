@@ -14,9 +14,10 @@ export const MODERATION_WORDS = {
   tabsLabel: 'Reports by state',
   open: 'Open',
   closed: 'Closed',
-  emptyOpenTitle: 'No open reports.',
+  emptyOpenTitle: 'No open reports',
   emptyOpenText: 'When a member reports something you can act on, it shows here.',
-  emptyClosedTitle: 'No decision yet.',
+  // A moderator does not see every case
+  emptyClosedTitle: 'No decisions to show',
   listLabel: 'Open reports',
   closedListLabel: 'Closed reports',
   loadMore: 'Load more',

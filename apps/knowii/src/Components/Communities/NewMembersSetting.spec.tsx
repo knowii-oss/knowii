@@ -208,7 +208,7 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
       list.mockResolvedValue(ok([]));
       await renderSetting();
 
-      expect(screen.getByText(/No access group yet\./)).toBeInTheDocument();
+      expect(screen.getByText('No access groups yet')).toBeInTheDocument();
       expect(screen.getByRole('link', { name: 'Access groups' })).toHaveAttribute('href', '#access-groups-title');
       expect(screen.queryByRole('checkbox')).toBeNull();
       await expectNoViolation();
