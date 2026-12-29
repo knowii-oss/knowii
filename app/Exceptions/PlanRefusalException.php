@@ -2,13 +2,16 @@
 
 namespace App\Exceptions;
 
+use Illuminate\Contracts\Debug\ShouldntReport;
+
 /**
  * The plan of the community does not give what a person asks for (#1910, ADR 0090). The answer is a 403 with the words for the person,
  * and `metadata.reason` says that it is not about the right of the person or of a token.
  *
- * A BusinessException, so a page that shows the words of one shows these too. Only PlanRefusals makes it.
+ * A BusinessException, so a page that shows the words of one shows these too. Only PlanRefusals makes it. It is a normal answer, so the
+ * log has no error for it.
  */
-class PlanRefusalException extends BusinessException
+class PlanRefusalException extends BusinessException implements ShouldntReport
 {
     /**
      * For a person who can read the plan of the community. WARNING: aligned with PLAN_REQUIRED_REASON (constants.ts)

@@ -1,5 +1,7 @@
 <?php
 
+use App\Actions\Fortify\DisableTwoFactorAuthentication;
+use App\Actions\Fortify\EnableTwoFactorAuthentication;
 use App\Contracts\Comments\CreatesComments;
 use App\Contracts\Communities\DeletesCommunities;
 use App\Contracts\Communities\ExportsCommunities;
@@ -9,6 +11,7 @@ use App\Contracts\CommunityMembers\LeavesCommunities;
 use App\Contracts\CommunityMembers\LiftsCommunityJoinBlocks;
 use App\Contracts\CommunityMembers\RemovesCommunityMembers;
 use App\Contracts\CommunityMembers\UpdatesCommunityMemberRoles;
+use App\Contracts\CourseMaterials\DeletesCourseMaterials;
 use App\Contracts\Events\DeletesEvents;
 use App\Contracts\Events\SetsEventStates;
 use App\Contracts\Pages\DeletesPages;
@@ -31,11 +34,13 @@ use App\Contracts\Users\BlocksMembers;
 use App\Contracts\Users\ExportsUsers;
 use App\Contracts\Users\UpdatesMemberListVisibility;
 use App\Contracts\Users\UpdatesOnlineStatus;
+use App\Enums\KnowiiCourseMaterialKind;
 use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiLimit;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Models\CommunityJoinBlock;
+use App\Models\CourseMaterial;
 use App\Models\ModerationCase;
 use App\Models\Page;
 use App\Models\Post;
@@ -66,6 +71,12 @@ beforeEach(function () {
     $this->post = Post::factory()->create(['space_id' => $this->discussion->id, 'community_id' => $this->community->id, 'author_id' => $this->c['member']->id]);
     $pages = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Pages, 'visibility' => KnowiiSpaceVisibility::Members]);
     $this->page = Page::factory()->inSpace($pages)->create();
+    $course = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Members]);
+    Storage::disk('local')->put($file = "course-materials/{$this->community->cuid}/sheet.pdf", 'A cheat sheet');
+    $this->material = CourseMaterial::query()->create([
+        'community_id' => $this->community->id, 'space_id' => $course->id, 'title' => 'Cheat sheet', 'position' => 0,
+        'kind' => KnowiiCourseMaterialKind::File, 'disk' => 'local', 'path' => $file, 'file_name' => 'sheet.pdf', 'mime_type' => 'application/pdf', 'size_bytes' => 13,
+    ]);
     $this->program = Program::factory()->published()->create(['community_id' => $this->community->id]);
     $this->step = ProgramStep::factory()->inStage(ProgramStage::factory()->ofProgram($this->program)->create())->toPage($this->page)->create();
     roomOpen();
@@ -133,6 +144,13 @@ function neverStoppedActs(): array
         'take a right from the moderators' => fn () => app(UpdatesModeratorPermissions::class)->update($owner, $community, ['manage_members' => false])->exists,
         'take a role away' => fn () => app(UpdatesCommunityMemberRoles::class)->update($owner, $community, $moderator->cuid, ['role' => 'member'])->exists,
         'change an admin into a moderator' => fn () => app(UpdatesCommunityMemberRoles::class)->update($owner, $community, $c['admin']->cuid, ['role' => 'moderator'])->exists,
+        'turn the second factor on and off' => function () use ($member): bool {
+            app(EnableTwoFactorAuthentication::class)($member);
+            $isOn = $member->fresh()->two_factor_secret !== null;
+            app(DisableTwoFactorAuthentication::class)($member->fresh());
+
+            return $isOn && $member->fresh()->two_factor_secret === null;
+        },
         'end a live room' => function () use ($c, $event): bool {
             app(RunsRooms::class)->end($c['host'], $event);
 
@@ -151,6 +169,12 @@ function neverStoppedActs(): array
             app(DeletesPosts::class)->delete($member, $post);
 
             return Post::query()->whereKey($post->id)->doesntExist();
+        },
+        'delete a file' => function () use ($owner): bool {
+            $material = test()->material->fresh();
+            app(DeletesCourseMaterials::class)->delete($owner, $material);
+
+            return $material->fresh() === null;
         },
         'delete a page' => function () use ($owner, $page): bool {
             app(DeletesPages::class)->delete($owner, $page);

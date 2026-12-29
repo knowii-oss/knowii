@@ -33,7 +33,7 @@ class PublishProgram implements PublishesPrograms
                 return $stored;
             }
 
-            $gate->programs($user);
+            $gate->publication($user);
             ProgramPublication::ensureCanBePublished($stored);
             // The order of the managers leaves the archived programs out (#1868): one that comes back is the last
             $last = $stored->state === KnowiiProgramState::Archived ? $stored->community->programs()->max('position') : null;

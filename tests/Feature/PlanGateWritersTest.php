@@ -12,6 +12,7 @@ use App\Contracts\Events\CreatesEvents;
 use App\Contracts\Events\DuplicatesEvents;
 use App\Contracts\Events\SetsEventStates;
 use App\Contracts\Events\UpdatesEvents;
+use App\Contracts\InvitationImports\ConfirmsInvitationImports;
 use App\Contracts\InviteLinks\JoinsCommunitiesThroughInviteLinks;
 use App\Contracts\Programs\ArchivesPrograms;
 use App\Contracts\Programs\CreatesPrograms;
@@ -25,11 +26,14 @@ use App\Contracts\Spaces\CreatesSpaces;
 use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Exceptions\PlanRefusalException;
 use App\Models\Community;
 use App\Models\Event;
+use App\Models\InvitationImport;
+use App\Models\InvitationImportRow;
 use App\Models\InviteLink;
 use App\Models\Page;
 use App\Models\Program;
@@ -42,13 +46,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
 /*
- * Every way that makes something which a plan gives or counts (#1910, ADR 0090): it takes the gate of the plan before its first row, and
- * on a small plan the gate refuses it. PlanGateFilesTest finds a new file; this test finds a new way inside a file. Acorn has no
- * feature, and Forest has them all.
+ * The ways that make something which a plan gives or counts (#1910, ADR 0090): each one takes the gate of the plan inside its own
+ * transaction, before its first row, and on a small plan the gate refuses it. This test runs the acts of its list and finds no new one:
+ * PlanGateFilesTest reads the code and finds a new write, and the person who adds it writes the act here. Acorn has no feature, and
+ * Forest has them all.
  */
 
 // The writes that a gate comes before
-const GATED_WRITE = '/^(insert into "(programs|program_steps|community_members|community_invitations|spaces|events|room_sessions|communities)"|update "programs" set .*"state"|update "community_members" set .*"role"|update "communities" set .*"(visibility|join_policy)"|update "events" set .*"(has_room|state|starts_at)")/';
+const GATED_WRITE = '/^(insert into "?(programs|program_steps|community_members|community_invitations|spaces|events|room_sessions|communities)\b"?|update "programs" set .*"state"|update "community_members" set .*"role"|update "communities" set .*"(visibility|join_policy)"|update "events" set .*"(has_room|state|starts_at)")/';
 
 // PlanGate::lockForPlan() with plans: the whole row, with a lock that waits for the end of a plan
 const GATE_OF_THE_PLAN = '/^select \* from "communities" where .* for (update|no key update)$/';
@@ -57,7 +62,7 @@ const GATED_ACTS = [
     'a new program', 'a new program with a path', 'a program from a course', 'a publication', 'a publication of a program that was a draft again', 'a publication of an archived program', 'one more step', 'one more step, with the words',
     'a program goes back to draft', 'a program goes to the archive', 'a transfer', 'a copy of an event',
     'a space', 'a private community', 'a community that becomes private', 'a community that becomes by invitation', 'a person who joins', 'a person who accepts an invitation', 'a person who joins through a link',
-    'a member who becomes a moderator', 'an invitation with a role', 'an event in a live room', 'an event that gets a new time', 'a cancelled event that comes back', 'a live room that opens',
+    'a member who becomes a moderator', 'an invitation with a role', 'a file of invitations that is sent', 'an event in a live room', 'an event that gets a room', 'a draft event that is published', 'an event that gets a new time', 'a cancelled event that comes back', 'a live room that opens',
 ];
 
 beforeEach(function () {
@@ -72,6 +77,10 @@ beforeEach(function () {
     $this->step = ProgramStep::factory()->inStage($this->stage)->create();
     $this->invitation = $this->community->communityInvitations()->create(['email' => $this->c['outsider']->email, 'role' => KnowiiCommunityMemberRole::Member]);
     $this->link = InviteLink::factory()->create(['community_id' => $this->community->id]);
+    $this->import = InvitationImport::factory()->create(['community_id' => $this->community->id, 'user_id' => $this->c['owner']->id]);
+    InvitationImportRow::factory()->create(['invitation_import_id' => $this->import->id, 'email' => 'row@example.com']);
+    $this->withoutRoom = Event::factory()->inSpace($this->space)->create(['starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour()]);
+    $this->draftWithRoom = Event::factory()->inSpace($this->space)->hostedBy($this->c['host'])->withRoom()->create(['state' => KnowiiEventState::Draft, 'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour()]);
     plansConfigured();
 });
 
@@ -119,7 +128,10 @@ function gatedActs(): array
         'a person who joins through a link' => ['later', fn () => app(JoinsCommunitiesThroughInviteLinks::class)->join($c['outsider']->fresh(), test()->link->token)],
         'a member who becomes a moderator' => ['later', fn () => app(UpdatesCommunityMemberRoles::class)->update($owner(), $community(), $c['member']->cuid, ['role' => 'moderator'])],
         'an invitation with a role' => ['later', fn () => app(InvitesCommunityMembers::class)->invite($owner(), $community(), ['email' => 'new@example.com', 'role' => 'moderator'])],
+        'a file of invitations that is sent' => ['later', fn () => app(ConfirmsInvitationImports::class)->confirm($owner(), test()->import->fresh())],
         'an event in a live room' => ['later', fn () => app(CreatesEvents::class)->create($owner(), test()->space, [...$meeting, 'has_room' => true])],
+        'an event that gets a room' => ['later', fn () => app(UpdatesEvents::class)->update($owner(), test()->withoutRoom->fresh(), ['has_room' => true])],
+        'a draft event that is published' => ['later', fn () => app(SetsEventStates::class)->setState($owner(), test()->draftWithRoom->fresh(), ['state' => 'published'])],
         'an event that gets a new time' => ['later', fn () => app(UpdatesEvents::class)->update($owner(), $event(), ['starts_at' => now()->addDays(3)->toIso8601String(), 'ends_at' => now()->addDays(3)->addHour()->toIso8601String(), 'time_zone' => 'UTC'])],
         'a cancelled event that comes back' => ['later', function () use ($owner, $event) {
             app(SetsEventStates::class)->setState($owner(), $event(), ['state' => 'cancelled']);
@@ -131,7 +143,8 @@ function gatedActs(): array
 }
 
 /**
- * The gate and the writes of an act, in their order
+ * The gate and the writes of an act, in their order. A gate outside of a transaction of the act itself is another word: its lock ends at
+ * once, and only the transaction of this test would hold it
  *
  * @param  list<string>  $strengths  Gets the lock of each gate
  * @return list<string>
@@ -140,10 +153,11 @@ function gateAndWrites(Closure $act, array &$strengths = []): array
 {
     $steps = [];
     $isOn = true;
-    DB::listen(function (QueryExecuted $query) use (&$steps, &$isOn, &$strengths): void {
+    $ofTheTest = DB::transactionLevel() + 1;
+    DB::listen(function (QueryExecuted $query) use (&$steps, &$isOn, &$strengths, $ofTheTest): void {
         $sql = strtolower($query->sql);
         if ($isOn && preg_match(GATE_OF_THE_PLAN, $sql, $match) === 1) {
-            $steps[] = 'gate';
+            $steps[] = DB::transactionLevel() > $ofTheTest ? 'gate' : 'gate without a transaction';
             $strengths[] = $match[1];
         } elseif ($isOn && preg_match(GATED_WRITE, $sql, $match) === 1) {
             $steps[] = $match[1];
@@ -192,7 +206,8 @@ test('without plans, no act waits for the end of a plan', function () {
     foreach (gatedActs() as $name => [, $act]) {
         $strengths = [];
         gateAndWrites($act, $strengths);
-        expect($strengths)->not->toContain('no key update', $name);
+        // A transfer changes the owner in the row of the community, so it always held it
+        expect(in_array('no key update', $strengths, true))->toBe($name === 'a transfer', $name);
     }
 });
 

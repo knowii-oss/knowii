@@ -1,11 +1,13 @@
 <?php
 
+use App\Actions\Programs\ProgramInputRules;
 use App\Enums\KnowiiPlanGate;
 use App\Exceptions\PlanRefusalException;
 
 /*
- * What a plan can refuse has few writers, and each one asks the gate (#1910, ADR 0090). This test reads the code, so it finds a new
- * FILE that writes such a thing. PlanGateWritersTest finds a new way inside a file.
+ * What a plan can refuse has few writers, and each one asks the gate (#1910, ADR 0090). This test reads the code. It finds a new file
+ * that writes such a thing with a method of Eloquent or of the query builder, and one more write in a file that asks. It cannot know
+ * whether the question comes before the write: PlanGateWritersTest runs the acts and sees it.
  */
 
 /**
@@ -47,6 +49,15 @@ const PLAN_GATE_FILES = [
 ];
 
 /**
+ * How many times a file that asks writes something of the list. One more write needs the question before it: then this number changes, and
+ * the new way is one more act of PlanGateWritersTest
+ */
+const PLAN_GATE_WRITES = [
+    'app/Actions/Programs/CreateProgram.php' => 1,
+    'app/Actions/Programs/SaveProgramPath.php' => 1,
+];
+
+/**
  * The code of each file of the application, in one line and without the comments
  *
  * @return array<string, string> By the path from the root
@@ -71,36 +82,57 @@ function planGateCode(): array
 }
 
 /**
- * The files that write a new row of this model: through the model, a relation, or the table
+ * The files that write a new row of this model, with the number of their writes: through the model, a relation, or the table
  *
- * @return list<string>
+ * @return array<string, int>
  */
 function planGateWritersOf(string $model, string $relations, string $table): array
 {
-    $write = '(create|createMany|createQuietly|make|forceCreate|firstOrCreate|firstOrNew|updateOrCreate|save|saveMany|insert|insertGetId|insertOrIgnore|insertUsing|upsert|attach|sync|syncWithoutDetaching|toggle|updateExistingPivot)';
+    $write = '(create|createMany|createManyQuietly|createQuietly|createOrFirst|make|forceCreate|forceCreateQuietly|fillAndInsert|firstOrCreate|firstOrNew|updateOrCreate|updateOrInsert|save|saveMany|saveManyQuietly|saveQuietly|insert|insertGetId|insertOrIgnore|insertUsing|upsert|attach|sync|syncWithoutDetaching|toggle|updateExistingPivot)';
     $expression = "/\\b{$model}::{$write}\\(|(\\b{$model}(?=::)|->({$relations})\\(\\)|['\"]{$table}['\"]\\))[^;{}]*?->{$write}\\(|insert into {$table}\\b/i";
 
-    // A model that is made in memory and never saved writes nothing
-    return array_keys(array_filter(planGateCode(), static fn (string $code): bool => preg_match($expression, $code) === 1 || (preg_match("/\\bnew {$model}\\b/", $code) === 1 && str_contains($code, '->save('))));
+    return array_filter(array_map(static function (string $code) use ($expression, $model): int {
+        // A model that is made in memory and never saved writes nothing
+        $made = preg_match('/->save(Quietly|OrFail)?\(/', $code) === 1 ? (int) preg_match_all("/\\bnew {$model}\\b/", $code) : 0;
+
+        return (int) preg_match_all($expression, $code) + $made;
+    }, planGateCode()));
 }
 
 test('only these files write something new that a plan gives or counts', function (string $model, string $relations, string $table, array $files) {
-    expect(planGateWritersOf($model, $relations, $table))->toBe(array_keys($files));
+    $writes = planGateWritersOf($model, $relations, $table);
+
+    expect(array_keys($writes))->toBe(array_keys($files));
+    foreach (array_keys($files, 'asks', true) as $file) {
+        expect($writes[$file])->toBe(PLAN_GATE_WRITES[$file], $file);
+    }
 })->with(PLAN_GATE_FILES);
+
+test('no file copies a row: a copy would be a write that this test does not see', function () {
+    expect(array_keys(array_filter(planGateCode(), static fn (string $code): bool => preg_match('/->replicate(Quietly)?\(/', $code) === 1)))->toBe([]);
+});
 
 test('a file that asks holds the gate, and one that does not ask yet does not', function (string $model, string $relations, string $table, array $files) {
     foreach ($files as $file => $what) {
         // The gate itself, or the one that the caller hands over
-        $asks = preg_match('/\$gate->(programs|steps)\(/', planGateCode()[$file]) === 1;
+        $asks = preg_match('/\$gate->(programs|steps|publication)\(/', planGateCode()[$file]) === 1;
         expect($asks)->toBe($what === 'asks', "{$file}: {$what}");
     }
 })->with(PLAN_GATE_FILES);
 
-test('only one file publishes a program, and it asks', function () {
-    $publishes = array_keys(array_filter(planGateCode(), static fn (string $code): bool => preg_match('/([\'"]state[\'"]\s*=>|->state =) KnowiiProgramState::Published\b/', $code) === 1));
+test('four files write the state of a program, and the one that publishes asks', function () {
+    // Every write, whatever the value is: a constant, a text, a condition or a variable
+    $writes = array_filter(planGateCode(), static fn (string $code, string $file): bool => preg_match('/\bPrograms?\b/', $code) === 1
+        && preg_match('#^app/(Actions|Console|Jobs|Listeners|Observers|Support)/#', $file) === 1
+        && preg_match('/([\'"]state[\'"]\s*=>|->state\s*=(?!=)|setAttribute\(\s*[\'"]state)/', $code) === 1, ARRAY_FILTER_USE_BOTH);
 
-    expect($publishes)->toBe(['app/Actions/Programs/PublishProgram.php'])
-        ->and(planGateCode()['app/Actions/Programs/PublishProgram.php'])->toContain('$gate->programs($user)');
+    // These two only read it: one for the export, and one for an event that it makes in memory
+    expect(array_values(array_diff(array_keys($writes), ['app/Actions/Communities/ExportCommunity.php', 'app/Support/StepsOnHold.php'])))
+        ->toBe(array_map(static fn (string $act): string => "app/Actions/Programs/{$act}Program.php", ['Archive', 'Create', 'Publish', 'Unpublish']))
+        ->and(planGateCode()['app/Actions/Programs/PublishProgram.php'])->toContain('$gate->publication($user)')
+        // A change of the words cannot carry a state
+        ->and(array_keys(ProgramInputRules::fields(false)))->not->toContain('state')
+        ->and(ProgramInputRules::FIELDS)->not->toContain('state');
 });
 
 test('the client knows the same gates and the same reasons', function () {

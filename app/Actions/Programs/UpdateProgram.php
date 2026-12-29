@@ -44,7 +44,11 @@ class UpdateProgram implements UpdatesPrograms
 
         $saved = DB::transaction(static function () use ($user, $program, $validated, $fields, $expectedVersion, $stages): Program {
             $startsHere = ($validated['start_here_for'] ?? null) !== null;
-            [$stored, $gate] = ProgramInputRules::lockWithGate($program, $expectedVersion, $startsHere || array_key_exists('next_programs', $validated));
+            $holdsPrograms = $startsHere || array_key_exists('next_programs', $validated);
+            // Only a path asks the plan, so a correction of the words alone does not wait for one
+            [$stored, $gate] = $stages === null
+                ? [ProgramInputRules::lock($program, $expectedVersion, $holdsPrograms), null]
+                : ProgramInputRules::lockWithGate($program, $expectedVersion, $holdsPrograms);
             if ($startsHere && $stored->state === KnowiiProgramState::Archived) {
                 throw new BusinessException(ProgramInputRules::ARCHIVED_STARTS_NOBODY, errors: ['start_here_for' => [ProgramInputRules::ARCHIVED_STARTS_NOBODY]]);
             }
@@ -57,7 +61,7 @@ class UpdateProgram implements UpdatesPrograms
             ProgramDoor::setWayIn($stored);
             $newDoor = ProgramDoor::writeGroups($stored, $validated['access_groups'] ?? null);
             $newNext = ProgramNext::write($stored, $validated['next_programs'] ?? null);
-            $newPath = $stages !== null && SaveProgramPath::write($user, $stored, $stages, $gate);
+            $newPath = $stages !== null && $gate !== null && SaveProgramPath::write($user, $stored, $stages, $gate);
             ProgramPublication::ensureStaysPublished($stored);
             if (! $hadNobody) {
                 ProgramPublication::ensureKeepsAGroup($stored);

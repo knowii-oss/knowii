@@ -45,7 +45,7 @@ final readonly class PlanGate
     }
 
     /**
-     * A new program, also from a course, and the publication of one
+     * A new program, also from a course
      *
      * @throws PlanRefusalException
      */
@@ -53,6 +53,18 @@ final readonly class PlanGate
     {
         if (self::isClosed($this->community, KnowiiPlanGate::Programs)) {
             throw PlanRefusals::programs($this->community, $person);
+        }
+    }
+
+    /**
+     * A program that becomes public, also one that was public before
+     *
+     * @throws PlanRefusalException
+     */
+    public function publication(User $person): void
+    {
+        if (self::isClosed($this->community, KnowiiPlanGate::Programs)) {
+            throw PlanRefusals::publication($this->community, $person);
         }
     }
 
@@ -70,7 +82,8 @@ final readonly class PlanGate
 
     /**
      * The prop `closed_gates` of a page: what the plan does not give, before a person presses something. Without a lock, because the
-     * action asks again. Null: nothing is closed for this person. An instance without plans has no such prop.
+     * action asks again. Null: nothing is closed for this person now. A person who can do none of the acts has no such prop, as on an
+     * instance without plans: the page does not say that the instance has some.
      *
      * @return array{closed_gates?: Closure(): (array<string, array{message: string, plan_url?: string}>|null)}
      */
@@ -79,12 +92,16 @@ final readonly class PlanGate
         if ($reader === null || ! Features::exists(KnowiiFeature::Plans)) {
             return [];
         }
+        $gates = array_filter($gates, static fn (KnowiiPlanGate $gate): bool => self::canPass($reader, $community, $gate));
+        if ($gates === []) {
+            return [];
+        }
 
         // WARNING: aligned with ClosedGates (libs/common/src/lib/types/plan-refusal.schema.ts)
         return ['closed_gates' => static function () use ($community, $reader, $gates): ?array {
             $closed = [];
             foreach ($gates as $gate) {
-                if (self::isClosed($community, $gate) && self::canPass($reader, $community, $gate)) {
+                if (self::isClosed($community, $gate)) {
                     $closed[$gate->value] = PlanRefusals::notice($community, $reader, $gate);
                 }
             }

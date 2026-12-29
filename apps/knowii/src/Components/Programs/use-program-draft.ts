@@ -141,13 +141,17 @@ export interface UseProgramDraftOptions {
    * What the check asks before the publication (#1867). False: not now
    */
   mayPublish: (saved: Program) => Promise<boolean>;
+  /**
+   * The page says what the plan of the community does not give (#1910)
+   */
+  hasNotice?: boolean;
 }
 
 /**
  * The program while a person changes it (#1863): the words, the path with its history, and the saves. Nothing is sent before
  * the person saves, and what they wrote stays in the page after each refusal and while a save runs.
  */
-export function useProgramDraft({ account, community, program, goTo, mayPublish }: UseProgramDraftOptions) {
+export function useProgramDraft({ account, community, program, goTo, mayPublish, hasNotice = false }: UseProgramDraftOptions) {
   const { showToast } = useAppData();
   const [base, setBase] = useState<Base>(() => ({ program, draft: program === null ? EMPTY_DRAFT : draftOf(program) }));
   const form = useForm<ProgramWords>({ resolver: zodResolver(programWordsSchema), defaultValues: base.draft.words });
@@ -357,7 +361,18 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
     }
   };
 
+  /**
+   * What the plan of the community does not give, as it is now: the notice of the page is as old as the page, and an answer of the
+   * server can know better (#1910)
+   */
+  const readNoticeAgain = () => router.reload({ only: ['closed_gates'] });
+  const isAboutThePlan = ({ status, isRule }: Extract<ApiResult<never>, { ok: false }>) =>
+    status === HttpStatus.FORBIDDEN && isRule === true;
+
   const refused = (result: Extract<ApiResult<never>, { ok: false }>, sent: ProgramDraft, isNew: boolean) => {
+    if (isAboutThePlan(result)) {
+      readNoticeAgain();
+    }
     const steps = refusedSteps(result.errors, sent);
     const stageWords = refusedStageWords(result.errors, sent.stages);
     const [stageWord] = stageWords;
@@ -445,6 +460,9 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
     setIsGone(false);
     show({ program: saved, draft: next.saved }, next.now, { again: 'saved' });
     stayOn(saved);
+    if (hasNotice) {
+      readNoticeAgain();
+    }
     if (!publish) {
       setNote({ kind: 'saved', text: savedWords(savedText, next.saved) });
       return;
@@ -473,6 +491,9 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
         return CONFLICT;
       }
       if (published.isRule) {
+        if (isAboutThePlan(published)) {
+          readNoticeAgain();
+        }
         // The message of a program that cannot be published is general: its fields say what to do
         const [line] = Object.values(published.errors).flat();
         fail(`${saidSaved} Not published: ${line ?? published.message}`, undefined, published.planUrl);
@@ -489,6 +510,9 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
     };
     setBase(({ draft: was }) => ({ program: shown, draft: was }));
     stayOn(shown);
+    if (hasNotice) {
+      readNoticeAgain();
+    }
     setAsked(false);
     setNote({ kind: 'saved', text: savedWords('Published', next.saved) });
     // The bar has the word and the way to the page: a message would cover it. "Publish" goes away: "Save" takes its place

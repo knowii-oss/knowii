@@ -176,8 +176,10 @@ test('the pages of the programs say it before a press, to the people who write t
             }
         }
     }
-    // A member has no button for it, and reads nothing about it
-    expect($gates('member', route('programs.index', $slug)))->toBeNull()->and($gates('member', $course))->toBeNull();
+    // A member has no button for it, and gets no prop about it, also not an empty one
+    foreach ([route('programs.index', $slug), $course] as $address) {
+        expect(programPlanPage('member', $address))->not->toHaveKey('closed_gates', message: $address);
+    }
     // A page of another kind of space has nothing to close
     $pages = Space::factory()->inGroup($this->course->spaceGroup)->create(['type' => KnowiiSpaceType::Pages, 'visibility' => KnowiiSpaceVisibility::Members]);
     expect(programPlanPage('owner', route('spaces.show', [...$slug, 'spaceSlug' => $pages->slug])))->not->toHaveKey('closed_gates');

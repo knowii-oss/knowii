@@ -9,6 +9,7 @@ import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
 import { NoNewProgram } from '@/Components/Programs/NoNewProgram';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { ProgramEditor } from '@/Components/Programs/ProgramEditor';
+import { draftKey, readDraft } from '@/Components/Programs/stored-draft';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 
 interface Props {
@@ -34,12 +35,15 @@ interface Props {
  */
 export default function EditProgramPage({ community, spaceGroups, program, course, closed_gates: closed }: Props) {
   const notice = program === null ? closed?.programs : closed?.steps;
-  // A program that a person writes already stays on the page, whatever the plan of the community is a moment later
-  const [canWrite, setCanWrite] = useState(program !== null || notice === undefined);
+  const account = useTypedPage().props.auth.user?.cuid ?? '';
+  // A program that a person writes already stays on the page, whatever the plan of the community is a moment later. After a reload,
+  // the tab still has it, and only the editor offers it again
+  const [canWrite, setCanWrite] = useState(
+    () => program !== null || notice === undefined || readDraft(draftKey(account, community.cuid, null)) !== null,
+  );
   if (!canWrite && notice === undefined) {
     setCanWrite(true);
   }
-  const account = useTypedPage().props.auth.user?.cuid ?? '';
   const title = program === null ? PROGRAM_WORDS.newProgram : `${PROGRAM_WORDS.edit}: ${isolate(program.title)}`;
   return (
     <AppLayout
