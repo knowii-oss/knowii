@@ -6,6 +6,7 @@ import { knowiiApiClient, useAppData } from '@knowii/common';
 import ActionSection from '@/Components/ActionSection';
 import type { SelectOption } from '@/Components/ui';
 import { Button, Dialog, InputError, PasswordInput, Select, Spinner, TextInput, sentence } from '@/Components/ui';
+import { wordsBesideFields } from '@/refusal-words';
 
 interface Props {
   communityCuid: string;
@@ -129,8 +130,9 @@ export default function TransferOwnershipForm({ communityCuid, communityName, re
     setBusy(false);
     if (!result.ok) {
       setErrors(result.errors);
-      if (!result.errors['password'] && !result.errors['code']) {
-        showToast({ severity: 'error', summary: result.message });
+      const beside = wordsBesideFields(result, (field) => ['member', 'password', 'code'].includes(field));
+      if (beside !== null) {
+        showToast({ severity: 'error', summary: beside });
       }
       return;
     }

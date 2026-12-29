@@ -5,6 +5,7 @@ import { knowiiApiClient, spaceGroupFormSchema, useAppData } from '@knowii/commo
 import { useEffect } from 'react';
 import { Button, Dialog, InputError, InputLabel, TextInput } from '@/Components/ui';
 import { useCanSend } from '../../use-can-send';
+import { refusalBesideFields } from '@/refusal-words';
 
 export interface SpaceGroupDialogProps {
   open: boolean;
@@ -42,11 +43,10 @@ export function SpaceGroupDialog({ open, communityCuid, spaceGroup, onClose, onS
       onSaved(result.data);
       onClose();
     } else {
-      const nameError = result.errors['name']?.[0];
-      if (nameError) {
-        form.setError('name', { message: nameError });
+      const beside = refusalBesideFields(result, ['name'], form.setError);
+      if (beside !== null) {
+        showToast({ severity: 'error', summary: beside });
       }
-      showToast({ severity: 'error', summary: result.message });
     }
   });
 

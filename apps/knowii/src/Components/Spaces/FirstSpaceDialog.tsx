@@ -7,6 +7,7 @@ import { firstPostingPolicy, knowiiApiClient, SPACE_TYPE_LABELS, SPACE_TYPES, sp
 import { Button, Dialog, DialogCloseButton, InputError, InputLabel, Radio, TextInput } from '@/Components/ui';
 import type { FirstSpaceType } from '@/Components/Communities/first-steps-words';
 import { FIRST_SPACE_NAMES, FIRST_STEPS_WORDS, PERSONAL_FIRST_SPACE_NAMES } from '@/Components/Communities/first-steps-words';
+import { refusalBesideFields } from '@/refusal-words';
 
 const WORDS = FIRST_STEPS_WORDS.firstSpace;
 const TYPES = SPACE_TYPES.filter((type): type is FirstSpaceType => type !== 'link');
@@ -69,11 +70,10 @@ export function FirstSpaceDialog({ open, communityCuid, personal, spaceHref, onC
     });
     if (!result.ok) {
       settle();
-      const nameError = result.errors['name']?.[0];
-      if (nameError) {
-        form.setError('name', { message: nameError });
+      const beside = refusalBesideFields(result, ['name'], form.setError);
+      if (beside !== null) {
+        showToast({ severity: 'error', summary: beside });
       }
-      showToast({ severity: 'error', summary: result.message });
       return;
     }
     router.visit(spaceHref(result.data), {

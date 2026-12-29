@@ -25,6 +25,7 @@ import {
   TextInput,
   useFocusOnRefusal,
 } from '@/Components/ui';
+import { refusalBesideFields } from '@/refusal-words';
 
 const levelOptions = resourceLevelSchemaOptions.map((option) => ({ value: option.level, label: option.name, icon: option.icon }));
 
@@ -81,13 +82,11 @@ export function CreateResourceDialog({ open, communityCuid, space, onClose, onRe
     }
 
     // Validation errors go next to their field; business errors (video URL, duplicate) in the toast
-    for (const [field, messages] of Object.entries(result.errors)) {
-      if (field in EMPTY_FORM && messages[0]) {
-        form.setError(field as keyof NewCommunityResource, { message: messages[0] });
-      }
-    }
+    const beside = refusalBesideFields(result, ['url', 'name', 'type', 'level', 'description'], form.setError);
     refused();
-    showToast({ severity: 'error', summary: result.message });
+    if (beside !== null) {
+      showToast({ severity: 'error', summary: beside });
+    }
   });
 
   const errors = form.formState.errors;

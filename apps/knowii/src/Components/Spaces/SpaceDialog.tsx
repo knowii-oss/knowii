@@ -41,6 +41,10 @@ import {
   useFocusOnRefusal,
 } from '@/Components/ui';
 import { useCanSend } from '../../use-can-send';
+import { refusalBesideFields } from '@/refusal-words';
+
+// The fields that show an error: the text of another one shows beside the form
+const FIELDS_WITH_ERROR = ['name', 'emoji', 'description', 'url', 'space_group_cuid', 'access_groups'] as const;
 
 export interface SpaceDialogProps {
   open: boolean;
@@ -243,13 +247,11 @@ export function SpaceDialog({
       onSaved(result.data);
       close();
     } else {
-      for (const [field, messages] of Object.entries(result.errors)) {
-        if (field in data && messages[0]) {
-          form.setError(field as keyof SpaceForm, { message: messages[0] });
-        }
-      }
+      const beside = refusalBesideFields(result, FIELDS_WITH_ERROR, form.setError);
       refused();
-      showToast({ severity: 'error', summary: result.message });
+      if (beside !== null) {
+        showToast({ severity: 'error', summary: beside });
+      }
     }
   });
 

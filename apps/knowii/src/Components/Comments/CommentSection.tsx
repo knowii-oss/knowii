@@ -30,7 +30,6 @@ import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
 import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
 import { contentMenuButton } from '@/Components/Content/ContentMenu';
 import { MemberIdentity, UNDER_NAME } from '@/Components/Members/MemberIdentity';
-import { LOST_CONNECTION } from '@/Components/LostConnection';
 import { useIsVisitor } from '@/Components/Reader/Reader';
 import { onHistoryMove } from '../../history-moves';
 import { CommentWayIn } from './CommentWayIn';
@@ -569,16 +568,9 @@ export function CommentSection(props: CommentSectionProps) {
   };
 
   /**
-   * Says why a comment was not saved, and gives the words for its field: the text stays there
+   * Why a comment was not saved, for its field: the text stays there, and nothing else says it (#1595)
    */
-  const notSaved = (result: Extract<ApiResult<Comment>, { ok: false }>): string => {
-    if (result.status === 0) {
-      showToast({ severity: 'error', ...LOST_CONNECTION });
-      return `${LOST_CONNECTION.summary}. ${LOST_CONNECTION.detail}`;
-    }
-    showToast({ severity: 'error', summary: result.message });
-    return result.errors['body']?.[0] ?? result.message;
-  };
+  const notSaved = (result: Extract<ApiResult<Comment>, { ok: false }>): string => result.errors['body']?.[0] ?? result.message;
 
   const create = async (body: string, parentCuid: string | null): Promise<string | null> => {
     // Empty during the request: the same words again are then a change, which a screen reader says

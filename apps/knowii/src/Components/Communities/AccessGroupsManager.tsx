@@ -34,6 +34,7 @@ import {
 } from '@/Components/ui';
 import { GroupMembersDialog } from './GroupMembersDialog';
 import { ONBOARDING_WORDS } from './onboarding-texts';
+import { refusalBesideFields } from '@/refusal-words';
 
 export interface AccessGroupsManagerProps {
   communityCuid: string;
@@ -72,8 +73,15 @@ function validate(form: AccessGroupForm): FieldErrors {
   return errors;
 }
 
-function serverErrors(errors: Record<string, string[]>): FieldErrors {
-  return { name: errors['name']?.[0], description: errors['description']?.[0] };
+/**
+ * The errors of the two fields, and the words that no field shows
+ */
+function refusalOf(refusal: { message: string; errors: Record<string, string[]> }): { errors: FieldErrors; beside: string | null } {
+  const errors: FieldErrors = {};
+  const beside = refusalBesideFields(refusal, ['name', 'description'], (field, { message }) => {
+    errors[field] = message;
+  });
+  return { errors, beside };
 }
 
 /**
@@ -470,9 +478,10 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
     const result = await knowiiApiClient.communities.accessGroups.create(communityCuid, draft);
     setCreating(false);
     if (!result.ok) {
-      setDraftErrors(serverErrors(result.errors));
-      if (Object.keys(result.errors).length === 0) {
-        showToast({ severity: 'error', summary: result.message });
+      const refusal = refusalOf(result);
+      setDraftErrors(refusal.errors);
+      if (refusal.beside !== null) {
+        showToast({ severity: 'error', summary: refusal.beside });
       }
       return;
     }
@@ -492,7 +501,11 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
     }
     const result = await knowiiApiClient.communities.accessGroups.update(communityCuid, editing.cuid, edit);
     if (!result.ok) {
-      setEditErrors(serverErrors(result.errors));
+      const refusal = refusalOf(result);
+      setEditErrors(refusal.errors);
+      if (refusal.beside !== null) {
+        showToast({ severity: 'error', summary: refusal.beside });
+      }
       return;
     }
     setEditing(null);

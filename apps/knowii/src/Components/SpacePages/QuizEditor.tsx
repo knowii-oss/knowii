@@ -30,6 +30,7 @@ import {
   TextInput,
   useFocusOnRefusal,
 } from '@/Components/ui';
+import { wordsBesideFields } from '@/refusal-words';
 
 export interface QuizEditorProps {
   open: boolean;
@@ -72,6 +73,9 @@ const listError = (error: unknown): string | undefined => {
   const { root, message } = error as { root?: { message?: string }; message?: string };
   return root?.message ?? message;
 };
+
+// The fields that show an error, as the server and the form name them. The text of another one shows beside the form
+const FIELD_WITH_ERROR = /^(pass_mark|questions(\.\d+\.(prompt|explanation|choices(\.\d+\.label)?))?)$/;
 
 /**
  * Write the quiz of a lesson (#1335, ADR 0038): a pass mark, then questions with their choices and an optional
@@ -119,14 +123,17 @@ export function QuizEditor({ open, communityCuid, spaceCuid, pageCuid, quiz, onC
       return;
     }
     // The server names the fields like the form does: questions.0.choices, questions.1.prompt
-    for (const [field, messages] of Object.entries(result.errors)) {
-      const message = messages[0];
-      if (message) {
-        form.setError(field as Path<QuizForm>, { message });
+    const beside = wordsBesideFields(result, (field, message) => {
+      if (!FIELD_WITH_ERROR.test(field)) {
+        return false;
       }
-    }
+      form.setError(field as Path<QuizForm>, { message });
+      return true;
+    });
     refused();
-    showToast({ severity: 'error', summary: result.message });
+    if (beside !== null) {
+      showToast({ severity: 'error', summary: beside });
+    }
   }, refused);
 
   const deleteQuiz = async () => {
