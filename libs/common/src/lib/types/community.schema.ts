@@ -115,6 +115,9 @@ export const communitySchema = baseEntitySchema
     shows_programs: z.boolean().optional(),
     // The open reports that the member may decide on (#1394): pages of the community, for the people who read the queue only
     open_moderation_cases: z.number().int().optional(),
+    // The entry "Lesson comments" of the navigation, with the threads that wait for an answer (#1440): for the people who manage a
+    // course or a pages space where the comments are on or where some are
+    lesson_comments_waiting: z.number().int().optional(),
     // What each rule of a removal forbids, in the words that the author reads (#1480): for the same people. The server gives
     // them, so that no client keeps a copy
     moderation_rules: z.record(moderationGroundSchema, z.string()).optional(),

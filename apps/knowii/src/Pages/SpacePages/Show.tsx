@@ -526,6 +526,12 @@ export default function SpacePage(props: Props) {
                 page={page}
                 comments={comments}
                 onDraft={(hasDraft) => setWritingIn(hasDraft ? { ...comments, off_by: 'lesson' } : null)}
+                // The number of "Lesson comments" in the navigation of the team
+                onCommented={() => {
+                  if (community.lesson_comments_waiting !== undefined) {
+                    router.reload({ only: ['community'] });
+                  }
+                }}
                 permissions={props.permissions}
                 onGoToQuiz={() => {
                   quizCard.current?.scrollIntoView({ block: 'start' });

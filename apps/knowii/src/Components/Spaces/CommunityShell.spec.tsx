@@ -311,6 +311,7 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
     'programs.index': '/community/tests/programs',
     'members.show': '/community/tests/member/ada',
     'moderation-cases.index': '/community/tests/reports',
+    'lesson-comments.index': '/community/tests/lesson-comments',
     'spaces.show': '/community/tests/space/general',
   };
   let previousRoute: unknown;
@@ -598,6 +599,43 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
     expect(within(sidebar()).queryByRole('link', { name: /Reports/ })).not.toBeInTheDocument();
   });
 
+  it('shows "Lesson comments" above "Reports", with the threads that wait, to a person who manages lessons only (#1440)', () => {
+    signedIn.url = '/community/tests/lesson-comments';
+    const { unmount } = renderFor({ lesson_comments_waiting: 2, open_moderation_cases: 1 });
+    const links = within(sidebar())
+      .getAllByRole('link')
+      .map((link) => link.textContent);
+    expect(links.slice(0, 4)).toEqual(['Messages', 'Members', 'Lesson comments2 waiting for an answer', 'Reports1 open']);
+    const entry = within(sidebar()).getByRole('link', { name: /Lesson comments/ });
+    expect(entry).toHaveAttribute('href', '/community/tests/lesson-comments');
+    expect(entry).toHaveAttribute('aria-current', 'page');
+    unmount();
+
+    // Nothing waits: the entry stays, without a number
+    const { unmount: unmountEmpty } = renderFor({ lesson_comments_waiting: 0 });
+    expect(within(sidebar()).getByRole('link', { name: 'Lesson comments' })).toHaveTextContent(/^Lesson comments$/);
+    unmountEmpty();
+
+    renderFor();
+    expect(within(sidebar()).queryByRole('link', { name: /Lesson comments/ })).not.toBeInTheDocument();
+  });
+
+  it('loads the count of the lesson comments again after a notification of this community', () => {
+    const reload = vi.mocked(router.reload);
+    reload.mockClear();
+    const { unmount } = renderFor();
+    emitSocketEvent('user.u1', 'notifications.changed', { notification_cuid: 'n1', community_cuid: 'c1' });
+    unmount();
+    renderFor({ lesson_comments_waiting: 1 });
+
+    emitSocketEvent('user.u1', 'notifications.changed', { notification_cuid: 'n1', community_cuid: 'other' });
+    // For the people who have the entry only
+    expect(reload).not.toHaveBeenCalled();
+
+    emitSocketEvent('user.u1', 'notifications.changed', { notification_cuid: 'n1', community_cuid: 'c1' });
+    expect(reload).toHaveBeenCalledWith(expect.objectContaining({ only: ['community'] }));
+  });
+
   it('loads the count again when the queue of the person changes in this community, not in another one', () => {
     const reload = vi.mocked(router.reload);
     reload.mockClear();
@@ -621,12 +659,12 @@ describe('the shell loads its props again when the access of the member may have
     return <p>Space content</p>;
   }
 
-  function renderSpace(activeSpaceCuid: string | null = 's1') {
+  function renderSpace(activeSpaceCuid: string | null = 's1', changes: Partial<Community> = {}, spaces: unknown[] = []) {
     return render(
       <AppDataProvider>
         <CommunityShell
-          community={{ ...community, is_member: true, visibility: 'private' } as Community}
-          spaceGroups={[]}
+          community={{ ...community, is_member: true, visibility: 'private', ...changes } as Community}
+          spaceGroups={[{ cuid: 'g1', name: 'Learn', spaces }] as unknown as NavigationSpaceGroup[]}
           activeSpaceCuid={activeSpaceCuid ?? undefined}
         >
           <SpacePage />
@@ -634,6 +672,25 @@ describe('the shell loads its props again when the access of the member may have
       </AppDataProvider>,
     );
   }
+
+  it('loads the count of the lesson comments when a comment of a lesson comes or goes in the open space (#1440)', () => {
+    const course = { cuid: 's1', name: 'Course', slug: 'course', emoji: '', type: 'course' };
+    const comes = () =>
+      emitSocketEvent('community.c1.space.s1', 'space.comment.created', { space_cuid: 's1', page_cuid: 'p1', comment_cuid: 'x' });
+    // For a member without the entry, and for a manager who sees the space locked, nothing listens
+    const member = renderSpace('s1', {}, [course]);
+    comes();
+    member.unmount();
+    const locked = renderSpace('s1', { lesson_comments_waiting: 0 }, [{ ...course, locked: true }]);
+    comes();
+    locked.unmount();
+    renderSpace('s1', { lesson_comments_waiting: 0 }, [course]);
+    emitSocketEvent('community.c1.space.s1', 'space.comment.created', { space_cuid: 's1', post_cuid: 'p1', comment_cuid: 'x' });
+    expect(reload).not.toHaveBeenCalled();
+
+    emitSocketEvent('community.c1.space.s1', 'space.comment.created', { space_cuid: 's1', page_cuid: 'p1', comment_cuid: 'x' });
+    expect(reload).toHaveBeenCalledWith(expect.objectContaining({ only: ['community'] }));
+  });
 
   // The options of the last reload: its fields and its end
   const lastReload = () => reload.mock.calls.at(-1)?.[0] as { only?: string[]; onFinish?: () => void } | undefined;

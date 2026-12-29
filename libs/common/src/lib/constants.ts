@@ -103,6 +103,16 @@ export const MODERATION_CASES_STATUS_QUERY_PARAM = 'status';
 // The cases of one page of the queue, and of each "Load more"
 export const MODERATION_CASES_PAGE_SIZE = 20;
 
+// The comments of the lessons that wait for an answer (#1440, ADR 0097). WARNING: aligned with routes/web.php
+export const LESSON_COMMENTS_URL = 'lesson-comments.index';
+// The query parameters that choose "No answer yet" or "All", and one course. WARNING: aligned with LessonCommentsController.php
+export const LESSON_COMMENTS_VIEW_QUERY_PARAM = 'view';
+export const LESSON_COMMENTS_SPACE_QUERY_PARAM = 'space';
+// The threads of one page of the list, and of each "Load more". WARNING: aligned with Constants.php
+export const LESSON_COMMENTS_PAGE_SIZE = 20;
+// The largest page of a list of the API. WARNING: aligned with PAGINATION_MAX_LIMIT (Constants.php)
+export const LESSON_COMMENTS_MAX_PAGE_SIZE = 100;
+
 // "Your reports" of the account (#1394, reports design 6.3): the reports that the person sent, and the decisions about their
 // content. WARNING: aligned with routes/web.php
 export const USER_REPORTS_URL = 'user-reports.index';
@@ -572,6 +582,9 @@ export const COMMUNITY_JOIN_BLOCK_API_PATH = `${COMMUNITY_JOIN_BLOCKS_API_PATH}/
 export const COMMUNITY_REPORTS_API_PATH = `${COMMUNITY_API_PATH}/reports`;
 export const COMMUNITY_API_PARAM_REPORT = '{reportCuid}';
 export const COMMUNITY_REPORT_API_PATH = `${COMMUNITY_REPORTS_API_PATH}/${COMMUNITY_API_PARAM_REPORT}`;
+// The comments of the lessons, for the people who manage them (#1440). WARNING: aligned with ApiRoutes::COMMUNITY_LESSON_COMMENTS
+export const COMMUNITY_LESSON_COMMENTS_API_PATH = `${COMMUNITY_API_PATH}/lesson-comments`;
+export const COMMUNITY_LESSON_COMMENT_SETTLED_API_PATH = `${COMMUNITY_LESSON_COMMENTS_API_PATH}/{commentCuid}/settled`;
 // The queue of the team (#1394). WARNING: aligned with ApiRoutes::COMMUNITY_MODERATION_CASES
 export const COMMUNITY_MODERATION_CASES_API_PATH = `${COMMUNITY_API_PATH}/moderation-cases`;
 export const COMMUNITY_MODERATION_CASES_COUNT_API_PATH = `${COMMUNITY_MODERATION_CASES_API_PATH}/count`;
