@@ -32,8 +32,8 @@ import {
   withReactions,
 } from './message-list';
 import { THREAD_COLUMN_QUERY } from './thread-column';
-import type { TypedText } from './typed-texts';
-import { textsOfRoom } from './typed-texts';
+import type { TypedText } from '@/typed-texts';
+import { textsOfRoom } from '@/typed-texts';
 import { answerInTime, useMissedMessages } from './use-missed-messages';
 import { useOpenThread } from './use-open-thread';
 import { ROOM_HEIGHT, useRoomTop } from './use-room-top';

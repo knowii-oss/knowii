@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { http, router } from '@inertiajs/react';
-import { textsOfRoom } from './Components/Chat/typed-texts';
+import { textsOfRoom } from './typed-texts';
 import { startHistoryOfOneAccount } from './history-account';
 import {
   forgetFreeLessons,

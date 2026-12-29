@@ -12,7 +12,7 @@ import { ChatComposer } from './ChatComposer';
 import { ChatEditComposer } from './ChatEditComposer';
 import type { ChatMessageItemProps } from './ChatMessageItem';
 import { ChatMessageItem } from './ChatMessageItem';
-import type { TypedText } from './typed-texts';
+import type { TypedText } from '@/typed-texts';
 import type { OpenThread } from './use-open-thread';
 import { ROOM_HEIGHT } from './use-room-top';
 import { useStickToBottom } from './use-stick-to-bottom';

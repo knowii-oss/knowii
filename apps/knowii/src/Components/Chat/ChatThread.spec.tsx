@@ -15,7 +15,7 @@ import { spaceChatBackend } from './chat-backend';
 import { ChatRoom } from './ChatRoom';
 import type { ChatRoomProps } from './ChatRoom';
 import { THREAD_COLUMN_QUERY } from './thread-column';
-import { forgetTextsOfClosedSpaces, forgetTextsOfCommunity } from './typed-texts';
+import { forgetTextsOfClosedSpaces, forgetTextsOfCommunity } from '@/typed-texts';
 import { ROOM_HEIGHT } from './use-room-top';
 import { chooseInMenu } from '@/test-utils/content-menu';
 

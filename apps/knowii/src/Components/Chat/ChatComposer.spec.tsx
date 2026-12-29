@@ -6,7 +6,7 @@ import { Toaster } from '@/Components/ui';
 import { stubPointer } from '@/test-utils/pointer';
 import { ChatComposer } from './ChatComposer';
 import type { ChatComposerProps } from './ChatComposer';
-import { typedText } from './typed-texts';
+import { typedText } from '@/typed-texts';
 
 afterEach(() => {
   vi.restoreAllMocks();
