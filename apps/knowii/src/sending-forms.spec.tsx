@@ -453,9 +453,7 @@ const FORMS: Form[] = [
   {
     file: 'Components/PageHeader.tsx',
     action: 'sign you out',
-    view: () => (
-      <PageHeader compact addLinkOnLogo showDashboardButton={false} showLoginButton={false} showRegisterButton={false} showLogoutButton />
-    ),
+    view: () => <PageHeader compact addLinkOnLogo showLoginButton={false} showRegisterButton={false} showLogoutButton />,
     button: 'Log out',
   },
   {
