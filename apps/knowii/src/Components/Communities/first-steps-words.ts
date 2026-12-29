@@ -1,10 +1,10 @@
 import type { SpaceType } from '@knowii/common';
-import { REPORT_MESSAGE_CONTEXT } from '@knowii/common';
 
 /**
  * Who reads a direct message (ADR 0081)
  */
-export const WHO_READS_MESSAGES = `Other members and the team do not see your messages here. When someone reports a message, the team sees it and up to ${REPORT_MESSAGE_CONTEXT} messages before it.`;
+export const WHO_READS_MESSAGES =
+  'Other members and the team do not see your messages here. When someone reports a message, the team sees it and some messages before it.';
 
 /**
  * The words of the first minutes of a person and of a community (#1575, #1589)
