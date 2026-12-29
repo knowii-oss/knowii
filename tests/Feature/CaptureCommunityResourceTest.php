@@ -21,6 +21,7 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\Psr7\Utils;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -318,6 +319,18 @@ test('a captured article longer than the limit is cut at a paragraph', function 
     $markdown = $resource->refresh()->capture->markdown;
     expect(mb_strlen($markdown))->toBeLessThanOrEqual(Constants::MAX_CAPTURE_MARKDOWN_LENGTH)
         ->and($markdown)->toEndWith('day.');
+});
+
+test('a resource that is deleted before its capture starts leaves no failed job', function () {
+    [, , $communityResource] = pendingCapture();
+    $job = new CaptureCommunityResource($communityResource);
+    config()->set('queue.default', 'database');
+    dispatch($job);
+    $communityResource->delete();
+
+    $this->artisan('queue:work', ['connection' => 'database', '--queue' => Constants::QUEUE_CAPTURES, '--once' => true])->assertSuccessful();
+
+    expect(DB::table('jobs')->where('queue', Constants::QUEUE_CAPTURES)->count())->toBe(0)->and(DB::table('failed_jobs')->count())->toBe(0);
 });
 
 test('captures run on their own queue, apart from the live updates, the notifications and the account mails', function () {

@@ -2,6 +2,7 @@
 
 namespace App\Traits;
 
+use App\Support\ArticleCode;
 use League\HTMLToMarkdown\Converter\TableConverter;
 use League\HTMLToMarkdown\HtmlConverter;
 
@@ -27,9 +28,10 @@ trait HtmlToMarkdown
         // Add table support
         $converter->getEnvironment()->addConverter(new TableConverter);
 
-        // Convert
-        $markdown = $converter->convert($html);
+        // Code that our reader shows as code everywhere
+        $code = ArticleCode::for($html);
+        $converter->getEnvironment()->addConverter($code);
 
-        return $markdown;
+        return $code->finish($converter->convert($html));
     }
 }
