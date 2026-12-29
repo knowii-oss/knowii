@@ -99,6 +99,18 @@ describe('the shared screen of this person (#1934)', () => {
     expect(notice()).toBeNull();
   });
 
+  it('asks for a sharp picture, 15 times a second at most, and neither for this page nor for the sound of the whole system', async () => {
+    const asks = vi.spyOn(navigator.mediaDevices, 'getDisplayMedia');
+    await press();
+    expect(asks).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        video: { width: { max: 1920 }, height: { max: 1080 }, frameRate: { max: 15 } },
+        selfBrowserSurface: 'exclude',
+        systemAudio: 'exclude',
+      }),
+    );
+  });
+
   it('says nothing when the person closes the question of the browser, and what to do when the system holds the screen back', async () => {
     browser.refusesScreen = deviceError('NotAllowedError', 'Permission denied');
     await press();
@@ -212,6 +224,75 @@ describe('the shared screen of this person (#1934)', () => {
     expect(state().step).toBe('on');
     expect(seen()).toEqual(['u1']);
     expect(api.media.rights(api.name, 'u1')).toEqual(['screen']);
+  });
+
+  it('asks the browser once after a double press on "Share my screen instead", and keeps no capture after the end', async () => {
+    await api.shares('u2');
+    await press();
+    session.screen.takesPlace();
+    // The second press comes while the question closes: on the button, or beside it
+    session.screen.takesPlace();
+    session.screen.cancel();
+    await settle();
+    expect(state().step).toBe('on');
+    expect(browser.shared).toHaveLength(1);
+    expect(asked()).toEqual([[true, 'u2']]);
+    session.screen.stop();
+    await settle();
+    expect(browser.screens.map((one) => one.readyState)).toEqual(['ended']);
+  });
+
+  it('goes on with a new screen when the answer about the one before comes late', async () => {
+    const answers = later();
+    const real = vi.mocked(calls.setScreen).getMockImplementation();
+    vi.mocked(calls.setScreen).mockImplementationOnce(async (...given) => {
+      await answers.promise;
+      return real ? real(...given) : refused(500);
+    });
+    await press();
+    browser.screens[0]?.emit('ended');
+    await press();
+    answers.resolve();
+    await settle(3000);
+    expect(state().step).toBe('on');
+    expect(seen()).toEqual(['u1']);
+    expect(api.media.rights(api.name, 'u1')).toEqual(['screen']);
+  });
+
+  it('names the person who took the place, also when their screen comes late', async () => {
+    await press();
+    api.media.allow(api.name, 'u1', []);
+    await settle(1500);
+    expect(notice()).toBe('Your shared screen was ended. You can share it again.');
+    await api.shares('u2');
+    await settle();
+    expect(notice()).toBe('Ben Host shares now, in place of your screen.');
+    // Once, and not for each person who shares later
+    session.say(null);
+    await api.shares('u3');
+    await settle();
+    expect(notice()).toBeNull();
+  });
+
+  it('can stop as soon as somebody sees it, also while its sound is on its way', async () => {
+    browser.hasScreenSound = true;
+    const waits = later();
+    const { send } = api.connection;
+    vi.spyOn(api.connection, 'send').mockImplementation(async (source, track) => {
+      if (source === 'screen-sound' && track !== null) {
+        await waits.promise;
+      }
+      return send(source, track);
+    });
+    await press();
+    expect(seen()).toEqual(['u1']);
+    expect(state()).toEqual({ step: 'on', holder: null, hasSound: true });
+    session.screen.press();
+    waits.resolve();
+    await settle();
+    expect(seen()).toEqual([]);
+    expect(state()).toEqual(OFF);
+    expect(browser.screens.every((one) => one.readyState === 'ended')).toBe(true);
   });
 
   it('ends with the session, also while the browser asks', async () => {

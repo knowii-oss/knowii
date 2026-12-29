@@ -44,6 +44,8 @@ const OPTIONS = {
 
 // What this person sends can be away for a moment
 const STAYS_AWAY_MS = 1000;
+// The screen of the person who took the place comes a moment after the own one went, and later on a slow line
+const NEXT_COMES_MS = 8000;
 const OFF: RoomScreenState = { step: 'off', holder: null, hasSound: false };
 
 /**
@@ -73,6 +75,8 @@ export class RoomScreen extends Watched<RoomScreenState> {
   // The calls of our server, in the order of the presses: a quick "stop, share" never ends as "stop"
   #calls: Promise<unknown> = Promise.resolve();
   #awayTimer: ReturnType<typeof setTimeout> | undefined;
+  // Until then, the words of an end that gave no reason can still name the next person
+  #namesUntil = 0;
 
   constructor(world: RoomScreenWorld) {
     super(OFF);
@@ -100,12 +104,19 @@ export class RoomScreen extends Watched<RoomScreenState> {
    */
   readonly takesPlace = (): void => {
     const { holder } = this.getState();
+    if (holder === null) {
+      // The second press of a double one: the question is on its way out
+      return;
+    }
     this.set({ holder: null });
     void (this.#stream === null ? this.#choose(holder) : this.#ask(this.#stream, holder));
   };
 
+  /**
+   * "Cancel" of the question. A press on the question while it is on its way out ends nothing: the person said yes already
+   */
   readonly cancel = (): void => {
-    if (this.getState().step !== 'on') {
+    if (this.getState().holder !== null) {
       this.letGo();
     }
   };
@@ -131,6 +142,13 @@ export class RoomScreen extends Watched<RoomScreenState> {
    */
   readonly follow = (): void => {
     const state = this.#world.connection()?.getState();
+    if (this.getState().step === 'off' && Date.now() < this.#namesUntil) {
+      const next = this.#other();
+      if (next !== null) {
+        this.#namesUntil = 0;
+        this.#world.says(ROOM_WORDS.sharesNow(next.name));
+      }
+    }
     if (this.getState().step !== 'on' || state?.status !== 'open') {
       return;
     }
@@ -172,6 +190,7 @@ export class RoomScreen extends Watched<RoomScreenState> {
   #isEnded(): void {
     const other = this.#other();
     this.letGo();
+    this.#namesUntil = other === null ? Date.now() + NEXT_COMES_MS : 0;
     this.#world.says(other === null ? ROOM_WORDS.screenEnded : ROOM_WORDS.sharesNow(other.name));
   }
 
@@ -182,6 +201,7 @@ export class RoomScreen extends Watched<RoomScreenState> {
   async #choose(insteadOf: ScreenHolder | null): Promise<void> {
     const turn = this.#turn;
     // What the room said about the screen of before
+    this.#namesUntil = 0;
     this.#world.says(null);
     this.set({ step: 'choosing' });
     let stream: MediaStream;
@@ -223,8 +243,8 @@ export class RoomScreen extends Watched<RoomScreenState> {
     this.#calls = asked;
     const answer = await asked;
     if (turn !== this.#turn) {
-      // It ended meanwhile: the right goes back
-      if (answer?.ok && this.#world.connection() !== null) {
+      // It ended meanwhile: the right goes back, unless the person chose another screen since, which needs it
+      if (answer?.ok && this.#stream === null && this.#world.connection() !== null) {
         this.#turnOff();
       }
       return;
@@ -245,6 +265,12 @@ export class RoomScreen extends Watched<RoomScreenState> {
     const [[picture], [sound]] = [stream.getVideoTracks(), stream.getAudioTracks()];
     try {
       await connection?.send('screen', picture ?? null);
+      if (turn === this.#turn) {
+        // From here on somebody sees it: "Stop sharing" is there, and does not wait for the sound
+        this.set({ step: 'on', hasSound: sound !== undefined });
+        // It can have ended meanwhile
+        this.follow();
+      }
       if (sound && turn === this.#turn) {
         await connection?.send('screen-sound', sound);
       }
@@ -253,12 +279,6 @@ export class RoomScreen extends Watched<RoomScreenState> {
         this.stop();
         this.#world.says(ROOM_WORDS.notShared);
       }
-      return;
-    }
-    if (turn === this.#turn) {
-      this.set({ step: 'on', hasSound: sound !== undefined });
-      // It can have ended meanwhile
-      this.follow();
     }
   }
 }
