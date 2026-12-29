@@ -88,7 +88,7 @@ const askToDelete = async () => {
 describe('SpacePage', () => {
   it.each([
     ['the live message first', '/page/start-here', 'This page was deleted'],
-    ['the refusal first', '/page/', 'You no longer have access to this page.'],
+    ['the refusal first', '/page/', 'This page is not here any more.'],
   ])('leaves a deleted page once, with one message: %s', async (_order, href, words) => {
     vi.mocked(router.visit).mockClear();
     reader.user = { cuid: 'me' };

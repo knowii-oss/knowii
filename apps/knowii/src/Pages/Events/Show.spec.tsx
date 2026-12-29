@@ -1466,6 +1466,24 @@ describe('the page of an event (#1514, design 6.2)', () => {
       }
     });
 
+    it('says one time that the page could not refresh, and again after a reload that worked', async () => {
+      reloadWorked();
+      renderPage(withBody());
+      emit('space.event.updated', 'e1');
+      const [options] = shared.reload.mock.calls.at(-1) ?? [];
+      const messages = () => screen.queryAllByText('This page could not refresh. It stays as it is.');
+      const fails = () => act(() => expect(options.onHttpException({ status: 503, data: '' })).toBe(false));
+
+      fails();
+      fails();
+      expect(messages()).toHaveLength(1);
+
+      act(() => options.onSuccess());
+      fails();
+      expect(messages()).toHaveLength(2);
+      expect(shared.visit).not.toHaveBeenCalled();
+    });
+
     it('loads the page of a draft again when its host publishes it: an admin no longer reads "Draft"', () => {
       // The publication of a draft sends `space.event.created` on the space channel
       renderPage(withBody({ state: 'draft' }));

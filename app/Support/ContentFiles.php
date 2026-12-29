@@ -55,8 +55,17 @@ final class ContentFiles
             self::communityResourceCuids(CommunityResource::query()->where('community_id', $community->id)),
             self::materials(CourseMaterial::query()->where('community_id', $community->id)),
             self::films(Replay::query()->where('community_id', $community->id)),
-            MediaDisk::FILMS.'/'.$community->cuid,
+            self::filmFolder($community),
         );
+    }
+
+    /**
+     * The folder of the films of one community. Null for an identifier that is not a plain name: a folder goes with all that is in it,
+     * so its path never leads to another one
+     */
+    private static function filmFolder(Community $community): ?string
+    {
+        return preg_match('/\A[a-z0-9]+\z/i', $community->cuid) === 1 ? MediaDisk::FILMS.'/'.$community->cuid : null;
     }
 
     /**

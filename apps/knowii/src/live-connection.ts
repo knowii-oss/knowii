@@ -14,7 +14,7 @@ const DEFAULT_PORTS: Record<string, number> = { 'http:': 80, 'https:': 443 };
  * would be the answer for the placeholder, for ever. It cannot work out a URL, so the page reads the settings. A test makes that build
  */
 export function liveConnection(port: string | undefined, scheme: string | undefined): LiveConnection {
-  const { port: ownPort, protocol } = addressOf(`${scheme ?? 'https'}://live:${port ?? ''}`);
+  const { port: ownPort, protocol } = addressOf(`${scheme || 'https'}://live:${port ?? ''}`);
   return { port: Number(ownPort || DEFAULT_PORTS[protocol]), isSecure: protocol === 'https:' };
 }
 

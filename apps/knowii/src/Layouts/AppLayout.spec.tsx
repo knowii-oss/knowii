@@ -259,13 +259,13 @@ describe('the bars of the page on a phone (#1873)', () => {
   it.each([
     ['the initials', null],
     ['a picture, or the initials when it cannot load', '/avatars/ada.webp'],
-  ])('names the user menu with the initials of the person, for %s', async (_shows, avatar) => {
+  ])('names the user menu with the initials of the person, for %s', (_shows, avatar) => {
     page.user = { cuid: 'u1', name: 'Ada Lovelace', email: 'ada@example.com', avatar_url: avatar };
     renderLayout();
 
-    const button = screen.getByRole('button', { name: 'Open the user menu (AL)' });
-    const { violations } = await axe.run(button, { runOnly: ['label-content-name-mismatch'] });
-    expect(violations).toEqual([]);
+    // The rule "label-content-name-mismatch" of axe sees no text without a layout, so it cannot fail here. The initials stand
+    // outside parentheses, which axe and WCAG 2.5.3 do not count
+    expect(screen.getByRole('button', { name: 'Open the user menu, AL' })).toBeInTheDocument();
   });
 
   it('has the page actions in a landmark, and none without actions', async () => {

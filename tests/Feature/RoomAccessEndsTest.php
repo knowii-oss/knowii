@@ -46,7 +46,6 @@ use App\Models\UserEntitlement;
 use App\Support\AccessReason;
 use App\Support\JoinGrants;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
 
@@ -391,19 +390,17 @@ test('a change for a community of 5,000 members is one job for the room, and the
         DB::table('users')->insert(array_map(static fn (int $number): array => ['cuid' => 'crowd'.$number, 'name' => 'Crowd', 'username' => 'crowd-'.$number, 'email' => "crowd-{$number}@example.com", 'created_at' => $now, 'updated_at' => $now], $numbers));
     }
     DB::insert("insert into community_members (cuid, community_id, user_id, role, created_at, updated_at) select cuid, ?, id, 'member', now(), now() from users where cuid like 'crowd%'", [$this->community->id]);
-    $rows = 0;
-    Event::listen('eloquent.retrieved: *', function () use (&$rows): void {
-        $rows++;
-    });
-    // The queries of one run of the job, and the rows that it loads
-    $workOfTheJob = function () use ($session, &$rows): array {
-        $rows = 0;
+    // The queries of one run of the job, and the rows that they give, with a model or without one
+    $workOfTheJob = function () use ($session): array {
         DB::flushQueryLog();
         DB::enableQueryLog();
         (new CheckRoomPlaces($session->cuid))->handle();
         DB::disableQueryLog();
 
-        return ['queries' => count(DB::getQueryLog()), 'rows' => $rows];
+        $queries = DB::getQueryLog();
+        $reads = array_filter($queries, static fn (array $query): bool => str_starts_with(strtolower($query['query']), 'select'));
+
+        return ['queries' => count($queries), 'rows' => array_sum(array_map(static fn (array $query): int => count(DB::select($query['query'], $query['bindings'])), $reads))];
     };
     expect($this->community->users()->count())->toBeGreaterThan(5_000);
 

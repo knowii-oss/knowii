@@ -950,6 +950,8 @@ describe('a reload that the server refuses (#1817)', () => {
     ['post', 403, 'You no longer have access to this page.', 'This post is not here any more.'],
     ['event', 404, 'This event is not here any more.', 'You no longer have access to this page.'],
     ['event', 403, 'You no longer have access to this page.', 'This event is not here any more.'],
+    ['page', 404, 'This page is not here any more.', 'You no longer have access to this page.'],
+    ['page', 403, 'You no longer have access to this page.', 'This page is not here any more.'],
   ])('goes to the home of the community with one message when the open %s answers %i', async (item, status, words, otherWords) => {
     renderAt(`/community/tests/space/general/${item}/my-plan`);
     comeBack();

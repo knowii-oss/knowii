@@ -15,7 +15,8 @@ mkdir -p storage/app/public storage/framework/cache/data storage/framework/sessi
 
 # The browser build reads its Reverb settings and the app name at build time. The image is built with placeholders
 # (see the frontend stage of the Dockerfile): put the values of this environment in their place. They default to the
-# server values, like .env.example does. Values with a double quote or a backslash are not supported.
+# server values, like .env.example does. An empty port is the usual one of the scheme
+# (live-connection.ts). Values with a double quote or a backslash are not supported.
 replace_build_value() {
     placeholder="$1"
     value="$2"
@@ -30,7 +31,7 @@ replace_build_value() {
 replace_build_value __KNOWII_VITE_APP_NAME__ "${VITE_APP_NAME:-${APP_NAME:-Knowii}}"
 replace_build_value __KNOWII_VITE_REVERB_APP_KEY__ "${VITE_REVERB_APP_KEY:-${REVERB_APP_KEY:-}}"
 replace_build_value __KNOWII_VITE_REVERB_HOST__ "${VITE_REVERB_HOST:-${REVERB_HOST:-}}"
-replace_build_value __KNOWII_VITE_REVERB_PORT__ "${VITE_REVERB_PORT:-${REVERB_PORT:-443}}"
+replace_build_value __KNOWII_VITE_REVERB_PORT__ "${VITE_REVERB_PORT:-${REVERB_PORT:-}}"
 replace_build_value __KNOWII_VITE_REVERB_SCHEME__ "${VITE_REVERB_SCHEME:-${REVERB_SCHEME:-https}}"
 
 # The web server of this image sends the stored films (docker/production/Caddyfile), whatever .env says
