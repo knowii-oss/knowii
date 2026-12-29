@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Space, SpaceGroup } from '@knowii/common';
-import { knowiiApiClient, moveItem, SPACE_TYPE_LABELS, SPACE_VISIBILITY_LABELS, useAppData } from '@knowii/common';
+import { knowiiApiClient, moveItem, PERSONAL_SPACE_READERS, SPACE_TYPE_LABELS, SPACE_VISIBILITY_LABELS, useAppData } from '@knowii/common';
 import { FaArrowDown, FaArrowUp, FaPen, FaPlus, FaTrash } from 'react-icons/fa6';
 import {
   Badge,
@@ -13,6 +13,7 @@ import {
   EmptyState,
   focusTargetClasses,
   neighbourOf,
+  useFocusAfterEmptyBox,
   useFocusAfterRemoval,
   sentence,
 } from '@/Components/ui';
@@ -92,6 +93,7 @@ export function SpaceTreeEditor({
   const movedButton = useRef<string | null>(null);
   const container = useRef<HTMLElement>(null);
   const focus = useFocusAfterRemoval(() => document.getElementById('space-tree-title'));
+  useFocusAfterEmptyBox(container, spaceGroups.length === 0);
 
   useEffect(() => {
     if (movedButton.current !== null) {
@@ -185,7 +187,14 @@ export function SpaceTreeEditor({
   const blockedBySpaces = pendingDeletion?.kind === 'group' && (pendingDeletion.spaceGroup.spaces ?? []).length > 0;
 
   return (
-    <section ref={container} aria-labelledby="space-tree-title" className="flex flex-col gap-4">
+    <section
+      ref={container}
+      aria-labelledby="space-tree-title"
+      tabIndex={-1}
+      // For the dialog of the first space only: the others have `focus` for the row that goes away
+      {...(spaceGroups.length === 0 && { 'data-focus-place': '' })}
+      className={cn('flex flex-col gap-4', focusTargetClasses)}
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 id="space-tree-title" tabIndex={-1} className={cn('text-xl font-extrabold', focusTargetClasses)}>
@@ -206,9 +215,9 @@ export function SpaceTreeEditor({
         <EmptyState
           icon="🗂️"
           title="No spaces yet"
-          description="Add the first space. You can put spaces in groups when you have more of them."
+          description="Add the first space. You can put spaces in space groups when you have more of them."
           action={
-            <Button className="min-h-11 md:min-h-10" onClick={() => setAddsFirstSpace(true)}>
+            <Button onClick={() => setAddsFirstSpace(true)}>
               <FaPlus aria-hidden="true" />
               {FIRST_STEPS_WORDS.noSpace.button}
             </Button>
@@ -295,8 +304,9 @@ export function SpaceTreeEditor({
                           {space.name}
                         </span>
                         <span className="ml-2 text-xs text-muted">
-                          {SPACE_TYPE_LABELS[space.type].name} · {SPACE_VISIBILITY_LABELS[space.visibility]}
-                          {space.posting_policy === 'moderators' ? ' · Team posts' : ''}
+                          {SPACE_TYPE_LABELS[space.type].name} ·{' '}
+                          {personalCommunity ? PERSONAL_SPACE_READERS : SPACE_VISIBILITY_LABELS[space.visibility]}
+                          {space.posting_policy === 'moderators' && !personalCommunity ? ' · Team posts' : ''}
                         </span>
                         {/* The members without access see it with a lock (#1421, design 6.3): said in words */}
                         {space.show_locked === true && (

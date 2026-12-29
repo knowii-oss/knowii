@@ -266,12 +266,12 @@ export function PageList({
           action={
             canManagePages && (
               <div className="flex flex-wrap justify-center gap-2">
-                <Button className="min-h-11 md:min-h-10" onClick={() => setEditor({ mode: itemMode })}>
+                <Button onClick={() => setEditor({ mode: itemMode })}>
                   <FaPlus aria-hidden="true" />
                   {addWords}
                 </Button>
                 {isCourse && (
-                  <Button variant="secondary" className="min-h-11 md:min-h-10" onClick={() => setEditor({ mode: 'section' })}>
+                  <Button variant="secondary" onClick={() => setEditor({ mode: 'section' })}>
                     <FaHeading aria-hidden="true" />
                     Add a section
                   </Button>

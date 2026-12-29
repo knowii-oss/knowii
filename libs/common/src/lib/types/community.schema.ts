@@ -44,6 +44,12 @@ export const COMMUNITY_VISIBILITY_DESCRIPTIONS: Record<CommunityVisibility, stri
   public: 'For a list of public communities, which comes later. Each space says who can read it, and "Who can join" says how people join.',
 };
 
+/**
+ * The description that a person reads: a personal community says what it is for and who sees it until its owner writes one (#1575)
+ */
+export const communityDescription = ({ description, visibility }: { description: string; visibility: CommunityVisibility }): string =>
+  visibility === 'personal' && !description ? COMMUNITY_VISIBILITY_DESCRIPTIONS.personal : description;
+
 export const newCommunitySchema = z.object({
   // WARNING: those rules must remain aligned with those in CreateCommunity.php
   name: z

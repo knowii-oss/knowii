@@ -189,6 +189,65 @@ describe('useReturnFocus (#1301)', () => {
       expect(side).toHaveFocus();
     });
 
+    it('leaves the focus alone after a press of the pointer', () => {
+      openAndClose({ items: ['Hello'] });
+      const side = screen.getByRole('link', { name: 'Side column' });
+      act(() => {
+        side.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        side.focus();
+      });
+      act(() => vi.advanceTimersByTime(RETURN_DELAY_MS));
+
+      expect(side).toHaveFocus();
+    });
+
+    it('leaves the focus on another control while the opener is still there', () => {
+      openAndClose({ items: [] });
+      const side = screen.getByRole('link', { name: 'Side column' });
+      act(() => side.focus());
+      act(() => vi.advanceTimersByTime(RETURN_DELAY_MS));
+
+      expect(side).toHaveFocus();
+    });
+
+    it('leaves the focus in the next dialog', () => {
+      openAndClose({ items: ['Hello'] });
+      const next = document.createElement('div');
+      next.setAttribute('role', 'dialog');
+      next.innerHTML = '<button type="button">Next</button>';
+      document.body.append(next);
+      act(() => screen.getByRole('button', { name: 'Next' }).focus());
+      act(() => vi.advanceTimersByTime(RETURN_DELAY_MS));
+
+      expect(screen.getByRole('button', { name: 'Next' })).toHaveFocus();
+      next.remove();
+    });
+
+    it('takes the focus back when the library moves it later', () => {
+      openAndClose({ items: ['Hello'] });
+      act(() => vi.advanceTimersByTime(RETURN_DELAY_MS));
+      expect(screen.getByRole('link', { name: 'Hello' })).toHaveFocus();
+
+      act(() => screen.getByRole('link', { name: 'Side column' }).focus());
+
+      expect(screen.getByRole('link', { name: 'Hello' })).toHaveFocus();
+    });
+
+    it('ends after five seconds, and with the page', () => {
+      const view = openAndClose({ items: ['Hello'] });
+      act(() => vi.advanceTimersByTime(5000));
+      const side = screen.getByRole('link', { name: 'Side column' });
+      act(() => side.focus());
+      expect(side).toHaveFocus();
+      view.unmount();
+
+      const { unmount } = openAndClose({ items: ['Hello'] });
+      const withWatch = vi.getTimerCount();
+      unmount();
+      // The timers of the watch: the first look and the end
+      expect(withWatch - vi.getTimerCount()).toBe(2);
+    });
+
     it('does not move the focus in a list that has no mark', () => {
       openAndClose({ items: ['Hello'], isMarked: false });
       const side = screen.getByRole('link', { name: 'Side column' });
@@ -217,8 +276,11 @@ describe('useFocusAfterEmptyBox (#1575)', () => {
   it('gives the focus to the list when a live update takes the box and its button away', () => {
     const { rerender } = render(<LiveList items={[]} />);
     screen.getByRole('button', { name: 'Write the first post' }).focus();
+    const focus = vi.spyOn(screen.getByRole('region', { name: 'Posts' }), 'focus');
     rerender(<LiveList items={['Hello']} />);
     expect(screen.getByRole('region', { name: 'Posts' })).toHaveFocus();
+    // The page does not move under a person who reads
+    expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
   });
 
   it('leaves the focus where it is when it was not in the box', () => {

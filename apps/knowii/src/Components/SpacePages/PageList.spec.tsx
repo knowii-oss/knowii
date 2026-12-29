@@ -303,5 +303,7 @@ describe('the first page and the first lesson (#1575, #1589)', () => {
     rerender(listOf({ pages: [welcome] }));
     expect(screen.getByRole('region', { name: 'Pages of Start here' })).toHaveFocus();
     expect(screen.getByRole('region', { name: 'Pages of Start here' })).toHaveAttribute('data-focus-place');
+    // After the dialog of the own first page, the focus goes to the page
+    expect(document.querySelector('[data-list-item] a[href]')).toHaveTextContent(welcome.title);
   });
 });

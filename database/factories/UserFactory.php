@@ -104,7 +104,7 @@ class UserFactory extends Factory
                 ->state(fn (array $attributes, User $user) => [
                     'name' => $user->name.'\'s place',
                     // The slug is generated automatically
-                    'description' => $user->name.'\'s Personal Space',
+                    'description' => '',
                     'owner_id' => $user->id,
                     'visibility' => KnowiiCommunityVisibility::Personal,
                 ])

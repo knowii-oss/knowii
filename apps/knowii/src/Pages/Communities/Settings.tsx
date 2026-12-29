@@ -13,6 +13,7 @@ import {
 import { breadcrumbHome } from '../../Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { leaveWithoutQuestion } from '@/Components/LeaveGuard/LeaveGuard';
+import { cameFromHistory } from '@/history-moves';
 import { AccessGroupsManager } from '@/Components/Communities/AccessGroupsManager';
 import { router } from '@inertiajs/react';
 import type { BreadcrumbItem } from '@/Components/ui';
@@ -33,7 +34,7 @@ import { MemberTagsManager } from '@/Components/Communities/MemberTagsManager';
 import { StorageCard } from '@/Components/Communities/StorageCard';
 import { UpdateCommunityForm } from '@/Components/Communities/UpdateCommunityForm';
 import { ModerationRulesProvider } from '@/Components/Moderation/ModerationRules';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 interface Props {
   community: Community;
@@ -62,6 +63,13 @@ export default function CommunitySettingsPage(props: Props) {
   const reloadSpaceTree = useCallback(() => {
     router.reload({ only: ['spaceGroups'] });
   }, []);
+
+  // The person can have made the first space since the tab kept this page (#1575)
+  useEffect(() => {
+    if (cameFromHistory()) {
+      reloadSpaceTree();
+    }
+  }, [reloadSpaceTree]);
 
   // The toast after a new space opens it (#1576)
   const spaceHref = (space: Space) => route(SPACE_URL, { communitySlug: props.community.slug, spaceSlug: space.slug });

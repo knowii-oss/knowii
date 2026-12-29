@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import CommunityBox from '@/Components/Communities/CommunityBox';
 import type { Community, CommunityVisibility, GettingStarted, UserProgram } from '@knowii/common';
-import { MY_PROGRAMS_URL, COMMUNITY_URL, communityVisibilityOptions } from '@knowii/common';
+import { MY_PROGRAMS_URL, COMMUNITY_URL, communityDescription, communityVisibilityOptions } from '@knowii/common';
 import { useImmer } from 'use-immer';
 import { useRoute } from 'ziggy-js';
 import { cameFromHistory } from '@/history-moves';
@@ -63,10 +63,10 @@ export default function DashboardPage(props: Props) {
     });
   };
 
-  // The member can have done a step of "Getting started" since the tab kept this page
+  // The person can have made or joined a community, or done a step of "Getting started", since the tab kept this page
   useEffect(() => {
     if (cameFromHistory()) {
-      router.reload({ only: ['gettingStarted', 'programs'] });
+      router.reload({ only: ['communities', 'gettingStarted', 'programs'] });
     }
   }, []);
 
@@ -77,6 +77,12 @@ export default function DashboardPage(props: Props) {
 
   const [creatingCommunity, setCreatingCommunity] = useState(false);
   const [communities, setCommunities] = useImmer<Community[]>(props.communities);
+  // A new list of the server wins over the one of this page
+  const [listOfServer, setListOfServer] = useState(props.communities);
+  if (listOfServer !== props.communities) {
+    setListOfServer(props.communities);
+    setCommunities(props.communities);
+  }
   const [searchTerm, setSearchTerm] = useState('');
   const [visibilityFilter, setVisibilityFilter] = useState<CommunityVisibility | null>(null);
 
@@ -91,7 +97,7 @@ export default function DashboardPage(props: Props) {
   const matching = communities.filter((community) => {
     const matchesSearch =
       community.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      community.description.toLowerCase().includes(searchTerm.toLowerCase());
+      communityDescription(community).toLowerCase().includes(searchTerm.toLowerCase());
     const matchesVisibility = visibilityFilter ? community.visibility === visibilityFilter : true;
     return matchesSearch && matchesVisibility;
   });
@@ -186,7 +192,7 @@ export default function DashboardPage(props: Props) {
             title={NO_MATCH}
             description="Change the search or the filter, or show all your communities."
             action={
-              <Button variant="secondary" className="min-h-11 md:min-h-10" onClick={clearFilters}>
+              <Button variant="secondary" onClick={clearFilters}>
                 Clear filters
               </Button>
             }
@@ -216,7 +222,8 @@ export default function DashboardPage(props: Props) {
         onHide={closeCreateCommunityModal}
         onCommunityCreated={handleCommunityCreated}
         sharedLimit={props.sharedCommunityLimit ?? null}
-        sharedOnly={isStarting}
+        // A person who has no community at all can make a personal one too
+        sharedOnly={isStarting && communities.length > 0}
       />
     </>
   );

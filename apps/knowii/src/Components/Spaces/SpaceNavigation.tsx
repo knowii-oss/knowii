@@ -98,7 +98,7 @@ export function SpaceNavigation({
 
   return (
     <nav aria-label="Spaces" className={cn('flex flex-col gap-5', className)}>
-      {groups.length === 0 && <p className="text-sm text-muted">No spaces to show yet.</p>}
+      {groups.length === 0 && <p className="text-sm text-muted">No spaces to show.</p>}
       {groups.map((group) => {
         const headingId = `space-group-${group.cuid}`;
         return (

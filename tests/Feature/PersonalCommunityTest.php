@@ -31,6 +31,8 @@ function writeToCommunity(User $user, Community $community, string $method, stri
 }
 
 test('the pages of a personal community offer its owner nothing about other people, and everything about the place', function (string $route) {
+    // The instance has the rules: the answer is "no" because of the community
+    entConfigure([$this->personal->slug]);
     $this->actingAs($this->owner)->get(route($route, ['communitySlug' => $this->personal->slug]))->assertOk()
         ->assertInertia(function ($page) {
             foreach (RIGHTS_ABOUT_OTHERS as $right) {
@@ -96,7 +98,16 @@ test('the messages page of a personal community offers no new conversation', fun
     $this->actingAs($this->owner)->get(route('messages.index', ['communitySlug' => $this->personal->slug]))->assertOk()
         ->assertInertia(fn ($page) => $page->component('Messages/Index')->where('permissions.canStart', false));
     $this->actingAs($this->shared['owner'])->get(route('messages.index', ['communitySlug' => $this->shared['community']->slug]))->assertOk()
-        ->assertInertia(fn ($page) => $page->where('permissions.canStart', true));
+        ->assertInertia(fn ($page) => $page->where('permissions.canStart', true)->has('community.member_count'));
+
+    $this->shared['community']->update(['direct_messages_enabled' => false]);
+    $this->actingAs($this->shared['owner'])->get(route('messages.index', ['communitySlug' => $this->shared['community']->slug]))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('permissions.canStart', false));
+});
+
+test('the member list of a personal community has no way to manage members: its settings have no such part', function () {
+    $this->actingAs($this->owner)->get(route('members.index', ['communitySlug' => $this->personal->slug]))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('canManageMembers', false));
 });
 
 test('a new account gets one personal community with its name, and no description that repeats it', function (string $name, string $expected) {

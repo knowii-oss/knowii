@@ -7,6 +7,7 @@ import {
   accessChangeOnMove,
   createSpaceFormWithGroupsSchema,
   DEFAULT_TEXTAREA_ROWS,
+  firstPostingPolicy,
   knowiiApiClient,
   SPACE_NOTIFICATION_LEVEL_LABELS,
   SPACE_POSTING_POLICIES,
@@ -365,7 +366,7 @@ export function SpaceDialog({
                   onChange={(value) => {
                     field.onChange(value);
                     // A new events space starts with "Only the team can post" (#1513): the team plans the events
-                    if (value === 'events' && !space) {
+                    if (!space && firstPostingPolicy(value, personalCommunity) === 'moderators') {
                       form.setValue('posting_policy', 'moderators', { shouldDirty: true });
                     }
                     // A new course starts with its comments on, a new pages space with its comments off (#1440)
@@ -600,7 +601,7 @@ export function SpaceDialog({
             </div>
           )}
 
-          {space && !isLink && (
+          {space && !isLink && !personalCommunity && (
             <div className="sm:col-span-6">
               <InputLabel htmlFor="space-default-level">What members get by default</InputLabel>
               <Controller
@@ -623,7 +624,7 @@ export function SpaceDialog({
             </div>
           )}
 
-          {!isLink && (
+          {!isLink && !personalCommunity && (
             <div className="sm:col-span-6">
               <InputLabel htmlFor="space-posting-policy">Who can post</InputLabel>
               <Controller

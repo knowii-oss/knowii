@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Inertia;
 
 use App\Constants;
+use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiMemberSort;
 use App\Enums\KnowiiNoAccessKind;
 use App\Http\Resources\MemberProfileResource;
@@ -87,8 +88,9 @@ class MemberController extends Controller
             'members' => static fn (): array => $directory()['members'],
             'sort' => static fn (): string => $directory()['sort'],
             'query' => static fn (): string => $directory()['query'],
-            // The link "Manage members" to the settings: the people who can add members (#1240)
-            'canManageMembers' => static fn (): bool => Gate::check('addCommunityMember', $community),
+            // The link "Manage members" to the settings: the people who can add members (#1240). A personal community has
+            // no such part in its settings (#1575)
+            'canManageMembers' => static fn (): bool => $community->visibility !== KnowiiCommunityVisibility::Personal && Gate::check('addCommunityMember', $community),
             // The line above the list for a reader who chose to hide from it and is not on the team (#1466)
             'hiddenFromList' => static fn (): bool => CommunityMemberQuery::hidesReader($community, $reader),
         ]);

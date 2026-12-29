@@ -48,6 +48,7 @@ export function PageRows({ pages, href, progress = null, currentCuid, rowProps, 
           return (
             <li
               key={page.cuid}
+              data-list-item
               {...rowProps?.(page.cuid)}
               className={cn('flex items-center gap-3 bg-overlay/5 py-2', isOutline ? 'px-3' : 'px-4', focusClasses)}
             >
@@ -66,6 +67,7 @@ export function PageRows({ pages, href, progress = null, currentCuid, rowProps, 
         return (
           <li
             key={page.cuid}
+            data-list-item
             {...rowProps?.(page.cuid)}
             className={cn(
               'flex items-center',

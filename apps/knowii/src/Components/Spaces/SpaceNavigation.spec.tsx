@@ -127,7 +127,7 @@ describe('SpaceNavigation', () => {
 
   it('says when there is no space to show: a member can have none while the community has some', () => {
     render(<SpaceNavigation spaceGroups={[]} getSpaceHref={() => '#'} />);
-    expect(screen.getByText('No spaces to show yet.')).toBeInTheDocument();
+    expect(screen.getByText('No spaces to show.')).toBeInTheDocument();
   });
 });
 

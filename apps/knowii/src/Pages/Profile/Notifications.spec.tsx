@@ -5,6 +5,7 @@ import axe from 'axe-core';
 import type { Community, CommunitySpaceLevel, NotificationEmailSettings } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import { spyOnFollowApi } from '@/test-utils/notifications';
+import { sentenceText } from '@/test-utils/sentence-text';
 import NotificationSettings from './Notifications';
 
 const shared = vi.hoisted(() => ({
@@ -136,7 +137,7 @@ describe('the notification settings page (#1497)', () => {
     expect(await screen.findByText('When you join a community, its spaces show here.')).toBeInTheDocument();
   });
 
-  it('names the community that has no space with notifications', async () => {
+  it('names the community where the person has no space with notifications', async () => {
     api.forCommunity.mockResolvedValue({ ok: true, message: '', data: [] });
     renderPage([
       { ...community, visibility: 'personal', name: "Nina's place" },
@@ -144,7 +145,9 @@ describe('the notification settings page (#1497)', () => {
     ]);
 
     // This person joined one: the words about joining are not for them
-    await waitFor(() => expect(screen.getAllByText(/has no space with notifications yet\.$/)).toHaveLength(2));
+    for (const name of ["Nina's place", 'Second']) {
+      expect(await screen.findByText(sentenceText(`You have no space with notifications in ${name}.`))).toBeInTheDocument();
+    }
     expect(screen.queryByText(/When you join a community/)).toBeNull();
   });
 

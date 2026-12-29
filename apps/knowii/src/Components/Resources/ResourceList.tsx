@@ -168,7 +168,7 @@ export function ResourceList({ community, space, initialResources, canContribute
           }
           action={
             canContribute ? (
-              <Button className="min-h-11 md:min-h-10" onClick={() => setDialogOpen(true)}>
+              <Button onClick={() => setDialogOpen(true)}>
                 <FaPlus aria-hidden="true" />
                 Add a resource
               </Button>

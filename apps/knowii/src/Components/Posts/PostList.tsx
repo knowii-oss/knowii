@@ -196,11 +196,11 @@ export function PostList({ community, space, initialPosts, canContribute, canRea
               ? 'Posts and their comments will show here.'
               : community.visibility === 'personal'
                 ? FIRST_STEPS_WORDS.personalLists.posts
-                : 'Say hello, ask a question or tell people what this space is for.'
+                : 'Say hello, ask a question or share what you work on.'
           }
           action={
             canContribute ? (
-              <Button className="min-h-11 md:min-h-10" onClick={() => setComposerOpen(true)}>
+              <Button onClick={() => setComposerOpen(true)}>
                 <FaPen aria-hidden="true" />
                 Write the first post
               </Button>

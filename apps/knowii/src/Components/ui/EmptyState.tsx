@@ -50,7 +50,8 @@ export function EmptyState({ size = 'box', titleAs: Title = 'p', icon, title, de
       )}
       <Title className={titleClasses[size]}>{title}</Title>
       {description && <p className="max-w-prose text-sm text-muted">{description}</p>}
-      {action && <div className="mt-2">{action}</div>}
+      {/* The action is 44 px high on a touch screen */}
+      {action && <div className="mt-2 [&_:is(a,button)]:touch-target">{action}</div>}
     </div>
   );
 }
