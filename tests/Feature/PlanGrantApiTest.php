@@ -190,6 +190,41 @@ test('with two slashes at the start, the address is another one', function () {
     expect($answers[0])->toBe($answers[1])->and($answers[0][0])->toBe(404);
 });
 
+test('an address with encoded letters is the same address, and gets the same answer', function (string $address, Closure $way) {
+    $path = '/communities/'.$this->community->cuid.'/plan-grants';
+    [$server] = $way($this->c['owner']);
+    $tokens = DB::table('personal_access_tokens')->get()->all();
+
+    expect(planAnswer(planCall('GET', $address.$path, $server)))->toBe($expected = planAnswer(planCall('GET', '/api/v1/no-such-thing'.$path, $server)))
+        ->and($expected[0])->toBe(404)
+        // The token was not used
+        ->and(DB::table('personal_access_tokens')->get()->all())->toEqual($tokens);
+    // The router reads it as the address of the operator
+    newBrowser();
+    planCall('GET', $address.$path, ['HTTP_AUTHORIZATION' => 'Bearer '.$this->administrator->createToken('All', ['*'])->plainTextToken])->assertOk();
+})->with(['a letter' => ['/api/v1/instanc%65'], 'a slash' => ['/api/v1%2Finstance']])->with([
+    'without an account' => [static fn (User $user): array => [[]]],
+    'with a token for everything' => [static fn (User $user): array => [['HTTP_AUTHORIZATION' => 'Bearer '.$user->createToken('All', ['*'])->plainTextToken]]],
+]);
+
+test('on every other address an empty text is still no value', function () {
+    $empty = [];
+    RouteFacade::post('/api/v1/instances', static function (Request $request) use (&$empty): string {
+        $empty[] = $request->input('until');
+
+        return 'read';
+    });
+    RouteFacade::post('/another-page', static function (Request $request) use (&$empty): string {
+        $empty[] = $request->input('until');
+
+        return 'read';
+    });
+
+    $this->postJson('/api/v1/instances', ['until' => ''])->assertOk();
+    $this->postJson('/another-page', ['until' => ''])->assertOk();
+    expect($empty)->toBe([null, null]);
+});
+
 test('an administrator who sends a form reads that the API takes JSON', function () {
     $token = ['CONTENT_TYPE' => 'application/x-www-form-urlencoded', 'HTTP_AUTHORIZATION' => 'Bearer '.$this->administrator->createToken('All', ['*'])->plainTextToken];
 
