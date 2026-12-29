@@ -97,6 +97,26 @@ describe('UpdateCommunityForm', () => {
     expect(link()).toBe(false);
   });
 
+  it('does not ask while the changes are sent, and asks again after a refusal (#1580)', async () => {
+    let refuse: () => void = () => undefined;
+    vi.spyOn(knowiiApiClient.communities, 'update').mockReturnValue(
+      new Promise((resolve) => {
+        refuse = () =>
+          resolve({ ok: false, status: 400, message: 'Invalid', errors: { description: ['The description is not possible'] } });
+      }),
+    );
+    renderForm();
+    await userEvent.type(screen.getByLabelText(/Description/), ', new end');
+    expect(router.guards.size).toBe(1);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(router.guards.size).toBe(0));
+    await act(async () => refuse());
+
+    expect(await screen.findByText('The description is not possible')).toBeInTheDocument();
+    expect(router.guards.size).toBe(1);
+  });
+
   it('follows the change of another manager, and keeps what the person typed', async () => {
     const formOf = (value: Community) => (
       <AppDataProvider>

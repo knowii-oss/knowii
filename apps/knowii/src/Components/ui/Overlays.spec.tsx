@@ -619,6 +619,8 @@ describe('DropdownMenu', () => {
 
     expect(await screen.findByRole('menu')).toBeInTheDocument();
     expect(screen.getAllByRole('menuitem')).toHaveLength(2);
+    // A menu without a header starts with its first entry, not with a line
+    expect(screen.queryByRole('separator')).toBeNull();
 
     await userEvent.keyboard('{ArrowDown}');
     await userEvent.keyboard('{Enter}');

@@ -2,11 +2,12 @@ import type { ReactElement } from 'react';
 import { use } from 'react';
 import { createPortal } from 'react-dom';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { AppDataProvider, keepFilmPlace, knowiiApiClient, readFilmPlace, readKeptText, writeKeptText } from '@knowii/common';
 import { Toaster, useAskBeforeReload } from '@/Components/ui';
+import { ApplicationToolkitProvider } from '@/Components/ApplicationToolkit';
 import AppLayout from './AppLayout';
 import { TitleBarEndContext } from './title-bar-end';
 
@@ -15,6 +16,7 @@ const page = vi.hoisted(() => ({
   catchUp: null as { since: string } | null,
   url: '/community/tests',
   hasPrograms: undefined as boolean | undefined,
+  hasApiFeatures: true,
   flash: {} as {
     banner?: string;
     bannerStyle?: 'success' | 'danger' | 'info';
@@ -61,7 +63,7 @@ vi.mock('@inertiajs/react', () => ({
       auth: { user: page.user },
       catchUp: page.catchUp,
       hasPrograms: page.hasPrograms,
-      jetstream: { flash: page.flash, hasApiFeatures: true },
+      jetstream: { flash: page.flash, hasApiFeatures: page.hasApiFeatures },
       newsletter: { enabled: false, turnstileSiteKey: null },
     },
     url: page.url,
@@ -214,6 +216,19 @@ describe('the way home (#1580)', () => {
     expect(within(home).queryByText('Home')).toBeNull();
   });
 
+  it('shows the mark with one name: "Home" on a phone, the logo from 960 px, and the logo on the start page', () => {
+    page.user = ada;
+    const nameOf = () => screen.getByRole('link', { name: 'Knowii home' }).querySelector('svg[viewBox="0 140 1132 268"]')?.parentElement;
+    renderLayout();
+    expect(nameOf()).toHaveClass('hidden', 'md:block');
+    cleanup();
+    page.url = '/dashboard';
+    renderLayout();
+
+    expect(nameOf()).toHaveClass('w-24', 'md:block');
+    expect(nameOf()).not.toHaveClass('hidden');
+  });
+
   it('is the home page of the site for a visitor', () => {
     page.user = null;
     renderLayout();
@@ -249,6 +264,8 @@ describe('the way home (#1580)', () => {
     render(layoutOf(labels, actions));
 
     expect(bar()?.classList.contains(GOES)).toBe(goes);
+    // The mark that the class reads: a control of the content goes into this element
+    expect(bar()?.querySelectorAll('[data-slot=title-bar-end]')).toHaveLength(1);
     expect(
       screen.getByText('Home', { selector: 'nav[aria-label="Breadcrumb"] span' }).closest('li')?.classList.contains('max-md:hidden'),
     ).toBe(user !== null);
@@ -282,11 +299,17 @@ describe('the controls of the header of a member (#1580)', () => {
 
   it('are "Home", the bell and the user menu', () => {
     page.user = ada;
+    // With everything that an account can have
+    page.hasPrograms = true;
     renderLayout();
+    page.hasPrograms = undefined;
 
     const main = screen.getByRole('navigation', { name: 'Main' });
-    const controls = [...main.querySelectorAll('a, button')].map((control) => control.getAttribute('aria-label'));
-    expect(controls).toEqual(CONTROLS);
+    const controls = [...main.querySelectorAll('a, button, input, select, textarea, [role="button"], [tabindex]')];
+    expect(controls.map((control) => control.getAttribute('aria-label'))).toEqual(CONTROLS);
+    // One row on a phone
+    expect(main).toHaveClass('max-md:flex-nowrap');
+    expect(main.lastElementChild).toHaveClass('flex-row');
     expect(CONTROLS.length).toBeLessThanOrEqual(4);
   });
 
@@ -296,7 +319,9 @@ describe('the controls of the header of a member (#1580)', () => {
       import: 'default',
       eager: true,
     });
-    const files = Object.entries(sources).filter(([, source]) => /\bFaBars\w*\b/.test(source));
+    const files = Object.entries(sources).filter(([, source]) =>
+      /\b(FaBars\w*|FaAlign\w+|FaGripLines|\w+Menu|\w*Hamburger\w*)\b[^;]*from 'react-icons\//.test(source),
+    );
 
     expect(files.map(([file]) => file)).toEqual(['../Components/Spaces/CommunityShell.tsx']);
   });
@@ -314,6 +339,8 @@ describe('the theme in the user menu (#1580)', () => {
     renderLayout();
     await openUserMenu();
 
+    // The look of the other entries: 44 px on a phone, and a fill under the cursor of the keyboard
+    expect(screen.getByRole('menuitem', { name: 'Use the dark theme' })).toHaveClass('max-md:min-h-11', 'data-focus:bg-overlay/10');
     await userEvent.click(screen.getByRole('menuitem', { name: 'Use the dark theme' }));
 
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
@@ -322,6 +349,60 @@ describe('the theme in the user menu (#1580)', () => {
     await openUserMenu();
     expect(screen.getByRole('menuitem', { name: 'Use the light theme' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Use the dark theme' })).toBeNull();
+  });
+});
+
+describe('the entries of the user menu (#1580)', () => {
+  afterEach(() => {
+    page.hasPrograms = undefined;
+    page.hasApiFeatures = true;
+    page.url = '/community/tests';
+  });
+
+  it.each([
+    ['Notifications', '/notifications.index'],
+    ['My events', '/events.index'],
+    ['Your programs', '/my-programs.index'],
+    ['Your reports', '/user-reports.index'],
+    ['Edit profile', '/profile.show'],
+    ['Notification settings', '/profile.notifications'],
+    ['API tokens', '/api-tokens.index'],
+  ])('"%s" opens %s, and is the only marked entry there', async (name, href) => {
+    page.user = ada;
+    page.hasPrograms = true;
+    page.url = href;
+    renderLayout();
+    const entries = within(await openUserMenu()).getAllByRole('menuitem');
+
+    expect(entries.filter((entry) => entry.getAttribute('href') === href).map((entry) => entry.textContent)).toEqual([name]);
+    expect(entries.filter((entry) => entry.hasAttribute('aria-current')).map((entry) => entry.textContent)).toEqual([name]);
+  });
+
+  it('"Log out" sends a request, it opens no page', async () => {
+    page.user = ada;
+    // As in main.tsx: the entries are the links of the application
+    render(
+      <ApplicationToolkitProvider>
+        <AppDataProvider>
+          <AppLayout browserPageTitle="A space">
+            <p>Content</p>
+          </AppLayout>
+        </AppDataProvider>
+      </ApplicationToolkitProvider>,
+    );
+    await openUserMenu();
+
+    const entry = screen.getByRole('menuitem', { name: 'Log out' });
+    expect(entry).toHaveAttribute('href', '/logout');
+    expect(entry).toHaveAttribute('method', 'post');
+  });
+
+  it.each([true, false])('"API tokens" is there only on an instance with the API features: %s', async (hasApiFeatures) => {
+    page.user = ada;
+    page.hasApiFeatures = hasApiFeatures;
+    renderLayout();
+
+    expect(within(await openUserMenu()).queryAllByRole('menuitem', { name: 'API tokens' })).toHaveLength(hasApiFeatures ? 1 : 0);
   });
 });
 
@@ -398,6 +479,8 @@ describe('the bars of the page on a phone (#1873)', () => {
     const path = screen.getByRole('navigation', { name: 'Breadcrumb' });
     const action = screen.getByRole('link', { name: 'Settings' });
     const end = screen.getByRole('button', { name: 'At the end' });
+    // On a phone, the bar of a page with one step stays for it: `AppLayout` looks for this mark
+    expect(end.parentElement).toHaveAttribute('data-slot', 'title-bar-end');
     expect(path.compareDocumentPosition(action)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(action.compareDocumentPosition(end)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(end.compareDocumentPosition(screen.getByRole('main'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
