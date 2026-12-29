@@ -1,0 +1,266 @@
+import type { LocalTrackPublication, Participant, RemoteTrack } from 'livekit-client';
+import {
+  ConnectionError,
+  ConnectionErrorReason,
+  ConnectionQuality,
+  DisconnectReason,
+  LocalTrack,
+  ConnectionState as MediaState,
+  Room as MediaRoom,
+  RoomEvent,
+  Track,
+  VideoPresets,
+} from 'livekit-client';
+import type { ClosedBecause, ConnectedPerson, ConnectionPlace, NoWay, RoomConnection, RoomSource } from './connection';
+import { CannotConnect, NotAllowed, WatchedConnection } from './connection';
+
+const SOURCES: Record<RoomSource, Track.Source> = {
+  microphone: Track.Source.Microphone,
+  camera: Track.Source.Camera,
+  screen: Track.Source.ScreenShare,
+};
+
+// The numbers of the protocol of the media server (TrackSource)
+const SOURCE_NUMBERS: Record<RoomSource, number> = { camera: 1, microphone: 2, screen: 3 };
+
+const CLOSED_BECAUSE: Partial<Record<DisconnectReason, ClosedBecause>> = {
+  [DisconnectReason.DUPLICATE_IDENTITY]: 'elsewhere',
+  [DisconnectReason.PARTICIPANT_REMOVED]: 'out',
+  [DisconnectReason.ROOM_DELETED]: 'over',
+  [DisconnectReason.ROOM_CLOSED]: 'over',
+};
+
+// The media server tells the browser about a new right a moment after our server gave it (61 to 84 ms measured)
+const RIGHT_WITHIN_MS = 4000;
+
+const CHANGES = [
+  RoomEvent.ParticipantConnected,
+  RoomEvent.ParticipantDisconnected,
+  RoomEvent.TrackMuted,
+  RoomEvent.TrackUnmuted,
+  RoomEvent.TrackPublished,
+  RoomEvent.TrackUnpublished,
+  RoomEvent.LocalTrackPublished,
+  RoomEvent.LocalTrackUnpublished,
+  RoomEvent.ActiveSpeakersChanged,
+  RoomEvent.ConnectionQualityChanged,
+  RoomEvent.ParticipantPermissionsChanged,
+] as const;
+
+function whyNot(error: unknown): NoWay {
+  if (!(error instanceof ConnectionError)) {
+    return 'browser';
+  }
+  const isRefused = error.reason === ConnectionErrorReason.NotAllowed || error.reason === ConnectionErrorReason.ServiceNotFound;
+  return isRefused || error.status === 404 ? 'place' : 'network';
+}
+
+interface ShownPicture {
+  cuid: string;
+  source: 'camera' | 'screen';
+  element: HTMLVideoElement;
+  track: Track | null;
+}
+
+/**
+ * The real connection (#1933, ADR 0092). Only this file knows the client of the media server, and only an `import()` after "Join" loads
+ * it. It does not read `isRecording` of the client: the mark about a recording follows our server (documentation/architecture/recorder.md)
+ */
+export class LiveKitConnection extends WatchedConnection implements RoomConnection {
+  readonly #room = new MediaRoom({
+    // Only the pictures that are shown come, in the size in which they are shown
+    adaptiveStream: true,
+    dynacast: true,
+    // The session leaves when the page goes. The client would close already when the browser asks "Leave the page?"
+    disconnectOnPageLeave: false,
+    // RoomDevices owns the tracks
+    stopLocalTrackOnUnpublish: false,
+    publishDefaults: {
+      videoCodec: 'vp8',
+      simulcast: true,
+      videoEncoding: VideoPresets.h360.encoding,
+      videoSimulcastLayers: [VideoPresets.h180],
+      dtx: true,
+      red: true,
+    },
+  });
+  // The voices belong to the connection, not to a view: a change of the view never stops them
+  readonly #voices = document.createElement('div');
+  readonly #shown = new Set<ShownPicture>();
+  // One change of what this person sends at a time, in the order of the calls
+  #sending: Promise<void> = Promise.resolve();
+  #isLeaving = false;
+
+  constructor() {
+    super();
+    this.#voices.hidden = true;
+    const look = () => this.#look();
+    CHANGES.forEach((event) => this.#room.on(event, look));
+    this.#room
+      .on(RoomEvent.TrackSubscribed, (track: RemoteTrack) => {
+        if (track.kind === Track.Kind.Audio) {
+          this.#voices.append(track.attach());
+        }
+        this.#look();
+      })
+      .on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => {
+        if (track.kind === Track.Kind.Audio) {
+          track.detach().forEach((element) => element.remove());
+        }
+        this.#look();
+      })
+      .on(RoomEvent.AudioPlaybackStatusChanged, () => this.set({ soundWaits: !this.#room.canPlaybackAudio }))
+      .on(RoomEvent.ConnectionStateChanged, (state) => {
+        if (state === MediaState.Connected) {
+          this.set({ status: 'open' });
+          this.#look();
+        } else if (state === MediaState.Reconnecting || state === MediaState.SignalReconnecting) {
+          this.set({ status: 'again' });
+        }
+      })
+      .on(RoomEvent.Disconnected, (reason) => {
+        this.#voices.replaceChildren();
+        const { status } = this.getState();
+        if (status === 'open' || status === 'again') {
+          // The client also closes by itself, for example when a phone puts the page away: nobody left then
+          const closed = this.#isLeaving ? 'left' : (reason !== undefined && CLOSED_BECAUSE[reason]) || 'lost';
+          this.set({ status: 'closed', closed, people: [], soundWaits: false });
+        }
+      });
+  }
+
+  // `soundWaits` says when it did not work
+  readonly unlockSound = (): Promise<void> => this.#room.startAudio().catch(() => undefined);
+
+  readonly connect = async ({ url, token }: ConnectionPlace): Promise<void> => {
+    this.set({ status: 'connecting' });
+    document.body.append(this.#voices);
+    try {
+      await this.#room.connect(url, token, { maxRetries: 1, websocketTimeout: 8000, peerConnectionTimeout: 15_000 });
+    } catch (error) {
+      this.set({ status: 'new', people: [] });
+      throw new CannotConnect(whyNot(error));
+    }
+    this.set({ status: 'open', soundWaits: !this.#room.canPlaybackAudio });
+    this.#look();
+  };
+
+  readonly send = (source: RoomSource, track: MediaStreamTrack | null): Promise<void> => {
+    const done = this.#sending.then(() => this.#send(source, track));
+    this.#sending = done.catch(() => undefined);
+    return done;
+  };
+
+  async #send(source: RoomSource, track: MediaStreamTrack | null): Promise<void> {
+    if (this.#room.state === MediaState.Disconnected) {
+      return;
+    }
+    const me = this.#room.localParticipant;
+    const publication: LocalTrackPublication | undefined = me.getTrackPublication(SOURCES[source]);
+    const sent = publication?.track;
+    if (track === null) {
+      // A microphone stays there and sends nothing: the next word goes out at once. A camera goes away, and its place is free
+      if (source === 'microphone') {
+        await publication?.mute();
+      } else if (sent) {
+        await me.unpublishTrack(sent.mediaStreamTrack, false);
+      }
+    } else if (publication && sent instanceof LocalTrack) {
+      if (sent.mediaStreamTrack !== track) {
+        await sent.replaceTrack(track, true);
+      }
+      await publication.unmute();
+    } else if (await this.#mayWithin(source, RIGHT_WITHIN_MS)) {
+      await me.publishTrack(track, { source: SOURCES[source] });
+    } else {
+      throw new NotAllowed(source);
+    }
+    this.#look();
+  }
+
+  #may(source: RoomSource): boolean {
+    const rights = this.#room.localParticipant.permissions;
+    return (
+      rights?.canPublish === true && (rights.canPublishSources.length === 0 || rights.canPublishSources.includes(SOURCE_NUMBERS[source]))
+    );
+  }
+
+  #mayWithin(source: RoomSource, ms: number): Promise<boolean> {
+    if (this.#may(source)) {
+      return Promise.resolve(true);
+    }
+    return new Promise((done) => {
+      const stop = (may: boolean) => {
+        clearTimeout(timer);
+        this.#room.off(RoomEvent.ParticipantPermissionsChanged, look).off(RoomEvent.Disconnected, over);
+        done(may);
+      };
+      const look = () => this.#may(source) && stop(true);
+      const over = () => stop(false);
+      const timer = setTimeout(over, ms);
+      this.#room.on(RoomEvent.ParticipantPermissionsChanged, look).on(RoomEvent.Disconnected, over);
+    });
+  }
+
+  readonly show = (cuid: string, source: 'camera' | 'screen', element: HTMLVideoElement): (() => void) => {
+    const picture: ShownPicture = { cuid, source, element, track: null };
+    this.#shown.add(picture);
+    this.#attach(picture);
+    return () => {
+      this.#shown.delete(picture);
+      picture.track?.detach(element);
+    };
+  };
+
+  // A new connection brings new tracks for the same people
+  #attach(picture: ShownPicture): void {
+    const track = this.#person(picture.cuid)?.getTrackPublication(SOURCES[picture.source])?.track ?? null;
+    if (track !== picture.track) {
+      picture.track?.detach(picture.element);
+      picture.track = track;
+      track?.attach(picture.element);
+    }
+  }
+
+  readonly close = async (): Promise<void> => {
+    this.#isLeaving = true;
+    await this.#room.disconnect(false);
+    this.#voices.remove();
+    if (this.getState().status !== 'closed') {
+      this.set({ status: 'closed', closed: 'left', people: [] });
+    }
+  };
+
+  #person(cuid: string): Participant | undefined {
+    const { localParticipant, remoteParticipants } = this.#room;
+    return localParticipant.identity === cuid ? localParticipant : remoteParticipants.get(cuid);
+  }
+
+  #look(): void {
+    if (this.#room.state === MediaState.Disconnected || this.#room.state === MediaState.Connecting) {
+      return;
+    }
+    const others = [...this.#room.remoteParticipants.values()].toSorted(
+      (a, b) => (a.joinedAt?.getTime() ?? 0) - (b.joinedAt?.getTime() ?? 0),
+    );
+    this.set({ people: [this.#room.localParticipant, ...others].map(asPerson) });
+    this.#shown.forEach((picture) => this.#attach(picture));
+  }
+}
+
+function asPerson(one: Participant): ConnectedPerson {
+  const sends = (source: RoomSource): boolean => {
+    const publication = one.getTrackPublication(SOURCES[source]);
+    // A picture counts when it is here. A microphone counts at once
+    return publication !== undefined && !publication.isMuted && (source === 'microphone' || publication.track !== undefined);
+  };
+  return {
+    cuid: one.identity,
+    isMe: one.isLocal,
+    microphone: sends('microphone'),
+    camera: sends('camera'),
+    screen: sends('screen'),
+    speaking: one.isSpeaking,
+    weak: one.connectionQuality === ConnectionQuality.Poor || one.connectionQuality === ConnectionQuality.Lost,
+  };
+}

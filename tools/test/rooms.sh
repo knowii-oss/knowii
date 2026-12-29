@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The media server and the recorder for real (#1930, ADR 0092, #1938, ADR 0094): starts compose.media.yaml as it ships beside a small
-# application project, and runs the contract tests of both against it. CI runs it (.github/workflows/rooms.yml). It needs Docker, and
-# leaves nothing.
+# application project, and runs the contract tests of both against it. CI runs it (.github/workflows/rooms.yml). It needs Docker, Node
+# with the packages of the front end, and Chrome (CHROME_PATH, or google-chrome), and leaves nothing.
 #
 #   bash tools/test/rooms.sh
 #
@@ -143,6 +143,10 @@ export ROOMS_TEST_API_URL="http://$host:$port" ROOMS_TEST_API_KEY=rooms-test ROO
   tail --lines 20 "$folder/guest.log" >&2
   fail 'the contract test failed'
 }
+
+echo '== The page of a live room, in a browser (#1933)'
+# Never through the host of PHP: the browser runs here
+ROOMS_TEST_API_URL="http://127.0.0.1:$port" node tools/test/room-browser.mjs </dev/null || fail 'the contract of the page failed'
 
 echo '== The messages of the media server have a signature that the application knows'
 # They come one after the other, a moment after what they tell. The few with the longest attributes are left out: all the messages go
