@@ -216,6 +216,22 @@ test('a plan by hand from the first day: the community keeps everything only whe
     expect(planSettled($private))->toBe(['oak', 'all', '2027-03-10'])->and(planSettled($other))->toBe(['forest', null, null]);
 });
 
+test('a community that has the first plan already gets nothing for what it uses', function (Closure $use) {
+    $community = plainCommunity();
+    expect(planSettled($community))->toBe(['acorn', null, null]);
+    // It uses more than its plan gives: a program of before, a copy of an old event with its room, the plans were off for a time
+    $use($community);
+
+    CommunityPlan::settleAll();
+    expect(planStored($community))->toBe(['acorn', null, null])->and(planSettled($community->refresh()))->toBe(['acorn', null, null]);
+})->with([
+    'a program' => [fn (Community $community) => Program::factory()->published()->create(['community_id' => $community->id])],
+    'a coming event in a live room' => [fn (Community $community) => EventModel::factory()
+        ->inSpace(Space::factory()->create(['community_id' => $community->id, 'type' => KnowiiSpaceType::Events]))
+        ->withRoom()->create(['starts_at' => CarbonImmutable::now()->addDay(), 'ends_at' => CarbonImmutable::now()->addDay()->addHour()])],
+    'private' => [fn (Community $community) => $community->update(['visibility' => KnowiiCommunityVisibility::Private])],
+]);
+
 test('a new community starts on the first plan, and keeps nothing', function () {
     $owner = User::factory()->withUserProfile()->create();
     $community = app(CreatesCommunities::class)->create($owner, ['name' => 'Garden Friends', 'visibility' => KnowiiCommunityVisibility::Private->value]);

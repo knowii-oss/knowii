@@ -6,15 +6,20 @@ use App\Contracts\Communities\UpdatesCommunities;
 use App\Contracts\Communities\UpdatesCommunityJoinPolicy;
 use App\Contracts\CommunityMembers\UpdatesCommunityMemberRoles;
 use App\Contracts\Events\CreatesEvents;
+use App\Contracts\Programs\ArchivesPrograms;
 use App\Contracts\Programs\CreatesPrograms;
+use App\Contracts\Programs\CreatesProgramsFromCourses;
 use App\Contracts\Programs\FollowsPrograms;
 use App\Contracts\Programs\PublishesPrograms;
+use App\Contracts\Programs\SavesProgramPaths;
+use App\Contracts\Programs\UnpublishesPrograms;
 use App\Contracts\Spaces\CreatesSpaces;
 use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiLimit;
+use App\Enums\KnowiiProgramState;
 use App\Enums\KnowiiSpacePostingPolicy;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
@@ -23,6 +28,7 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Community;
 use App\Models\CommunityPlanGrant;
 use App\Models\Page;
+use App\Models\Program;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
 use App\Models\Space;
@@ -134,6 +140,15 @@ test('the managers do everything that a plan could stop', function (Closure $noP
     app(PublishesPrograms::class)->publish($owner, $program);
     app(FollowsPrograms::class)->start($this->c['member'], $program->refresh());
     expect($program->enrolments()->count())->toBe(1);
+    // One more step, back to draft and published again, the archive and back, and a program from a course
+    app(SavesProgramPaths::class)->save($owner, $program, ['stages' => [['cuid' => $program->stages()->sole()->cuid, 'steps' => [
+        ['cuid' => ProgramStep::query()->where('program_id', $program->id)->sole()->cuid], ['target' => ['type' => 'link', 'url' => 'https://example.com/more'], 'title' => 'More'],
+    ]]]]);
+    app(PublishesPrograms::class)->publish($owner, app(UnpublishesPrograms::class)->unpublish($owner, $program->refresh()));
+    app(PublishesPrograms::class)->publish($owner, app(ArchivesPrograms::class)->archive($owner, $program->refresh()));
+    expect(ProgramStep::query()->where('program_id', $program->id)->count())->toBe(2)
+        ->and($program->refresh()->state)->toBe(KnowiiProgramState::Published)
+        ->and(app(CreatesProgramsFromCourses::class)->create($owner, $this->community, $course->cuid)->exists)->toBeTrue();
 
     // An event in a live room, and the room
     $events = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Events, 'visibility' => KnowiiSpaceVisibility::Members]);
@@ -152,6 +167,16 @@ test('the managers do everything that a plan could stop', function (Closure $noP
         ->and(DB::table('communities')->whereIn('id', array_keys($before))->pluck('plan_key', 'id')->all())->toBe($before)
         ->and(DB::table('communities')->whereNotNull('kept_plan_key')->orWhereNotNull('plan_lost_on')->count())->toBe(0)
         ->and(DB::table('community_plan_grants')->count())->toBe(0);
+})->with('no plans');
+
+test('no page has a prop about what is closed', function (Closure $noPlans) {
+    $course = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Members]);
+    $program = Program::factory()->create(['community_id' => $this->community->id]);
+    $noPlans();
+    $slug = ['communitySlug' => $this->community->slug];
+    foreach ([route('programs.index', $slug), route('programs.create', $slug), route('programs.edit', [...$slug, 'programSlug' => $program->slug]), route('spaces.show', [...$slug, 'spaceSlug' => $course->slug])] as $address) {
+        expect(noPlanPage('owner', $address)['props'])->not->toHaveKey('closed_gates', $address);
+    }
 })->with('no plans');
 
 test('nothing that a person reads says that there could be a plan', function (Closure $noPlans) {
