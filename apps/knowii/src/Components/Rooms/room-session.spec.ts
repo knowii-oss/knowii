@@ -269,15 +269,17 @@ describe('going in', () => {
     expect(state()).toMatchObject({ step: 'in', refusal: null });
   });
 
-  it('keeps a place for two minutes, and says when it went', async () => {
+  it('keeps a place for three minutes, as our server does, and says when it went', async () => {
     api.next.join = [refused(422, 'Full.')];
     session.toDoor();
     await session.join();
     await settle(30_000);
     await settle(2 * MINUTE);
+    expect(state().refusal?.hasPlace).toBe(true);
+    await settle(MINUTE);
     expect(state()).toMatchObject({
       step: 'door',
-      refusal: { text: 'We kept a place for you for two minutes. It is free for others now.' },
+      refusal: { text: 'We kept a place for you for three minutes. It is free for others now.' },
     });
     expect(state().refusal?.hasPlace).toBeUndefined();
   });
@@ -333,6 +335,73 @@ describe('going in', () => {
     expect(state().refusal?.hasPlace).toBe(true);
     session.toPage();
     expect(calls.leave).not.toHaveBeenCalled();
+  });
+
+  it('asks for no place after "Back" and after going in, and drops an answer that comes late', async () => {
+    api.next.join = [refused(422, 'Full.')];
+    session.toDoor();
+    await session.join();
+    session.toPage();
+    await settle(MINUTE);
+    expect(calls.join).toHaveBeenCalledOnce();
+
+    api.next.join = [refused(422, 'Full.')];
+    session.toDoor();
+    await session.join();
+    let answers = (): void => undefined;
+    const { sign } = api.media;
+    vi.mocked(calls.join).mockImplementationOnce(async () => {
+      await new Promise<void>((done) => (answers = done));
+      return { ok: true, data: { ...sign.call(api.media, api.name, 'u1'), expires_at: new Date() } } as Awaited<
+        ReturnType<typeof calls.join>
+      >;
+    });
+    await settle(30_000);
+    session.toPage();
+    answers();
+    await settle();
+    expect(state()).toMatchObject({ step: 'page', refusal: null });
+
+    api.next.join = [refused(422, 'Full.')];
+    session.toDoor();
+    await session.join();
+    await session.join();
+    expect(state().step).toBe('in');
+    const asked = vi.mocked(calls.join).mock.calls.length;
+    await settle(MINUTE);
+    expect(calls.join).toHaveBeenCalledTimes(asked);
+  });
+
+  it('goes to the page when this person loses the access while they wait for a place', async () => {
+    api.next.join = [refused(422, 'Full.'), refused(404)];
+    session.toDoor();
+    await session.join();
+    await settle(30_000);
+    expect(state()).toMatchObject({ step: 'page', back: 'out' });
+  });
+
+  it('takes nobody out with "Back" from a door after the room, or after a connection that did not work', async () => {
+    await goIn();
+    await session.leave();
+    expect(calls.leave).toHaveBeenCalledOnce();
+    session.toDoor();
+    session.toPage();
+    expect(calls.leave).toHaveBeenCalledOnce();
+
+    session = new RoomSession(ROOM_IDS, async () =>
+      Object.assign(await api.makes(), { connect: () => Promise.reject(new CannotConnect('network')) }),
+    );
+    session.toDoor();
+    await session.join();
+    session.toPage();
+    expect(calls.leave).toHaveBeenCalledOnce();
+  });
+
+  it('opens no door to a room that closed', async () => {
+    api.closeRoom();
+    await session.look();
+    session.toDoor();
+    expect(state().step).toBe('page');
   });
 
   it('opens no door on a page that is gone', async () => {
@@ -489,6 +558,19 @@ describe('the end', () => {
     expect(state()).toMatchObject({ step: 'page', back: 'left', connection: null });
     // The camera that stopped here asks for nothing
     expect(calls.setCamera).toHaveBeenCalledOnce();
+  });
+
+  it('hands "off" to the connection at once, also while the microphone is still on its way', async () => {
+    await goIn();
+    const send = vi.spyOn(api.connection, 'send').mockImplementation(() => new Promise(() => undefined));
+    await session.devices.turnOn('microphone');
+    await settle();
+    session.devices.turnOff('microphone', { keepsOpen: true });
+    await settle();
+    expect(send.mock.calls.map(([kind, track]) => [kind, track === null])).toEqual([
+      ['microphone', false],
+      ['microphone', true],
+    ]);
   });
 
   it('leaves when the page goes away', async () => {

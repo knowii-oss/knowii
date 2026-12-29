@@ -76,7 +76,7 @@ export const ROOM_WORDS = {
   noList: 'We keep no list of who came.',
   tryAgain: 'Try again',
   hasPlace: 'There is a place for you now. Press "Join" to go in.',
-  placeWent: 'We kept a place for you for two minutes. It is free for others now.',
+  placeWent: 'We kept a place for you for three minutes. It is free for others now.',
   againIn: (seconds: number) => `We try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`,
   cannotDo: 'We could not do this. Try again.',
   networkBlocks: 'Your network blocks the session. Try your phone with mobile data.',
