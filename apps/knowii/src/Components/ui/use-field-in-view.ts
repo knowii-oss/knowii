@@ -17,8 +17,8 @@ const seenHeight = () => (window.visualViewport ? window.visualViewport.height *
 /**
  * Keeps a text field in view when the window gets clearly lower while the member writes in it, on a touch screen or in a low
  * window: a message field, and with `isOn` a field with a row of buttons under it (`MarkdownEditor`). The field then follows each
- * further loss, however small, until the window gets higher or the member scrolls. Nothing moves for another change of the window,
- * nor for a member who scrolled away from the field. The buttons are under the field: the whole form comes into view, or the field
+ * further loss, however small, until the window gets higher or the member scrolls. The field also stays in view when the page grows
+ * above it. Nothing moves for another change of the window, nor for a member who scrolled away from the field. The buttons are under the field: the whole form comes into view, or the field
  * alone when there is no room for the form.
  */
 export function useFieldInView(form: RefObject<HTMLElement | null>, field: RefObject<HTMLElement | null>, isOn = true): void {
@@ -61,11 +61,19 @@ export function useFieldInView(form: RefObject<HTMLElement | null>, field: RefOb
         (hasRoom ? form : field).current?.scrollIntoView({ block: 'nearest' });
       }
     };
+    // The page grows while the member writes: a comment of another person arrives above the field
+    const page = new ResizeObserver(() => {
+      if (document.activeElement === field.current && wasInView && (isTouch || seenHeight() < LOW_WINDOW_PX)) {
+        field.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      }
+    });
+    page.observe(document.body);
     // A scroll of a dialog does not come up to the window
     window.addEventListener('scroll', onScroll, { passive: true, capture: true });
     window.addEventListener('resize', onResize);
     window.visualViewport?.addEventListener('resize', onResize);
     return () => {
+      page.disconnect();
       window.removeEventListener('scroll', onScroll, { capture: true });
       window.removeEventListener('resize', onResize);
       window.visualViewport?.removeEventListener('resize', onResize);

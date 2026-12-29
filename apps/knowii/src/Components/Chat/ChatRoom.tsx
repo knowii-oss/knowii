@@ -11,7 +11,16 @@ import { messageInAddress } from '@/Components/Notifications/notification-link';
 import type { FollowSpace } from '@/Components/Notifications/thread-follow-words';
 import { useTabVisible } from '@/Components/Notifications/use-tab-visible';
 import { TypingIndicator } from '@/Components/Presence/TypingIndicator';
-import { Button, cn, EmptyState, LoadMoreButton, useCoarsePointer, useFocusAfterRender, useMediaQuery } from '@/Components/ui';
+import {
+  Button,
+  cn,
+  EmptyState,
+  LoadMoreButton,
+  useCoarsePointer,
+  useDiscardQuestion,
+  useFocusAfterRender,
+  useMediaQuery,
+} from '@/Components/ui';
 import { focusInView } from '@/Components/ui/use-focus-after-render';
 import { RETURN_DELAY_MS } from '@/Components/ui/use-return-focus';
 import { ChatComposer } from './ChatComposer';
@@ -185,6 +194,11 @@ export function ChatRoom(props: ChatRoomProps) {
   }
   const editedInRoom = editing?.place === 'room' ? edited : null;
   const editedInThread = editing?.place === 'thread' ? edited : null;
+  // An image or a video that waits in the reply field of the thread, or in the edit: it goes when the field goes away, and the text
+  // does not
+  const [held, setHeld] = useState({ reply: false, edit: false });
+  const onHold = (field: 'reply' | 'edit', holds: boolean) => setHeld((now) => ({ ...now, [field]: holds }));
+  const threadHolds = held.reply || (held.edit && editing?.place === 'thread');
   // The newest message at the bottom: the log goes there on load and when a message comes, and stays there when its height
   // changes, unless the member reads older ones (#1582)
   const {
@@ -690,6 +704,11 @@ export function ChatRoom(props: ChatRoomProps) {
   };
 
   const startEditing = (message: ChatMessage, place: Place) => {
+    // The text of the edit that is open comes back, an image that waits in it does not. After the menu gave the focus back
+    if (held.edit && editing && editing.cuid !== message.cuid) {
+      focusAfterRender(() => document.getElementById(`edit-${editing.cuid}`));
+      return;
+    }
     texts.startEdit(message.cuid, message.body ?? '');
     setEditing({ cuid: message.cuid, place });
   };
@@ -779,6 +798,11 @@ export function ChatRoom(props: ChatRoomProps) {
   };
 
   const openThread = (message: ChatMessage, button: HTMLElement) => {
+    // Another thread takes the place of the open one, with the image that waits in it
+    if (threadHolds && message.cuid !== threadCuid) {
+      focusAfterRender(() => document.getElementById(editedInThread ? `edit-${editedInThread.message.cuid}` : 'thread-composer'));
+      return;
+    }
     opener.current = button;
     threadWantsFocus.current = true;
     setFocusRequest((count) => count + 1);
@@ -789,10 +813,10 @@ export function ChatRoom(props: ChatRoomProps) {
     }
   };
 
-  const closeThread = () => {
+  const { leave: closeThread, question: threadQuestion } = useDiscardQuestion(threadHolds, () => {
     leaveThread();
     writeThreadInAddress(null);
-  };
+  });
 
   // Up arrow in the empty field: edit the last own message
   const editLast = () => {
@@ -923,6 +947,7 @@ export function ChatRoom(props: ChatRoomProps) {
             onSave={save}
             onCancel={(message) => stopEditing(message, false, texts.edit(message.cuid))}
             onFocusLost={onFocusLostInRoom}
+            onHold={(holds) => onHold('edit', holds)}
           />
         )}
         {hasField && (
@@ -964,9 +989,12 @@ export function ChatRoom(props: ChatRoomProps) {
         onSaveEdit={save}
         onCancelEdit={(message) => stopEditing(message, false, texts.edit(message.cuid))}
         onFocusLost={onFocusLostInThread}
+        onHold={onHold}
         typists={threadCuid !== null ? presence.typists(threadCuid) : []}
         onTypingChange={(typing) => threadCuid !== null && onTypingChange(threadCuid, typing)}
       />
+
+      {threadQuestion}
 
       <DeleteContentDialog
         open={toDelete !== null && !deletedElsewhere}

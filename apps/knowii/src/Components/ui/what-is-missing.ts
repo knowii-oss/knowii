@@ -6,7 +6,7 @@
  * @param waits What `onWaits` of the editor said last
  */
 export function whatIsMissing(
-  verb: 'send' | 'save' | 'publish' | 'create',
+  verb: 'send' | 'save' | 'publish' | `create the ${string}`,
   waits: string | null,
   form?: { title: string; body: string },
 ): string | null {

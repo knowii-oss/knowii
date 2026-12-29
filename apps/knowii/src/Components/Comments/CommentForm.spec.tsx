@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { describe, expect, it, vi } from 'vitest';
@@ -34,11 +34,14 @@ describe('a comment that the server refuses (#1595)', () => {
     const { answer } = renderForm();
     await userEvent.type(screen.getByRole('textbox', { name: 'Write a comment' }), 'I agree');
     await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+    const shown = vi.spyOn(Element.prototype, 'scrollIntoView');
 
     await answer(REFUSAL);
 
     expect(screen.getAllByText(REFUSAL)).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Dismiss notification' })).toBeNull();
+    // In the window, also in a low one: it is under the box
+    expect(shown.mock.contexts.at(-1)).toBe(screen.getByText(REFUSAL));
   });
 
   it('says it in a message when the person left the page before the answer', async () => {
@@ -55,6 +58,43 @@ describe('a comment that the server refuses (#1595)', () => {
 
 const field = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Write a comment' });
 const send = () => userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+
+describe('a reply that the person closes (#1581)', () => {
+  const show = () => {
+    const onCancel = vi.fn();
+    render(
+      <AppDataProvider>
+        <CommentForm communityCuid="c1" label="Reply to Ada" submitLabel="Reply" onSubmit={vi.fn()} onCancel={onCancel} />
+      </AppDataProvider>,
+    );
+    return { onCancel, text: screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply to Ada' }) };
+  };
+
+  it.each([
+    ['isComposing', { isComposing: true }],
+    ['the key code 229', { keyCode: 229 }],
+  ])('leaves Escape to an input method that composes a word: %s', async (_case, composing) => {
+    const { onCancel, text } = show();
+    fireEvent.keyDown(text, { key: 'Escape', ...composing });
+    expect(onCancel).not.toHaveBeenCalled();
+    fireEvent.keyDown(text, { key: 'Escape' });
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the words after "Keep writing", also when the person pressed "Discard" just before', async () => {
+    const { onCancel, text } = show();
+    await userEvent.type(text, 'Me too');
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    fireEvent.click(cancel);
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    fireEvent.click(cancel);
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep writing' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(text).toHaveValue('Me too');
+  });
+});
 
 describe('the text of a comment, when the person leaves the page and comes back (#1589)', () => {
   it('stays, and the browser asks before a reload loses it', async () => {

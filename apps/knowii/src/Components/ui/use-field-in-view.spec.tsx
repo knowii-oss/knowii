@@ -36,7 +36,24 @@ const resizeTo = (height: number) => {
   fireEvent(window, new Event('resize'));
 };
 
+// The page grows: what watches the height of the body runs
+const watched = new Map<Element, () => void>();
+const pageGrows = () => watched.get(document.body)?.();
+const RealObserver = globalThis.ResizeObserver;
+
 beforeEach(() => {
+  globalThis.ResizeObserver = class {
+    constructor(private readonly run: () => void) {}
+    observe(element: Element) {
+      watched.set(element, this.run);
+    }
+    unobserve(element: Element) {
+      watched.delete(element);
+    }
+    disconnect() {
+      watched.clear();
+    }
+  } as unknown as typeof ResizeObserver;
   stubPointer('coarse');
   window.innerHeight = 740;
   time = 1000;
@@ -45,6 +62,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  globalThis.ResizeObserver = RealObserver;
+  watched.clear();
   window.innerHeight = HEIGHT;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -77,6 +96,32 @@ it('follows the part of the window that a person sees, where the keyboard goes o
   Object.assign(seen, { height: 400, scale: 1 });
   seen.dispatchEvent(new Event('resize'));
   expect(shown.mock.contexts).toEqual([screen.getByTestId('form')]);
+});
+
+it('brings the field back when a comment of another person arrives above it, not for a person who is somewhere else', () => {
+  const shown = open();
+  pageGrows();
+  expect(shown.mock.contexts).toEqual([screen.getByRole('textbox')]);
+
+  shown.mockClear();
+  // The person reads something above
+  Object.assign(place, { top: 900, bottom: 960 });
+  fireEvent.scroll(window);
+  pageGrows();
+  expect(shown).not.toHaveBeenCalled();
+
+  Object.assign(place, { top: 600, bottom: 660 });
+  fireEvent.scroll(window);
+  act(() => screen.getByRole('textbox').blur());
+  pageGrows();
+  expect(shown).not.toHaveBeenCalled();
+});
+
+it('leaves a high window of a mouse as it is when the page grows', () => {
+  stubPointer('fine');
+  const shown = open();
+  pageGrows();
+  expect(shown).not.toHaveBeenCalled();
 });
 
 it('does nothing for a field that does not ask for it', () => {

@@ -16,7 +16,15 @@ export function useDiscardQuestion(hasWords: boolean, onLeave: () => void): { le
   const [asking, setAsking] = useState(false);
   const discards = useRef(false);
   return {
-    leave: () => (hasWords ? setAsking(true) : onLeave()),
+    leave: () => {
+      // Also after a "Discard" whose question still fades out: this one gets its own answer
+      discards.current = false;
+      if (hasWords) {
+        setAsking(true);
+      } else {
+        onLeave();
+      }
+    },
     question: (
       <ConfirmDialog
         open={asking}

@@ -39,6 +39,8 @@ const post = { cuid: 'p1', title: 'Hello', body: 'Old', slug: 'hello' } as Post;
 const page = { cuid: 'g1', title: 'Hello', body: 'Old', slug: 'hello', updated_at: '2026-12-01T00:00:00Z' } as unknown as Page;
 
 interface Row {
+  /** The file with the `MarkdownEditor` */
+  file: string;
   form: ReactNode;
   /** The name of the button, and what the words say that it does */
   button: string;
@@ -53,12 +55,14 @@ interface Row {
 
 const FORMS: Record<string, Row> = {
   'a comment': {
+    file: 'Comments/CommentForm.tsx',
     form: <CommentForm communityCuid="c" label="Write a comment" submitLabel="Comment" onSubmit={() => sent().then(() => 'Not now')} />,
     button: 'Comment',
     verb: 'send',
     inPage: true,
   },
   'a reply': {
+    file: 'Comments/CommentForm.tsx',
     form: (
       <CommentForm
         communityCuid="c"
@@ -74,6 +78,7 @@ const FORMS: Record<string, Row> = {
     inPage: true,
   },
   'the edit of a comment': {
+    file: 'Comments/CommentForm.tsx',
     form: (
       <CommentForm
         communityCuid="c"
@@ -89,12 +94,46 @@ const FORMS: Record<string, Row> = {
     closes: true,
     inPage: true,
   },
-  'a post': { form: <PostComposer {...place} />, button: 'Publish', verb: 'publish', closes: true, title: 'Hello' },
-  'the edit of a post': { form: <PostComposer {...place} post={post} />, button: 'Save', verb: 'save', closes: true },
-  'a page': { form: <PageEditor {...place} />, button: 'Create', verb: 'create', closes: true, title: 'Hello' },
-  'a lesson': { form: <PageEditor {...place} mode="lesson" />, button: 'Create', verb: 'create', closes: true, title: 'Hello' },
-  'the edit of a page': { form: <PageEditor {...place} page={page} />, button: 'Save', verb: 'save', closes: true },
+  'a post': {
+    file: 'Posts/PostComposer.tsx',
+    form: <PostComposer {...place} />,
+    button: 'Publish',
+    verb: 'publish',
+    closes: true,
+    title: 'Hello',
+  },
+  'the edit of a post': {
+    file: 'Posts/PostComposer.tsx',
+    form: <PostComposer {...place} post={post} />,
+    button: 'Save',
+    verb: 'save',
+    closes: true,
+  },
+  'a page': {
+    file: 'SpacePages/PageEditor.tsx',
+    form: <PageEditor {...place} />,
+    button: 'Create',
+    verb: 'create the page',
+    closes: true,
+    title: 'Hello',
+  },
+  'a lesson': {
+    file: 'SpacePages/PageEditor.tsx',
+    form: <PageEditor {...place} mode="lesson" />,
+    button: 'Create',
+    verb: 'create the lesson',
+    closes: true,
+    title: 'Hello',
+  },
+  'the edit of a page': {
+    file: 'SpacePages/PageEditor.tsx',
+    form: <PageEditor {...place} page={page} />,
+    button: 'Save',
+    verb: 'save',
+    closes: true,
+  },
   'a first message': {
+    file: 'Messages/NewConversationDialog.tsx',
     form: (
       <NewConversationDialog
         open
@@ -110,12 +149,14 @@ const FORMS: Record<string, Row> = {
     closes: true,
   },
   'a chat message': {
+    file: 'Chat/ChatComposer.tsx',
     form: <ChatComposer id="m" communityCuid="c" label="Message General" onSend={() => sent().then(() => false)} />,
     button: 'Send',
     verb: 'send',
     inPage: true,
   },
   'the edit of a chat message': {
+    file: 'Chat/ChatComposer.tsx',
     form: (
       <ChatComposer
         id="m"
@@ -134,16 +175,8 @@ const FORMS: Record<string, Row> = {
   },
 };
 
-const WITH_AN_EDITOR: Record<string, string> = {
-  'Chat/ChatComposer.tsx': 'above',
-  'Comments/CommentForm.tsx': 'above',
-  'Messages/NewConversationDialog.tsx': 'above',
-  'Posts/PostComposer.tsx': 'above',
-  'SpacePages/PageEditor.tsx': 'above',
-  // Long forms with their own button and their own words: they have the look of the field only
-  'Events/EventForm.tsx': 'later',
-  'Spaces/LockScreenForm.tsx': 'later',
-};
+// Long forms with their own button and their own words: they have the look of the field only
+const WITHOUT_A_ROW = ['Events/EventForm.tsx', 'Spaces/LockScreenForm.tsx'];
 
 const show = async ({ form, button, title }: Row) => {
   render(
@@ -198,10 +231,20 @@ it('has a row for each form around a `MarkdownEditor`', () => {
     .map((file) => file.replaceAll('\\', '/'))
     .filter((file) => file.endsWith('.tsx') && !/^ui\/|\.(spec|stories)\.tsx$/.test(file))
     .filter((file) => readFileSync(folder + file, 'utf8').includes('<MarkdownEditor'));
-  expect(forms.sort()).toEqual(Object.keys(WITH_AN_EDITOR).sort());
+  expect(forms.sort()).toEqual([...new Set(Object.values(FORMS).map(({ file }) => file)), ...WITHOUT_A_ROW].sort());
 });
 
 describe.each(Object.entries(FORMS))('%s', (_name, row) => {
+  it('has a label that a person sees, and one for screen readers in a chat', async () => {
+    const { field } = await show(row);
+    if (row.file.startsWith('Chat/')) {
+      expect(field).toHaveAccessibleName();
+    } else {
+      expect(field.labels?.[0]).toBeVisible();
+      expect(field.labels?.[0]).not.toHaveClass('sr-only');
+    }
+  });
+
   it('does not go out while an image or a video waits, and says why', async () => {
     const { field, send } = await show(row);
     expect(send).toBeEnabled();

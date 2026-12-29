@@ -52,6 +52,7 @@ function renderPanel(props: Partial<ThreadPanelProps> = {}) {
       onSaveEdit={() => Promise.resolve(true)}
       onCancelEdit={vi.fn()}
       onFocusLost={vi.fn()}
+      onHold={vi.fn()}
       {...props}
     />,
     { wrapper: AppDataProvider },

@@ -293,6 +293,67 @@ describe('the text of an edit is never lost (#1582)', () => {
   });
 });
 
+describe('an image that waits in a thread or in an edit (#1581)', () => {
+  const addImage = (field: HTMLElement) => {
+    // The box of the field has the button for files
+    let box = field.parentElement;
+    while (box && !box.querySelector('input[type=file]')) {
+      box = box.parentElement;
+    }
+    return userEvent.upload(box?.querySelector('input[type=file]') as HTMLInputElement, new File(['x'], 'a.png', { type: 'image/png' }));
+  };
+  const image = () => screen.queryByRole('button', { name: 'Remove the image' });
+  const question = () => screen.findByRole('dialog', { name: 'Discard your text?' });
+  beforeEach(() => {
+    URL.createObjectURL = () => 'blob:a';
+    URL.revokeObjectURL = () => undefined;
+  });
+
+  it.each(['Escape', 'the button'])('asks before the thread closes with it: %s', async (way) => {
+    render(room(withThread));
+    await openThread([reply('r1', 'First')]);
+    const field = screen.getByRole('textbox', { name: 'Reply in the thread' });
+    await addImage(field);
+    const close = async () => {
+      if (way === 'Escape') {
+        field.focus();
+        await userEvent.keyboard('{Escape}');
+      } else {
+        await userEvent.click(screen.getByRole('button', { name: 'Close the thread' }));
+      }
+    };
+    await close();
+    await userEvent.click(within(await question()).getByRole('button', { name: 'Keep writing' }));
+    await waitFor(() => expect(document.querySelectorAll('[role=dialog]')).toHaveLength(1));
+    expect(image()).toBeInTheDocument();
+
+    await close();
+    await userEvent.click(within(await question()).getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Thread' })).toBeNull());
+  });
+
+  it('closes a thread without a question once nothing waits in it: its text stays', async () => {
+    render(room(withThread));
+    await openThread([reply('r1', 'First')]);
+    const field = screen.getByRole('textbox', { name: 'Reply in the thread' });
+    await userEvent.type(field, 'Hello');
+    await addImage(field);
+    await userEvent.click(image() as HTMLElement);
+    await userEvent.click(screen.getByRole('button', { name: 'Close the thread' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Thread' })).toBeNull());
+  });
+
+  it('keeps the edit open when the member chooses "Edit" of another message', async () => {
+    render(room());
+    const field = await startEdit('message-m1');
+    await addImage(field);
+    await chooseInMenu('the message by Me', 'Edit', item('message-m2'));
+    expect(editField()).toBe(field);
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(image()).toBeInTheDocument();
+  });
+});
+
 describe('the place in the messages (#1582)', () => {
   let layout: ListLayout;
   const perMessage = (height: number) => (list: HTMLElement) => height * list.querySelectorAll('article').length;

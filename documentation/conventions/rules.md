@@ -67,8 +67,8 @@ The names of things are in [naming.md](naming.md). These rules are for every tex
 12. A list that did not load says so in its place, with "Try again" (`LoadError`). It never says that there is none: nobody knows. `lists-not-loaded.spec.tsx` holds it.
 13. The field of a text has the font and the size of the published text, at least 16 px. No hint and no label shows the marks of a format or the word "Markdown": they are behind "Formatting help" (#1581). `screen-words.spec.ts` holds it, with its exceptions.
 14. A button that sends and is off says why, once the person wrote a text: "Add a title to publish." An image or a video that waits in the box of a text never stays behind in silence (`whatIsMissing`, `writing-fields.spec.tsx`).
-15. "Cancel", Escape and a link never lose words without a question: "Discard your text?". Escape closes one thing at a time.
-16. What the field shows on two lines, people read on two lines: a single Enter is a new line (`tests/Unit/MarkdownTest.php`). A text whose lines a program or a file cut has its own rule: `Markdown::render(..., newLines: false)`.
+15. "Cancel", Escape and a link never lose words without a question: "Discard your text?". Escape closes one thing at a time. An image or a video that waits counts as words: a second "Reply" or "Edit", and the button that closes a thread of comments, keep the form that holds it open and give it the focus. Escape in the box of an image that has a description goes back to the text, and the image waits.
+16. What the field shows on two lines, people read on two lines: a single Enter is a new line (`tests/Unit/MarkdownTest.php`). A text whose line ends are only a wrap of its source has its own rule: `Markdown::render(..., newLines: false)`.
 
 ## Definition of done
 

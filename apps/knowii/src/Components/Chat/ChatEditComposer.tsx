@@ -12,6 +12,7 @@ export interface ChatEditComposerProps {
   onSave: (message: ChatMessage, body: string) => Promise<boolean>;
   onCancel: (message: ChatMessage) => void;
   onFocusLost: () => void;
+  onHold: (holds: boolean) => void;
 }
 
 /**
@@ -19,7 +20,7 @@ export interface ChatEditComposerProps {
  * the whole width, and the same place for the hands. The message in the list says "Editing". Give it the cuid of the
  * message as `key`: the edit of another message starts with the text of that message.
  */
-export function ChatEditComposer({ message, text, communityCuid, onSave, onCancel, onFocusLost }: ChatEditComposerProps) {
+export function ChatEditComposer({ message, text, communityCuid, onSave, onCancel, onFocusLost, onHold }: ChatEditComposerProps) {
   return (
     <ChatComposer
       id={`edit-${message.cuid}`}
@@ -31,6 +32,7 @@ export function ChatEditComposer({ message, text, communityCuid, onSave, onCance
       onSend={(body) => onSave(message, body)}
       onCancel={() => onCancel(message)}
       onFocusLost={onFocusLost}
+      onHold={onHold}
     />
   );
 }

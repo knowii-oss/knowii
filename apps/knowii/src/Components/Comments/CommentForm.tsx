@@ -5,7 +5,7 @@ import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from
 import type { CommentForm as CommentFormValues } from '@knowii/common';
 import { COMMENT_EDITOR_ROWS, commentFormSchema, knowiiApiClient, MAX_LENGTH_COMMENT_BODY, useAppData } from '@knowii/common';
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
-import { Button, InputError, MarkdownEditor, useAskBeforeReload, useDiscardQuestion, whatIsMissing } from '@/Components/ui';
+import { Button, InputError, isComposing, MarkdownEditor, useAskBeforeReload, useDiscardQuestion, whatIsMissing } from '@/Components/ui';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
 import type { TypedText } from '@/typed-texts';
@@ -14,9 +14,13 @@ import { useCanSend } from '../../use-can-send';
 
 export interface CommentFormHandle {
   /**
-   * The person wrote something: the text is not the one that the form started with
+   * The person wrote something: the text is not the one that the form started with, or `isWaiting`
    */
   isChanged: () => boolean;
+  /**
+   * An image or a video waits in the box. Only this form has it: it goes when the form goes away, and the text does not
+   */
+  isWaiting: () => boolean;
   /**
    * The focus goes to the text, or to "Preview" while it is open
    */
@@ -132,8 +136,12 @@ export function CommentForm({
     }
   }, [autoFocus, startsWithName, form]);
 
+  // An image or a video that waits in the box: words that are not sent, and that only this field has
+  const [waits, setWaits] = useState<string | null>(null);
+
   useImperativeHandle(ref, () => ({
-    isChanged: () => form.getValues('body') !== initialBody,
+    isChanged: () => waits !== null || form.getValues('body') !== initialBody,
+    isWaiting: () => waits !== null,
     focus: () => {
       const preview = root.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]:not(:first-child)');
       if (preview) {
@@ -147,8 +155,6 @@ export function CommentForm({
   const body = useWatch({ control: form.control, name: 'body' });
   const onlyName = startsWithName && body.trim() === initialBody.trim();
 
-  // An image or a video that waits in the box: words that are not sent, and that only this field has
-  const [waits, setWaits] = useState<string | null>(null);
   const hasDraft = waits !== null || (body.trim() !== '' && body !== initialBody);
   const isSending = form.formState.isSubmitting;
   const verb = submitLabel === 'Save' ? 'save' : 'send';
@@ -216,6 +222,12 @@ export function CommentForm({
   };
 
   const error = form.formState.errors.body?.message;
+  // The reason is under the box: in a low window it would be under the edge
+  useEffect(() => {
+    if (error) {
+      document.getElementById(`${id}-error`)?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    }
+  }, [error, id]);
 
   return (
     <>
@@ -230,7 +242,7 @@ export function CommentForm({
         // Escape closes a reply or an edit form, like "Cancel" (#1624): both ask before they lose what a person wrote (#1563). The
         // editor keeps Escape while its suggestions, its tools or one of its panels are open (they prevent the default).
         onKeyDown={(event) => {
-          if (event.key === 'Escape' && onCancel && !isSending && !event.defaultPrevented) {
+          if (event.key === 'Escape' && onCancel && !isSending && !event.defaultPrevented && !isComposing(event)) {
             event.preventDefault();
             leave();
           }

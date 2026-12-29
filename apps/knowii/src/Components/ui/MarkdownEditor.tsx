@@ -24,6 +24,7 @@ import { applyMarkdownFormat, MARKDOWN_SHORTCUTS } from './markdown-format';
 import { mergeRefs } from './merge-refs';
 import { Spinner } from './Spinner';
 import { formControlClasses } from './form-field';
+import { isComposing } from './is-composing';
 import { Button } from './Button';
 import { TextInput } from './TextInput';
 import { useFieldInView } from './use-field-in-view';
@@ -429,7 +430,14 @@ export function MarkdownEditor({
       return;
     }
     // After the browser gives the focus back to the file input (when the picker closes)
-    const timer = window.setTimeout(() => document.getElementById(imageAltId(baseId, imageFocus.id))?.focus(), 50);
+    const timer = window.setTimeout(() => {
+      const description = document.getElementById(imageAltId(baseId, imageFocus.id));
+      description?.focus();
+      // The panel with its buttons, and the description alone where the panel has no room
+      [description?.closest('[role="group"]'), description].forEach((part) =>
+        part?.scrollIntoView({ block: 'nearest', behavior: 'instant' }),
+      );
+    }, 50);
     return () => window.clearTimeout(timer);
   }, [imageFocus, baseId]);
 
@@ -633,7 +641,7 @@ export function MarkdownEditor({
    * Escape closes what is open in the box first, not the reply or the dialog around it
    */
   const closesSomething = (event: KeyboardEvent<HTMLElement>): boolean => {
-    if (event.key !== 'Escape' || event.defaultPrevented || tab !== 'write') {
+    if (event.key !== 'Escape' || event.defaultPrevented || isComposing(event) || tab !== 'write') {
       return false;
     }
     const folds = hasLittleRoom();
@@ -1056,6 +1064,8 @@ export function MarkdownEditor({
             onChange={(items) => setPendingImages({ ...pendingImages, items, message: null, noRoom: null })}
             onInsert={() => void insertImages()}
             onCancel={cancelImages}
+            // Escape loses no description: the images wait, and the form says it
+            onEscape={() => (pendingImages.items.some((item) => item.alt.trim() !== '') ? textareaRef.current?.focus() : cancelImages())}
           />
         )}
         {pendingVideo && (
@@ -1086,11 +1096,15 @@ export function MarkdownEditor({
                   insertVideo();
                 }
                 if (event.key === 'Escape') {
-                  // Cancel the video, not the dialog around the editor
+                  // For the video, not for the dialog around the editor. An address stays, and the form says that it waits
                   event.preventDefault();
                   event.stopPropagation();
                   event.nativeEvent.stopImmediatePropagation();
-                  cancelVideo();
+                  if (pendingVideo.url.trim() === '') {
+                    cancelVideo();
+                  } else {
+                    textareaRef.current?.focus();
+                  }
                 }
               }}
             />
@@ -1172,7 +1186,7 @@ export function MarkdownEditor({
           className={cn(
             // Without a word and without a button, it takes no room. It is there, so that a screen reader says the word that comes
             'relative flex flex-wrap items-center gap-1 px-1',
-            row.end || missing !== null ? 'min-h-11 pb-1' : tab === 'write' && 'little-room:min-h-11 little-room:pb-1',
+            row.end || missing !== null ? 'min-h-11 py-1' : tab === 'write' && 'little-room:min-h-11 little-room:py-1',
           )}
         >
           <p
