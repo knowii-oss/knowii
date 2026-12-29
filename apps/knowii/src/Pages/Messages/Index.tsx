@@ -12,6 +12,7 @@ import { ConversationView } from '@/Components/Messages/ConversationView';
 import { NewConversationDialog } from '@/Components/Messages/NewConversationDialog';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import { useSpacedRun } from '@/Components/Spaces/use-spaced-run';
+import { cameFromHistory } from '@/history-moves';
 import type { BreadcrumbItem } from '@/Components/ui';
 import { Button, cn, EmptyState, focusTargetClasses, PageHeading, useFocusAfterEmptyBox } from '@/Components/ui';
 
@@ -25,6 +26,9 @@ const RELOAD_DELAY_MS = 1500;
 export const LIST_RELOAD_GAP_MS = 10_000;
 
 const WORDS = FIRST_STEPS_WORDS.messages;
+
+const reloadAlone = () =>
+  router.reload({ only: ['community', 'conversations'], onHttpException: () => false, onNetworkError: () => false });
 
 interface Props {
   // WARNING: aligned with ConversationController.php
@@ -102,7 +106,19 @@ export default function MessagesPage(props: Props) {
   // Nothing to choose from: one box at every width, with the first action (#1589). The first message of another member takes the
   // box away
   const isEmpty = props.conversations.length === 0 && !chatIsOpen;
+  // Nobody to write to, until the first member joins
   const isAlone = community.member_count === 1;
+  useSocket({
+    channel: { type: 'community', communityCuid: community.cuid },
+    event: 'community.members.changed',
+    callback: reloadAlone,
+    enabled: isAlone,
+  });
+  useEffect(() => {
+    if (isAlone && cameFromHistory()) {
+      reloadAlone();
+    }
+  }, [isAlone]);
   const emptyText = () => {
     if (community.visibility === 'personal') {
       return WORDS.personal;

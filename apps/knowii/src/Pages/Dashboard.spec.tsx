@@ -82,7 +82,7 @@ describe('Dashboard', () => {
 
     const fromHistory = vi.spyOn(history, 'cameFromHistory').mockReturnValue(true);
     render(page);
-    expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['communities', 'gettingStarted', 'programs'] });
+    expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['communities', 'showCommunity', 'gettingStarted', 'programs'] });
     fromHistory.mockRestore();
   });
 

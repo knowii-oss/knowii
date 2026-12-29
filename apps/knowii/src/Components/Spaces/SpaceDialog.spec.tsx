@@ -547,6 +547,23 @@ describe('SpaceDialog in a personal community', () => {
     expect(within(edit).queryByText('What members get by default')).toBeNull();
   });
 
+  it.each([
+    ['a personal community: its one person posts', true, 'members'],
+    ['a shared community: the team plans the events (ADR 0053)', false, 'moderators'],
+  ])('starts a space for events in %s', async (_where, personal, policy) => {
+    const create = vi
+      .spyOn(knowiiApiClient.communities.spaces, 'create')
+      .mockResolvedValue({ ok: true, message: '', data: spaceFixture('events') });
+    renderDialog(undefined, personal);
+    const dialog = await screen.findByRole('dialog', { name: 'New space' });
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Dates');
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Type/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /^Events/ }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => expect(create).toHaveBeenCalledWith('c1', expect.objectContaining({ type: 'events', posting_policy: policy })));
+  });
+
   it('offers a public space in a shared community', async () => {
     renderDialog();
     const dialog = await screen.findByRole('dialog', { name: 'New space' });

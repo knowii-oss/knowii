@@ -507,6 +507,13 @@ describe('the first steps on the home (#1575)', () => {
     expect(document.activeElement).toHaveAttribute('data-focus-place');
   });
 
+  it('keeps the focus in the content when the first member joins', () => {
+    const { rerender } = render(homeWith({ nextStep: 'invite', spaceGroups: [general] }));
+    screen.getByRole('link', { name: 'Invite people' }).focus();
+    rerender(homeWith({ nextStep: null, spaceGroups: [general] }));
+    expect(document.activeElement).toHaveAttribute('data-focus-place');
+  });
+
   it('starts the dialog again for another community', async () => {
     const { rerender } = render(homeWith({ nextStep: 'first_space' }));
     rerender(homeWith({ community: { ...personal, cuid: 'c2' }, nextStep: 'first_space' }));
@@ -542,5 +549,8 @@ describe('the first steps on the home (#1575)', () => {
     act(() => emitSocketEvent('community.c1', 'community.members.changed', { community_cuid: 'c1' }));
 
     expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['community', 'nextStep'] }));
+    // The home stays when the server refuses or does not answer
+    const [options] = vi.mocked(router.reload).mock.calls[0] ?? [];
+    expect([options?.onHttpException?.({} as never), options?.onNetworkError?.({} as never)]).toEqual([false, false]);
   });
 });

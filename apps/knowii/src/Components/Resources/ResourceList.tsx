@@ -158,10 +158,10 @@ export function ResourceList({ community, space, initialResources, canContribute
         <EmptyState
           titleAs="h2"
           icon="🔗"
-          title="No resources yet"
+          title={FIRST_STEPS_WORDS.noResources.title}
           description={
             !canContribute
-              ? 'Useful links will show here.'
+              ? FIRST_STEPS_WORDS.noResources.description
               : community.visibility === 'personal'
                 ? FIRST_STEPS_WORDS.personalLists.resources
                 : 'Share the first useful link with the community.'

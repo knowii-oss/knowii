@@ -21,6 +21,7 @@ import { cameFromHistory } from '@/history-moves';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
+import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
 import type { InProgram } from '@/Components/Programs/InProgramLine';
 import { InProgramLine } from '@/Components/Programs/InProgramLine';
 import { programCrumb } from '@/Components/Programs/program-crumb';
@@ -71,7 +72,7 @@ const EMPTY_STATES: Record<Space['type'], { title: string; description: string }
   chat: { title: 'No messages yet', description: 'Messages and threads will show here, in real time.' },
   pages: { title: 'No pages yet', description: 'The pages of this space will show here, in order.' },
   course: { title: 'No lessons yet', description: 'The lessons of this course will show here, in order.' },
-  resources: { title: 'No resources yet', description: 'Useful links will show here.' },
+  resources: FIRST_STEPS_WORDS.noResources,
   link: { title: 'No address', description: 'This link has no valid address. The team can fix it.' },
   // The list of an events space has its own empty states, one per scope (EventList, #1514)
   events: { title: 'No events yet', description: 'The events of this space will show here.' },

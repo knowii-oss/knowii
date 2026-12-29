@@ -4,8 +4,9 @@ import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { router } from '@inertiajs/react';
 import type { Author, Community, Conversation } from '@knowii/common';
-import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient, useSocket } from '@knowii/common';
 import { emitConnectionState } from '@/test-utils/fake-echo';
+import * as history from '@/history-moves';
 import MessagesPage, { LIST_RELOAD_GAP_MS } from './Index';
 
 vi.mock('@inertiajs/react', () => ({
@@ -130,7 +131,10 @@ describe('the Messages page on a small screen (#1582)', () => {
     const inner = screen.getByText('The conversation').parentElement;
     expect(inner).toHaveClass('fill-screen-part');
     expect(inner?.parentElement).toHaveClass('fill-screen-part');
-    expect(inner?.parentElement?.parentElement).toHaveClass('max-md:grow', 'max-md:basis-0', 'max-md:grid-rows-[1fr]');
+    const grid = inner?.parentElement?.parentElement;
+    expect(grid).toHaveClass('max-md:grow', 'max-md:basis-0', 'max-md:grid-rows-[1fr]');
+    // The place for the focus takes no part in the layout
+    expect(grid?.parentElement).toHaveClass('contents');
     expect(list()).toHaveClass('hidden', '@3xl:flex', 'max-md:h-0', 'max-md:min-h-full', 'max-md:overflow-y-auto');
   });
 
@@ -198,6 +202,25 @@ describe('the Messages page without a conversation (#1589)', () => {
 
     expect(screen.getByText(words)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'New message' })).toBeNull();
+  });
+
+  it.each([
+    ['is alone', 1, true, 1],
+    ['has members', 3, false, 0],
+  ])('asks again who is there, live and after "Back", for a person who %s', (_who, member_count, listens, reloads) => {
+    vi.spyOn(history, 'cameFromHistory').mockReturnValue(true);
+    vi.mocked(router.reload).mockClear();
+    vi.mocked(useSocket).mockClear();
+    renderPage(null, true, null, [], { member_count });
+    expect(router.reload).toHaveBeenCalledTimes(reloads);
+
+    const live = vi
+      .mocked(useSocket)
+      .mock.calls.map(([options]) => options)
+      .find(({ event }) => String(event) === 'community.members.changed');
+    expect(live).toMatchObject({ channel: { type: 'community', communityCuid: 'c1' }, enabled: listens });
+    (live?.callback as () => void)();
+    expect(router.reload).toHaveBeenLastCalledWith(expect.objectContaining({ only: ['community', 'conversations'] }));
   });
 
   it('says that the messages are off, without a button', () => {
