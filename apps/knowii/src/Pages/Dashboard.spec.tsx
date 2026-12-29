@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { Community } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
@@ -41,6 +42,17 @@ const community = (cuid: string, name: string): Community =>
     created_at: now,
     updated_at: now,
   }) as unknown as Community;
+const personal = (description = ''): Community => ({ ...community('p1', "Nina's place"), description, visibility: 'personal' });
+
+function renderDashboard(communities: Community[]) {
+  return render(
+    <AppDataProvider>
+      <DashboardPage communities={communities} gettingStarted={null} programs={[]} showCommunity={false} />
+    </AppDataProvider>,
+  );
+}
+
+const headings = () => screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
 
 describe('Dashboard', () => {
   it('lists only the communities of the person: a community that another person creates never shows', () => {
@@ -93,7 +105,7 @@ describe('Dashboard', () => {
     vi.useRealTimers();
   });
 
-  it('shows the "Getting started" card before "My Communities" (#1398)', () => {
+  it('shows the "Getting started" card before "My communities" (#1398)', () => {
     const card = gettingStartedFixture({}, { card: { community: { cuid: 'c1', name: 'Garden Club', slug: 'garden' } } });
     const { unmount } = render(
       <AppDataProvider>
@@ -103,24 +115,25 @@ describe('Dashboard', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual([
       'Getting started in Garden Club',
-      'My Communities',
+      'My communities',
     ]);
     unmount();
 
-    render(
-      <AppDataProvider>
-        <DashboardPage communities={[]} gettingStarted={null} programs={[]} showCommunity={false} />
-      </AppDataProvider>,
-    );
-    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual(['My Communities']);
+    renderDashboard([community('c1', 'Garden Club')]);
+    expect(headings()).toEqual(['My communities']);
   });
 
-  it('has the programs that the person goes on with, each with its community, before "My Communities" (#1868)', async () => {
+  it('has the programs that the person goes on with, each with its community, before "My communities" (#1868)', async () => {
     Object.defineProperty(globalThis, 'route', { value: (name: string) => `/${name}`, writable: true, configurable: true });
     const choir = userProgramOf({ cuid: 'p2', title: 'Read music', community: { cuid: 'c2', name: 'Evening Choir', slug: 'choir' } });
     render(
       <AppDataProvider>
-        <DashboardPage communities={[]} gettingStarted={null} programs={[userProgramOf(), choir]} showCommunity />
+        <DashboardPage
+          communities={[community('c1', 'Garden Club')]}
+          gettingStarted={null}
+          programs={[userProgramOf(), choir]}
+          showCommunity
+        />
       </AppDataProvider>,
     );
 
@@ -131,7 +144,111 @@ describe('Dashboard', () => {
     // One main action, and the name of the program in the others
     expect(section.getByRole('link', { name: 'Continue' })).toBeInTheDocument();
     expect(section.getByRole('link', { name: 'Continue: Read music' })).toBeInTheDocument();
-    expect(screen.getAllByRole('heading', { level: 2 }).map((title) => title.textContent)).toEqual(['Your programs', 'My Communities']);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((title) => title.textContent)).toEqual(['Your programs', 'My communities']);
     expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+  });
+
+  describe('says where to start (#1575)', () => {
+    it.each([
+      ['has only the personal community', [personal()], ['Where to start', 'Your personal community']],
+      ['deleted the personal community', [], ['Where to start']],
+      ['has two personal communities', [personal(), { ...personal(), cuid: 'p2', name: 'Drafts' }], ['Where to start', 'My communities']],
+      ['has one shared community', [community('c1', 'Garden Club'), personal()], ['My communities']],
+    ])('when the person %s', (_name, communities, expected) => {
+      renderDashboard(communities);
+
+      expect(headings()).toEqual(expected);
+      // One way to create a community, never two
+      expect(screen.getAllByRole('button', { name: 'New community' })).toHaveLength(1);
+    });
+
+    it('says how to join a community and what a community of their own is', async () => {
+      renderDashboard([personal()]);
+
+      const card = within(screen.getByRole('region', { name: 'Where to start' }));
+      expect(card.getAllByRole('heading', { level: 3 }).map((title) => title.textContent)).toEqual([
+        'Join a community',
+        'Start your own community',
+      ]);
+      expect(card.getByText(/Do you have a link or an invitation email\?/)).toBeInTheDocument();
+      expect(card.getByText('A place where your members talk, learn and meet.')).toBeInTheDocument();
+      expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+    });
+
+    it('opens the new community without the choice "Personal": the person has one already', async () => {
+      renderDashboard([personal()]);
+
+      await userEvent.click(screen.getByRole('button', { name: 'New community' }));
+
+      const dialog = within(await screen.findByRole('dialog', { name: 'New community' }));
+      expect(dialog.getAllByRole('radio').map((radio) => radio.getAttribute('value') ?? '')).not.toContain('personal');
+      expect(dialog.queryByRole('radio', { name: 'Personal' })).toBeNull();
+      expect(dialog.getByRole('radio', { name: 'Private' })).toBeChecked();
+    });
+
+    it('keeps the choice "Personal" for a person who is in a shared community', async () => {
+      renderDashboard([community('c1', 'Garden Club')]);
+
+      await userEvent.click(screen.getByRole('button', { name: 'New community' }));
+
+      const dialog = within(await screen.findByRole('dialog', { name: 'New community' }));
+      expect(dialog.getByRole('radio', { name: 'Personal' })).toBeInTheDocument();
+    });
+
+    it('says who sees a personal community until the person writes a description', () => {
+      renderDashboard([personal()]);
+      expect(screen.getByText('Only you. A place for your own notes and resources.')).toBeInTheDocument();
+    });
+
+    it('shows the description that the person wrote', () => {
+      renderDashboard([personal('My reading notes')]);
+      expect(screen.getByText('My reading notes')).toBeInTheDocument();
+      expect(screen.queryByText(/^Only you\./)).toBeNull();
+    });
+  });
+
+  describe('the search and the filter (#1575)', () => {
+    const four = ['Garden Club', 'Evening Choir', 'Book Circle', 'Chess Friends'].map((name, at) => community(`c${at}`, name));
+
+    it('show from four communities', () => {
+      const { unmount } = renderDashboard(four.slice(0, 3));
+      expect(screen.queryByRole('searchbox', { name: 'Search communities' })).toBeNull();
+      expect(screen.queryByRole('combobox', { name: 'Filter by visibility' })).toBeNull();
+      unmount();
+
+      renderDashboard(four);
+      expect(screen.getByRole('searchbox', { name: 'Search communities' })).toBeInTheDocument();
+    });
+
+    it('have "Clear filters" only when there is something to clear', async () => {
+      renderDashboard(four);
+      expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+
+      await userEvent.type(screen.getByRole('searchbox', { name: 'Search communities' }), 'choir');
+
+      expect(screen.getAllByRole('article')).toHaveLength(1);
+      expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'New community' })).toBeInTheDocument();
+    });
+
+    it('say that nothing matches, and "Clear filters" shows every community and gives the focus to the search', async () => {
+      renderDashboard(four);
+      const search = screen.getByRole('searchbox', { name: 'Search communities' });
+
+      await userEvent.type(search, 'zzzz');
+
+      expect(screen.queryAllByRole('article')).toHaveLength(0);
+      expect(screen.getByRole('status')).toHaveTextContent('No community matches');
+      expect(screen.getByText('Change the search or the filter, or show all your communities.')).toBeInTheDocument();
+      // "New community" is no answer to a search without a result
+      expect(screen.queryByRole('button', { name: 'New community' })).toBeNull();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+
+      expect(screen.getAllByRole('article')).toHaveLength(4);
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+      expect(search).toHaveValue('');
+      await waitFor(() => expect(search).toHaveFocus());
+    });
   });
 });

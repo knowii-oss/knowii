@@ -413,7 +413,8 @@
       "name": "Dashboard",
       "path": "/dashboard",
       "roles": ["new-member", "member", "moderator", "admin", "owner"],
-      "component": "Pages/Dashboard.tsx"
+      "component": "Pages/Dashboard.tsx",
+      "note": "new-member: only the personal community, with \"Where to start\". The others: four communities, with the search."
     },
     {
       "area": "dashboard",

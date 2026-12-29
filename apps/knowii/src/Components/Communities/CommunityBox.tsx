@@ -1,5 +1,5 @@
 import type { Community } from '@knowii/common';
-import { communityVisibilityOptions } from '@knowii/common';
+import { COMMUNITY_VISIBILITY_DESCRIPTIONS, communityVisibilityOptions } from '@knowii/common';
 import { FaPlus } from 'react-icons/fa';
 import { Link } from '@inertiajs/react';
 import CommunityIcon from './CommunityIcon';
@@ -52,7 +52,10 @@ export default function CommunityBox(props: Props) {
       </h3>
       <span aria-hidden="true" className="mt-2 block h-1 w-12 rounded-full bg-secondary" />
       <p dir="auto" className="mt-4 line-clamp-4 min-h-6 text-sm text-ellipsis text-muted md:line-clamp-5">
-        {props.community.description}
+        {/* A personal community says what it is for and who sees it until the person writes something else */}
+        {props.community.visibility === 'personal' && !props.community.description
+          ? COMMUNITY_VISIBILITY_DESCRIPTIONS.personal
+          : props.community.description}
       </p>
       <span className="absolute right-5 bottom-4 rounded-lg bg-overlay/10 px-2 py-0.5 text-xs font-medium">{visibilityLabel}</span>
     </>

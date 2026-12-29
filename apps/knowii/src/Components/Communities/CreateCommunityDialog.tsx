@@ -32,6 +32,10 @@ interface CreateCommunityDialogProps {
    * shown before the person types. A personal community can still be created. Null: one more can be created
    */
   sharedLimit?: string | null | undefined;
+  /**
+   * No choice "Personal": "Start your own community" (#1575) is for a person who has no shared community yet
+   */
+  sharedOnly?: boolean;
 }
 
 /**
@@ -50,6 +54,8 @@ const visibilityOptions = communityVisibilityOptions.map((option) => ({
   label: option.name,
   icon: <CommunityIcon visibility={option.visibility} />,
 }));
+
+const sharedVisibilityOptions = visibilityOptions.filter((option) => option.value !== 'personal');
 
 export default function CreateCommunityDialog(props: CreateCommunityDialogProps) {
   const [loading, setLoading] = useState(false);
@@ -256,7 +262,7 @@ export default function CreateCommunityDialog(props: CreateCommunityDialogProps)
                   aria-labelledby="visibility-label"
                   className="mt-1"
                   name={field.name}
-                  options={visibilityOptions}
+                  options={props.sharedOnly ? sharedVisibilityOptions : visibilityOptions}
                   value={field.value}
                   onChange={field.onChange}
                   onBlur={field.onBlur}

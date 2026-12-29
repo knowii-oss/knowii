@@ -10,7 +10,7 @@
  * before you run it.
  *
  * What the seed made, and how it goes:
- * 1. The communities "Atlas Garden" and "Atlas Empty" of atlas-owner@example.com: the action DeleteCommunity (the
+ * 1. The communities "Atlas Garden", "Atlas Empty" and "Atlas Start" of atlas-owner@example.com: the action DeleteCommunity (the
  *    spaces, posts, comments, chat, pages, quizzes, materials, resources, events with the answers of their members (also the events that the member of the atlas hosts, #1515), with their replays (#1936), notes and comments (#1516),
  *    access groups, invitations, notifications, conversations and uploads go with the community, by cascade and by the
  *    file clean-up of the action).
@@ -41,10 +41,10 @@ require_once __DIR__.'/atlas-shared.php';
         echo '[atlas-unseed] '.$message."\n";
     };
 
-    // 1. The two shared communities
+    // 1. The three shared communities
     $owner = User::query()->where('email', 'atlas-owner@example.com')->first();
     if ($owner !== null) {
-        foreach (['Atlas Garden', 'Atlas Empty'] as $name) {
+        foreach (['Atlas Garden', 'Atlas Empty', 'Atlas Start'] as $name) {
             $community = Community::query()->where('owner_id', $owner->id)->where('name', $name)->first();
             if ($community !== null) {
                 app(DeleteCommunity::class)->delete($owner, $community);
