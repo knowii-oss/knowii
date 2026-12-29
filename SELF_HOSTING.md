@@ -399,7 +399,7 @@ What a limit does:
 
 ### Plans
 
-**Put no file of plans yet on an instance that people use.** This version reads the plans, gives them to communities and answers with them. But only two places ask for the plan of a community so far: the storage, and an event that gets a live room. Programs, private communities, and the numbers of members, spaces and people in the team come with a later version (#1910). So does the page "Plan" in the settings of a community.
+**Put no file of plans yet on an instance that people use.** This version reads the plans, gives them to communities and answers with them. But only two places ask for the plan of a community so far: the storage, and an event that gets a live room. Programs, private communities, and the numbers of members, spaces and people in the team come with a later version (#1910). The page "Plan" in the settings of a community already names these numbers.
 
 An instance can offer plans to its communities: which features the managers can use, and how much ([ADR 0090](documentation/adr/0090-plans-are-configuration-and-open-tools-for-the-managers.md)). Without a file there are no plans: each community has every feature that is on, and nobody reads a word about a plan. A plan never decides who reads something, and a personal community has no plan of its own: it has the features of the first plan, and the storage of `PERSONAL_STORAGE_GB`.
 
@@ -485,6 +485,7 @@ php artisan plans:end <id> --reason="The help is over" --as=<address>    # plans
 6. The API does the same as the commands (`/api/v1/instance/communities/{community}/plan-grants`), for an account of `COMMUNITY_RESERVED_NAMES_OWNERS` with a verified address, with the session or with a token that has `instance:read` and `instance:write`. The page "API tokens" offers these two to such an account only. For everybody else the address does not exist.
 7. When a plan ends, the community keeps what it could do. So a plan that you gave to the wrong community cannot be taken back at once: `plans:end` ends it, and what it gave stays as "of before" for this community.
 8. The record stays until the community is deleted: the plan, the dates, the reasons and the account. The block `{{#feature plans}}` of the template of the privacy policy says it. Add it to your own text, and change its `updated` date.
+9. The owner and the admins of a community read the page "Plan" in its settings: the plan, the reason and the last day, how much they use, the names, the limits and the prices of all your plans, and each plan that you gave or ended. You are "the team of this site" there. Nobody can pay on this page: the owner gets a button that opens an email to `LEGAL_CONTACT_EMAIL`. A moderator, a member and a visitor read nothing about plans.
 
 ### Films of replays
 

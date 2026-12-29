@@ -1,6 +1,6 @@
 # 0090. Plans are configuration and open tools for the managers
 
-- Status: Accepted. Built in part (#1910): the file, the plan of a community, the plan by hand with its commands, and the answers of `Features`. The page and the routes, the gates (slice P2) and the end of a plan (#1911) are not built
+- Status: Accepted. Built in part (#1910): the file, the plan of a community, the plan by hand with its commands and its routes, the page "Plan", and the answers of `Features`. The gates (slice P2) and the end of a plan (#1911) are not built
 - Date: 2026-12-27
 - Issue: #1910, #1911
 - Design: [Access, plans and sales](../design/access-plans-sales/design.md), sections 5.2 to 5.6
