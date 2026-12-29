@@ -94,6 +94,8 @@ class CommunityController extends Controller
             return $known ??= $user instanceof User ? RunningPrograms::home($user, $community) : null;
         };
 
+        $permissions = $this->getCommunityPermissions($community);
+
         // WARNING: The props passed here must remain aligned with the props expected by the page
         return Jetstream::inertia()->render($request, 'Communities/Show', [
             // WARNING: The props passed here must remain aligned with the props expected by the page
@@ -106,7 +108,7 @@ class CommunityController extends Controller
             // What this person can do first here (#1575), or null
             'nextStep' => static fn (): ?string => ($user = $request->user()) instanceof User ? CommunityNextStep::of($user, $community)?->value : null,
             // A plan can have no space at all: its words then stand in the place of the first one (#1910)
-            ...PlanGate::closed($community, $request->user(), KnowiiPlanGate::Spaces),
+            ...($permissions['canManageSpaces'] ? PlanGate::closed($community, $request->user(), KnowiiPlanGate::Spaces) : []),
             // The open "Getting started" card of the member, or null (#1398). A closure: a reload of other props neither
             // reads the steps nor finishes the card
             'gettingStarted' => static fn (): ?GettingStartedResource => self::gettingStarted($request, static fn (User $user): ?GettingStartedCard => app(UpdatesGettingStarted::class)->showOnPage($user, $community)),
@@ -120,7 +122,7 @@ class CommunityController extends Controller
                 'other_programs' => NextPrograms::othersInWords($after['others']),
             ],
 
-            'permissions' => $this->getCommunityPermissions($community),
+            'permissions' => $permissions,
         ]);
     }
 

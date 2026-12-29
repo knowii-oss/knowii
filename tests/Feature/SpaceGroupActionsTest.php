@@ -5,10 +5,16 @@ use App\Contracts\SpaceGroups\CreatesSpaceGroups;
 use App\Contracts\SpaceGroups\DeletesSpaceGroups;
 use App\Contracts\SpaceGroups\ReordersSpaceGroups;
 use App\Contracts\SpaceGroups\UpdatesSpaceGroups;
+use App\Contracts\Spaces\CreatesSpaces;
+use App\Contracts\Spaces\UpdatesSpaces;
+use App\Enums\KnowiiSpaceType;
+use App\Enums\KnowiiSpaceVisibility;
 use App\Events\Spaces\SpaceTreeChanged;
 use App\Exceptions\BusinessException;
+use App\Models\Community;
 use App\Models\Space;
 use App\Models\SpaceGroup;
+use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Validation\ValidationException;
@@ -77,6 +83,33 @@ test('a space group with spaces cannot be deleted', function () {
 
     app(DeletesSpaceGroups::class)->delete($this->c['owner'], $group);
 })->throws(BusinessException::class);
+
+test('a space that comes at the same moment stays, and its group too', function (string $how) {
+    withoutTestTransaction(function () use ($how): void {
+        $owner = User::factory()->withUserProfile()->create();
+        $community = Community::factory()->create(['owner_id' => $owner->id]);
+        [$group, $other] = SpaceGroup::factory()->count(2)->create(['community_id' => $community->id])->all();
+        $space = $how === 'new' ? null : Space::factory()->inGroup($other)->create();
+
+        $answer = changesAtTheSameMoment(
+            static fn () => $space === null
+                ? app(CreatesSpaces::class)->create($owner, $community, ['name' => 'Shop', 'type' => KnowiiSpaceType::Link->value, 'url' => 'https://example.com/shop', 'visibility' => KnowiiSpaceVisibility::Members->value, 'space_group_cuid' => $group->cuid])
+                : app(UpdatesSpaces::class)->update($owner, $space, ['space_group_cuid' => $group->cuid]),
+            static function () use ($owner, $group): string {
+                try {
+                    app(DeletesSpaceGroups::class)->delete($owner->fresh(), SpaceGroup::query()->findOrFail($group->id));
+                } catch (BusinessException $e) {
+                    return $e->getMessage();
+                }
+
+                return 'deleted';
+            },
+            '/from "space_groups" .* for update$/',
+        );
+
+        expect($answer)->toBe('Move or delete the spaces of this group before you delete it')->and($group->spaces()->count())->toBe(1);
+    });
+})->with(['new', 'moved']);
 
 test('space groups are reordered', function () {
     [$a, $b, $c] = collect(['A', 'B', 'C'])->map(fn (string $name, int $position) => SpaceGroup::factory()->create([
