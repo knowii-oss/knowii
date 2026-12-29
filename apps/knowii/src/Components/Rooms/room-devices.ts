@@ -61,8 +61,8 @@ const COMES_BACK_MS = 1000;
 /**
  * What the browser is asked for. 640 by 360 is the size that the media server was measured with (design 7.1)
  */
-function wanted(kind: RoomDeviceKind, id: string | null): MediaStreamConstraints {
-  const device = id === null ? {} : { deviceId: { ideal: id } };
+function wanted(kind: RoomDeviceKind, id: string | null, isSame: boolean): MediaStreamConstraints {
+  const device = id === null ? {} : { deviceId: isSame ? { exact: id } : { ideal: id } };
   return kind === 'microphone'
     ? { audio: { ...device, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }
     : {
@@ -144,6 +144,11 @@ export class RoomDevices extends Watched<RoomDevicesState> {
   #copy: MediaStreamTrack | null = null;
   // The last press wins: an answer of the browser that comes after "off" is thrown away
   readonly #presses: Record<RoomDeviceKind, number> = { microphone: 0, camera: 0 };
+  // It was on, and the system took it while the page was away: a call, another application (design 6, 9). Only then does it come back by
+  // itself, and only when the device was there the whole time: a headset that somebody pulled out stays off
+  readonly #takenAway: Record<RoomDeviceKind, boolean> = { microphone: false, camera: false };
+  // The piece of hardware behind the id: "default" can be another one a moment later
+  readonly #hardware: Partial<Record<RoomDeviceKind, string | undefined>> = {};
 
   constructor() {
     const kept = readKept();
@@ -164,7 +169,7 @@ export class RoomDevices extends Watched<RoomDevicesState> {
       clearTimeout(timer);
       if (document.visibilityState === 'visible') {
         // The phone gives them back by itself most of the time
-        timer = setTimeout(this.#takeBack, COMES_BACK_MS);
+        timer = setTimeout(() => void this.#takeBack(), COMES_BACK_MS);
       }
     };
     media?.addEventListener('devicechange', list);
@@ -202,13 +207,26 @@ export class RoomDevices extends Watched<RoomDevicesState> {
     }
   }
 
-  async turnOn(kind: RoomDeviceKind, id: string | null = this.getState()[kind].chosen): Promise<boolean> {
+  /**
+   * The door remembers it when the person chose it (`isChoice`). `isSame`: this device, and never another one in its place
+   */
+  async turnOn(
+    kind: RoomDeviceKind,
+    id: string | null = this.getState()[kind].chosen,
+    { isChoice = true, isSame = false } = {},
+  ): Promise<boolean> {
     const before = this.getState()[kind];
     const press = (this.#presses[kind] += 1);
+    this.#takenAway[kind] = false;
     if (kind === 'microphone' && before.track?.readyState === 'live' && !before.held && id === before.chosen) {
       // It is open already, and it was not sent
+      if (this.#copy !== null) {
+        this.#copy.enabled = true;
+      }
       this.#change(kind, { on: true, asking: false, problem: null });
-      this.#keep(kind);
+      if (isChoice) {
+        this.#keep(kind);
+      }
       return true;
     }
     this.#change(kind, { asking: true, problem: null });
@@ -222,7 +240,7 @@ export class RoomDevices extends Watched<RoomDevicesState> {
       if (media === undefined) {
         throw new Error('No media devices');
       }
-      const [track] = (await media.getUserMedia(wanted(kind, id))).getTracks();
+      const [track] = (await media.getUserMedia(wanted(kind, id, isSame))).getTracks();
       if (track === undefined) {
         throw new Error('No track');
       }
@@ -230,11 +248,17 @@ export class RoomDevices extends Watched<RoomDevicesState> {
         track.stop();
         return false;
       }
+      if (isSame && (track.getSettings().groupId || undefined) !== this.#hardware[kind]) {
+        track.stop();
+        throw new DOMException('Another device', 'NotFoundError');
+      }
       this.#take(kind, track, track.getSettings().deviceId ?? id);
       if (kind === 'microphone') {
         before.track?.stop();
       }
-      this.#keep(kind);
+      if (isChoice) {
+        this.#keep(kind);
+      }
       await this.#list();
       return true;
     } catch (error) {
@@ -256,7 +280,12 @@ export class RoomDevices extends Watched<RoomDevicesState> {
    */
   turnOff(kind: RoomDeviceKind, { keepsOpen = false, isChoice = true } = {}): void {
     this.#presses[kind] += 1;
+    this.#takenAway[kind] = false;
     if (keepsOpen && kind === 'microphone' && this.getState().microphone.track !== null) {
+      // Silent from this moment on, also while the connection still does something else
+      if (this.#copy !== null) {
+        this.#copy.enabled = false;
+      }
       this.#change(kind, { on: false, asking: false });
     } else {
       this.#close(kind);
@@ -267,11 +296,35 @@ export class RoomDevices extends Watched<RoomDevicesState> {
   }
 
   /**
+   * Another device. One that is off stays off: it is the one of the next "on"
+   */
+  choose(kind: RoomDeviceKind, id: string): void {
+    if (this.getState()[kind].on) {
+      void this.turnOn(kind, id);
+      return;
+    }
+    this.turnOff(kind);
+    this.#change(kind, { chosen: id });
+    this.#keep(kind);
+  }
+
+  /**
+   * What is on now stays on, and what is off stays off: an answer of the browser that comes later is thrown away
+   */
+  stopAsking(): void {
+    ROOM_DEVICE_KINDS.filter((kind) => this.getState()[kind].asking).forEach((kind) => {
+      this.#presses[kind] += 1;
+      this.#change(kind, { asking: false });
+    });
+  }
+
+  /**
    * Gives both back at the end. What the person had on stays remembered
    */
   stop(): void {
     ROOM_DEVICE_KINDS.forEach((kind) => {
       this.#presses[kind] += 1;
+      this.#takenAway[kind] = false;
       this.#close(kind);
     });
   }
@@ -295,10 +348,18 @@ export class RoomDevices extends Watched<RoomDevicesState> {
 
   #take(kind: RoomDeviceKind, track: MediaStreamTrack, chosen: string | null): void {
     const isNow = (): boolean => this.getState()[kind].track === track;
+    this.#hardware[kind] = track.getSettings().groupId || undefined;
     track.addEventListener('ended', () => {
       if (isNow()) {
+        const wasOn = this.getState()[kind].on;
         this.#close(kind);
+        if (!wasOn) {
+          // It is off, and the next "on" asks for a device. No "Try again" here: it would turn on what was off
+          return;
+        }
+        this.#takenAway[kind] = document.visibilityState === 'hidden';
         this.#change(kind, { problem: 'gone', name: track.label || null });
+        void this.#list();
       }
     });
     track.addEventListener('mute', () => isNow() && this.#change(kind, { held: true }));
@@ -313,11 +374,18 @@ export class RoomDevices extends Watched<RoomDevicesState> {
     this.#change(kind, { on: true, asking: false, held: false, problem: null, track, chosen, name: track.label || null });
   }
 
-  readonly #takeBack = (): void => {
+  readonly #takeBack = async (): Promise<void> => {
+    if (ROOM_DEVICE_KINDS.some((kind) => this.#takenAway[kind])) {
+      await this.#list();
+    }
+    if (document.visibilityState !== 'visible') {
+      return;
+    }
     ROOM_DEVICE_KINDS.forEach((kind) => {
-      const { on, held, problem } = this.getState()[kind];
-      if ((on && held) || problem === 'gone') {
-        void this.turnOn(kind);
+      const { on, held, asking, chosen } = this.getState()[kind];
+      // Without the name of the device, nobody knows that the next one is the same
+      if (!asking && chosen !== null && ((on && held) || this.#takenAway[kind])) {
+        void this.turnOn(kind, chosen, { isChoice: false, isSame: true });
       }
     });
   };
@@ -339,7 +407,15 @@ export class RoomDevices extends Watched<RoomDevicesState> {
   async #list(): Promise<void> {
     const media = navigator.mediaDevices as MediaDevices | undefined;
     const all = (await media?.enumerateDevices().catch(() => [])) ?? [];
+    // Without a permission some browsers give no ids: then the list does not say what is there
+    const isTold = all.some((one) => one.deviceId !== '');
     ROOM_DEVICE_KINDS.forEach((kind) => {
+      if (
+        isTold &&
+        !all.some((one) => one.deviceId === this.getState()[kind].chosen && (one.groupId || undefined) === this.#hardware[kind])
+      ) {
+        this.#takenAway[kind] = false;
+      }
       // Without a permission, a device has no name to show
       const choices = all
         .filter((one) => one.kind === MEDIA_KIND[kind] && one.deviceId !== '' && one.label !== '')

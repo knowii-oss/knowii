@@ -9,19 +9,20 @@ export type FalseTrack = MediaStreamTrack & { emit: (event: 'ended' | 'mute' | '
 
 let count = 0;
 
-export function falseTrack(kind: Kind, deviceId = `${kind}-1`, label = `The ${kind}`): FalseTrack {
+export function falseTrack(kind: Kind, deviceId = `${kind}-1`, label = `The ${kind}`, groupId = ''): FalseTrack {
   const listeners = new Map<string, Set<() => void>>();
   const track = {
     id: `track-${(count += 1)}`,
     kind: kind === 'microphone' ? 'audio' : 'video',
     label,
     readyState: 'live' as MediaStreamTrackState,
-    getSettings: () => ({ deviceId }),
+    enabled: true,
+    getSettings: () => ({ deviceId, groupId }),
     // As a browser: a stop by the page tells nobody
     stop: () => {
       track.readyState = 'ended';
     },
-    clone: () => falseTrack(kind, deviceId, label),
+    clone: () => falseTrack(kind, deviceId, label, groupId),
     addEventListener: (event: string, listener: () => void) => {
       listeners.set(event, (listeners.get(event) ?? new Set()).add(listener));
     },
@@ -49,7 +50,7 @@ export class FalseMediaDevices {
    */
   #release: (() => void) | null = null;
   #waits: Promise<void> = Promise.resolve();
-  devices = [
+  devices: { kind: string; deviceId: string; label: string; groupId?: string }[] = [
     { kind: 'audioinput', deviceId: 'microphone-1', label: 'The microphone' },
     { kind: 'videoinput', deviceId: 'camera-1', label: 'The camera' },
   ];
@@ -78,11 +79,11 @@ export class FalseMediaDevices {
         if (error) {
           throw error;
         }
-        const wanted = (constraints.audio ?? constraints.video) as { deviceId?: { ideal: string } };
+        const wanted = (constraints.audio ?? constraints.video) as { deviceId?: { ideal?: string; exact?: string } };
         const device =
-          this.devices.find((one) => one.deviceId === wanted.deviceId?.ideal) ??
+          this.devices.find((one) => one.deviceId === (wanted.deviceId?.exact ?? wanted.deviceId?.ideal)) ??
           this.devices.find((one) => one.kind === (kind === 'microphone' ? 'audioinput' : 'videoinput'));
-        const track = falseTrack(kind, device?.deviceId, device?.label);
+        const track = falseTrack(kind, device?.deviceId, device?.label, device?.groupId);
         this.tracks.push(track);
         return { getTracks: () => [track] };
       },

@@ -140,6 +140,10 @@ function EventRoomBlock({ session, event, now, isHere }: EventRoomBlockProps) {
     if (hasEnded) {
       return ROOM_WORDS.over;
     }
+    if (isKnown && room === null) {
+      // This person may not know it any more: nothing is said about the room
+      return '';
+    }
     if (isOpen) {
       return people.length === 0 ? ROOM_WORDS.nobodyThere : '';
     }

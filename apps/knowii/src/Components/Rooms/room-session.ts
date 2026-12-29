@@ -31,6 +31,10 @@ export interface JoinRefusal {
    * The door asks again by itself at this moment (milliseconds). Null: it does not
    */
   againAt: number | null;
+  /**
+   * The room was full, and our server keeps a place for this person now. Only a press goes in
+   */
+  hasPlace?: boolean;
 }
 
 export interface RoomSessionState {
@@ -71,6 +75,8 @@ const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const FULL_AGAIN_MS = 30 * SECOND;
+// WARNING: aligned with MediaPlace::SECONDS
+const PLACE_MS = 2 * MINUTE;
 const NOTICE_MS = 8 * SECOND;
 const CROWD = 8;
 // A place that opens nothing yet, and a 409, get better in a second or two
@@ -147,7 +153,15 @@ export class RoomSession extends Watched<RoomSessionState> {
   #asked = 0;
   #answered = 0;
   #join = 0;
+  // On its way in
+  #coming: RoomConnection | null = null;
+  // The media server can know this person already
+  #isExpected = false;
+  // The room is full. The page looks for a place while it is visible
+  #isWaiting = false;
   #isLeaving = false;
+  // No page shows the event any more
+  #isGone = false;
   #stops: (() => void)[] = [];
   // The people whose name was asked for: once for each
   readonly #strangers = new Set<string>();
@@ -182,10 +196,14 @@ export class RoomSession extends Watched<RoomSessionState> {
    */
   readonly start = (times: EventTimes): (() => void) => {
     this.#times = times;
+    this.#isGone = false;
     const stopDevices = this.devices.start();
     const seen = () => {
       if (document.visibilityState === 'visible') {
         void this.look();
+        if (this.#isWaiting) {
+          void this.#askForPlace();
+        }
       }
     };
     // The tab closes, or a phone puts the page away: nothing of this person stays open
@@ -195,6 +213,7 @@ export class RoomSession extends Watched<RoomSessionState> {
     void this.look();
     return () => {
       this.#times = null;
+      this.#isGone = true;
       clearTimeout(this.#lookTimer);
       stopDevices();
       document.removeEventListener('visibilitychange', seen);
@@ -290,7 +309,8 @@ export class RoomSession extends Watched<RoomSessionState> {
   };
 
   readonly toDoor = (): void => {
-    if (this.getState().step !== 'page') {
+    // The files of the door, or the answer of our server, can come after the person went to another page: nothing goes on there
+    if (this.getState().step !== 'page' || this.#isGone || this.getState().room?.open === false) {
       return;
     }
     this.set({ step: 'door', refusal: null, back: null });
@@ -302,9 +322,16 @@ export class RoomSession extends Watched<RoomSessionState> {
     if (this.getState().step === 'in') {
       return;
     }
-    clearTimeout(this.#againTimer);
+    this.#stopWaiting();
     this.#join += 1;
     this.devices.stop();
+    void this.#coming?.close();
+    this.#coming = null;
+    if (this.#isExpected) {
+      this.#isExpected = false;
+      // The media server hears of a connection that stops half way only some seconds later: our server takes the person out now
+      void knowiiApiClient.communities.events.room.leave(...this.#ids);
+    }
     this.set({ step: 'page', refusal: null });
     this.#lookLater();
   };
@@ -313,22 +340,29 @@ export class RoomSession extends Watched<RoomSessionState> {
     if (this.getState().step !== 'door') {
       return;
     }
-    clearTimeout(this.#againTimer);
+    this.#stopWaiting();
     const turn = (this.#join += 1);
+    // The door says what goes in, and nothing comes on after the press
+    this.devices.stopAsking();
     this.set({ step: 'joining', refusal: null });
     let connection: RoomConnection | null = null;
     try {
       connection = await this.#makes();
+      if (turn === this.#join) {
+        this.#coming = connection;
+      }
       // As near to the press as it can be: a phone gives sound to a press only
       void connection.unlockSound();
       await this.#connect(connection, turn);
     } catch (error) {
       await connection?.close();
       if (turn === this.#join) {
+        this.#coming = null;
         await this.#refuse(error, turn);
       }
       return;
     }
+    this.#coming = null;
     this.#isLeaving = false;
     this.set({ step: 'in', connection });
     this.#stops = [connection.subscribe(this.#follow), this.devices.subscribe(this.#send)];
@@ -350,10 +384,14 @@ export class RoomSession extends Watched<RoomSessionState> {
       assertStays();
       if (place.ok) {
         try {
+          this.#isExpected = true;
           await connection.connect(place.data);
           assertStays();
+          this.#isExpected = false;
           return;
         } catch (error) {
+          assertStays();
+          this.#isExpected = false;
           if (!(error instanceof CannotConnect) || error.why !== 'place' || tries === TRIES) {
             throw error;
           }
@@ -392,7 +430,44 @@ export class RoomSession extends Watched<RoomSessionState> {
     this.set({ step: 'door', refusal: { text, againAt: isFull ? Date.now() + FULL_AGAIN_MS : null } });
     this.#lookLater();
     if (isFull) {
-      this.#againTimer = setTimeout(() => void this.join(), FULL_AGAIN_MS);
+      this.#waitForPlace();
+    }
+  }
+
+  #waitForPlace(): void {
+    this.#isWaiting = true;
+    clearTimeout(this.#againTimer);
+    // A hidden page asks when it is visible again
+    this.#againTimer = setTimeout(() => document.visibilityState === 'visible' && void this.#askForPlace(), FULL_AGAIN_MS);
+  }
+
+  #stopWaiting(): void {
+    this.#isWaiting = false;
+    clearTimeout(this.#againTimer);
+  }
+
+  /**
+   * The room was full: is there a place now? Nobody goes in by it. The person can be away from the screen with the camera on, so the door
+   * says that there is a place, and waits for a press
+   */
+  async #askForPlace(): Promise<void> {
+    this.#stopWaiting();
+    const turn = this.#join;
+    const place = await knowiiApiClient.communities.events.room.join(...this.#ids);
+    if (turn !== this.#join) {
+      return;
+    }
+    if (place.ok) {
+      this.set({ refusal: { text: ROOM_WORDS.hasPlace, againAt: null, hasPlace: true } });
+      // Nobody holds a place for a person who is not there
+      this.#againTimer = setTimeout(() => this.set({ refusal: { text: ROOM_WORDS.placeWent, againAt: null } }), PLACE_MS);
+    } else if (place.status === 404) {
+      await this.#refuse(new JoinRefused(place.status, place.message), turn);
+    } else {
+      const { refusal } = this.getState();
+      const text = place.status === 422 ? place.message : (refusal?.text ?? place.message);
+      this.set({ refusal: { text, againAt: Date.now() + FULL_AGAIN_MS } });
+      this.#waitForPlace();
     }
   }
 
@@ -409,8 +484,12 @@ export class RoomSession extends Watched<RoomSessionState> {
       }
       this.#sent[kind] = track;
       this.#arrived[kind] = false;
-      // In the order of the presses: a quick "on, off" never ends as "on"
-      this.#sending[kind] = this.#sending[kind].then(() => this.#sendOne(connection, kind, track));
+      // In the order of the presses: a quick "on, off" never ends as "on". A microphone needs no right of our server, so it does not wait
+      // here: the connection has the order
+      this.#sending[kind] =
+        kind === 'microphone'
+          ? this.#sendOne(connection, kind, track)
+          : this.#sending[kind].then(() => this.#sendOne(connection, kind, track));
     });
   };
 

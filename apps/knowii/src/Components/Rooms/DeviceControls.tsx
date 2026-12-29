@@ -145,6 +145,19 @@ function DeviceProblemBox({ kind, devices, isAtDoor }: { kind: RoomDeviceKind; d
 }
 
 /**
+ * Says "Microphone off" to a screen reader when it changes, whatever changed it: a button, a key, or a call that ended. The person can be
+ * anywhere in the room then
+ */
+export function DeviceStates({ devices }: { devices: RoomDevices }) {
+  const state = useDevices(devices);
+  return ROOM_DEVICE_KINDS.map((kind) => (
+    <p key={kind} role="status" className="sr-only">
+      {ROOM_WORDS[kind](state[kind].on)}
+    </p>
+  ));
+}
+
+/**
  * The microphone and the camera of this person (#1933, rooms design 3.2): at the door, and behind "More" in the room. The browser is
  * asked only after a press. A refusal says what to do in this browser
  */
@@ -161,9 +174,9 @@ export function DeviceControls({ devices, isAtDoor }: { devices: RoomDevices; is
             <button
               key={kind}
               type="button"
-              aria-pressed={on}
               aria-busy={asking || undefined}
-              onClick={() => (on ? devices.turnOff(kind, { keepsOpen: !isAtDoor }) : void devices.turnOn(kind))}
+              // A second press while the browser gives the device takes the first one back
+              onClick={() => (on || asking ? devices.turnOff(kind, { keepsOpen: !isAtDoor }) : void devices.turnOn(kind))}
               className={cn(
                 'flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border px-2 py-1.5 text-sm leading-5 font-bold transition-colors',
                 on ? 'border-success bg-success/10 hover:bg-success/20' : 'border-border-strong bg-overlay/5 hover:bg-overlay/10',
@@ -175,6 +188,8 @@ export function DeviceControls({ devices, isAtDoor }: { devices: RoomDevices; is
           );
         })}
       </div>
+      {/* The door says it with "You go in with". The dialog of the room hides what is behind it */}
+      {!isAtDoor && <DeviceStates devices={devices} />}
       <p role="status" className="text-sm font-bold empty:sr-only">
         {isAsking ? ROOM_WORDS.asking : ''}
       </p>
@@ -209,7 +224,8 @@ export function DeviceControls({ devices, isAtDoor }: { devices: RoomDevices; is
                   id={`room-${kind}`}
                   options={state[kind].choices.map((one) => ({ value: one.id, label: one.label }))}
                   value={state[kind].chosen}
-                  onChange={(id) => void devices.turnOn(kind, id)}
+                  // Nobody hears it at the door. In the room, a device that is off stays off
+                  onChange={(id) => (isAtDoor ? void devices.turnOn(kind, id) : devices.choose(kind, id))}
                 />
               </div>
             ))}
