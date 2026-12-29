@@ -106,6 +106,7 @@ func TestMadeSources(t *testing.T) {
 		{"the sound falls behind little by little", []*source{reports(microphone(crumbs...)), reports(camera())}, within{"sound": 40, "camera": 0}, 0},
 		{"no report, and the sound falls behind little by little", []*source{microphone(crumbs...), camera()}, within{"sound": 40, "camera": 0}, 0},
 		{"a second stop of the sound in the first half second after one", []*source{reports(microphone(step{60 * Second, 200 * ms}, step{60400 * ms, 200 * ms})), reports(camera())}, right, 0},
+		{"the count jumps ahead in the first half second after a stop", []*source{reports(microphone(step{60 * Second, 600 * ms}, step{60900 * ms, -5500 * ms})), reports(camera())}, right, 0},
 		{"no report, and a sound card 2000 ppm too slow", []*source{fast(microphone(), -2000), camera()}, right, 0},
 		{"the first report after 25 s, and then a slower network", []*source{slow(microphone().tell(25*Second, till), worse), slow(camera().tell(25*Second, till), worse)}, right, 0},
 		{"a slower network, and then the sound stands still", []*source{slow(reports(microphone(step{120 * Second, 400 * ms})), worse), slow(reports(camera()), worse)}, right, 0},

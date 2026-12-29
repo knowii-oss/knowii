@@ -143,7 +143,7 @@ type samples struct {
 	value   int64
 	movedAt int64
 	known   bool
-	changes int // how often the relation became another one
+	changes int  // how often the relation became another one
 	proved  bool // the packets since the last report fit the relation, so reports that say another one are wrong
 
 	guessed    bool  // the relation comes from a shift, and no report has told it yet
