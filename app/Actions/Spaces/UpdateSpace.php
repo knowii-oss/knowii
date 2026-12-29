@@ -111,7 +111,8 @@ class UpdateSpace implements UpdatesSpaces
             }
 
             if (array_key_exists('space_group_cuid', $validated) && $validated['space_group_cuid'] !== $space->spaceGroup->cuid) {
-                $targetGroup = CreateSpace::findSpaceGroup($community, $validated['space_group_cuid']);
+                // A delete of the group at the same moment ends first, and the group is then an error of the field
+                $targetGroup = CreateSpace::findSpaceGroup($community, $validated['space_group_cuid'], 'for key share');
                 $changes['space_group_id'] = $targetGroup->id;
                 $changes['position'] = Positions::next($targetGroup->spaces());
             }

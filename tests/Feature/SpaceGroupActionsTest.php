@@ -111,6 +111,31 @@ test('a space that comes at the same moment stays, and its group too', function 
     });
 })->with(['new', 'moved']);
 
+test('a space that moves into a group while it is deleted stays in its own group, and the group is an error of the field', function () {
+    withoutTestTransaction(function (): void {
+        $owner = User::factory()->withUserProfile()->create();
+        $community = Community::factory()->create(['owner_id' => $owner->id]);
+        [$group, $own] = SpaceGroup::factory()->count(2)->create(['community_id' => $community->id])->all();
+        $space = Space::factory()->inGroup($own)->create();
+
+        $answer = changesAtTheSameMoment(
+            static fn () => app(DeletesSpaceGroups::class)->delete($owner, $group),
+            static function () use ($owner, $space, $group): string {
+                try {
+                    app(UpdatesSpaces::class)->update($owner->fresh(), Space::query()->findOrFail($space->id), ['space_group_cuid' => $group->cuid]);
+                } catch (ValidationException $e) {
+                    return (string) json_encode($e->errors());
+                }
+
+                return 'moved';
+            },
+            '/from "space_groups" .* for key share$/',
+        );
+
+        expect($answer)->toBe('{"space_group_cuid":["The space group does not exist in this community"]}')->and($space->refresh()->space_group_id)->toBe($own->id);
+    });
+});
+
 test('space groups are reordered', function () {
     [$a, $b, $c] = collect(['A', 'B', 'C'])->map(fn (string $name, int $position) => SpaceGroup::factory()->create([
         'community_id' => $this->c['community']->id, 'name' => $name, 'position' => $position,

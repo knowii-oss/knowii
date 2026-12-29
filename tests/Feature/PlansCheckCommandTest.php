@@ -453,6 +453,24 @@ test('the check reads each table a fixed number of times, and writes nothing', f
     }
 });
 
+test('with plans, the check writes nothing either, also when the next run has something to do', function () {
+    $this->travelTo(CarbonImmutable::parse('2027-03-10T12:00:00Z'));
+    plansConfigured();
+    // Most of them wait for the run that gives them their plan
+    listedCommunities();
+    $rows = static fn (): array => array_map(static fn (string $table): array => DB::table($table)->orderBy('id')->get()->all(), ['communities', 'community_plan_grants']);
+    $before = $rows();
+    DB::enableQueryLog();
+    plansList(plansFileWith(static fn (array $plans): array => array_replace_recursive($plans, ['plans' => [['limits' => ['spaces' => 1]]]])));
+    $queries = array_column(DB::getQueryLog(), 'query');
+    DB::disableQueryLog();
+
+    expect($rows())->toEqual($before)->and($queries)->not->toBe([]);
+    foreach ($queries as $query) {
+        expect(strtolower($query))->toStartWith('select')->not->toContain(' for ');
+    }
+});
+
 test('two of each kind read as two', function () {
     roomsConfigured();
     $exempt = [];

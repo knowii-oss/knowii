@@ -19,11 +19,10 @@ class DeleteSpaceGroup implements DeletesSpaceGroups
      */
     final public function delete(User $user, SpaceGroup $spaceGroup): void
     {
-        Log::info('Processing request to delete a space group', ['spaceGroup' => $spaceGroup->cuid]);
-
         $community = $spaceGroup->community;
 
         Gate::forUser($user)->authorize('manageSpaces', $community);
+        Log::info('Processing request to delete a space group', ['spaceGroup' => $spaceGroup->cuid]);
 
         DB::transaction(static function () use ($spaceGroup): void {
             // The database deletes the spaces of a group with it. So a space that comes into the group at the same moment
