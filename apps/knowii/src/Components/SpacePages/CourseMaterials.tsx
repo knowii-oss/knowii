@@ -29,6 +29,7 @@ import {
   TextInput,
   useFocusAfterRemoval,
   sentence,
+  LoadError,
 } from '@/Components/ui';
 import { MaterialRow } from './LessonMaterials';
 
@@ -80,6 +81,8 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
   const focus = useFocusAfterRemoval(() => document.getElementById(headingId));
 
   const [materials, setMaterials] = useState<CourseMaterial[] | null>(null);
+  const [state, setState] = useState<'ready' | 'failed' | 'retrying'>('ready');
+  const [tries, setTries] = useState(0);
   const [adding, setAdding] = useState<AddState | null>(null);
   const [renaming, setRenaming] = useState<CourseMaterial | null>(null);
   const [deleting, setDeleting] = useState<CourseMaterial | null>(null);
@@ -98,14 +101,47 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
       if (controller.signal.aborted) {
         return;
       }
-      // A reader keeps an empty card away; a failure is not worth an error for a list that is often empty
-      setMaterials(result.ok ? result.data : []);
+      setState(result.ok ? 'ready' : 'failed');
+      if (result.ok) {
+        setMaterials(result.data);
+      }
     });
     return () => controller.abort();
-  }, [communityCuid, spaceCuid]);
+  }, [communityCuid, spaceCuid, tries]);
 
   const of = (target: CourseMaterialTarget) =>
     (materials ?? []).filter((material) => material.page_cuid === target.pageCuid).sort((a, b) => a.position - b.position);
+
+  const heading = (
+    <CardHeader
+      title={
+        <span id={headingId} tabIndex={-1} className={focusTargetClasses}>
+          {title}
+        </span>
+      }
+      icon={<FaFileArrowDown aria-hidden="true" />}
+    />
+  );
+
+  // A failure is not worth an error for a reader: the list is often empty. A manager would add what is there already (#1595)
+  if (materials === null && state !== 'ready' && canManage) {
+    return (
+      <Card as="section" aria-labelledby={headingId}>
+        {heading}
+        <CardBody>
+          <LoadError
+            message="The materials did not load."
+            retrying={state === 'retrying'}
+            onRetry={() => {
+              setState('retrying');
+              setTries((all) => all + 1);
+            }}
+            focusAfterLoad={() => document.getElementById(headingId)}
+          />
+        </CardBody>
+      </Card>
+    );
+  }
 
   const shown = targets.filter((target) => canManage || of(target).length > 0);
   if (materials === null || shown.length === 0) {
@@ -300,14 +336,7 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
 
   return (
     <Card as="section" aria-labelledby={headingId}>
-      <CardHeader
-        title={
-          <span id={headingId} tabIndex={-1} className={focusTargetClasses}>
-            {title}
-          </span>
-        }
-        icon={<FaFileArrowDown aria-hidden="true" />}
-      />
+      {heading}
       <CardBody className="flex flex-col gap-4">
         {shown.map((target) => {
           const items = of(target);

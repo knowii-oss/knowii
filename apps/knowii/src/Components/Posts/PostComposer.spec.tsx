@@ -198,7 +198,11 @@ describe('the post composer asks before it loses the text (#1563)', () => {
   });
 
   it('closes the mention list on Escape without the question', async () => {
-    vi.spyOn(knowiiApiClient.communities.members, 'search').mockResolvedValue([{ username: 'ada', name: 'Ada' } as Author]);
+    vi.spyOn(knowiiApiClient.communities.members, 'search').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: [{ username: 'ada', name: 'Ada' } as Author],
+    });
     const onClose = vi.fn();
     render(<ComposerHarness onClose={onClose} />);
     const dialog = await screen.findByRole('dialog', { name: 'New post in Open discussion' });

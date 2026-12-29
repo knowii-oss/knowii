@@ -467,8 +467,13 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
         fail(`${saidSaved} Not published: this program was changed in another place.`);
         return CONFLICT;
       }
-      const why = published.status === 0 ? 'Not published: no connection.' : published.message;
-      fail(`${saidSaved} ${published.isRule ? `Not published: ${why}` : why}`);
+      if (published.isRule) {
+        // The message of a program that cannot be published is general: its fields say what to do
+        const [line] = Object.values(published.errors).flat();
+        fail(`${saidSaved} Not published: ${line ?? published.message}`);
+        return;
+      }
+      fail(`${saidSaved} ${published.status === 0 ? 'Not published: no connection.' : published.message}`);
       return;
     }
     const shown: Program = {

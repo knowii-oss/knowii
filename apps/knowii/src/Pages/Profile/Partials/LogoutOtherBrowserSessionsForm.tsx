@@ -6,6 +6,7 @@ import type { FormEventHandler } from 'react';
 import { useState } from 'react';
 import ActionSection from '@/Components/ActionSection';
 import ConfirmsPassword from '@/Components/ConfirmsPassword';
+import { EXPIRED_FORM_ERROR } from '@/Components/LostConnection';
 import { FaDesktop, FaLock, FaMobile } from 'react-icons/fa';
 import { Button, Dialog, InputError, PasswordInput, useFocusOnRefusal } from '@/Components/ui';
 
@@ -55,8 +56,12 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
     router.delete(route(DESTROY_OTHER_BROWSER_SESSIONS_URL), {
       preserveScroll: true,
       onSuccess: () => showToast({ severity: 'success', summary: 'Your other browsers are signed out' }),
-      onError: (errors) =>
-        showToast({ severity: 'error', summary: errors['proof'] ?? 'Your other browsers are not signed out. Try again.' }),
+      onError: (errors) => {
+        // The message of the application says that the page was open for too long (LostConnection)
+        if (!(EXPIRED_FORM_ERROR in errors)) {
+          showToast({ severity: 'error', summary: errors['proof'] ?? 'Your other browsers are not signed out. Try again.' });
+        }
+      },
     });
   };
 

@@ -178,7 +178,7 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
     });
     // The number of Yes answers of a published or cancelled event (#1515): none, unless a test says so
     answersList = vi.spyOn(knowiiApiClient.communities.events.answers, 'list').mockResolvedValue(yesAnswers(0));
-    vi.spyOn(knowiiApiClient.communities.members, 'search').mockResolvedValue([GRACE]);
+    vi.spyOn(knowiiApiClient.communities.members, 'search').mockResolvedValue({ ok: true, message: '', data: [GRACE] });
     vi.spyOn(knowiiApiClient.markdown, 'preview').mockResolvedValue('<p>Preview</p>');
   });
   afterEach(() => {

@@ -86,7 +86,8 @@ describe('ConfirmsPassword', () => {
   it.each([
     [500, 'We could not check the password. Try again.'],
     // Without an answer, there is no response
-    [undefined, 'We could not check the password. Try again.'],
+    [undefined, 'Could not reach the server. Check your connection, then try again.'],
+    [419, 'This page was open for too long. Reload it, then try again.'],
     [429, 'Too many tries. Wait a minute, then try again.'],
   ])('says once that nobody looked at the password (%s), and keeps it', async (status, words) => {
     axiosPost.mockRejectedValue(status === undefined ? {} : { response: { status, data: { message: 'Server Error' } } });
@@ -100,13 +101,24 @@ describe('ConfirmsPassword', () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
-  it('says that the action did not start when the server does not answer the first question', async () => {
-    axiosGet.mockRejectedValue({});
-    renderDialog();
+  it.each([
+    ['the password', '/password.confirmation', { response: { status: 500 } }, 'We could not ask for your password. Try again.'],
+    ['the password', '/password.confirmation', {}, 'Could not reach the server. Check your connection, then try again.'],
+    ['the password', '/password.confirmation', { response: { status: 401 } }, 'You are signed out. Sign in, then try again.'],
+    ['the code', '/two-factor.code.status', { response: { status: 500 } }, 'We could not ask for a code of your second factor. Try again.'],
+  ])('says that the action did not start when the question of %s does not come (%s)', async (_question, broken, reason, words) => {
+    axiosGet.mockImplementation((url: string) =>
+      url === broken ? Promise.reject(reason) : Promise.resolve({ data: { confirmed: true } }),
+    );
+    render(
+      <ConfirmsPassword withSecondFactorCode onConfirm={onConfirm}>
+        {(start) => <button onClick={start}>Turn on</button>}
+      </ConfirmsPassword>,
+    );
 
     await userEvent.click(screen.getByRole('button', { name: 'Turn on' }));
 
-    expect(await screen.findByText('We could not ask for your password. Try again.')).toBeInTheDocument();
+    expect(await screen.findByText(words)).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(onConfirm).not.toHaveBeenCalled();
   });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CommunityPermissions, InviteLink, InviteLinkStatus, MemberTag } from '@knowii/common';
 import { formatEventStart, knowiiApiClient, useAppData } from '@knowii/common';
 import { FaCopy, FaLink, FaPen, FaPlus, FaTrash, FaTriangleExclamation, FaUsers } from 'react-icons/fa6';
@@ -15,12 +15,14 @@ import {
   Switch,
   useAccountTimeZone,
   useInstantSave,
+  LoadError,
 } from '@/Components/ui';
 import { MemberTagList } from '@/Components/Members/MemberTagList';
 import type { InviteLinkGroupChoice } from '@/Components/InviteLinks/InviteLinkFormDialog';
 import { InviteLinkFormDialog } from '@/Components/InviteLinks/InviteLinkFormDialog';
 import { InviteLinkUsesDialog } from '@/Components/InviteLinks/InviteLinkUsesDialog';
 import { INVITE_LINK_WORDS } from '@/Components/InviteLinks/invite-link-words';
+import { INVITATION_WORDS } from '@/Components/Communities/invitation-words';
 import { useCopyInviteLink } from '@/Components/InviteLinks/use-copy-invite-link';
 
 export interface InviteLinksManagerProps {
@@ -190,6 +192,11 @@ export function InviteLinksManager({ communityCuid, permissions, refreshKey = 0 
   const { showToast } = useAppData();
   const [links, setLinks] = useState<InviteLink[]>([]);
   const [loading, setLoading] = useState(true);
+  // A list that did not come is not an empty list (#1595)
+  const [linksFailed, setLinksFailed] = useState(false);
+  const [tries, setTries] = useState(0);
+  const [choicesState, setChoicesState] = useState<'ready' | 'failed' | 'retrying'>('ready');
+  const [choiceTries, setChoiceTries] = useState(0);
   const [choices, setChoices] = useState<{ accessGroups: InviteLinkGroupChoice[]; memberTags: MemberTag[] }>({
     accessGroups: [],
     memberTags: [],
@@ -207,8 +214,6 @@ export function InviteLinksManager({ communityCuid, permissions, refreshKey = 0 
   const canGiveAccessGroups = permissions.canManageAccessGroupMembers;
   const canGiveMemberTags = permissions.canAssignMemberTags;
 
-  const showError = useCallback((message: string) => showToast({ severity: 'error', summary: message }), [showToast]);
-
   useEffect(() => {
     let active = true;
     void knowiiApiClient.communities.inviteLinks.list(communityCuid).then((result) => {
@@ -216,16 +221,15 @@ export function InviteLinksManager({ communityCuid, permissions, refreshKey = 0 
         return;
       }
       setLoading(false);
-      if (!result.ok) {
-        showError(result.message);
-        return;
+      setLinksFailed(!result.ok);
+      if (result.ok) {
+        setLinks(result.data);
       }
-      setLinks(result.data);
     });
     return () => {
       active = false;
     };
-  }, [communityCuid, showError]);
+  }, [communityCuid, tries]);
 
   useEffect(() => {
     let active = true;
@@ -236,6 +240,7 @@ export function InviteLinksManager({ communityCuid, permissions, refreshKey = 0 
       if (!active) {
         return;
       }
+      setChoicesState(groups?.ok === false || tags?.ok === false ? 'failed' : 'ready');
       setChoices({
         // A group with entitlement keys is fed by a rule: a link cannot give it (the server checks it too)
         accessGroups: groups?.ok
@@ -247,7 +252,7 @@ export function InviteLinksManager({ communityCuid, permissions, refreshKey = 0 
     return () => {
       active = false;
     };
-  }, [communityCuid, canGiveAccessGroups, canGiveMemberTags, refreshKey]);
+  }, [communityCuid, canGiveAccessGroups, canGiveMemberTags, refreshKey, choiceTries]);
 
   const replace = (link: InviteLink) => {
     setLinks((current) =>
@@ -273,7 +278,11 @@ export function InviteLinksManager({ communityCuid, permissions, refreshKey = 0 
   return (
     <Card as="section" aria-labelledby="invite-links-title">
       <CardHeader
-        title={<span id="invite-links-title">{INVITE_LINK_WORDS.sectionTitle}</span>}
+        title={
+          <span id="invite-links-title" tabIndex={-1}>
+            {INVITE_LINK_WORDS.sectionTitle}
+          </span>
+        }
         icon={<FaLink aria-hidden="true" />}
         actions={
           <Button ref={newLinkButton} leftIcon={<FaPlus aria-hidden="true" />} aria-haspopup="dialog" onClick={() => openForm(null)}>
@@ -284,7 +293,30 @@ export function InviteLinksManager({ communityCuid, permissions, refreshKey = 0 
       <CardBody className="flex flex-col gap-4 @container">
         <p className="text-sm text-muted">{INVITE_LINK_WORDS.sectionDescription}</p>
 
-        {!loading && links.length === 0 ? (
+        {/* Without them, a new link gives no group and no tag, and its form does not offer them */}
+        {choicesState !== 'ready' && (
+          <LoadError
+            message={INVITATION_WORDS.choicesNotLoaded}
+            retrying={choicesState === 'retrying'}
+            onRetry={() => {
+              setChoicesState('retrying');
+              setChoiceTries((all) => all + 1);
+            }}
+            focusAfterLoad={() => document.getElementById('invite-links-title')}
+          />
+        )}
+
+        {linksFailed ? (
+          <LoadError
+            message={INVITE_LINK_WORDS.notLoaded}
+            retrying={loading}
+            onRetry={() => {
+              setLoading(true);
+              setTries((all) => all + 1);
+            }}
+            focusAfterLoad={() => document.getElementById('invite-links-title')}
+          />
+        ) : !loading && links.length === 0 ? (
           <EmptyState
             icon={<FaLink aria-hidden="true" />}
             title={INVITE_LINK_WORDS.emptyTitle}

@@ -185,7 +185,8 @@ export function ModerationDecisionForm({
       }
       return;
     }
-    if (result.status === 403 || result.status === 404) {
+    // The server can refuse one part of the decision, with its own words: the moderator can still decide without it
+    if (!result.isRule && (result.status === 403 || result.status === 404)) {
       setFailure(MODERATION_WORDS.lostRight);
       return;
     }

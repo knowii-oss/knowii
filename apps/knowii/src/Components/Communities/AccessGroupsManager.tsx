@@ -31,6 +31,7 @@ import {
   TextInput,
   useFocusAfterRemoval,
   sentence,
+  DialogCloseButton,
 } from '@/Components/ui';
 import { GroupMembersDialog } from './GroupMembersDialog';
 import { ONBOARDING_WORDS } from './onboarding-texts';
@@ -167,14 +168,13 @@ function GroupRulesDialog(props: { communityCuid: string; group: AccessGroup | n
     <Dialog
       open={group !== null}
       onClose={close}
+      sending={saving}
       size="md"
       title={sentence`Entitlement rules of ${group?.name ?? ''}`}
       description={`A member who holds one of these codes at ${provider} is in this group. Members you added by hand stay in it either way.`}
       footer={
         <>
-          <Button variant="secondary" onClick={close}>
-            Cancel
-          </Button>
+          <DialogCloseButton>Cancel</DialogCloseButton>
           <Button type="submit" form="access-group-rules-form" loading={saving}>
             Save
           </Button>
@@ -307,14 +307,13 @@ function GroupSpaceGroupsDialog(props: { communityCuid: string; group: AccessGro
     <Dialog
       open={group !== null}
       onClose={close}
+      sending={saving}
       size="md"
       title={sentence`Space groups of ${group?.name ?? ''}`}
       description="The members of this group read every space of the space groups that you choose, when the space has the visibility Access groups only. A space added to one of them later opens at once."
       footer={
         <>
-          <Button variant="secondary" onClick={close}>
-            Cancel
-          </Button>
+          <DialogCloseButton>Cancel</DialogCloseButton>
           <Button type="submit" form="access-group-space-groups-form" loading={saving} disabled={spaceGroups === null}>
             Save
           </Button>
@@ -420,6 +419,7 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
   const [editing, setEditing] = useState<AccessGroup | null>(null);
   const [edit, setEdit] = useState<AccessGroupForm>({ name: '', description: '' });
   const [editErrors, setEditErrors] = useState<FieldErrors>({});
+  const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<AccessGroup | null>(null);
   const [membersOf, setMembersOf] = useState<AccessGroup | null>(null);
   const [spaceGroupsOf, setSpaceGroupsOf] = useState<AccessGroup | null>(null);
@@ -499,7 +499,9 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
     if (Object.keys(errors).length > 0) {
       return;
     }
+    setSaving(true);
     const result = await knowiiApiClient.communities.accessGroups.update(communityCuid, editing.cuid, edit);
+    setSaving(false);
     if (!result.ok) {
       const refusal = refusalOf(result);
       setEditErrors(refusal.errors);
@@ -661,13 +663,12 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
       <Dialog
         open={editing !== null}
         onClose={() => setEditing(null)}
+        sending={saving}
         title={sentence`Edit ${editing?.name ?? ''}`}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setEditing(null)}>
-              Cancel
-            </Button>
-            <Button type="submit" form="edit-access-group-form">
+            <DialogCloseButton>Cancel</DialogCloseButton>
+            <Button type="submit" form="edit-access-group-form" loading={saving}>
               Save
             </Button>
           </>

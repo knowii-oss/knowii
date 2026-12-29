@@ -1,5 +1,5 @@
 import type { FocusEvent, ReactNode } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Dialog as HeadlessDialog, DialogBackdrop, DialogPanel, DialogTitle, Description, Transition, useClose } from '@headlessui/react';
 import { FaXmark } from 'react-icons/fa6';
 import type { ButtonProps } from './Button';
@@ -7,6 +7,7 @@ import { Button } from './Button';
 import { cn } from './cn';
 import { openAtTitle, reserveFooterSpace, revealNewErrors, watchPlaceOfMessages } from './dialog-scroll';
 import { hasContent } from './has-content';
+import { useAskBeforeReload } from './use-ask-before-reload';
 import { useFirstFocus } from './use-first-focus';
 import { KeepFocusInNextDialog, useReturnFocus } from './use-return-focus';
 
@@ -54,6 +55,16 @@ export interface DialogProps {
    */
   hasUnsavedChanges?: boolean | undefined;
   /**
+   * The form of the dialog is on its way (#1595). The person cannot close the dialog before the answer: a refusal would have no
+   * place to show, and their words would be gone. A `DialogCloseButton` waits too.
+   */
+  sending?: boolean | undefined;
+  /**
+   * The browser keeps the text of the form (`useKeptText`): a reload loses nothing, so the browser does not ask before it. For
+   * the other forms with `hasUnsavedChanges`, it asks.
+   */
+  keepsText?: boolean | undefined;
+  /**
    * The close button gets the focus first. For a dialog with nothing to fill in or to press that a menu opens: the menu
    * gives its button the focus back when it closes, unless a control of the dialog has the focus
    */
@@ -68,6 +79,8 @@ const watchPanel = (panel: HTMLElement | null) => {
   const stops = [openAtTitle(panel), revealNewErrors(panel)];
   return () => stops.forEach((stop) => stop());
 };
+// Whether the dialog around a DialogCloseButton sends its form
+const SendingContext = createContext(false);
 const watchArea = (area: HTMLElement | null) => (area ? watchPlaceOfMessages(area) : undefined);
 const watchFooter = (footer: HTMLElement | null) => (footer ? reserveFooterSpace(footer) : undefined);
 
@@ -83,7 +96,7 @@ const watchFooter = (footer: HTMLElement | null) => (footer ? reserveFooterSpace
  * A dialog that holds a form with text gives `hasUnsavedChanges` (#1563). Then every close by the person asks first:
  * Escape, a click outside the panel, the close button, and the "Cancel" button of the footer when it is a
  * `<DialogCloseButton>`. "Keep writing" (the focus, and Escape) closes the question and gives the focus back to the
- * form. "Discard" calls `onClose`.
+ * form. "Discard" calls `onClose`. The browser asks before a reload. While the form is on its way (`sending`), nothing closes it.
  *
  * ```tsx
  * <Dialog
@@ -91,6 +104,7 @@ const watchFooter = (footer: HTMLElement | null) => (footer ? reserveFooterSpace
  *   onClose={onClose}
  *   title="New post"
  *   hasUnsavedChanges={form.formState.isDirty && !form.formState.isSubmitting}
+ *   sending={form.formState.isSubmitting}
  *   footer={<DialogCloseButton>Cancel</DialogCloseButton>}
  * >
  * ```
@@ -106,9 +120,12 @@ export function Dialog({
   className,
   onAfterClose,
   hasUnsavedChanges = false,
+  sending = false,
+  keepsText = false,
   autoFocusClose = false,
 }: DialogProps) {
   useReturnFocus(open);
+  useAskBeforeReload(open && hasUnsavedChanges && !keepsText);
   const content = useRef<HTMLDivElement>(null);
   useFirstFocus(open, content);
   // The question "Discard your text?" is open
@@ -147,7 +164,9 @@ export function Dialog({
       setAsking(true);
       return;
     }
-    onClose();
+    if (!sending) {
+      onClose();
+    }
     setCloseRequests((count) => count + 1);
   };
 
@@ -237,7 +256,7 @@ export function Dialog({
                     hasBody && 'border-t',
                   )}
                 >
-                  {footer}
+                  <SendingContext value={sending}>{footer}</SendingContext>
                 </div>
               )}
             </DialogPanel>
@@ -275,7 +294,8 @@ export type DialogCloseButtonProps = Omit<ButtonProps, 'onClick'>;
  * A button that closes the dialog that holds it, the way Escape does: with hasUnsavedChanges, it asks first. Use it
  * for the "Cancel" of the footer. A secondary button by default.
  */
-export function DialogCloseButton({ variant = 'secondary', ...props }: DialogCloseButtonProps) {
+export function DialogCloseButton({ variant = 'secondary', disabled, ...props }: DialogCloseButtonProps) {
   const close = useClose();
-  return <Button variant={variant} {...props} onClick={() => close()} />;
+  const sending = useContext(SendingContext);
+  return <Button variant={variant} disabled={disabled === true || sending} {...props} onClick={() => close()} />;
 }

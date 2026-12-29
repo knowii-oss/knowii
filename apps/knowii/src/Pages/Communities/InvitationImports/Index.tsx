@@ -30,6 +30,7 @@ import {
   Stepper,
   useAccountTimeZone,
   useFocusAfterRender,
+  LoadError,
 } from '@/Components/ui';
 import { formatFullDateTime, toDate } from '@knowii/common';
 import type { InvitationGrants } from '@/Components/Communities/InvitationGrantsPicker';
@@ -90,6 +91,8 @@ export default function InvitationImportsIndexPage(props: InvitationImportPagePr
   const [busy, setBusy] = useState(false);
 
   const [imports, setImports] = useState<InvitationImport[] | null>(null);
+  const [importsFailed, setImportsFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   const [nextOffset, setNextOffset] = useState<number | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [status, setStatus] = useState('');
@@ -102,13 +105,16 @@ export default function InvitationImportsIndexPage(props: InvitationImportPagePr
       if (!active) {
         return;
       }
-      setImports(result.ok ? result.data.items : []);
-      setNextOffset(result.ok ? (result.data.pagination.nextOffset ?? null) : null);
+      setImportsFailed(!result.ok);
+      if (result.ok) {
+        setImports(result.data.items);
+        setNextOffset(result.data.pagination.nextOffset ?? null);
+      }
     });
     return () => {
       active = false;
     };
-  }, [community.cuid]);
+  }, [community.cuid, tries]);
 
   const loadMore = async () => {
     if (nextOffset === null || loadingMore || imports === null) {
@@ -246,9 +252,25 @@ export default function InvitationImportsIndexPage(props: InvitationImportPagePr
         </form>
 
         <Card aria-labelledby="earlier-imports-title">
-          <CardHeader title={<span id="earlier-imports-title">{INVITATION_WORDS.earlierImports}</span>} />
+          <CardHeader
+            title={
+              <span id="earlier-imports-title" tabIndex={-1}>
+                {INVITATION_WORDS.earlierImports}
+              </span>
+            }
+          />
           <CardBody className="flex flex-col gap-3">
-            {imports !== null && imports.length === 0 ? (
+            {imports === null && (importsFailed || tries > 0) ? (
+              <LoadError
+                message={INVITATION_WORDS.importsNotLoaded}
+                retrying={!importsFailed}
+                onRetry={() => {
+                  setImportsFailed(false);
+                  setTries((all) => all + 1);
+                }}
+                focusAfterLoad={() => document.getElementById('earlier-imports-title')}
+              />
+            ) : imports !== null && imports.length === 0 ? (
               <EmptyState title={INVITATION_WORDS.noImport} />
             ) : (
               <ul

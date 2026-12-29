@@ -11,7 +11,7 @@ import { FaPaperPlane } from 'react-icons/fa6';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
 import { WHO_READS_MESSAGES } from '@/Components/Communities/first-steps-words';
-import { Button, Dialog, InputError, MarkdownEditor } from '@/Components/ui';
+import { Button, Dialog, DialogCloseButton, InputError, MarkdownEditor } from '@/Components/ui';
 import { MemberPicker } from './MemberPicker';
 import { wordsBesideFields } from '@/refusal-words';
 
@@ -86,15 +86,15 @@ export function NewConversationDialog({
   return (
     <Dialog
       open={open}
-      onClose={sending ? () => undefined : onClose}
+      onClose={onClose}
+      hasUnsavedChanges={body.trim() !== '' && !sending}
+      sending={sending}
       size="lg"
       title="New message"
       description={WHO_READS_MESSAGES}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={sending}>
-            Cancel
-          </Button>
+          <DialogCloseButton>Cancel</DialogCloseButton>
           <Button onClick={() => void send()} loading={sending}>
             <FaPaperPlane aria-hidden="true" />
             Send

@@ -171,6 +171,7 @@ export function QuizEditor({ open, communityCuid, spaceCuid, pageCuid, quiz, onC
       // Escape, a click outside and "Cancel" ask before they lose the questions (#1563). A save or a deletion closes
       // without a question.
       hasUnsavedChanges={form.formState.isDirty && !form.formState.isSubmitting && !deleting}
+      sending={form.formState.isSubmitting || deleting}
       title={quiz ? 'Edit the quiz' : 'Add a quiz'}
       description="Members answer after the lesson. Knowii checks the answers, and they can try again."
       footer={

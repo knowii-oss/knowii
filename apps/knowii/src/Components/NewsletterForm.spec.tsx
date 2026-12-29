@@ -38,7 +38,7 @@ describe('NewsletterForm', () => {
   it('subscribes the address and shows the answer of the server', async () => {
     subscribe.mockResolvedValue({
       ok: true,
-      message: 'Almost there! Check your inbox.',
+      message: 'Check your inbox.',
       data: null,
     });
     render(<NewsletterForm turnstileSiteKey="site-key" defaultEmail="ada@example.com" />);

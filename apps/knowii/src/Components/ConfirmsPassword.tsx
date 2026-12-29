@@ -13,13 +13,16 @@ import {
   TWO_FACTOR_CODE_CONFIRM_URL,
   TWO_FACTOR_CODE_STATUS_URL,
   couldNot,
+  fieldErrors,
   HttpStatus,
-  REFUSAL_WORDS,
   useAppData,
 } from '@knowii/common';
 import type { ActionProofState } from '@knowii/common';
 import { FaKey, FaLock } from 'react-icons/fa';
+import { EXPIRED_FORM_ERROR } from '@/Components/LostConnection';
 import { Button, Dialog, FormField, InputError, PasswordInput, TextInput } from '@/Components/ui';
+import type { FailedRequest } from '@/refusal-words';
+import { wordsOfFailedRequest } from '@/refusal-words';
 
 const EMPTY_PROOF: ActionProofState = { kind: 'password', label: null, proved_until: null, error: null, status: null };
 
@@ -41,10 +44,6 @@ export interface ConfirmationOptions {
   returnTo?: ActionProofReturnPage;
   // The settings of a second factor that is on also ask for a code of the second factor (ADR 0078)
   withSecondFactorCode?: boolean;
-}
-
-interface FailedRequest {
-  response?: { status?: number; data?: { errors?: Record<string, string[] | undefined> } };
 }
 
 function provedNow(proof: ActionProofState): boolean {
@@ -136,24 +135,23 @@ export function useConfirmsPassword({
     onConfirm();
   };
 
-  // The question before the action did not come: the action did not start, and no dialog says why
-  const notStarted = () => showToast({ severity: 'error', summary: couldNot('ask for your password') });
+  // The question before the action did not come: the action did not start, and no dialog says why. It is the second argument of
+  // then(): an error of the action itself is not a failure of the question
+  const notStarted = (question: string) => (reason: FailedRequest) =>
+    showToast({ severity: 'error', summary: wordsOfFailedRequest(reason, question) });
 
   const afterPassword = () => {
     if (!withSecondFactorCode) {
       onConfirm();
       return;
     }
-    axios
-      .get(route(TWO_FACTOR_CODE_STATUS_URL))
-      .then((response) => {
-        if ((response.data as { confirmed?: boolean }).confirmed) {
-          onConfirm();
-        } else {
-          setStep('code');
-        }
-      })
-      .catch(notStarted);
+    void axios.get(route(TWO_FACTOR_CODE_STATUS_URL)).then((response) => {
+      if ((response.data as { confirmed?: boolean }).confirmed) {
+        onConfirm();
+      } else {
+        setStep('code');
+      }
+    }, notStarted('ask for a code of your second factor'));
   };
 
   // The state of the proof as the server has it: a sign-in link opened in another tab proves this session too
@@ -189,16 +187,13 @@ export function useConfirmsPassword({
       });
       return;
     }
-    axios
-      .get(route(PASSWORD_CONFIRMATION_URL))
-      .then((response) => {
-        if ((response.data as { confirmed?: boolean }).confirmed) {
-          afterPassword();
-        } else {
-          setStep('password');
-        }
-      })
-      .catch(notStarted);
+    void axios.get(route(PASSWORD_CONFIRMATION_URL)).then((response) => {
+      if ((response.data as { confirmed?: boolean }).confirmed) {
+        afterPassword();
+      } else {
+        setStep('password');
+      }
+    }, notStarted('ask for your password'));
   };
 
   const failed = (reason: FailedRequest, field: 'password' | 'code') => {
@@ -211,8 +206,8 @@ export function useConfirmsPassword({
     }
     // Without an error of the field, the server did not look at it: nobody knows whether it is right
     setError(
-      reason.response?.data?.errors?.[field]?.[0] ??
-        (reason.response?.status === HttpStatus.TOO_MANY_REQUESTS ? REFUSAL_WORDS.tooManyTries : couldNot(`check the ${field}`)),
+      fieldErrors((reason.response?.data as { errors?: unknown } | undefined)?.errors)[field]?.[0] ??
+        wordsOfFailedRequest(reason, `check the ${field}`),
     );
     input.current?.focus();
   };
@@ -224,24 +219,24 @@ export function useConfirmsPassword({
     }
     setProcessing(true);
     if (step === 'code') {
-      axios
-        .post(route(TWO_FACTOR_CODE_CONFIRM_URL), { code: value })
-        .then(() => {
+      void axios.post(route(TWO_FACTOR_CODE_CONFIRM_URL), { code: value }).then(
+        () => {
           setProcessing(false);
           close();
           onConfirm();
-        })
-        .catch((reason: FailedRequest) => failed(reason, 'code'));
+        },
+        (reason: FailedRequest) => failed(reason, 'code'),
+      );
       return;
     }
-    axios
-      .post(route(PASSWORD_CONFIRM_URL), { password: value })
-      .then(() => {
+    void axios.post(route(PASSWORD_CONFIRM_URL), { password: value }).then(
+      () => {
         setProcessing(false);
         close();
         afterPassword();
-      })
-      .catch((reason: FailedRequest) => failed(reason, 'password'));
+      },
+      (reason: FailedRequest) => failed(reason, 'password'),
+    );
   };
 
   const signInAgain = () => {
@@ -268,7 +263,8 @@ export function useConfirmsPassword({
           setLinkStatus(answer?.status ?? null);
           setError(answer?.error ?? undefined);
         },
-        onError: (errors) => setError(errors['proof'] ?? couldNot('send the link')),
+        // The message of the application says that the page was open for too long (LostConnection)
+        onError: (errors) => setError(errors['proof'] ?? (EXPIRED_FORM_ERROR in errors ? undefined : couldNot('send the link'))),
         onFinish: () => setProcessing(false),
       },
     );

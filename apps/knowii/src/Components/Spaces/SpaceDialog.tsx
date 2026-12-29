@@ -33,6 +33,7 @@ import {
   DialogCloseButton,
   InputError,
   InputLabel,
+  LoadError,
   Select,
   Textarea,
   TextInput,
@@ -43,8 +44,18 @@ import {
 import { useCanSend } from '../../use-can-send';
 import { refusalBesideFields } from '@/refusal-words';
 
-// The fields that show an error: the text of another one shows beside the form
-const FIELDS_WITH_ERROR = ['name', 'emoji', 'description', 'url', 'space_group_cuid', 'access_groups'] as const;
+/**
+ * The fields that show an error for this space: the text of another one shows beside the form
+ */
+const fieldsWithError = ({ type, visibility }: Pick<SpaceForm, 'type' | 'visibility'>) =>
+  [
+    'name',
+    'emoji',
+    'description',
+    'space_group_cuid',
+    ...(type === 'link' ? (['url'] as const) : []),
+    ...(visibility === 'groups' ? (['access_groups'] as const) : []),
+  ] as const;
 
 export interface SpaceDialogProps {
   open: boolean;
@@ -135,6 +146,9 @@ export function SpaceDialog({
   const { linkComponent: ToolkitLink } = useToolkit();
   // The access groups of the community, for a "groups" space (#1241)
   const [accessGroups, setAccessGroups] = useState<AccessGroup[] | null>(null);
+  // The list did not come: never "no access group yet", which a failed load does not know (#1595)
+  const [groupsFailed, setGroupsFailed] = useState(false);
+  const [groupTries, setGroupTries] = useState(0);
   // A group given to the space group counts for the rule "a groups space needs a group" (#1422)
   const schema = useMemo(
     () => createSpaceFormWithGroupsSchema((cuid) => spaceGroupHasAccessGroups(accessGroups ?? [], cuid)),
@@ -171,13 +185,16 @@ export function SpaceDialog({
     let active = true;
     void knowiiApiClient.communities.accessGroups.list(communityCuid).then((result) => {
       if (active) {
-        setAccessGroups(result.ok ? result.data : []);
+        setGroupsFailed(!result.ok);
+        if (result.ok) {
+          setAccessGroups(result.data);
+        }
       }
     });
     return () => {
       active = false;
     };
-  }, [open, visibility, accessGroups, communityCuid]);
+  }, [open, visibility, accessGroups, communityCuid, groupTries]);
 
   // A group of the space group may already open the space: check the rule again with the new list
   useEffect(() => {
@@ -214,7 +231,8 @@ export function SpaceDialog({
     if (moveBlocked) {
       return;
     }
-    const { url, default_notification_level: defaultLevel, comments_enabled, ...fields } = data;
+    const { url, default_notification_level: defaultLevel, comments_enabled, access_groups, ...fields } = data;
+    const groups = data.visibility === 'groups' ? { access_groups } : {};
     const link = data.type === 'link';
     // The server refuses the switch of the comments for the other types
     const commentsSwitch = canHoldLessonComments(data.type) ? { comments_enabled } : {};
@@ -226,12 +244,12 @@ export function SpaceDialog({
           visibility: data.visibility,
           posting_policy: data.posting_policy,
           space_group_cuid: data.space_group_cuid,
-          ...(data.visibility === 'groups' ? { access_groups: data.access_groups } : {}),
+          ...groups,
           ...(link ? { url } : {}),
           ...commentsSwitch,
           ...(defaultLevelChanged && defaultLevel ? { default_notification_level: defaultLevel } : {}),
         })
-      : await knowiiApiClient.communities.spaces.create(communityCuid, link ? { ...fields, url } : { ...fields, ...commentsSwitch });
+      : await knowiiApiClient.communities.spaces.create(communityCuid, { ...fields, ...groups, ...(link ? { url } : commentsSwitch) });
 
     if (result.ok) {
       if (space) {
@@ -247,7 +265,7 @@ export function SpaceDialog({
       onSaved(result.data);
       close();
     } else {
-      const beside = refusalBesideFields(result, FIELDS_WITH_ERROR, form.setError);
+      const beside = refusalBesideFields(result, fieldsWithError(data), form.setError);
       refused();
       if (beside !== null) {
         showToast({ severity: 'error', summary: beside });
@@ -282,6 +300,7 @@ export function SpaceDialog({
       }
       // Escape, a click outside and "Cancel" ask before they lose the changes (#1563). A save closes without a question.
       hasUnsavedChanges={hasUnsavedChanges}
+      sending={form.formState.isSubmitting}
       footer={
         <>
           <DialogCloseButton>Cancel</DialogCloseButton>
@@ -483,12 +502,26 @@ export function SpaceDialog({
               className="sm:col-span-6"
               aria-describedby="space-access-groups-help"
             >
-              <legend className="block text-sm font-bold text-primary">Access groups that can read</legend>
+              <legend id="space-access-groups-title" tabIndex={-1} className="block text-sm font-bold text-primary">
+                Access groups that can read
+              </legend>
               <p id="space-access-groups-help" className="text-xs text-muted">
                 The owner and the admins always see the space. The access groups of its space group open it too. Manage the groups in the
                 settings of the community.
               </p>
-              {accessGroups === null ? (
+              {accessGroups === null && (groupsFailed || groupTries > 0) ? (
+                <div className="mt-2">
+                  <LoadError
+                    message="The access groups did not load."
+                    retrying={!groupsFailed}
+                    onRetry={() => {
+                      setGroupsFailed(false);
+                      setGroupTries((all) => all + 1);
+                    }}
+                    focusAfterLoad={() => document.getElementById('space-access-groups-title')}
+                  />
+                </div>
+              ) : accessGroups === null ? (
                 <p className="mt-2 text-sm text-muted">Loading the access groups…</p>
               ) : accessGroups.length === 0 ? (
                 <p className="mt-2 text-sm">This community has no access group yet. Create one in the settings first.</p>

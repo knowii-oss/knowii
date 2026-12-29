@@ -39,12 +39,7 @@ const ARGUMENTS: Record<string, unknown[]> = {
 };
 
 // They give no words: an address, or nothing instead of an answer
-const WITHOUT_WORDS = [
-  'communities.events.calendarFileUrl',
-  'communities.materials.downloadUrl',
-  'communities.members.search',
-  'markdown.preview',
-];
+const WITHOUT_WORDS = ['communities.events.calendarFileUrl', 'communities.materials.downloadUrl', 'markdown.preview'];
 
 // Later (#1972): the words of the live room come with its screen
 const LATER = 'communities.events.room.';
@@ -135,10 +130,8 @@ describe('the words of a refusal, for every function of the client', () => {
     expect(words.filter(([, text]) => text !== REFUSAL_WORDS.noAnswer)).toEqual([]);
   });
 
-  it('says what did not work after an answer that is not one of the server', async () => {
-    expect(outsideThePattern(await wordsOfEach(() => Promise.resolve(new Response('<html>Bad Gateway</html>', { status: 502 }))))).toEqual(
-      [],
-    );
+  it.each([200, 502])('says what did not work after an answer that is not one of the server (%i)', async (status) => {
+    expect(outsideThePattern(await wordsOfEach(() => Promise.resolve(new Response('<html>A page</html>', { status }))))).toEqual([]);
   });
 
   it.each([400, 401, 403, 404, 409, 422, 429, 503])('keeps the words that the server wrote for the person (%i)', async (status) => {

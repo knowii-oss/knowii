@@ -28,6 +28,10 @@ export interface MarkdownEditorProps {
   maxLength?: number;
   placeholder?: string;
   disabled?: boolean;
+  /**
+   * The text cannot change for now, and the field keeps the focus: a form that goes away with the answer is on its way
+   */
+  readOnly?: boolean;
   invalid?: boolean;
   'aria-describedby'?: string | undefined;
   /**
@@ -144,6 +148,7 @@ export function MarkdownEditor({
   maxLength,
   placeholder,
   disabled = false,
+  readOnly = false,
   invalid = false,
   'aria-describedby': ariaDescribedBy,
   toolbarExtra,
@@ -156,6 +161,7 @@ export function MarkdownEditor({
   ref,
 }: MarkdownEditorProps) {
   const baseId = useId();
+  const isLocked = disabled || readOnly;
   const [tab, setTab] = useState<Tab>('write');
   // An error is about the text: the editor shows it again, so that the focus can go there (`useFocusOnRefusal`)
   const [wasInvalid, setWasInvalid] = useState(invalid);
@@ -270,7 +276,7 @@ export function MarkdownEditor({
 
   const format = (command: MarkdownFormat) => {
     const textarea = textareaRef.current;
-    if (!textarea || disabled) {
+    if (!textarea || isLocked) {
       return;
     }
     const result = applyMarkdownFormat({ value, selectionStart: textarea.selectionStart, selectionEnd: textarea.selectionEnd }, command);
@@ -644,7 +650,7 @@ export function MarkdownEditor({
                 type="button"
                 aria-label={item.shortcut ? `${item.label} (${item.shortcut})` : item.label}
                 title={item.shortcut ? `${item.label} (${item.shortcut})` : item.label}
-                disabled={disabled}
+                disabled={isLocked}
                 onClick={() => format(item.format)}
                 className="flex size-8 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-overlay/10 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -657,7 +663,7 @@ export function MarkdownEditor({
                   type="button"
                   aria-label="Add images"
                   title={`Add images (or paste them, or drop them on the text), up to ${MAX_IMAGES_PER_INSERT} at a time`}
-                  disabled={disabled}
+                  disabled={isLocked}
                   onClick={() => fileInputRef.current?.click()}
                   className="flex size-8 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-overlay/10 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
                 >
@@ -682,7 +688,7 @@ export function MarkdownEditor({
               type="button"
               aria-label="Add a video"
               title="Add a YouTube or Vimeo video"
-              disabled={disabled}
+              disabled={isLocked}
               onClick={() => setPendingVideo({ url: '', error: null, position: textareaRef.current?.selectionStart ?? value.length })}
               className="flex size-8 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-overlay/10 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -775,6 +781,7 @@ export function MarkdownEditor({
               maxLength={maxLength}
               placeholder={placeholder}
               disabled={disabled}
+              readOnly={readOnly}
               aria-invalid={invalid || undefined}
               aria-describedby={ariaDescribedBy}
               {...(enterKeyHint ? { enterKeyHint } : {})}

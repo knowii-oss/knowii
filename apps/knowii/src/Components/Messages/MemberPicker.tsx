@@ -3,7 +3,7 @@ import { Combobox, ComboboxInput, ComboboxOption, ComboboxOptions, Label } from 
 import type { Author } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import { FaXmark } from 'react-icons/fa6';
-import { Avatar, cn, useFocusAfterRender } from '@/Components/ui';
+import { Avatar, cn, InputError, useFocusAfterRender } from '@/Components/ui';
 
 export interface MemberPickerProps {
   communityCuid: string;
@@ -54,6 +54,8 @@ export function MemberPicker({
 }: MemberPickerProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Author[]>([]);
+  // A search that did not work found nobody, which is no answer: the member can exist
+  const [searchError, setSearchError] = useState<string | undefined>(undefined);
   const inputRef = useRef<HTMLInputElement>(null);
   const focusAfterRender = useFocusAfterRender();
 
@@ -66,7 +68,13 @@ export function MemberPicker({
     const timer = setTimeout(() => {
       void knowiiApiClient.communities.members
         .search(communityCuid, trimmed, SUGGESTIONS + excludeCuids.length, controller.signal)
-        .then(setResults);
+        .then((result) => {
+          if (controller.signal.aborted) {
+            return;
+          }
+          setResults(result.ok ? result.data : []);
+          setSearchError(result.ok ? undefined : result.message);
+        });
     }, 150);
     return () => {
       clearTimeout(timer);
@@ -134,6 +142,7 @@ export function MemberPicker({
           aria-describedby={errorId ? `${id}-hint ${errorId}` : `${id}-hint`}
         />
       </div>
+      {query.trim() !== '' && <InputError className="mt-1" message={searchError} />}
       <p id={`${id}-hint`} className="mt-1 text-xs text-muted">
         {hint ?? `Up to ${max} members. Type a name, then choose with the arrows and Enter.`}
       </p>

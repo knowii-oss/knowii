@@ -272,6 +272,10 @@ describe('the decision of the team on a report (#1394, design 6.4 point 6)', () 
       await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
       await waitFor(() => expect(screen.queryByText('You can no longer decide on this report.')).not.toBeInTheDocument());
     }
+    // The server can refuse a part of the decision only, and says which one
+    decide.mockResolvedValue({ ok: false, status: 403, message: 'You cannot remove this member', errors: {}, isRule: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('You cannot remove this member'));
     await expectNoAxeViolations();
   });
 

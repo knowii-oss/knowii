@@ -129,6 +129,18 @@ export function refusalWords(status: number, failureMessage: string): string {
 }
 
 /**
+ * What a person reads after a refusal: the words that the server wrote for them, else the ones of the application. For the calls that do
+ * not go through this client too (the password question, the second factor).
+ *
+ * @param body The JSON of the answer
+ */
+export function wordsOfRefusal(status: number, body: unknown, failureMessage: string): { message: string; isRule: boolean } {
+  const envelope = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+  const words = wordsOfServer(status, envelope, fieldErrors(envelope['errors']));
+  return { message: words ?? refusalWords(status, failureMessage), isRule: words !== null };
+}
+
+/**
  * What the server answered, before the `data` is parsed: nothing (204), or the envelope with its message
  */
 type ApiAnswer =
@@ -153,21 +165,23 @@ async function callApi(method: ApiMethod, url: string, failureMessage: string, b
       return { ok: true, status: response.status, message: '', envelope: null };
     }
 
-    // A refusal without JSON (the page of a proxy) is a refusal with its status, not a lost connection
-    const json: unknown = await (response.ok ? response.json() : response.json().catch(() => null));
+    // An answer without JSON (the page of a proxy) keeps its status: the server was reached, so it is not a lost connection
+    const json: unknown = await response.json().catch(() => null);
     const envelope = typeof json === 'object' && json !== null ? (json as Record<string, unknown>) : {};
 
     if (!response.ok) {
-      const errors = fieldErrors(envelope['errors']);
-      const words = wordsOfServer(response.status, envelope, errors);
+      const { message, isRule } = wordsOfRefusal(response.status, envelope, failureMessage);
       return {
         ok: false,
         status: response.status,
-        message: words ?? refusalWords(response.status, failureMessage),
-        errors,
+        message,
+        errors: fieldErrors(envelope['errors']),
         envelope,
-        ...(words === null ? {} : { isRule: true }),
+        ...(isRule ? { isRule } : {}),
       };
+    }
+    if (json === null) {
+      return { ok: false, status: response.status, message: failureMessage, errors: {}, envelope: null };
     }
 
     const message = typeof envelope['message'] === 'string' && envelope['message'] !== '' ? envelope['message'] : failureMessage;

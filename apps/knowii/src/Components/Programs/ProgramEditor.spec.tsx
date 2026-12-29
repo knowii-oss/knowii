@@ -454,6 +454,11 @@ describe('a first program', () => {
     [refusal(500, 'We could not publish the program. Try again.'), 'Saved as a draft. We could not publish the program. Try again.'],
     // A rule of the server, with any status
     [{ ...refusal(403, 'Your plan has 3 programs.'), isRule: true as const }, 'Saved as a draft. Not published: Your plan has 3 programs.'],
+    // The message is general, and the field says what to do
+    [
+      { ...refusal(422, 'The program cannot be published yet'), errors: { groups: ['Choose at least one group.'] }, isRule: true as const },
+      'Saved as a draft. Not published: Choose at least one group.',
+    ],
   ])('stays a draft with everything in it when the publication fails: %o', async (answer, words) => {
     const { user } = open(three());
     calls.publish.mockResolvedValueOnce(answer);

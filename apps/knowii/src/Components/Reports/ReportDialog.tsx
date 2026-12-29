@@ -37,6 +37,7 @@ import {
   reportThis,
   whoSees,
 } from './report-words';
+import { refusalBesideFields } from '@/refusal-words';
 
 export interface ReportDialogProps {
   open: boolean;
@@ -144,16 +145,10 @@ function FormDialog({ open, community, target, operator, onClose, onAfterClose, 
       setFailure(noLongerThere(target.kind));
       return;
     }
-    let onField = false;
-    for (const field of ['reason', 'text', 'good_faith'] as const) {
-      const message = result.errors[field]?.[0];
-      if (message) {
-        onField = true;
-        setError(field, { type: 'server', message });
-      }
-    }
     // A limit, a refusal: the words of the server
-    setFailure(onField ? null : result.message);
+    setFailure(
+      refusalBesideFields(result, ['reason', 'text', 'good_faith'], (field, { message }) => setError(field, { type: 'server', message })),
+    );
     refused();
   }, refused);
 
@@ -165,6 +160,7 @@ function FormDialog({ open, community, target, operator, onClose, onAfterClose, 
       title={reportThis(target.kind)}
       description={whoSees(community.name, authorName)}
       hasUnsavedChanges={text.trim() !== '' && !sending && !gone}
+      sending={sending}
       footer={
         <>
           {/* "Send report" had the focus and goes: a new "Close" takes it */}

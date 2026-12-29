@@ -5,7 +5,7 @@ import type { CommunityMember } from '@knowii/common';
 import { knowiiApiClient, useAppData } from '@knowii/common';
 import ActionSection from '@/Components/ActionSection';
 import type { SelectOption } from '@/Components/ui';
-import { Button, Dialog, InputError, PasswordInput, Select, Spinner, TextInput, sentence } from '@/Components/ui';
+import { Button, Dialog, InputError, PasswordInput, Select, Spinner, TextInput, sentence, LoadError } from '@/Components/ui';
 import { wordsBesideFields } from '@/refusal-words';
 
 interface Props {
@@ -38,6 +38,9 @@ export default function TransferOwnershipForm({ communityCuid, communityName, re
 
   const [open, setOpen] = useState(false);
   const [admins, setAdmins] = useState<CommunityMember[] | null>(null);
+  // The list did not come: never "no admin", which a failed load does not know (#1595)
+  const [adminsFailed, setAdminsFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   const [memberCuid, setMemberCuid] = useState<string | null>(null);
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
@@ -54,9 +57,8 @@ export default function TransferOwnershipForm({ communityCuid, communityName, re
       if (cancelled) {
         return;
       }
+      setAdminsFailed(!result.ok);
       if (!result.ok) {
-        setAdmins([]);
-        showToast({ severity: 'error', summary: result.message });
         return;
       }
       const found = result.data.items.filter((member) => member.role === 'admin');
@@ -66,7 +68,7 @@ export default function TransferOwnershipForm({ communityCuid, communityName, re
     return () => {
       cancelled = true;
     };
-  }, [open, communityCuid, refreshKey, showToast]);
+  }, [open, communityCuid, refreshKey, tries]);
 
   // The admins are there: the focus goes to the first field (the dialog holds it while the list loads)
   const hasLoadedAdmins = admins !== null && admins.some((member) => member.role === 'admin');
@@ -111,6 +113,8 @@ export default function TransferOwnershipForm({ communityCuid, communityName, re
     setErrors({});
     setMemberCuid(null);
     setAdmins(null);
+    setAdminsFailed(false);
+    setTries(0);
   };
 
   const transfer: FormEventHandler = async (event) => {
@@ -176,14 +180,27 @@ export default function TransferOwnershipForm({ communityCuid, communityName, re
           </>
         }
       >
-        {loading && (
+        {loading && (adminsFailed || tries > 0) && (
+          <LoadError
+            message="The admins of the community did not load."
+            retrying={!adminsFailed}
+            onRetry={() => {
+              setAdminsFailed(false);
+              setTries((all) => all + 1);
+            }}
+            // With an admin, the first field takes the focus
+            focusAfterLoad={() => document.getElementById('transfer-ownership-none')}
+          />
+        )}
+
+        {loading && !adminsFailed && tries === 0 && (
           <div className="flex justify-center py-6">
             <Spinner size="lg" label="Loading the admins" />
           </div>
         )}
 
         {!loading && !hasAdmins && (
-          <p className="text-sm" role="status">
+          <p id="transfer-ownership-none" tabIndex={-1} className="text-sm" role="status">
             This community has no admin. Make a member an admin first, in the members list: only an admin can become the owner.
           </p>
         )}

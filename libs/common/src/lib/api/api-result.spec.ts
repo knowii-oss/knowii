@@ -72,8 +72,9 @@ describe('apiRequest', () => {
     const page = (status: number) => vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('<html></html>', { status }));
     page(502);
     expect(await apiRequest('get', '/api', null, 'Failed')).toEqual({ ok: false, status: 502, message: 'Failed', errors: {} });
+    // The server was reached: the words are not those of a lost connection
     page(200);
-    expect(await apiRequest('get', '/api', null, 'Failed')).toEqual({ ok: false, status: 0, message: REFUSAL_WORDS.noAnswer, errors: {} });
+    expect(await apiRequest('get', '/api', null, 'Failed')).toEqual({ ok: false, status: 200, message: 'Failed', errors: {} });
   });
 
   it('sends the HTTP method in uppercase (fetch does not normalize PATCH)', async () => {

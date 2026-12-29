@@ -184,6 +184,8 @@ export function PageEditor({ open, communityCuid, spaceCuid, spaceName, mode = '
       description={mode === 'section' ? 'A section is a heading for the lessons or pages that follow it.' : undefined}
       // Escape, a click outside and "Cancel" ask before they lose the text (#1563). A save closes without a question.
       hasUnsavedChanges={form.formState.isDirty && !form.formState.isSubmitting}
+      sending={form.formState.isSubmitting}
+      keepsText={mode !== 'section'}
       footer={
         <>
           <DialogCloseButton>Cancel</DialogCloseButton>

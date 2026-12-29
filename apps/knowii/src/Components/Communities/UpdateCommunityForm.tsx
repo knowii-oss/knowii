@@ -26,6 +26,7 @@ import {
 import CommunityIcon from './CommunityIcon';
 import { CommunityNameStatus } from './CommunityNameStatus';
 import { useCommunityNameAvailability } from './use-community-name-availability';
+import { refusalBesideFields } from '@/refusal-words';
 
 export interface UpdateCommunityFormProps {
   community: Community;
@@ -70,18 +71,10 @@ export function UpdateCommunityForm({ community, onSaved }: UpdateCommunityFormP
   const onSubmit = form.handleSubmit(async (data) => {
     const result = await knowiiApiClient.communities.update(community.cuid, data);
     if (!result.ok) {
-      let fieldError = false;
-      for (const [field, messages] of Object.entries(result.errors)) {
-        const known = FIELDS.find((name) => name === field);
-        if (known && messages[0]) {
-          form.setError(known, { message: messages[0] });
-          fieldError = true;
-        }
-      }
-      if (fieldError) {
-        refused();
-      } else {
-        showToast({ severity: 'error', summary: result.message });
+      const beside = refusalBesideFields(result, FIELDS, form.setError);
+      refused();
+      if (beside !== null) {
+        showToast({ severity: 'error', summary: beside });
       }
       return;
     }

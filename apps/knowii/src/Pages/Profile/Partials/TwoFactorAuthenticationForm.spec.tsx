@@ -139,12 +139,14 @@ describe('TwoFactorAuthenticationForm', () => {
 
   it.each([
     [null, 'Show the QR code', '/two-factor.qr-code', 'We could not load the code to scan. Try again.'],
+    // One part of the set-up is missing: the button stays, so that the next try loads all of it
+    [null, 'Show the QR code', '/two-factor.secret-key', 'We could not load the code to scan. Try again.'],
     ['2026-11-09T10:00:00Z', 'Show the recovery codes', '/two-factor.recovery-codes', 'We could not load the recovery codes. Try again.'],
   ])('says it when a part does not load, and the button stays (confirmed: %s)', async (confirmedAt, button, broken, words) => {
     user = { two_factor_enabled: true, two_factor_confirmed_at: confirmedAt };
     vi.mocked(axios.get).mockImplementation((url: string) =>
       url === broken
-        ? Promise.reject(new Error('Network Error'))
+        ? Promise.reject(Object.assign(new Error('Server Error'), { response: { status: 500 } }))
         : Promise.resolve({ data: { confirmed: true, svg: '', secretKey: 'KEY' } }),
     );
     renderForm();
@@ -153,5 +155,46 @@ describe('TwoFactorAuthenticationForm', () => {
 
     expect(await screen.findByText(words)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: button })).toBeInTheDocument();
+  });
+
+  describe('new recovery codes', () => {
+    const show = async () => {
+      user = { two_factor_enabled: true, two_factor_confirmed_at: '2026-11-09T10:00:00Z' };
+      let codes: () => Promise<unknown> = () => Promise.resolve({ data: ['old-code'] });
+      vi.mocked(axios.get).mockImplementation((url: string) =>
+        url === '/two-factor.recovery-codes' ? codes() : Promise.resolve({ data: { confirmed: true } }),
+      );
+      renderForm();
+      await userEvent.click(screen.getByRole('button', { name: 'Show the recovery codes' }));
+      expect(await screen.findByText('old-code')).toBeInTheDocument();
+      return (next: () => Promise<unknown>) => (codes = next);
+    };
+
+    it('keeps the old codes on the screen when the server makes no new ones', async () => {
+      await show();
+      vi.mocked(axios.post).mockRejectedValueOnce({ response: { status: 500 } });
+
+      await userEvent.click(screen.getByRole('button', { name: 'New recovery codes' }));
+
+      expect(await screen.findByText('We could not make new recovery codes. Try again.')).toBeInTheDocument();
+      expect(screen.getByText('old-code')).toBeInTheDocument();
+    });
+
+    it('takes the old codes away when the new ones are made and do not load: the old ones open nothing any more', async () => {
+      const answerWith = await show();
+      answerWith(() => Promise.reject(new Error('Network Error')));
+
+      await userEvent.click(screen.getByRole('button', { name: 'New recovery codes' }));
+
+      expect(
+        await screen.findByText('Your new recovery codes are ready, but we could not show them. Choose "Show the recovery codes".'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText('old-code')).not.toBeInTheDocument();
+      const button = screen.getByRole('button', { name: 'Show the recovery codes' });
+      await waitFor(() => expect(button).toHaveFocus());
+      answerWith(() => Promise.resolve({ data: ['new-code'] }));
+      await userEvent.click(button);
+      expect(await screen.findByText('new-code')).toBeInTheDocument();
+    });
   });
 });

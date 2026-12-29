@@ -527,6 +527,56 @@ describe('Dialog with unsaved changes (#1563)', () => {
   });
 });
 
+describe('Dialog while its form is on its way (#1595)', () => {
+  const show = (sending: boolean) => {
+    const onClose = vi.fn();
+    render(
+      <Dialog open onClose={onClose} title="New post" sending={sending} footer={<DialogCloseButton>Cancel</DialogCloseButton>}>
+        <input aria-label="Title" autoFocus />
+      </Dialog>,
+    );
+    return onClose;
+  };
+
+  it.each([
+    [true, 0],
+    [false, 1],
+  ])('closes with no key and no button before the answer (sending: %s)', async (sending, count) => {
+    const onClose = show(sending);
+    const title = await screen.findByLabelText('Title');
+    await waitFor(() => expect(title).toHaveFocus());
+
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(count);
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(count * 2);
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    expect(cancel.hasAttribute('disabled')).toBe(sending);
+    await userEvent.click(cancel);
+    expect(onClose).toHaveBeenCalledTimes(count * 3);
+  });
+});
+
+describe('a reload while a dialog holds a text (#1595)', () => {
+  it.each([
+    ['asks', { hasUnsavedChanges: true }, true],
+    ['asks nothing without a change', { hasUnsavedChanges: false }, false],
+    ['asks nothing when the browser keeps the text', { hasUnsavedChanges: true, keepsText: true }, false],
+    ['asks nothing when the dialog is closed', { hasUnsavedChanges: true, open: false }, false],
+  ])('%s', (_what, props, asks) => {
+    const { unmount } = render(<Dialog open onClose={() => undefined} title="New post" {...props} />);
+    const reload = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    expect(reload()).toBe(asks);
+    unmount();
+    expect(reload()).toBe(false);
+  });
+});
+
 describe('Drawer', () => {
   it('is a named dialog with a close button', async () => {
     const onClose = vi.fn();
