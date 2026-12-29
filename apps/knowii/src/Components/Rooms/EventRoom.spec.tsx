@@ -9,7 +9,9 @@ import { EVENT_START } from '@/test-utils/events';
 import { ROOM_IDS, refused } from '@/test-utils/false-room-api';
 import type { RoomWorld } from '@/test-utils/room-page';
 import { endRoomWorld, passes, roomEvent, show, startRoomWorld } from '@/test-utils/room-page';
-import { EventRoom, isRoomFirst } from './EventRoom';
+import { EventRoom } from './EventRoom';
+import { isRoomFirst } from './live-room';
+import { ROOM_DEVICES_KEY } from './room-devices';
 
 vi.mock('@inertiajs/react', () => ({
   usePage: () => ({ props: { auth: { user: { cuid: 'u1', name: 'Ada Lovelace', username: 'ada', avatar_url: null } } } }),
@@ -33,7 +35,11 @@ const back = async () => {
 };
 
 // As main.tsx, before the application
-beforeAll(() => startHistoryMoves());
+beforeAll(async () => {
+  startHistoryMoves();
+  // The file of the door is there: the tests do not wait for it
+  await import('./RoomFrame');
+});
 beforeEach(() => {
   world = startRoomWorld();
 });
@@ -86,6 +92,17 @@ describe('the live room on the page of an event (#1933)', () => {
     await press('Open the room');
     expect(screen.getByRole('dialog', { name: /Before you go in/ })).toBeVisible();
     expect(world.session.getState().step).toBe('page');
+  });
+
+  it('turns nothing on when the person went to another page before the door came', async () => {
+    localStorage.setItem(ROOM_DEVICES_KEY, JSON.stringify({ camera: { id: 'camera-1', off: false } }));
+    world.api.openRoom();
+    const { unmount } = await show(block());
+    fireEvent.click(screen.getByRole('button', { name: 'Join' }));
+    expect(screen.getByRole('button', { name: /Join/ })).toHaveAttribute('aria-busy', 'true');
+    unmount();
+    await passes(200);
+    expect(world.browser.asked).toEqual([]);
   });
 
   it('says that the rooms do not answer, and shows nothing to a person who may not know the room', async () => {

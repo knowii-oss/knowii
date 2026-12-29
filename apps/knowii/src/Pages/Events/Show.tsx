@@ -42,7 +42,8 @@ import { programCrumb } from '@/Components/Programs/program-crumb';
 import { StepEnd } from '@/Components/Programs/StepEnd';
 import { useProgramBeside } from '@/Components/Programs/use-program-beside';
 import { WithProgram } from '@/Components/Programs/WithProgram';
-import { EventRoom, isInLiveRoom, isRoomFirst } from '@/Components/Rooms/EventRoom';
+import { isInLiveRoom, isRoomFirst } from '@/Components/Rooms/live-room';
+import { LiveRoom } from '@/Components/Rooms/LiveRoom';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import { answersOfReload } from '@/Components/Spaces/refused-reload';
 import { SHELL_RELOAD_GAP_MS, useSpacedRun } from '@/Components/Spaces/use-spaced-run';
@@ -263,7 +264,7 @@ export default function EventPage({
   );
 
   // The key keeps the session of the reader when the block moves
-  const room = isMember && <EventRoom key="room" event={event} ids={[community.cuid, space.cuid, event.cuid]} now={now} />;
+  const room = isMember && <LiveRoom key="room" event={event} ids={[community.cuid, space.cuid, event.cuid]} now={now} />;
   const isRoomBeforeDetails = isRoomFirst(event, now);
 
   return (
