@@ -152,6 +152,11 @@ test('the browser stores no JSON answer for a person who is signed in, on any ro
         if (! in_array('GET', $route->methods(), true) || ($withToken && ! str_starts_with($route->uri(), 'api/'))) {
             continue;
         }
+        // A route of the administrators of the instance does not exist for this person: it answers as an unknown address, with the
+        // same headers. An administrator gets "no-store" (#1910, PlanGrantApiTest)
+        if (str_starts_with($route->uri(), 'api/v1/instance/')) {
+            continue;
+        }
         $address = '/'.preg_replace_callback('/\{(\w+)\??\}/', static fn (array $m): string => $values[$m[1]] ?? hiddenMissingCuid(), $route->uri());
         $answer = signedInAsk($member['member'], $address, $token);
         if (! str_contains((string) $answer->headers->get('Content-Type'), 'json')) {

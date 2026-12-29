@@ -23,6 +23,7 @@ use App\Http\Middleware\EndOutdatedSessions;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Jobs\EndRooms;
 use App\Models\AccessGroup;
+use App\Models\CommunityPlanGrant;
 use App\Models\CommunityResource;
 use App\Models\Event as EventModel;
 use App\Models\Page;
@@ -76,6 +77,8 @@ beforeEach(function () {
     $events = Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Events, 'visibility' => KnowiiSpaceVisibility::Members]);
     $this->roomEvent = EventModel::factory()->inSpace($events)->withRoom()->create(['host_id' => $this->c['owner']->id]);
     $this->roomSession = RoomSession::factory()->of($this->roomEvent)->create();
+    // A plan that was given by hand (#1910)
+    $this->planGrant = CommunityPlanGrant::query()->create(['community_id' => $this->community->id, 'plan_key' => 'oak', 'reason' => 'Pilot', 'starts_on' => now()->toDateString()]);
 });
 
 /**
@@ -103,6 +106,7 @@ function switchAddress(string $uri): string
         '{community}' => test()->community->cuid, '{program}' => test()->program->cuid, '{stage}' => test()->stage->cuid,
         '{step}' => test()->step->cuid, '{course}' => test()->course->cuid,
         '{space}' => test()->roomEvent->space->cuid, '{event}' => test()->roomEvent->cuid, '{userCuid}' => test()->c['member']->cuid,
+        '{planGrant}' => test()->planGrant->cuid,
     ];
     $address = '/'.strtr($uri, $values);
     // A new parameter needs its value here: an address with a hole would give a 404 by itself
@@ -194,8 +198,9 @@ test('a feature that is off has no page, no route, no job, no command and no liv
             };
             $answer = switchVisit($role, $method, $address);
             $expected = switchVisit($role, $method, $unknown);
-            // The routes stay registered, so the API knows who is signed in and lets no browser store its answer
-            $storage = str_starts_with($address, '/api/') && $role !== 'visitor' ? ['no-store, private'] : $expected->headers->all('cache-control');
+            // The routes stay registered, so the API knows who is signed in and lets no browser store its answer. An address of the
+            // administrators of the instance has every header of an unknown one (#1910)
+            $storage = str_starts_with($address, '/api/') && ! str_starts_with($address, '/api/v1/instance/') && $role !== 'visitor' ? ['no-store, private'] : $expected->headers->all('cache-control');
             expect($answer->status())->toBe(404, "{$method} {$address} as {$role}")
                 ->and($answer->headers->all('cache-control'))->toBe($storage, "{$method} {$address} as {$role}")
                 ->and(switchPage($answer))->toBe(switchPage($expected), "{$method} {$address} as {$role}")
@@ -536,12 +541,14 @@ test('the abilities of a feature that is off are not offered, and a token keeps 
     $page = fn (): array => $this->get(route('api-tokens.index'))->assertOk()->inertiaProps();
     $this->actingAs($owner);
 
-    expect($page()['availablePermissions'])->toBe(Jetstream::$permissions)
+    // The ones of the administrators of the instance are for them only (#1910, PlanGrantApiTest)
+    $all = array_values(array_diff(Jetstream::$permissions, ['instance:read', 'instance:write']));
+    expect($page()['availablePermissions'])->toBe($all)
         ->and($page()['defaultPermissions'])->toBe(Jetstream::$defaultPermissions)
         ->and($page()['offPermissions'])->toBe([]);
 
     switchOff();
-    expect($page()['availablePermissions'])->toBe(array_values(array_diff(Jetstream::$permissions, ['programs:read', 'programs:write'])))
+    expect($page()['availablePermissions'])->toBe(array_values(array_diff($all, ['programs:read', 'programs:write'])))
         ->and($page()['defaultPermissions'])->not->toContain('programs:read')
         ->and($page()['offPermissions'])->toBe(['programs:read', 'programs:write'])
         ->and($page()['tokens'][0]['abilities'])->toBe(['posts:read', 'programs:read']);

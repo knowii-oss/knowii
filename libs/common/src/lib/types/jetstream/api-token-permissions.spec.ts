@@ -39,4 +39,11 @@ describe('the abilities of API tokens (ADR 0022)', () => {
     expect(API_TOKEN_PERMISSIONS).toContain('programs:write');
     expect(API_TOKEN_PERMISSION_LABELS['programs:write']).toBe('Create, change, publish and delete programs');
   });
+
+  it('says on both abilities of the instance that they are for its administrators (#1910)', () => {
+    expect(API_TOKEN_PERMISSION_LABELS['instance:read']).toBe('Read the plans of every community, as an administrator of this instance');
+    expect(API_TOKEN_PERMISSION_LABELS['instance:write']).toBe(
+      'Give and end the plans of communities, as an administrator of this instance',
+    );
+  });
 });

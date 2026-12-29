@@ -285,6 +285,15 @@ describe('ApiTokensPage', () => {
     await waitFor(() => expect(put).toHaveBeenCalledWith(expect.stringMatching(/\/8$/), { permissions: ['resources:read'] }));
   });
 
+  it('says of a permission of the administrators that the account cannot use it, and not that it is off (#1910)', async () => {
+    renderPage({ tokens: [{ ...extension, abilities: ['instance:write'] }], offPermissions: ['instance:write'] });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Permissions of Extension' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('checkbox', { name: /instance:write/ })).toHaveAccessibleName(/Your account cannot use this now/);
+    expect(within(dialog).queryByText('Off on this instance')).toBeNull();
+  });
+
   it('lists the tokens and deletes one after a confirmation (#689)', async () => {
     renderPage();
 

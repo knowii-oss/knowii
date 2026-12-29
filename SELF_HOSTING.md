@@ -482,8 +482,9 @@ php artisan plans:end <id> --reason="The help is over" --as=<address>    # plans
 3. `--as` names the administrator who does it: an account of `COMMUNITY_RESERVED_NAMES_OWNERS`, with a verified address. Without it, the record names nobody.
 4. **The owner gets an email with the reason**, for a plan that you give and for one that you end. So write the reason for them. The command says when no email goes: the address is not verified or refuses emails, or your mail budget is used up. Nothing sends this email later. No email goes when a last day passes: the first email named it. They never read who did it: it says "the team of" your site.
 5. The largest plan counts. A plan that you give again takes the place of the first one, so nothing is lost on the way.
-6. When a plan ends, the community keeps what it could do. So a plan that you gave to the wrong community cannot be taken back at once: `plans:end` ends it, and what it gave stays as "of before" for this community.
-7. The record stays until the community is deleted: the plan, the dates, the reasons and the account. The block `{{#feature plans}}` of the template of the privacy policy says it. Add it to your own text, and change its `updated` date.
+6. The API does the same as the commands (`/api/v1/instance/communities/{community}/plan-grants`), for an account of `COMMUNITY_RESERVED_NAMES_OWNERS` with a verified address, with the session or with a token that has `instance:read` and `instance:write`. The page "API tokens" offers these two to such an account only. For everybody else the address does not exist.
+7. When a plan ends, the community keeps what it could do. So a plan that you gave to the wrong community cannot be taken back at once: `plans:end` ends it, and what it gave stays as "of before" for this community.
+8. The record stays until the community is deleted: the plan, the dates, the reasons and the account. The block `{{#feature plans}}` of the template of the privacy policy says it. Add it to your own text, and change its `updated` date.
 
 ### Films of replays
 

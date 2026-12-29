@@ -1,0 +1,30 @@
+meta {
+  name: Instance - End a plan
+  type: http
+  seq: 328
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/instance/communities/nswswk8w8wso0ko8owwk8k0w/plan-grants/qswswk8w8wso0ko8owwk8k0w
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "reason": "The pilot is over"
+  }
+}
+
+docs {
+  End a plan that was given by hand, or an exemption (#1910): the same as `plans:end`. For an administrator of the instance: an account of `COMMUNITY_RESERVED_NAMES_OWNERS`, with a verified address. Everybody else gets the 404 of an address that does not exist, also without an account and with a token that has every ability. An instance without plans answers the same.
+
+  What the community could do until now is kept for it (`kept_plan`), so nothing stops today. The owner gets an email with the reason. `message` says when no email goes.
+
+  Token ability: `instance:write`, for an administrator. Answers 200 with what the `GET` gives, after the change. Errors: 400 without a reason, 404 for a plan of another community, 409 for a plan that ended already.
+}

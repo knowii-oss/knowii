@@ -297,6 +297,8 @@ export const API_TOKEN_PERMISSIONS = [
   'identities:read',
   'identities:write',
   'entitlements:read',
+  'instance:read',
+  'instance:write',
 ] as const;
 export type Permission = (typeof API_TOKEN_PERMISSIONS)[number];
 
@@ -342,6 +344,8 @@ export const API_TOKEN_PERMISSION_LABELS: Record<Permission, string> = {
   'identities:read': 'Read the provider accounts that you connected',
   'identities:write': 'Disconnect the provider accounts that you connected',
   'entitlements:read': 'Read what your connected account gives access to',
+  'instance:read': 'Read the plans of every community, as an administrator of this instance',
+  'instance:write': 'Give and end the plans of communities, as an administrator of this instance',
 };
 
 /**

@@ -1,0 +1,32 @@
+meta {
+  name: Instance - Give a plan
+  type: http
+  seq: 327
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/instance/communities/nswswk8w8wso0ko8owwk8k0w/plan-grants
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "plan": "standard",
+    "reason": "Pilot of the writing course",
+    "until": "2027-06-30"
+  }
+}
+
+docs {
+  Give a plan to a community, or everything as an exemption with the plan `all` (#1910): the same as `plans:give`. For an administrator of the instance: an account of `COMMUNITY_RESERVED_NAMES_OWNERS`, with a verified address. Everybody else gets the 404 of an address that does not exist, also without an account and with a token that has every ability. An instance without plans answers the same.
+
+  `reason` is for the owner of the community, who gets an email with it. `until` is the last day, in UTC, and counts in full; leave it out for a plan without a last day. The largest plan counts. The same plan again takes the place of the one that runs. `message` says when no email goes.
+
+  Token ability: `instance:write`, for an administrator. Answers 201 with what the `GET` gives, after the change. Errors: 400 for a plan that the file does not have, the first plan of the file, a reason that is missing or has more than one line, a last day in the past, and a personal community; 422 while the file does not have a plan that communities have.
+}

@@ -12,6 +12,21 @@ use Illuminate\Auth\Access\AuthorizationException;
  */
 final class InstanceAdministrators
 {
+    /**
+     * The abilities of an API token for the routes of the administrators
+     */
+    public const array ABILITIES = ['instance:read', 'instance:write'];
+
+    /**
+     * The abilities that this account is not offered
+     *
+     * @return list<string>
+     */
+    public static function abilitiesRefusedTo(User $user): array
+    {
+        return self::has($user) ? [] : self::ABILITIES;
+    }
+
     public static function has(?User $user): bool
     {
         return $user !== null && $user->hasVerifiedEmail() && in_array(mb_strtolower($user->email), self::addresses(), true);

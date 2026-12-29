@@ -1,0 +1,23 @@
+meta {
+  name: Instance - Plans given to a community
+  type: http
+  seq: 326
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/instance/communities/nswswk8w8wso0ko8owwk8k0w/plan-grants
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  The plan of a community, as an administrator of the instance reads it (#1910, ADR 0090): the same as `plans:show <short name>`. For an administrator of the instance: an account of `COMMUNITY_RESERVED_NAMES_OWNERS`, with a verified address. Everybody else gets the 404 of an address that does not exist, also without an account and with a token that has every ability. An instance without plans answers the same.
+
+  `plan` is the plan of now, `kept_plan` the larger plan of before that still counts (with `since`), `exemption` the line of the file of the plans. `plan` is null for a personal community. `grants` holds each plan that was given by hand, the newest one first: the plan, the reason, the days, who gave it and who ended it.
+
+  Token ability: `instance:read`, for an administrator.
+}

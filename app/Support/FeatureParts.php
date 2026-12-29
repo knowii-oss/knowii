@@ -124,7 +124,10 @@ final readonly class FeatureParts
                 commands: [SettlePlansCommand::class],
                 operatorCommands: [CheckPlansCommand::class, EndPlanCommand::class, GivePlanCommand::class, ShowPlansCommand::class],
                 mails: [PlanNotice::class],
-                words: ['plan'],
+                apiPaths: [ApiRoutes::INSTANCE_COMMUNITY_PLAN_GRANTS, ApiRoutes::INSTANCE_COMMUNITY_PLAN_GRANT],
+                // The routes of the administrators of the instance: all of them are about the plans so far
+                abilities: InstanceAdministrators::ABILITIES,
+                words: ['plan', 'instance:'],
                 // Which administrator gave a plan or ended it, and the reasons that they wrote
                 holdsPersonalData: static fn (): bool => CommunityPlanGrant::query()->exists(),
             ),

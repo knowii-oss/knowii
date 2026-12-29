@@ -419,6 +419,16 @@ class Community extends Model
     }
 
     /**
+     * The plans that were given by hand (#1910, ADR 0090). Named after the route parameter, for the scoped binding
+     *
+     * @return HasMany<CommunityPlanGrant, covariant $this>
+     */
+    final public function planGrants(): HasMany
+    {
+        return $this->hasMany(CommunityPlanGrant::class);
+    }
+
+    /**
      * The programs (#1861, ADR 0085). Named after the route parameter, for the scoped binding
      *
      * @return HasMany<Program, covariant $this>

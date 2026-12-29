@@ -105,7 +105,7 @@ const SA_PUBLIC_PARAMETERS = [
     'accessGrant', 'accessGroup', 'comment', 'community', 'communityInvitation', 'communitySlug', 'conversation', 'conversationCuid',
     'course',
     'event', 'eventSlug', 'fallbackPlaceholder', 'id', 'identityCuid', 'importCuid', 'invitation', 'invitationImport',
-    'inviteLink', 'lockedSpace', 'material', 'member', 'memberTag', 'message', 'moderationCase', 'notification', 'page', 'pageSlug', 'path', 'post',
+    'inviteLink', 'lockedSpace', 'material', 'member', 'memberTag', 'message', 'moderationCase', 'notification', 'page', 'pageSlug', 'path', 'planGrant', 'post',
     'postSlug', 'previewPage', 'program', 'programSlug', 'report', 'resource', 'resourceSlug', 'space', 'spaceGroup', 'spaceSlug', 'stage', 'step', 'userCuid', 'username',
 ];
 
