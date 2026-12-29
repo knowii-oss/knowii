@@ -376,9 +376,9 @@ export function CommentSection(props: CommentSectionProps) {
   const awaited = linked !== null && threadOf(comments, linked) === null ? linked : null;
 
   // The latest values for the hashchange listener, which is registered once
-  const latest = useRef({ ranges, comments, collapsed, changeCollapsed, counted });
+  const latest = useRef({ ranges, comments, collapsed, changeCollapsed, counted, editing });
   useEffect(() => {
-    latest.current = { ranges, comments, collapsed, changeCollapsed, counted };
+    latest.current = { ranges, comments, collapsed, changeCollapsed, counted, editing };
   });
 
   /**
@@ -714,6 +714,10 @@ export function CommentSection(props: CommentSectionProps) {
         ? { ...comment, body: result.data.body, body_html: result.data.body_html, edited_at: result.data.edited_at }
         : { ...comment, replies: comment.replies?.map(replace) };
     changeComments((threads) => threads.map(replace));
+    // A save ends its own edit only: the person can be in the edit of another comment by now
+    if (latest.current.editing?.cuid !== target.cuid) {
+      return null;
+    }
     setEditing(null);
     // The edit form goes away: the focus goes to the edited comment (#1624)
     focusAfterRender(() => commentElement(target.cuid));

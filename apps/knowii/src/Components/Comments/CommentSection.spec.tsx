@@ -1884,8 +1884,11 @@ describe('the words that a member did not send (#1589)', () => {
 });
 
 describe('an image that waits in a reply or in an edit (#1581)', () => {
-  const addImage = (form: HTMLElement) =>
-    userEvent.upload(form.querySelector('input[type=file]') as HTMLInputElement, new File(['x'], 'a.png', { type: 'image/png' }));
+  const addImage = async (form: HTMLElement) => {
+    await userEvent.upload(form.querySelector('input[type=file]') as HTMLInputElement, new File(['x'], 'a.png', { type: 'image/png' }));
+    // The description gets the focus a moment later: a press before it would lose the focus to it
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Image description (alt text)' })).toHaveFocus());
+  };
   const image = () => screen.queryByRole('button', { name: 'Remove the image' });
   beforeEach(() => {
     // The threads that a person closed
@@ -1900,8 +1903,6 @@ describe('an image that waits in a reply or in an edit (#1581)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Reply to Ada' }));
     const field = screen.getByRole('textbox', { name: 'Reply to Ada' });
     await addImage(screen.getByRole('form', { name: 'Reply to Ada' }));
-    // The editor gives the focus to the description a moment after the file is chosen
-    await waitFor(() => expect(screen.getByRole('textbox', { name: /^Image description/ })).toHaveFocus());
 
     for (const name of ['Reply to Bob', 'Collapse the thread of Ada', 'Collapse all']) {
       field.blur();
@@ -1937,5 +1938,51 @@ describe('an image that waits in a reply or in an edit (#1581)', () => {
     await userEvent.click(image() as HTMLElement);
     await edit('c2');
     expect(screen.getByRole('textbox', { name: 'Edit your comment' })).toHaveValue('Second');
+  });
+
+  it('ends its own edit only, when a save comes back: the edit of another comment stays, with its words and the focus', async () => {
+    let answer: (saved: Comment) => void = () => undefined;
+    vi.spyOn(knowiiApiClient.communities.comments, 'update').mockReturnValueOnce(
+      new Promise((resolve) => (answer = (data) => resolve({ ok: true, message: '', data }))),
+    );
+    renderSection({ initialComments: [comment('c1', ada, 'First'), comment('c2', ada, 'Second')] });
+    const edit = (cuid: string) =>
+      chooseInMenu('the comment by Ada', 'Edit', within(document.getElementById(`comment-${cuid}`) as HTMLElement));
+    const box = () => screen.getByRole('textbox', { name: 'Edit your comment' });
+    await edit('c1');
+    fireEvent.change(box(), { target: { value: 'First, again' } });
+    const save = screen.getByRole('button', { name: 'Save' });
+    await waitFor(() => expect(save).toBeEnabled());
+    await userEvent.click(save);
+    await edit('c2');
+    const field = box();
+    fireEvent.change(field, { target: { value: 'Second, again' } });
+    await waitFor(() => expect(field).toHaveFocus());
+
+    await act(async () => answer(comment('c1', ada, 'First, again')));
+    expect(document.getElementById('comment-c1')).toHaveTextContent('First, again');
+    expect(box()).toBe(field);
+    expect(field).toHaveValue('Second, again');
+    expect(field).toHaveFocus();
+  });
+
+  it('leaves the focus in the description of an image that the person chose while the comment was on its way', async () => {
+    let answer: (saved: Comment) => void = () => undefined;
+    vi.spyOn(knowiiApiClient.communities.comments, 'create').mockReturnValueOnce(
+      new Promise((resolve) => (answer = (data) => resolve({ ok: true, message: '', data }))),
+    );
+    renderSection();
+    const form = screen.getByRole('form', { name: 'Write a comment' });
+    await userEvent.type(within(form).getByRole('textbox', { name: 'Write a comment' }), 'Hello');
+    await userEvent.click(within(form).getByRole('button', { name: 'Comment' }));
+    await addImage(form);
+    const description = screen.getByRole('textbox', { name: /^Image description/ });
+    await userEvent.keyboard('A tr');
+
+    await act(async () => answer(comment('c9', ada, 'Hello')));
+    // The focus of the field comes a moment after the answer
+    await userEvent.keyboard('ee');
+    expect(description).toHaveValue('A tree');
+    expect(within(form).getByRole('textbox', { name: 'Write a comment' })).toHaveValue('');
   });
 });

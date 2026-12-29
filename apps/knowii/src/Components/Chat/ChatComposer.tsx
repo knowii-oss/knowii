@@ -106,6 +106,11 @@ export function ChatComposer({
     sayHold.current = onHold;
   });
   const holds = waits !== null;
+  // For the end of a send, which comes after the render that started it
+  const holdsNow = useRef(holds);
+  useEffect(() => {
+    holdsNow.current = holds;
+  }, [holds]);
   useEffect(() => {
     if (!holds) {
       return;
@@ -185,8 +190,9 @@ export function ChatComposer({
       typed.set(left);
       if (textarea.current) {
         onTypingChange?.(left.trim() !== '');
-        // Not when the member went on to the other field of the page meanwhile (the room and a thread are side by side)
-        if (document.activeElement === document.body || container.current?.contains(document.activeElement)) {
+        // Not when the member went on meanwhile, to the description of an image or to the other field of the page (the room and a
+        // thread are side by side)
+        if (!holdsNow.current && (document.activeElement === document.body || container.current?.contains(document.activeElement))) {
           textarea.current.focus();
           if (document.activeElement !== textarea.current) {
             // Sent from the preview: the field shows again after this render

@@ -169,7 +169,7 @@ export function ChatRoom(props: ChatRoomProps) {
   // Finds the element that gets the focus once the delete dialog is closed (#1585)
   const focusAfterDeletion = useRef<(() => HTMLElement | null) | null>(null);
   const [deleteFrom, setDeleteFrom] = useState<Place>('room');
-  const latest = useRef({ editing, threadCuid: null as string | null, threadLoaded: false });
+  const latest = useRef({ editing, threadCuid: null as string | null, threadLoaded: false, threadHolds: false });
   const findMessage = useCallback((cuid: string) => feedNow.current.messages.find((message) => message.cuid === cuid) ?? null, []);
   const {
     thread,
@@ -315,7 +315,7 @@ export function ChatRoom(props: ChatRoomProps) {
   }, [tabVisible, returns, newestCuid, newestReplyCuid, lastCuid, lastReplyCuid, currentUserCuid, backend]);
 
   useEffect(() => {
-    latest.current = { editing, threadCuid, threadLoaded: thread !== null && thread.replies !== null };
+    latest.current = { editing, threadCuid, threadLoaded: thread !== null && thread.replies !== null, threadHolds };
   });
 
   // The member left the thread (another one, or none): they do not type there any more
@@ -570,10 +570,16 @@ export function ChatRoom(props: ChatRoomProps) {
     },
     [changeFeed, keepPlace, stick],
   );
+  // "Back" and a line of the notifications too: the thread does not go with an image that waits in it
+  const keepThread = useRef<(isClosed: boolean) => void>(() => undefined);
   const followAddress = useCallback(
     async (isLink: boolean) => {
       const cuid = isLink ? messageInAddress() : null;
       const namedThread = fetchThread ? threadInAddress() : null;
+      if (latest.current.threadHolds && namedThread !== latest.current.threadCuid) {
+        keepThread.current(namedThread === null);
+        return;
+      }
       if (namedThread !== null) {
         if (cuid === null && latest.current.threadCuid === namedThread && latest.current.threadLoaded) {
           return;
@@ -802,10 +808,13 @@ export function ChatRoom(props: ChatRoomProps) {
     }
   };
 
+  const focusWhatWaits = () =>
+    focusAfterRender(() => document.getElementById(editedInThread ? `edit-${editedInThread.message.cuid}` : 'thread-composer'));
+
   const openThread = (message: ChatMessage, button: HTMLElement) => {
     // Another thread takes the place of the open one, with the image that waits in it
     if (threadHolds && message.cuid !== threadCuid) {
-      focusAfterRender(() => document.getElementById(editedInThread ? `edit-${editedInThread.message.cuid}` : 'thread-composer'));
+      focusWhatWaits();
       return;
     }
     opener.current = button;
@@ -821,6 +830,17 @@ export function ChatRoom(props: ChatRoomProps) {
   const { leave: closeThread, question: threadQuestion } = useDiscardQuestion(threadHolds, () => {
     leaveThread();
     writeThreadInAddress(null);
+  });
+  useEffect(() => {
+    keepThread.current = (isClosed) => {
+      // The address names the thread again
+      writeThreadInAddress(threadCuid);
+      if (isClosed) {
+        closeThread();
+      } else {
+        focusWhatWaits();
+      }
+    };
   });
 
   // Up arrow in the empty field: edit the last own message
