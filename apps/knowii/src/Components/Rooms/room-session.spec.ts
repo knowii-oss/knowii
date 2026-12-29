@@ -510,6 +510,22 @@ describe('the camera in the room', () => {
     expect(vi.mocked(calls.setCamera).mock.calls.at(-1)?.[3]).toBe(false);
   });
 
+  it.each([
+    ['microphone', 'on'],
+    ['microphone', 'off'],
+    ['camera', 'off'],
+  ] as const)('names the device and what did not work: the %s, %s (#1589)', async (kind, way) => {
+    await goIn(way === 'off' ? [kind] : []);
+    vi.spyOn(api.connection, 'send').mockRejectedValueOnce(new Error('The media server is away.'));
+    if (way === 'on') {
+      await session.devices.turnOn(kind);
+    } else {
+      session.devices.turnOff(kind);
+    }
+    await settle();
+    expect(state().notice).toBe(`We could not turn your ${kind} ${way}. Try again.`);
+  });
+
   it('never ends as "on" after a quick "on, off"', async () => {
     await goIn();
     const on = session.devices.turnOn('camera');

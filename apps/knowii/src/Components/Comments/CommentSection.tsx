@@ -228,6 +228,16 @@ export function CommentSection(props: CommentSectionProps) {
     cuid: subjectCuid,
     spaceCuid: subject.spaceCuid,
   });
+  // The reply and the edit with words that are not sent, of some comments: their forms open with the page
+  const keptReply = (some: Comment[], threads: Comment[]) => {
+    const target = canComment ? some.find((comment) => texts.reply(comment.cuid)?.changed()) : undefined;
+    return target ? { thread: threadOf(threads, target.cuid) ?? target.cuid, target, isBack: true } : null;
+  };
+  const keptEdit = (some: Comment[]) => {
+    const isOwn = (comment: Comment) => currentUserCuid !== null && comment.deleted_at === null && comment.author?.cuid === currentUserCuid;
+    const target = some.find((comment) => isOwn(comment) && texts.edit(comment.cuid)?.changed());
+    return target ? { cuid: target.cuid, isBack: true } : null;
+  };
   // The comments can close while a member writes (#1440): the field stays with its words, and the note says why nothing goes out
   const [hasDraft, setHasDraft] = useState(() => texts.field(null).changed());
   // The fields with words that are not sent: the one under the comments, a reply, an edit
@@ -261,16 +271,11 @@ export function CommentSection(props: CommentSectionProps) {
   }));
   // The open reply form: its thread, and the comment or the reply that it answers, as it was when the form opened. A live
   // update changes neither the form nor its text (#1584). `isBack`: the page opened with it, so it does not take the focus
-  const [replying, setReplying] = useState<{ thread: string; target: Comment; isBack?: boolean } | null>(() => {
-    const target = canComment ? allComments(props.initialComments).find((comment) => texts.reply(comment.cuid)?.changed()) : undefined;
-    return target ? { thread: threadOf(props.initialComments, target.cuid) ?? target.cuid, target, isBack: true } : null;
-  });
+  const [replying, setReplying] = useState<{ thread: string; target: Comment; isBack?: boolean } | null>(() =>
+    keptReply(allComments(props.initialComments), props.initialComments),
+  );
   const replyForm = useRef<CommentFormHandle>(null);
-  const [editing, setEditing] = useState<{ cuid: string; isBack?: boolean } | null>(() => {
-    const isOwn = (comment: Comment) => currentUserCuid !== null && comment.deleted_at === null && comment.author?.cuid === currentUserCuid;
-    const target = allComments(props.initialComments).find((comment) => isOwn(comment) && texts.edit(comment.cuid)?.changed());
-    return target ? { cuid: target.cuid, isBack: true } : null;
-  });
+  const [editing, setEditing] = useState<{ cuid: string; isBack?: boolean } | null>(() => keptEdit(allComments(props.initialComments)));
   // "Comment posted", for a screen reader: the focus stays in the field, and the new comment comes above it (#1585)
   const [postedText, setPostedText] = useState('');
   const [pendingDeletion, setPendingDeletion] = useState<Comment | null>(null);
@@ -420,6 +425,27 @@ export function CommentSection(props: CommentSectionProps) {
     }
   };
   const openTargetRef = useRef(openTarget);
+
+  /**
+   * Opens the reply and the edit of these comments that have words which are not sent. Never in the place of an open form
+   */
+  const bringBack = (some: Comment[]) => {
+    const reply = keptReply(some, latest.current.comments);
+    const edit = keptEdit(some);
+    setReplying((open) => open ?? reply);
+    setEditing((open) => open ?? edit);
+  };
+  const bringBackRef = useRef(bringBack);
+  useEffect(() => {
+    bringBackRef.current = bringBack;
+  });
+  // A reply or an edit that was on its way when the person left can be refused once the page is open again: its form comes back
+  useEffect(() => {
+    const stops = allComments(comments).flatMap((comment) =>
+      [texts.reply(comment.cuid), texts.edit(comment.cuid)].map((text) => text?.subscribe(() => bringBackRef.current([comment]))),
+    );
+    return () => stops.forEach((stop) => stop?.());
+  }, [comments, texts]);
   const openThreadOfRef = useRef(openThreadOf);
   useEffect(() => {
     openTargetRef.current = openTarget;
@@ -574,6 +600,7 @@ export function CommentSection(props: CommentSectionProps) {
     // The focus goes to the first new thread, or to the first new reply when the page has no new thread
     const isNew = (comment: Comment) => !before.has(comment.cuid);
     const first = result.data.items.find(isNew) ?? allComments(result.data.items).find(isNew);
+    bringBack(allComments(result.data.items).filter(isNew));
     if (first && !personMoved) {
       focusAfterRender(() => commentElement(first.cuid) ?? commentOrThread(first.parent_cuid ?? ''));
     }
@@ -643,30 +670,16 @@ export function CommentSection(props: CommentSectionProps) {
 
   const repliedTo = (target: Comment) => (target.deleted_at !== null ? 'a deleted comment' : (target.author?.name ?? 'a deleted member'));
 
-  /**
-   * The answer to a comment or to a reply. Its text is forgotten once it is saved
-   */
-  const answer = async ({ thread, target }: { thread: string; target: Comment }, body: string): Promise<string | null> => {
-    const text = texts.reply(target.cuid);
-    const error = await create(body, thread);
-    if (error === null) {
-      texts.endReply(target.cuid, text);
-    }
-    return error;
-  };
-
   const startEdit = (comment: Comment) => {
     texts.startEdit(comment.cuid, comment.body ?? '');
     setEditing({ cuid: comment.cuid });
   };
 
   const save = async (target: Comment, body: string): Promise<string | null> => {
-    const text = texts.edit(target.cuid);
     const result = await knowiiApiClient.communities.comments.update(subject, target.cuid, { body });
     if (!result.ok) {
       return notSaved(result);
     }
-    texts.endEdit(target.cuid, text);
     const replace = (comment: Comment): Comment =>
       comment.cuid === target.cuid
         ? { ...comment, body: result.data.body, body_html: result.data.body_html, edited_at: result.data.edited_at }
@@ -934,7 +947,7 @@ export function CommentSection(props: CommentSectionProps) {
                                 startsWithName={replyStart(replying) !== ''}
                                 text={texts.reply(replying.target.cuid) ?? undefined}
                                 autoFocus={!replying.isBack}
-                                onSubmit={(values) => answer(replying, values.body)}
+                                onSubmit={(values) => create(values.body, replying.thread)}
                                 onCancel={() => cancelReply(replying.target)}
                                 onDraft={(has) => sayDraft('reply', has)}
                               />

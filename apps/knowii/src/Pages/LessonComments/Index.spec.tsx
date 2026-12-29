@@ -7,6 +7,7 @@ import type { ApiResult, Comment, Community, LessonQuestion } from '@knowii/comm
 import { AppDataProvider, isolate, knowiiApiClient } from '@knowii/common';
 import { emitConnectionState, emitSocketEvent, fakeEcho, resetFakeEcho } from '@/test-utils/fake-echo';
 import { Toaster } from '@/Components/ui';
+import { forgetTextsOfClosedSpaces, textsOf } from '@/typed-texts';
 import LessonCommentsPage from './Index';
 
 vi.mock('@inertiajs/react', () => ({
@@ -291,11 +292,57 @@ describe('the list of the lesson comments for the team (#1440)', () => {
     view = render(lines());
     expect(screen.getAllByRole('textbox')).toHaveLength(1);
     expect(within(card('Ada')).getByRole('textbox')).toHaveValue('You can');
+    // A field takes the focus in a timer, after the render
+    await act(() => new Promise<void>((done) => setTimeout(done, 0)));
     expect(document.body).toHaveFocus();
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     view.unmount();
 
     render(lines());
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  it.each([
+    ['has the words', true],
+    ['shows no field for the words, without the right to answer,', false],
+  ])('%s of an answer that is refused when the page is open again (#1589)', async (_what, canReply) => {
+    let answer: (value: never) => void = () => undefined;
+    vi.spyOn(knowiiApiClient.communities.comments, 'create').mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const view = render(page([question('q1', 'Ada')]));
+    await userEvent.click(screen.getByRole('button', { name: 'Reply to Ada' }));
+    await userEvent.type(screen.getByRole('textbox'), 'You can');
+    await userEvent.click(screen.getByRole('button', { name: 'Reply' }));
+    view.unmount();
+
+    render(page([question('q1', 'Ada', { can_reply: canReply })]));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    await act(async () => answer({ ok: false, status: 500, message: 'We could not publish the comment. Try again.', errors: {} } as never));
+    if (canReply) {
+      expect(screen.getByRole('textbox')).toHaveValue('You can');
+    } else {
+      expect(screen.queryByRole('textbox')).toBeNull();
+    }
+  });
+
+  it('shares the words with the comments of the lesson, for one account, while the person can answer (#1589)', async () => {
+    const { unmount } = render(page([question('q1', 'Ada')]));
+    await userEvent.click(screen.getByRole('button', { name: 'Reply to Ada' }));
+    await userEvent.type(screen.getByRole('textbox'), 'You can');
+    unmount();
+    const under = (account: string) =>
+      textsOf(account, { communityCuid: 'c1', communitySlug: 'atlas', cuid: 'p-q1', spaceCuid: 's1' }).reply('q1')?.get();
+    expect(under('u1')).toBe('You can');
+    expect(under('u2')).toBeUndefined();
+
+    // The answers of the lesson were turned off meanwhile
+    const closed = render(page([question('q1', 'Ada', { can_reply: false })]));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    closed.unmount();
+
+    // The person can open the course no more
+    render(page([question('q1', 'Ada')])).unmount();
+    forgetTextsOfClosedSpaces('c1', new Set(['s2']));
+    render(page([question('q1', 'Ada')]));
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 

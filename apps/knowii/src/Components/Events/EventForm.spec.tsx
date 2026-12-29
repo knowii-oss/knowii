@@ -653,14 +653,18 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
     });
 
     it('sends notify_now with a publication when "Publish now" is ticked, and never with a draft', async () => {
-      renderForm({ permissions: MODERATOR });
+      const { unmount } = renderForm({ permissions: MODERATOR });
       fillTimes();
       await userEvent.click(screen.getByRole('checkbox', { name: 'Publish now' }));
 
       await userEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
       await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
       expect(create.mock.calls[0]?.[2]).not.toHaveProperty('notify_now');
+      unmount();
 
+      renderForm({ permissions: MODERATOR });
+      fillTimes();
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Publish now' }));
       await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
       await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
       expect(create.mock.calls[1]?.[2]).toMatchObject({ state: 'published', notify_now: true });
@@ -827,14 +831,17 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
     }
 
     it('sends no host when the owner stays the host, and the other member when they name one', async () => {
-      renderForm({ permissions: OWNER });
+      const { unmount } = renderForm({ permissions: OWNER });
       const user = userEvent.setup();
       fillTimes();
 
       await user.click(screen.getByRole('button', { name: 'Publish' }));
       await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
       expect(create.mock.calls[0]?.[2]).not.toHaveProperty('host_cuid');
+      unmount();
 
+      renderForm({ permissions: OWNER });
+      fillTimes();
       await nameGraceAsHost(user);
       await user.click(screen.getByRole('button', { name: 'Publish' }));
       await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
@@ -1150,7 +1157,7 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
       await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
       expect(asksBeforeReload()).toBe(false);
-      await act(async () => answer(saved()));
+      await act(async () => answer(saved({ host: ME })));
       await waitFor(() => expect(shared.visit).toHaveBeenCalled());
       expect(asksBeforeReload()).toBe(false);
       expect(stopsLink()).toBe(false);
@@ -1168,6 +1175,51 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
 
       fill('Title', 'The best title');
       expect(asksBeforeReload()).toBe(true);
+    });
+
+    it('keeps the words that come while the first request runs, and asks for them when the publication is refused', async () => {
+      let answer: (value: ReturnType<typeof saved>) => void = () => undefined;
+      update.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      setState.mockResolvedValue({ ok: false, status: 422, message: 'An event that started cannot be published.', errors: {} });
+      renderForm({ event: eventFixture('e1', 'Office hour', { state: 'draft', host: ME }) });
+      fill('Title', 'A better title');
+      await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+      await waitFor(() => expect(update).toHaveBeenCalled());
+      fill('Title', 'A better title, typed later');
+      await act(async () => answer(saved({ state: 'draft', title: 'A better title', host: ME })));
+
+      await waitFor(() => expect(formError()).toHaveTextContent('Your changes are saved.'));
+      expect(screen.getByLabelText('Title')).toHaveValue('A better title, typed later');
+      expect(asksBeforeReload()).toBe(true);
+    });
+
+    it.each([
+      ['a new event', null],
+      ['a stored event', eventFixture('e1', 'Office hour', { host: ME })],
+    ])('asks again after a new change when the next page does not come: %s', async (_what, event) => {
+      create.mockResolvedValue(saved({ title: 'A better title', state: 'published', host: ME }));
+      update.mockResolvedValue(saved({ title: 'A better title', host: ME }));
+      renderForm({ event });
+      if (event === null) {
+        fillTimes();
+      }
+      // The spaces around the words are not a change that is not saved
+      fill('Title', 'A better title ');
+      await userEvent.click(screen.getByRole('button', { name: event === null ? 'Publish' : 'Save changes' }));
+      await waitFor(() => expect(shared.visit).toHaveBeenCalledOnce());
+      expect(asksBeforeReload()).toBe(false);
+
+      fill('Title', 'The best title');
+      expect(asksBeforeReload()).toBe(true);
+      expect(stopsLink()).toBe(true);
+      // The event is on the server: the next press saves it again, and makes no second one
+      await userEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      create.mockClear();
+      update.mockClear();
+      await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => expect(update).toHaveBeenCalledOnce());
+      expect(create).not.toHaveBeenCalled();
     });
   });
 
@@ -1967,7 +2019,7 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
     });
 
     it('asks for the place of an event "In a place" when the members will read it, and not for a draft', async () => {
-      renderForm({ rooms: ROOMS });
+      const { unmount } = renderForm({ rooms: ROOMS });
       fillTimes();
       await userEvent.click(choice('In a place'));
       const place = () => screen.getByLabelText('Place');
@@ -1985,7 +2037,11 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       await userEvent.click(choice('In a place'));
       await userEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
       await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+      unmount();
 
+      renderForm({ rooms: ROOMS });
+      fillTimes();
+      await userEvent.click(choice('In a place'));
       fill('Place', 'Library');
       await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
       await waitFor(() => expect(create).toHaveBeenCalledTimes(2));

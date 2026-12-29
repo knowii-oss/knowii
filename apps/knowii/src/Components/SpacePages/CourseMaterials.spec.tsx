@@ -270,6 +270,69 @@ describe('CourseMaterials', () => {
     }
   });
 
+  it.each<[string, string, (dialog: ReturnType<typeof within>) => Promise<void>]>([
+    [
+      'the address of a new link',
+      'Add a material to Whole course',
+      async (dialog) => {
+        await userEvent.type(dialog.getByLabelText('Address'), 'https://example.com/a');
+      },
+    ],
+    [
+      'the file of a new material',
+      'Add a material to Basics',
+      async (dialog) => {
+        const input = dialog.getByLabelText('File', { selector: 'input[type="file"]' });
+        await userEvent.upload(input, new File(['%PDF-1.4'], 'Workbook.pdf', { type: 'application/pdf' }));
+        await userEvent.clear(dialog.getByLabelText('Title'));
+      },
+    ],
+    [
+      'a new address of a link',
+      'Edit "Template vault"',
+      async (dialog) => {
+        await userEvent.type(dialog.getByLabelText('Address'), '/new');
+      },
+    ],
+  ])('asks before one change alone goes: %s (#1589)', async (what, open, change) => {
+    renderMaterials(true);
+    await userEvent.click(await screen.findByRole('button', { name: open }));
+    const dialog = within(await screen.findByRole('dialog'));
+    if (what === 'the address of a new link') {
+      await userEvent.click(dialog.getByRole('radio', { name: 'Link' }));
+    }
+    await change(dialog);
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+
+    expect(await screen.findByRole('button', { name: 'Discard' })).toBeInTheDocument();
+  });
+
+  it('says an error of the address or of the file at its field (#1589)', async () => {
+    const refusal = (name: string) => ({
+      ok: false as const,
+      status: 400,
+      message: 'Choose another one.',
+      errors: { [name]: ['Choose another one.'] },
+    });
+    vi.spyOn(knowiiApiClient.communities.materials, 'addLink').mockResolvedValue(refusal('url'));
+    vi.spyOn(knowiiApiClient.communities.materials, 'addFile').mockResolvedValue(refusal('file'));
+    renderMaterials(true);
+    await userEvent.click(await screen.findByRole('button', { name: 'Add a material to Basics' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const file = dialog.getByLabelText('File', { selector: 'input[type="file"]' });
+    await userEvent.upload(file, new File(['%PDF-1.4'], 'Workbook.pdf', { type: 'application/pdf' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Add' }));
+    expect(await dialog.findByText('Choose another one.')).toBeInTheDocument();
+    expect(file).toHaveAttribute('aria-invalid', 'true');
+
+    await userEvent.click(dialog.getByRole('radio', { name: 'Link' }));
+    const address = dialog.getByLabelText('Address');
+    await userEvent.type(address, 'https://example.com/a');
+    await userEvent.click(dialog.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(address).toHaveAttribute('aria-invalid', 'true'));
+    expect(dialog.getAllByText('Choose another one.')).toHaveLength(1);
+  });
+
   it('moves, edits and deletes a material (#1336)', async () => {
     const reorder = vi.spyOn(knowiiApiClient.communities.materials, 'reorder').mockResolvedValue({
       ok: true,

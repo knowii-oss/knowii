@@ -134,4 +134,19 @@ describe('MemberTagsDialog (#1389)', () => {
     const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } });
     expect(results.violations.map((violation) => violation.id)).toEqual([]);
   });
+
+  it('says no old failure to the next member: their tags load (#1589)', async () => {
+    vi.spyOn(knowiiApiClient.communities.memberTags, 'list')
+      .mockResolvedValueOnce({ ok: false, status: 500, message: 'No.', errors: {} })
+      .mockReturnValue(new Promise(() => undefined));
+    render(<Harness onChange={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Tags of Ursula' }));
+    expect(await screen.findByText('The member tags did not load.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    await userEvent.click(screen.getByRole('button', { name: 'Tags of Ursula' }));
+    expect(await screen.findByText('Loading the tags')).toBeInTheDocument();
+    expect(screen.queryByText('The member tags did not load.')).toBeNull();
+  });
 });

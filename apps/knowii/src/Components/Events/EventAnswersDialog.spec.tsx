@@ -354,10 +354,12 @@ describe('"Answers", the list for the host, the owner and the admins (#1515, des
 
   it('shows no name of the other answer when the names of the new choice do not load', async () => {
     const counts = { yes: 45, replay: 3, no: 4 };
+    let answer: (result: ListResult) => void = () => undefined;
+    const replay = new Promise<ListResult>((resolve) => (answer = resolve));
     vi.spyOn(knowiiApiClient.communities.events.answers, 'list')
       .mockResolvedValueOnce(page(YES, 0, counts))
       .mockResolvedValueOnce({ ok: false, status: 500, message: 'We could not load the answers. Try again.', errors: {} })
-      .mockResolvedValueOnce(page(REPLAY, 0, counts));
+      .mockImplementation((_c, _s, _e, answer) => (answer === 'replay' ? replay : new Promise(() => undefined)));
     const dialog = await openDialog();
     await within(dialog).findByRole('list');
 
@@ -372,9 +374,27 @@ describe('"Answers", the list for the host, the owner and the admins (#1515, des
     expect(tryAgain.compareDocumentPosition(within(dialog).getByText('4 members answered No.'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 
     await userEvent.click(tryAgain);
+    expect(tryAgain).toHaveAttribute('aria-busy', 'true');
+    await act(async () => answer(page(REPLAY, 0, counts)));
 
     await waitFor(() => expect(screen.getByRole('group', { name: 'Members who answered Replay only' })).toHaveFocus());
     expect(names(dialog)).toHaveLength(3);
+  });
+
+  it('takes the failure of one answer away when the person chooses the other one (#1589)', async () => {
+    const counts = { yes: 45, replay: 3, no: 4 };
+    vi.spyOn(knowiiApiClient.communities.events.answers, 'list')
+      .mockResolvedValueOnce(page(YES, 0, counts))
+      .mockResolvedValueOnce({ ok: false, status: 500, message: 'We could not load the answers. Try again.', errors: {} })
+      .mockReturnValue(new Promise(() => undefined));
+    const dialog = await openDialog();
+    await within(dialog).findByRole('list');
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'Replay only (3)' }));
+    await within(dialog).findByText('The answers did not load.');
+
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'Yes (45)' }));
+    expect(within(dialog).queryByText('The answers did not load.')).toBeNull();
+    expect(within(dialog).getByText('Loading the answers')).toBeInTheDocument();
   });
 
   it.each([403, 404])('closes and tells the page when the list answers %i (rule 42)', async (status) => {

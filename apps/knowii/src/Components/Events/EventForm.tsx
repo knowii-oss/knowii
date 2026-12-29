@@ -389,8 +389,6 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
 
   const [notifyNow, setNotifyNow] = useState(false);
   const [busy, setBusy] = useState<Intent | null>(null);
-  // Everything is saved, and the page of the event comes
-  const [isSaved, setIsSaved] = useState(false);
   const busyRef = useRef(false);
   const [formError, setFormError] = useState<string | null>(null);
   // Whether these words are about the room: another choice in "Where" makes them untrue
@@ -643,11 +641,11 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
 
   /**
    * The event as the server answered it: the buttons, the next save and its toast follow its real state, and only what the person
-   * changes from now on is not saved
+   * changes after the words of this save (`typed`) is not saved
    */
-  const keep = (answer: SpaceEvent, values: EventFormValues) => {
+  const keep = (answer: SpaceEvent, typed: EventFormValues) => {
     setCurrent(answer);
-    form.reset(values, { keepValues: true, keepErrors: true });
+    form.reset(typed, { keepValues: true, keepErrors: true });
     startChoiceAtStart.current = startChoice;
     endChoiceAtStart.current = endChoice;
   };
@@ -668,7 +666,7 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
     return isYes;
   };
 
-  const save = async (intent: Intent, values: EventFormValues) => {
+  const save = async (intent: Intent, values: EventFormValues, typed: EventFormValues) => {
     setFormError(null);
     setSavedBefore(null);
     setFreeStarts([]);
@@ -735,6 +733,8 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
         fail(created);
         return;
       }
+      // From here it is an event of the server: a second press saves it again, and never makes a second one
+      keep(created.data, typed);
       saved = created.data;
     } else {
       // Only what changed: a save of an untouched form changes nothing, and never moves the times of an old event
@@ -801,7 +801,7 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
         fail(updated);
         return;
       }
-      keep(updated.data, values);
+      keep(updated.data, typed);
       saved = updated.data;
       if (intent === 'publish') {
         const published = await knowiiApiClient.communities.events.setState(...ids, 'published', tellNow);
@@ -810,7 +810,7 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
           return;
         }
         // From here the event is published: the form is the one of a published event
-        keep(published.data, values);
+        keep(published.data, typed);
         saved = published.data;
       }
     }
@@ -819,7 +819,6 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
       severity: 'success',
       summary: intent === 'publish' ? EVENT_WORDS.eventPublished : intent === 'draft' ? EVENT_WORDS.draftSaved : EVENT_WORDS.changesSaved,
     });
-    setIsSaved(true);
     router.visit(route(EVENT_URL, { ...slugs, eventSlug: saved.slug }));
   };
 
@@ -835,7 +834,8 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
         busyRef.current = true;
         setBusy(intent);
         try {
-          await save(intent, values);
+          // As the fields have them: the values of the save are without the spaces around the words
+          await save(intent, values, form.getValues());
         } finally {
           busyRef.current = false;
           setBusy(null);
@@ -1382,7 +1382,7 @@ export function EventForm({ community, space, event, timeZones, rooms, permissio
           </Link>
         </div>
       </div>
-      <LeaveGuard when={isChanged && busy === null && !isSaved} />
+      <LeaveGuard when={isChanged && busy === null} />
       <ConfirmDialog
         open={isAsking}
         onClose={() => roomQuestion?.answer(false)}

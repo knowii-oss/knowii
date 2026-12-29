@@ -596,4 +596,36 @@ describe('InviteLinksManager (#1391)', () => {
     const results = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } });
     expect(results.violations.map((violation) => violation.id)).toEqual([]);
   });
+
+  it('still offers a new link, in the header, when the links did not load (#1589)', async () => {
+    vi.spyOn(knowiiApiClient.communities.inviteLinks, 'list').mockResolvedValue({ ok: false, status: 500, message: 'No.', errors: {} });
+    renderManager();
+
+    expect(await screen.findByText('The invite links did not load.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New invite link' })).toBeInTheDocument();
+  });
+
+  it('takes an old error away at the next "Load more" of who joined (#1589)', async () => {
+    const failed = { ok: false, status: 500, message: 'We could not load who joined. Try again.', errors: {} } as const;
+    vi.spyOn(knowiiApiClient.communities.inviteLinks, 'uses')
+      .mockResolvedValueOnce({
+        ok: true,
+        message: '',
+        data: {
+          items: [use('u1', 'Ada Example')],
+          pagination: { limit: 20, offset: 0, previousOffset: null, nextOffset: 20, currentPage: 1, pageCount: 2, totalCount: 21 },
+        },
+      })
+      .mockResolvedValueOnce(failed)
+      .mockReturnValue(new Promise(() => undefined));
+    renderManager();
+    await userEvent.click(within(await rowOf('Course buyers')).getByRole('button', { name: 'Who joined through the link Course buyers' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await userEvent.click(await dialog.findByRole('button', { name: 'Load more' }));
+    expect(await dialog.findByText(failed.message)).toBeInTheDocument();
+    expect(dialog.getByText('Ada Example')).toBeInTheDocument();
+
+    await userEvent.click(dialog.getByRole('button', { name: 'Load more' }));
+    expect(dialog.queryByText(failed.message)).toBeNull();
+  });
 });
