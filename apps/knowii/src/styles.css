@@ -324,6 +324,17 @@
 }
 
 /*
+ * From sm up, a dialog is in the middle, with its actions at the right of its foot: the messages show at the left while a dialog is
+ * open, so that the next try after a failure is one press away (#1595)
+ */
+:root:has([data-slot='dialog-panel']:not([data-leave])) {
+  @variant sm {
+    --toaster-align: flex-start;
+    --toaster-width: 16rem;
+  }
+}
+
+/*
  * From md up, a chat has a field in the middle of the window, and the one of a thread at the right. The messages show at the
  * left, as wide as the navigation of the spaces (15rem, and the edge of the page): they cover no field and no button.
  */
