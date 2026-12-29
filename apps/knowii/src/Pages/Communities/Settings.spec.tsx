@@ -297,6 +297,33 @@ describe('the section "New members" of the community settings (#1398, design 6.1
     expect(router.reload).toHaveBeenCalledWith({ only: ['spaceGroups'] });
   });
 
+  it('gives the page of an admin to the owner who hands the community over, and keeps a change of "New members" (#1580)', async () => {
+    const grace = { cuid: 'g', name: 'Grace', username: 'grace', role: 'admin' };
+    vi.spyOn(knowiiApiClient.communities.members, 'list').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { items: [grace], pagination: { nextOffset: null } },
+    } as never);
+    vi.spyOn(knowiiApiClient.communities, 'transferOwnership').mockResolvedValue({ ok: true, message: '', data: {} } as never);
+    renderPage({ canTransferOwnership: true });
+    const setting = await screen.findByRole('form', { name: 'New members' });
+    await userEvent.click(within(setting).getByRole('checkbox', { name: 'Free tier' }));
+    vi.mocked(router.reload).mockClear();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Transfer the ownership' }));
+    const dialog = await screen.findByRole('dialog', { name: /^Transfer the ownership of/ });
+    await userEvent.click(await within(dialog).findByLabelText('New owner (an admin of the community)'));
+    await userEvent.click(await screen.findByRole('option', { name: 'Grace (@grace)' }));
+    await userEvent.type(within(dialog).getByLabelText('Your password, to confirm'), 'secret');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Transfer' }));
+
+    // Everything that the server gives this page: the rights and the role of the person changed. By name, so that no guard asks
+    await waitFor(() =>
+      expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['community', 'permissions', 'currentRole', 'spaceGroups'] }),
+    );
+    expect(within(setting).getByRole('checkbox', { name: 'Free tier' })).toBeChecked();
+  });
+
   it('a deleted community leaves the page without a question, also with changes that are not saved', async () => {
     renderPage();
     await screen.findByRole('form', { name: 'New members' });

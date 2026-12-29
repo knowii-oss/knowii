@@ -49,7 +49,7 @@ export function DropdownMenu({ trigger, label, children, header, triggerClassNam
           )}
         >
           {header && (
-            <div data-slot="menu-header" className="px-3 pt-2 pb-3 [@media(height<30rem)]:hidden">
+            <div data-slot="menu-header" className="max-w-72 px-3 pt-2 pb-3 [@media(height<30rem)]:hidden">
               {header}
             </div>
           )}

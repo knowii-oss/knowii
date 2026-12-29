@@ -308,7 +308,8 @@ export default function CommunitySettingsPage(props: Props) {
               communityCuid={props.community.cuid}
               communityName={props.community.name}
               refreshKey={membersVersion}
-              // Not the whole page: a form with a change of the person stays, and nothing asks to discard it
+              // Not the whole page, so that nothing asks to discard a change. "New members" keeps its change; the details of the community
+              // go away, because only the owner changes them
               onTransferred={() => router.reload({ only: EVERY_PROP })}
               twoFactor={secondFactorIsOn(page.props.auth.user)}
             />
