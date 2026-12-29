@@ -196,6 +196,21 @@ test('a new space documents the number of the plan and the most of the platform 
         ->and($responses['422']['description'] ?? '')->toContain('the most spaces that a community can have');
 });
 
+test('each route that asks the plan for a live room documents it, with both reasons (#1910)', function () {
+    $found = [];
+    foreach (openApiDocument()['paths'] as $address => $operations) {
+        foreach ($operations as $method => $operation) {
+            $answer = (string) json_encode($operation['responses']['403'] ?? null);
+            if (str_contains($answer, 'has no live rooms')) {
+                expect($answer)->toContain('plan_required')->toContain('"not_available"');
+                $found[] = $method.' '.substr($address, (int) strpos($address, '/events') + strlen('/events'));
+            }
+        }
+    }
+    sort($found);
+    expect($found)->toBe(['patch /{event}', 'post ', 'post /{event}/room/sessions', 'put /{event}/state']);
+});
+
 test('the join routes are documented (#1486)', function () {
     $paths = openApiDocument()['paths'];
 

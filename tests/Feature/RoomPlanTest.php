@@ -11,14 +11,18 @@ use App\Enums\KnowiiEventAnswer;
 use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiRoomEndReason;
+use App\Exceptions\PlanRefusalException;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Event as EventModel;
 use App\Models\EventAnswer;
 use App\Models\RoomSession;
 use App\Models\Space;
 use App\Models\User;
+use App\Support\Rooms\RoomSessions;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
@@ -26,7 +30,7 @@ use Laravel\Sanctum\Sanctum;
 /*
  * The live rooms and the plan of the community (#1910, ADR 0090). The plan is asked when an event gets a room, when it gets a place in the
  * calendar of the rooms that it did not have, and when a new session opens. What is there stays: the event with its room, its answers, and
- * a session that is open. The plans are the ones of plansConfigured(): Acorn has no feature, and Oak is the smallest one with live rooms.
+ * a session that is open. The plans are the ones of plansConfigured(): Birch has the programs only, and Oak is the smallest one with live rooms.
  */
 
 beforeEach(function () {
@@ -35,7 +39,8 @@ beforeEach(function () {
     config()->set('rooms.max_sessions', 5);
     $this->community = $this->c['community'];
     plansConfigured();
-    roomPlan('acorn');
+    // Programs, and no live rooms: a gate that asks for another feature goes wrong here
+    roomPlan('birch');
 });
 
 const ROOM_OAK = "\u{2068}Oak\u{2069}";
@@ -158,7 +163,9 @@ test('a room that cannot open says why to the people who can open it', function 
     ]).'/sessions')->assertForbidden()
         ->assertJsonPath('message', $readsThePlan ? ROOM_CANNOT_OPEN_OWNER : ROOM_CANNOT_OPEN_HOST)
         ->assertJsonPath('metadata.reason', $readsThePlan ? 'plan_required' : 'not_available')
-        ->assertJsonPath('metadata.plan', $readsThePlan ? 'oak' : null);
+        ->assertJsonPath('metadata.plan', $readsThePlan ? 'oak' : null)
+        // The button has no field
+        ->assertJsonPath('errors', []);
     expect(RoomSession::query()->exists())->toBeFalse()->and($this->media->calls)->toBe([]);
 })->with([
     'the owner' => ['owner', null, true],
@@ -166,6 +173,13 @@ test('a room that cannot open says why to the people who can open it', function 
     'the host' => ['host', null, false],
     'the owner, with a token that does not read the community' => ['owner', ['rooms:run'], false],
 ]);
+
+test('a token that does not read the community gets no plan in the answer of the room', function () {
+    $url = route('communities.plan', ['communitySlug' => $this->community->slug]);
+    foreach ([[['events:read'], ['message' => ROOM_CANNOT_OPEN_HOST]], [['events:read', 'communities:read'], ['message' => ROOM_CANNOT_OPEN_OWNER, 'plan_url' => $url]]] as [$abilities, $notice]) {
+        roomPlanCall('owner', 'GET', "/{$this->event->cuid}/room", [], $abilities)->assertOk()->assertJsonPath('data.cannot_open', $notice);
+    }
+});
 
 test('without a plan that has live rooms, the words say who can help, and no page can', function () {
     config()->set('plans.plans', array_map(static fn (array $plan): array => [...$plan, 'features' => []], config()->array('plans.plans')));
@@ -227,7 +241,50 @@ test('the right of the person comes first: who may not do it gets the answer of 
         ->and(implode(' ', array_column($refused, 1)))->not->toContain('live rooms');
 });
 
+test('who may not name another host, or tell the members at once, reads that and not the plan', function () {
+    roomPlanCall('member', 'POST', '', [...roomPlanNew(), 'host_cuid' => $this->c['other']->cuid])->assertBadRequest()
+        ->assertJsonPath('errors.host_cuid.0', CreateEvent::HOST_MANAGERS_ONLY_MESSAGE);
+    $draft = roomPlanEvent(KnowiiEventState::Draft);
+    foreach ([['POST', '', roomPlanNew()], ['PUT', "/{$draft->cuid}/state", []]] as [$method, $path, $input]) {
+        $answer = roomPlanCall('host', $method, $path, [...$input, 'state' => 'published', 'notify_now' => true])->assertForbidden();
+        expect($answer->json('metadata.reason'))->toBeNull()->and((string) $answer->getContent())->not->toContain('live rooms');
+    }
+});
+
+test('the right on the event of now comes before the plan too', function () {
+    [$draft, $event] = [roomPlanEvent(KnowiiEventState::Draft)->fresh(), $this->event->fresh()];
+    // Another request gives both events to another host after these were read
+    DB::table('events')->update(['host_id' => $this->c['other']->id]);
+    $host = $this->c['host'];
+    foreach ([fn () => app(SetsEventStates::class)->setState($host, $draft, ['state' => 'published']), fn () => app(RunsRooms::class)->open($host, $event)] as $act) {
+        try {
+            $act();
+            $refusal = null;
+        } catch (Throwable $exception) {
+            $refusal = $exception;
+        }
+        expect($refusal)->not->toBeNull()->not->toBeInstanceOf(PlanRefusalException::class);
+    }
+    expect($refusal)->toBeInstanceOf(AuthorizationException::class);
+});
+
+test('the plan comes before the number of places and before the time, and not when no plan helps any more', function () {
+    $without = roomPlanEvent(KnowiiEventState::Published, 24, ['has_room' => false]);
+    roomPlanCall('owner', 'POST', '', [...roomPlanNew(), 'capacity' => 50])->assertForbidden()->assertJsonPath('message', ROOM_CLOSED_OWNER);
+    roomPlanCall('owner', 'PATCH', "/{$without->cuid}", ['has_room' => true, 'capacity' => 50])->assertForbidden()->assertJsonPath('message', ROOM_CLOSED_OWNER);
+
+    // Two days before the event; then more than two hours after its end, when the answer is the one of every plan
+    $this->travelTo(CarbonImmutable::parse('2026-11-08T09:00:00Z'));
+    roomCall('POST', '/sessions', 'owner')->assertForbidden()->assertJsonPath('message', ROOM_CANNOT_OPEN_OWNER);
+    $this->travelTo(CarbonImmutable::parse('2026-11-10T12:30:01Z'));
+    foreach (['birch', 'oak'] as $plan) {
+        roomPlan($plan);
+        roomCall('POST', '/sessions', 'owner')->assertUnprocessable()->assertJsonPath('message', RoomSessions::OUTSIDE_THE_TIME_MESSAGE);
+    }
+});
+
 test('an instance without live rooms says so, whatever the plan is', function () {
+    $this->withoutVite();
     config()->set('features.off', ['rooms']);
     foreach (['all', 'acorn'] as $plan) {
         roomPlan($plan);
@@ -235,6 +292,10 @@ test('an instance without live rooms says so, whatever the plan is', function ()
         // The room of the event is not there, so its new day asks nothing
         roomPlanCall('owner', 'PATCH', '/'.$this->event->cuid, roomPlanTimes(50))->assertOk();
         roomCall('POST', '/sessions', 'owner')->assertNotFound();
+        foreach ([['events.create', []], ['events.edit', ['eventSlug' => $this->event->slug]]] as [$route, $more]) {
+            $form = roomPlanPage('owner', $route, $more);
+            expect($form['rooms'])->toBeNull()->and($form['closed_gates'] ?? null)->toBeNull();
+        }
     }
 });
 
@@ -278,6 +339,8 @@ test('each state of an event: who asks the plan, and who does not', function (st
     ['a draft that gets other words', fn () => roomPlanEvent(KnowiiEventState::Draft), 'PATCH', '/{event}', fn () => ['title' => 'Another title', 'has_room' => true], false],
     ['a draft that gets a new time', fn () => roomPlanEvent(KnowiiEventState::Draft), 'PATCH', '/{event}', fn () => roomPlanTimes(50), false],
     ['a cancelled event that comes back', fn () => roomPlanEvent(KnowiiEventState::Cancelled), 'PUT', '/{event}/state', fn () => ['state' => 'published'], true],
+    ['a published event that is published again', fn () => roomPlanEvent(KnowiiEventState::Published), 'PUT', '/{event}/state', fn () => ['state' => 'published'], false],
+    ['a cancelled event that runs now comes back', fn () => roomPlanEvent(KnowiiEventState::Cancelled, 0), 'PUT', '/{event}/state', fn () => ['state' => 'published'], true],
     ['a cancelled event that is over comes back for its replay', fn () => roomPlanEvent(KnowiiEventState::Cancelled, -30), 'PUT', '/{event}/state', fn () => ['state' => 'published'], false],
     ['a cancelled event that ended five minutes ago comes back for its replay', fn () => roomPlanEvent(KnowiiEventState::Cancelled, 24, roomPlanJustOver()), 'PUT', '/{event}/state', fn () => ['state' => 'published'], false],
     ['a draft that ended five minutes ago', fn () => roomPlanEvent(KnowiiEventState::Draft, 24, roomPlanJustOver()), 'PUT', '/{event}/state', fn () => ['state' => 'published'], false],
@@ -287,7 +350,7 @@ test('each state of an event: who asks the plan, and who does not', function (st
     ['an event that runs gets a later end', fn () => roomPlanEvent(KnowiiEventState::Published, 0), 'PATCH', '/{event}', fn (EventModel $event) => ['starts_at' => $event->starts_at->toIso8601String(), 'ends_at' => $event->ends_at->copy()->addHour()->toIso8601String(), 'time_zone' => 'UTC'], false],
     ['an event that is over moves to a new day', fn () => roomPlanEvent(KnowiiEventState::Published, -30), 'PATCH', '/{event}', fn () => roomPlanTimes(50), true],
     ['an event that ended five minutes ago moves to a new day', fn () => roomPlanEvent(KnowiiEventState::Published, 24, roomPlanJustOver()), 'PATCH', '/{event}', fn () => roomPlanTimes(50), true],
-    ['an event that ended five minutes ago gets a later end', fn () => roomPlanEvent(KnowiiEventState::Published, 24, roomPlanJustOver()), 'PATCH', '/{event}', fn (EventModel $event) => ['starts_at' => $event->starts_at->toIso8601String(), 'ends_at' => now()->addMinutes(30)->toIso8601String(), 'time_zone' => 'UTC'], false],
+    ['an event that ended five minutes ago gets a later end', fn () => roomPlanEvent(KnowiiEventState::Published, 24, roomPlanJustOver()), 'PATCH', '/{event}', fn (EventModel $event) => ['starts_at' => $event->starts_at->toIso8601String(), 'ends_at' => now()->addMinutes(30)->toIso8601String(), 'time_zone' => 'UTC'], true],
     ['an event that is over gets notes', fn () => roomPlanEvent(KnowiiEventState::Published, -30), 'PATCH', '/{event}', fn () => ['notes' => 'What we said'], false],
     ['an event without a room gets one', fn () => roomPlanEvent(KnowiiEventState::Published, 24, ['has_room' => false]), 'PATCH', '/{event}', fn () => ['has_room' => true], true],
     ['a draft without a room gets one', fn () => roomPlanEvent(KnowiiEventState::Draft, 24, ['has_room' => false]), 'PATCH', '/{event}', fn () => ['has_room' => true], true],
@@ -308,6 +371,32 @@ test('a copy and its form keep the choice, and only the publication asks', funct
     // The way out: another address, then the publication
     roomPlanCall('host', 'PATCH', '/'.$copy['cuid'], ['meeting_url' => 'https://meet.example.com/a'])->assertOk();
     roomPlanCall('host', 'PUT', '/'.$copy['cuid'].'/state', ['state' => 'published'])->assertOk()->assertJsonPath('data.state', 'published');
+});
+
+test('a time that stays over is a correction, also around the last minutes of the place of the event', function (int $startsAgo, int $endsAgo, int $newStart, int $newEnd) {
+    $event = roomPlanEvent(KnowiiEventState::Published, 24, ['starts_at' => now()->subMinutes($startsAgo), 'ends_at' => now()->subMinutes($endsAgo)]);
+    roomPlanCall('owner', 'PATCH', "/{$event->cuid}", ['starts_at' => now()->subMinutes($newStart)->toIso8601String(), 'ends_at' => now()->subMinutes($newEnd)->toIso8601String(), 'time_zone' => 'UTC'])
+        ->assertOk()->assertJsonPath('data.has_room', true)->assertJsonPath('data.is_past', true);
+})->with([
+    'an earlier start, five minutes after the end' => [65, 5, 80, 5],
+    'a later end that is five minutes ago' => [125, 65, 125, 5],
+    'an earlier day, long after' => [1500, 1440, 3000, 2940],
+]);
+
+test('a later end while the room is open is no new event, and a new day is one', function () {
+    roomPlan('oak');
+    $this->travelTo($this->event->starts_at);
+    roomOpen();
+    roomPlan('birch');
+    $starts = $this->event->starts_at->toIso8601String();
+    // In the last minutes of the place of the event, and after them: the session is still open
+    foreach ([5, 15] as $minutes) {
+        $this->travelTo($this->event->refresh()->ends_at->copy()->addMinutes($minutes));
+        roomPlanCall('host', 'PATCH', "/{$this->event->cuid}", roomPlanTimes(50))->assertForbidden();
+        roomPlanCall('host', 'PATCH', "/{$this->event->cuid}", ['starts_at' => $starts, 'ends_at' => now()->addMinutes(20)->toIso8601String(), 'time_zone' => 'UTC'])
+            ->assertOk()->assertJsonPath('data.is_past', false);
+    }
+    expect(RoomSession::query()->whereNull('ended_at')->count())->toBe(1);
 });
 
 test('the form of an old draft and of the copy of an old event says it before a press', function () {
@@ -358,6 +447,29 @@ test('a session that is open goes on when the plan ends, also for a person who g
     roomCall('GET', '', 'member')->assertOk()->assertJsonPath('data.cannot_open.message', ROOM_CANNOT_OPEN_MEMBER);
 });
 
+test('the moderation of an open session goes on when the plan ends', function () {
+    roomPlan('oak');
+    roomOpen();
+    foreach (['host', 'member', 'other'] as $person) {
+        roomEnter($person);
+    }
+    roomPlan('birch');
+    roomCall('PATCH', '/people/'.$this->c['other']->cuid, 'host', ['microphone' => false])->assertOk();
+    roomCall('DELETE', '/people/'.$this->c['member']->cuid, 'host')->assertNoContent();
+    expect(roomPeople())->toBe(['host', 'other']);
+});
+
+test('the day on which a plan ends changes no event and ends no session', function () {
+    roomPlan('oak');
+    roomPlanEvent(KnowiiEventState::Draft);
+    $session = roomOpen();
+    $events = fn (): array => DB::table('events')->orderBy('id')->get()->map(static fn (stdClass $event): array => (array) $event)->all();
+    $before = $events();
+    $this->artisan('plans:settle')->assertSuccessful();
+    expect((array) DB::table('communities')->where('id', $this->community->id)->first(['plan_key', 'kept_plan_key']))->toBe(['plan_key' => 'acorn', 'kept_plan_key' => 'oak'])
+        ->and($events())->toBe($before)->and($session->refresh()->ended_at)->toBeNull();
+});
+
 test('an event of before keeps its room, its answers and its reminders', function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-08T09:00:00Z'));
     foreach (['member', 'other'] as $reader) {
@@ -393,13 +505,19 @@ test('after the end of the event, the words name no other place', function () {
         $this->travelTo(CarbonImmutable::parse($now));
         foreach (['owner' => [ROOM_CANNOT_OPEN_OWNER, 'The room of this event cannot open: live rooms are in the plan '.ROOM_OAK.'.'],
             'host' => [ROOM_CANNOT_OPEN_HOST, 'The room of this event cannot open: this community has no live rooms at the moment. Ask the owner or an admin.'],
-            'member' => [ROOM_CANNOT_OPEN_MEMBER, ROOM_CANNOT_OPEN_MEMBER]] as $reader => [$before, $after]) {
+            'member' => [ROOM_CANNOT_OPEN_MEMBER, 'The room cannot open at the moment.']] as $reader => [$before, $after]) {
             roomCall('GET', '', $reader)->assertOk()->assertJsonPath('data.cannot_open.message', $isOver ? $after : $before);
             if ($reader !== 'member') {
                 roomCall('POST', '/sessions', $reader)->assertForbidden()->assertJsonPath('message', $isOver ? $after : $before);
             }
         }
     }
+    // The times of the event as they are now, and not as the request read them
+    $this->travelTo(CarbonImmutable::parse('2026-11-10T10:00:00Z'));
+    $loaded = $this->event->fresh();
+    expect($loaded->isPast())->toBeFalse();
+    DB::table('events')->where('id', $loaded->id)->update(['starts_at' => now()->subHour(), 'ends_at' => now()->subMinutes(20)]);
+    expect(fn () => app(RunsRooms::class)->open($this->c['host'], $loaded))->toThrow(PlanRefusalException::class, 'at the moment. Ask the owner or an admin.');
     config()->set('plans.plans', array_map(static fn (array $plan): array => [...$plan, 'features' => []], config()->array('plans.plans')));
     roomCall('POST', '/sessions', 'owner')->assertForbidden()->assertJsonPath('message', 'The room of this event cannot open: no plan of this site has live rooms.');
     $this->community->update(['visibility' => KnowiiCommunityVisibility::Personal]);
@@ -514,6 +632,18 @@ test('a save of an event starts again after a deadlock, and nothing is lost or d
         }
     });
 })->with([['create', 'insert into "events"'], ['publish', 'update "events"'], ['move', 'update "events"']]);
+
+test('a save of other words has one attempt: a second one would find nothing left to save', function () {
+    withoutTestTransaction(function (): void {
+        roomsSetUp($this);
+        plansConfigured();
+        roomPlan('oak');
+        $title = $this->event->fresh()->title;
+        $ended = deadlockOnce('update "events"');
+        expect(fn () => app(UpdatesEvents::class)->update($this->c['host'], $this->event->fresh(), ['title' => 'Another title']))->toThrow(QueryException::class);
+        expect(count($ended))->toBe(1)->and($this->event->fresh()->title)->toBe($title);
+    });
+});
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The size of its own room, with and without plans

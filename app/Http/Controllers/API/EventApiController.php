@@ -43,7 +43,7 @@ class EventApiController extends Controller
 {
     use ApiResponses;
 
-    public const string NOT_IN_THE_PLAN = 'the plan of the community has no live rooms. `metadata.reason` then says it: `plan_required` for the owner and the admins (a token needs `communities:read` too), with the `plan` that has them, or null, and `plan_url` when there is one, and `not_available` for everybody else';
+    public const string NOT_IN_THE_PLAN = 'the plan of the community has no live rooms. `metadata.reason` then says it: `plan_required` for the owner and the admins of a shared community (a token needs `communities:read` too), with the `plan` that has them, or null, and `plan_url` when there is one, and `not_available` for everybody else';
 
     public const string MESSAGE_WITH_REASON = 'array{message: string, errors?: array{has_room: list<string>}, metadata: array{reason: "plan_required"|"not_available", feature?: "rooms", plan?: string|null, plan_url?: string}|null}';
 
@@ -185,7 +185,7 @@ class EventApiController extends Controller
     #[BodyParameter('cover_alt', description: 'Text alternative of the cover (up to 125 characters)', required: false, type: 'string')]
     #[BodyParameter('host_cuid', description: 'The user cuid of the new host: a member of the community who can read the space. Another host than the one of today is for the owner and the admins only, and an admin ranks above the host of today or is this host (400 for the others)', required: false, type: 'string')]
     #[BodyParameter('notes', description: 'After the event (#1516): notes in Markdown (up to 20 000 characters). Only on a published event whose end passed (400 otherwise); empty removes them at any time. Every reader of the event reads them, in a public space anyone on the internet', required: false, type: 'string')]
-    #[OpenApiResponse(403, 'A person who may not change the event, or a token without the ability `events:write`. Or the event gets a live room, or an event in a live room that is over gets a new day (`errors.has_room`), and '.self::NOT_IN_THE_PLAN.'. An event that has a live room keeps it, and every other change of it is saved', type: self::MESSAGE_WITH_REASON)]
+    #[OpenApiResponse(403, 'A person who may not change the event, or a token without the ability `events:write`. Or the event gets a live room, or an event in a live room that is over gets a time that is still to come (`errors.has_room`), and '.self::NOT_IN_THE_PLAN.'. An event that has a live room keeps it, and every other change of it is saved', type: self::MESSAGE_WITH_REASON)]
     #[OpenApiResponse(422, 'A change that the event does not take now. For a published event with a live room, a new time or a longer one: the rooms of the instance are not free (metadata.free_starts gives the next free starts in UTC). A live room for the members who said Yes, with more Yes answers than places',
         type: 'array{message: string, metadata: array{free_starts: list<string>}|null}')]
     final public function update(Request $request, Community $community, Space $space, Event $event): JsonResponse

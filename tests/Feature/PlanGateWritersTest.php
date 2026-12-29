@@ -42,6 +42,7 @@ use App\Models\ProgramStep;
 use App\Models\Space;
 use App\Models\User;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
@@ -166,6 +167,12 @@ function gateAndWrites(Closure $act, array &$strengths = [], array &$steps = [])
             $steps[] = $match[1];
         }
     });
+    // The transaction of the act ends, and its locks with it. A savepoint inside it is not in the list
+    app('events')->listen(TransactionCommitted::class, function () use (&$steps, &$isOn, $ofTheTest): void {
+        if ($isOn && DB::transactionLevel() <= $ofTheTest) {
+            $steps[] = 'end';
+        }
+    });
     DB::beginTransaction();
     try {
         $act();
@@ -183,13 +190,15 @@ test('each act that a plan gives takes the gate before its first row, and a smal
     DB::table('communities')->update(['plan_key' => 'forest']);
     $steps = gateAndWrites($act);
     // The act does what its name says, or this test sees nothing
-    expect(array_filter($steps, static fn (string $step): bool => $step !== 'gate'))->not->toBe([]);
+    expect(array_diff($steps, ['gate', 'end']))->not->toBe([]);
     if ($what === 'asks') {
         $first = array_search('gate', $steps, true);
         // What an act does before its own gate is another act: the way back to draft in the test
         $before = $first === false ? $steps : array_slice($steps, 0, $first);
-        expect($first)->not->toBeFalse()->and(array_filter($before, static fn (string $write): bool => ! str_starts_with($write, 'update "programs"')))->toBe([])
-            ->and(array_slice($steps, (int) $first + 1))->not->toBe([]);
+        // The lock holds until the write: no transaction ends between the two
+        $after = array_values(array_diff(array_slice($steps, (int) $first + 1), ['gate']));
+        expect($first)->not->toBeFalse()->and(array_filter($before, static fn (string $write): bool => $write !== 'end' && ! str_starts_with($write, 'update "programs"')))->toBe([])
+            ->and($after)->not->toBe([])->and($after[0])->not->toBe('end');
     }
 
     DB::table('communities')->update(['plan_key' => 'acorn']);

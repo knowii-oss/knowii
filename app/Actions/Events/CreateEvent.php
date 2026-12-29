@@ -79,10 +79,6 @@ class CreateEvent implements CreatesEvents
 
         $community = $space->community;
         $hasRoom = self::hasRoom($validated) ?? false;
-        if ($hasRoom) {
-            RoomSize::assertFits(self::capacity($validated['capacity'] ?? null));
-        }
-
         $times = self::times($user, $community, $validated, null);
         $hostCuid = $validated['host_cuid'] ?? null;
         $host = $hostCuid === null || $hostCuid === $user->cuid ? $user : self::otherHost($user, $space, $hostCuid);
@@ -95,6 +91,7 @@ class CreateEvent implements CreatesEvents
             if ($hasRoom) {
                 $gate = PlanGate::lockForPlan($community);
                 $gate->room($user);
+                RoomSize::assertFits(self::capacity($validated['capacity'] ?? null));
             }
             $event = Event::create([
                 'community_id' => $space->community_id,
