@@ -99,10 +99,12 @@ test('a moderator who meets a closed gate reads no word about a plan, before a p
     }
     $course = Space::factory()->inGroup($this->space->spaceGroup)->create(['type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Members]);
     Page::factory()->inSpace($course)->create();
+    // Two spaces, and a place for one
+    config()->set('plans.plans.0.limits.spaces', 1);
     $draft = Program::factory()->create(['community_id' => $this->community->id]);
     $slug = ['communitySlug' => $this->community->slug];
 
-    $pages = [route('programs.index', $slug), route('programs.create', $slug), route('programs.edit', [...$slug, 'programSlug' => $draft->slug]), route('spaces.show', [...$slug, 'spaceSlug' => $course->slug])];
+    $pages = [route('programs.index', $slug), route('programs.create', $slug), route('programs.edit', [...$slug, 'programSlug' => $draft->slug]), route('spaces.show', [...$slug, 'spaceSlug' => $course->slug]), route('communities.settings', $slug)];
     foreach ($pages as $address) {
         expect(planWordsAnswer('moderator', $address))->toStartWith('200')->toContain('closed_gates')->toContain('at the moment')->not->toMatch(PLAN_WORDS, $address)
             // The scan sees what it looks for
@@ -110,16 +112,18 @@ test('a moderator who meets a closed gate reads no word about a plan, before a p
     }
 
     $programs = '/'.ApiRoutes::BASE_PATH."/communities/{$this->community->cuid}/programs";
+    $space = ['name' => 'One more', 'type' => 'discussion', 'visibility' => 'members', 'posting_policy' => 'members', 'space_group_cuid' => $this->space->spaceGroup->cuid];
     foreach ([
-        ['POST', $programs, ['title' => 'A new one']],
-        ['POST', "{$programs}/from-course/{$course->cuid}", []],
-        ['POST', "{$programs}/{$draft->cuid}/publish", []],
-        ['PUT', "{$programs}/{$draft->cuid}/path", ['stages' => [['steps' => [['target' => ['type' => 'link', 'url' => 'https://example.com/1'], 'title' => 'One']]]]]],
-    ] as [$method, $address, $body]) {
+        ['POST', $programs, ['title' => 'A new one'], 'not_available'],
+        ['POST', "{$programs}/from-course/{$course->cuid}", [], 'not_available'],
+        ['POST', "{$programs}/{$draft->cuid}/publish", [], 'not_available'],
+        ['PUT', "{$programs}/{$draft->cuid}/path", ['stages' => [['steps' => [['target' => ['type' => 'link', 'url' => 'https://example.com/1'], 'title' => 'One']]]]], 'not_available'],
+        ['POST', '/'.ApiRoutes::BASE_PATH."/communities/{$this->community->cuid}/spaces", $space, 'limit_reached'],
+    ] as [$method, $address, $body, $reason]) {
         app('auth')->forgetGuards();
         $answer = $this->actingAs(User::query()->findOrFail($this->c['moderator']->id), 'web')->json($method, $address, $body)->assertForbidden();
         // Also what a program reads: the reason has no name of a plan
-        expect($answer->json('metadata'))->toBe(['reason' => 'not_available'])->and((string) $answer->getContent())->not->toMatch(PLAN_WORDS, $address);
+        expect($answer->json('metadata'))->toBe(['reason' => $reason])->and((string) $answer->getContent())->not->toMatch(PLAN_WORDS, $address);
     }
 })->with(['a plan has it' => [null], 'no plan has it']);
 

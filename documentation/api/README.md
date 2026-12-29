@@ -340,14 +340,17 @@ An operator can give an instance plans ([ADR 0090](../adr/0090-plans-are-configu
 
 No route buys or changes a plan for a manager. An administrator of the instance gives one (see "The plans that an administrator gives").
 
-What the plan of a community does not give is a 403 with `metadata.reason`, after the check of the right. For now, only the programs answer so: a storage that is full is a 409, and a live room that the plan does not have is an error of the field `has_room`, a 400. The 403 is never about your token or your role, so read `metadata.reason` before you say so. `message` is for the person, and what is there already stays and works.
+What the plan of a community does not give is a 403 with `metadata.reason`, after the check of the right. For now, the programs and the spaces answer so: a storage that is full is a 409, and a live room that the plan does not have is an error of the field `has_room`, a 400. The 403 is never about your token or your role, so read `metadata.reason` before you say so. `message` is for the person, and what is there already stays and works.
 
 | `metadata.reason` | Who gets it | What else is in `metadata` |
 | ----------------- | ----------- | -------------------------- |
 | `plan_required` | The owner and the admins. With a token: only with the ability `communities:read` | `feature` (its name, as in `GET /v1/features`), `plan` (the key of the smallest plan that has it; null when no plan of the instance has it) and `plan_url` (the page "Plan"; not there without a `plan`) |
 | `not_available` | Everybody else who can do it | Nothing: the answer names no plan |
+| `limit_reached` | Everybody who can do it, when a number of the plan is reached | For the people of `plan_required` only: `limit` (its name, as in `GET /v1/communities/{community}/plan`), `used`, `most`, `plan` (the key of the smallest plan that has a place for one more; null when none has) and `plan_url` (not there without a `plan`). For everybody else, nothing |
 
 The routes that ask the plan for `programs`: a new program (also from a course), a publication, and a save after which the program has more steps than before. A second publication, a correction, fewer steps and a step in the place of another one never ask, and neither does a person who starts or follows a program.
+
+The route that asks the plan for the number of `spaces`: `POST /v1/communities/{community}/spaces`. A community can have more spaces than its plan gives, from before: all of them stay, with everything in them. To change, move, order or delete a space never asks, and neither does a space group. At 200 spaces, the answer is the 422 of every community, whatever its plan is.
 
 ## Getting started
 

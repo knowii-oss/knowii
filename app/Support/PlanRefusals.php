@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Enums\KnowiiFeature;
+use App\Enums\KnowiiLimit;
 use App\Enums\KnowiiPlanGate;
 use App\Exceptions\PlanRefusalException;
 use App\Models\Community;
@@ -50,8 +51,42 @@ final class PlanRefusals
     }
 
     /**
-     * The same on a page, before a press: what does not work, and what still does
+     * One more space, when the number of the plan is reached. Every space that is there stays
+     */
+    public static function spaces(Community $community, User $reader, int $used, int $most): PlanRefusalException
+    {
+        if (! self::readsThePlan($community, $reader)) {
+            return new PlanRefusalException('This community cannot have more spaces at the moment. Ask the owner or an admin.', PlanRefusalException::LIMIT_REACHED);
+        }
+        // A plan whose number is too small for one more helps nobody
+        $plan = array_find(Plans::all(), static fn (Plan $one): bool => (Features::limitOfPlan($one, KnowiiLimit::Spaces) ?? PHP_INT_MAX) > $used);
+        $message = match (true) {
+            $most === 0 => ($plan === null ? 'No plan of this site has new spaces. '.self::whoWrites($community, $reader) : 'New spaces are in the plan '.sprintf(self::ISOLATED, $plan->name).'.')
+                .($used === 0 ? '' : ' The spaces that you have stay as they are.'),
+            $used > $most => "You have {$used} spaces. The most is {$most} now. They stay as they are. For a new one, ".self::whatHelps($community, $reader, $plan),
+            $most === 1 => 'The one space is in use. It stays as it is. For one more, '.self::whatHelps($community, $reader, $plan),
+            default => "All {$most} spaces are in use. They stay as they are. For one more, ".self::whatHelps($community, $reader, $plan),
+        };
+
+        return new PlanRefusalException($message, PlanRefusalException::LIMIT_REACHED, ['limit' => KnowiiLimit::Spaces->value, 'used' => $used, 'most' => $most, ...self::planOf($community, $plan)]);
+    }
+
+    /**
+     * The words of a refusal on a page, before a press, with the way to the plans when one helps
      *
+     * @return array{message: string, plan_url?: string}
+     */
+    public static function noticeOf(PlanRefusalException $refusal, string $more = ''): array
+    {
+        $url = $refusal->getMetadata()['plan_url'] ?? null;
+
+        return ['message' => $refusal->getMessage().$more, ...is_string($url) ? ['plan_url' => $url] : []];
+    }
+
+    /**
+     * The programs on a page, before a press: what does not work, and what still does
+     *
+     * @param  KnowiiPlanGate::Programs|KnowiiPlanGate::Steps  $gate
      * @return array{message: string, plan_url?: string}
      */
     public static function notice(Community $community, User $reader, KnowiiPlanGate $gate): array
@@ -63,10 +98,9 @@ final class PlanRefusals
                 "{$canCorrect} No plan of this site has programs, so new steps and a new publication are not possible. ".self::whoWrites($community, $reader),
                 "{$canCorrect} New steps and a new publication are not possible at the moment. Ask the owner or an admin."),
         };
-        $url = $refusal->getMetadata()['plan_url'] ?? null;
-        $keeps = $gate === KnowiiPlanGate::Programs && $url !== null && $community->programs()->exists() ? ' The programs that you have stay as they are.' : '';
+        $keeps = $gate === KnowiiPlanGate::Programs && isset($refusal->getMetadata()['plan_url']) && $community->programs()->exists();
 
-        return ['message' => $refusal->getMessage().$keeps, ...is_string($url) ? ['plan_url' => $url] : []];
+        return self::noticeOf($refusal, $keeps ? ' The programs that you have stay as they are.' : '');
     }
 
     private static function noPrograms(Community $community, User $reader, string $withoutAPlan): PlanRefusalException
@@ -80,14 +114,22 @@ final class PlanRefusals
     private static function refusal(Community $community, User $reader, callable $inAPlan, string $inNoPlan, string $withoutAPlan): PlanRefusalException
     {
         if (! self::readsThePlan($community, $reader)) {
-            return new PlanRefusalException($withoutAPlan);
+            return new PlanRefusalException($withoutAPlan, PlanRefusalException::NOT_AVAILABLE);
         }
         $feature = KnowiiFeature::Programs;
         $plan = Plans::smallestWith($feature);
 
-        return $plan instanceof Plan
-            ? new PlanRefusalException($inAPlan(sprintf(self::ISOLATED, $plan->name)), ['feature' => $feature->value, 'plan' => $plan->key, 'plan_url' => route('communities.plan', ['communitySlug' => $community->slug])])
-            : new PlanRefusalException($inNoPlan, ['feature' => $feature->value, 'plan' => null]);
+        return new PlanRefusalException($plan === null ? $inNoPlan : $inAPlan(sprintf(self::ISOLATED, $plan->name)), PlanRefusalException::PLAN_REQUIRED, ['feature' => $feature->value, ...self::planOf($community, $plan)]);
+    }
+
+    /**
+     * The smallest plan that helps, with the way to the page "Plan". Without one, no page helps
+     *
+     * @return array{plan: string|null, plan_url?: string}
+     */
+    private static function planOf(Community $community, ?Plan $plan): array
+    {
+        return $plan === null ? ['plan' => null] : ['plan' => $plan->key, 'plan_url' => route('communities.plan', ['communitySlug' => $community->slug])];
     }
 
     /**
@@ -96,6 +138,14 @@ final class PlanRefusals
     private static function readsThePlan(Community $community, User $reader): bool
     {
         return InvitationGrants::tokenAllows($reader, 'communities:read') && Gate::forUser($reader)->allows('viewPlan', $community);
+    }
+
+    /**
+     * The end of a sentence about one more of something. WARNING: the same words as limitHelp() of plan-words.ts
+     */
+    private static function whatHelps(Community $community, User $reader, ?Plan $plan): string
+    {
+        return $plan === null ? lcfirst(self::whoWrites($community, $reader)) : 'you need a larger plan.';
     }
 
     private static function whoWrites(Community $community, User $reader): string

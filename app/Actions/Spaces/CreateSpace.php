@@ -12,7 +12,9 @@ use App\Models\Community;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\CommunityUse;
 use App\Support\PlainText;
+use App\Support\PlanGate;
 use App\Support\Positions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -39,11 +41,13 @@ class CreateSpace implements CreatesSpaces
 
         $namedGroup = isset($validated['space_group_cuid']) ? self::findSpaceGroup($community, $validated['space_group_cuid']) : null;
 
-        if ($community->spaces()->count() >= Constants::MAX_SPACES_PER_COMMUNITY) {
-            throw new BusinessException('A community can have at most '.Constants::MAX_SPACES_PER_COMMUNITY.' spaces');
-        }
-
-        $space = DB::transaction(function () use ($community, $namedGroup, $validated) {
+        $space = DB::transaction(function () use ($user, $community, $namedGroup, $validated) {
+            // One new space at a time, before the counts: two people at the last place never both get it
+            $gate = PlanGate::lockToCount($community);
+            if (CommunityUse::spaces($community) >= Constants::MAX_SPACES_PER_COMMUNITY) {
+                throw new BusinessException('A community can have at most '.Constants::MAX_SPACES_PER_COMMUNITY.' spaces');
+            }
+            $gate->space($user);
             $spaceGroup = $namedGroup ?? self::firstSpaceGroup($community);
             $position = Positions::next($spaceGroup->spaces());
 
@@ -91,13 +95,10 @@ class CreateSpace implements CreatesSpaces
     }
 
     /**
-     * WARNING: call it in the transaction of the write. The row of the community is locked first, so that two first spaces at
-     * once make one group.
+     * WARNING: call it under the lock of the community, so that two first spaces at once make one group
      */
     private static function firstSpaceGroup(Community $community): SpaceGroup
     {
-        Community::query()->whereKey($community->id)->lockForUpdate()->first(['id']);
-
         return $community->spaceGroups()->first()
             ?? $community->spaceGroups()->create(['name' => Constants::FIRST_SPACE_GROUP_NAME, 'position' => 0]);
     }

@@ -34,7 +34,7 @@ const PLAN_GATE_FILES = [
         'app/Actions/InvitationImports/ConfirmInvitationImport.php' => 'later',
     ]],
     'a space' => ['Space', 'spaces', 'spaces', [
-        'app/Actions/Spaces/CreateSpace.php' => 'later',
+        'app/Actions/Spaces/CreateSpace.php' => 'asks',
     ]],
     'an event' => ['Event', 'events', 'events', [
         'app/Actions/Events/CreateEvent.php' => 'later',
@@ -56,6 +56,7 @@ const PLAN_GATE_FILES = [
 const PLAN_GATE_WRITES = [
     'app/Actions/Programs/CreateProgram.php' => 1,
     'app/Actions/Programs/SaveProgramPath.php' => 1,
+    'app/Actions/Spaces/CreateSpace.php' => 1,
 ];
 
 /**
@@ -126,7 +127,7 @@ test('no file writes a row in a way that this test does not see: a copy, or a mo
 test('a file that asks holds the gate, and one that does not ask yet does not', function (string $model, string $relations, string $table, array $files) {
     foreach ($files as $file => $what) {
         // The gate itself, or the one that the caller hands over
-        $asks = preg_match('/\$gate->(programs|steps|publication)\(/', planGateCode()[$file]) === 1;
+        $asks = preg_match('/\$gate->(programs|steps|publication|space)\(/', planGateCode()[$file]) === 1;
         expect($asks)->toBe($what === 'asks', "{$file}: {$what}");
     }
 })->with(PLAN_GATE_FILES);
@@ -154,7 +155,8 @@ test('the client knows the same gates and the same reasons', function () {
     expect((string) file_get_contents("{$common}/types/plan-refusal.schema.ts"))
         ->toContain("export const PLAN_GATES = ['".implode("', '", array_column(KnowiiPlanGate::cases(), 'value'))."'] as const;")
         ->and($constants)->toContain("export const PLAN_REQUIRED_REASON = '".PlanRefusalException::PLAN_REQUIRED."';")
-        ->and($constants)->toContain("export const NOT_AVAILABLE_REASON = '".PlanRefusalException::NOT_AVAILABLE."';");
+        ->and($constants)->toContain("export const NOT_AVAILABLE_REASON = '".PlanRefusalException::NOT_AVAILABLE."';")
+        ->and($constants)->toContain("export const LIMIT_REACHED_REASON = '".PlanRefusalException::LIMIT_REACHED."';");
 });
 
 test('one class refuses, and one class has the words', function () {
@@ -164,7 +166,9 @@ test('one class refuses, and one class has the words', function () {
         ->and($that('/\bPlanRefusals::/'))->toBe(['app/Support/PlanGate.php'])
         // The actions that ask, and the pages that say it before a press
         ->and($that('/\bPlanGate::lockForPlan\(/'))->toBe(['app/Actions/Programs/CreateProgram.php', 'app/Actions/Programs/ProgramInputRules.php'])
-        ->and($that('/\bPlanGate::closed\(/'))->toBe(['app/Http/Controllers/Inertia/ProgramController.php', 'app/Http/Controllers/Inertia/SpaceController.php']);
+        // An action that counts takes the lock that holds without plans too
+        ->and($that('/\bPlanGate::lockToCount\(/'))->toBe(['app/Actions/Spaces/CreateSpace.php'])
+        ->and($that('/\bPlanGate::closed\(/'))->toBe(['app/Http/Controllers/Inertia/CommunityController.php', 'app/Http/Controllers/Inertia/ProgramController.php', 'app/Http/Controllers/Inertia/SpaceController.php']);
 });
 
 test('no rule about who reads or acts asks the gate', function () {

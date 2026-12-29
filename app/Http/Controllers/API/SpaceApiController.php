@@ -13,6 +13,7 @@ use App\Models\SpaceGroup;
 use App\Support\PreviewAccess;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
+use Dedoc\Scramble\Attributes\Response as OpenApiResponse;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -56,6 +57,8 @@ class SpaceApiController extends Controller
     #[BodyParameter('type', description: 'discussion, chat, pages, course, resources, events, or link (a navigation link to a page outside Knowii). Cannot change later', required: true, type: 'string', example: 'discussion')]
     #[BodyParameter('comments_enabled', description: 'Course and pages spaces only: whether members comment on the lessons or the pages. Without it, on for a course and off for a pages space. Off: nobody adds a comment, and the ones that are there stay readable', required: false, type: 'bool', example: true)]
     #[BodyParameter('url', description: 'Link spaces only, and required for them: the absolute http or https URL that the navigation opens', required: false, type: 'string', format: 'uri', example: 'https://example.com/book-a-call')]
+    #[OpenApiResponse(403, 'A person without the right to manage the spaces, or a token without the ability `communities:write`. Or the plan of the community gives no more spaces: `metadata.reason` is then `limit_reached`. The owner and the admins (a token needs `communities:read` too) also get `limit` (`spaces`), `used`, `most`, the smallest `plan` that has a place for one more, or null, and `plan_url` when there is one. The spaces that are there stay as they are', type: 'array{message: string, metadata: array{reason: "limit_reached", limit?: "spaces", used?: int, most?: int, plan?: string|null, plan_url?: string}|null}')]
+    #[OpenApiResponse(422, 'The community has the most spaces that a community can have, whatever its plan is', type: 'array{message: string}')]
     final public function store(Request $request, Community $community): JsonResponse
     {
         $input = $request->only([...self::EDITABLE_FIELDS, 'type']);

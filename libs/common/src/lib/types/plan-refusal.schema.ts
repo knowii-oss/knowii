@@ -1,10 +1,10 @@
 import { z } from 'zod';
-import { NOT_AVAILABLE_REASON, PLAN_REQUIRED_REASON } from '../constants';
+import { LIMIT_REACHED_REASON, NOT_AVAILABLE_REASON, PLAN_REQUIRED_REASON } from '../constants';
 
 /**
  * What a page can say about the plan of a community before a person presses something (#1910). WARNING: aligned with KnowiiPlanGate.php
  */
-export const PLAN_GATES = ['programs', 'steps'] as const;
+export const PLAN_GATES = ['programs', 'steps', 'spaces'] as const;
 export type PlanGate = (typeof PLAN_GATES)[number];
 
 /**
@@ -28,6 +28,6 @@ export type ClosedGates = Partial<Record<PlanGate, PlanNotice>> | null;
  * The metadata of a 403 about the plan of the community. WARNING: aligned with PlanRefusalException.php
  */
 export const planRefusalSchema = z.object({
-  reason: z.enum([PLAN_REQUIRED_REASON, NOT_AVAILABLE_REASON]),
+  reason: z.enum([PLAN_REQUIRED_REASON, NOT_AVAILABLE_REASON, LIMIT_REACHED_REASON]),
   plan_url: z.string().optional(),
 });

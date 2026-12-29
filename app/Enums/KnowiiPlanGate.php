@@ -18,4 +18,9 @@ enum KnowiiPlanGate: string
      * A new step of a program, and its publication
      */
     case Steps = 'steps';
+
+    /**
+     * A new space, when the number of the plan is reached
+     */
+    case Spaces = 'spaces';
 }
