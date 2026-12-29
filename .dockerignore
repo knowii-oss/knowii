@@ -33,6 +33,7 @@ tmp
 coverage
 out-tsc
 public/build
+public/files
 public/hot
 public/storage
 bootstrap/cache/*

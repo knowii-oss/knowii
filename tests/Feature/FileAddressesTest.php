@@ -36,9 +36,11 @@ use App\Models\User;
 use App\Support\MailMemberText;
 use App\Support\ReportableItems;
 use App\Support\ResourceImages;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\Finder\Finder;
 use Tests\StorageFiles;
@@ -447,3 +449,54 @@ test('a reported event is not changed by the change of its addresses', function 
 
     expect($changed())->toBeFalse();
 });
+
+test('a reported resource or profile is not changed by the change of an address in its copy', function () {
+    $address = 'https://knowii.example.com/storage/uploads/c/2026/12/a.webp';
+    $resource = CommunityResource::factory()->create(['space_id' => $this->spaces['resources']->id, 'curator_id' => null, 'description' => "See {$address}"]);
+    $this->c['member']->profile->forceFill(['bio' => "My picture: {$address}", 'field_visibility' => ['bio' => true]])->save();
+    app(ReportsContent::class)->report($this->c['admin'], $this->c['community'], ['item_kind' => 'resource', 'item_cuid' => $resource->cuid, 'reason' => 'spam']);
+    app(ReportsContent::class)->report($this->c['admin'], $this->c['community'], ['item_kind' => 'profile', 'item_cuid' => $this->c['member']->cuid, 'reason' => 'spam']);
+    $changed = static fn (): array => ModerationCase::query()->with('community')->orderBy('id')->get()->map(
+        static fn (ModerationCase $case): ?bool => ReportableItems::find($case->community, $case->item_kind, $case->item_cuid)?->changedSince($case->content_title, $case->content_copy, $case->content_copied_at),
+    )->all();
+    expect($changed())->toBe([false, false]);
+
+    app(ChangesFileAddresses::class)->change();
+    expect($changed())->toBe([false, false]);
+
+    app(ChangesFileAddresses::class)->change(back: true);
+    expect($changed())->toBe([false, false]);
+
+    // Other words are a change
+    $resource->update(['description' => 'Other words']);
+    expect($changed())->toBe([true, false]);
+});
+
+test('the change leaves out a column that the database does not have yet', function () {
+    // As the migration on a new database, before the migration of a later column
+    addressTextsOfBefore();
+    Schema::table('pages', static fn (Blueprint $table) => $table->dropColumn(['body_html']));
+    DB::statement('drop table space_lock_screens cascade');
+
+    $counts = app(ChangesFileAddresses::class)->change();
+
+    expect($counts['pages'])->toBe(['changed' => 2, 'left' => 0])->and($counts)->not->toHaveKey('space_lock_screens');
+});
+
+test('an image that a text shows is in use, with the address of before and the one of now', function (string $start) {
+    ['images' => $images] = addressTexts(addressGallery($start));
+    // In each kind of text on its own, so that no kind hides the one that is missing
+    $rows = array_map(static fn (object $row): array => array_diff_key((array) $row, array_flip(['id', 'upload_id', 'created_at', 'updated_at'])), DB::table('upload_usages')->where('upload_id', $images[0]->id)->get()->all());
+    expect(array_count_values(array_merge(...array_map(static fn (array $row): array => array_keys(array_filter($row)), $rows))))
+        ->toEqual(['post_id' => 2, 'comment_id' => 1, 'chat_message_id' => 2, 'page_id' => 2, 'event_id' => 3, 'space_lock_screen_id' => 1]);
+    $unused = StorageFiles::image($this->c['member'], $this->c['community']);
+    $this->travel(400)->days();
+
+    $this->artisan('uploads:prune')->assertSuccessful();
+
+    expect(Upload::query()->whereKey($unused->id)->exists())->toBeFalse()
+        ->and(Upload::query()->whereKey(array_column($images, 'id'))->count())->toBe(2);
+    foreach ($images as $image) {
+        Storage::disk('public')->assertExists([$image->path, $image->sizePath(640), $image->sizePath(1280)]);
+    }
+})->with(['/storage/', 'https://knowii.example.com/storage/', '/files/', 'https://knowii.example.com/files/']);
