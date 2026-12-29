@@ -197,7 +197,7 @@ test('a manager replaces an invitation only when they may give its role (#1390)'
     Mail::fake();
 
     $this->actingAs($this->c['moderator'])->postJson($path, ['email' => 'QX@example.com', 'role' => 'member'])
-        ->assertForbidden()->assertJsonPath('message', 'This address has an invitation with a role that you cannot give');
+        ->assertForbidden()->assertJsonPath('category', 'business')->assertJsonPath('message', 'This address has an invitation with a role that you cannot give');
 
     $kept = $this->community->communityInvitations()->sole();
     expect($kept->id)->toBe($invitation->id)
