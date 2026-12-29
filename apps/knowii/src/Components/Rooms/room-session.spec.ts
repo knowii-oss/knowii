@@ -786,6 +786,7 @@ describe('the camera in the room', () => {
     await session.devices.turnOn('microphone');
     await settle();
     expect(api.connection.asPerson(true).microphone).toBe(true);
+    expect(state().notice).toBeNull();
   });
 
   it('turns nothing off while the connection breaks', async () => {

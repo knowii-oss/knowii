@@ -46,7 +46,6 @@ export const ROOM_WORDS = {
   elsewhere: 'You went on with another device.',
   out: 'You are not in this session any more.',
   lost: 'You are not connected.',
-  removed: 'The team removed you from this session.',
   joinAgain: 'Join again',
 
   // The door

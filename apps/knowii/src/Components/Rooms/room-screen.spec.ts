@@ -185,6 +185,7 @@ describe('the shared screen of this person (#1934)', () => {
     expect(notice()).toBe('Your shared screen was ended. You can share it again.');
     await press();
     expect(seen()).toEqual(['u1']);
+    expect(notice()).toBeNull();
   });
 
   it('gives the right back when the person stopped before the answer came', async () => {
