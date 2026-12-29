@@ -75,8 +75,8 @@ const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const FULL_AGAIN_MS = 30 * SECOND;
-// WARNING: aligned with MediaPlace::SECONDS
-const PLACE_MS = 2 * MINUTE;
+// WARNING: aligned with MediaPlace::OPENS_SECONDS: until then our server counts the place, and refuses others
+const PLACE_MS = 3 * MINUTE;
 const NOTICE_MS = 8 * SECOND;
 const CROWD = 8;
 // A place that opens nothing yet, and a 409, get better in a second or two

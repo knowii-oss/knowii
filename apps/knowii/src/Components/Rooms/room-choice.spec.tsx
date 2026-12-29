@@ -170,6 +170,89 @@ describe('nobody hears or sees a person who did not choose it (#1933)', () => {
     expect(world.browser.live('camera')).toEqual([]);
   });
 
+  // What a call or another application does with a camera that is on, and the page shows again
+  const takenAndBack = async (ms: number) => {
+    await goIn();
+    await press('Camera off');
+    await isVisible('hidden', 0);
+    first('camera').emit('ended');
+    await isVisible('visible', ms);
+  };
+
+  it('turns nothing on after "Leave", when the system took the camera a moment before', async () => {
+    await takenAndBack(300);
+    await press('Leave');
+    await passes(3000);
+    expect(world.session.getState().step).toBe('page');
+    expect(world.browser.live('camera')).toEqual([]);
+  });
+
+  it('leaves another camera off that the person chose before the first one came back', async () => {
+    world.browser.devices.push({ kind: 'videoinput', deviceId: 'camera-2', label: 'The other camera' });
+    await takenAndBack(300);
+    world.session.devices.choose('camera', 'camera-2');
+    await passes(3000);
+    expect(world.browser.live('camera')).toEqual([]);
+    expect(world.session.devices.getState().camera).toMatchObject({ on: false, chosen: 'camera-2' });
+  });
+
+  it('leaves a camera off that is gone, also when the browser did not say that it went', async () => {
+    world.browser.devices.push({ kind: 'videoinput', deviceId: 'camera-2', label: 'The other camera' });
+    await goIn();
+    await press('Camera off');
+    await isVisible('hidden');
+    first('camera').emit('ended');
+    await passes();
+    world.browser.devices = world.browser.devices.filter((one) => one.deviceId !== 'camera-1');
+    const asked = world.browser.asked.length;
+    await isVisible('visible');
+    expect(world.browser.asked).toHaveLength(asked);
+    expect(sent('camera')).toBeUndefined();
+  });
+
+  it('gives a camera back at once when the browser answers with another piece of hardware', async () => {
+    const named = (groupId: string) => ({ kind: 'videoinput', deviceId: 'camera-1', label: 'The camera', groupId });
+    world.browser.devices = [named('first')];
+    await takenAndBack(300);
+    const answer = world.browser.holdBack();
+    await passes(1000);
+    world.browser.devices = [named('second')];
+    answer();
+    await passes(100);
+    expect(sent('camera')).toBeUndefined();
+    expect(world.browser.live('camera')).toEqual([]);
+  });
+
+  it('asks for nothing while the page is hidden again', async () => {
+    await takenAndBack(900);
+    const asked = world.browser.asked.length;
+    const { enumerateDevices } = navigator.mediaDevices;
+    let tell: () => void = () => undefined;
+    vi.spyOn(navigator.mediaDevices, 'enumerateDevices').mockImplementationOnce(async () => {
+      await new Promise<void>((done) => (tell = done));
+      return enumerateDevices.call(navigator.mediaDevices);
+    });
+    await passes(200);
+    await isVisible('hidden', 0);
+    tell();
+    await passes(100);
+    expect(world.browser.asked).toHaveLength(asked);
+  });
+
+  it('keeps the microphone that the person chooses while a call holds the first one', async () => {
+    world.browser.devices.push({ kind: 'audioinput', deviceId: 'headset', label: 'The headset' });
+    await goIn();
+    await press('Microphone off');
+    first('microphone').emit('mute');
+    const answer = world.browser.holdBack();
+    world.session.devices.choose('microphone', 'headset');
+    await isVisible('visible');
+    answer();
+    await passes(200);
+    expect(sent('microphone')?.getSettings().deviceId).toBe('headset');
+    expect(world.browser.live('microphone')).toHaveLength(1);
+  });
+
   it('keeps the microphone of before when "Join" comes while the browser gives another one', async () => {
     world.browser.devices.push({ kind: 'audioinput', deviceId: 'headset', label: 'The headset' });
     await stand();
@@ -222,6 +305,30 @@ describe('nobody hears or sees a person who did not choose it (#1933)', () => {
     answer();
     await passes(100);
     expect(sent('camera')).toBeUndefined();
+    expect(world.browser.live('camera')).toEqual([]);
+  });
+
+  it('turns on the microphone that the person chooses at the door, where nobody hears it, and the door says so', async () => {
+    world.browser.devices.push({ kind: 'audioinput', deviceId: 'headset', label: 'The headset' });
+    await stand();
+    await press('Use my microphone');
+    await press('Microphone on');
+    fireEvent.click(screen.getByText('Choose another microphone or camera'));
+    const user = userEvent.setup({ advanceTimers: (ms) => void vi.advanceTimersByTime(ms) });
+    await user.click(screen.getByLabelText('Microphone'));
+    await user.click(await screen.findByRole('option', { name: 'The headset' }));
+    await passes(50);
+    expect(world.session.devices.getState().microphone).toMatchObject({ on: true, chosen: 'headset' });
+    expect(screen.getByText('You go in with the camera off.')).toBeVisible();
+  });
+
+  it('takes a press back with a second one at the door too', async () => {
+    await stand();
+    const answer = world.browser.holdBack();
+    await press('Use my camera');
+    fireEvent.click(screen.getByRole('button', { name: /my camera|Camera/ }));
+    answer();
+    await passes(100);
     expect(world.browser.live('camera')).toEqual([]);
   });
 
