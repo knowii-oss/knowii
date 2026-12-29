@@ -178,6 +178,8 @@ export function PageEditor({ open, communityCuid, spaceCuid, spaceName, mode = '
   });
 
   const errors = form.formState.errors;
+  // The dialog closes with the answer: words that the person adds meanwhile would go with it (#1595)
+  const isSending = form.formState.isSubmitting;
 
   return (
     <Dialog
@@ -187,14 +189,14 @@ export function PageEditor({ open, communityCuid, spaceCuid, spaceName, mode = '
       title={page ? `Edit the ${noun}` : sentence`New ${noun} in ${spaceName}`}
       description={mode === 'section' ? 'A section is a heading for the lessons or pages that follow it.' : undefined}
       // Escape, a click outside and "Cancel" ask before they lose the text (#1563). A save closes without a question.
-      hasUnsavedChanges={(form.formState.isDirty || waits !== null) && !form.formState.isSubmitting}
-      sending={form.formState.isSubmitting}
+      hasUnsavedChanges={(form.formState.isDirty || waits !== null) && !isSending}
+      sending={isSending}
       // While the kept text waits for a choice ("Use my text" or "Discard"), the browser keeps no new words
       keepsText={mode !== 'section' && kept.state !== 'changed' && waits === null}
       footer={
         <>
           <DialogCloseButton>Cancel</DialogCloseButton>
-          <Button type="submit" form="page-form" disabled={!canSend || waits !== null} loading={form.formState.isSubmitting}>
+          <Button type="submit" form="page-form" disabled={!canSend || waits !== null} loading={isSending}>
             {page ? 'Save' : 'Create'}
           </Button>
         </>
@@ -218,6 +220,7 @@ export function PageEditor({ open, communityCuid, spaceCuid, spaceName, mode = '
                 }}
                 data-autofocus
                 required
+                readOnly={isSending}
                 maxLength={MAX_LENGTH_POST_TITLE}
                 invalid={!!errors.title}
                 aria-describedby={errors.title ? 'page-title-error' : undefined}
@@ -245,6 +248,7 @@ export function PageEditor({ open, communityCuid, spaceCuid, spaceName, mode = '
                     keepForm();
                   }}
                   placeholder="https://www.youtube.com/watch?v=…"
+                  readOnly={isSending}
                   invalid={!!errors.video_url}
                   aria-describedby={errors.video_url ? 'page-video-hint page-video-error' : 'page-video-hint'}
                 />
@@ -280,6 +284,7 @@ export function PageEditor({ open, communityCuid, spaceCuid, spaceName, mode = '
                     row={{ tall: true, missing: whatIsMissing(page ? 'save' : `create the ${noun}`, waits, { title, body }) }}
                     onWaits={setWaits}
                     maxLength={MAX_LENGTH_POST_BODY}
+                    readOnly={isSending}
                     invalid={!!errors.body}
                     aria-describedby={errors.body ? 'page-body-error' : undefined}
                   />

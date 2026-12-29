@@ -134,6 +134,29 @@ describe('the page editor keeps the text that was not saved (#1622)', () => {
     expect(readKeptText(onThePage)?.fields['body']).toBe('My new text');
   });
 
+  it('takes no more words while the lesson is on its way, and takes them again after a refusal', async () => {
+    let answer: (result: Awaited<ReturnType<typeof knowiiApiClient.communities.pages.create>>) => void = () => undefined;
+    vi.spyOn(knowiiApiClient.communities.pages, 'create').mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    render(<EditorHarness mode="lesson" onClose={vi.fn()} />);
+    const dialog = await screen.findByRole('dialog');
+    const fields = [
+      within(dialog).getByLabelText('Title'),
+      within(dialog).getByLabelText('Video (optional)'),
+      dialog.querySelector('#page-body') as HTMLElement,
+    ];
+    await userEvent.type(fields[0] as HTMLElement, 'First steps');
+    await userEvent.type(fields[2] as HTMLElement, 'Open the application.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+    for (const field of fields) {
+      await waitFor(() => expect(field).toHaveAttribute('readonly'));
+    }
+
+    answer({ ok: false, status: 500, message: 'We could not create the lesson. Try again.', errors: {} });
+    for (const field of fields) {
+      await waitFor(() => expect(field).not.toHaveAttribute('readonly'));
+    }
+  });
+
   it('never saves a page without a title', async () => {
     const update = vi.spyOn(knowiiApiClient.communities.pages, 'update');
     render(<EditorHarness page={existingPage()} onClose={vi.fn()} />);

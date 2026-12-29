@@ -515,7 +515,7 @@ return Application::configure(basePath: dirname(__DIR__))
                         return $response;
                     }
 
-                    return $response->withErrors([ErrorPages::EXPIRED_FORM_ERROR => ErrorPages::EXPIRED_FORM_MESSAGE]);
+                    return $response->withErrors([ErrorPages::EXPIRED_FORM_ERROR => ErrorPages::expiredFormMessage($request)]);
                 }
                 $request->session()->keep(['errors']);
             }
@@ -537,7 +537,7 @@ return Application::configure(basePath: dirname(__DIR__))
             // the person typed and does not say that it is saved. The 303 makes the browser ask for that page with GET, whatever the
             // method of the form
             if ($status === 419 && $request->hasHeader('X-Inertia')) {
-                return back(303)->withErrors([ErrorPages::EXPIRED_FORM_ERROR => ErrorPages::EXPIRED_FORM_MESSAGE]);
+                return back(303)->withErrors([ErrorPages::EXPIRED_FORM_ERROR => ErrorPages::expiredFormMessage($request)]);
             }
 
             return ErrorPages::answer($request, $status, $exception);

@@ -26,7 +26,7 @@ const WAYS = {
 
 const FORMS: Record<string, { way: keyof typeof WAYS } | { way: 'partOf'; forms: string[] } | { later: string }> = {
   'Components/Chat/ChatComposer.tsx': { way: 'stays' },
-  'Components/Chat/ThreadPanel.tsx': { way: 'copy' },
+  'Components/Chat/UnsentWords.tsx': { way: 'copy' },
   'Components/Comments/CommentForm.tsx': { way: 'stays' },
   'Components/Communities/AccessGroupsManager.tsx': { way: 'dialog' },
   'Components/Communities/CreateCommunityDialog.tsx': { way: 'dialog' },

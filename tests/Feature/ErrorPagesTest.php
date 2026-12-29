@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Support\ErrorPages;
 use App\Support\InstanceValues;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route as RouteOfTheRouter;
 use Illuminate\Session\TokenMismatchException;
@@ -224,6 +225,33 @@ test('a form of the application that comes too late goes back to its page, which
     $response->assertStatus(303)->assertRedirect('/dashboard')
         ->assertSessionHasErrors([ErrorPages::EXPIRED_FORM_ERROR => ErrorPages::EXPIRED_FORM_MESSAGE]);
 })->with(['POST', 'PUT', 'DELETE']);
+
+test('the code that comes too late in the set-up of the second factor says to start the set-up again, which has ended', function () {
+    $user = User::factory()->withUserProfile()->create();
+    $this->actingAs($user)->withSession(['auth.password_confirmed_at' => now()->getTimestamp()]);
+    $this->get('/user/profile')->assertOk();
+    $this->post('/user/two-factor-authentication')->assertRedirect();
+    // The page with the code to scan
+    $this->get('/user/profile')->assertOk();
+    expect($user->fresh()?->two_factor_secret)->not->toBeNull();
+    // The framework does not ask for the token of a form in tests
+    app()->bind(PreventRequestForgery::class, static fn (): PreventRequestForgery => new class(app(), app('encrypter')) extends PreventRequestForgery
+    {
+        protected function runningUnitTests(): bool
+        {
+            return false;
+        }
+    });
+
+    // Jetstream reads the clock of the system
+    $this->withSession(['two_factor_confirming_at' => time() - 60]);
+    $this->from('/user/profile')->post('/user/confirmed-two-factor-authentication', ['code' => '123456'], errorPagesVisit())
+        ->assertStatus(303)->assertRedirect('/user/profile')
+        ->assertSessionHasErrors([ErrorPages::EXPIRED_FORM_ERROR => ErrorPages::EXPIRED_SET_UP_MESSAGE]);
+
+    $this->get('/user/profile')->assertOk();
+    expect($user->fresh()?->two_factor_secret)->toBeNull();
+});
 
 test('a form that comes after the end of the session is an error of the form, on the sign-in page', function () {
     $this->from('/user/profile')->put('/user/password', [], errorPagesVisit())

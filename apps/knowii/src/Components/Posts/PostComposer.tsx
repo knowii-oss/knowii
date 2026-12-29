@@ -155,6 +155,8 @@ export function PostComposer({
   });
 
   const errors = form.formState.errors;
+  // The dialog closes with the answer: words that the person adds meanwhile would go with it (#1595)
+  const isSending = form.formState.isSubmitting;
 
   return (
     <Dialog
@@ -163,13 +165,13 @@ export function PostComposer({
       size="lg"
       title={post ? 'Edit the post' : sentence`New post in ${spaceName}`}
       // Escape, a click outside and "Cancel" ask before they lose the text (#1563). A save closes without a question.
-      hasUnsavedChanges={(form.formState.isDirty || waits !== null) && !form.formState.isSubmitting}
-      sending={form.formState.isSubmitting}
+      hasUnsavedChanges={(form.formState.isDirty || waits !== null) && !isSending}
+      sending={isSending}
       keepsText={!post && waits === null}
       footer={
         <>
           <DialogCloseButton>Cancel</DialogCloseButton>
-          <Button type="submit" form="post-form" disabled={!canSend || waits !== null} loading={form.formState.isSubmitting}>
+          <Button type="submit" form="post-form" disabled={!canSend || waits !== null} loading={isSending}>
             {post ? 'Save' : 'Publish'}
           </Button>
         </>
@@ -193,6 +195,7 @@ export function PostComposer({
                 }}
                 autoFocus
                 required
+                readOnly={isSending}
                 maxLength={MAX_LENGTH_POST_TITLE}
                 invalid={!!errors.title}
                 aria-describedby={errors.title ? 'post-title-error' : undefined}
@@ -224,6 +227,7 @@ export function PostComposer({
                   row={{ tall: true, missing: whatIsMissing(post ? 'save' : 'publish', waits, { title, body }) }}
                   onWaits={setWaits}
                   maxLength={MAX_LENGTH_POST_BODY}
+                  readOnly={isSending}
                   invalid={!!errors.body}
                   aria-describedby={errors.body ? 'post-body-error' : undefined}
                 />

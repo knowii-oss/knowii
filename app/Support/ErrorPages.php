@@ -53,6 +53,20 @@ final class ErrorPages
     public const string EXPIRED_FORM_MESSAGE = 'This page was open for too long. Nothing is saved yet: try again.';
 
     /**
+     * The same for the code that ends the set-up of the second factor: the profile page that comes back ends this set-up, so its code to
+     * scan opens nothing any more
+     */
+    public const string EXPIRED_SET_UP_MESSAGE = 'This page was open for too long. Turn on two-factor authentication again, and scan the new code.';
+
+    /**
+     * What a person reads after a form that came too late, or after the end of the session
+     */
+    public static function expiredFormMessage(Request $request): string
+    {
+        return $request->routeIs('two-factor.confirm') ? self::EXPIRED_SET_UP_MESSAGE : self::EXPIRED_FORM_MESSAGE;
+    }
+
+    /**
      * The words of an error on this instance
      *
      * @return array{title: string, reason: string}
