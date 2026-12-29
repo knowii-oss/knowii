@@ -100,8 +100,9 @@ export function SpaceTreeEditor({
   const container = useRef<HTMLElement>(null);
   const focus = useFocusAfterRemoval(() => document.getElementById('space-tree-title'));
   useFocusAfterEmptyBox(container, spaceGroups.length === 0);
-  // Another manager took the last space of the plan while the focus was on "Add a space"
+  // Another manager took the last space of the plan while the focus was on "Add a space", or gave one back while it was on the notice
   useFocusAfterEmptyBox(container, closed === undefined);
+  useFocusAfterEmptyBox(container, closed !== undefined);
 
   useEffect(() => {
     if (movedButton.current !== null) {
@@ -219,12 +220,15 @@ export function SpaceTreeEditor({
         )}
       </div>
 
-      {closed !== undefined && <PlanRefusal notice={closed} />}
+      {/* The notice comes and goes while the page is open: this region stays, so that a screen reader says it. Empty, it takes no room */}
+      <div role="status" className={cn(closed === undefined && '-mt-4')}>
+        {closed !== undefined && <PlanRefusal notice={closed} />}
+      </div>
 
       {spaceGroups.length === 0 && (
         <EmptyState
           icon="🗂️"
-          title="No spaces yet"
+          title={FIRST_STEPS_WORDS.noSpace.closedTitle}
           {...(closed === undefined && {
             description: 'Add the first space. You can put spaces in space groups when you have more of them.',
             action: (
@@ -393,6 +397,7 @@ export function SpaceTreeEditor({
         personal={personalCommunity === true}
         spaceHref={spaceHref}
         onClose={() => setAddsFirstSpace(false)}
+        onRefusedByPlan={onChanged}
       />
 
       <SpaceGroupDialog

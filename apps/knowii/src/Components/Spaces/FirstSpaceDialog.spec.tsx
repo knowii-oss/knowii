@@ -29,6 +29,7 @@ function renderDialog(personal = false) {
             onClose();
             setOpen(false);
           }}
+          onRefusedByPlan={vi.fn()}
         />
         <Toaster />
       </>

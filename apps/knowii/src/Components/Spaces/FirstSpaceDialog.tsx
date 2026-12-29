@@ -33,6 +33,10 @@ export interface FirstSpaceDialogProps {
    */
   spaceHref: (space: Space) => string;
   onClose: () => void;
+  /**
+   * The plan of the community gives no space (#1910): the page behind the dialog is older than that
+   */
+  onRefusedByPlan: () => void;
 }
 
 /**
@@ -40,7 +44,7 @@ export interface FirstSpaceDialogProps {
  * first: it cannot change later. The server chooses the space group, or makes it. Everything else has the default of a new
  * space and can change in the settings.
  */
-export function FirstSpaceDialog({ open, communityCuid, personal, spaceHref, onClose }: FirstSpaceDialogProps) {
+export function FirstSpaceDialog({ open, communityCuid, personal, spaceHref, onClose, onRefusedByPlan }: FirstSpaceDialogProps) {
   const { showToast } = useAppData();
   const names = personal ? PERSONAL_FIRST_SPACE_NAMES : FIRST_SPACE_NAMES;
   const firstType: FirstSpaceType = personal ? 'pages' : 'discussion';
@@ -50,7 +54,7 @@ export function FirstSpaceDialog({ open, communityCuid, personal, spaceHref, onC
   // From the press until the page of the space is there: a second Enter makes no second space
   const isCreating = useRef(false);
   const [busy, setBusy] = useState(false);
-  // The plan of the community gives no more spaces (#1910): another person took the last place meanwhile
+  // The plan of the community gives no space (#1910): it changed since the page was read, or another person took the last place
   const [closed, setClosed] = useState<PlanNotice | null>(null);
 
   const settle = () => {
@@ -78,6 +82,7 @@ export function FirstSpaceDialog({ open, communityCuid, personal, spaceHref, onC
       const ofPlan = planNoticeOf(result);
       if (ofPlan !== null) {
         setClosed(ofPlan);
+        onRefusedByPlan();
         return;
       }
       const beside = refusalBesideFields(result, ['name'], form.setError);

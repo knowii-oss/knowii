@@ -24,6 +24,8 @@ export const FIRST_STEPS_WORDS = {
     personalTitle: 'This place is yours',
     personalText: 'Only you see it. Add a space for your notes, your links or a course that you prepare.',
     button: 'Add your first space',
+    // For a person who can make a space, where the plan has none (#1910): the notice of the plan says the rest
+    closedTitle: 'No spaces yet',
     // True also when there are spaces that this person does not see: the words do not tell it
     memberTitle: 'No space is open to you',
     memberText: 'The team opens spaces for members. They then show in the list of spaces.',

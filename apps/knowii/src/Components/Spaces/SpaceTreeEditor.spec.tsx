@@ -226,6 +226,47 @@ describe('SpaceTreeEditor', () => {
       expect(screen.getByRole('region', { name: 'Spaces' })).toHaveFocus();
     });
 
+    it('gives the focus to the section when the notice goes with the focus on its link', () => {
+      const { rerender } = render(editor({ closed }));
+      screen.getByRole('link', { name: 'See the plans' }).focus();
+      rerender(editor());
+
+      expect(screen.getByRole('region', { name: 'Spaces' })).toHaveFocus();
+    });
+
+    it('says the notice to a person who does not see it come', () => {
+      const { rerender } = render(editor());
+      const said = within(screen.getByRole('region', { name: 'Spaces' })).getByRole('status');
+      expect(said).toBeEmptyDOMElement();
+      rerender(editor({ closed }));
+
+      expect(said).toHaveTextContent(closed.message);
+    });
+
+    it('reads the page again when the plan refuses the first space, and gives the focus to the section', async () => {
+      const words = 'New spaces are in the plan Birch.';
+      vi.spyOn(knowiiApiClient.communities.spaces, 'create').mockResolvedValue({
+        ok: false,
+        status: 403,
+        message: words,
+        errors: {},
+        isRule: true,
+        isOfPlan: true,
+      });
+      const onChanged = vi.fn();
+      const { rerender } = render(editor({ onChanged, spaceGroups: [] }));
+      await userEvent.click(screen.getByRole('button', { name: 'Add your first space' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'Your first space' }));
+      await userEvent.click(dialog.getByRole('button', { name: 'Add the space' }));
+
+      expect(await dialog.findByRole('alert')).toHaveTextContent(words);
+      expect(onChanged).toHaveBeenCalledOnce();
+      rerender(editor({ onChanged, spaceGroups: [], closed: { message: words } }));
+      await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.getByRole('region', { name: 'Spaces' })).toHaveFocus(), { timeout: 2000 });
+      expect(screen.queryByRole('button', { name: 'Add your first space' })).toBeNull();
+    });
+
     it('reads the spaces again after a refusal, and keeps the dialog with its words', async () => {
       const refused = {
         ok: false as const,

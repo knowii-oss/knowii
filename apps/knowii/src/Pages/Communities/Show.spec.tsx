@@ -150,7 +150,17 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
     const { rerender } = renderHome();
     expect(router.reload).toHaveBeenCalledTimes(1);
     expect(router.reload).toHaveBeenCalledWith({
-      only: ['spaceGroups', 'gettingStarted', 'permissions', 'recentResources', 'nextEvents', 'nextStep', 'runningProgram', 'afterProgram'],
+      only: [
+        'spaceGroups',
+        'gettingStarted',
+        'permissions',
+        'recentResources',
+        'nextEvents',
+        'nextStep',
+        'closed_gates',
+        'runningProgram',
+        'afterProgram',
+      ],
     });
     rerender(homeOf(community));
     expect(router.reload).toHaveBeenCalledTimes(1);
@@ -163,7 +173,7 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
     renderHome();
     expect(screen.getByTestId('shell')).toHaveAttribute(
       'data-tree-props',
-      'permissions,recentResources,nextEvents,nextStep,runningProgram,afterProgram',
+      'permissions,recentResources,nextEvents,nextStep,closed_gates,runningProgram,afterProgram',
     );
   });
 
@@ -523,6 +533,51 @@ describe('the first steps on the home (#1575)', () => {
     rerender(homeWith({ community: { ...personal, cuid: 'c2' }, nextStep: 'first_space' }));
     await userEvent.click(screen.getByRole('button', { name: 'Add your first space' }));
     expect(within(await screen.findByRole('dialog')).getByLabelText('Name')).toHaveValue('Notes');
+  });
+
+  describe('when the plan has no space (#1910)', () => {
+    const notice = { message: 'New spaces are in the plan Birch.', plan_url: '/tests/plan' };
+
+    it('says it in the place of the button', async () => {
+      const { container } = render(homeWith({ nextStep: 'first_space', closed_gates: { spaces: notice } }));
+
+      expect(screen.getAllByText(notice.message)).toHaveLength(1);
+      expect(screen.getByRole('link', { name: 'See the plans' })).toHaveAttribute('href', '/tests/plan');
+      expect(titles()).toEqual(['No spaces yet', 'Members']);
+      expect(screen.queryByRole('button', { name: 'Add your first space' })).toBeNull();
+      expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+    });
+
+    it('says nothing where the community has a space', () => {
+      render(homeWith({ nextStep: null, spaceGroups: [general], closed_gates: { spaces: notice } }));
+      expect(screen.queryByText(notice.message)).toBeNull();
+    });
+
+    it('reads it again after a refusal, stays quiet when that fails, and gives the focus to the content', async () => {
+      vi.mocked(router.reload).mockReset();
+      vi.spyOn(knowiiApiClient.communities.spaces, 'create').mockResolvedValue({
+        ok: false,
+        status: 403,
+        message: notice.message,
+        errors: {},
+        isRule: true,
+        isOfPlan: true,
+        planUrl: '/tests/plan',
+      });
+      const { rerender } = render(homeWith({ nextStep: 'first_space' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Add your first space' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'Your first space' }));
+      await userEvent.click(dialog.getByRole('button', { name: 'Add the space' }));
+
+      expect(await dialog.findByRole('alert')).toHaveTextContent(notice.message);
+      const options = vi.mocked(router.reload).mock.lastCall?.[0];
+      expect(options?.only).toEqual(['nextStep', 'closed_gates']);
+      expect([options?.onHttpException?.({} as never), options?.onNetworkError?.({} as never)]).toEqual([false, false]);
+
+      rerender(homeWith({ nextStep: 'first_space', closed_gates: { spaces: notice } }));
+      await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(document.activeElement).toHaveAttribute('data-focus-place'), { timeout: 2000 });
+    });
   });
 
   it('suggests notes in a personal community', async () => {
