@@ -10,6 +10,7 @@ const PAGES: Record<string, boolean> = {
   'Communities/InvitationImports/Index': true,
   'Communities/InvitationImports/Show': true,
   'Communities/NoAccess': true,
+  'Communities/Plan': true,
   'Communities/Public': true,
   'Communities/Settings': true,
   'Communities/Show': true,

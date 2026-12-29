@@ -233,6 +233,15 @@ class CommunityPolicy
     }
 
     /**
+     * The plan of the community, and how much it uses (#1910, ADR 0090): the owner and the admins. A personal community has none. For
+     * everybody else it does not exist, so a caller answers 404 and not 403
+     */
+    final public function viewPlan(User $user, Community $community): bool
+    {
+        return $community->visibility !== KnowiiCommunityVisibility::Personal && CommunityRoles::isOwnerOrAdmin($user, $community);
+    }
+
+    /**
      * The list of the comments of the lessons and of the pages (#1440, ADR 0097): the people who manage the pages of at least one
      * space (SpacePolicy::managePages). It holds the comments of these spaces only (LessonQuestions)
      */

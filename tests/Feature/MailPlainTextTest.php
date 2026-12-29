@@ -231,7 +231,7 @@ function mailPlainTextCase(string $class): array
                 // The first sentence, the reason and why the email came
                 'values' => 3,
                 'subject' => MAIL_PLAIN_TEXT_PRINTED.' has the plan Oak',
-                'anchors' => [['Open the community', 'https://knowii.test/community/notes', true]],
+                'anchors' => [['See the plan', 'https://knowii.test/community/notes/settings/plan', true]],
             ];
         case NeedsYou::class:
             $reader = User::factory()->withUserProfile()->create();

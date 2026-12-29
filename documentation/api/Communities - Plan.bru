@@ -1,0 +1,21 @@
+meta {
+  name: Communities - Plan
+  type: http
+  seq: 329
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/plan
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  The plan of a shared community, and how much it uses (#1910, ADR 0090). plan is the plan of now: its key "all" is everything that the instance has, as an exemption, and has no name. source is first, given or exemption, with the reason and the last day (ends_on, in UTC). kept_plan is a larger plan of before, with what the plan of now does not have: the community can still use it. features are the ones that this instance has. In limits, most is what counts for the community and of_the_plan is the number of its plan; null is no limit, and the storage is in bytes. plans are the plans of the instance, from small to large, with their prices in hundredths, without tax. acts is what the administrators of the instance did, without their names.
+
+  Owner and admins. Everybody else gets a 404, and so does everybody for a personal community and on an instance without plans. Token ability: communities:read.
+}

@@ -21,6 +21,7 @@ use App\Enums\KnowiiSpaceVisibility;
 use App\Enums\KnowiiStorageKind;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Community;
+use App\Models\CommunityPlanGrant;
 use App\Models\Page;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
@@ -33,6 +34,7 @@ use App\Support\StorageUse;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
 use Laravel\Jetstream\Jetstream;
 
 /*
@@ -201,4 +203,49 @@ test('the export of a community has only a plan that is stored, and the one of a
         }
         $zip->close();
     }
+})->with('no plans');
+
+test('no page and no address about a plan exists, for nobody', function (Closure $noPlans) {
+    $grant = CommunityPlanGrant::query()->create(['community_id' => $this->community->id, 'plan_key' => 'oak', 'reason' => 'Pilot', 'starts_on' => now()->toDateString()]);
+    $this->c['administrator'] = User::factory()->withUserProfile()->create();
+    config()->set('communities.reserved_names_owners', [$this->c['administrator']->email]);
+    $noPlans();
+    $api = '/'.ApiRoutes::BASE_PATH;
+    $calls = [
+        ['GET', '/community/'.$this->community->slug.'/settings/plan', '/community/'.$this->community->slug.'/settings/plam'],
+        ['GET', "{$api}/communities/{$this->community->cuid}/plan", "{$api}/communities/{$this->community->cuid}/plam"],
+        ['GET', "{$api}/instance/communities/{$this->community->cuid}/plan-grants", "{$api}/no-such-thing"],
+        ['POST', "{$api}/instance/communities/{$this->community->cuid}/plan-grants", "{$api}/no-such-thing"],
+        ['DELETE', "{$api}/instance/communities/{$this->community->cuid}/plan-grants/{$grant->cuid}", "{$api}/no-such-thing"],
+    ];
+    // What an answer tells, without its own address and what each answer has for itself
+    $tells = static function (TestResponse $answer): array {
+        $body = $answer->json();
+        unset($body['url'], $body['props']['ziggy'], $body['props']['statistics']);
+        $headers = array_diff_key($answer->headers->all(), array_flip(['date', 'content-security-policy', 'set-cookie']));
+        ksort($headers);
+
+        return [$answer->status(), $body, $headers];
+    };
+
+    foreach (['visitor', 'member', 'moderator', 'admin', 'owner', 'outsider', 'administrator'] as $role) {
+        foreach ($calls as [$method, $address, $unknown]) {
+            $ask = function (string $path) use ($role, $method): TestResponse {
+                newBrowser();
+                cache()->store()->flush();
+                $test = $role === 'visitor' ? $this : $this->actingAs(User::query()->findOrFail($this->c[$role]->id), 'web');
+
+                return str_starts_with($path, '/api/') ? $test->json($method, $path, ['plan' => 'oak', 'reason' => 'Pilot'])
+                    : $test->get($path, ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request())]);
+            };
+            [$status, $body, $headers] = $tells($ask($address));
+            [$unknownStatus, $unknownBody, $unknownHeaders] = $tells($ask($unknown));
+            // A route of a feature that is off knows who is signed in, so no browser stores its answer (#1908)
+            $isStored = ! str_contains($address, '/instance/') && str_starts_with($address, '/api/') && $role !== 'visitor';
+            expect($status)->toBe(404, "{$method} {$address} as {$role}")->and($unknownStatus)->toBe(404)
+                ->and($body)->toBe($unknownBody, "{$method} {$address} as {$role}")
+                ->and($headers)->toBe([...$unknownHeaders, ...$isStored ? ['cache-control' => ['no-store, private']] : []], "{$method} {$address} as {$role}");
+        }
+    }
+    expect($grant->refresh()->ended_at)->toBeNull()->and(CommunityPlanGrant::query()->count())->toBe(1);
 })->with('no plans');

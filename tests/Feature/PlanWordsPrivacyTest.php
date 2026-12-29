@@ -51,7 +51,8 @@ function planWordsAnswer(?string $role, string $address): string
         : $test->get($address, ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request())]);
     expect($response->status())->toBeIn([200, 302, 401, 403, 404], $address);
     $body = json_decode((string) $response->getContent(), true) ?? ['text' => $response->getContent()];
-    unset($body['props']['ziggy']);
+    // Its own address is what the person asked for
+    unset($body['props']['ziggy'], $body['url']);
 
     return $response->status().' '.json_encode($body);
 }
@@ -73,10 +74,11 @@ test('a member, a moderator and a visitor never read a word about a plan', funct
     $api = '/'.ApiRoutes::BASE_PATH;
     $slug = ['communitySlug' => $this->community->slug];
     $addresses = [
-        route('communities.show', $slug), route('communities.settings', $slug), route('communities.storage', $slug), route('dashboard'), route('api-tokens.index'),
+        route('communities.show', $slug), route('communities.settings', $slug), route('communities.storage', $slug), route('communities.plan', $slug), route('dashboard'), route('api-tokens.index'),
         "{$api}/communities", "{$api}/communities/{$this->community->cuid}", "{$api}/communities/{$this->community->cuid}/storage", "{$api}/communities/{$this->community->cuid}/members",
         "{$api}/communities/{$this->community->cuid}/spaces/{$this->space->cuid}", "{$api}/communities/{$this->community->cuid}/spaces/{$this->space->cuid}/events/{$this->event->cuid}",
         "{$api}/communities/{$this->community->cuid}/programs", "{$api}/features",
+        "{$api}/communities/{$this->community->cuid}/plan", "{$api}/instance/communities/{$this->community->cuid}/plan-grants",
     ];
     $read = 0;
     foreach ($addresses as $address) {
@@ -86,3 +88,11 @@ test('a member, a moderator and a visitor never read a word about a plan', funct
     }
     expect($read)->toBeGreaterThanOrEqual($role === null ? 2 : 8);
 })->with(['member', 'moderator', 'a visitor' => null]);
+
+test('the owner and the admins do read them, on the page and in the settings: the scan sees what it looks for', function (string $role) {
+    $slug = ['communitySlug' => $this->community->slug];
+    foreach ([route('communities.settings', $slug), route('communities.plan', $slug), '/'.ApiRoutes::BASE_PATH."/communities/{$this->community->cuid}/plan"] as $address) {
+        expect(planWordsAnswer($role, $address))->toStartWith('200')->toMatch(PLAN_WORDS, $address);
+    }
+    expect(planWordsAnswer($role, route('communities.plan', $slug)))->toContain('Birch')->toContain('Zebra two')->toContain('Zebra three');
+})->with(['owner', 'admin']);

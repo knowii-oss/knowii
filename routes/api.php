@@ -9,6 +9,7 @@ use App\Http\Controllers\API\CommentApiController;
 use App\Http\Controllers\API\CommunityApiController;
 use App\Http\Controllers\API\CommunityInvitationApiController;
 use App\Http\Controllers\API\CommunityJoinBlockApiController;
+use App\Http\Controllers\API\CommunityPlanApiController;
 use App\Http\Controllers\API\CommunityResourceApiController;
 use App\Http\Controllers\API\CommunityResourceCommentApiController;
 use App\Http\Controllers\API\CommunityStorageApiController;
@@ -178,6 +179,8 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
         Route::patch(ApiRoutes::COMMUNITY_JOIN_POLICY, [JoinPolicyApiController::class, 'update'])->middleware('ability:communities:write');
         // How much the files take (#1909)
         Route::get(ApiRoutes::COMMUNITY_STORAGE, [CommunityStorageApiController::class, 'show'])->middleware('ability:communities:read');
+        // The plan of the community (#1910)
+        Route::get(ApiRoutes::COMMUNITY_PLAN, [CommunityPlanApiController::class, 'show'])->middleware(['feature:plans', 'ability:communities:read']);
         // The setting "New members" (#1398, ADR 0083): a token also needs groups:write to change the marked groups
         Route::get(ApiRoutes::COMMUNITY_ONBOARDING, [OnboardingApiController::class, 'show'])->middleware('ability:communities:read');
         Route::put(ApiRoutes::COMMUNITY_ONBOARDING, [OnboardingApiController::class, 'update'])->middleware('ability:communities:write');

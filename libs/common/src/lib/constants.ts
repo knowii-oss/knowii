@@ -571,6 +571,8 @@ export const COMMUNITY_JOIN_POLICY_API_PATH = `${COMMUNITY_API_PATH}/join-policy
 export const COMMUNITY_ONBOARDING_API_PATH = `${COMMUNITY_API_PATH}/onboarding`;
 // How much the files of the community take (#1909)
 export const COMMUNITY_STORAGE_API_PATH = `${COMMUNITY_API_PATH}/storage`;
+// The plan of the community, and how much it uses (#1910). WARNING: aligned with ApiRoutes.php
+export const COMMUNITY_PLAN_API_PATH = `${COMMUNITY_API_PATH}/plan`;
 // The "Getting started" card of the current member (#1398, ADR 0083). WARNING: aligned with ApiRoutes.php
 export const COMMUNITY_GETTING_STARTED_API_PATH = `${COMMUNITY_API_PATH}/getting-started`;
 // Search engines may index the public spaces (#1487). WARNING: aligned with ApiRoutes.php
@@ -615,6 +617,8 @@ export const INVITATION_IMPORTS_PER_MINUTE = 5;
 export const STORAGE_FULL_REASON = 'storage_full';
 // The page "Storage" of a community (#1909, routes/web.php)
 export const COMMUNITY_STORAGE_URL = 'communities.storage';
+// The page "Plan" of a community (#1910, routes/web.php)
+export const COMMUNITY_PLAN_URL = 'communities.plan';
 // The web pages of the invitations from a file (routes/web.php)
 export const INVITATION_IMPORTS_URL = 'invitation-imports.index';
 export const INVITATION_IMPORT_URL = 'invitation-imports.show';

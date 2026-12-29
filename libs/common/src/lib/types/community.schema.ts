@@ -184,6 +184,8 @@ export interface CommunityPermissions {
   canManageInviteLinks?: boolean;
   // Owner and admins see how much the files take (#1909)
   canViewStorage?: boolean;
+  // Owner and admins read the plan of a shared community (#1910). For everybody else, and without plans, the key is not there
+  canViewPlan?: boolean;
   // Owner and admins let search engines index the public spaces (#1487)
   canManageIndexing?: boolean;
   canUpdateCommunity: boolean;
