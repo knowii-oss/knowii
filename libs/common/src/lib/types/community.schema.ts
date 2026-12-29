@@ -163,7 +163,7 @@ export type NoAccessPageProps =
  * What the home of a community offers first to a person who can do it (#1575). WARNING: aligned with KnowiiCommunityNextStep
  * (back-end)
  */
-export type CommunityNextStep = 'first_space';
+export type CommunityNextStep = 'first_space' | 'invite';
 
 export interface CommunityPermissions {
   // WARNING: The props defined here must remain aligned with the props defined in CommunityController.php

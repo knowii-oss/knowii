@@ -57,7 +57,7 @@ import { RemoveMemberDialog } from './RemoveMemberDialog';
 import type { InvitationGrants } from './InvitationGrantsPicker';
 import { InvitationGrantsPicker, NO_INVITATION_GRANTS } from './InvitationGrantsPicker';
 import { daysError, daysOf } from './AccessEnd';
-import { INVITATION_WORDS } from './invitation-words';
+import { INVITATION_EMAIL_ID, INVITATION_WORDS } from './invitation-words';
 
 export interface CommunityMembersManagerProps {
   communityCuid: string;
@@ -220,6 +220,14 @@ export function CommunityMembersManager({
       );
     }
   };
+
+  // "Invite people" on the home of the community opens the page here (#1575): the field gets the focus once, so that a keyboard
+  // user does not tab through the forms above it
+  useEffect(() => {
+    if (window.location.hash === `#${INVITATION_EMAIL_ID}`) {
+      document.getElementById(INVITATION_EMAIL_ID)?.focus();
+    }
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => void loadMembers(0, query.trim()), query === '' ? 0 : SEARCH_DELAY_MS);
@@ -433,13 +441,13 @@ export function CommunityMembersManager({
               aria-label="Invite a member"
             >
               <div className="flex-1">
-                <InputLabel htmlFor="invitation-email">Invite by email</InputLabel>
+                <InputLabel htmlFor={INVITATION_EMAIL_ID}>Invite by email</InputLabel>
                 <Controller
                   name="email"
                   control={form.control}
                   render={({ field }) => (
                     <TextInput
-                      id="invitation-email"
+                      id={INVITATION_EMAIL_ID}
                       type="email"
                       autoComplete="off"
                       wrapperClassName="mt-1"

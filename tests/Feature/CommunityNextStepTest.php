@@ -5,6 +5,8 @@ use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiModeratorPermission;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Models\Community;
+use App\Models\CommunityInvitation;
+use App\Models\InviteLink;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
@@ -78,3 +80,63 @@ test('a reload of the other props of the home does not ask for the next step', f
         ->assertInertia(fn ($page) => $page->reloadOnly('nextEvents', fn ($page) => $page->has('nextEvents')->missing('nextStep'))
             ->reloadOnly('nextStep', fn ($page) => $page->where('nextStep', 'first_space')->missing('nextEvents')));
 });
+
+/**
+ * A shared community with one space, and its owner as the only member
+ */
+function communityOfOne(): Community
+{
+    $owner = User::factory()->withUserProfile()->create();
+    $community = Community::factory()->create(['owner_id' => $owner->id, 'visibility' => KnowiiCommunityVisibility::Private]);
+    Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $community->id]))->create();
+
+    return $community;
+}
+
+test('an owner who is alone in a community with a space gets the invitation', function () {
+    $community = communityOfOne();
+    expect(nextStepOf($community, $community->owner))->toBe('invite');
+
+    $community->users()->attach($this->c['member']->id, ['role' => 'member']);
+    expect(nextStepOf($community, $community->owner))->toBeNull()
+        ->and(nextStepOf($community, $this->c['member']))->toBeNull();
+});
+
+test('the first space comes before the invitation', function () {
+    $community = communityOfOne();
+    $community->spaces()->delete();
+
+    expect(nextStepOf($community, $community->owner))->toBe('first_space');
+});
+
+test('an invitation that waits is enough, an invitation that ended is not', function () {
+    $community = communityOfOne();
+    $community->communityInvitations()->create(['email' => 'new.person@example.com', 'role' => 'member']);
+    expect(nextStepOf($community, $community->owner))->toBeNull();
+
+    $this->travel(CommunityInvitation::VALIDITY_DAYS)->days();
+    $this->travel(1)->minutes();
+    expect(nextStepOf($community, $community->owner))->toBe('invite');
+});
+
+test('an open invite link is enough, a link that lets nobody in is not', function (string $state, ?string $step) {
+    $community = communityOfOne();
+    $links = InviteLink::factory();
+    match ($state) {
+        'open' => $links->create(['community_id' => $community->id]),
+        'open with an end and a maximum' => $links->create(['community_id' => $community->id, 'expires_at' => now()->addDay(), 'max_uses' => 2]),
+        'off' => $links->off()->create(['community_id' => $community->id]),
+        'ended' => $links->ended()->create(['community_id' => $community->id]),
+        'full' => $links->full()->create(['community_id' => $community->id]),
+        'of another community' => $links->create(),
+    };
+
+    expect(nextStepOf($community, $community->owner))->toBe($step);
+})->with([
+    ['open', null],
+    ['open with an end and a maximum', null],
+    ['off', 'invite'],
+    ['ended', 'invite'],
+    ['full', 'invite'],
+    ['of another community', 'invite'],
+]);

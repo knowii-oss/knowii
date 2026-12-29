@@ -3,7 +3,11 @@
 namespace App\Support;
 
 use App\Enums\KnowiiCommunityNextStep;
+use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiInviteLinkStatus;
 use App\Models\Community;
+use App\Models\CommunityInvitation;
+use App\Models\InviteLink;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 
@@ -19,6 +23,19 @@ final class CommunityNextStep
             return Gate::forUser($user)->allows('manageSpaces', $community) ? KnowiiCommunityNextStep::FirstSpace : null;
         }
 
-        return null;
+        return self::isAlone($user, $community) ? KnowiiCommunityNextStep::Invite : null;
+    }
+
+    /**
+     * Nobody else is there or on the way, and this person can change that
+     */
+    private static function isAlone(User $user, Community $community): bool
+    {
+        return $community->visibility !== KnowiiCommunityVisibility::Personal
+            && Gate::forUser($user)->allows('addCommunityMember', $community)
+            // The owner has no membership row
+            && ! $community->users()->exists()
+            && ! $community->communityInvitations()->where('created_at', '>', now()->subDays(CommunityInvitation::VALIDITY_DAYS))->exists()
+            && ! $community->inviteLinks()->where('active', true)->get()->contains(static fn (InviteLink $link): bool => $link->status() === KnowiiInviteLinkStatus::Active);
     }
 }
