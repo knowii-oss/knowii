@@ -2,7 +2,7 @@ import type { FormEventHandler, ReactNode, Ref } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { FaCircleCheck, FaCircleXmark, FaListCheck, FaRotateRight } from 'react-icons/fa6';
 import type { LessonQuiz as LessonQuizData, QuizAttempt, QuizQuestion, QuizResult, QuizReview } from '@knowii/common';
-import { knowiiApiClient, quizOutcome } from '@knowii/common';
+import { HttpStatus, knowiiApiClient, quizOutcome } from '@knowii/common';
 import { Button, Card, CardBody, CardHeader, Checkbox, cn, InputError, MarkdownContent, Radio } from '@/Components/ui';
 
 interface Props {
@@ -21,6 +21,10 @@ interface Props {
    * The server graded an attempt: the page updates the progress of the member (a pass marks the lesson as done)
    */
   onAnswered?: (attempt: QuizAttempt) => void;
+  /**
+   * The server refused the answers: the questions can be other ones now, also when no live message came
+   */
+  onRefused?: () => void;
   /**
    * The member has answers that are not sent, or has none any more. The page passes a function that stays the same
    */
@@ -63,6 +67,7 @@ export function LessonQuiz({
   quiz: lessonQuiz,
   canAnswer,
   onAnswered,
+  onRefused,
   onStarted,
   outdated = null,
   onLeaveOutdated,
@@ -131,6 +136,8 @@ export function LessonQuiz({
       return;
     }
 
+    // The message goes with the next try, and a new one comes: a screen reader says it again
+    setError(undefined);
     setBusy(true);
     const response = await knowiiApiClient.communities.quizzes.attempt(
       communityCuid,
@@ -141,6 +148,9 @@ export function LessonQuiz({
     setBusy(false);
     if (!response.ok) {
       setError({ message: response.message });
+      if (response.status === HttpStatus.BAD_REQUEST || response.status === HttpStatus.NOT_FOUND) {
+        onRefused?.();
+      }
       return;
     }
     setResult(response.data.result);
@@ -155,6 +165,21 @@ export function LessonQuiz({
     setRetrying(true);
     pendingFocus.current = 'form';
   };
+
+  // Beside the questions, and beside the last result while answers wait under it
+  const outdatedNote = canAnswer && (
+    <div className={outdated ? 'flex flex-col items-start gap-3 rounded-lg border border-border-strong bg-well p-4' : 'contents'}>
+      {/* In the page before its words, else a screen reader does not say them */}
+      <p id={outdatedId} role="status" className={outdated ? 'font-bold' : 'sr-only'}>
+        {outdated && OUTDATED_WORDS[outdated].note}
+      </p>
+      {outdated && (
+        <Button ref={leaveButton} variant="secondary" className="touch-target" aria-describedby={outdatedId} onClick={onLeaveOutdated}>
+          {OUTDATED_WORDS[outdated].leave}
+        </Button>
+      )}
+    </div>
+  );
 
   return (
     <Card as="section" aria-labelledby={headingId}>
@@ -182,6 +207,7 @@ export function LessonQuiz({
                 </li>
               ))}
             </ol>
+            {started && outdatedNote}
             <div>
               <Button variant="secondary" className="touch-target" onClick={tryAgain}>
                 <FaRotateRight aria-hidden="true" />
@@ -251,25 +277,7 @@ export function LessonQuiz({
               })}
             </ol>
             <InputError message={error?.question === undefined ? error?.message : undefined} />
-            {canAnswer && (
-              <div className={outdated ? 'flex flex-col items-start gap-3 rounded-lg border border-border-strong bg-well p-4' : 'contents'}>
-                {/* In the page before its words, else a screen reader does not say them */}
-                <p id={outdatedId} role="status" className={outdated ? 'font-bold' : 'sr-only'}>
-                  {outdated && OUTDATED_WORDS[outdated].note}
-                </p>
-                {outdated && (
-                  <Button
-                    ref={leaveButton}
-                    variant="secondary"
-                    className="touch-target"
-                    aria-describedby={outdatedId}
-                    onClick={onLeaveOutdated}
-                  >
-                    {OUTDATED_WORDS[outdated].leave}
-                  </Button>
-                )}
-              </div>
-            )}
+            {outdatedNote}
             {canAnswer ? (
               <div className="flex flex-wrap gap-2">
                 {/* A busy button keeps the focus (#1564) */}

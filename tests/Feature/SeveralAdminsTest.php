@@ -150,6 +150,38 @@ test('three admins in a live room stay, one who is not a member any more goes ou
     expect(roomPeople())->toBe(['admin', 'member', 'second']);
 });
 
+test('in the room of a space for groups, each person keeps the place by the own reason: the role, the host, or a group and a Yes', function () {
+    $people = [];
+    foreach (['yes', 'later', 'moderating'] as $key) {
+        $people[$key] = User::factory()->withUserProfile()->create();
+        $this->c[$key] = $people[$key];
+        $this->c['community']->users()->attach($people[$key], ['role' => $key === 'moderating' ? KnowiiCommunityMemberRole::Moderator : KnowiiCommunityMemberRole::Member]);
+    }
+    $group = AccessGroup::query()->where('name', 'Insiders')->sole();
+    foreach ($people as $person) {
+        inGroup($group, $person);
+        EventAnswer::factory()->create(['event_id' => $this->event->id, 'community_id' => $this->event->community_id, 'user_id' => $person->id, 'answer' => KnowiiEventAnswer::Yes]);
+    }
+    $this->space->accessGroups()->attach($group);
+    $this->space->update(['visibility' => KnowiiSpaceVisibility::Groups]);
+    $this->event->update(['location_visibility' => KnowiiEventLocationVisibility::Going]);
+    $session = roomOpen();
+    foreach (['owner', 'admin', 'second', 'host', 'yes', 'later', 'moderating'] as $key) {
+        roomEnter($key);
+    }
+    $cuids = array_values(array_map(static fn (User $person): string => $person->cuid, $people));
+    expect(RoomPlaces::holdSomebodyWhoRuns($cuids, $this->event->fresh()))->toBeFalse()
+        ->and(RoomPlaces::holdSomebodyWhoRuns([...$cuids, $this->c['host']->cuid], $this->event->fresh()))->toBeTrue();
+
+    RoomPlaces::check($session->fresh());
+    expect(roomPeople())->toBe(['admin', 'host', 'later', 'moderating', 'owner', 'second', 'yes']);
+
+    EventAnswer::query()->where('user_id', $people['later']->id)->update(['answer' => KnowiiEventAnswer::No]);
+    DB::table('access_group_members')->where('user_id', $people['moderating']->id)->delete();
+    RoomPlaces::check($session->fresh());
+    expect(roomPeople())->toBe(['admin', 'host', 'owner', 'second', 'yes']);
+});
+
 test('the list of the people in a chat space has three admins who read it by their role', function () {
     $chat = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Chat, 'visibility' => KnowiiSpaceVisibility::Groups]);
     $cuids = array_map(static fn (User $user): string => $user->cuid, [...$this->admins, $this->c['member']]);

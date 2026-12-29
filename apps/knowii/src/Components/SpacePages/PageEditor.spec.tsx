@@ -117,6 +117,20 @@ describe('the page editor keeps the text that was not saved (#1622)', () => {
     await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
   });
 
+  it('never saves a page without a title', async () => {
+    const update = vi.spyOn(knowiiApiClient.communities.pages, 'update');
+    render(<EditorHarness page={existingPage()} onClose={vi.fn()} />);
+    const dialog = await screen.findByRole('dialog', { name: 'Edit the page' });
+    const save = within(dialog).getByRole('button', { name: 'Save' });
+    expect(save).toBeEnabled();
+
+    await userEvent.clear(within(dialog).getByLabelText('Title'));
+    expect(save).toBeDisabled();
+    await userEvent.type(within(dialog).getByLabelText('Title'), 'A title');
+    expect(save).toBeEnabled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it('keeps nothing for a section', async () => {
     render(<EditorHarness mode="section" onClose={vi.fn()} />);
     const dialog = await screen.findByRole('dialog', { name: 'New section in Guides' });
