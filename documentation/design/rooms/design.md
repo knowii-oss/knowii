@@ -121,7 +121,7 @@ All happens on the page of the event, `/community/{communitySlug}/space/{spaceSl
 4. "We keep no list of who came. What you write in the chat stays on this page, for everybody who can open this event."
 5. The door remembers on this device: the devices, microphone off, camera off. It never remembers the answer about the recording.
 6. A refused permission shows the steps for this browser. A device that another program uses is named. A person can always join without both.
-7. The session is full: "12 of 12 people are in the room." with "Try again", which the page also does each 30 seconds.
+7. The session is full: "12 of 12 people are in the room." with "Try again". While the page is visible, it looks for a place each 30 seconds, and says "There is a place for you now." The place is kept for two minutes. Only a press on "Join" goes in: the person can be away from the screen with the camera on.
 
 From the 9th person on, a person joins with the microphone off. The door says so before.
 
