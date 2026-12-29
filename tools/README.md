@@ -31,7 +31,7 @@ node atlas.mjs
 
 1. `screens.json` holds one entry per screen and state. `node atlas.mjs --only settings/ --widths 1920 --themes light` takes one part (the screens whose name starts with `settings/`; several texts are separated by commas). The other options are at the top of `atlas.mjs`.
 2. The pictures and their index go to `tools/screen-atlas/atlas-out/` (not in the repository). `ATLAS_OUT` changes the place, `ATLAS_BASE_URL` the address of the application (default `http://localhost:4200`).
-3. The seed makes the communities "Atlas Garden" and "Atlas Empty" and the accounts `atlas-<role>@example.com`. `atlas-unseed.php` removes them.
+3. The seed makes the communities "Atlas Garden", "Atlas Empty" and "Atlas Start" (without a space) and the accounts `atlas-<role>@example.com`. `atlas-unseed.php` removes them.
 4. The tool refuses every request to a host that is not the application.
 5. Do not run the build while a person or a test drives the application: the build deletes `public/build` for a minute.
 

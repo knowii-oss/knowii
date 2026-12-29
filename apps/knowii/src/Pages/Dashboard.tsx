@@ -1,5 +1,5 @@
 import AppLayout from '@/Layouts/AppLayout';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import CommunityBox from '@/Components/Communities/CommunityBox';
 import type { Community, CommunityVisibility, GettingStarted, UserProgram } from '@knowii/common';
@@ -9,6 +9,7 @@ import { useRoute } from 'ziggy-js';
 import { cameFromHistory } from '@/history-moves';
 import { GettingStartedCard } from '@/Components/Communities/GettingStartedCard';
 import CreateCommunityDialog from '@/Components/Communities/CreateCommunityDialog';
+import { StartCard } from '@/Components/Communities/StartCard';
 import { FaHome, FaSearch } from 'react-icons/fa';
 import { Link } from '@inertiajs/react';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
@@ -16,7 +17,11 @@ import { useReloadAtFocus } from '@/Components/ShownAgain/use-reload-at-focus';
 import { UserProgramCard } from '@/Components/Programs/UserProgramCard';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Button, CardGroup, PageHeading, Select, TextInput } from '@/Components/ui';
+import { Button, CardGroup, EmptyState, PageHeading, Select, TextInput } from '@/Components/ui';
+
+// With fewer communities, the search and the filter are longer than the list
+const MIN_COMMUNITIES_TO_SEARCH = 4;
+const NO_MATCH = 'No community matches';
 
 const visibilityFilterOptions = communityVisibilityOptions.map((option) => ({
   value: option.visibility,
@@ -83,19 +88,25 @@ export default function DashboardPage(props: Props) {
     setCreatingCommunity(false);
   };
 
-  const filteredCommunities = useCallback(() => {
-    return communities.filter((community) => {
-      const matchesSearch =
-        community.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        community.description.toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesVisibility = visibilityFilter ? community.visibility === visibilityFilter : true;
-      return matchesSearch && matchesVisibility;
-    });
-  }, [communities, searchTerm, visibilityFilter]);
+  const matching = communities.filter((community) => {
+    const matchesSearch =
+      community.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      community.description.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesVisibility = visibilityFilter ? community.visibility === visibilityFilter : true;
+    return matchesSearch && matchesVisibility;
+  });
+  const isFiltered = searchTerm !== '' || visibilityFilter !== null;
+  const hasNoMatch = communities.length > 0 && matching.length === 0;
+  // No shared community yet: how to join one and how to start one come first (#1575)
+  const isStarting = communities.every((community) => community.visibility === 'personal');
+
+  const search = useRef<HTMLInputElement>(null);
 
   const clearFilters = () => {
     setSearchTerm('');
     setVisibilityFilter(null);
+    // The button goes away with the filters
+    search.current?.focus();
   };
 
   return (
@@ -129,34 +140,60 @@ export default function DashboardPage(props: Props) {
         )}
         <div className="mb-8 empty:hidden">
           <GettingStartedCard card={props.gettingStarted} />
+          {isStarting && <StartCard onCreate={openCreateCommunityModal} />}
         </div>
-        <h2 className="mb-4 text-lg font-extrabold md:text-xl">My Communities</h2>
-        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-center md:justify-start">
-          <TextInput
-            type="search"
-            size="sm"
-            icon={<FaSearch />}
-            aria-label="Search communities"
-            placeholder="Search communities…"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            wrapperClassName="sm:grow md:max-w-xl"
+        {communities.length > 0 && (
+          <h2 className="mb-4 text-lg font-extrabold md:text-xl">
+            {isStarting && communities.length === 1 ? 'Your personal community' : 'My communities'}
+          </h2>
+        )}
+        {communities.length >= MIN_COMMUNITIES_TO_SEARCH && (
+          <>
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-center md:justify-start">
+              <TextInput
+                ref={search}
+                type="search"
+                size="sm"
+                icon={<FaSearch />}
+                aria-label="Search communities"
+                placeholder="Search communities…"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                wrapperClassName="sm:grow md:max-w-xl"
+              />
+              <Select<CommunityVisibility>
+                size="sm"
+                aria-label="Filter by visibility"
+                options={visibilityFilterOptions}
+                value={visibilityFilter}
+                onChange={setVisibilityFilter}
+                placeholder="Filter by visibility"
+                className="sm:w-52"
+              />
+              {isFiltered && !hasNoMatch && (
+                <Button variant="secondary" size="sm" onClick={clearFilters} className="h-9">
+                  Clear filters
+                </Button>
+              )}
+            </div>
+            <p role="status" className="sr-only">
+              {hasNoMatch ? NO_MATCH : ''}
+            </p>
+          </>
+        )}
+        {hasNoMatch && (
+          <EmptyState
+            title={NO_MATCH}
+            description="Change the search or the filter, or show all your communities."
+            action={
+              <Button variant="secondary" className="min-h-11 md:min-h-10" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            }
           />
-          <Select<CommunityVisibility>
-            size="sm"
-            aria-label="Filter by visibility"
-            options={visibilityFilterOptions}
-            value={visibilityFilter}
-            onChange={setVisibilityFilter}
-            placeholder="Filter by visibility"
-            className="sm:w-52"
-          />
-          <Button variant="secondary" size="sm" onClick={clearFilters} className="h-9">
-            Clear filters
-          </Button>
-        </div>
+        )}
         <CardGroup className="mt-4">
-          {filteredCommunities().map((item) => (
+          {matching.map((item) => (
             <li key={item.cuid}>
               <CommunityBox
                 community={item}
@@ -167,9 +204,11 @@ export default function DashboardPage(props: Props) {
               />
             </li>
           ))}
-          <li>
-            <CommunityBox creationMode={true} clickHandler={openCreateCommunityModal} />
-          </li>
+          {!isStarting && !hasNoMatch && (
+            <li>
+              <CommunityBox creationMode={true} clickHandler={openCreateCommunityModal} />
+            </li>
+          )}
         </CardGroup>
       </AppLayout>
       <CreateCommunityDialog
@@ -177,6 +216,7 @@ export default function DashboardPage(props: Props) {
         onHide={closeCreateCommunityModal}
         onCommunityCreated={handleCommunityCreated}
         sharedLimit={props.sharedCommunityLimit ?? null}
+        sharedOnly={isStarting}
       />
     </>
   );

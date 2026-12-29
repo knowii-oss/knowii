@@ -396,8 +396,10 @@ require_once __DIR__.'/atlas-shared.php';
 
     $garden = $community($owner, 'Atlas Garden', 'A community for people who grow food and flowers in small places. Seed data of the screen atlas.', 'public');
     $empty = $community($owner, 'Atlas Empty', 'One space of each type and no content: the empty states of the screen atlas.', 'private');
+    // No space at all (#1575): its home offers the first one. With it, the member has the four communities of the search
+    $start = $community($owner, 'Atlas Start', 'A new community without a space.', 'private');
 
-    foreach ([$garden, $empty] as $shared) {
+    foreach ([$garden, $empty, $start] as $shared) {
         $join($shared, $owner, $admin, 'admin');
         $join($shared, $owner, $moderator, 'moderator');
         $join($shared, $owner, $member, 'member');
@@ -1063,6 +1065,7 @@ require_once __DIR__.'/atlas-shared.php';
         'usernames' => ['owner' => $owner->username, 'admin' => $admin->username, 'moderator' => $moderator->username, 'member' => $member->username, 'tomas' => $tomas->username, 'new-member' => $newcomer->username],
         'garden' => $garden->slug,
         'empty' => $empty->slug,
+        'start' => $start->slug,
         'personal' => ['member' => (string) $member->ownedCommunities()->where('visibility', 'personal')->value('slug'), 'new-member' => (string) $newcomer->ownedCommunities()->where('visibility', 'personal')->value('slug'), 'owner' => (string) $owner->ownedCommunities()->where('visibility', 'personal')->value('slug')],
         'spaces' => [
             'welcome' => $welcome->slug, 'announcements' => $announcements->slug, 'link' => $website->slug, 'discussion' => $discussion->slug, 'off-topic' => $offTopic->slug,
