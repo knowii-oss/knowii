@@ -57,11 +57,11 @@ test('gives code as Markdown where our reader shows it as code', function (strin
 ]);
 
 test('leaves the code of an article as the package gives it where our reader would not show it as code', function () {
-    // The two ~~ would become a line through the text
-    $html = '<p>~~<code>a</code> b~~</p>';
+    // The backticks of the first code would end at the ones of its neighbour. The other code of the article reads as code
+    $html = '<p>So ~<code>a</code><code>b</code></p><p>About ~<code>c</code></p>';
     $result = $this->converter->convertHtmlToMarkdown($html);
 
-    expect(Markdown::render($result))->not->toContain('<del><code>');
+    expect($result)->toBe("So ~<code>a</code>`b`\n\nAbout ~`c`");
 });
 
 test('keeps an article that holds the marks of the converter', function () {

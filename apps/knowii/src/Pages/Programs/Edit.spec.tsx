@@ -131,6 +131,18 @@ describe('the page of the editor when the plan of the community has no programs 
     expect(router.visit).not.toHaveBeenCalled();
   });
 
+  it('stays on a program of before when the person throws the kept changes away', async () => {
+    const before = () => viewOf(programOf([], { state: 'published' }), noSteps);
+    const { unmount } = render(before());
+    await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), ' and more');
+    unmount();
+    vi.mocked(router.visit).mockClear();
+    render(before());
+    await userEvent.click(screen.getByRole('button', { name: 'Throw them away' }));
+    expect(router.visit).not.toHaveBeenCalled();
+    expect(title()).toBeInTheDocument();
+  });
+
   it('keeps the editor of a program of before, and says at the top what does not work', async () => {
     render(
       viewOf(programOf([programStepOf('a', { own_title: null, target_title: 'Step a', gone: false })], { state: 'published' }), noSteps),
