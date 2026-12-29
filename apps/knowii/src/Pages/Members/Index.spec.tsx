@@ -342,6 +342,8 @@ describe('the member directory (#148)', () => {
       [{ members: [ada, grace, linus], query: 'a', totalCount: 3 }, '3 members found'],
       [{ members: [ada], query: 'ada', totalCount: 1 }, '1 member found'],
       [{ members: [], query: 'zzz', totalCount: 0 }, 'No member found'],
+      // A sign alone is a search like any other one
+      [{ members: [], query: '%', totalCount: 0 }, 'No member found'],
     ])('says how many members the list holds: %#', (options, text) => {
       renderPage(options);
 

@@ -140,8 +140,8 @@ final class SearchText
 
     /**
      * What a person types in a list of names, as the text of a `tsquery`: every word of it starts a word of the name or of the
-     * username, in any order. It helps while a person types, so one letter is enough, an "s" at the end stays, and quotes mean
-     * nothing. Null: there is no word in it
+     * username, in any order. It helps while a person types, so one letter is enough, an "s" at the end stays, the short word
+     * beside an apostrophe counts ("d'angelo" is not "angelo"), and quotes mean nothing. Null: there is no word in it
      */
     public static function nameQuestion(string $question): ?string
     {
@@ -198,9 +198,10 @@ final class SearchText
     /**
      * The words of a text, each with its place. `as`:
      * - `word`;
-     * - `short`: a short word beside an apostrophe, which a question leaves out;
+     * - `short`: a short word beside an apostrophe, which a question leaves out. A name has none: the "D" of "D'Angelo" is a part of
+     *   the name;
      * - `joined`: the parts of "e-mail" as one word, at the place of the first part and of the last one, so a phrase finds it on both
-     *   sides. In a name the short words are in it too ("D'Angelo" is "dangelo");
+     *   sides;
      * - `end`: the last sign of a run without spaces, which starts no pair.
      *
      * @return list<array{word: string, place: int, as: 'word'|'short'|'joined'|'end'}>
@@ -219,14 +220,14 @@ final class SearchText
                 continue;
             }
 
-            $isShort = ($after === "'" && in_array($text, self::BEFORE_APOSTROPHE, true)) || ($before === "'" && in_array($text, self::AFTER_APOSTROPHE, true));
+            $isShort = ! $isName && (($after === "'" && in_array($text, self::BEFORE_APOSTROPHE, true)) || ($before === "'" && in_array($text, self::AFTER_APOSTROPHE, true)));
             if ($before === '') {
                 $chain = [];
             }
             foreach (self::signs($text) as [$word, $isEnd]) {
                 $words[] = self::word($word, ++$place, $isEnd ? 'end' : ($isShort ? 'short' : 'word'));
             }
-            if ($isName || ! $isShort) {
+            if (! $isShort) {
                 $chain[] = ['text' => $text, 'place' => $place];
             }
             if ($after === '' && count($chain) > 1 && count($chain) <= self::MAX_JOINED_PARTS) {

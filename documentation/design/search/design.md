@@ -178,6 +178,8 @@ To make the words takes 0.05 ms for a comment, 0.3 ms for a post, 2 ms for a les
 
 A test lists every class that writes `body_html` of these tables, and fails for a new one that does not call the index. The names of the members have their own writers (section 8).
 
+Two places say how far the words are, because a list must know whether it can trust them. `users.name_words_version`, as the column `version` of `search_entries`, says which rules made the words of a row, so `search:build` finds what is missing or old. `search_builds` has one row for each part of the search (`members` today) with the version that every row has, so a question reads one row to know it, and not every account.
+
 ### 3.4 The content that exists
 
 `search:build` makes the rows that are missing and the rows of an older `version`, 100 items at a time, from the newest item back. It also takes away the rows of an item that became a marker. It runs every hour, never twice at the same time, and it is also a command. So an update needs no step from the operator, and a change of the rules of section 4 is one higher number.
@@ -298,11 +300,19 @@ A route for each kind keeps the abilities on the route, as everywhere in `routes
 
 `users.name_words` holds the words of the username and of the name, made by `SearchText`, with a GIN index. `CommunityMemberQuery` reads it in place of the three `LIKE` of today. So the directory, the member fields, the mentions and the search find "Søren" with `soren`, all at once. It still reads the username and the name only.
 
-A list of names helps while a person types, so three rules of section 4 differ: one letter is enough, a plural "s" stays, and quotes mean nothing.
+A list of names helps while a person types, so four rules of section 4 differ: one letter is enough, a plural "s" stays, quotes mean nothing, and the short word beside an apostrophe counts in the question, because it is a part of the name. In the search of texts, that word stays left out.
 
-`CreateNewUser` and `UpdateUserProfileInformation` write it with the name or the username, in the same write: the model `User` makes the words when one of the two changes, so the seeders and every later writer do too. A test changes each of the two and finds the person by the new one only. `users.name_words_version` holds the number of the rules that made the words, and `search_builds` the version that is complete. `search:build` fills the accounts that exist, in 10 seconds for 100,000. Until it is done, `CommunityMemberQuery` keeps the search of today.
+| Question in a list of names | Who it finds                                |
+| --------------------------- | ------------------------------------------- |
+| `d'angelo`                  | "D'Angelo", "Dangelo". Not "Angelo Rossi"   |
+| `dangelo`, `angelo`         | "D'Angelo"                                  |
+| `d'a`                       | "D'Angelo". Not "Ada Rossi"                 |
+| `o'd`                       | "O'Donnell". Not "O'Brien" or "Olive Rossi" |
+| `obrien`, `O'Brien`         | "O'Brien", "Obrien"                         |
 
-A text without a word (`%`) finds nobody, as today.
+`CreateNewUser` and `UpdateUserProfileInformation` write it with the name or the username, in the same write: the model `User` makes the words when one of the two changes, so the seeders and every later writer do too. A test changes each of the two and finds the person by the new one only. `search:build` fills the accounts that exist, each hour, in 10 seconds for 100,000. `users.name_words_version` tells it which accounts still need their words, and its row `members` in `search_builds` tells the lists when all of them are done (3.3). Until then `CommunityMemberQuery` keeps the search of today, so a person without words is still found by the name as it is written.
+
+A text without a word (`%`) finds nobody, and the list says it as for any other word: "No member found".
 
 In a community of 50,000 members, on an instance with 100,000 accounts, the search of before took 178 to 434 ms for the number and the first 20 (the median of 9 runs, load average 7 to 8 on 24 processors). From the words, in the same run:
 

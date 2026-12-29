@@ -580,7 +580,7 @@ The scheduled tasks:
 10. `access:remind`, every 5 minutes (#1452): the reminder before the end of an access, in the application and by email, at 08:00 in the time zone of the member. Each reminder goes once for each end, and none goes for an end that passed. The email needs the worker of the queue `mail`.
 11. `plans:settle`, every day at 00:10 (#1910): ends the plans whose last day is over, and gives each community the plan of its reasons ([Plans](#plans)). Without plans it does nothing.
 12. `storage:compare`, every day at 04:10 (#1909): compares the files of the communities with their rows in the database, and logs how many files are missing, have no row or have another size, with the first 10 paths of each. It leaves out what is younger than one day, and it changes nothing. Run `php artisan storage:compare` to see the numbers.
-13. `search:build`, every hour (#123): writes the words of the names that the lists of members search, for the accounts that do not have them (after an update). It works in small parts, and a run that stops goes on at the next hour. Until it is done, a search finds a name only with its accents. A run with nothing to do takes less than a second. Run `php artisan search:build` to do it at once.
+13. `search:build`, every hour (#123): writes the words of the names that the lists of members search, for the accounts that do not have them (after an update). It works in small parts, and a run that stops goes on at the next hour. Until it is done, at most about an hour after the update, a search of the members finds a name only as it is written, with its accents. A run with nothing to do takes less than a second. Run `php artisan search:build` to do it at once.
 
 The periods come from `config/retention.php` (see step 4).
 
