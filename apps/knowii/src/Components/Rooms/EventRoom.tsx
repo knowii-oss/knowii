@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import type { Author, SpaceEvent } from '@knowii/common';
 import { toDate, useTypedPage } from '@knowii/common';
 import { FaVideo } from 'react-icons/fa6';
 import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
 import { canStillJoin, isOver } from '@/Components/Events/event-state';
-import { Button, cn, useAccountTimeZone, useFocusAfterRender } from '@/Components/ui';
+import { Button, cn, useAccountTimeZone } from '@/Components/ui';
 import type { MakesConnection } from './connection';
 import { OPENS_BEFORE_MS, isInLiveRoom } from './live-room';
 import { PeopleThere, othersOf } from './PeopleThere';
@@ -89,7 +89,6 @@ function EventRoomBlock({ session, event, now, isHere, takesFocus }: EventRoomBl
   const [Frame, setFrame] = useState<typeof RoomFrame | null>(null);
   const [isComing, setIsComing] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  const focusAfterRender = useFocusAfterRender();
 
   useEffect(() => {
     if (takesFocus && hasNoFocus()) {
@@ -114,6 +113,17 @@ function EventRoomBlock({ session, event, now, isHere, takesFocus }: EventRoomBl
     }, 50);
     return () => clearTimeout(timer);
   }, [step]);
+
+  // The notice of a plan takes the place of "Open the room" (#1910), after a press or by itself: the title gets the focus that the button had
+  const hadFocus = useRef(false);
+  const openButton = useCallback((button: HTMLButtonElement) => () => void (hadFocus.current = document.activeElement === button), []);
+  const cannotOpen = room?.cannot_open !== undefined;
+  useEffect(() => {
+    if (cannotOpen && hadFocus.current && hasNoFocus()) {
+      heading.current?.focus();
+    }
+    hadFocus.current = false;
+  }, [cannotOpen]);
 
   // The event has no room any more, and nothing is left to say about it. Or the reader may not know it: they were removed, or the
   // rooms went off meanwhile
@@ -195,15 +205,6 @@ function EventRoomBlock({ session, event, now, isHere, takesFocus }: EventRoomBl
     }
     return host !== null && now >= toDate(event.starts_at) ? ROOM_WORDS.hostNotHere(host) : ROOM_WORDS.notOpen;
   };
-  /**
-   * The notice of a plan can take the place of this button: the title then gets its focus
-   */
-  const openRoom = async () => {
-    await withFrame(session.open);
-    if (session.getState().room?.cannot_open !== undefined) {
-      focusAfterRender(() => (hasNoFocus() ? heading.current : null));
-    }
-  };
   const text = sentence();
   const closes =
     isOpen && room.closes_at && room.closes_because
@@ -269,11 +270,12 @@ function EventRoomBlock({ session, event, now, isHere, takesFocus }: EventRoomBl
       )}
       {canOpen && (
         <Button
+          ref={openButton}
           size="lg"
           className="max-sm:w-full"
           variant={hasEnded ? 'secondary' : 'primary'}
           loading={opening || isComing}
-          onClick={() => void openRoom()}
+          onClick={() => void withFrame(session.open)}
         >
           {hasEnded ? ROOM_WORDS.openAgain : ROOM_WORDS.openRoom}
         </Button>
