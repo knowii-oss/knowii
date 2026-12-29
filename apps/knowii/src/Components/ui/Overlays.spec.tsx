@@ -197,9 +197,21 @@ describe('Dialog', () => {
     );
     await screen.findByRole('dialog');
     const footer = document.querySelector('[data-slot="dialog-footer"]');
-    expect(footer).toHaveClass('[@media(height>=20rem)]:sticky', '[@media(height>=20rem)]:bottom-0');
+    expect(footer).toHaveClass('[@media(height>=17rem)]:sticky', '[@media(height>=17rem)]:bottom-0');
     expect(footer).not.toHaveClass('sticky');
-    expect(document.querySelector('[data-slot="dialog-scroller"]')).toHaveClass('[@media(height>=20rem)]:scroll-pb-(--dialog-actions)');
+    expect(document.querySelector('[data-slot="dialog-scroller"]')).toHaveClass('[@media(height>=17rem)]:scroll-pb-(--dialog-actions)');
+  });
+
+  it('has its actions in one row on a phone, and wraps them when their words do not fit, the last one on top (#1581)', async () => {
+    render(
+      <Dialog open onClose={() => undefined} title="Title" footer={<Button>Save</Button>}>
+        Content
+      </Dialog>,
+    );
+    await screen.findByRole('dialog');
+    const footer = document.querySelector('[data-slot="dialog-footer"]');
+    expect(footer).toHaveClass('flex', 'flex-wrap-reverse', 'max-sm:*:grow', 'sm:flex-nowrap');
+    expect(footer?.className).not.toMatch(/flex-col/);
   });
 
   it('opens as a named modal dialog and focuses the autofocus field', async () => {
