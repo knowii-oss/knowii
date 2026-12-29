@@ -31,4 +31,9 @@ final class AdvisoryLocks
      * One capture of an article at a time, from its images to its stored text (ArticleImages)
      */
     public const int ARTICLE_CAPTURE = 1945_01;
+
+    /**
+     * One run of the build of the search at a time (BuildSearch)
+     */
+    public const int SEARCH_BUILD = 123_01;
 }

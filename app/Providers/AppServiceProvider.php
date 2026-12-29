@@ -149,6 +149,7 @@ use App\Actions\Retention\PruneExpiredData;
 use App\Actions\Rooms\JoinRoom;
 use App\Actions\Rooms\ModerateRoom;
 use App\Actions\Rooms\RunRoom;
+use App\Actions\Search\BuildSearch;
 use App\Actions\SpaceGroups\CreateSpaceGroup;
 use App\Actions\SpaceGroups\DeleteSpaceGroup;
 use App\Actions\SpaceGroups\ReorderSpaceGroups;
@@ -328,6 +329,7 @@ use App\Contracts\Rooms\MediaServer;
 use App\Contracts\Rooms\ModeratesRooms;
 use App\Contracts\Rooms\Recorder;
 use App\Contracts\Rooms\RunsRooms;
+use App\Contracts\Search\BuildsSearch;
 use App\Contracts\SpaceGroups\CreatesSpaceGroups;
 use App\Contracts\SpaceGroups\DeletesSpaceGroups;
 use App\Contracts\SpaceGroups\ReordersSpaceGroups;
@@ -647,6 +649,7 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(ChangesFileAddresses::class, ChangeFileAddresses::class);
         app()->singleton(ComparesStorage::class, CompareStorage::class);
         app()->singleton(RendersContentAgain::class, RenderContentAgain::class);
+        app()->singleton(BuildsSearch::class, BuildSearch::class);
         app()->singleton(LeavesMarkers::class, LeaveMarkers::class);
         app()->singleton(PrunesExpiredData::class, PruneExpiredData::class);
         // Course materials (#1336)

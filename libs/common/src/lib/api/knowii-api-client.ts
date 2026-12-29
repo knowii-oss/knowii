@@ -1850,8 +1850,9 @@ export const knowiiApiClient = {
     members: {
       /**
        * A page of the members with their role (#1242): owner first, then admins, moderators and members. An optional
-       * query keeps the members whose username or a word of their name starts with it. An optional sort gives another
-       * order (#148): `name` or `newest`. Without it, the request holds no `sort` and the server keeps the order above.
+       * query keeps the members for whom each of its words starts a word of the username or of the name, without the
+       * accents (#123). An optional sort gives another order (#148): `name` or `newest`. Without it, the request holds no
+       * `sort` and the server keeps the order above.
        */
       list: (
         communityCuid: string,
@@ -1928,7 +1929,7 @@ export const knowiiApiClient = {
       leave: (communityCuid: string): Promise<ApiResult<void>> =>
         apiRequest('delete', communityPath(COMMUNITY_MEMBERSHIP_API_PATH, communityCuid), null, couldNot('take you out of the community')),
       /**
-       * Members whose username or name starts with the query (the mentions, the people of a new message)
+       * Members whose username or name has the words of the query, as in `list` (the mentions, the people of a new message)
        */
       search: (communityCuid: string, query: string, limit: number, signal?: AbortSignal): Promise<ApiResult<Author[]>> =>
         apiRequest(

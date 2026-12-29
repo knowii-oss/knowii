@@ -23,6 +23,11 @@ Schedule::command('mailing-lists:prune')->dailyAt('03:50')->withoutOverlapping()
 // delete files. It logs what is different, and it changes nothing
 Schedule::command('storage:compare')->dailyAt('04:10')->withoutOverlapping()->onOneServer();
 
+// The words of the search (#123, ADR 0099): the ones that are missing or that older rules made, in small parts. A run with nothing
+// to do reads one table. The lock ends after an hour, so a killed run does not stop the build for a day, and the action lets one run
+// at a time work
+Schedule::command('search:build')->hourly()->withoutOverlapping(60)->onOneServer();
+
 // The entitlements of the sign-in provider (#1386, ADR 0047): a read for every connected account, spread over the night,
 // and the rule memberships that no rule can give any more are cleared. The change calls of the provider are best effort:
 // this is the safety net

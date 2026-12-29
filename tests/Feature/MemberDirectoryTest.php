@@ -136,7 +136,7 @@ function directoryMemberQueriesOf(Closure $request): array
 {
     return array_values(array_filter(
         directoryQueriesOf($request),
-        static fn (string $sql): bool => str_contains($sql, 'from "users"') && str_contains($sql, 'left join "community_members"'),
+        static fn (string $sql): bool => str_contains($sql, 'from "users"') && str_contains($sql, 'as "community_members" on'),
     ));
 }
 
@@ -546,7 +546,7 @@ function directoryFind(User $viewer, Community $community, string $text): array
     return $usernames;
 }
 
-test('the search reads the start of the username and the start of a word of the name, in the community only (#148)', function () {
+test('the search reads the start of the words of the username and of the name, in the community only (#148, #123)', function () {
     ['community' => $community, 'viewer' => $viewer] = directorySearchCommunity();
     $find = static fn (string $text): array => directoryFind($viewer, $community, $text);
 
@@ -559,17 +559,16 @@ test('the search reads the start of the username and the start of a word of the 
         // The middle of a word finds nobody
         ->and($find('lovelace'))->toBe([])
         ->and($find('xada'))->toBe([])
-        // The wildcards of the input are literal
+        // A sign is not a word: it stands for no letter, and alone it finds nobody
         ->and($find('%'))->toBe([])
-        ->and($find('qxad_'))->toBe([])
+        ->and($find('qxad_'))->toBe(['qxada'])
         ->and($find('_xada'))->toBe([])
         ->and($find('100%'))->toBe(['qxpercent'])
-        // A backslash is a plain character too: it does not escape the character after it
-        ->and($find('\\'))->toBe(['qxslash'])
+        ->and($find('\\'))->toBe([])
         ->and($find('\\qxb'))->toBe(['qxslash'])
         ->and($find('\\%'))->toBe([])
         ->and($find('\\_xback'))->toBe([])
-        ->and($find('qxad\\'))->toBe([])
+        ->and($find('qxad\\'))->toBe(['qxada'])
         ->and($find('q\\xada'))->toBe([])
         // The person outside the community is never found, and never counted
         ->and($find('Ada Qxlovelace'))->toBe(['qxada'])

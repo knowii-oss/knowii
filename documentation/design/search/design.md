@@ -1,6 +1,6 @@
 # Search of a community, first slice (2026-12-29)
 
-Status: Accepted (2026-12-29); nothing built. Tracking issue: #123. Decision record: [ADR 0099](../../adr/0099-a-search-reads-only-what-its-reader-can-open.md).
+Status: Accepted (2026-12-29); slice S1 (the words and the members) built. Tracking issue: #123. Decision record: [ADR 0099](../../adr/0099-a-search-reads-only-what-its-reader-can-open.md).
 
 A member types a few words and finds what they can open with them: posts, comments, lessons, pages and members. One page, one field.
 
@@ -300,9 +300,24 @@ A route for each kind keeps the abilities on the route, as everywhere in `routes
 
 A list of names helps while a person types, so three rules of section 4 differ: one letter is enough, a plural "s" stays, and quotes mean nothing.
 
-`CreateNewUser` and `UpdateUserProfileInformation` write it with the name or the username, in the same write. A test changes each of the two and finds the person by the new one only. `search:build` fills it for the accounts that exist, in 4 seconds for 50,000. Until it is done, `CommunityMemberQuery` keeps the search of today.
+`CreateNewUser` and `UpdateUserProfileInformation` write it with the name or the username, in the same write: the model `User` makes the words when one of the two changes, so the seeders and every later writer do too. A test changes each of the two and finds the person by the new one only. `users.name_words_version` holds the number of the rules that made the words, and `search_builds` the version that is complete. `search:build` fills the accounts that exist, in 10 seconds for 100,000. Until it is done, `CommunityMemberQuery` keeps the search of today.
 
-In a community of 50,000 members, the search of today took 174 to 234 ms for the number and the first five. From the words it took 0.1 to 10 ms.
+A text without a word (`%`) finds nobody, as today.
+
+In a community of 50,000 members, on an instance with 100,000 accounts, the search of before took 178 to 434 ms for the number and the first 20 (the median of 9 runs, load average 7 to 8 on 24 processors). From the words, in the same run:
+
+| Question    | People found           | Before        | From the words |
+| ----------- | ---------------------- | ------------- | -------------- |
+| `zzz`       | 0                      | 229 to 333 ms | 2 to 4 ms      |
+| `marie dup` | 200                    | 178 to 434 ms | 12 to 14 ms    |
+| `person49`  | 555                    | 212 to 305 ms | 12 to 23 ms    |
+| `dupont`    | 2,002                  | 198 to 253 ms | 14 to 22 ms    |
+| `a`         | 5,000                  | 229 to 258 ms | 24 to 29 ms    |
+| `søren`     | 5,000                  | 184 to 396 ms | 24 to 38 ms    |
+| `soren`     | 5,000 (before: nobody) | 190 to 320 ms | 22 to 28 ms    |
+| No question | 50,002                 | 204 to 294 ms | 48 to 69 ms    |
+
+The index alone does not give this. The query also joins the people of the community, so the database can start from the names that match; with the condition of before (`users.id in (...)`) it read every member, in more than 125 ms for one word. In a community of 22 people on the same instance, a search took 1 to 3 ms before, and takes 2 to 5 ms now. The index takes 7 MB for 100,000 accounts.
 
 ## 9. Personal data
 

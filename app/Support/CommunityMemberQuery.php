@@ -7,15 +7,17 @@ use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiMemberSort;
 use App\Models\Community;
 use App\Models\User;
+use App\Support\Search\SearchBuilds;
+use App\Support\Search\SearchText;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Pivot;
-use Illuminate\Database\Query\JoinClause;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
  * The members of a community with their role, the owner included (#1242). Each user gets two extra attributes:
- * `community_role` (owner, admin, moderator or member) and `community_member_since`: the left join of the membership row
- * gives them, and the owner has no such row. The profiles come with one query for the whole page, with only the columns
+ * `community_role` (owner, admin, moderator or member) and `community_member_since`: the membership row gives
+ * them, and the owner has no such row. The profiles come with one query for the whole page, with only the columns
  * that MemberWithRoleResource reads for the headline (#1688).
  *
  * One search and three sorts for every member list (#148, ADR 0056): the member directory, the member management, the
@@ -42,9 +44,10 @@ final class CommunityMemberQuery
      * the moderators) and the reader themself. One check of the reader for the query, and one condition in SQL: never a
      * query per member. Each user gets `community_in_member_list`: whether the other members find the person in this list.
      *
-     * An optional search keeps the members whose username, or a word of their name, starts with the text (mention
-     * autocomplete, #1177). It reads the username and the name only, never a profile field or the email address. With
-     * `role`, the usernames that start with the text come first; with the other sorts, the sort alone gives the order.
+     * An optional search keeps the members for whom each word of the text starts a word of the username or of the name, without
+     * the capitals and the accents (App\Support\Search\SearchText, #123): "soren" finds "Søren". It reads the username and the
+     * name only, never a profile field or the email address. With `role`, the usernames that start with the text come first;
+     * with the other sorts, the sort alone gives the order.
      *
      * @return Builder<User>
      */
@@ -63,19 +66,44 @@ final class CommunityMemberQuery
 
         $search = self::searchText($search);
         if ($search !== '') {
-            // LIKE wildcards in the input are literal
-            $prefix = addcslashes(mb_strtolower($search), '%_\\').'%';
-            $query->where(function (Builder $scope) use ($prefix) {
-                $scope->whereRaw('lower(users.username) like ?', [$prefix])
-                    ->orWhereRaw('lower(users.name) like ?', [$prefix])
-                    ->orWhereRaw('lower(users.name) like ?', ['% '.$prefix]);
-            });
+            self::search($query, $search);
             if ($sort === KnowiiMemberSort::Role) {
-                $query->orderByRaw('lower(users.username) like ? desc', [$prefix]);
+                $query->orderByRaw('lower(users.username) like ? desc', [self::startsWith(SearchText::fold($search))]);
             }
         }
 
         return self::ordered($query, $community, $sort);
+    }
+
+    /**
+     * The words of the names (`users.name_words`) answer the search. A text without a word ("%") finds nobody. While `search:build`
+     * writes the words of the accounts of before, the search reads the start of the username and of each word of the name
+     *
+     * @param  Builder<User>  $query
+     */
+    private static function search(Builder $query, string $search): void
+    {
+        if (SearchBuilds::isComplete(SearchBuilds::MEMBERS)) {
+            $words = SearchText::nameQuestion($search);
+            $words === null ? $query->whereRaw('false') : $query->whereRaw('users.name_words @@ ?::tsquery', [$words]);
+
+            return;
+        }
+
+        $prefix = self::startsWith(mb_strtolower($search));
+        $query->where(static function (Builder $scope) use ($prefix) {
+            $scope->whereRaw('lower(users.username) like ?', [$prefix])
+                ->orWhereRaw('lower(users.name) like ?', [$prefix])
+                ->orWhereRaw('lower(users.name) like ?', ['% '.$prefix]);
+        });
+    }
+
+    /**
+     * The pattern of the texts that start with this one: the wildcards of LIKE in it are literal
+     */
+    private static function startsWith(string $text): string
+    {
+        return addcslashes($text, '%_\\').'%';
     }
 
     /**
@@ -127,18 +155,18 @@ final class CommunityMemberQuery
      */
     private static function members(Community $community): Builder
     {
+        $memberships = DB::table('community_members')->where('community_id', $community->id);
+        // The people of the community: its membership rows, and the owner, who has none. An owner with a row is listed one time
+        $people = (clone $memberships)->select(['user_id', 'role', 'created_at'])->unionAll(
+            DB::query()->selectRaw('cast(? as bigint), null, null', [$community->owner_id])
+                ->whereNotExists((clone $memberships)->where('user_id', $community->owner_id)),
+        );
+
         return User::query()
             ->with('profile:id,user_id,headline,field_visibility')
-            ->leftJoin('community_members', function (JoinClause $join) use ($community) {
-                $join->on('community_members.user_id', '=', 'users.id')->where('community_members.community_id', '=', $community->id);
-            })
-            // The database starts from the people of the community (the membership rows of its unique index, and the
-            // owner), then reads their accounts by the primary key: it does not read every account of the instance. An
-            // owner with a membership row is still listed one time
-            ->whereRaw(
-                'users.id in (select user_id from community_members where community_id = ? union all select cast(? as bigint))',
-                [$community->id, $community->owner_id],
-            )
+            // A join, so the database starts from the smaller side: the people of the community, or the names that a search finds
+            // (#123). It never reads every account of the instance
+            ->joinSub($people, 'community_members', 'community_members.user_id', '=', 'users.id')
             ->select('users.*')
             ->selectRaw("case when users.id = ? then 'owner' else community_members.role end as community_role", [$community->owner_id])
             ->selectRaw('coalesce(community_members.created_at, ?) as community_member_since', [$community->created_at])
