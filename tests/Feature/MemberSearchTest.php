@@ -19,6 +19,7 @@ use Database\Seeders\DatabaseSeeder;
 use Illuminate\Console\Scheduling\Event as ScheduledEvent;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Fortify\Contracts\UpdatesUserProfileInformation;
 
 /*
@@ -387,6 +388,83 @@ test('the build leaves out an account that is in use, and does not wait for it (
         } finally {
             DB::statement('RESET lock_timeout');
             DB::purge('second_change');
+            DB::table('search_builds')->upsert($built, ['part'], ['version', 'completed_at']);
+        }
+    });
+});
+
+test('the build does not leave out a person who writes a comment at the same moment (#123)', function () {
+    withoutTestTransaction(function () {
+        $built = (array) DB::table('search_builds')->sole();
+        try {
+            $writes = memberSearchPerson('ms-writes', 'Søren Writes');
+            memberSearchBefore();
+            config(['database.connections.second_change' => config('database.connections.'.config('database.default'))]);
+            $other = DB::connection('second_change');
+            $other->beginTransaction();
+            // The lock that a new row takes on its author
+            $other->select('select id from users where id = ? for key share', [$writes->id]);
+
+            expect(app(BuildsSearch::class)->build())->toBe(['written' => DB::table('users')->count(), 'isComplete' => true]);
+            $other->rollBack();
+        } finally {
+            DB::purge('second_change');
+            DB::table('search_builds')->upsert($built, ['part'], ['version', 'completed_at']);
+        }
+    });
+});
+
+test('after a change of the rules, the lists search as before until the build wrote every account again (#123)', function () {
+    memberSearchPerson('ms-rules', 'Søren Rules', KnowiiCommunityMemberRole::Member);
+    // What the build of the rules of before left
+    DB::table('search_builds')->update(['version' => SearchText::VERSION - 1]);
+    DB::table('users')->update(['name_words' => "'other':1", 'name_words_version' => SearchText::VERSION - 1]);
+
+    expect(SearchBuilds::isComplete(SearchBuilds::MEMBERS))->toBeFalse()
+        ->and(memberSearch('søren'))->toBe(['ms-rules'])
+        ->and(memberSearch('other'))->toBe([]);
+
+    DB::enableQueryLog();
+    app(BuildsSearch::class)->build();
+    // The database knows the words before the lists read them
+    $steps = array_values(array_filter(array_column(DB::getQueryLog(), 'query'), static fn (string $sql): bool => preg_match('/^(update users|analyze|insert into "search_builds")/', $sql) === 1));
+    DB::disableQueryLog();
+    expect($steps)->toHaveCount(3)
+        ->and($steps[1])->toBe('analyze (skip_locked) users (name_words)')
+        ->and($steps[2])->toStartWith('insert into "search_builds"')
+        ->and(SearchBuilds::isComplete(SearchBuilds::MEMBERS))->toBeTrue()
+        ->and(DB::table('search_builds')->pluck('version', 'part')->all())->toBe([SearchBuilds::MEMBERS => SearchText::VERSION])
+        ->and(memberSearch('soren'))->toBe(['ms-rules']);
+});
+
+test('the migration of an instance with accounts leaves the words to the build, and it can go back and stop in the middle (#123)', function () {
+    withoutTestTransaction(function () {
+        $built = (array) DB::table('search_builds')->sole();
+        $migration = require database_path('migrations/2027_01_08_100000_add_the_words_of_a_name_to_users.php');
+        $index = static fn (): ?object => DB::table('pg_index')->whereRaw("indexrelid = to_regclass('users_name_words_index')")
+            ->selectRaw('indisvalid, pg_get_indexdef(indexrelid) as definition')->first();
+        try {
+            $owner = memberSearchPerson('ms-before', 'Søren Before');
+            test()->community = Community::factory()->create(['owner_id' => $owner->id]);
+
+            $migration->down();
+            expect(Schema::hasTable('search_builds'))->toBeFalse()->and(Schema::hasColumn('users', 'name_words'))->toBeFalse();
+
+            $migration->up();
+            expect(SearchBuilds::isComplete(SearchBuilds::MEMBERS))->toBeFalse()
+                ->and(memberSearch('søren', $owner))->toBe(['ms-before'])
+                ->and($index()?->indisvalid)->toBeTrue()
+                ->and($index()?->definition)->toContain('gin (name_words)')->toContain('fastupdate');
+
+            // A run that stopped before the index
+            DB::statement('drop index users_name_words_index');
+            $migration->up();
+            expect($index()?->indisvalid)->toBeTrue();
+
+            app(BuildsSearch::class)->build();
+            expect(memberSearch('soren', $owner))->toBe(['ms-before']);
+        } finally {
+            $migration->up();
             DB::table('search_builds')->upsert($built, ['part'], ['version', 'completed_at']);
         }
     });

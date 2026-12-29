@@ -31,6 +31,9 @@ final class BuildSearch implements BuildsSearch
             $written = self::buildMembers();
             $isComplete = ! self::membersToWrite()->exists();
             if ($isComplete && ! SearchBuilds::isComplete(SearchBuilds::MEMBERS)) {
+                // The database counts the new words before a list asks for them, so that the first searches after a build are fast too. It
+                // stops no read and no write, and it leaves the work to the automatic one when that one is there
+                DB::statement('analyze (skip_locked) users (name_words)');
                 DB::table('search_builds')->upsert(['part' => SearchBuilds::MEMBERS, 'version' => SearchText::VERSION, 'completed_at' => now()], ['part'], ['version', 'completed_at']);
             }
         } finally {
