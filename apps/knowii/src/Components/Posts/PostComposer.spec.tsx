@@ -368,6 +368,27 @@ describe('the post composer keeps the text that was not sent (#1622)', () => {
     await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
   });
 
+  it('publishes the same text after a refusal of a field and then a refusal without one', async () => {
+    keepPostText({ title: 'Kept title', body: 'Kept body' });
+    const create = vi
+      .spyOn(knowiiApiClient.communities.posts, 'create')
+      .mockResolvedValueOnce({ ok: false, status: 400, message: 'The input is not valid', errors: { title: ['Choose another title'] } })
+      .mockResolvedValueOnce({ ok: false, status: 503, message: 'The server is busy', errors: {} })
+      .mockResolvedValue({ ok: true, message: '', data: saved });
+    const onClose = vi.fn();
+    render(<ComposerHarness onClose={onClose} />);
+    const dialog = await screen.findByRole('dialog', { name: 'New post in Open discussion' });
+    const publish = within(dialog).getByRole('button', { name: 'Publish' });
+
+    for (const time of [1, 2, 3]) {
+      await userEvent.click(publish);
+      await waitFor(() => expect(create).toHaveBeenCalledTimes(time));
+      await waitFor(() => expect(publish).not.toHaveAttribute('aria-busy', 'true'));
+    }
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  });
+
   it('keeps the text when a publish fails', async () => {
     keepPostText({ title: 'Kept title', body: 'Kept body' });
     vi.spyOn(knowiiApiClient.communities.posts, 'create').mockResolvedValue({

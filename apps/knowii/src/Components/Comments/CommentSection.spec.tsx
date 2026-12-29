@@ -1,9 +1,9 @@
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import axe from 'axe-core';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Comment, CommentPage, Community } from '@knowii/common';
-import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient, MAX_LENGTH_COMMENT_BODY } from '@knowii/common';
 import { startHistoryMoves } from '../../history-moves';
 import { CommentSection } from './CommentSection';
 import { Toaster } from '@/Components/ui';
@@ -322,6 +322,62 @@ describe('CommentSection', () => {
     expect(send).toHaveFocus();
     // jsdom does not always drop the focus of a disabled button, Chrome does: the button must not be disabled
     expect(send).not.toHaveAttribute('disabled');
+  });
+
+  it('sends the same words again after a refusal, and says each refusal', async () => {
+    const refusal = { ok: false as const, status: 503, message: 'The server is busy', errors: {} };
+    let answer: (value: typeof refusal) => void = () => undefined;
+    const create = vi
+      .spyOn(knowiiApiClient.communities.comments, 'create')
+      .mockResolvedValueOnce(refusal)
+      .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+      .mockResolvedValue({ ok: true, message: '', data: comment('n1', ada, 'Hello') });
+    renderSection();
+    const form = screen.getByRole('form', { name: 'Write a comment' });
+    const editor = within(form).getByRole('textbox', { name: 'Write a comment' });
+    const send = within(form).getByRole('button', { name: 'Comment' });
+    await userEvent.type(editor, 'Hello');
+
+    await userEvent.click(send);
+    const words = (await within(form).findByRole('alert')).textContent ?? '';
+    expect(editor).toHaveAccessibleDescription(words);
+    expect(send).toBeEnabled();
+    expect(send).not.toHaveAttribute('aria-disabled', 'true');
+
+    // The message goes with the next try, and a new one comes: a screen reader says it again
+    await userEvent.click(send);
+    await waitFor(() => expect(within(form).queryByRole('alert')).toBeNull());
+    act(() => answer(refusal));
+    expect(await within(form).findByRole('alert')).toHaveTextContent(words);
+
+    await userEvent.click(send);
+    await waitFor(() => expect(editor).toHaveValue(''));
+    expect(create.mock.calls.map(([, values]) => values.body)).toEqual(['Hello', 'Hello', 'Hello']);
+    expect(within(form).queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps a refusal until the next change, and never sends an empty or a too long comment', async () => {
+    const create = vi
+      .spyOn(knowiiApiClient.communities.comments, 'create')
+      .mockResolvedValue({ ok: false, status: 503, message: 'The server is busy', errors: {} });
+    renderSection();
+    const form = screen.getByRole('form', { name: 'Write a comment' });
+    const editor = within(form).getByRole('textbox', { name: 'Write a comment' });
+    const send = within(form).getByRole('button', { name: 'Comment' });
+    expect(send).toBeDisabled();
+    await userEvent.type(editor, 'Hello');
+    await userEvent.click(send);
+    const refusal = (await within(form).findByRole('alert')).textContent ?? '';
+
+    await userEvent.type(editor, '!');
+    await waitFor(() => expect(within(form).queryByText(refusal)).toBeNull());
+
+    await userEvent.clear(editor);
+    await waitFor(() => expect(send).toBeDisabled());
+    fireEvent.change(editor, { target: { value: 'a'.repeat(MAX_LENGTH_COMMENT_BODY + 1) } });
+    expect(await within(form).findByRole('alert')).toBeInTheDocument();
+    expect(send).toBeDisabled();
+    expect(create).toHaveBeenCalledOnce();
   });
 
   it('comments a resource through the resource endpoints (#1034)', async () => {

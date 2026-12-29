@@ -19,7 +19,7 @@ import {
 } from '@/Components/ui';
 import { KeptTextNotice } from '@/Components/KeptText/KeptTextNotice';
 import { useKeptText } from '@/Components/KeptText/use-kept-text';
-import { hasOnlyServerErrors, SERVER_ERROR } from '../../server-errors';
+import { useCanSend } from '../../use-can-send';
 
 // A new post opens empty. An edit of a post opens with the post and keeps nothing in the browser (#1622).
 const EMPTY_POST: KeptTextFields = { title: '', body: '', notify_now: false };
@@ -70,6 +70,7 @@ export function PostComposer({
     defaultValues: { title: post?.title ?? '', body: post?.body ?? '' },
     mode: 'onChange',
   });
+  const canSend = useCanSend(form.control, postFormSchema);
   // The text of a new post stays in the browser until it is published or discarded (#1622)
   const kept = useKeptText({ kind: 'post', place: post ? null : spaceCuid, start: EMPTY_POST });
   const { load: loadKeptText, change: keepText } = kept;
@@ -144,7 +145,7 @@ export function PostComposer({
     for (const field of ['title', 'body'] as const) {
       const message = result.errors[field]?.[0];
       if (message) {
-        form.setError(field, { type: SERVER_ERROR, message });
+        form.setError(field, { message });
       }
     }
     refused();
@@ -164,12 +165,7 @@ export function PostComposer({
       footer={
         <>
           <DialogCloseButton>Cancel</DialogCloseButton>
-          <Button
-            type="submit"
-            form="post-form"
-            disabled={!form.formState.isValid && !hasOnlyServerErrors(errors)}
-            loading={form.formState.isSubmitting}
-          >
+          <Button type="submit" form="post-form" disabled={!canSend} loading={form.formState.isSubmitting}>
             {post ? 'Save' : 'Publish'}
           </Button>
         </>

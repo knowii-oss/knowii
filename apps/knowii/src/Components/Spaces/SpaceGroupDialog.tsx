@@ -4,6 +4,7 @@ import type { SpaceGroup, SpaceGroupForm } from '@knowii/common';
 import { knowiiApiClient, spaceGroupFormSchema, useAppData } from '@knowii/common';
 import { useEffect } from 'react';
 import { Button, Dialog, InputError, InputLabel, TextInput } from '@/Components/ui';
+import { useCanSend } from '../../use-can-send';
 
 export interface SpaceGroupDialogProps {
   open: boolean;
@@ -23,6 +24,7 @@ export function SpaceGroupDialog({ open, communityCuid, spaceGroup, onClose, onS
     defaultValues: { name: spaceGroup?.name ?? '' },
     mode: 'onChange',
   });
+  const canSend = useCanSend(form.control, spaceGroupFormSchema);
 
   useEffect(() => {
     if (open) {
@@ -59,7 +61,7 @@ export function SpaceGroupDialog({ open, communityCuid, spaceGroup, onClose, onS
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form="space-group-form" disabled={!form.formState.isValid} loading={form.formState.isSubmitting}>
+          <Button type="submit" form="space-group-form" disabled={!canSend} loading={form.formState.isSubmitting}>
             {spaceGroup ? 'Save' : 'Create'}
           </Button>
         </>
