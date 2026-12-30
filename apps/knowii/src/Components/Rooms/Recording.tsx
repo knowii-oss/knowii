@@ -9,7 +9,7 @@ import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
 import { Badge, Button, Dialog, cn } from '@/Components/ui';
 import { playNotes } from './DeviceControls';
 import { RECORDING_BADGES } from './recording-state-badges';
-import type { RoomRecording } from './room-recording';
+import { COUNTDOWN_SECONDS, type RoomRecording } from './room-recording';
 import type { RoomSession } from './room-session';
 import { ROOM_WORDS } from './room-words';
 
@@ -124,7 +124,8 @@ function useCountdown(until: number | null): number | null {
     const timer = setInterval(look, 200);
     return () => clearInterval(timer);
   }, [until]);
-  return until === null ? null : Math.max(0, Math.ceil((until - now) / 1000));
+  // A clock that goes back in the middle: it began just now
+  return until === null ? null : Math.min(COUNTDOWN_SECONDS, Math.max(0, Math.ceil((until - now) / 1000)));
 }
 
 /**
