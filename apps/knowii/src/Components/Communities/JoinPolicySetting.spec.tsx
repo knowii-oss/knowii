@@ -21,10 +21,10 @@ const QUESTION = 'Open this community to anyone with an account?';
 
 const violations = async () => (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations;
 
-function renderSetting(value: Community = community, onSaved = vi.fn(), closed?: PlanNotice) {
+function renderSetting(value: Community = community, onSaved = vi.fn(), closed?: PlanNotice, onRefusedByPlan = vi.fn()) {
   render(
     <AppDataProvider>
-      <JoinPolicySetting community={value} onSaved={onSaved} closed={closed} />
+      <JoinPolicySetting community={value} onSaved={onSaved} closed={closed} onRefusedByPlan={onRefusedByPlan} />
     </AppDataProvider>,
   );
   return onSaved;
@@ -153,11 +153,13 @@ describe('JoinPolicySetting (#1486, #1569)', () => {
       message: 'Failed to save who can join.',
       errors: {},
     });
-    const onSaved = renderSetting({ ...community, join_policy: 'open' });
+    const readAgain = vi.fn();
+    const onSaved = renderSetting({ ...community, join_policy: 'open' }, vi.fn(), undefined, readAgain);
 
     await userEvent.click(byInvitation());
 
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Failed to save who can join.'));
+    expect(readAgain).not.toHaveBeenCalled();
     expect(open()).toBeChecked();
     expect(onSaved).not.toHaveBeenCalled();
     expect(screen.queryByRole('alert')).toBeNull();
@@ -253,11 +255,13 @@ describe('JoinPolicySetting (#1486, #1569)', () => {
         isOfPlan: true,
         planUrl: '/tests/plan',
       });
-      renderSetting(openOne);
+      const readAgain = vi.fn();
+      renderSetting(openOne, vi.fn(), undefined, readAgain);
 
       await userEvent.click(byInvitation());
 
       expect(await screen.findByRole('alert')).toHaveTextContent(closed.message);
+      expect(readAgain).toHaveBeenCalledOnce();
       expect(screen.getAllByText(closed.message)).toHaveLength(1);
       expect(screen.getByRole('status')).toHaveTextContent('');
       expect(screen.getByRole('link', { name: /^See the plans/ })).toHaveAttribute('href', '/tests/plan');

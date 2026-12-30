@@ -15,6 +15,10 @@ export interface JoinPolicySettingProps {
    * open
    */
   closed?: PlanNotice | undefined;
+  /**
+   * The page is older than the end of a plan: it reads what the plan gives again
+   */
+  onRefusedByPlan?: () => void;
 }
 
 const PLAN_ID = 'join-policy-plan';
@@ -33,7 +37,7 @@ const OPTIONS: Array<{ value: CommunityJoinPolicy; name: string; description: st
  * On a plan without "By invitation" (#1910), an open community reads why the choice is off, and one by invitation reads in the question
  * that there is no way back.
  */
-export function JoinPolicySetting({ community, onSaved, closed }: JoinPolicySettingProps) {
+export function JoinPolicySetting({ community, onSaved, closed, onRefusedByPlan }: JoinPolicySettingProps) {
   const setting = useInstantSave<CommunityJoinPolicy>(community.join_policy ?? 'invitation');
   const [refused, setRefused] = usePlanRefusal(closed !== undefined);
   // A person reads a refusal of the plan once, at the choice, and never in the status
@@ -53,6 +57,9 @@ export function JoinPolicySetting({ community, onSaved, closed }: JoinPolicySett
       const ofPlan = planNoticeOf(result);
       setRefused(ofPlan);
       setIsOfPlan(ofPlan !== null);
+      if (ofPlan !== null) {
+        onRefusedByPlan?.();
+      }
     }
   };
 

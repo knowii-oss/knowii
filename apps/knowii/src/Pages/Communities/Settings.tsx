@@ -73,6 +73,9 @@ export default function CommunitySettingsPage(props: Props) {
     router.reload({ only: TREE_PROPS });
   }, []);
 
+  // The server refused a choice that the page still offers: the page is older than the end of a plan (#1910)
+  const readGatesAgain = () => router.reload({ only: ['closed_gates'], onHttpException: () => false, onNetworkError: () => false });
+
   // The person can have made the first space since the tab kept this page (#1575)
   useEffect(() => {
     if (cameFromHistory()) {
@@ -175,6 +178,7 @@ export default function CommunitySettingsPage(props: Props) {
               community={props.community}
               onSaved={() => router.reload({ only: ['community', 'closed_gates'] })}
               closed={props.closed_gates?.private}
+              onRefusedByPlan={readGatesAgain}
             />
             <Divider className="my-10" />
             {/* A personal community has nobody to write to (#1575) */}
@@ -194,6 +198,7 @@ export default function CommunitySettingsPage(props: Props) {
               community={props.community}
               onSaved={() => router.reload({ only: ['community', 'closed_gates'] })}
               closed={props.closed_gates?.invitation}
+              onRefusedByPlan={readGatesAgain}
             />
             <Divider className="my-10" />
           </>
