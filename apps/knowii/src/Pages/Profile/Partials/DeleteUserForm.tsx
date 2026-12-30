@@ -1,6 +1,6 @@
 import { useRoute } from 'ziggy-js';
 import type { FormEventHandler, ReactNode } from 'react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { router, useForm } from '@inertiajs/react';
 import type { AccountDeletionState } from '@knowii/common';
 import { DELETE_USER_URL, OIDC_CONFIRM_DELETION_URL, formatFullDateTime, removeWhatIsKeptOfAccount, useTypedPage } from '@knowii/common';
@@ -12,6 +12,7 @@ import {
   Checkbox,
   Dialog,
   InputError,
+  letThePageGo,
   PasswordInput,
   TextInput,
   useAccountTimeZone,
@@ -79,21 +80,37 @@ export default function DeleteUserForm({ deletion }: Props) {
     setConfirmingUserDeletion(true);
   };
 
+  // The answer of a deletion that worked is a full load of the home page of the site, and no other callback of the visit runs then
+  const isDeleting = useRef(false);
+  const accountCuid = account?.cuid;
+  useEffect(
+    () =>
+      router.on('location', () => {
+        if (!isDeleting.current) {
+          return;
+        }
+        // The words of the profile form go with the account: no question of the browser holds the page (#1580)
+        letThePageGo();
+        // The texts that the account did not send leave the browser too (#1622)
+        if (accountCuid) {
+          removeWhatIsKeptOfAccount(accountCuid);
+        }
+      }),
+    [accountCuid],
+  );
+
   const deleteUser: FormEventHandler = (e) => {
     e.preventDefault();
+    isDeleting.current = true;
 
     form.delete(route(DELETE_USER_URL), {
       ...inWords('delete your account', { leavesThePage: true }),
       preserveScroll: true,
-      onSuccess: () => {
-        // The account is gone and signed out: the texts that it did not send leave the browser too (#1622)
-        if (account) {
-          removeWhatIsKeptOfAccount(account.cuid);
-        }
-        closeModal();
-      },
       onError: () => refused(),
-      onFinish: () => form.reset('password', 'code'),
+      onFinish: () => {
+        isDeleting.current = false;
+        form.reset('password', 'code');
+      },
     });
   };
 

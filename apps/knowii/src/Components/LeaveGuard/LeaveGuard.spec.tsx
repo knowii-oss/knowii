@@ -269,6 +269,19 @@ describe('LeaveGuard (#1421, design 6.4 point 7)', () => {
     expect(startVisit(visitOf({ url: here }))).toBe(true);
   });
 
+  it('does not ask about a request whose answer comes back to the page, and asks about a link to the same address (#1580)', () => {
+    render(<LeaveGuard when={true} comesBack={['/user/password', `${window.location.origin}/user/profile-information`]} />);
+    const to = (method: string, path: string) => startVisit(visitOf({ method, url: new URL(path, window.location.origin) }));
+
+    expect(to('put', '/user/password')).toBe(false);
+    expect(to('put', '/user/profile-information')).toBe(false);
+    expect(to('get', '/user/password')).toBe(true);
+    expect(to('put', '/user')).toBe(true);
+    expect(to('post', '/logout')).toBe(true);
+    // The question of the browser does not know where the page goes
+    expect(unload()).toBe(true);
+  });
+
   it('asks the standard question of the browser on a reload or a closed tab, only with changes', () => {
     const { rerender, unmount } = render(<LeaveGuard when={true} />);
     expect(unload()).toBe(true);
