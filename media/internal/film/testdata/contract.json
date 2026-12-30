@@ -1,0 +1,154 @@
+{
+  "about": "The contract between the application and the film maker: documentation/architecture/film-maker.md. The tests of both read this file.",
+  "order": {
+    "version": 1,
+    "min_free_bytes": 1000000,
+    "width": 1600,
+    "height": 900,
+    "people": [
+      { "key": "ben0000000000000", "name": "Ben Carter", "letters": "BC" },
+      { "key": "ana0000000000000", "name": "Ana Moreau", "letters": "AM" }
+    ],
+    "recordings": [
+      {
+        "folder": "abcdefghij0123456789",
+        "end_ms": 60000,
+        "files": [
+          {
+            "file": "t1-1.mkv",
+            "person": "ben0000000000000",
+            "kind": "microphone",
+            "codec": "opus",
+            "from_ms": 0,
+            "to_ms": 59500,
+            "off": [[20000, 30000]]
+          },
+          {
+            "file": "t2-1.mkv",
+            "person": "ben0000000000000",
+            "kind": "camera",
+            "codec": "vp8",
+            "width": 640,
+            "height": 360,
+            "from_ms": 40,
+            "to_ms": 31000,
+            "off": []
+          },
+          {
+            "file": "t2-2.mkv",
+            "person": "ben0000000000000",
+            "kind": "camera",
+            "codec": "vp8",
+            "width": 320,
+            "height": 180,
+            "from_ms": 31040,
+            "to_ms": 31040,
+            "off": []
+          },
+          {
+            "file": "t2-3.mkv",
+            "person": "ben0000000000000",
+            "kind": "camera",
+            "codec": "vp8",
+            "width": 360,
+            "height": 640,
+            "from_ms": 31080,
+            "to_ms": 59500,
+            "off": []
+          },
+          {
+            "file": "t3-1.mkv",
+            "person": "ana0000000000000",
+            "kind": "screen",
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "from_ms": 5000,
+            "to_ms": 40000,
+            "off": []
+          },
+          {
+            "file": "t4-1.mkv",
+            "person": "ana0000000000000",
+            "kind": "screen_sound",
+            "codec": "opus",
+            "from_ms": 5000,
+            "to_ms": 40000,
+            "off": []
+          }
+        ]
+      },
+      {
+        "folder": "bbcdefghij0123456789",
+        "end_ms": 5000,
+        "files": [
+          {
+            "file": "t1-1.mkv",
+            "person": "ana0000000000000",
+            "kind": "microphone",
+            "codec": "opus",
+            "from_ms": 100,
+            "to_ms": 4500,
+            "off": []
+          }
+        ]
+      }
+    ]
+  },
+  "refused": [
+    { "what": "an order of another version", "set": { "version": 2 }, "error": "version" },
+    { "what": "less than no free space", "set": { "min_free_bytes": -1 }, "error": "field" },
+    { "what": "a picture of another shape", "set": { "height": 1200 }, "error": "field" },
+    { "what": "a picture that is too large", "set": { "width": 3840, "height": 2160 }, "error": "field" },
+    { "what": "nobody", "set": { "people": [] }, "error": "field" },
+    { "what": "a key twice", "set": { "people.1.key": "ben0000000000000" }, "error": "field" },
+    { "what": "a key that is a path", "set": { "people.0.key": "../ben" }, "error": "field" },
+    {
+      "what": "a person who has no file",
+      "set": {
+        "recordings.0.files.4.person": "ben0000000000000",
+        "recordings.0.files.5.person": "ben0000000000000",
+        "recordings.1.files.0.person": "ben0000000000000"
+      },
+      "error": "field"
+    },
+    { "what": "a file of a person who is not in the list", "set": { "recordings.0.files.4.person": "eli0000000000000" }, "error": "field" },
+    { "what": "no recording", "set": { "recordings": [] }, "error": "field" },
+    { "what": "a recording without a file", "set": { "recordings.1.files": [] }, "error": "field" },
+    { "what": "a recording twice", "set": { "recordings.1.folder": "abcdefghij0123456789" }, "error": "field" },
+    { "what": "a folder outside the recordings", "set": { "recordings.0.folder": "../../etc/passwd1" }, "error": "field" },
+    { "what": "a recording without a length", "set": { "recordings.1.end_ms": 0 }, "error": "field" },
+    { "what": "a file outside its folder", "set": { "recordings.0.files.0.file": "../bbcdefghij0123456789/t1-1.mkv" }, "error": "field" },
+    { "what": "a file that the recorder does not write", "set": { "recordings.0.files.0.file": "list.jsonl" }, "error": "field" },
+    { "what": "a file twice", "set": { "recordings.0.files.1.file": "t2-2.mkv" }, "error": "field" },
+    { "what": "one track with two people", "set": { "recordings.0.files.2.person": "ana0000000000000" }, "error": "field" },
+    { "what": "one track with two kinds", "set": { "recordings.0.files.2.kind": "screen" }, "error": "field" },
+    { "what": "a file that ends after its recording", "set": { "recordings.0.files.0.to_ms": 60001 }, "error": "field" },
+    { "what": "a file that ends before it begins", "set": { "recordings.0.files.1.to_ms": 39 }, "error": "field" },
+    { "what": "a file that begins before its recording", "set": { "recordings.0.files.0.from_ms": -1 }, "error": "field" },
+    { "what": "another kind", "set": { "recordings.0.files.0.kind": "chat" }, "error": "field" },
+    { "what": "a voice that is a picture", "set": { "recordings.0.files.0.codec": "vp8" }, "error": "field" },
+    { "what": "another codec", "set": { "recordings.0.files.1.codec": "av1" }, "error": "field" },
+    { "what": "a camera without a size", "set": { "recordings.0.files.1.width": 0 }, "error": "field" },
+    { "what": "a time off that ends before it begins", "set": { "recordings.0.files.0.off": [[2000, 1000]] }, "error": "field" },
+    { "what": "a time off with one end", "set": { "recordings.0.files.0.off": [[2000]] }, "error": "field" },
+    { "what": "a field that the film maker does not know", "set": { "recordings.0.files.0.volume": 1 }, "error": "field" }
+  ],
+  "answers": {
+    "making": { "state": "making", "done_ms": 20000, "length_ms": 66000 },
+    "done": {
+      "state": "done",
+      "done_ms": 66000,
+      "length_ms": 66000,
+      "bytes": 1234567,
+      "has_sound": true,
+      "missing_ms": 0,
+      "recordings": [
+        { "folder": "abcdefghij0123456789", "from_ms": 0 },
+        { "folder": "bbcdefghij0123456789", "from_ms": 61000 }
+      ]
+    },
+    "failed": { "state": "failed", "code": "broken", "done_ms": 20000, "length_ms": 66000 }
+  },
+  "codes": ["broken", "disk", "empty"]
+}
