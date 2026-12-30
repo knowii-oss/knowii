@@ -58,7 +58,7 @@ export function OnlineListPanel({ open, onClose, title, communitySlug, members }
               <li key={member.cuid}>
                 <Link
                   href={route(MEMBER_URL, { communitySlug, username: member.username })}
-                  className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-overlay/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-overlay/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <span className="relative inline-flex">
                     <Avatar name={member.name} imageUrl={member.avatar_url} size="sm" />

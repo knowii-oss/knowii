@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import type { Conversation } from '@knowii/common';
 import { CONVERSATION_URL, conversationTitle } from '@knowii/common';
-import { Avatar, cn, CountBadge, EmptyState, RelativeTime, sentence } from '@/Components/ui';
+import { Avatar, cn, CountBadge, currentItemClasses, EmptyState, RelativeTime, sentence } from '@/Components/ui';
 
 export interface ConversationListProps {
   communitySlug: string;
@@ -37,9 +37,11 @@ export function ConversationList({ communitySlug, conversations, activeCuid, cur
               preserveScroll
               {...(active ? { 'aria-current': 'page' as const } : {})}
               className={cn(
-                'flex items-start gap-3 rounded-lg px-2 py-2 transition-colors',
+                'relative flex items-start gap-3 rounded-lg px-2 py-2 transition-colors',
                 'hover:bg-overlay/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
                 active && 'bg-overlay/15',
+                // The row has round corners: the bar stands between them
+                active && [currentItemClasses, 'before:inset-y-2'],
               )}
             >
               <Avatar name={first?.name ?? title} imageUrl={first?.avatar_url ?? null} size="sm" />

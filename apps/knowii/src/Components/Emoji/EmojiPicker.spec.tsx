@@ -63,4 +63,19 @@ describe('the search of the emoji picker', () => {
     await userEvent.type(screen.getByRole('combobox', { name: 'Search an emoji' }), 'heart');
     expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual(['6', '4', '3', '5', '2', '1']);
   });
+
+  it('gives an emoji that you used a border, and the active one an outline inside its cell, beside their fills (#1602)', async () => {
+    const used = '\u{1F44E}';
+    render(<EmojiPicker onPick={() => undefined} onClose={() => undefined} reacted={new Set([used])} />);
+    await userEvent.type(screen.getByRole('combobox', { name: 'Search an emoji' }), 'thumb');
+
+    const options = await screen.findAllByRole('option');
+    expect(options[0]).toHaveClass('outline-2', '-outline-offset-2', 'outline-primary');
+    const bordered = options.filter((option) => option.classList.contains('border'));
+    expect(bordered.map((option) => option.textContent)).toEqual([used]);
+    expect(bordered[0]).toHaveClass('border-secondary-text');
+
+    expect(screen.getByRole('radio', { checked: true })).toHaveClass('border', 'border-primary');
+    screen.getAllByRole('radio', { checked: false }).forEach((tone) => expect(tone).not.toHaveClass('border'));
+  });
 });

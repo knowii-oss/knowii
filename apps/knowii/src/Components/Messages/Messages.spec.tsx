@@ -74,6 +74,9 @@ describe('ConversationList (#1186)', () => {
 
     expect(open).toHaveTextContent('Ada Lovelace, Bob Marley');
     expect(open).toHaveAttribute('aria-current', 'page');
+    // A bar beside the fill, which a contrast theme takes away (#1602)
+    expect(open).toHaveClass('relative', 'before:border-l-4', 'before:border-secondary-text');
+    expect(first).not.toHaveClass('before:border-l-4');
     // The open conversation is being read: no badge
     expect(within(open).queryByText('unread')).toBeNull();
   });

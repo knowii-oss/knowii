@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { router } from '@inertiajs/react';
 import type { Community, Page, Program, Space } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
-import { Toaster } from '@/Components/ui';
+import { currentItemClasses, Toaster } from '@/Components/ui';
 import { PageList } from './PageList';
 import { PageRows } from './PageRows';
 
@@ -79,6 +79,11 @@ describe('PageList', () => {
 
     rerender(<PageRows pages={list} href={() => '#'} currentCuid="welcome" />);
     expect(screen.getByRole('link', { name: 'Welcome' })).toHaveClass('grow');
+    // One row has the bar of the open lesson: a transparent border of the others would show in a contrast theme (#1602)
+    const [open, ...others] = screen.getAllByRole('listitem');
+    expect(open).toHaveClass('relative', ...currentItemClasses.split(' '));
+    expect(others.length).toBeGreaterThan(0);
+    others.forEach((row) => expect(row.className).not.toMatch(/border-l|before:/));
     expect(screen.queryByText('Free preview')).toBeNull();
   });
 

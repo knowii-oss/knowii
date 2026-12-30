@@ -5,7 +5,7 @@ import axe from 'axe-core';
 import { router } from '@inertiajs/react';
 import type { ApiResult, Program, ProgramStage, ProgramStep } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
-import { Toaster } from '@/Components/ui';
+import { currentItemClasses, Toaster } from '@/Components/ui';
 import { followedOf, programOf, PROGRAM_COMMUNITY, programStageOf, programStepOf, stagedOf } from '@/test-utils/programs';
 import ProgramPage from './Show';
 
@@ -112,6 +112,7 @@ describe('the path in stages, before a start', () => {
     expect(row('Connect').getByText('Take your notes.')).toBeInTheDocument();
     // Without a result, the stage promises nothing
     expect(row('Share').queryByText('You will have:')).toBeNull();
+    expect(document.querySelector('li[aria-current]')).toBeNull();
     // The numbers go on from one stage to the next
     expect(row('Connect').getByText('Link two notes').closest('li')).toHaveTextContent(/^3Link two notes/);
     expect(row('Connect').getByRole('list', { name: /Connect/ })).toBeInTheDocument();
@@ -138,6 +139,12 @@ describe('the path in stages, after a start', () => {
     expect(row('Collect').getByText('1 of 2 done')).toBeInTheDocument();
     expect(row('Connect').getByText('1 step, about 10 min')).toBeInTheDocument();
     expect(row('Connect').getByText('ten links')).toBeInTheDocument();
+    // The stage to work on has the sign of a current item, not only a stronger line (#1602)
+    const current = (name: string) => fold(name).closest('li');
+    expect(current('Collect')).toHaveAttribute('aria-current', 'step');
+    expect(fold('Collect').closest('.relative')).toHaveClass(...currentItemClasses.split(' '));
+    expect(current('Connect')).not.toHaveAttribute('aria-current');
+    expect(fold('Connect').closest('.relative')).not.toHaveClass('before:border-l-4');
     expect(screen.queryByText('Link two notes')).toBeNull();
     await userEvent.click(fold('Connect'));
     expect(row('Connect').getByRole('link', { name: 'Link two notes' })).toBeInTheDocument();

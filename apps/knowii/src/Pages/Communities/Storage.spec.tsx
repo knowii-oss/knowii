@@ -72,6 +72,9 @@ describe('the page "Storage" (#1909)', () => {
     expect(inBar).toEqual(lines.map((line) => colorOf(line.firstElementChild)));
     expect(new Set(inBar).size).toBe(4);
     expect(inBar).not.toContain(undefined);
+    // A contrast theme keeps them: they join a part of the bar and its line
+    const marks = [...screen.getByTestId('storage-bar').children, ...lines.map((line) => line.firstElementChild)];
+    marks.forEach((mark) => expect(mark).toHaveClass('forced-color-adjust-none'));
   });
 
   it('says how much is left from 80 %, and what happens when it is full', () => {
