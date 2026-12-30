@@ -21,8 +21,15 @@ const ONE_DOOR_FILES = [
     'app/Support/Files/NewFile.php' => ['a new file, with the disk that the door gave it'],
     'app/Support/Files/PlacedFile.php' => ['a file that is there, with the disk that the door gave it'],
 
+    // A file that is at its place, for a reader whose right was asked
+    'app/Http/Controllers/StoredFileController.php' => ['an image, with the path that the door gave'],
+    'app/Support/Files/StoredFiles.php' => ['the path of an image, for its controller', ['pathOnThisServer(']],
+    'app/Support/Films/FilmPart.php' => ['a part of a film, with the path that the door gave'],
+    'app/Support/Films/FilmResponse.php' => ['the path of a film, for the web server or for a part', ['pathOnThisServer(']],
+    'app/Support/Films/MediaDisk.php' => ['the free space at the place of the films', ['pathOnThisServer(']],
+
     // No files of a member
-    'app/Actions/Communities/ExportCommunity.php' => ['the export file, made in a folder of its own and then kept in the folder of the exports', ['self::DISK']],
+    'app/Actions/Communities/ExportCommunity.php' => ['the export file, made in a folder of its own and then kept in the folder of the exports. A film goes into it from its place', ['self::DISK', 'pathOnThisServer(']],
     'app/Actions/Retention/PruneExpiredData.php' => ['the export files whose time is over', ['ExportCommunity::DISK']],
     'app/Actions/Users/ExportUser.php' => ['the export file, made in a folder of its own and then kept in the folder of the exports', ['self::DISK']],
     'app/Support/ArticleImages.php' => ['the downloaded image in the temporary folder, before it is an image of the instance'],
@@ -40,6 +47,11 @@ const ONE_DOOR_FILES = [
  * The files of the list that another branch brings: they are allowed to be missing (#1939)
  */
 const ONE_DOOR_COMING = ['app/Support/Rooms/RecordingParts.php'];
+
+/**
+ * What gives the path of a folder or of a file of the server
+ */
+const ONE_DOOR_PATHS = '/\b((?:storage_path|public_path|storagePath|publicPath|pathOnThisServer)\()|([\'"]filesystems\.disks\b)|(DOCUMENT_ROOT)/';
 
 /**
  * What can touch a disk
@@ -60,7 +72,14 @@ const ONE_DOOR_WORDS = [
     '/\b(ZipArchive|PharData|SplFileObject|SplTempFileObject)\b/',
     // Another program, and an answer of another site that goes to a file
     '/\b(Process::|PendingProcess\b)/',
-    '/\bsink\(|[\'"]sink[\'"]\s*=>/',
+    '/\bsink\(|[\'"]sink[\'"]\s*=>|\bCURLOPT_FILE\b/',
+    // The path of a folder or of a file of the server: who has it can read and write there
+    ONE_DOOR_PATHS,
+    // An answer that sends a file of the server
+    '/\b(BinaryFileResponse|readfile)\b|[\'"]X-Accel-Redirect[\'"]|\bresponse\(\)->(file|download)\(/',
+    // An image or a document that writes itself
+    '/\b(Imagick|XMLWriter|DOMDocument)\b.*->(writeImages?|openUri|save|saveHTMLFile)\(|\bimage(bmp|gd|gd2|wbmp|xbm)\(/s',
+    '/\(\)\[\s*[\'"]files[\'"]\s*\]/',
 ];
 
 /**
@@ -133,8 +152,14 @@ function oneDoorProblems(array $code): array
             continue;
         }
         // A file of the list writes to its disk, to memory or to the temporary folder, and to no other folder of the server
-        if (! str_starts_with($file, 'app/Support/Files/') && preg_match('/\b(storage_path|public_path|base_path|app_path)\(|[\'"](filesystem(?:\.disk|\.cloud)?)[\'"]/', $text, $other) === 1) {
-            $problems[] = "{$file} names a folder or a disk of the server ({$other[array_key_last($other)]}): ask FilePlaces where this file goes.";
+        $isDoor = in_array($file, ['app/Support/Files/FilePlaces.php', 'app/Support/Files/NewFile.php', 'app/Support/Files/PlacedFile.php'], true);
+        foreach ($isDoor ? [] : [ONE_DOOR_PATHS, '/\b(base_path|app_path|basePath)\(|[\'"](filesystem(?:\.disk|\.cloud)?)[\'"]/'] as $words) {
+            preg_match_all($words, $text, $names, PREG_SET_ORDER);
+            foreach (array_unique(array_map(static fn (array $name): string => $name[array_key_last($name)], $names)) as $name) {
+                if (! in_array($name, ONE_DOOR_FILES[$file][1] ?? [], true)) {
+                    $problems[] = "{$file} names a folder or a disk of the server ({$name}): ask FilePlaces where this file goes.";
+                }
+            }
         }
         preg_match_all('/\bStorage::(\w+)\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/', $text, $calls, PREG_SET_ORDER);
         foreach ($calls as [, $function, $disk]) {
@@ -183,6 +208,13 @@ test('a new writer reads one sentence that says what to do', function (string $l
     'a file as an object' => ['$file->openFile("w");'],
     'an answer of another site' => ['Http::sink($file)->get($disk);'],
     'an answer of another site, as an option' => ['$client->get($disk, ["sink" => $file]);'],
+    'a reader that sends a file of the server' => ['return response()->download(storage_path("app/course-materials/a.pdf"));'],
+    'a reader that sends a path of the door' => ['return new BinaryFileResponse($file);'],
+    'a reader that prints a file' => ['readfile($file);'],
+    'a file for the web server' => ['return response("", 200, ["X-Accel-Redirect" => $file]);'],
+    'the path of a place' => ['$image->save(FilePlaces::pathOnThisServer("public", $file));'],
+    'the folder of a disk in the configuration' => ['$image->save(config("filesystems.disks.public.root")."/a.webp");'],
+    'the files of the application, as a list' => ['app()["files"]->put($file, "x");'],
 ]);
 
 test('a new writer with a disk that somebody gave it reads the same sentence', function (string $use, string $line) {
@@ -220,7 +252,10 @@ test('a file of the list keeps to its disks', function (string $line, string $sa
     expect($problems)->toHaveCount(1)->and($problems[0])->toContain('app/Support/Rooms/RecordingList.php', $said, 'ask FilePlaces where this file goes');
 })->with([
     'another disk' => ['Storage::disk("public")->put("a", "x");', 'Storage::disk("public")'],
-    'a folder of the server' => ['file_put_contents(storage_path("app/public/a"), "x");', 'names a folder or a disk of the server (storage_path)'],
+    'a folder of the server' => ['file_put_contents(storage_path("app/public/a"), "x");', 'names a folder or a disk of the server (storage_path()'],
+    'the path of a place' => ['rename($disk, FilePlaces::pathOnThisServer("replays", "films/a/b.mp4"));', 'names a folder or a disk of the server (pathOnThisServer()'],
+    'the folder of a disk in the configuration' => ['rename($disk, config("filesystems.disks.public.root")."/a");', 'names a folder or a disk of the server ("filesystems.disks'],
+    'a folder of the application' => ['copy($disk, app()->storagePath("app/public/a"));', 'names a folder or a disk of the server (storagePath()'],
     'the manager of the application' => ['app("filesystem")->disk("public")->put("a", "x");', 'names a folder or a disk of the server (filesystem)'],
     'a disk in a variable' => ['Storage::disk($disk)->put("a", "x");', 'Storage::disk($disk)'],
     'the disk without a name' => ['Storage::put("a", "x");', 'Storage::put('],

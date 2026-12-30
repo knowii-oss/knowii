@@ -4,6 +4,8 @@ use App\Contracts\Users\UpdatesAvatars;
 use App\Enums\KnowiiSpaceType;
 use App\Http\Controllers\StoredFileController;
 use App\Support\ResourceImages;
+use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -134,6 +136,18 @@ test('nothing of the request besides the path is in the target', function (strin
     expect($this->get("/storage/{$path}{$more}", ['X-Forwarded-Host' => 'other.example.org'])->assertStatus(301)->headers->get('Location'))->toBe('/files/'.$path);
 })->with(['a query' => ['?next=https://example.org&download=1'], 'a slash at the end' => ['/'], 'nothing' => ['']]);
 
+test('an address of an instance whose APP_URL ends with a slash leads to the image too', function () {
+    $path = StorageFiles::image($this->c['member'], $this->c['community'])->path;
+    // The client of the tests makes one slash of two
+    $ask = static fn (string $address) => app(Kernel::class)->handle(Request::create('http://localhost'.$address));
+
+    $answer = $ask('//storage/'.$path);
+    expect($answer->getStatusCode())->toBe(301)->and($answer->headers->get('Location'))->toBe('/files/'.$path);
+    foreach (['///storage/'.$path, '//storage//'.$path, '//example.org/storage/'.$path, '//storage/storage/'.$path, '//files/storage/'.$path] as $address) {
+        expect($ask($address)->headers->has('Location'))->toBeFalse($address);
+    }
+});
+
 test('the folder itself is a page that does not exist', function () {
     foreach (['/storage', '/storage/'] as $address) {
         expect($this->get($address)->assertNotFound()->headers->has('Location'))->toBeFalse();
@@ -141,7 +155,7 @@ test('the folder itself is a page that does not exist', function () {
 });
 
 test('the pages do not list the address of before', function () {
-    expect($this->get('/')->assertOk()->getContent())->not->toContain('storage\/{path}')->not->toContain('storage/{path}');
+    expect($this->get('/')->assertOk()->getContent())->not->toContain('storage\/{path}')->not->toContain('storage/{path}')->not->toContain('?storage');
 });
 
 test('the image keeps no link of before, and the guide says how to remove one', function () {

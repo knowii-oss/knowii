@@ -810,7 +810,7 @@ php artisan migrate --force     # changes the addresses in the stored texts: abo
 php artisan files:addresses     # after the restart of the workers: a text that an old worker wrote in between
 ```
 
-With Docker, the image makes the link and runs the migration by itself. `files:addresses` accepts `--dry-run`, and you can run it again. The addresses of before (`/storage/...`) lead to the new ones for good. Without Docker, remove the link of before once the new release runs: `rm public/storage`. With it, the web server still sends the images at the address of before, and nothing is wrong.
+With Docker, the image makes the link and runs the migration by itself. `files:addresses` accepts `--dry-run`, and you can run it again. The addresses of before (`/storage/...`) lead to the new ones for good. Without Docker, remove the link of before once the new release runs: `rm public/storage`. With it, the web server still sends the images at the address of before, and nothing is wrong. To go back to the release before after you removed it, run `php artisan storage:link` with that release: it makes the link again.
 
 To go back to the release before it, change the addresses back first, with the new release still in place:
 
@@ -824,7 +824,7 @@ It stops, and changes nothing, when an image is on another disk than `public`: t
 
 From the release in which each community has a place for its files (#1943, [ADR 0100](documentation/adr/0100-a-community-has-a-place-for-each-kind-of-file-and-a-move-goes-file-by-file.md)), three settings are gone: `UPLOADS_DISK`, `COURSE_MATERIALS_DISK` and `UPLOADS_PUBLIC_URL`. So is the disk `s3` of `config/filesystems.php`. **An instance with the values of the examples (`public`, `local` and an empty one) does nothing: its files stay where they are.**
 
-On any other instance, the migration stops, says what it found, and changes nothing in this step. Your files are where they were. **Update with your `.env` as it is, and change it after the message:** an older instance needs the value of `UPLOADS_DISK` once more, to write into each row where its image is. Then do these steps in this order.
+On any other instance, the migration stops, says what it found, and changes nothing in this step. Your files are where they were. Without Docker, and with changes of your own in `config/filesystems.php`, git refuses the new release: keep a copy of your file outside the folder, run `git checkout -- config/filesystems.php`, and put your disks back in step 3. **Update with your `.env` as it is, and change it after the message:** an older instance needs the value of `UPLOADS_DISK` once more, to write into each row where its image is. Then do these steps in this order.
 
 **With Docker**, the new image does not start, and `knowii-update.sh` goes back to the image of before. Stop its timer until the end of the steps. The commands run in a container of their own, from the folder of the Compose file. The first line reads the message of the new image: it runs the migrations and nothing else, and you can run it again after each step. `<state>/failed` holds the digest of the image. The second line is for the commands of the steps, the third one for the SQL:
 
@@ -851,7 +851,7 @@ docker compose -f compose.production.yaml exec postgres sh -c 'psql --username="
    UPDATE course_materials SET disk = 'archive2' WHERE disk = 'archive';
    ```
 
-   Files of courses can also stay at a storage service: Laravel has a disk `s3` of its own that reads the same `AWS_*` values, so keep these values and the package, and add `'s3' => ['course_files']` to `places`. Images from there go to the server: copy them to `storage/app/public` with the tool of the service, then do step 5 with `s3` in place of `local`.
+   Files of courses can also stay at a storage service: Laravel has a disk `s3` of its own that reads the same `AWS_*` values, so keep these values and the package, and add `'s3' => ['course_files']` to `places`. Write this disk into `disks` with `'stream_reads' => true`: without it, the application reads each whole file into its memory before it sends it. Images from there go to the server: copy them to `storage/app/public` with the tool of the service, then do step 5 with `s3` in place of `local`.
 
 4. **Files of courses on the disk `public`.** Their place is `local`:
 
@@ -864,6 +864,12 @@ docker compose -f compose.production.yaml exec postgres sh -c 'psql --username="
 
    ```sql
    UPDATE course_materials SET disk = 'local' WHERE disk = 'public';
+   ```
+
+   A file of a course has one place, the private one. So delete the folder of before now, and not later:
+
+   ```bash
+   rm -r storage/app/public/course-materials
    ```
 
 5. **Images on the disk `local`.** Their place is `public`. A folder that is not there is a message of `cp` and nothing more. Run the commands as root or as the user of PHP: the files belong to this user, and the application deletes them later.
@@ -883,10 +889,9 @@ docker compose -f compose.production.yaml exec postgres sh -c 'psql --username="
    ```
 
 6. **Start the new release.** Without Docker: `php artisan config:clear`, `php artisan migrate --force`, `php artisan optimize`, then `php artisan up` and the workers. With Docker: `up -d --wait` with the new image, or delete `<state>/failed` and start the timer again. When the migration stops again, do the steps that it names now, also the copies.
-7. **Look, then delete the copies.** Open an image, the picture of a person and a file of a course. `php artisan storage:compare` says if each image of a text or an article, each file of a course and each film has its file; it leaves out the last 24 hours, the pictures of people and the covers of web pages. Only then delete what you copied. From now on nothing looks there, and a file that a member deletes would stay:
+7. **Look, then delete the copies of step 5.** Open an image, the picture of a person and a file of a course. `php artisan storage:compare` says if each image of a text or an article, each file of a course and each film has its file; it leaves out the last 24 hours, the pictures of people and the covers of web pages. Only then delete what you copied. From now on nothing looks there, and a file that a member deletes would stay:
 
    ```bash
-   rm -r storage/app/public/course-materials                                   # after step 4
    rm -r storage/app/{uploads,avatars,resources,community-resources}           # after step 5
    ```
 

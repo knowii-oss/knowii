@@ -154,6 +154,19 @@ test('a place takes only the kinds that it holds', function (string $place, Know
 })->with(['public', 'local', 'replays', 'gardenfiles', 'gardenimages', 'media-work', 's3', 'nowhere', ''])
     ->with([[KnowiiFileKind::Images], [KnowiiFileKind::CourseFiles], [KnowiiFileKind::Films]]);
 
+test('a wrong list of places never puts files that ask for a right beside images', function (string $place, array $kinds, KnowiiFileKind $kind) {
+    config()->set("filesystems.places.{$place}", $kinds);
+    $community = $this->garden['community'];
+    DB::table('communities')->update(['course_files_place' => $place, 'images_place' => $place]);
+    $path = $kind === KnowiiFileKind::Images ? "uploads/{$community->cuid}/2026/12/a.webp" : "course-materials/{$community->cuid}/material1/a.pdf";
+
+    expect(fn () => FilePlaces::forNew($community, $kind, $path))->toThrow(InvalidArgumentException::class, 'does not hold files of the kind');
+})->with([
+    'a file of a course, both groups' => ['gardenfiles', ['images', 'course_files'], KnowiiFileKind::CourseFiles],
+    'an image, both groups' => ['gardenfiles', ['images', 'course_files'], KnowiiFileKind::Images],
+    'a file of a course, the public place' => ['public', ['course_files'], KnowiiFileKind::CourseFiles],
+]);
+
 test('a file of a course is never at the place of the images', function () {
     $course = StorageFiles::space($this->garden['community'], KnowiiSpaceType::Course);
     DB::table('communities')->update(['course_files_place' => 'public']);
@@ -307,6 +320,7 @@ test('a file whose row is refused goes from the place of its community, with its
 })->with([
     'an image with its smaller versions' => ['uploads', fn (array $c) => StorageFiles::image($c['member'], $c['community'])],
     'a file of a course' => ['course_materials', fn (array $c, Space $course) => StorageFiles::material($c['owner'], $course)],
+    'a picture' => ['users', fn (array $c) => app(UpdatesAvatars::class)->update($c['member'], ['file' => UploadedFile::fake()->image('me.png', 300, 300)])],
 ]);
 
 test('all images of one capture go to one place, also when the community gets another one in between', function () {
