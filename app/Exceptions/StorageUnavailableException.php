@@ -37,4 +37,14 @@ final class StorageUnavailableException extends BusinessException implements Sho
     {
         return new self(self::CANNOT_OPEN, $place, $problem);
     }
+
+    /**
+     * An export stops at this place: a file that is there would be missing in it. The words are for the person who runs the export, and
+     * they say what to do
+     */
+    public function ofAnExport(): BusinessException
+    {
+        return new BusinessException("The export stopped, and there is no export file: it needs files that are at the place \"{$this->place}\". {$this->problem} "
+            ."Then look at it with php artisan storage:check {$this->place}, and start the export again.");
+    }
 }

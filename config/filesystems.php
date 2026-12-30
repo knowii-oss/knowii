@@ -46,6 +46,7 @@ return [
     */
     'places' => [
         ...FilePlaces::OF_TODAY,
+        ...$added->kinds(),
     ],
 
     /*

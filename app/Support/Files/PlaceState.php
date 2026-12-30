@@ -1,0 +1,96 @@
+<?php
+
+namespace App\Support\Files;
+
+use App\Models\StoragePlace;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * What a process can do at a place now (#1943, ADR 0100). FilePlaces asks it before each write, delete and list, and once more after a
+ * write. The answer comes from the folder that this process sees, because two containers can see two folders under one name.
+ *
+ * | The mark in the folder    | Opens a file | Writes, deletes | A file that is not there |
+ * | our address, our mark     | yes          | yes             | is missing               |
+ * | another address, our mark | yes          | no              | is missing               |
+ * | everything else           | yes          | no              | nobody knows             |
+ */
+final readonly class PlaceState
+{
+    /**
+     * @param  bool  $opens  A file that is there can be read
+     * @param  bool  $writes  New files and deletes
+     * @param  bool  $knows  "The file is not there" is true
+     * @param  ?string  $problem  For the operator: what is wrong and what to do
+     */
+    private function __construct(public string $place, public bool $opens, public bool $writes, public bool $knows, public ?string $problem) {}
+
+    public static function of(string $place): self
+    {
+        /** @var array<string, array{holds: string, problem: ?string}> $added */
+        $added = config('filesystems.added_places', []);
+        if (! isset($added[$place])) {
+            return FilePlaces::has($place)
+                // The places of today have no mark: they are folders of the instance
+                ? new self($place, true, true, true, null)
+                : self::away($place, "The place \"{$place}\" is not in the settings. Write it in STORAGE_PLACES again: files are there.");
+        }
+        if ($added[$place]['problem'] !== null) {
+            return self::away($place, "The place \"{$place}\" is closed: ".$added[$place]['problem']);
+        }
+        $folder = PlaceFolder::of($place);
+        $problem = $folder === null ? 'the stored configuration has no disk for it. Run php artisan config:clear.' : $folder->problem();
+        if ($folder === null || $problem !== null) {
+            return self::away($place, "The place \"{$place}\" is closed: {$problem}");
+        }
+
+        return self::byItsMark($place, $added[$place]['holds'], PlaceMark::read($folder->root), StoragePlace::query()->where('name', $place)->first());
+    }
+
+    /**
+     * Keep the problem for the operator: the log and `app:health` name the server or the container that found it, once an hour. A right
+     * answer of another process does not take it away: a check does
+     */
+    public function tell(): self
+    {
+        $host = (string) gethostname();
+        if ($this->problem !== null && Cache::add("closed-place:{$host}:".hash('sha256', $this->place.$this->problem), true, 3600)) {
+            Log::error('A place of files is closed', ['place' => $this->place, 'problem' => $this->problem, 'from' => $host]);
+            StoragePlace::query()->where('name', $this->place)->update(['problem' => $this->problem, 'problem_at' => now(), 'problem_from' => $host]);
+        }
+
+        return $this;
+    }
+
+    private static function byItsMark(string $place, string $holds, ?PlaceMark $mark, ?StoragePlace $row): self
+    {
+        $take = "php artisan storage:check {$place} --take";
+
+        return match (true) {
+            $row === null && $mark === null => self::closed($place, "The place \"{$place}\" is closed until its check: php artisan storage:check {$place}"),
+            // A database from before the first check
+            $row === null => self::closed($place, "The place \"{$place}\" is closed: its folder has a mark that the database does not know. When the files are yours, {$take} opens it."),
+            $mark === null => self::closed($place, "The place \"{$place}\" is closed: this is not the place that holds your files, because its folder has no mark. Is its disk mounted? With Docker, make the containers again after the disk is mounted."),
+            $row->holds !== $holds => self::closed($place, "The place \"{$place}\" is closed: it holds {$row->holds} since its first check, and ".PlaceSettings::setting($place, 'HOLDS')." says {$holds}. A group never changes."),
+            ! $mark->is($row->mark) => self::closed($place, "The place \"{$place}\" is closed: its folder has the mark of another place. Is the right disk mounted there? When the files are yours, {$take} opens it."),
+            ! $mark->isOfThisInstance() => new self($place, true, false, true, "The place \"{$place}\" belongs to {$mark->address}, and this instance is ".PlaceMark::here().": it only reads there. When this instance has a new address, {$take} opens it."),
+            default => new self($place, true, true, true, null),
+        };
+    }
+
+    /**
+     * There is a folder, but not the right one for sure
+     */
+    private static function closed(string $place, string $problem): self
+    {
+        return new self($place, true, false, false, $problem);
+    }
+
+    /**
+     * There is nothing to look into
+     */
+    private static function away(string $place, string $problem): self
+    {
+        return new self($place, false, false, false, $problem);
+    }
+}

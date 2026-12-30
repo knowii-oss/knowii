@@ -3,9 +3,12 @@
 namespace App\Support\Files;
 
 use App\Enums\KnowiiFileKind;
+use App\Exceptions\StorageUnavailableException;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
+use League\Flysystem\FilesystemException;
 use Throwable;
 
 /**
@@ -34,24 +37,32 @@ final readonly class NewFile
     /**
      * Whether the place has the whole file now. When the place refuses, for example because its disk is full, nothing of the file
      * stays there
+     *
+     * @throws StorageUnavailableException When an added place refuses, or when another folder is there after the last byte
      */
     public function write(string|UploadedFile $contents): bool
     {
+        $isAdded = FilePlaces::isAdded($this->place);
         try {
             $options = ['visibility' => $this->kind->isPrivate() ? 'private' : 'public'];
             $isWritten = is_string($contents)
                 ? $this->disk->put($this->path, $contents, $options) !== false && $this->disk->size($this->path) === strlen($contents)
                 : $this->disk->putFileAs(dirname($this->path), $contents, basename($this->path), $options) !== false && $this->disk->size($this->path) === filesize($contents->getRealPath());
+            $problem = $isWritten ? FilePlaces::whyNot($this->place, $this->path) : 'The disk did not take the whole file';
         } catch (Throwable $e) {
             $this->giveUp();
 
-            throw $e;
+            throw $isAdded && $e instanceof FilesystemException ? StorageUnavailableException::toStore($this->place, $e->getMessage()) : $e;
         }
-        if (! $isWritten) {
+        if ($problem !== null) {
             $this->giveUp();
         }
 
-        return $isWritten;
+        return match (true) {
+            $problem === null => true,
+            $isAdded => throw StorageUnavailableException::toStore($this->place, $problem),
+            default => false,
+        };
     }
 
     /**
@@ -59,8 +70,28 @@ final readonly class NewFile
      */
     public function giveUp(): void
     {
+        if (FilePlaces::isAdded($this->place)) {
+            $this->takeBack();
+
+            return;
+        }
         $this->kind === KnowiiFileKind::CourseFiles
             ? FilePlaces::deleteFolderOn($this->place, dirname($this->path))
             : FilePlaces::deleteFile($this->place, $this->path);
+    }
+
+    /**
+     * At an added place, this process takes back what it wrote, whatever folder is there now: the name is new, so the file is its own. The
+     * folders that it made go too when they are empty, so nothing stays in the folder of a disk that is away
+     */
+    private function takeBack(): void
+    {
+        $isGone = rescue(fn (): bool => $this->disk->delete($this->path) && ! file_exists($this->disk->path($this->path)), false, false);
+        for ($folder = dirname($this->path); $isGone && $folder !== '.' && @rmdir($this->disk->path($folder)); $folder = dirname($folder)) {
+            // The next one above it
+        }
+        if (! $isGone) {
+            Log::error('A file that no row names is still at its place', ['place' => $this->place, 'path' => $this->path]);
+        }
     }
 }

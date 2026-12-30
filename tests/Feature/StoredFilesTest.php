@@ -188,15 +188,16 @@ test('an address that nothing names is no error for the operator', function (Clo
     'no row' => [fn (): string => '/files/avatars/nobody/a.webp'],
 ]);
 
-test('a file on a disk that this server does not have gives nothing, and the page goes on', function (string $disk) {
+test('nobody says that a file at a place that is not in the settings is missing, and the page goes on', function (string $disk) {
     config()->set('filesystems.disks.service', ['driver' => 's3', 'bucket' => 'b', 'region' => 'eu']);
     ['address' => $address, 'path' => $path] = storedFileOf('an avatar');
     DB::table('users')->where('id', $this->c['member']->id)->update(['avatar_disk' => $disk]);
     Log::spy();
 
-    expectNoFile($this->get($address));
+    $answer = $this->get($address)->assertStatus(503)->assertHeader('Retry-After');
+    expect($answer->headers->get('Cache-Control'))->toContain('no-store');
 
-    Log::shouldHaveReceived('error')->with('A stored image is not on the disk that its row names', ['disk' => $disk, 'path' => $path])->once();
+    Log::shouldHaveReceived('error')->withArgs(static fn (string $message, array $context): bool => $message === 'A place of files is closed' && $context['place'] === $disk)->once();
     $members = $this->actingAs($this->c['owner'])->getJson('api/v1/communities/'.$this->c['community']->cuid.'/members')->assertOk()->json('data');
     expect(array_column($members, 'avatar_url'))->toContain($address);
 })->with(['gone', 'service']);

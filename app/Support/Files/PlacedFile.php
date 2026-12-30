@@ -2,7 +2,10 @@
 
 namespace App\Support\Files;
 
+use App\Exceptions\StorageUnavailableException;
 use Illuminate\Filesystem\FilesystemAdapter;
+use League\Flysystem\FilesystemException;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -13,7 +16,7 @@ final readonly class PlacedFile
     /**
      * Only FilePlaces has the disk of a place, so a reader cannot write there
      */
-    public function __construct(private FilesystemAdapter $disk, private string $path) {}
+    public function __construct(private FilesystemAdapter $disk, private string $place, private string $path) {}
 
     public function size(): int
     {
@@ -34,6 +37,31 @@ final readonly class PlacedFile
     public function stream()
     {
         return $this->disk->readStream($this->path);
+    }
+
+    /**
+     * Copy the file to a path of this server
+     *
+     * @throws RuntimeException When the copy cannot be written
+     * @throws StorageUnavailableException When an added place does not give the whole file
+     */
+    public function copyTo(string $copy): void
+    {
+        $isAdded = FilePlaces::isAdded($this->place);
+        try {
+            [$size, $source] = [$isAdded ? $this->size() : null, $this->stream()];
+        } catch (FilesystemException $e) {
+            throw $isAdded ? StorageUnavailableException::toOpen($this->place, $e->getMessage()) : $e;
+        }
+        $target = fopen($copy, 'wb');
+        if ($target === false) {
+            throw new RuntimeException('Cannot write the export file');
+        }
+        $copied = $source === null ? 0 : stream_copy_to_stream($source, $target);
+        fclose($target);
+        if ($isAdded && $copied !== $size) {
+            throw StorageUnavailableException::toOpen($this->place, "The place \"{$this->place}\" did not give the whole file {$this->path}.");
+        }
     }
 
     /**

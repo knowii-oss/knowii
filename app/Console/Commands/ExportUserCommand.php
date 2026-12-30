@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Contracts\Users\ExportsUsers;
+use App\Exceptions\BusinessException;
 use App\Models\User;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -27,7 +28,14 @@ class ExportUserCommand extends Command
             return self::FAILURE;
         }
 
-        $this->line($exporter->export($user));
+        try {
+            $this->line($exporter->export($user));
+        } catch (BusinessException $e) {
+            // The place of a file is closed
+            $this->error($e->getMessage());
+
+            return self::FAILURE;
+        }
 
         return self::SUCCESS;
     }

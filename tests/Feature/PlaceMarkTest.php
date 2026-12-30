@@ -1,0 +1,354 @@
+<?php
+
+use App\ApiRoutes;
+use App\Contracts\Communities\DeletesCommunities;
+use App\Contracts\Uploads\ComparesStorage;
+use App\Enums\KnowiiFileKind;
+use App\Enums\KnowiiSpaceType;
+use App\Exceptions\StorageUnavailableException;
+use App\Models\Community;
+use App\Models\CourseMaterial;
+use App\Models\Replay;
+use App\Models\Space;
+use App\Support\Files\FilePlaces;
+use App\Support\Files\PlaceMark;
+use Illuminate\Filesystem\LocalFilesystemAdapter;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Tests\OtherDisk;
+use Tests\StorageFiles;
+
+/*
+ * A place knows itself by its mark (#1943, ADR 0100). The rules, for each state of a disk and each use of a file: nothing is written beside
+ * the disk, nothing is deleted, nobody says "stored" or "not there" when it is not true, and the rest of the site works. The second disk
+ * is a real one (Tests\OtherDisk).
+ */
+
+beforeEach(function () {
+    foreach (['public', 'local', 'replays'] as $disk) {
+        Storage::fake($disk);
+    }
+    OtherDisk::open();
+
+    $this->c = communityWithMembers();
+    $this->course = StorageFiles::space($this->c['community'], KnowiiSpaceType::Course);
+    DB::table('communities')->where('id', $this->c['community']->id)->update(['course_files_place' => 'disk2', 'films_place' => 'disk2']);
+    $this->actingAs($this->c['owner']);
+    // A file and a film that are there, and one of each whose file is gone for sure
+    [$this->file, $this->goneFile] = [StorageFiles::material($this->c['owner'], $this->course), StorageFiles::material($this->c['owner'], $this->course)];
+    [$this->film, $this->goneFilm] = [placeFilm($this->c['community']), placeFilm($this->c['community'])];
+    unlink(OtherDisk::root().'/'.$this->goneFile->path);
+    unlink(OtherDisk::root().'/'.$this->goneFilm->path);
+});
+
+afterEach(fn () => OtherDisk::clean());
+
+/**
+ * A film as its writer will store it: the door says where it goes
+ */
+function placeFilm(Community $community): Replay
+{
+    $film = StorageFiles::film(StorageFiles::event($community));
+    $bytes = (string) Storage::disk('replays')->get((string) $film->path);
+    Storage::disk('replays')->delete((string) $film->path);
+    $new = FilePlaces::forNew($community, KnowiiFileKind::Films, (string) $film->path);
+    expect($new->write($bytes))->toBeTrue();
+    $film->update(['disk' => $new->place]);
+
+    return $film;
+}
+
+function placeMaterialPath(Space $space, ?CourseMaterial $material = null, string $suffix = ''): string
+{
+    $params = [ApiRoutes::PARAM_COMMUNITY => $space->community->cuid, ApiRoutes::PARAM_SPACE => $space->cuid];
+
+    return ($material === null
+        ? ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_MATERIALS, $params)
+        : ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_MATERIAL, [...$params, ApiRoutes::PARAM_MATERIAL => $material->cuid])).$suffix;
+}
+
+function placeFilmPath(Replay $film): string
+{
+    return ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY_FILM, [ApiRoutes::PARAM_COMMUNITY => $film->event->community->cuid, ApiRoutes::PARAM_SPACE => $film->event->space->cuid, ApiRoutes::PARAM_EVENT => $film->event->cuid]);
+}
+
+/**
+ * What the disk of a place can be, by its name: what an operator, a server or a backup does to it, and what stays possible. `opens`: a
+ * file that is in the folder. `knows`: "it is not there" is true
+ *
+ * @return array<string, array{make: Closure(): mixed, opens: bool, writes: bool, knows: bool}>
+ */
+function placeStates(): array
+{
+    $mark = static fn (string $text): int|false => file_put_contents(OtherDisk::root().'/'.PlaceMark::FILE, $text);
+    $row = static fn (array $values): int => DB::table('storage_places')->update($values);
+
+    return [
+        'the disk is right' => ['make' => static fn () => null, 'opens' => true, 'writes' => true, 'knows' => true],
+        'the disk is not mounted: its folder is there and empty' => ['make' => static fn () => OtherDisk::goAway(), 'opens' => false, 'writes' => false, 'knows' => false],
+        'there is no folder' => ['make' => static fn () => rename(OtherDisk::root(), OtherDisk::root().'.away'), 'opens' => false, 'writes' => false, 'knows' => false],
+        'the disk of another place is there' => ['make' => static fn () => $row(['mark' => 'another']), 'opens' => true, 'writes' => false, 'knows' => false],
+        'a new and empty disk with a mark of its own is there' => ['make' => static function () {
+            OtherDisk::goAway();
+            PlaceMark::make(OtherDisk::root(), 'new');
+        }, 'opens' => false, 'writes' => false, 'knows' => false],
+        'the mark is gone' => ['make' => static fn () => unlink(OtherDisk::root().'/'.PlaceMark::FILE), 'opens' => true, 'writes' => false, 'knows' => false],
+        'the mark is an empty file' => ['make' => static fn () => $mark(''), 'opens' => true, 'writes' => false, 'knows' => false],
+        'the mark is half a file' => ['make' => static fn () => $mark('{"mark":"abc'), 'opens' => true, 'writes' => false, 'knows' => false],
+        'the mark is another kind of text' => ['make' => static fn () => $mark('{"mark":["a"],"address":7}'), 'opens' => true, 'writes' => false, 'knows' => false],
+        'the database is from before the first check' => ['make' => static fn () => DB::table('storage_places')->delete(), 'opens' => true, 'writes' => false, 'knows' => false],
+        'the instance has another address, or is a copy' => ['make' => static fn () => config()->set('app.url', 'https://copy.example.org'), 'opens' => true, 'writes' => false, 'knows' => true],
+        'its group changed in the settings' => ['make' => static fn () => OtherDisk::settings(['STORAGE_DISK2_HOLDS' => 'images']), 'opens' => false, 'writes' => false, 'knows' => false],
+        'its group is another one in the database' => ['make' => static fn () => $row(['holds' => 'images']), 'opens' => true, 'writes' => false, 'knows' => false],
+        'its type is wrong in the settings' => ['make' => static fn () => OtherDisk::settings(['STORAGE_DISK2_TYPE' => 'nfs']), 'opens' => false, 'writes' => false, 'knows' => false],
+        'its name left the settings' => ['make' => static fn () => OtherDisk::settings([], 'disk3'), 'opens' => false, 'writes' => false, 'knows' => false],
+        'its folder leads to the files of the instance' => ['make' => static function () {
+            rename(OtherDisk::root(), OtherDisk::root().'.away');
+            symlink(config()->string('filesystems.disks.local.root'), OtherDisk::root());
+            copy(OtherDisk::root().'.away/'.PlaceMark::FILE, OtherDisk::root().'/'.PlaceMark::FILE);
+        }, 'opens' => false, 'writes' => false, 'knows' => false],
+    ];
+}
+
+/**
+ * Every file of the instance, at each place and in the folder of a disk that is away
+ */
+function placeFiles(): array
+{
+    $files = [];
+    foreach ([OtherDisk::folder(), ...array_map(static fn (string $disk): string => Storage::disk($disk)->path(''), ['public', 'local', 'replays'])] as $folder) {
+        $files[$folder] = OtherDisk::everythingIn($folder);
+    }
+
+    return $files;
+}
+
+test('each use of a file gives a true answer, whatever is with the disk', function (string $state) {
+    ['make' => $make, 'opens' => $opens, 'writes' => $writes, 'knows' => $knows] = placeStates()[$state];
+    $make();
+    $before = placeFiles();
+    $rows = static fn (): array => [DB::table('course_materials')->pluck('path', 'id')->all(), DB::table('replays')->pluck('path', 'id')->all()];
+    [$materials, $films] = $rows();
+    $closed = static fn ($answer) => $answer->assertStatus(503)->assertJsonPath('metadata.reason', 'storage_unavailable')->assertHeader('Retry-After');
+
+    // A download and a film: the file that is there, and the one that is gone
+    foreach ([[$this->file, $this->goneFile, static fn (CourseMaterial $file): string => placeMaterialPath($file->space, $file, '/download')], [$this->film, $this->goneFilm, placeFilmPath(...)]] as [$there, $gone, $path]) {
+        $answer = $this->get($path($there), ['Accept' => 'application/json']);
+        $opens ? $answer->assertOk() : $closed($answer);
+        $answer = $this->get($path($gone), ['Accept' => 'application/json']);
+        $knows ? $answer->assertNotFound() : $closed($answer);
+    }
+
+    // An upload: a row and its file, or none of both
+    $answer = $this->post(placeMaterialPath($this->course), ['kind' => 'file', 'title' => 'New', 'file' => StorageFiles::pdf()], ['Accept' => 'application/json']);
+    if ($writes) {
+        $material = CourseMaterial::query()->where('cuid', $answer->assertCreated()->json('data.cuid'))->firstOrFail();
+        expect($material->disk)->toBe('disk2')->and(OtherDisk::root().'/'.$material->path)->toBeFile();
+
+        return;
+    }
+    $closed($answer)->assertJsonPath('message', StorageUnavailableException::CANNOT_STORE);
+    expect($rows())->toBe([$materials, $films])->and(placeFiles())->toBe($before);
+
+    // The comparison and the lists: "not compared", or what is really missing
+    $compare = $this->travel(2)->days(fn () => app(ComparesStorage::class)->compare());
+    $knows
+        ? expect($compare)->toMatchArray(['missing_files' => 2, 'files_without_row' => 0])->not->toHaveKey('not_compared')
+        : expect($compare)->toMatchArray(['missing_files' => 0, 'files_without_row' => 0])->toHaveKey('not_compared.disk2');
+
+    // The export stops, or it says which ones are gone
+    $export = Artisan::call('communities:export', ['slug' => $this->c['community']->slug, '--with-films' => true]);
+    expect($export)->toBe($knows ? 0 : 1);
+    if (! $knows) {
+        expect(Artisan::output())->toContain('The export stopped, and there is no export file')->toContain('"disk2"')
+            ->and(Storage::disk('local')->files('exports'))->toBe([]);
+    }
+    Storage::disk('local')->deleteDirectory('exports');
+
+    // A delete: the row goes, the file stays, and the log says so
+    Log::spy();
+    $this->deleteJson(placeMaterialPath($this->course, $this->file))->assertNoContent();
+    app(DeletesCommunities::class)->delete($this->c['owner'], $this->c['community']);
+    expect(CourseMaterial::query()->count())->toBe(0)->and(placeFiles()[OtherDisk::folder()])->toBe($before[OtherDisk::folder()]);
+    $folder = dirname((string) $this->file->path);
+    Log::shouldHaveReceived('error')->withArgs(static fn (string $message, array $context): bool => $message === 'Files that a delete could not take are still on their disk' && $context['disk'] === 'disk2' && $context['path'] === $folder);
+})->with(array_keys(placeStates()));
+
+test('the rest of the site works while a disk is away', function () {
+    OtherDisk::goAway();
+    $other = communityWithMembers();
+    $course = StorageFiles::space($other['community'], KnowiiSpaceType::Course);
+
+    $this->actingAs($other['owner']);
+    $answer = $this->post(placeMaterialPath($course), ['kind' => 'file', 'title' => 'New', 'file' => StorageFiles::pdf()], ['Accept' => 'application/json'])->assertCreated();
+    $this->get(placeMaterialPath($course, CourseMaterial::query()->where('cuid', $answer->json('data.cuid'))->firstOrFail(), '/download'))->assertOk();
+    // The community whose disk is away: its pages, its lists, its texts and its images
+    $this->actingAs($this->c['owner']);
+    $this->getJson(placeMaterialPath($this->course))->assertOk()->assertJsonCount(2, 'data');
+    $this->get('/community/'.$this->c['community']->slug)->assertOk();
+    expect(StorageFiles::image($this->c['member'], $this->c['community'])->disk)->toBe('public');
+});
+
+test('a disk that comes back has all its files, and nothing was written into its empty folder', function () {
+    $before = OtherDisk::everythingIn(OtherDisk::root());
+    OtherDisk::goAway();
+    $this->post(placeMaterialPath($this->course), ['kind' => 'file', 'title' => 'New', 'file' => StorageFiles::pdf()], ['Accept' => 'application/json'])->assertStatus(503);
+    expect(fn () => placeFilm($this->c['community']))->toThrow(StorageUnavailableException::class);
+
+    expect(OtherDisk::comeBack())->toBe([])->and(OtherDisk::everythingIn(OtherDisk::root()))->toBe($before);
+    $this->get(placeMaterialPath($this->course, $this->file, '/download'))->assertOk();
+    $this->post(placeMaterialPath($this->course), ['kind' => 'file', 'title' => 'New', 'file' => StorageFiles::pdf()], ['Accept' => 'application/json'])->assertCreated();
+});
+
+/**
+ * A disk that lets something happen before each act of the application, as a cable that a person pulls out
+ */
+function placeWhile(string $method, Closure $happens): void
+{
+    $disk = Storage::disk('disk2');
+    Storage::set('disk2', new class($disk, $method, $happens) extends LocalFilesystemAdapter
+    {
+        public function __construct(LocalFilesystemAdapter $disk, private readonly string $method, private readonly Closure $happens)
+        {
+            parent::__construct($disk->getDriver(), $disk->getAdapter(), $disk->getConfig());
+        }
+
+        private function now(string $method): void
+        {
+            if ($method === $this->method) {
+                ($this->happens)();
+            }
+        }
+
+        #[Override]
+        public function putFileAs($path, $file, $name = null, $options = []): string|false
+        {
+            // The bytes until here are at the real disk, and the ones after it go nowhere
+            $answer = parent::putFileAs($path, $file, $name, $options);
+            $this->now('putFileAs');
+
+            return $answer;
+        }
+
+        #[Override]
+        public function size($path): int
+        {
+            $size = parent::size($path);
+            $this->now('size');
+
+            return $size;
+        }
+
+        #[Override]
+        public function exists($path): bool
+        {
+            $this->now('exists');
+
+            return parent::exists($path);
+        }
+
+        #[Override]
+        public function delete($paths): bool
+        {
+            $this->now('delete');
+
+            return parent::delete($paths);
+        }
+
+        #[Override]
+        public function deleteDirectory($directory): bool
+        {
+            $this->now('deleteDirectory');
+
+            return parent::deleteDirectory($directory);
+        }
+
+        #[Override]
+        public function directories($directory = null, $recursive = false): array
+        {
+            $this->now('directories');
+
+            return parent::directories($directory, $recursive);
+        }
+    });
+}
+
+test('a disk that goes away before the end of an upload gives no row, and leaves nothing in its empty folder', function (string $method) {
+    placeWhile($method, static fn () => is_dir(OtherDisk::root().'.away') ? null : OtherDisk::goAway());
+
+    $this->post(placeMaterialPath($this->course), ['kind' => 'file', 'title' => 'New', 'file' => StorageFiles::pdf()], ['Accept' => 'application/json'])
+        ->assertStatus(503)->assertJsonPath('message', StorageUnavailableException::CANNOT_STORE);
+
+    expect(CourseMaterial::query()->count())->toBe(2)->and(OtherDisk::comeBack())->toBe([]);
+})->with(['putFileAs', 'size']);
+
+test('a film whose disk goes away after its last byte is not stored', function () {
+    placeWhile('size', static fn () => OtherDisk::goAway());
+    $new = FilePlaces::forNew($this->c['community'], KnowiiFileKind::Films, "films/{$this->c['community']->cuid}/new1.mp4");
+
+    expect(fn () => $new->write('a film'))->toThrow(StorageUnavailableException::class)->and(OtherDisk::comeBack())->toBe([]);
+});
+
+test('a file is not missing, and a delete is not done, when the disk goes away in between', function () {
+    placeWhile('exists', static fn () => OtherDisk::goAway());
+    expect(fn () => FilePlaces::find('disk2', (string) $this->file->path))->toThrow(StorageUnavailableException::class);
+    OtherDisk::comeBack();
+
+    placeWhile('directories', static fn () => OtherDisk::goAway());
+    expect(fn () => FilePlaces::folders('disk2', 'course-materials'))->toThrow(StorageUnavailableException::class);
+    OtherDisk::comeBack();
+
+    foreach (['delete' => fn (): bool => FilePlaces::deleteFiles('disk2', [(string) $this->film->path]), 'deleteDirectory' => fn (): bool => FilePlaces::deleteFolderOn('disk2', dirname((string) $this->file->path))] as $method => $delete) {
+        placeWhile($method, static fn () => OtherDisk::goAway());
+        expect($delete())->toBeFalse();
+        OtherDisk::comeBack();
+        expect(OtherDisk::root().'/'.$this->film->path)->toBeFile()->and(OtherDisk::root().'/'.$this->file->path)->toBeFile();
+    }
+});
+
+test('a list whose disk goes away after its first file is no list', function () {
+    $list = FilePlaces::files('disk2', 'films');
+    expect($list->valid())->toBeTrue();
+    OtherDisk::goAway();
+
+    expect(fn () => iterator_to_array($list))->toThrow(StorageUnavailableException::class);
+});
+
+test('a full disk takes no file and keeps no part of it, and its other files open and go', function () {
+    $before = OtherDisk::everythingIn(OtherDisk::root());
+    $file = StorageFiles::pdf(300);
+    Log::spy();
+
+    // The system itself refuses the bytes after the first 100 KB, and the part stays: as a disk without space
+    pcntl_signal(SIGXFSZ, SIG_IGN);
+    ['soft filesize' => $soft, 'hard filesize' => $hard] = posix_getrlimit();
+    [$soft, $hard] = array_map(static fn (int|string $limit): int => is_int($limit) ? $limit : POSIX_RLIMIT_INFINITY, [$soft, $hard]);
+    posix_setrlimit(POSIX_RLIMIT_FSIZE, 100 * 1024, $hard);
+    try {
+        expect(@file_put_contents(OtherDisk::folder().'/probe', str_repeat('0', 300 * 1024)))->toBeLessThan(300 * 1024);
+        unlink(OtherDisk::folder().'/probe');
+        $answer = $this->post(placeMaterialPath($this->course), ['kind' => 'file', 'title' => 'New', 'file' => $file], ['Accept' => 'application/json']);
+    } finally {
+        posix_setrlimit(POSIX_RLIMIT_FSIZE, $soft, $hard);
+    }
+
+    $answer->assertStatus(503)->assertJsonPath('message', StorageUnavailableException::CANNOT_STORE);
+    expect(CourseMaterial::query()->count())->toBe(2)->and(OtherDisk::everythingIn(OtherDisk::root()))->toBe($before);
+    $this->get(placeMaterialPath($this->course, $this->file, '/download'))->assertOk();
+    $this->deleteJson(placeMaterialPath($this->course, $this->file))->assertNoContent();
+    expect(OtherDisk::root().'/'.$this->file->path)->not->toBeFile();
+});
+
+test('a place where no folder can be made refuses the file, and gives and deletes the others', function () {
+    $file = OtherDisk::root().'/course-materials/'.$this->c['community']->cuid;
+    rename($file, $file.'.moved');
+    file_put_contents($file, 'a file where the folder of the community would be');
+
+    $this->post(placeMaterialPath($this->course), ['kind' => 'file', 'title' => 'New', 'file' => StorageFiles::pdf()], ['Accept' => 'application/json'])->assertStatus(503);
+    expect(CourseMaterial::query()->count())->toBe(2);
+    $this->get(placeFilmPath($this->film))->assertOk();
+    expect(FilePlaces::deleteFiles('disk2', [(string) $this->film->path]))->toBeTrue()->and(OtherDisk::root().'/'.$this->film->path)->not->toBeFile();
+});

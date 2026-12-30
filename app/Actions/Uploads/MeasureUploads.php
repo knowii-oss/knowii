@@ -113,11 +113,11 @@ final class MeasureUploads implements MeasuresUploads
     }
 
     /**
-     * @return array{captured_images_bytes: int}|null Null: the configuration does not have the place, so nobody knows
+     * @return array{captured_images_bytes: int}|null Null: the place is closed, so nobody knows
      */
     private static function sizeOfArticle(string $place, string $folder): ?array
     {
-        if (! FilePlaces::has($place)) {
+        if (! FilePlaces::knows($place)) {
             return null;
         }
         $bytes = 0;
