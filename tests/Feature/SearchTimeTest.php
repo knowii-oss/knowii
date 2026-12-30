@@ -47,10 +47,21 @@ test('an answer leaves at the next step of 100 ms, and so does an error (#123)',
         });
         expect($answer)->toBe('done')
             // Never before the step. After it, a busy machine can take a moment
-            ->and($ms)->toBeGreaterThanOrEqual($step)->toBeLessThan($step + 100);
+            ->and($ms)->toBeGreaterThanOrEqual($step)->toBeLessThan($step + 1000);
     }
     [$ms, $error] = searchTimeOf(fn () => throw new RuntimeException('no'));
     expect($error)->toBeInstanceOf(RuntimeException::class)->and($ms)->toBeGreaterThanOrEqual(100);
+
+    // Only to the next step, never a whole one more
+    Sleep::fake();
+    $waits = [];
+    Sleep::whenFakingSleep(function ($duration) use (&$waits): void {
+        $waits[] = $duration->totalMilliseconds;
+    });
+    foreach ([0, 30, 60, 130] as $work) {
+        SearchTime::keep(fn () => usleep($work * 1000));
+    }
+    expect($waits)->toHaveCount(4)->and(max($waits))->toBeLessThanOrEqual(100)->and(min($waits))->toBeGreaterThanOrEqual(0);
 });
 
 test('it waits after its transaction, once for all the kinds (#123)', function () {
@@ -83,7 +94,8 @@ test('the server stops a search that takes too long, with the same words for eac
 
     // The limit ends with the search
     expect(DB::scalar("select current_setting('statement_timeout')"))->toBe('0')
-        ->and(searchTimeOf(fn () => DB::scalar("select current_setting('statement_timeout')"))[1])->toBe('2s')
+        // Inside a search it is the time that is left, in ms
+        ->and(searchTimeOf(fn () => DB::scalar("select setting::int from pg_settings where name = 'statement_timeout'"))[1])->toBeGreaterThan(0)->toBeLessThanOrEqual(2000)
         ->and(DB::scalar("select current_setting('statement_timeout')"))->toBe('0');
 });
 
