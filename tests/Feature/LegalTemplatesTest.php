@@ -80,8 +80,21 @@ test('the template of the privacy policy tells about the answers to events, with
     $policy = File::get(legalTemplatesFolder().'/policy.md');
 
     expect($policy)
-        ->toContain('Your answers to events (yes, replay only or no), until {{retention.event_answers}} after the event or until you leave the community. The host and the team of an event see who answered yes or replay only. They do not see when you open the meeting. {{#feature rooms}}Your voice, your camera and your screen go to the people in the room while you send them. We do not keep them, unless the session is recorded and you said yes. While a live session runs, the server knows who is in the room, to let people in and out. {{retention.room_places}} after you leave, or when the session ends, this is gone. We keep who opened a session, until the event is deleted or you delete your account. When the team removes you from a session, we keep that until the session ends. {{/feature}}We keep no list of who came to a meeting.')
+        ->toContain('Your answers to events (yes, replay only or no), until {{retention.event_answers}} after the event or until you leave the community. The host and the team of an event see who answered yes or replay only. They do not see when you open the meeting. {{#feature rooms}}Your voice, your camera and your screen go to the people in the room while you send them. We do not keep them, unless the session is recorded and you said yes{{/feature}}{{#feature recordings}}: point 11 says what we keep then{{/feature}}{{#feature rooms}}. While a live session runs, the server knows who is in the room, to let people in and out. {{retention.room_places}} after you leave, or when the session ends, this is gone. We keep who opened a session, until the event is deleted or you delete your account. When the team removes you from a session, we keep that until the session ends. {{/feature}}We keep no list of who came to a meeting.')
         ->toContain('Answers to events: {{retention.event_answers}} after the event, or until you leave the community.');
+});
+
+test('the templates and the hosted texts have the same sentences about the recordings, in the blocks of the features (#1939)', function () {
+    foreach (['policy' => 5, 'terms' => 1, 'dpa' => 3] as $file => $count) {
+        $blocks = static function (string $folder) use ($file): array {
+            preg_match_all('/\{\{#feature recordings\}\}(.*?)\{\{\/feature\}\}/s', File::get("{$folder}/{$file}.md"), $found);
+
+            // Each one in one line: the indent of a list is no difference in the words
+            return array_map(static fn (string $block): string => trim((string) preg_replace('/\s+/', ' ', $block)), $found[1]);
+        };
+        expect($blocks(legalTemplatesFolder()))->toHaveCount($count, $file)->toBe($blocks(base_path('deploy/knowii.net/legal')));
+    }
+    expect(File::get(legalTemplatesFolder().'/terms.md'))->toMatch('/\{\{#feature rooms\}\}\s+5\. Do not record the voice, the picture or the screen of other people in a live room with another tool, unless each of them agreed before\.\s+\{\{\/feature\}\}/');
 });
 
 test('the template of the privacy policy tells what is kept about a plan by hand, where the instance has plans (#1910)', function () {

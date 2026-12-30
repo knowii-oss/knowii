@@ -29,6 +29,10 @@ These documents are part of the terms:
 1. The owner of a community decides who can join it, which spaces it has, who moderates, and its own rules. The owner is responsible for the community and for the use of its members' data (see the data processing agreement).
 2. Owners, administrators and moderators can delete content and remove members in their community, within the rights of their role.
 3. Each member must respect the rules of the community and the content policy.
+   {{#feature recordings}}
+4. Recordings of live sessions. The community that records a session is responsible for the recording: for its purpose, for who can watch it, and for the requests of the people in it. Knowii asks each person before, and records only the people who say yes. The community does not make a yes a condition to take part in the session.
+5. A company or an organization that records its staff here makes sure before that it has the right to do so. A yes to an employer is often not free, so a yes in Knowii alone can be too little.
+   {{/feature}}
 
 ## 4. Your content
 
@@ -43,6 +47,9 @@ These documents are part of the terms:
 2. Do not copy content in bulk, except through the API within the rights of your tokens and the rate limits.
 3. Do not use the service to send spam or to collect personal data of other members.
 4. Do not get around the access rules of a community, its spaces or its access groups.
+   {{#feature rooms}}
+5. Do not record the voice, the picture or the screen of other people in a live room with another tool, unless each of them agreed before.
+   {{/feature}}
 
 ## 6. Price
 
