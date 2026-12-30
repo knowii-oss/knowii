@@ -54,7 +54,11 @@ class RemoveCommunityMember implements RemovesCommunityMembers
             CommunityJoinBlock::query()->firstOrCreate(['community_id' => $community->id, 'user_id' => $member->id]);
         };
         if ($reason === null) {
-            DB::transaction(static fn () => $remove($target));
+            DB::transaction(static function () use ($community, $remove, $target): void {
+                // Nobody comes in by any way until the block is there: a join of the same person comes after it (#1486)
+                Community::query()->whereKey($community->id)->lock('for update')->first(['id']);
+                $remove($target);
+            }, 3);
         } else {
             TeamRemovals::remove($user, $community, KnowiiReportItemKind::Profile, $target, $reason, KnowiiModerationContentAction::Kept, true, $remove);
         }

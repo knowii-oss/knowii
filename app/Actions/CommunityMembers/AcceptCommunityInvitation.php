@@ -18,7 +18,6 @@ use App\Support\AccessReasonFor;
 use App\Support\CarriedMemberListChoice;
 use App\Support\EntitlementReads;
 use App\Support\InvitationGrants;
-use App\Support\InviteLinkTexts;
 use App\Support\JoinGrants;
 use App\Support\NewMemberGrants;
 use App\Support\PlanGate;
@@ -90,7 +89,8 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
 
             // The memberships as they are stored now (a join that committed meanwhile, or a new attempt)
             $user->unsetRelation('communities');
-            $joins = ! $user->belongsToCommunity($community);
+            // With the community of now: a transfer at the same moment can have made this person the owner
+            $joins = ! $user->belongsToCommunity($gate->community);
             $givenIds = array_values($locked->accessGroups->map(static fn (AccessGroup $group): int => $group->id)->all());
             // Read in the transaction with a shared lock: a group or a tag deleted meanwhile is skipped, and one that is
             // read stays until the commit
@@ -122,8 +122,8 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
         try {
             [$joined, $hadBefore, $withoutRole] = DB::transaction($accept, 3);
         } catch (UniqueConstraintViolationException) {
-            // The same person joined at the same moment by another way in: a member now, who still has the invitation
-            throw new BusinessException(InviteLinkTexts::ALREADY_MEMBER);
+            // The same person joined at the same moment through an invite link. Once more: a member gets what the invitation gives
+            [$joined, $hadBefore, $withoutRole] = DB::transaction($accept, 3);
         }
 
         // The memberships and the access groups of this request are loaded again: the person is a member from now on, with

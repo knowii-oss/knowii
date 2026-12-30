@@ -27,6 +27,8 @@ use Illuminate\Validation\ValidationException;
 
 class InviteCommunityMember implements InvitesCommunityMembers
 {
+    public const string CANNOT_GRANT = 'You cannot give this role';
+
     public const string CANNOT_REPLACE = 'This address has an invitation with a role that you cannot give';
 
     public const string MAIL_HELD = 'This instance holds its mail now. Invite this person from :time UTC.';
@@ -47,6 +49,9 @@ class InviteCommunityMember implements InvitesCommunityMembers
      * mail budget.
      *
      * An invitation that waits takes no place in the team, and none is kept for it: the acceptance asks again.
+     *
+     * The right and the rank are asked again under the lock: with plans, a person whose role changes at the same moment invites with the role
+     * that they have then.
      *
      * The transaction takes the community first, as every action that locks groups (with plans, the lock of the gate), and has 3 attempts:
      * a deletion of an account takes some rows in another order. Then it takes the locks of the daily caps of the community and of the account first (the community, then
@@ -71,7 +76,7 @@ class InviteCommunityMember implements InvitesCommunityMembers
         $role = KnowiiCommunityMemberRole::from($validated['role']);
 
         if (! CommunityRoles::canGrant($user, $community, $role)) {
-            throw new AuthorizationException('You cannot give this role');
+            throw new AuthorizationException(self::CANNOT_GRANT);
         }
 
         if ($community->visibility === KnowiiCommunityVisibility::Personal) {
@@ -88,10 +93,15 @@ class InviteCommunityMember implements InvitesCommunityMembers
         /** @var CommunityInvitation $invitation */
         [$invitation, $groups, $tags] = DB::transaction(static function () use ($user, $community, $email, $role, $groups, $tags, $days): array {
             $gate = PlanGate::lockForPlan($community);
+            // The right of now: with plans, a change of a role comes before or after this, not at the same time
+            Gate::forUser($user)->authorize('addCommunityMember', $gate->community);
+            if (! CommunityRoles::canGrant($user, $gate->community, $role)) {
+                throw new AuthorizationException(self::CANNOT_GRANT);
+            }
             InvitationMailCaps::lock($user, $community);
             $previous = $community->communityInvitations()->whereRaw('lower(email) = ?', [$email])->lockForUpdate()->get();
             foreach ($previous as $old) {
-                if (! $old->isExpired() && ! CommunityRoles::canGrant($user, $community, $old->role)) {
+                if (! $old->isExpired() && ! CommunityRoles::canGrant($user, $gate->community, $old->role)) {
                     throw new AuthorizationException(self::CANNOT_REPLACE);
                 }
             }

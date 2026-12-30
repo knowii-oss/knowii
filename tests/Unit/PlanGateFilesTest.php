@@ -197,6 +197,24 @@ test('each file that writes whether a community is private, or who can join it, 
         ->and(planGateCode()['app/Actions/Fortify/CreateNewUser.php'])->toContain("'visibility' => KnowiiCommunityVisibility::Personal,");
 });
 
+test('each file that writes the role of a member, or who owns a community, asks or says why not', function () {
+    $that = static fn (string $about, string $field): array => array_keys(array_filter(planGateCode(), static fn (string $code): bool => preg_match($about, $code) === 1
+        && preg_match("/['\"]{$field}['\"]\s*(=>|\]\s*=(?!=))|->{$field}\s*=(?!=)|setAttribute\(\s*['\"]{$field}|compact\([^)]*['\"]{$field}/", $code) === 1));
+    // The answers of the API, the models and the exports only read them
+    $others = static fn (array $files): array => array_values(array_filter($files, static fn (string $file): bool => preg_match('#^app/(Http|Models)/|/Export(User|Community)\.php$#', $file) !== 1));
+    $members = 'app/Actions/CommunityMembers';
+
+    expect($others($that('/\bModels\\\\(Community|CommunityMember|CommunityInvitation)\b|[\'"]community_members[\'"]/', 'role')))->toBe([
+        // The owner and an admin change places
+        'app/Actions/Communities/TransferCommunityOwnership.php',
+        "{$members}/AcceptCommunityInvitation.php", "{$members}/InviteCommunityMember.php", "{$members}/JoinCommunity.php", "{$members}/UpdateCommunityMemberRole.php",
+        // The rows of a preview, which are no members: "Send" asks
+        'app/Actions/InvitationImports/CreateInvitationImport.php',
+        'app/Actions/InviteLinks/JoinCommunityThroughInviteLink.php',
+        'app/Support/InvitationImports/InvitationImportChecks.php',
+    ])->and($others($that('/\bModels\\\\Community\b|[\'"]communities[\'"]/', 'owner_id')))->toBe(['app/Actions/Communities/TransferCommunityOwnership.php', 'app/Actions/Fortify/CreateNewUser.php']);
+});
+
 test('the client knows the same gates and the same reasons', function () {
     $common = dirname(__DIR__, 2).'/libs/common/src/lib';
     $constants = (string) file_get_contents("{$common}/constants.ts");
@@ -214,10 +232,10 @@ test('one class refuses, and one class has the words', function () {
     expect($that('/new PlanRefusalException\(/'))->toBe(['app/Support/PlanRefusals.php'])
         ->and($that('/\bPlanRefusals::/'))->toBe(['app/Support/PlanGate.php'])
         // The actions that ask, and the pages that say it before a press
-        ->and($that('/\bPlanGate::lockForPlan\(/'))->toBe(['app/Actions/CommunityMembers/AcceptCommunityInvitation.php', 'app/Actions/CommunityMembers/InviteCommunityMember.php', 'app/Actions/Events/CreateEvent.php', 'app/Actions/Events/SetEventState.php', 'app/Actions/Events/UpdateEvent.php', 'app/Actions/InviteLinks/JoinCommunityThroughInviteLink.php', 'app/Actions/Programs/CreateProgram.php', 'app/Actions/Programs/ProgramInputRules.php', 'app/Support/Rooms/RoomSessions.php'])
+        ->and($that('/\bPlanGate::lockForPlan\(/'))->toBe(['app/Actions/CommunityMembers/AcceptCommunityInvitation.php', 'app/Actions/CommunityMembers/InviteCommunityMember.php', 'app/Actions/CommunityMembers/JoinCommunity.php', 'app/Actions/Events/CreateEvent.php', 'app/Actions/Events/SetEventState.php', 'app/Actions/Events/UpdateEvent.php', 'app/Actions/InviteLinks/JoinCommunityThroughInviteLink.php', 'app/Actions/Programs/CreateProgram.php', 'app/Actions/Programs/ProgramInputRules.php', 'app/Support/Rooms/RoomSessions.php'])
         // An action that counts, or that changes the community itself, takes the lock that holds without plans too
         ->and($that('/\bPlanGate::lockToChange\(/'))->toBe(['app/Actions/Communities/UpdateCommunity.php', 'app/Actions/Communities/UpdateCommunityJoinPolicy.php'])
-        ->and($that('/\bPlanGate::lockToCount\(/'))->toBe(['app/Actions/CommunityMembers/JoinCommunity.php', 'app/Actions/CommunityMembers/UpdateCommunityMemberRole.php', 'app/Actions/InvitationImports/ConfirmInvitationImport.php', 'app/Actions/Spaces/CreateSpace.php'])
+        ->and($that('/\bPlanGate::lockToCount\(/'))->toBe(['app/Actions/CommunityMembers/UpdateCommunityMemberRole.php', 'app/Actions/InvitationImports/ConfirmInvitationImport.php', 'app/Actions/Spaces/CreateSpace.php'])
         // The preview of a file: "Send" asks again under the lock
         ->and($that('/\bPlanGate::freeTeamNow\(/'))->toBe(['app/Actions/InvitationImports/CreateInvitationImport.php'])
         ->and($that('/\bPlanGate::closed\(/'))->toBe(['app/Http/Controllers/Inertia/CommunityController.php', 'app/Http/Controllers/Inertia/EventController.php', 'app/Http/Controllers/Inertia/InvitationImportController.php', 'app/Http/Controllers/Inertia/ProgramController.php', 'app/Http/Controllers/Inertia/SpaceController.php'])

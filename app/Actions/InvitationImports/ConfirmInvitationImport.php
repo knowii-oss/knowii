@@ -39,8 +39,8 @@ class ConfirmInvitationImport implements ConfirmsInvitationImports
 
     /**
      * Send a preview (#1390, ADR 0061): only the person who uploaded it, who saw it. In one transaction, with the import
-     * row then the community row locked, `for no key update` (a join and a change of a role take the same lock: they come
-     * one after the other), then the locks of the daily caps (InvitationMailCaps::lock(): the community, then the account; the
+     * row then the community row locked, `for no key update` (with plans, each join, each invitation and a change of a role
+     * wait for it; without plans, a join by oneself and a change of a role do), then the locks of the daily caps (InvitationMailCaps::lock(): the community, then the account; the
      * lock of the instance comes after the checks of the rows, the hold and the month, in step 2), so two confirms never
      * both pass:
      *
@@ -75,15 +75,15 @@ class ConfirmInvitationImport implements ConfirmsInvitationImports
             if ($locked->state !== KnowiiInvitationImportState::Preview) {
                 throw new BusinessException('This import is sent already');
             }
-            // `for no key update`, as a join and a change of a role: they come one after the other. An insert that refers to the community
-            // does not wait
+            // `for no key update`, with and without plans, as a change of a role: they come one after the other. An insert that refers to
+            // the community does not wait
             $gate = PlanGate::lockToCount($community);
             InvitationMailCaps::lock($user, $community);
 
             /** @var list<InvitationImportRow> $rows */
             $rows = $locked->rows()->where('outcome', KnowiiInvitationImportOutcome::Valid->value)->orderBy('row_number')->get()->all();
             $inputs = array_map(static fn (InvitationImportRow $row) => InvitationImportCheckInput::fromRow($row), $rows);
-            $checked = InvitationImportChecks::check($user, $community, $inputs, KnowiiCommunityMemberRole::Member, freeTeam: $gate->freeTeam());
+            $checked = InvitationImportChecks::check($user, $gate->community, $inputs, KnowiiCommunityMemberRole::Member, freeTeam: $gate->freeTeam());
 
             $valid = [];
             $refusedNow = 0;

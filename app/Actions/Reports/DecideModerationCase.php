@@ -88,7 +88,8 @@ class DecideModerationCase implements DecidesModerationCases
 
         $decided = DB::transaction(static function () use ($user, $community, $case, $decision): ModerationCase {
             if ($decision['remove_member']) {
-                Community::query()->whereKey($community->id)->lock('for key share')->first(['id']);
+                // The full lock of a removal, before the row of the case: a lock that grows later could meet another decision
+                Community::query()->whereKey($community->id)->lock('for update')->first(['id']);
             }
             $locked = ModerationCase::query()->whereKey($case->id)->lockForUpdate()->first()
                 ?? throw (new ModelNotFoundException)->setModel(ModerationCase::class, [$case->cuid]);
