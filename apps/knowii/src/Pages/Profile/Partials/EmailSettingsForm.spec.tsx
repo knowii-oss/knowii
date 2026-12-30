@@ -222,6 +222,23 @@ describe('the email settings of a member (#1393)', () => {
   });
 
   describe('what the emails are about', () => {
+    it('has the switch about the places for members only when the settings hold it (#1910)', async () => {
+      const { unmount } = await renderForm();
+      expect(screen.getAllByRole('switch')).toHaveLength(2);
+      expect(screen.queryByText('Places for members')).not.toBeInTheDocument();
+      unmount();
+
+      const save = vi.spyOn(api, 'updateEmailSettings').mockResolvedValue(accepts({ groups: { ...stored.groups, member_places: false } }));
+      await renderForm({ groups: { ...stored.groups, member_places: true } });
+      expect(toggle('Places for members')).toBeChecked();
+      expect(screen.getByText('A community that you manage has few places left for new members, or none.')).toBeInTheDocument();
+
+      await userEvent.click(toggle('Places for members'));
+
+      expect(save).toHaveBeenCalledExactlyOnceWith({ groups: { member_places: false } });
+      expect(toggle('Places for members')).not.toBeChecked();
+    });
+
     it.each([
       ['Replies and mentions', 'replies_and_mentions'],
       ['Direct messages', 'direct_messages'],

@@ -8,7 +8,10 @@ describe('emailStatusSchema (#1478)', () => {
       reason: 'complaint',
       since: '2026-11-23T10:00:00.000000Z',
       address_hint: 'ada@example.com',
-      email_choices: [{ group: 'events', state: 'off' }],
+      email_choices: [
+        { group: 'events', state: 'off' },
+        { group: 'member_places', state: 'default' },
+      ],
     });
 
     expect(parsed.success).toBe(true);

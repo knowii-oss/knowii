@@ -279,6 +279,28 @@ describe('notificationSentence (#1484)', () => {
     expect(line.target.storage_alert_cuid).toBe('s1');
   });
 
+  it('has words for a full community, and only such a line has its message (#1910)', () => {
+    const line = notificationSchema.parse({
+      ...resource,
+      kind: 'member_places',
+      level: 1,
+      reason: 'manages_community',
+      message: 'Knowii has 400 of 500 members. Nothing changes until the last place is taken.',
+      actor: null,
+      actors: [],
+      title: null,
+      excerpt: '',
+      space: null,
+      target: { ...resource.target, member_alert_cuid: 'p1' },
+    });
+
+    expect(notificationSentence(line)).toBe('Knowii has 400 of 500 members. Nothing changes until the last place is taken.');
+    expect(notificationSentence({ ...line, message: null })).toBe('A community is nearly full');
+    expect(notificationReasonSentence(line)).toBe('You are the owner or an admin of Knowii.');
+    expect(line.target.member_alert_cuid).toBe('p1');
+    expect(notificationSchema.parse(resource).target).not.toHaveProperty('member_alert_cuid');
+  });
+
   it('says the end of an access in the zone of the reader (#1452)', () => {
     vi.useFakeTimers({ now: new Date('2027-01-21T10:00:00Z') });
     const line = notificationSchema.parse({

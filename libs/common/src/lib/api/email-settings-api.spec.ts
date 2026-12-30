@@ -77,6 +77,12 @@ describe('the settings of the notification email (#1393)', () => {
     expect(!result.ok && result.status).toBe(422);
   });
 
+  it('reads the switch about the places for members when the server sends it, and works without it (#1910)', () => {
+    expect(notificationEmailSettingsSchema.parse(settings).groups).not.toHaveProperty('member_places');
+    const groups = { ...settings.groups, member_places: false };
+    expect(notificationEmailSettingsSchema.parse({ ...settings, groups }).groups).toEqual(groups);
+  });
+
   it('refuses a rhythm that the server does not send', () => {
     expect(notificationEmailSettingsSchema.safeParse({ ...settings, rhythm: 'hourly' }).success).toBe(false);
   });

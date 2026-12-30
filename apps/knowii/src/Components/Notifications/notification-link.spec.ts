@@ -178,6 +178,13 @@ describe('notificationHref (#1484)', () => {
     expect(threadOf(line)).toBeNull();
   });
 
+  it('opens the page "Plan" of the community that is nearly full or full, without a space (#1910)', () => {
+    const line = makeNotification('a', { kind: 'member_places', space: null, target: { ...NO_TARGET, member_alert_cuid: 'p1' } });
+
+    expect(notificationHref(line, route)).toBe('/communities.plan/knowii');
+    expect(threadOf(line)).toBeNull();
+  });
+
   it('opens "Your access" for the end of an access, without a space (#1452)', () => {
     const line = makeNotification('a', { kind: 'access_ends_soon', space: null, target: { ...NO_TARGET, access_group_cuid: 'g1' } });
 

@@ -1,7 +1,7 @@
 import type { MouseEvent } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '@inertiajs/react';
-import { FaEllipsis, FaFlag, FaHardDrive, FaKey, FaRegCalendar } from 'react-icons/fa6';
+import { FaEllipsis, FaFlag, FaHardDrive, FaKey, FaRegCalendar, FaUserGroup } from 'react-icons/fa6';
 import type { Notification } from '@knowii/common';
 import {
   ACCESS_KINDS,
@@ -60,7 +60,7 @@ export interface NotificationLineProps {
 /**
  * A line of the Notifications panel (design 5.1): the avatar of the last author (a calendar mark for the lines of an event
  * that the member answered, a flag for a report or a decision on it, a disk for a full storage, a key for the end of an
- * access: they name nobody, #1482, #1480, #1909, #1452), one sentence, the title, a 2-line excerpt, the space and the time.
+ * access, two people for a full community: they name nobody, #1482, #1480, #1909, #1452, #1910), one sentence, the title, a 2-line excerpt, the space and the time.
  * One link (the sentence, stretched over the line) and real buttons: "Done" on a "Needs you" line,
  * "Stop following" on a thread line of "Following", and a small menu on each line (#1497).
  */
@@ -83,7 +83,18 @@ export function NotificationLine(props: NotificationLineProps) {
   const isAboutStorage = notification.kind === 'storage';
   const isAboutAccess = ACCESS_KINDS.includes(notification.kind);
   const isAboutEvent = EVENT_ANSWER_KINDS.includes(notification.kind);
-  const mark = isAboutReport ? 'report' : isAboutStorage ? 'storage' : isAboutAccess ? 'access' : isAboutEvent ? 'event' : null;
+  const isAboutMembers = notification.kind === 'member_places';
+  const mark = isAboutReport
+    ? 'report'
+    : isAboutStorage
+      ? 'storage'
+      : isAboutAccess
+        ? 'access'
+        : isAboutEvent
+          ? 'event'
+          : isAboutMembers
+            ? 'members'
+            : null;
   const thread = threadOf(notification);
 
   // "Why did I get this?": the reason, shown under the line, with the focus on it so that it is read
@@ -129,8 +140,8 @@ export function NotificationLine(props: NotificationLineProps) {
       {/* With large text on a phone, the buttons go under the words, which then have the whole width beside the avatar */}
       <div data-line-row className="flex flex-wrap gap-3 @3xs:flex-nowrap">
         {mark !== null ? (
-          // A line about an event that the member answered (#1482), a report (#1480), a storage (#1909) or the end of
-          // an access (#1452) names nobody: a mark, never "Deleted member"
+          // A line about an event that the member answered (#1482), a report (#1480), a storage (#1909), the end of an
+          // access (#1452) or a full community (#1910) names nobody: a mark, never "Deleted member"
           <span
             aria-hidden="true"
             data-line-icon={mark}
@@ -140,6 +151,7 @@ export function NotificationLine(props: NotificationLineProps) {
             {mark === 'storage' && <FaHardDrive className="size-4" />}
             {mark === 'access' && <FaKey className="size-4" />}
             {mark === 'event' && <FaRegCalendar className="size-4" />}
+            {mark === 'members' && <FaUserGroup className="size-4" />}
           </span>
         ) : (
           <Avatar name={avatar?.name} imageUrl={avatar?.avatar_url ?? null} size="sm" />

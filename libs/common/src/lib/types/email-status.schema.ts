@@ -4,7 +4,14 @@ import { z } from 'zod';
  * The notification email groups (#1478, ADR 0054): what "Stop emails like this" stops.
  * WARNING: aligned with App\Enums\KnowiiNotificationEmailGroup
  */
-export const NOTIFICATION_EMAIL_GROUPS = ['replies_and_mentions', 'direct_messages', 'important_news', 'weekly_summary', 'events'] as const;
+export const NOTIFICATION_EMAIL_GROUPS = [
+  'replies_and_mentions',
+  'direct_messages',
+  'important_news',
+  'weekly_summary',
+  'events',
+  'member_places',
+] as const;
 export const notificationEmailGroupSchema = z.enum(NOTIFICATION_EMAIL_GROUPS);
 export type NotificationEmailGroup = z.infer<typeof notificationEmailGroupSchema>;
 
