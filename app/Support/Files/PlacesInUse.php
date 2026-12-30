@@ -14,16 +14,17 @@ use Illuminate\Support\Facades\DB;
 final class PlacesInUse
 {
     /**
-     * The columns of the rows that have a file: table, column with the place, column with the bytes
+     * The columns of the rows that have a file: table, column with the place, column with the bytes, column with the path. The images of an
+     * article have a folder and no path
      */
     public const array FILES = [
-        ['uploads', 'disk', 'stored_bytes'],
-        ['course_materials', 'disk', 'size_bytes'],
-        ['replays', 'disk', 'size_bytes'],
-        ['community_resources', 'captured_images_disk', 'captured_images_bytes'],
-        ['resources', 'cover_image_disk', null],
-        ['resources', 'favicon_disk', null],
-        ['users', 'avatar_disk', null],
+        ['uploads', 'disk', 'stored_bytes', 'path'],
+        ['course_materials', 'disk', 'size_bytes', 'path'],
+        ['replays', 'disk', 'size_bytes', 'path'],
+        ['community_resources', 'captured_images_disk', 'captured_images_bytes', null],
+        ['resources', 'cover_image_disk', null, 'cover_image_path'],
+        ['resources', 'favicon_disk', null, 'favicon_path'],
+        ['users', 'avatar_disk', null, 'avatar_path'],
     ];
 
     /**

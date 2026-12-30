@@ -27,16 +27,12 @@ beforeEach(function () {
     file_put_contents($this->root.'/course-materials/c1/m1/a.pdf', 'of this place');
 });
 
-afterEach(function () {
-    OtherDisk::clean();
-    File::deleteDirectory(storage_path('framework/testing/places'));
-});
+afterEach(fn () => OtherDisk::clean());
 
 test('a place is a disk of its own, and a folder on the disk of the server is not', function () {
     expect(PlaceFolder::of('disk2')->isADiskOfItsOwn())->toBeTrue();
 
-    $folder = storage_path('framework/testing/places/disk3');
-    File::ensureDirectoryExists($folder);
+    $folder = OtherDisk::onTheServer('disk3');
     config()->set('filesystems.disks.disk3', ['driver' => 'local', 'root' => $folder]);
     expect(PlaceFolder::of('disk3')->isADiskOfItsOwn())->toBeFalse()
         // The disk is there, and it is mounted one level above the place

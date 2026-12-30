@@ -1,27 +1,12 @@
 <?php
 
-use App\Support\Files\PlaceSettings;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\File;
+use Tests\OtherDisk;
 
 /*
  * The line `storage` of `app:health` (#1943, ADR 0100): the added places. It is a warning, so a place that is closed never stops a start or
  * an update
  */
-
-/**
- * The settings of an operator, as config/filesystems.php reads them
- *
- * @param  array<string, string|bool|null>  $env
- */
-function placesOfTheSettings(array $env): void
-{
-    $settings = PlaceSettings::read(static fn (string $name): string|bool|null => $env[$name] ?? null);
-    config()->set('filesystems.added_places', $settings->places);
-    config()->set('filesystems.place_problems', $settings->problems);
-    config()->set('filesystems.places', [...config('filesystems.places'), ...$settings->kinds()]);
-    config()->set('filesystems.disks', [...config('filesystems.disks'), ...$settings->disks(storage_path('framework/testing/places'))]);
-}
 
 /**
  * @return array{name: string, status: string, problem: ?string}|null
@@ -33,13 +18,15 @@ function storageLine(): ?array
     return array_find(json_decode(Artisan::output(), true)['checks'], static fn (array $check): bool => $check['name'] === 'storage');
 }
 
+afterEach(fn () => OtherDisk::clean());
+
 test('an instance with the places of today has no line', function () {
     expect(storageLine())->toBeNull();
     $this->artisan('app:health', ['--only' => 'storage'])->expectsOutputToContain('This instance has the places of today only')->assertSuccessful();
 });
 
 test('a wrong setting is a warning that names it, and it never stops an update', function () {
-    placesOfTheSettings(['STORAGE_PLACES' => 'disk2,Disk3', 'STORAGE_DISK2_TYPE' => 'nfs']);
+    OtherDisk::settings(['STORAGE_PLACES' => 'disk2,Disk3', 'STORAGE_DISK2_TYPE' => 'nfs']);
 
     expect(storageLine())->toMatchArray(['status' => 'warn'])
         ->and(storageLine()['problem'])->toContain('STORAGE_DISK2_TYPE is "nfs"')->toContain('STORAGE_PLACES has the name "Disk3"');
@@ -53,9 +40,7 @@ test('a wrong setting is a warning that names it, and it never stops an update',
 });
 
 test('a place that nobody checked is closed, and the line says the command', function () {
-    placesOfTheSettings(['STORAGE_PLACES' => 'disk2', 'STORAGE_DISK2_TYPE' => 'local']);
-
-    File::ensureDirectoryExists(storage_path('framework/testing/places/disk2'));
+    OtherDisk::settings();
 
     expect(storageLine()['problem'])->toContain('php artisan storage:check disk2');
 });

@@ -17,6 +17,8 @@ final class OtherDisk
 {
     private static ?string $folder = null;
 
+    private static ?string $onTheServer = null;
+
     /**
      * The settings of an operator, as config/filesystems.php reads them, and a folder on the other disk for each place. Nothing is
      * checked yet
@@ -115,8 +117,23 @@ final class OtherDisk
         return self::$folder;
     }
 
+    /**
+     * A folder for a place on the disk of the server, as without a second disk
+     */
+    public static function onTheServer(string $name = 'disk2'): string
+    {
+        self::$onTheServer ??= storage_path('framework/testing/places-'.getmypid());
+        File::ensureDirectoryExists(self::$onTheServer.'/'.$name);
+
+        return self::$onTheServer.'/'.$name;
+    }
+
     public static function clean(): void
     {
+        if (self::$onTheServer !== null) {
+            File::deleteDirectory(self::$onTheServer);
+            self::$onTheServer = null;
+        }
         if (self::$folder !== null) {
             // A test can have taken the rights of a folder away
             exec('chmod -R u+rwx '.escapeshellarg(self::$folder).' 2>/dev/null');
