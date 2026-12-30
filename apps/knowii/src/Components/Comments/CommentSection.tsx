@@ -671,9 +671,11 @@ export function CommentSection(props: CommentSectionProps) {
   const openWords = () => {
     // The ones that a page saw go are known, also while the comments of now load
     moveWordsOfGone();
-    if (!isOfNow.current && wordsOfGone(latest.current.comments, true).length > 0) {
-      void bringWordsBack();
+    if (isOfNow.current) {
+      return;
     }
+    // "Back": a comment that went meanwhile is on the page of that time
+    void (wordsOfGone(latest.current.comments, true).length > 0 ? bringWordsBack() : reload());
   };
   const openWordsRef = useRef(openWords);
   const bringWordsBackRef = useRef(bringWordsBack);
@@ -761,8 +763,8 @@ export function CommentSection(props: CommentSectionProps) {
       if (!mounted.current) {
         texts.answeredAway();
       } else if (result.errors['parent_cuid']) {
-        // The comment is gone, and no live update said so
-        void reload();
+        // The comment is gone, and no live update said so. Its words need a place when another form is open by now
+        void bringWordsBack();
       }
       return notSaved(result);
     }
@@ -840,7 +842,7 @@ export function CommentSection(props: CommentSectionProps) {
       if (!mounted.current) {
         texts.answeredAway();
       } else if (result.status === HttpStatus.NOT_FOUND) {
-        void reload();
+        void bringWordsBack();
       }
       return notSaved(result);
     }

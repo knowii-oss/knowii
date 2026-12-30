@@ -303,6 +303,19 @@ describe('the first page and the first lesson (#1575, #1589)', () => {
     expect(screen.getAllByRole('button', { name: 'Add a section' })).toHaveLength(1);
   });
 
+  it('keeps the form of a new page with its words when the right to write goes, until the person closes it', async () => {
+    const { rerender } = render(listOf());
+    await userEvent.click(screen.getByRole('button', { name: 'Add a page' }));
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), 'Compost');
+
+    rerender(listOf({ canManagePages: false }));
+
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Compost');
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Discard/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('has no button for a person who cannot write', () => {
     render(listOf({ canManagePages: false }));
     expect(screen.getByText('The pages of this space will show here.')).toBeInTheDocument();

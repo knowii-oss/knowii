@@ -53,6 +53,7 @@ function renderPanel(props: Partial<ThreadPanelProps> = {}) {
       onCancelEdit={vi.fn()}
       onFocusLost={vi.fn()}
       onHold={vi.fn()}
+      replyHolds={false}
       {...props}
     />,
     { wrapper: AppDataProvider },

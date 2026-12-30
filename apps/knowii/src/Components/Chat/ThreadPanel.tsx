@@ -83,6 +83,10 @@ interface ThreadContentProps {
    * An image or a video waits in the reply field, or in the edit
    */
   onHold: (field: 'reply' | 'edit', holds: boolean) => void;
+  /**
+   * One waits in the reply field: the field stays with it when the first message is deleted
+   */
+  replyHolds: boolean;
   // Typing indicators of the thread (#1187)
   typists?: PresenceMember[];
   onTypingChange?: ((typing: boolean) => void) | undefined;
@@ -166,6 +170,7 @@ function ThreadContent({
   lostEdit,
   onFocusLost,
   onHold,
+  replyHolds,
   typists = [],
   onTypingChange,
 }: ThreadContentProps) {
@@ -277,9 +282,10 @@ function ThreadContent({
       {parent.deleted_at && (
         <p className="rounded-lg border border-border bg-well p-3 text-sm text-muted">
           The first message was deleted. Nobody can reply in this thread.
+          {replyHolds && ' Insert the image or the video in your words, then copy them.'}
         </p>
       )}
-      {parent.deleted_at && (
+      {parent.deleted_at && !replyHolds && (
         <UnsentWords
           id="thread-unsent-reply"
           text={replyText}
@@ -302,13 +308,14 @@ function ThreadContent({
           onHold={(holds) => onHold('edit', holds)}
         />
       )}
-      {hasField && !parent.deleted_at && (
+      {hasField && (!parent.deleted_at || replyHolds) && (
         <ChatComposer
           // It keeps its text during an edit
           hidden={!canWrite || edited !== null}
           id="thread-composer"
           communityCuid={communityCuid}
-          readers={readers}
+          copyOnly={Boolean(parent.deleted_at)}
+          readers={parent.deleted_at ? null : readers}
           label="Reply in the thread"
           // One row of the field, also at 320 px
           placeholder="Reply"

@@ -175,7 +175,7 @@ export function QuizEditor({ open, communityCuid, spaceCuid, pageCuid, quiz, onC
       hasUnsavedChanges={form.formState.isDirty && !form.formState.isSubmitting && !deleting}
       sending={form.formState.isSubmitting || deleting}
       title={quiz ? 'Edit the quiz' : 'Add a quiz'}
-      description="Members answer after the lesson. Knowii checks the answers, and they can try again."
+      description="People with an account who read the lesson see the questions. Members answer them, and can try again: Knowii checks the answers."
       footer={
         confirmingDelete ? (
           <>

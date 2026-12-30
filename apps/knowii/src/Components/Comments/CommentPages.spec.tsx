@@ -121,6 +121,8 @@ function holdPageOf() {
 }
 
 beforeEach(() => {
+  // The page of a test comes from the server, also after a test with "Back"
+  startHistoryMoves();
   Element.prototype.scrollIntoView = scroll;
   window.localStorage.clear();
   window.history.replaceState(null, '', '/community/c/space/s/post/p');
