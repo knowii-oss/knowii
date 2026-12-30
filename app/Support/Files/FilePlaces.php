@@ -5,6 +5,7 @@ namespace App\Support\Files;
 use App\Enums\KnowiiFileKind;
 use App\Models\Community;
 use Closure;
+use Generator;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -153,20 +154,18 @@ final class FilePlaces
     }
 
     /**
-     * The files in a folder of a place and below it, with their size and their time
+     * The files in a folder of a place and below it, with their size and their time. One after the other: a folder can hold the images
+     * of all articles of the instance
      *
-     * @return list<FileAttributes>
+     * @return Generator<int, FileAttributes>
      */
-    public static function files(string $place, string $folder): array
+    public static function files(string $place, string $folder): Generator
     {
-        $files = [];
         foreach (self::open($place)?->getDriver()->listContents($folder, true) ?? [] as $file) {
             if ($file instanceof FileAttributes) {
-                $files[] = $file;
+                yield $file;
             }
         }
-
-        return $files;
     }
 
     /**
