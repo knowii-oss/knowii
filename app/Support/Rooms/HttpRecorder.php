@@ -175,7 +175,6 @@ final readonly class HttpRecorder implements Recorder
             self::number($content, 'bytes'),
             self::number($content, 'free_bytes'),
             self::number($content, 'people'),
-            ($content->left_out ?? false) === true,
             ($content->away ?? false) === true,
         );
     }

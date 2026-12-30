@@ -116,7 +116,7 @@ test('a recording goes from ready to recording to stopped, and each call can com
     $recorder instanceof FakeRecorder ? $this->travel(2)->seconds() : sleep(2);
     $last = $recorder->stop($name);
 
-    expect($last)->phase->toBe(KnowiiRecorderPhase::Stopped)->end->toBe(KnowiiRecorderEnd::Asked)->people->toBe(0)->hadPeopleLeftOut->toBeFalse()->isMediaServerAway->toBeFalse()
+    expect($last)->phase->toBe(KnowiiRecorderPhase::Stopped)->end->toBe(KnowiiRecorderEnd::Asked)->people->toBe(0)->isMediaServerAway->toBeFalse()
         ->and($last?->storedMs)->toBeGreaterThanOrEqual(2_000)->toBeLessThan(10_000)
         ->and($recorder->stop($name))->toEqual($last)
         ->and($recorder->state($name)?->storedMs)->toBe($last?->storedMs)
@@ -235,8 +235,7 @@ test('only what the last list holds is stored, and a new list counts at once', f
     expect($recorder->state($name)?->people)->toBe(0);
     $recorder->store($name, 1);
 
-    expect($people(1))->toBeTrue()
-        ->and($recorder->state($name)?->hadPeopleLeftOut)->toBeTrue();
+    expect($people(1))->toBeTrue();
     // Nobody else comes in with the connection, the person or the source of another one
     foreach ([
         new RecordedPerson($no, GUEST_WHO_SAYS_YES, microphone: true),
@@ -248,6 +247,8 @@ test('only what the last list holds is stored, and a new list counts at once', f
         expect($recorder->state($name)?->people)->toBe(1);
     }
     $recorder->people($name, 10, $ofBoth);
+    // The same people in another order are the same list
+    $recorder->people($name, 10, array_reverse($ofBoth));
     expect($people(2))->toBeTrue();
     $recorder->people($name, 12, []);
     expect($recorder->state($name)?->people)->toBe(0);
@@ -299,6 +300,33 @@ test('the recorder in memory can lose the media server: it stores nobody, and it
     expect($recorder->state($name))->people->toBe(1)->isMediaServerAway->toBeFalse();
     $recorder->isMediaServerAway = true;
     expect($recorder->stop($name))->phase->toBe(KnowiiRecorderPhase::Stopped)->isMediaServerAway->toBeFalse();
+});
+
+test('the recorder in memory stores each source by its own word, and a screen by its own track', function () {
+    $server = new FakeMediaServer;
+    $recorder = new FakeRecorder($server);
+    [$room, $name] = [newRecordingName(), newRecordingName()];
+    $server->makeRoom($room, 5);
+    $server->join($server->signPlace(new MediaPlace($room, 'somebody', [KnowiiMediaSource::Camera, KnowiiMediaSource::Screen])));
+    $server->publish($room, 'somebody', KnowiiMediaSource::Camera);
+    $server->publish($room, 'somebody', KnowiiMediaSource::Screen);
+    $recorder->start(startIn($server, $room, $name));
+    $recorder->store($name, 0);
+    $somebody = $server->people($room)[0];
+    $screen = (string) $somebody->track(KnowiiMediaSource::Screen)?->id;
+    $count = static function (int $number, RecordedPerson $one) use ($recorder, $name): ?int {
+        $recorder->people($name, $number, [$one]);
+
+        return $recorder->state($name)?->people;
+    };
+
+    expect($count(1, new RecordedPerson($somebody->session, 'somebody', microphone: true)))->toBe(0)
+        ->and($count(2, new RecordedPerson($somebody->session, 'somebody', camera: true)))->toBe(1)
+        ->and($count(3, new RecordedPerson($somebody->session, 'somebody', screens: [$screen])))->toBe(1);
+    $server->unpublish($room, 'somebody', KnowiiMediaSource::Screen);
+    $server->publish($room, 'somebody', KnowiiMediaSource::Screen);
+    // The next screen is another track
+    expect($recorder->state($name)?->people)->toBe(0);
 });
 
 test('the recorder in memory can be away, start again, and have a full disk', function () {

@@ -49,7 +49,7 @@ test('the list of a real recording gives every part with its person, its kind an
     $list = readList(realList());
 
     expect($list->isComplete())->toBeTrue()
-        ->and([$list->isMissing, $list->isDamaged, $list->isNewer, $list->hadPeopleLeftOut])->toBe([false, false, false, true])
+        ->and([$list->isMissing, $list->isDamaged, $list->isNewer])->toBe([false, false, false])
         ->and($list->startedAt?->format('Y-m-d H:i:s.v e'))->toBe('2026-12-28 18:02:29.813 UTC')
         ->and($list->end)->toBe(KnowiiRecorderEnd::Asked)
         ->and($list->lengthMs)->toBe(135_009)

@@ -31,7 +31,7 @@ uses(TestCase::class);
 
 const RECORDER_SECRET = 'a-secret-of-forty-characters-for-a-test-0';
 const RECORDING = 'recording0001';
-const RECORDER_READY = '{"state":"ready","at_ms":0,"bytes":0,"free_bytes":9000000000,"people":0,"away":false,"left_out":false}';
+const RECORDER_READY = '{"state":"ready","at_ms":0,"bytes":0,"free_bytes":9000000000,"people":0,"away":false}';
 
 beforeEach(function () {
     config()->set('recorder', ['url' => 'http://recorder:8090', 'secret' => RECORDER_SECRET, 'min_free_gb' => 5]);
@@ -53,7 +53,7 @@ test('each call goes to its own address, with the secret and a limit of time', f
     Http::fake(function (Request $request, array $options) use (&$limits) {
         $limits = [$options['connect_timeout'], $options['timeout'], $options['allow_redirects']];
 
-        return Http::response(RECORDER_READY);
+        return Http::response(['number' => 7, ...(array) json_decode(RECORDER_READY, true)]);
     });
 
     $call(recorder());
@@ -67,6 +67,7 @@ test('each call goes to its own address, with the secret and a limit of time', f
     Http::assertSentCount(1);
 })->with([
     'start' => [static fn (Recorder $recorder) => $recorder->start(recorderStart()), 'POST', '/recordings/recording0001/start', '{"token":"the-signed-place","min_free_bytes":5000000000,"max_seconds":14400}', 10],
+    'people' => [static fn (Recorder $recorder) => $recorder->people(RECORDING, 7, []), 'PUT', '/recordings/recording0001/people', '{"number":7,"people":[]}', 5],
     'store' => [static fn (Recorder $recorder) => $recorder->store(RECORDING, 7), 'POST', '/recordings/recording0001/store', '{"list":7}', 5],
     'state' => [static fn (Recorder $recorder) => $recorder->state(RECORDING), 'GET', '/recordings/recording0001', '', 5],
     'stop' => [static fn (Recorder $recorder) => $recorder->stop(RECORDING), 'POST', '/recordings/recording0001/stop', '[]', 10],
@@ -75,13 +76,13 @@ test('each call goes to its own address, with the secret and a limit of time', f
 
 test('a state says where the recording is, how much it holds, and why it ended', function () {
     Http::fake(['*' => Http::sequence()
-        ->push('{"state":"recording","at_ms":61000,"bytes":7000,"free_bytes":8000000000,"people":0,"away":true,"left_out":true}')
-        ->push('{"state":"stopped","why":"disk","at_ms":62000,"bytes":7100,"free_bytes":4000000000,"people":0,"away":false,"left_out":false}')
+        ->push('{"state":"recording","at_ms":61000,"bytes":7000,"free_bytes":8000000000,"people":0,"away":true}')
+        ->push('{"state":"stopped","why":"disk","at_ms":62000,"bytes":7100,"free_bytes":4000000000,"people":0,"away":false}')
         // A word and a field that a later recorder adds
-        ->push('{"state":"stopped","why":"a_new_cause","at_ms":1,"bytes":1,"free_bytes":1,"people":0,"left_out":false,"new":1}')]);
+        ->push('{"state":"stopped","why":"a_new_cause","at_ms":1,"bytes":1,"free_bytes":1,"people":0,"new":1}')]);
 
-    expect(recorder()->state(RECORDING))->toEqual(new RecorderState(KnowiiRecorderPhase::Recording, null, 61_000, 7_000, 8_000_000_000, 0, true, true))
-        ->and(recorder()->stop(RECORDING))->toEqual(new RecorderState(KnowiiRecorderPhase::Stopped, KnowiiRecorderEnd::DiskFull, 62_000, 7_100, 4_000_000_000, 0, false, false))
+    expect(recorder()->state(RECORDING))->toEqual(new RecorderState(KnowiiRecorderPhase::Recording, null, 61_000, 7_000, 8_000_000_000, 0, true))
+        ->and(recorder()->stop(RECORDING))->toEqual(new RecorderState(KnowiiRecorderPhase::Stopped, KnowiiRecorderEnd::DiskFull, 62_000, 7_100, 4_000_000_000, 0, false))
         ->and(recorder()->state(RECORDING)?->end)->toBe(KnowiiRecorderEnd::Other);
 });
 

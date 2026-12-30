@@ -182,16 +182,14 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusUnprocessableEntity, "field")
 		return
 	}
-	found, err := a.Set.Find(r.PathValue("id")) // it does not wait until the recorder is in the room
-	if err != nil {
+	switch err := a.Set.Allow(r.PathValue("id"), next); {
+	case errors.Is(err, recording.ErrUnknown):
 		fail(w, http.StatusNotFound, "unknown")
-		return
-	}
-	if err := found.Allow(next); err != nil {
+	case err != nil:
 		fail(w, http.StatusConflict, err.Error())
-		return
+	default:
+		answer(w, http.StatusOK, map[string]int64{"number": in.Number})
 	}
-	answer(w, http.StatusOK, map[string]int64{"number": in.Number})
 }
 
 func (a *API) store(w http.ResponseWriter, r *http.Request) {

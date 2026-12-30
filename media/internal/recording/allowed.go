@@ -49,9 +49,11 @@ func (a Allowed) may(p Person, o Offer) bool {
 	return slices.Contains(one.Screens, o.ID)
 }
 
+// same says whether two lists allow the same. The order of the shared screens says nothing.
 func (a Allowed) same(b Allowed) bool {
 	return maps.EqualFunc(a.People, b.People, func(x, y Allow) bool {
-		return x.Person == y.Person && x.Microphone == y.Microphone && x.Camera == y.Camera && slices.Equal(x.Screens, y.Screens)
+		return x.Person == y.Person && x.Microphone == y.Microphone && x.Camera == y.Camera &&
+			slices.Equal(slices.Sorted(slices.Values(x.Screens)), slices.Sorted(slices.Values(y.Screens)))
 	})
 }
 
@@ -60,8 +62,13 @@ func (a Allowed) same(b Allowed) bool {
 func (r *Recording) Allow(next Allowed) (err error) {
 	r.mu.Lock()
 	switch {
+	case r.failed:
+		err = ErrUnknown // the set has its last list, for the next start
 	case r.phase == stopping || r.phase == Stopped:
 		err = ErrEnded
+		if !r.entered && next.Number > r.allowed.Number {
+			r.allowed = next // the room ended while the recorder came in: the next start of this recording begins with it
+		}
 	case next.Number < r.allowed.Number:
 		err = ErrNewer
 	case next.Number == r.allowed.Number && !next.same(r.allowed):

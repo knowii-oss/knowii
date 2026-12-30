@@ -46,7 +46,6 @@ final readonly class RecordingList
      * @param  list<array{track: string, atMs: int, isOn: bool}>  $switches  When a microphone or a camera went off and on again
      * @param  list<array{atMs: int, people: list<string>}>  $speaking  Who spoke from this moment on, only people who are stored
      * @param  list<array{fromMs: int, toMs: int}>  $gaps  When the recorder had no connection to the room
-     * @param  bool  $hadPeopleLeftOut  Somebody who is not in the recording had the microphone on
      * @param  int  $lengthMs  The last moment that the list knows
      * @param  KnowiiRecorderEnd|null  $end  Why the recording stopped. Null: the list has no end
      * @param  bool  $isMissing  There is no list, or an empty one
@@ -58,7 +57,6 @@ final readonly class RecordingList
         public array $switches,
         public array $speaking,
         public array $gaps,
-        public bool $hadPeopleLeftOut,
         public ?CarbonImmutable $startedAt,
         public int $lengthMs,
         public ?KnowiiRecorderEnd $end,
@@ -97,7 +95,7 @@ final readonly class RecordingList
 
         $stream = Storage::disk(self::DISK)->readStream(self::FOLDER."/{$recording}/".self::NAME);
         $tracks = $people = $files = $switches = $speaking = $gaps = [];
-        $hadPeopleLeftOut = $isDamaged = $isNewer = $isStarted = false;
+        $isDamaged = $isNewer = $isStarted = false;
         $startedAt = $end = null;
         $lengthMs = $bytes = $lines = 0;
         while (is_resource($stream) && ($text = fgets($stream, self::LINE_MAX_BYTES + 2)) !== false) {
@@ -169,9 +167,6 @@ final readonly class RecordingList
                         $speaking[] = ['atMs' => (int) $at, 'people' => array_values(array_filter(array_map(static fn ($person): ?string => is_string($person) ? $people[$person] : null, $speakers), is_string(...)))];
                     }
                     break;
-                case 'left_out':
-                    $hadPeopleLeftOut = true;
-                    break;
                 case 'gap':
                     $from = self::number($line, 'from');
                     $at = self::number($line, 'to');
@@ -194,7 +189,7 @@ final readonly class RecordingList
         $parts = array_values($files);
         usort($parts, static fn (RecordingPart $one, RecordingPart $other): int => $one->fromMs <=> $other->fromMs);
 
-        return new self($parts, $switches, $speaking, $gaps, $hadPeopleLeftOut, $startedAt, $lengthMs, $end, $bytes === 0, $isDamaged || $bytes > 0 && ! $isStarted, $isNewer);
+        return new self($parts, $switches, $speaking, $gaps, $startedAt, $lengthMs, $end, $bytes === 0, $isDamaged || $bytes > 0 && ! $isStarted, $isNewer);
     }
 
     /**

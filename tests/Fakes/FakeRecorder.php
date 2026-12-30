@@ -41,7 +41,7 @@ final class FakeRecorder implements Recorder
     public bool $isMediaServerAway = false;
 
     /**
-     * @var array<string, array{room: string, identity: string, minFree: int, maxSeconds: int, phase: KnowiiRecorderPhase, end: KnowiiRecorderEnd|null, storesFrom: CarbonImmutable|null, storedMs: int, people: int, leftOut: bool, list: int, allowed: list<RecordedPerson>}>
+     * @var array<string, array{room: string, identity: string, minFree: int, maxSeconds: int, phase: KnowiiRecorderPhase, end: KnowiiRecorderEnd|null, storesFrom: CarbonImmutable|null, storedMs: int, people: int, list: int, allowed: list<RecordedPerson>}>
      */
     private array $recordings = [];
 
@@ -92,7 +92,7 @@ final class FakeRecorder implements Recorder
         $this->folders[] = $start->recording;
         $this->recordings[$start->recording] = [
             'room' => $room, 'identity' => $identity, 'minFree' => $start->minFreeBytes, 'maxSeconds' => $start->maxSeconds,
-            'phase' => KnowiiRecorderPhase::Ready, 'end' => null, 'storesFrom' => null, 'storedMs' => 0, 'people' => 0, 'leftOut' => false, 'list' => 0, 'allowed' => [],
+            'phase' => KnowiiRecorderPhase::Ready, 'end' => null, 'storesFrom' => null, 'storedMs' => 0, 'people' => 0, 'list' => 0, 'allowed' => [],
         ];
 
         return $this->look($start->recording) ?? throw new RecorderRejectedException(KnowiiRecorderRefusal::Unknown);
@@ -108,7 +108,7 @@ final class FakeRecorder implements Recorder
             $number < 1, count(array_unique(array_column($people, 'session'))) !== count($people) => KnowiiRecorderRefusal::Other,
             $state->phase === KnowiiRecorderPhase::Stopped => KnowiiRecorderRefusal::Ended,
             $number < $one['list'] => KnowiiRecorderRefusal::Newer,
-            $number === $one['list'] && $people != $one['allowed'] => KnowiiRecorderRefusal::Number,
+            $number === $one['list'] && self::sorted($people) != self::sorted($one['allowed']) => KnowiiRecorderRefusal::Number,
             default => null,
         };
         throw_if($refusal !== null, new RecorderRejectedException($refusal ?? KnowiiRecorderRefusal::Other));
@@ -170,7 +170,6 @@ final class FakeRecorder implements Recorder
             $stored = $this->isMediaServerAway ? [] : array_filter($others, static fn (MediaPerson $person): bool => array_any($person->tracks, static fn (MediaTrack $track): bool => self::mayStore($one['allowed'], $person, $track)));
             $isStoring = $one['phase'] === KnowiiRecorderPhase::Recording;
             $this->recordings[$recording]['people'] = $isStoring ? count($stored) : 0;
-            $this->recordings[$recording]['leftOut'] = $one['leftOut'] || $isStoring && ! $this->isMediaServerAway && array_any($others, static fn (MediaPerson $person): bool => array_any($person->tracks, static fn (MediaTrack $track): bool => $track->source === KnowiiMediaSource::Microphone && ! $track->isMuted && ! self::mayStore($one['allowed'], $person, $track)));
             $end = match (true) {
                 ! $this->isMediaServerAway && ($people === null || count($others) === count($people)) => KnowiiRecorderEnd::RoomEnded,
                 $this->freeBytes < $one['minFree'] => KnowiiRecorderEnd::DiskFull,
@@ -184,7 +183,23 @@ final class FakeRecorder implements Recorder
         $one = $this->recordings[$recording];
         $storedMs = $one['phase'] === KnowiiRecorderPhase::Recording ? (int) $one['storesFrom']?->diffInMilliseconds(CarbonImmutable::now()) : $one['storedMs'];
 
-        return new RecorderState($one['phase'], $one['end'], $storedMs, intdiv($storedMs * self::BYTES_PER_SECOND, 1000), $this->freeBytes, $one['people'], $one['leftOut'], $this->isMediaServerAway && $one['phase'] !== KnowiiRecorderPhase::Stopped);
+        return new RecorderState($one['phase'], $one['end'], $storedMs, intdiv($storedMs * self::BYTES_PER_SECOND, 1000), $this->freeBytes, $one['people'], $this->isMediaServerAway && $one['phase'] !== KnowiiRecorderPhase::Stopped);
+    }
+
+    /**
+     * What a list allows, whatever its order
+     *
+     * @param  list<RecordedPerson>  $people
+     * @return array<string, list<mixed>>
+     */
+    private static function sorted(array $people): array
+    {
+        $all = [];
+        foreach ($people as $one) {
+            $all[$one->session] = [$one->person, $one->microphone, $one->camera, collect($one->screens)->sort()->values()->all()];
+        }
+
+        return $all;
     }
 
     /**

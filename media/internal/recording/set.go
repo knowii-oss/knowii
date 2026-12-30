@@ -11,7 +11,8 @@ import (
 
 const (
 	mostRunning = 4
-	mostKept    = 100 // recordings whose last state can still be read
+	mostKept    = 100              // recordings whose last state can still be read
+	keepFailed  = 10 * time.Minute // the list of a recording whose start failed
 )
 
 var (
@@ -32,7 +33,8 @@ type Set struct {
 
 	mu    sync.Mutex
 	all   map[string]*entry
-	order []string // the ids, the oldest first
+	order []string            // the ids, the oldest first
+	lists map[string]*Allowed // the last list of each recording whose start failed, for its next start
 }
 
 type entry struct {
@@ -62,7 +64,7 @@ func (s *Set) Start(ctx context.Context, id, token string, minFree int64, longes
 	}
 	if e.err = e.Enter(ctx, s.Connect, token); e.err != nil {
 		s.Log(id, "start", e.err.Error())
-		s.drop(id)
+		s.drop(id, e.Recording)
 	}
 	close(e.entered)
 	if e.err != nil {
@@ -88,7 +90,11 @@ func (s *Set) make(id string, minFree int64, longest time.Duration) (*entry, err
 		return nil, ErrNoSpace
 	}
 	if s.all == nil {
-		s.all = map[string]*entry{}
+		s.all, s.lists = map[string]*entry{}, map[string]*Allowed{}
+	}
+	if last := s.lists[id]; last != nil {
+		r.allowed = *last
+		delete(s.lists, id)
 	}
 	e := &entry{Recording: r, entered: make(chan struct{})}
 	s.all[id] = e
@@ -121,16 +127,35 @@ func (s *Set) running() (n int) {
 	return n
 }
 
-func (s *Set) drop(id string) {
+// drop forgets a recording whose start failed, but not its last list: the highest number of an id counts, also in the next start.
+func (s *Set) drop(id string, r *Recording) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	r.mu.Lock()
+	r.failed = true
+	last := r.allowed
+	r.mu.Unlock()
 	delete(s.all, id)
+	s.keep(id, last)
 	for i, known := range s.order {
 		if known == id {
 			s.order = append(s.order[:i], s.order[i+1:]...)
 			return
 		}
 	}
+}
+
+// keep holds the last list of a recording whose start failed, for some minutes: it has people.
+func (s *Set) keep(id string, last Allowed) {
+	kept := &last
+	s.lists[id] = kept
+	time.AfterFunc(keepFailed, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.lists[id] == kept {
+			delete(s.lists, id)
+		}
+	})
 }
 
 // Get gives a recording that this recorder knows.
@@ -148,14 +173,24 @@ func (s *Set) Get(id string) (*Recording, error) {
 	return e.Recording, nil
 }
 
-// Find gives a recording at once, also while it enters its room.
-func (s *Set) Find(id string) (*Recording, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if e := s.all[id]; e != nil {
-		return e.Recording, nil
+// Allow gives a recording its next list. It does not wait until the recorder is in the room.
+func (s *Set) Allow(id string, next Allowed) error {
+	for {
+		s.mu.Lock()
+		e := s.all[id]
+		if e == nil {
+			if last := s.lists[id]; last != nil && next.Number > last.Number {
+				s.keep(id, next)
+			}
+			s.mu.Unlock()
+			return ErrUnknown
+		}
+		s.mu.Unlock()
+		if err := e.Allow(next); !errors.Is(err, ErrUnknown) {
+			return err
+		}
+		// Its start failed at this moment: now the list goes to the next one
 	}
-	return nil, ErrUnknown
 }
 
 // Running tells how many recordings are in a room.
