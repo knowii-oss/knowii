@@ -37,6 +37,7 @@ import {
   CardBody,
   CardHeader,
   EmptyState,
+  ConfirmDialog,
   focusInView,
   InputError,
   InputLabel,
@@ -377,6 +378,17 @@ export function CommunityMembersManager({
     loadInvitations();
   });
 
+  // The team has more people than the plan has places (#1910): who loses the role cannot get it back. An admin who becomes a moderator
+  // stays in the team
+  const [lastRole, setLastRole] = useState<CommunityMember | null>(null);
+  const chooseRole = (member: CommunityMember, role: AssignableCommunityRole) => {
+    if (role === 'member' && member.role !== 'member' && fullTeam?.is_over === true) {
+      setLastRole(member);
+      return;
+    }
+    void changeRole(member, role);
+  };
+
   const changeRole = async (member: CommunityMember, role: AssignableCommunityRole) => {
     if (role === member.role) {
       return;
@@ -649,7 +661,7 @@ export function CommunityMembersManager({
                         aria-label={`Role of ${member.name}`}
                         options={roleOptions}
                         value={member.role === 'owner' ? null : member.role}
-                        onChange={(role) => void changeRole(member, role)}
+                        onChange={(role) => chooseRole(member, role)}
                       />
                     ) : (
                       <Badge>{COMMUNITY_ROLE_LABELS[member.role]}</Badge>
@@ -835,6 +847,20 @@ export function CommunityMembersManager({
         onClose={() => setPendingRemoval(null)}
         onAfterClose={afterRemovalDialog}
         onRemove={confirmRemoval}
+      />
+
+      <ConfirmDialog
+        open={lastRole !== null}
+        onClose={() => setLastRole(null)}
+        title={sentence`Take the role away from ${lastRole?.name ?? ''}?`}
+        description="They become a member. You cannot give it back on this plan, because the team has more people than places."
+        confirmLabel="Take the role away"
+        onConfirm={async () => {
+          if (lastRole !== null) {
+            await changeRole(lastRole, 'member');
+            setLastRole(null);
+          }
+        }}
       />
     </div>
   );

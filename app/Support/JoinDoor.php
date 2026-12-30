@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiInviteLinkJoinState;
 use App\Models\Community;
 use App\Models\User;
@@ -21,5 +22,17 @@ final class JoinDoor
     public static function places(Community $community, ?User $reader): array
     {
         return PlanGate::isFull($community) && ($reader === null || InviteLinks::stateFor($reader, $community) === KnowiiInviteLinkJoinState::Join) ? ['is_full' => true] : [];
+    }
+
+    /**
+     * For a person who can leave: an open community that is full, or over its number, gives them no place when they come back. The page
+     * says "at any time" only without this key. A community by invitation says that they need an invitation, whatever the places are
+     *
+     * @param  ?User  $reader  The owner cannot leave
+     * @return array{is_full?: true}
+     */
+    public static function placesAfterALeave(Community $community, ?User $reader): array
+    {
+        return $reader !== null && ! $reader->ownsCommunity($community) && $community->join_policy === KnowiiCommunityJoinPolicy::Open && PlanGate::isFull($community) ? ['is_full' => true] : [];
     }
 }

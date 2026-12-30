@@ -368,6 +368,26 @@ test('a full community says so where a person could join it, and nowhere else', 
     expect($shapes(null))->toBe([null, null])->and($shapes($this->c['outsider']))->toBe([null, null, null]);
 });
 
+test('a person who can leave an open community reads whether they find a place when they come back', function (string $role, ?int $most, bool $isSaid) {
+    membersOfThePlans($most);
+    $about = fn (): array => planPageProps(route('communities.about', ['communitySlug' => 'writers-club']), $this->c[$role]);
+
+    $props = $about();
+    expect($props['is_full'] ?? null)->toBe($isSaid ? true : null)->and(array_key_exists('is_full', $props))->toBe($isSaid)->and($props['community'])->not->toHaveKey('is_full');
+
+    // By invitation, they need an invitation, whatever the places are
+    $this->community->update(['join_policy' => KnowiiCommunityJoinPolicy::Invitation]);
+    expect($about())->not->toHaveKey('is_full');
+})->with([
+    'a member of a full one' => ['member', 4, true],
+    'a member of one over its number' => ['member', 2, true],
+    'an admin of a full one' => ['admin', 4, true],
+    'a member, with a free place' => ['member', 5, false],
+    'a member of a community without a number' => ['member', null, false],
+    // The owner cannot leave
+    'the owner' => ['owner', 4, false],
+]);
+
 test('the door of a private and open community at a link to a program says it, and names nothing more', function () {
     $this->community->update(['visibility' => KnowiiCommunityVisibility::Private]);
     $program = Program::factory()->create(['community_id' => $this->community->id]);

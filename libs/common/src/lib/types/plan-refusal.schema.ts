@@ -14,6 +14,8 @@ export const planNoticeSchema = z.object({
   message: z.string(),
   // The page "Plan", for the owner and the admins only
   plan_url: z.string().optional(),
+  // For the team only: it has more people than places, so a role that somebody takes away cannot come back
+  is_over: z.literal(true).optional(),
 });
 export type PlanNotice = z.infer<typeof planNoticeSchema>;
 

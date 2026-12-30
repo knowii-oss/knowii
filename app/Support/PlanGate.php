@@ -335,7 +335,7 @@ final readonly class PlanGate
      * action asks again. Null: nothing is closed for this person now. A person who can do none of the acts has no such prop, as on an
      * instance without plans: the page does not say that the instance has some.
      *
-     * @return array{closed_gates?: Closure(): (array<string, array{message: string, plan_url?: string}>|null)}
+     * @return array{closed_gates?: Closure(): (array<string, array{message: string, plan_url?: string, is_over?: true}>|null)}
      */
     public static function closed(Community $community, ?User $reader, KnowiiPlanGate ...$gates): array
     {
@@ -370,7 +370,7 @@ final readonly class PlanGate
     }
 
     /**
-     * @return array{message: string, plan_url?: string}|null
+     * @return array{message: string, plan_url?: string, is_over?: true}|null
      */
     private static function notice(Community $community, User $reader, KnowiiPlanGate $gate): ?array
     {
@@ -388,7 +388,8 @@ final readonly class PlanGate
         if ($gate === KnowiiPlanGate::Team) {
             $full = self::fullTeam($community);
 
-            return $full === null ? null : PlanRefusals::noticeOf(PlanRefusals::team($community, $reader, $full['used'], $full['most']));
+            // Over the number, a role that somebody takes away cannot come back: the page asks before it
+            return $full === null ? null : [...PlanRefusals::noticeOf(PlanRefusals::team($community, $reader, $full['used'], $full['most'])), ...$full['used'] > $full['most'] ? ['is_over' => true] : []];
         }
         if ($gate === KnowiiPlanGate::Rooms) {
             return self::isOnlyInALargerPlan($community, KnowiiFeature::Rooms) ? PlanRefusals::noticeOf(PlanRefusals::room($community, $reader)) : null;
