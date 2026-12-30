@@ -175,6 +175,27 @@ test('the page that a guest asked for still opens after the sign-in', function (
     $this->post('/login', ['email' => $user->email, 'password' => 'password'])->assertRedirect(URL::to('/user/profile'));
 });
 
+test('after a sign-out, the address of a search opens without its question for the next account', function (string $page) {
+    $address = URL::to("/community/atlas-garden/{$page}");
+    $next = User::factory()->withUserProfile()->create(['email' => 'grace@example.com']);
+
+    // Without a sign-out it is the question of the same person
+    $this->get("{$address}?query=roses&kind=post")->assertRedirect(route('login'));
+    expect(session(OWN_LANDING_INTENDED))->toContain('query=roses');
+
+    $this->actingAs(ownLandingMember())->post('/logout')->assertRedirect();
+    $this->get("{$address}?query=roses&kind=post")->assertRedirect(route('login'));
+    $this->post('/login', ['email' => $next->email, 'password' => 'password'])->assertRedirect($address);
+})->with(['search', 'members']);
+
+test('after a sign-out, an address without a question keeps the rest of its address', function () {
+    $this->actingAs(ownLandingMember())->post('/logout')->assertRedirect();
+
+    $this->get('/notifications?page=2')->assertRedirect(route('login'));
+
+    expect(session(OWN_LANDING_INTENDED))->toBe(URL::to('/notifications?page=2'));
+});
+
 test('an address of a second host name of the instance is kept', function () {
     config(['app.url' => 'https://app.example.com', 'app.trusted_hosts' => 'www.example.com']);
     $user = ownLandingMember();
