@@ -134,6 +134,8 @@ export class RoomRecording extends Watched<RoomRecordingState> {
   #canBeIn = false;
   #isClosed = false;
   #opens: (() => void)[] = [];
+  // A recording ran while our server had a yes of this person, or can have had one
+  #wasIn = false;
   // The version of the notice that this person said yes to
   #version = '';
 
@@ -218,6 +220,7 @@ export class RoomRecording extends Watched<RoomRecordingState> {
       beginsAt: mark?.state === 'starting' ? (isNew ? Date.now() + COUNTDOWN_SECONDS * SECOND : this.getState().beginsAt) : null,
       ...(isNew ? { isAsked: said === null && step === 'still' } : mark === null || mark.state === 'stopping' ? { isAsked: false } : {}),
     });
+    this.#notesIn();
     this.#covers();
     if (isNew && said === true && !this.#isClosed && this.#world.shares() !== null) {
       // A screen needs a word of its own for each recording
@@ -225,6 +228,26 @@ export class RoomRecording extends Watched<RoomRecordingState> {
     }
     // Who started it, and what the people who run the room read
     void this.#world.look();
+  };
+
+  /**
+   * Before a question to our server. Null: an answer of this person is on its way, so what our server says about it can be older
+   */
+  readonly asks = (): number | null => (this.getState().step === 'still' ? this.#turn : null);
+
+  /**
+   * What our server knows of the answer, for the question of `asks`. It can count a yes no more: this person went to another device that
+   * never came in, the words changed, or our server lost it. They are not in the recording then, and this page asks them again
+   */
+  readonly hears = (answer: boolean | null | undefined, asked: number | null): void => {
+    const { said, mark } = this.getState();
+    if (answer === undefined || answer === true || said !== true || asked !== this.#turn || this.#world.connection() === null) {
+      return;
+    }
+    this.set({ said: null, isAsked: mark !== null });
+    // "You are in the recording." is not true any more
+    this.#world.says(null);
+    void this.#covers();
   };
 
   /**
@@ -243,6 +266,7 @@ export class RoomRecording extends Watched<RoomRecordingState> {
    * "Stop recording me", and "Stay without being recorded". After a yes, nothing of this person goes out before the answer
    */
   readonly no = (): void => {
+    this.#notesIn();
     this.set({ isAsked: false });
     if (this.#canBeIn && !this.#isClosed) {
       this.#gate(true);
@@ -296,6 +320,7 @@ export class RoomRecording extends Watched<RoomRecordingState> {
     this.#turn += 1;
     this.#place = null;
     this.#canBeIn = false;
+    this.#wasIn = false;
     if (this.#isClosed) {
       this.#gate(false);
     }
@@ -406,16 +431,26 @@ export class RoomRecording extends Watched<RoomRecordingState> {
     }
   }
 
+  #notesIn(): void {
+    const { said, step, mark } = this.getState();
+    this.#wasIn ||= (said === true || step === 'yes') && mark?.state === 'running';
+  }
+
   #isTaken(recorded: boolean): void {
     const { said, mark } = this.getState();
     this.set({ said: recorded, step: 'still', isLate: false });
+    this.#notesIn();
     void this.#covers();
     this.#canBeIn = recorded;
     if (!recorded && this.#isClosed) {
       this.#gate(false);
-      this.#world.says(ROOM_WORDS.notRecordedAnyMore);
+      this.#world.says(this.#wasIn ? ROOM_WORDS.notRecordedAnyMore : ROOM_WORDS.willNotBeIn);
     } else if (recorded && said !== true && mark !== null) {
       this.#world.says(ROOM_WORDS.isIn);
+    }
+    if (mark !== null) {
+      // The people who run the room read whether somebody is in it
+      void this.#world.look();
     }
   }
 }

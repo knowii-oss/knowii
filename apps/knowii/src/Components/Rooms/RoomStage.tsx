@@ -67,12 +67,27 @@ export interface RoomStageProps {
    */
   hasSound: boolean;
   onStopScreen: () => void;
+  /**
+   * The recording: it stands in the full view of a shared screen too
+   */
+  mark: ReactNode;
 }
 
 /**
  * The pictures of a live room (#1933, rooms design 6): one view that chooses for the person. `view.ts` says who is large
  */
-export function RoomStage({ connection, people, authors, choices, isPhone, onPin, onShowPeople, hasSound, onStopScreen }: RoomStageProps) {
+export function RoomStage({
+  connection,
+  people,
+  authors,
+  choices,
+  isPhone,
+  onPin,
+  onShowPeople,
+  hasSound,
+  onStopScreen,
+  mark,
+}: RoomStageProps) {
   const [area, { width, height }] = useSize();
   const speaker = useSpeaker(people);
   const shown = shownOf(people, speaker, choices, isPhone);
@@ -131,7 +146,7 @@ export function RoomStage({ connection, people, authors, choices, isPhone, onPin
     content = (
       <div className={cn('flex size-full items-center gap-2', !isBeside && 'flex-col')}>
         <SharedScreen
-          {...{ connection, hasSound }}
+          {...{ connection, hasSound, mark }}
           key={sharer}
           cuid={sharer}
           name={authors.get(sharer)?.name ?? ROOM_WORDS.someone}

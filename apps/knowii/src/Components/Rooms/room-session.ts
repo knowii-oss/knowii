@@ -142,7 +142,8 @@ export function nextLookIn(
   noAnswerFor = 0,
 ): number | null {
   if (step === 'in') {
-    return 30 * SECOND;
+    // The people who run the room read that nobody is in the recording: the first yes takes that line away
+    return (room?.recording?.is_empty ? 10 : 30) * SECOND;
   }
   const isPast = now >= toDate(times.ends_at).getTime() + CLOSES_AFTER_MS;
   if (noAnswer) {
@@ -380,6 +381,7 @@ export class RoomSession extends Watched<RoomSessionState> {
   readonly look = async (): Promise<EventRoom | null> => {
     clearTimeout(this.#lookTimer);
     const turn = (this.#asked += 1);
+    const said = this.recording.asks();
     const answer = await knowiiApiClient.communities.events.room.get(...this.#ids);
     if (turn > this.#answered) {
       this.#answered = turn;
@@ -388,6 +390,9 @@ export class RoomSession extends Watched<RoomSessionState> {
         this.set({ isFresh: true });
       }
       this.#hears(answer);
+      if (answer.ok) {
+        this.recording.hears(answer.data.recording?.your_answer, said);
+      }
     }
     this.#lookLater();
     return answer.ok ? answer.data : null;

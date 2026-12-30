@@ -216,7 +216,15 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
     () => (isCovered ? people.map((one) => (one.isMe ? one : { ...one, camera: false })) : people),
     [isCovered, people],
   );
+  // This person pressed "Record" for the recording of now
   const [isMine, setIsMine] = useState(false);
+  const [markBefore, setMarkBefore] = useState(mark);
+  if (mark !== markBefore) {
+    setMarkBefore(mark);
+    if (mark === null) {
+      setIsMine(false);
+    }
+  }
   // The names stay while a dialog closes
   const [holder, setHolder] = useState(screen.holder);
   if (screen.holder !== null && screen.holder !== holder) {
@@ -258,7 +266,17 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
     }
   }, [backPresses, setPanel]);
 
-  const authors = useMemo(() => new Map([[me.cuid, me], ...[...named].map(([cuid, one]) => [cuid, one.author] as const)]), [named, me]);
+  // The photo of a profile is a picture of the person too
+  const authors = useMemo(
+    () =>
+      new Map([
+        [me.cuid, me],
+        ...[...named].map(
+          ([cuid, { author }]) => [cuid, isCovered && cuid !== me.cuid ? { ...author, avatar_url: null } : author] as const,
+        ),
+      ]),
+    [named, me, isCovered],
+  );
   const runners = useMemo(() => new Set([...named].filter(([, one]) => one.runs_room).map(([cuid]) => cuid)), [named]);
   const canRun = room?.can_run === true;
   const canRecord = canRun && room?.recording !== undefined;
@@ -403,6 +421,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
       <RoomStage
         {...{ connection, authors, choices, isPhone }}
         people={shown}
+        mark={<RecordingMark recording={session.recording} className={cn(isCountedBelow && 'order-last mx-auto')} />}
         onPin={pin}
         onShowPeople={showPeople}
         hasSound={screen.hasSound}
@@ -622,9 +641,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
       />
 
       <RecordingQuestion session={session} isMine={isMine} />
-      {canRecord && (
-        <RecordDialog session={session} open={panel === 'record'} onClose={() => setPanel(null)} onStart={() => setIsMine(true)} />
-      )}
+      {canRecord && <RecordDialog session={session} open={panel === 'record'} onClose={() => setPanel(null)} onStart={setIsMine} />}
 
       <LeaveRoomDialog
         open={panel === 'leave'}

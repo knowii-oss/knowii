@@ -76,6 +76,14 @@ describe('the real connection (#1934)', () => {
     ]);
   });
 
+  it('says at once what our server writes on the room (#1939)', async () => {
+    const { connection, room } = await connected();
+    expect(connection.getState().mark).toBe('');
+    Object.assign(room, { metadata: 'a mark' });
+    room.emit('roomMetadataChanged');
+    expect(connection.getState().mark).toBe('a mark');
+  });
+
   it('sends a camera in two sizes', async () => {
     const { connection, room } = await connected();
     await connection.send('camera', falseTrack('camera'));
