@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import type * as Common from '@knowii/common';
 import type { CurrentUser } from '@knowii/common';
 import { AppDataProvider, MAX_LENGTH_USER_HEADLINE, useToasts } from '@knowii/common';
+import { COMES_BACK_TO_THE_ACCOUNT } from '@/Pages/Profile/page-requests';
 import UpdateProfileInformationForm from './UpdateProfileInformationForm';
 
 const profile = {
@@ -43,11 +44,20 @@ vi.mock('@knowii/common', async (importOriginal) => ({
   ...(await importOriginal<typeof Common>()),
   useTypedPage: () => page,
 }));
+// The question itself has a spec of its own: here only when it asks
+const guard = vi.hoisted(() => ({ asks: false, comesBack: [] as readonly string[] }));
+vi.mock('@/Components/LeaveGuard/LeaveGuard', () => ({
+  LeaveGuard: ({ when, comesBack }: { when: boolean; comesBack: readonly string[] }) => {
+    guard.asks = when;
+    guard.comesBack = comesBack;
+    return null;
+  },
+}));
 vi.mock('ziggy-js', () => ({ useRoute: () => (name: string) => `/route/${name}` }));
 // Whether the visit of a link works
 const server = vi.hoisted(() => ({ answers: true }));
 vi.mock('@inertiajs/react', async () => {
-  const { useState } = await import('react');
+  const { useRef, useState } = await import('react');
   return {
     Link: (props: { href: string; children: ReactNode; onStart?: (visit: object) => void; onSuccess?: () => void }) => (
       <a
@@ -66,16 +76,18 @@ vi.mock('@inertiajs/react', async () => {
     router: routerCalls,
     useForm: (initial: Record<string, unknown>) => {
       const [data, setData] = useState(initial);
+      const defaults = useRef(initial);
       return {
         data,
         setData: (key: string, value: unknown) => setData((current) => ({ ...current, [key]: value })),
+        setDefaults: (values: Record<string, unknown>) => (defaults.current = values),
         errors: form.errors,
         hasErrors: Object.keys(form.errors).length > 0,
         processing: false,
         // "Reset" of the form: the stored values come back, and the errors go
         resetAndClearErrors: () => {
           form.reset();
-          setData(initial);
+          setData(defaults.current);
         },
         put: (url: string, options: Record<string, unknown>) => form.put(url, data, options),
         clearErrors: vi.fn(),
@@ -468,5 +480,100 @@ describe('a change of the email address of an account without a password (ADR 00
     await userEvent.clear(field);
     await userEvent.type(field, 'ada.new@example.com');
     expect(screen.queryByRole('button', { name: 'Confirm it is you' })).not.toBeInTheDocument();
+  });
+});
+
+describe('the words of the profile form when a link of the page is pressed (#1580)', () => {
+  const write = async (label: string, text: string) => {
+    await userEvent.clear(screen.getByLabelText(label));
+    if (text !== '') {
+      await userEvent.type(screen.getByLabelText(label), text);
+    }
+  };
+  const lastSave = () => form.put.mock.lastCall?.[2] as { onSuccess: () => void };
+  const save = () => userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+  it('are not in question while nothing changed', async () => {
+    renderForm();
+    expect(guard.asks).toBe(false);
+
+    await write('Headline', 'Gardener');
+    expect(guard.asks).toBe(true);
+    // The field was never filled: empty again is as before
+    await write('Headline', '');
+    expect(guard.asks).toBe(false);
+  });
+
+  it.each([
+    ['Name', 'Ada King', 'Ada Lovelace'],
+    ['Email', 'ada.new@example.com', 'ADA@example.com'],
+    ['Bio', 'I grow tomatoes', ''],
+  ])('ask for a change of "%s", and not once the value of before is back', async (label, changed, back) => {
+    renderForm();
+
+    await write(label, changed);
+    expect(guard.asks).toBe(true);
+    await write(label, back);
+    expect(guard.asks).toBe(false);
+  });
+
+  it('ask for a changed switch', async () => {
+    renderForm();
+
+    await userEvent.click(screen.getByRole('checkbox', { name: HEADLINE_SWITCH }));
+    expect(guard.asks).toBe(true);
+    await userEvent.click(screen.getByRole('checkbox', { name: HEADLINE_SWITCH }));
+    expect(guard.asks).toBe(false);
+  });
+
+  it('do not ask after "Reset"', async () => {
+    renderForm();
+    await write('Bio', 'I grow tomatoes');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Reset' }));
+
+    expect(guard.asks).toBe(false);
+  });
+
+  it('do not ask after a save, and ask again for the next change: also for the value of before the save', async () => {
+    renderForm();
+    await write('Bio', 'I grow tomatoes');
+    await save();
+    // A refusal keeps the words, and the question
+    expect(guard.asks).toBe(true);
+    act(() => lastSave().onSuccess());
+    expect(guard.asks).toBe(false);
+
+    await write('Bio', '');
+    expect(guard.asks).toBe(true);
+    // "Reset" goes back to the last save
+    await userEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(screen.getByLabelText('Bio')).toHaveValue('I grow tomatoes');
+    expect(guard.asks).toBe(false);
+  });
+
+  it('do not ask after a save with a new address, which waits for its link', async () => {
+    const { rerender } = renderForm();
+    await write('Email', 'ada.new@example.com');
+    await userEvent.type(screen.getByLabelText('Current password'), 'a-password');
+    await save();
+    act(() => lastSave().onSuccess());
+    rerender(
+      <AppDataProvider>
+        <UpdateProfileInformationForm user={{ ...user, pending_email: 'ada.new@example.com', pending_email_requested_at: new Date() }} />
+      </AppDataProvider>,
+    );
+
+    expect(screen.getByLabelText('Email')).toHaveValue('ada@example.com');
+    expect(guard.asks).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(screen.getByLabelText('Email')).toHaveValue('ada@example.com');
+    expect(guard.asks).toBe(false);
+  });
+
+  it('stay while another form of the page is sent: no question for the addresses that come back', () => {
+    renderForm();
+
+    expect(guard.comesBack).toEqual(COMES_BACK_TO_THE_ACCOUNT.map((name) => `/route/${name}`));
   });
 });

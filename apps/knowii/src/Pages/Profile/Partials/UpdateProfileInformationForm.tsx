@@ -28,9 +28,11 @@ import type { FormEventHandler } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import FormSection from '@/Components/FormSection';
 import ConfirmsPassword from '@/Components/ConfirmsPassword';
+import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
 import { useNow } from '@/Components/Events/event-state';
 import { FaAt, FaBookReader, FaIdBadge, FaLock, FaMapMarkerAlt, FaPassport, FaPhone, FaUser } from 'react-icons/fa';
 import { Button, Checkbox, Collapsible, FormField, PasswordInput, TextInput, Textarea, useFocusOnRefusal } from '@/Components/ui';
+import { COMES_BACK_TO_THE_ACCOUNT } from '@/Pages/Profile/page-requests';
 import { inWords, visitInWords } from '@/visit-action';
 
 interface Props {
@@ -53,6 +55,22 @@ type UpdateProfileInformationFormData = Omit<
   | 'pending_email_requested_at'
 > &
   Omit<UserProfile, 'username' | 'field_visibility'> & { field_visibility: ProfileFieldVisibility; current_password: string };
+
+/**
+ * Whether the form holds something that is not saved. A field that was never filled is the same as an empty one, and an address in
+ * another case is the same address. The password is not a word to keep: it confirms the new address, which counts
+ */
+function hasUnsavedWords(data: UpdateProfileInformationFormData, saved: UpdateProfileInformationFormData): boolean {
+  const comparable = ({ current_password, email, field_visibility, ...fields }: UpdateProfileInformationFormData) =>
+    JSON.stringify([
+      email.trim().toLowerCase(),
+      Object.entries(field_visibility).sort(([one], [other]) => one.localeCompare(other)),
+      Object.entries(fields)
+        .map(([name, value]) => [name, value ?? ''] as const)
+        .sort(([one], [other]) => one.localeCompare(other)),
+    ]);
+  return comparable(data) !== comparable(saved);
+}
 
 /**
  * "Visible to members" under a profile field (#1076, ADR 0020): the member chooses what the other members see
@@ -104,6 +122,9 @@ export default function UpdateProfileInformationForm(props: Props) {
     field_visibility: resolveProfileFieldVisibility(storedFieldVisibility),
     current_password: '',
   });
+
+  // What the server has: the values of the page, then the ones of the last save
+  const [saved, setSaved] = useState(form.data);
 
   // The form is long: a refused save brings the person to the first field with an error
   const { fields, refused } = useFocusOnRefusal<HTMLFormElement>({ busy: form.processing });
@@ -241,6 +262,8 @@ export default function UpdateProfileInformationForm(props: Props) {
   const updateProfileInformation: FormEventHandler = (e) => {
     e.preventDefault();
     const changesEmail = emailChanged;
+    // The new address waits for its link: the account keeps the one of before
+    const sent = { ...form.data, email: storedEmail, current_password: '' };
 
     form.put(route(USER_PROFILE_INFORMATION_UPDATE_URL), {
       ...inWords('save your profile'),
@@ -250,6 +273,9 @@ export default function UpdateProfileInformationForm(props: Props) {
       preserveScroll: true,
       onError: () => refused(),
       onSuccess: () => {
+        setSaved(sent);
+        // "Reset" goes back to these values
+        form.setDefaults(sent);
         // A new address waits for its link (ADR 0058): the same words for every new address
         showToast({
           severity: 'success',
@@ -296,6 +322,12 @@ export default function UpdateProfileInformationForm(props: Props) {
         </div>
       )}
     >
+      {/* A link of the page asks before it loses the words (#1580). The other forms of the page keep them */}
+      <LeaveGuard
+        when={!form.processing && hasUnsavedWords(form.data, saved)}
+        comesBack={COMES_BACK_TO_THE_ACCOUNT.map((name) => route(name))}
+      />
+
       {/* Name */}
       <FormField id="name" className="col-span-6 sm:col-span-4" label="Name" error={form.errors.name}>
         {(field) => (

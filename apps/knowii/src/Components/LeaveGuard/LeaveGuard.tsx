@@ -15,6 +15,11 @@ export interface LeaveGuardProps {
    */
   when: boolean;
   /**
+   * The addresses that change something and come back to the page with its words, as its own save and the other forms next to it:
+   * they do not ask. Every link and every other address asks
+   */
+  comesBack?: readonly string[] | undefined;
+  /**
    * "Discard" was the answer: a page that keeps its changes in the tab forgets them
    */
   onDiscard?: (() => void) | undefined;
@@ -67,6 +72,8 @@ export function replayOf(visit: PendingVisit): StoppedVisit {
   };
 }
 
+const pathOf = (address: string) => new URL(address, window.location.origin).pathname;
+
 /**
  * Whether a visit leaves the page that the person edits. Only a partial reload (the navigation of `CommunityShell` after
  * a change of the space tree) keeps the page and its form: it passes. Any other visit, a full visit of the same address
@@ -105,12 +112,14 @@ export function leaveWithoutQuestion(...visit: Parameters<typeof router.visit>):
  * page from its history without a "before" event, and the browser sends no `beforeunload` for a step in the history of
  * the same document. The editor of a program keeps its changes in the tab for this case (stored-draft.ts).
  */
-export function LeaveGuard({ when, onDiscard }: LeaveGuardProps) {
+export function LeaveGuard({ when, comesBack, onDiscard }: LeaveGuardProps) {
   // The visit that waits for the answer
   const [pending, setPending] = useState<StoppedVisit | null>(null);
   // "Discard": the next visit goes on without a question
   const leaving = useRef(false);
   useAskBeforeReload(when);
+  // One text: a new list with the same addresses at each render changes nothing
+  const comesBackTo = comesBack?.map(pathOf).join(' ');
 
   useEffect(() => {
     if (!when) {
@@ -122,10 +131,13 @@ export function LeaveGuard({ when, onDiscard }: LeaveGuardProps) {
       if (passes || leaving.current || event.defaultPrevented || !visitLeavesPage(visit)) {
         return;
       }
+      if (visit.method !== 'get' && comesBackTo?.split(' ').includes(visit.url.pathname)) {
+        return;
+      }
       event.preventDefault();
       setPending(replayOf(visit));
     });
-  }, [when]);
+  }, [when, comesBackTo]);
 
   const discard = () => {
     const visit = pending;

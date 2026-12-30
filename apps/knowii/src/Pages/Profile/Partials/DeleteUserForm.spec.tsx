@@ -3,10 +3,14 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AccountDeletionState, InstancePageProp } from '@knowii/common';
 import { formatFullDateTime, readKeptText, writeKeptText } from '@knowii/common';
+import { useAskBeforeReload } from '@/Components/ui';
 import DeleteUserForm from './DeleteUserForm';
 
 const send = vi.fn();
 const post = vi.fn();
+// The listeners of the router: "location" is an answer that loads another page in full
+const listeners = vi.hoisted(() => new Set<{ type: string; callback: () => void }>());
+const loadsAnotherPage = () => listeners.forEach(({ type, callback }) => type === 'location' && callback());
 
 // The values of the instance (#1653): the texts name its contact address
 const pageProps: { auth: { user: { cuid: string } }; instance?: InstancePageProp } = { auth: { user: { cuid: 'ada1' } } };
@@ -26,7 +30,14 @@ vi.mock('@inertiajs/react', async () => {
         delete: (url: string, options: unknown) => send(url, data, options),
       };
     },
-    router: { post: (url: string, data: unknown, options: unknown) => post(url, data, options) },
+    router: {
+      post: (url: string, data: unknown, options: unknown) => post(url, data, options),
+      on: (type: string, callback: () => void) => {
+        const entry = { type, callback };
+        listeners.add(entry);
+        return () => listeners.delete(entry);
+      },
+    },
     usePage: () => ({ props: pageProps }),
   };
 });
@@ -156,11 +167,53 @@ describe('DeleteUserForm (#1344)', () => {
     await userEvent.click(dialog().getByRole('button', { name: 'Delete my account' }));
     expect(readKeptText({ account: 'ada1', kind: 'post', place: 's1' })).not.toBeNull();
 
-    const options = send.mock.lastCall?.[2] as { onSuccess: () => void };
-    act(() => options.onSuccess());
+    act(loadsAnotherPage);
 
     expect(readKeptText({ account: 'ada1', kind: 'post', place: 's1' })).toBeNull();
     expect(readKeptText({ account: 'bob1', kind: 'post', place: 's1' })).not.toBeNull();
+  });
+
+  // The words of the profile form are on the same page (#1580)
+  function OtherForm() {
+    useAskBeforeReload(true);
+    return null;
+  }
+  const browserAsks = () => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  it('leaves the page without a question of the browser once the account is deleted, and not before', async () => {
+    render(<OtherForm />);
+    await openDialog();
+    await userEvent.type(screen.getByLabelText(/Enter your password/), 'secret');
+    // Another answer that loads a page, as the one of the sign-in provider
+    act(loadsAnotherPage);
+    expect(browserAsks()).toBe(true);
+
+    await userEvent.click(dialog().getByRole('button', { name: 'Delete my account' }));
+    expect(browserAsks()).toBe(true);
+    act(loadsAnotherPage);
+
+    expect(browserAsks()).toBe(false);
+  });
+
+  it('keeps the question after a refusal: the account and the page are still there', async () => {
+    writeKeptText(
+      { account: 'ada1', kind: 'post', place: 's1' },
+      { fields: { title: '', body: 'Mine' }, changedAt: Date.now(), base: null },
+    );
+    render(<OtherForm />);
+    await openDialog();
+    await userEvent.type(screen.getByLabelText(/Enter your password/), 'wrong');
+    await userEvent.click(dialog().getByRole('button', { name: 'Delete my account' }));
+    act(() => (send.mock.lastCall?.[2] as { onFinish: () => void }).onFinish());
+    act(loadsAnotherPage);
+
+    expect(browserAsks()).toBe(true);
+    expect(readKeptText({ account: 'ada1', kind: 'post', place: 's1' })).not.toBeNull();
+    window.localStorage.clear();
   });
 });
 

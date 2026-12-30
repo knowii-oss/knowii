@@ -24,7 +24,7 @@ const WAYS = {
   partOf: /./,
 } as const;
 
-const FORMS: Record<string, { way: keyof typeof WAYS } | { way: 'partOf'; forms: string[] } | { later: string }> = {
+const FORMS: Record<string, { way: keyof typeof WAYS } | { way: 'partOf'; forms: string[] }> = {
   'Components/Chat/ChatComposer.tsx': { way: 'stays' },
   'Components/Chat/UnsentWords.tsx': { way: 'copy' },
   'Components/Comments/CommentForm.tsx': { way: 'stays' },
@@ -55,8 +55,7 @@ const FORMS: Record<string, { way: keyof typeof WAYS } | { way: 'partOf'; forms:
   'Components/SpacePages/QuizEditor.tsx': { way: 'dialog' },
   'Components/Spaces/LockScreenForm.tsx': { way: 'asks' },
   'Components/Spaces/SpaceDialog.tsx': { way: 'asks' },
-  // The names of the pages of the account change with it
-  'Pages/Profile/Partials/UpdateProfileInformationForm.tsx': { later: '#1580, slice S2' },
+  'Pages/Profile/Partials/UpdateProfileInformationForm.tsx': { way: 'asks' },
 };
 
 const source = (file: string) => readFileSync(join(ROOT, file), 'utf8');
@@ -111,11 +110,6 @@ describe('the words of a form when a link of the page is pressed', () => {
   );
 
   it.each(Object.entries(FORMS))('stay in %s', (file, form) => {
-    if ('later' in form) {
-      // Take the row away once the form asks
-      expect(source(file)).not.toMatch(WAYS.asks);
-      return;
-    }
     expect(source(file)).toMatch(WAYS[form.way]);
     for (const parent of 'forms' in form ? form.forms : []) {
       expect(FORMS).toHaveProperty([parent]);
@@ -126,7 +120,7 @@ describe('the words of a form when a link of the page is pressed', () => {
 
 describe('a page with a form that asks', () => {
   it('names the props when it loads itself again: a load of the whole page would ask to discard the words', () => {
-    const asking = Object.entries(FORMS).flatMap(([file, form]) => ('way' in form && form.way === 'asks' ? [file] : []));
+    const asking = Object.entries(FORMS).flatMap(([file, form]) => (form.way === 'asks' ? [file] : []));
     const whole = readdirSync(`${ROOT}Pages/`, { recursive: true, encoding: 'utf8' })
       .map((file) => `Pages/${file.replaceAll('\\', '/')}`)
       .filter((file) => file.endsWith('.tsx') && !file.endsWith('.spec.tsx'))
