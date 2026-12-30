@@ -124,24 +124,46 @@ echo '== The start, beside the application'
 container="$("${media[@]}" ps --quiet livekit)"
 recorder="$("${media[@]}" ps --quiet recorder)"
 
+# What Docker says about the gateway of a network without a way out is no address: nothing, and "invalid IP" since version 29
+an_address='[0-9]+([.][0-9]+){3}'
 # What a browser meets on a bad day: no packet of the media server comes back to it, or the media server starts again
 cat >"$folder/network.sh" <<NETWORK
 set -euo pipefail
-route() {
-  for address in \$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.Gateway}} {{end}}' "$container"); do
-    docker run --rm --network "container:$container" --user 0 --cap-add NET_ADMIN --entrypoint ip "$image" route "\$1" blackhole "\$address/32"
+fail() {
+  echo "network.sh: \$1" >&2
+  exit 1
+}
+route() { docker run --rm --network "container:$container" --user 0 --cap-add NET_ADMIN --entrypoint ip "$image" route "\$@"; }
+# The host has an address in each network of the media server, also in the one without a way out: a browser on Linux uses them all
+addresses() {
+  docker inspect --format '{{range .NetworkSettings.Networks}}{{println .NetworkID}}{{end}}' "$container" | grep . \\
+    | xargs docker network inspect --format '{{range .IPAM.Config}}{{println .Gateway}}{{end}}' | grep --line-regexp --extended-regexp '$an_address'
+}
+# Everything that is cut comes back, also after a cut that stopped in the middle
+back() {
+  local address cut
+  cut="\$(route)" || return 1
+  for address in \$(sed -n 's/^blackhole \([0-9.]*\).*/\1/p' <<<"\$cut"); do
+    route del blackhole "\$address/32" || return 1
   done
 }
 case "\$1" in
-  cut) route add ;;
-  back) route del ;;
+  cut)
+    addresses="\$(addresses)" || fail 'the networks of the media server have no address to cut'
+    for address in \$addresses; do
+      route add blackhole "\$address/32" && continue
+      back || fail "\$address was not cut, and the network did not come back"
+      fail "\$address was not cut, and the network is back"
+    done
+    ;;
+  back) back || fail 'the network did not come back' ;;
   restart)
     docker restart "$container" >/dev/null
     for try in \$(seq 1 60); do
       if curl --silent --fail --max-time 2 http://127.0.0.1:$port/ >/dev/null; then exit 0; fi
       sleep 0.5
     done
-    exit 1
+    fail 'the media server did not start again'
     ;;
 esac
 NETWORK
@@ -252,7 +274,7 @@ echo '== The recorder has no way out, and the relay has no way in'
 if docker run --rm --network "container:$recorder" --entrypoint ip "$image" route | grep default; then
   fail 'the recorder has a way out'
 fi
-inside="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{.Gateway}} {{end}}' "$container" "$recorder" "$("${app[@]}" ps --quiet app)" | tr '\n' ' ')"
+inside="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{println .IPAddress}}{{println .Gateway}}{{end}}' "$container" "$recorder" "$("${app[@]}" ps --quiet app)" | grep --line-regexp --extended-regexp "$an_address" | tr '\n' ' ')"
 place="$(docker run --rm --env LIVEKIT_API_KEY=rooms-test --env LIVEKIT_API_SECRET="$secret" --env LIVEKIT_LEGACY_AUTH=1 "$guest_image" \
   token create --join --room contract-recorded --identity rooms-test-relay --valid-for 5m --token-only)"
 docker run --rm --network host --volume "$root/media:/src:ro" --workdir /src "${cache[@]}" \

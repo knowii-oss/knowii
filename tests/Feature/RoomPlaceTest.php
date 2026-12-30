@@ -781,6 +781,19 @@ test('a device that asked and did not go in keeps no other one from coming back 
     roomAsks('phone', true)->assertCreated();
 })->with(['at once' => [1], 'at the end of its time' => [MediaPlace::OPENS_SECONDS]]);
 
+test('a device of before does not come back by itself after the sign-in ended there (#1934)', function () {
+    $session = roomOpen();
+    $this->media->join(roomAsks('phone')->assertCreated()->json('data.token'));
+    $this->travel(1)->seconds();
+    $this->media->join(roomAsks('laptop')->assertCreated()->json('data.token'));
+    $this->travel(1)->seconds();
+    RoomPlaces::endSignInOf($this->c['member']);
+    RoomPlaces::check($session);
+    $this->travel(2)->seconds();
+    roomAsks('phone', true)->assertConflict()->assertJsonPath('metadata', ['elsewhere' => true]);
+    roomAsks('laptop', true)->assertCreated();
+});
+
 test('a place of a program without a word counts as another device (#1934)', function () {
     roomOpen();
     roomAsks('phone')->assertCreated();
@@ -802,8 +815,10 @@ test('a device that leaves takes nobody out on another one (#1934)', function ()
 test('a device has a short word, and needs it to come back (#1934)', function (string $method, array $input, string $field) {
     roomOpen();
     roomCall($method, '/place', 'member', $input)->assertBadRequest()->assertJsonValidationErrorFor($field);
-    // Nobody without the right learns what is wrong
+    // Nobody without the right learns what is wrong, also a member who reads the event and may not join it
     roomCall($method, '/place', User::factory()->withUserProfile()->create(), $input)->assertNotFound();
+    $this->event->update(['location_visibility' => KnowiiEventLocationVisibility::Going]);
+    roomCall($method, '/place', 'other', $input)->assertNotFound();
 })->with([
     'no word' => ['POST', ['again' => true], 'device'],
     'too long' => ['POST', ['device' => str_repeat('x', Constants::ROOM_DEVICE_MAX_LENGTH + 1)], 'device'],
