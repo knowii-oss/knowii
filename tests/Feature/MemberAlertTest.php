@@ -492,13 +492,19 @@ test('a line stands while the person manages the community', function (Closure $
     $change->call($this);
 
     expect(memberLines($this->c['admin']))->toBe([])->and(memberLines($this->owner))->toBe([NEARLY_FULL_LINE]);
-    // The row goes with the next look at who has access
-    app(PrunesNotifications::class)->forAccess($this->community->fresh());
-    expect(Notification::query()->whereNotNull('member_alert_id')->pluck('user_id')->all())->toBe([$this->owner->id]);
 })->with([
     'a moderator now' => [fn () => $this->community->users()->updateExistingPivot($this->c['admin']->id, ['role' => KnowiiCommunityMemberRole::Moderator])],
     'left' => [fn () => app(LeavesCommunities::class)->leave($this->c['admin'], $this->community->fresh())],
 ]);
+
+test('a change of who has access takes the row of a person who does not manage the community any more', function () {
+    membersUntil(8);
+    $this->community->users()->updateExistingPivot($this->c['admin']->id, ['role' => KnowiiCommunityMemberRole::Moderator]);
+
+    // In the table: the list of the person looks at it by itself
+    expect(app(PrunesNotifications::class)->forAccess($this->community->fresh()))->toBe(1)
+        ->and(Notification::query()->whereNotNull('member_alert_id')->pluck('user_id')->all())->toBe([$this->owner->id]);
+});
 
 test('a token reads the lines with the ability of the communities only', function (array $abilities, int $count) {
     membersUntil(8);
