@@ -1,6 +1,11 @@
 <?php
 
 use App\Support\Files\FilePlaces;
+use App\Support\Files\PlaceSettings;
+
+// More places for the files of the members: another disk of this server (#1943, SELF_HOSTING.md, "Another disk for the files"). A wrong
+// value closes its place and never stops the start
+$added = PlaceSettings::read(static fn (string $name): string|bool|int|float|null => env($name));
 
 return [
 
@@ -42,6 +47,13 @@ return [
     'places' => [
         ...FilePlaces::OF_TODAY,
     ],
+
+    /*
+    | The added places by their names, each with its group and with what is wrong in its settings, and the problems of names that can be
+    | no place.
+    */
+    'added_places' => $added->places,
+    'place_problems' => $added->problems,
 
     /*
     | Settings of before the places (#1943). Only the migrations read them: an instance that still uses one reads at its update what to
@@ -86,6 +98,8 @@ return [
             'root' => storage_path('app/replays'),
             'throw' => false,
         ],
+
+        ...$added->disks(storage_path(PlaceSettings::FOLDER)),
 
     ],
 
