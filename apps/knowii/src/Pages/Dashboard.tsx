@@ -2,7 +2,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import CommunityBox, { NewCommunityBox } from '@/Components/Communities/CommunityBox';
-import type { Community, CommunityVisibility, GettingStarted, UserProgram } from '@knowii/common';
+import type { Community, CommunityVisibility, GettingStarted, NewSharedCommunity, UserProgram } from '@knowii/common';
 import { MY_PROGRAMS_URL, COMMUNITY_URL, communityDescription, communityVisibilityOptions } from '@knowii/common';
 import { useImmer } from 'use-immer';
 import { useRoute } from 'ziggy-js';
@@ -36,6 +36,10 @@ interface Props {
    * while one more can be created
    */
   sharedCommunityLimit?: string | null;
+  /**
+   * What a new shared community is here, when nobody can choose it (#1910). Else there is no such prop
+   */
+  new_community?: NewSharedCommunity;
   /**
    * The "Getting started" card of the newest community that has one, open or finished by this page load, or null (#1398)
    */
@@ -223,6 +227,7 @@ export default function DashboardPage(props: Props) {
         sharedLimit={props.sharedCommunityLimit ?? null}
         // A person who has no community at all can make a personal one too
         sharedOnly={isStarting && communities.length > 0}
+        newShared={props.new_community}
       />
     </>
   );

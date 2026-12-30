@@ -6,6 +6,8 @@ import type { ApiResult, PlanNotice } from '@knowii/common';
 export const PLAN_REFUSAL_WORDS = {
   seePlans: 'See the plans',
   inNewTab: '(in a new tab)',
+  // In the question before a change that the plan does not take back
+  noWayBack: 'You cannot change it back on your plan.',
 };
 
 /**

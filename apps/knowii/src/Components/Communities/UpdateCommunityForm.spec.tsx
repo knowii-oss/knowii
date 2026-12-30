@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Community } from '@knowii/common';
+import type { Community, PlanNotice } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { UpdateCommunityForm } from './UpdateCommunityForm';
 
@@ -28,10 +28,10 @@ const community = {
   updated_at: new Date(),
 } as Community;
 
-function renderForm(value: Community = community, onSaved = vi.fn()) {
+function renderForm(value: Community = community, onSaved = vi.fn(), closed?: PlanNotice) {
   render(
     <AppDataProvider>
-      <UpdateCommunityForm community={value} onSaved={onSaved} />
+      <UpdateCommunityForm community={value} onSaved={onSaved} closed={closed} />
     </AppDataProvider>,
   );
   return onSaved;
@@ -189,6 +189,121 @@ describe('UpdateCommunityForm', () => {
 
     expect(await screen.findByText('This visibility is not possible')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('radio', { name: /Public/ })).toHaveFocus());
+  });
+
+  describe('on a plan without private communities (#1910)', () => {
+    const closed: PlanNotice = { message: 'A private community is in the plan Oak.', plan_url: '/tests/plan' };
+    const publicOne = { ...community, visibility: 'public' } as Community;
+    const QUESTION = 'Make this community public?';
+    const choice = (name: RegExp) => screen.getByRole('radio', { name });
+
+    it('a public community reads why "Private" is off, with the way to the plans, and a press does nothing', async () => {
+      renderForm(publicOne, vi.fn(), closed);
+
+      expect(choice(/Private/)).toHaveAttribute('aria-disabled', 'true');
+      expect(choice(/Private/)).toHaveAccessibleDescription(closed.message);
+      expect(choice(/Public/)).not.toHaveAttribute('aria-disabled');
+      expect(screen.getAllByText(closed.message)).toHaveLength(1);
+      expect(screen.queryByRole('alert')).toBeNull();
+      // In a new tab: the form can hold words
+      const plans = screen.getByRole('link', { name: 'See the plans (in a new tab)' });
+      expect(plans).toHaveAttribute('href', '/tests/plan');
+      expect(plans).toHaveAttribute('target', '_blank');
+
+      await userEvent.click(choice(/Private/));
+
+      expect(choice(/Public/)).toBeChecked();
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    });
+
+    it('a private community keeps it and reads nothing: its other details save without a question', async () => {
+      const update = vi.spyOn(knowiiApiClient.communities, 'update').mockResolvedValue({ ok: true, message: '', data: community });
+      renderForm(community, vi.fn(), closed);
+
+      expect(choice(/Private/)).toBeChecked();
+      expect(choice(/Private/)).not.toHaveAccessibleDescription();
+      expect(screen.queryByText(closed.message)).toBeNull();
+
+      await userEvent.type(screen.getByLabelText('Description'), ' and more');
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() =>
+        expect(update).toHaveBeenCalledExactlyOnceWith('c1', {
+          name: 'Tests',
+          description: 'Old description and more',
+          visibility: 'private',
+        }),
+      );
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('asks before a private community becomes public, because there is no way back, and "Cancel" saves nothing', async () => {
+      const update = vi.spyOn(knowiiApiClient.communities, 'update').mockResolvedValue({ ok: true, message: '', data: publicOne });
+      const onSaved = renderForm(community, vi.fn(), closed);
+
+      await userEvent.click(choice(/Public/));
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+      const dialog = await screen.findByRole('dialog', { name: QUESTION });
+      expect(dialog).toHaveAccessibleDescription('You cannot change it back on your plan.');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(update).not.toHaveBeenCalled();
+      expect(choice(/Public/)).toBeChecked();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await userEvent.click(within(await screen.findByRole('dialog', { name: QUESTION })).getByRole('button', { name: 'Make it public' }));
+
+      await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith(publicOne));
+      expect(update).toHaveBeenCalledExactlyOnceWith('c1', { name: 'Tests', description: 'Old description', visibility: 'public' });
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('a page that is older than the end of the plan says the refusal once at the choice, keeps the words, and lets the person try again', async () => {
+      const update = vi.spyOn(knowiiApiClient.communities, 'update').mockResolvedValue({
+        ok: false,
+        status: 403,
+        message: closed.message,
+        errors: { visibility: [closed.message] },
+        isRule: true,
+        isOfPlan: true,
+        planUrl: '/tests/plan',
+      });
+      renderForm(publicOne);
+
+      await userEvent.type(screen.getByLabelText('Description'), ' and more');
+      await userEvent.click(choice(/Private/));
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(closed.message);
+      expect(screen.getAllByText(closed.message)).toHaveLength(1);
+      expect(screen.getByRole('link', { name: 'See the plans (in a new tab)' })).toHaveAttribute('href', '/tests/plan');
+      expect(screen.getByLabelText('Description')).toHaveValue('Old description and more');
+      expect(choice(/Private/)).toBeChecked();
+      expect(choice(/Private/)).toHaveAccessibleDescription(closed.message);
+      await waitFor(() => expect(choice(/Private/)).toHaveFocus());
+
+      const saved = { ...publicOne, description: 'Old description and more' };
+      update.mockResolvedValue({ ok: true, message: '', data: saved });
+      await userEvent.click(choice(/Public/));
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    });
+  });
+
+  it('makes a private community public without a question where the plan gives both, or without plans', async () => {
+    const saved = { ...community, visibility: 'public' as const };
+    const update = vi.spyOn(knowiiApiClient.communities, 'update').mockResolvedValue({ ok: true, message: '', data: saved });
+    renderForm();
+
+    expect(screen.getByRole('radio', { name: /Private/ })).not.toHaveAccessibleDescription();
+    await userEvent.click(screen.getByRole('radio', { name: /Public/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(update).toHaveBeenCalledOnce());
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('shows the field errors of the server (#1129)', async () => {

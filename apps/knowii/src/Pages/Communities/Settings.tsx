@@ -171,7 +171,11 @@ export default function CommunitySettingsPage(props: Props) {
       <ModerationRulesProvider community={props.community}>
         {props.permissions.canUpdateCommunity && (
           <>
-            <UpdateCommunityForm community={props.community} onSaved={() => router.reload({ only: ['community'] })} />
+            <UpdateCommunityForm
+              community={props.community}
+              onSaved={() => router.reload({ only: ['community'] })}
+              closed={props.closed_gates?.private}
+            />
             <Divider className="my-10" />
             {/* A personal community has nobody to write to (#1575) */}
             {props.community.visibility !== 'personal' && (
@@ -186,7 +190,11 @@ export default function CommunitySettingsPage(props: Props) {
         {/* Owner and admins: who can join (#1486). A personal community has nobody to let in */}
         {props.permissions.canManageJoinPolicy === true && props.community.visibility !== 'personal' && (
           <>
-            <JoinPolicySetting community={props.community} onSaved={() => router.reload({ only: ['community'] })} />
+            <JoinPolicySetting
+              community={props.community}
+              onSaved={() => router.reload({ only: ['community'] })}
+              closed={props.closed_gates?.invitation}
+            />
             <Divider className="my-10" />
           </>
         )}

@@ -3,11 +3,12 @@ import { router } from '@inertiajs/react';
 import { useRoute } from 'ziggy-js';
 import { zodResolver } from '@hookform/resolvers/zod';
 
-import type { NewCommunity, Community, CommunityVisibility } from '@knowii/common';
+import type { NewCommunity, NewSharedCommunity, Community, CommunityVisibility } from '@knowii/common';
 import {
   COMMUNITY_URL,
   COMMUNITY_VISIBILITY_DESCRIPTIONS,
   communityVisibilityOptions,
+  OPEN_COMMUNITY,
   newCommunitySchema,
   knowiiApiClient,
   MIN_ACTION_TIME,
@@ -20,6 +21,7 @@ import {
 import { useRef, useState } from 'react';
 import CommunityIcon from './CommunityIcon';
 import { CommunityNameStatus } from './CommunityNameStatus';
+import { planNoticeOf } from './plan-refusal-words';
 import { useCommunityNameAvailability } from './use-community-name-availability';
 import { Button, Dialog, DialogCloseButton, InputError, InputLabel, SegmentedControl, Spinner, Textarea, TextInput } from '@/Components/ui';
 import { refusalBesideFields } from '@/refusal-words';
@@ -38,7 +40,18 @@ interface CreateCommunityDialogProps {
    * No choice "Personal": "Start your own community" (#1575) is for a person who has a personal one already
    */
   sharedOnly?: boolean;
+  /**
+   * What a new shared community is here, when nobody can choose it (#1910). Without it, the person chooses
+   */
+  newShared?: NewSharedCommunity | undefined;
 }
+
+// The words of a new community that is open to everybody (#1910). No plan has a name here: each account reads this
+const OPEN_WORDS = {
+  choice: 'Everybody with an account can join a new community here. You choose for each space who can read it.',
+  refused:
+    'We did not create the community. A new community here is open to everybody with an account. If that is what you want, create it again.',
+};
 
 const visibilityOptions = communityVisibilityOptions.map((option) => ({
   value: option.visibility,
@@ -47,6 +60,11 @@ const visibilityOptions = communityVisibilityOptions.map((option) => ({
 }));
 
 const sharedVisibilityOptions = visibilityOptions.filter((option) => option.value !== 'personal');
+
+// Where every new shared community is open: "Shared", in the place of "Private" and "Public"
+const openVisibilityOptions = visibilityOptions
+  .filter((option) => option.value !== 'private')
+  .map((option) => (option.value === 'public' ? { ...option, label: 'Shared' } : option));
 
 export default function CreateCommunityDialog(props: CreateCommunityDialogProps) {
   const [loading, setLoading] = useState(false);
@@ -70,7 +88,11 @@ export default function CreateCommunityDialog(props: CreateCommunityDialogProps)
   const canSend = useCanSend(form.control, newCommunitySchema);
   const name = useWatch({ control: form.control, name: 'name' });
   const description = useWatch({ control: form.control, name: 'description' });
-  const visibility = useWatch({ control: form.control, name: 'visibility' });
+  const chosen = useWatch({ control: form.control, name: 'visibility' });
+  // The page can be older than the plans of the instance: the refusal of the server says it then, and the dialog keeps this form
+  const [planRefusal, setPlanRefusal] = useState<'none' | 'now' | 'before'>('none');
+  const newShared = props.newShared ?? (planRefusal === 'none' ? null : OPEN_COMMUNITY);
+  const visibility = newShared !== null && chosen !== 'personal' ? newShared.visibility : chosen;
 
   // Personal communities never take a name (ADR 0033): no check for them
   const nameStatus = useCommunityNameAvailability(name, visibility !== 'personal');
@@ -83,14 +105,21 @@ export default function CreateCommunityDialog(props: CreateCommunityDialogProps)
   // Only the text counts (#1563): a change of the visibility alone closes the dialog without a question
   const hasText = name !== '' || description !== '';
 
+  // The next try and the next dialog do not say the refusal of before
+  const readPlanRefusal = () => setPlanRefusal((refusal) => (refusal === 'now' ? 'before' : refusal));
+
   const submitRef = useRef<HTMLButtonElement>(null);
 
   const handleSubmit = form.handleSubmit(async (data: NewCommunity) => {
     setLoading(true);
+    readPlanRefusal();
 
     await sleep(MIN_ACTION_TIME);
 
-    const result = await knowiiApiClient.communities.create(data);
+    // A shared community says who can join: nothing becomes open in silence. Nobody joins a personal one
+    const result = await knowiiApiClient.communities.create(
+      visibility === 'personal' ? data : { ...data, visibility, join_policy: newShared?.join_policy ?? 'invitation' },
+    );
 
     if (result.ok) {
       props.onCommunityCreated(result.data);
@@ -107,6 +136,11 @@ export default function CreateCommunityDialog(props: CreateCommunityDialogProps)
     }
 
     setLoading(false);
+    // Before the limit: this refusal can have an error at the visibility too
+    if (planNoticeOf(result) !== null) {
+      setPlanRefusal('now');
+      return;
+    }
     // The refusal of a shared community at the limit (ADR 0077)
     const limit = result.errors['visibility']?.[0];
     if (limit !== undefined) {
@@ -124,7 +158,10 @@ export default function CreateCommunityDialog(props: CreateCommunityDialogProps)
       open={props.visible}
       onClose={props.onHide}
       // A closed dialog keeps no text: "Discard" really discards it
-      onAfterClose={() => form.reset()}
+      onAfterClose={() => {
+        form.reset();
+        readPlanRefusal();
+      }}
       title={
         <>
           <CommunityIcon visibility={null} />
@@ -177,6 +214,12 @@ export default function CreateCommunityDialog(props: CreateCommunityDialogProps)
               className="mb-4 text-sm font-bold"
             >
               {sharedLimit} You can still create a personal community.
+            </p>
+          )}
+
+          {planRefusal === 'now' && (
+            <p role="alert" className="mb-4 text-sm font-bold">
+              {OPEN_WORDS.refused}
             </p>
           )}
 
@@ -233,28 +276,34 @@ export default function CreateCommunityDialog(props: CreateCommunityDialogProps)
           </div>
 
           {/* Visibility */}
-          <div className="mt-4">
-            <InputLabel id="visibility-label">Community visibility</InputLabel>
-            <Controller
-              name="visibility"
-              control={form.control}
-              render={({ field }) => (
-                <SegmentedControl<CommunityVisibility>
-                  aria-labelledby="visibility-label"
-                  className="mt-1"
-                  name={field.name}
-                  options={props.sharedOnly ? sharedVisibilityOptions : visibilityOptions}
-                  value={field.value}
-                  onChange={field.onChange}
-                  onBlur={field.onBlur}
-                  disabled={loading}
-                  // The approved texts (#1512), not new ones
-                  description={COMMUNITY_VISIBILITY_DESCRIPTIONS[field.value]}
-                />
-              )}
-            />
-            <InputError className="mt-2" message={form.formState.errors.visibility?.message} />
-          </div>
+          {props.sharedOnly && newShared !== null ? (
+            <p className="mt-4 text-sm text-muted">{OPEN_WORDS.choice}</p>
+          ) : (
+            <div className="mt-4">
+              <InputLabel id="visibility-label">Community visibility</InputLabel>
+              <Controller
+                name="visibility"
+                control={form.control}
+                render={({ field }) => (
+                  <SegmentedControl<CommunityVisibility>
+                    aria-labelledby="visibility-label"
+                    className="mt-1"
+                    name={field.name}
+                    options={newShared !== null ? openVisibilityOptions : props.sharedOnly ? sharedVisibilityOptions : visibilityOptions}
+                    value={visibility}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                    disabled={loading}
+                    // The approved texts (#1512), not new ones
+                    description={
+                      newShared !== null && visibility !== 'personal' ? OPEN_WORDS.choice : COMMUNITY_VISIBILITY_DESCRIPTIONS[visibility]
+                    }
+                  />
+                )}
+              />
+              <InputError className="mt-2" message={form.formState.errors.visibility?.message} />
+            </div>
+          )}
 
           {/* A shared community holds the data of other people: the owner accepts the DPA (GDPR art. 28, #1353). Approved
               texts: the first line is the decision of the owner of #1576. Both lines name the agreement: they show only
