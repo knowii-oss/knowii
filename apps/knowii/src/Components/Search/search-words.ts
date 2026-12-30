@@ -22,6 +22,13 @@ export const SEARCH_WORDS = {
     })[kind],
   // The line with the number, which a screen reader says after each search
   found: (count: string, question: string) => `${count === '1' ? '1 result' : `${count} results`} for “${question}”`,
+  // The same for the results of one kind
+  foundOf: (kind: SearchKind, count: string, question: string) =>
+    `${count} ${
+      count === '1'
+        ? { posts: 'post', comments: 'comment', pages: 'lesson or page', members: 'member' }[kind]
+        : { posts: 'posts', comments: 'comments', pages: 'lessons and pages', members: 'members' }[kind]
+    } for “${question}”`,
   most: 'These are the first 500. Add a word to find fewer.',
   none: (question: string) => `No result for “${question}”`,
   noneOf: (kind: SearchKind, question: string) =>

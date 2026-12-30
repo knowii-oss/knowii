@@ -97,7 +97,7 @@ export function UpdateCommunityForm({ community, onSaved, closed, onRefusedByPla
     const result = await knowiiApiClient.communities.update(community.cuid, data);
     if (!result.ok) {
       const ofPlan = planNoticeOf(result);
-      setRefusedByPlan(ofPlan);
+      setRefusedByPlan(ofPlan && { ...ofPlan, message: `${PLAN_REFUSAL_WORDS.notSaved} ${ofPlan.message}` });
       refused();
       if (ofPlan !== null) {
         // The words are at the choice: the field shows no error of its own

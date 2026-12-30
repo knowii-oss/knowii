@@ -18,18 +18,31 @@ interface VisitOptions {
   onHttpException?: (response: { status: number }) => boolean | undefined;
 }
 
+type LinkVisit = Record<'onStart' | 'onSuccess' | 'onFinish', (() => void) | undefined>;
+interface LinkProps extends Pick<VisitOptions, 'preserveState'> {
+  children: React.ReactNode;
+  href: string;
+  onStart?: LinkVisit['onStart'];
+  onSuccess?: LinkVisit['onSuccess'];
+  onFinish?: LinkVisit['onFinish'];
+}
+
 const history = vi.hoisted(() => ({ cameFrom: false }));
+const linkVisits = vi.hoisted(() => new Map<string, LinkVisit>());
 vi.mock('@/history-moves', () => ({ cameFromHistory: () => history.cameFrom }));
 vi.mock('@/history-spaces', async () => ({
   ...(await vi.importActual<Record<string, unknown>>('@/history-spaces')),
   rememberFreeLesson: vi.fn(),
 }));
 vi.mock('@inertiajs/react', () => ({
-  Link: ({ children, href, preserveState, ...props }: { children: React.ReactNode; href: string; preserveState?: boolean }) => (
-    <a href={href} data-visit={preserveState ? 'keeps the page' : ''} {...props}>
-      {children}
-    </a>
-  ),
+  Link: ({ children, href, preserveState, onStart, onSuccess, onFinish, ...props }: LinkProps) => {
+    linkVisits.set(href, { onStart, onSuccess, onFinish });
+    return (
+      <a href={href} data-visit={preserveState ? 'keeps the page' : ''} {...props}>
+        {children}
+      </a>
+    );
+  },
   router: { reload: vi.fn(), visit: vi.fn(), replace: vi.fn(), on: () => () => undefined, clearHistory: vi.fn() },
 }));
 vi.mock('@/Layouts/AppLayout', () => ({
@@ -424,14 +437,14 @@ describe('the results', () => {
     expect(screen.getByText('Hidden from the list')).toBeInTheDocument();
   });
 
-  it('say "1 result" for one, and that they are the first 500 when there are more', () => {
+  it('say "1 post" for one, and that they are the first 500 when there are more', () => {
     render(page(search({ kind: 'posts', results: lists({ posts: list([post(1)], 1) }) })));
-    expect(lines()[0]).toHaveTextContent('1 result for “review”');
+    expect(lines()[0]).toHaveTextContent('1 post for “review”');
     expect(screen.queryByText(WORDS.most)).toBeNull();
     cleanup();
 
     render(page(search({ kind: 'posts', results: lists({ posts: list([post(1)], 500, true) }) })));
-    expect(lines()[0]).toHaveTextContent('500+ results for “review”');
+    expect(lines()[0]).toHaveTextContent('500+ posts for “review”');
     expect(screen.getByText('These are the first 500. Add a word to find fewer.')).toBeInTheDocument();
   });
 
@@ -449,6 +462,52 @@ describe('the results', () => {
   it('never put the question in the title of the tab', () => {
     render(page(search()));
     expect(screen.getByRole('main')).toHaveAttribute('data-tab', 'Search - The Note Garden');
+  });
+});
+
+describe('"Show all"', () => {
+  const twelve = Array.from({ length: 12 }, (_, index) => post(index + 1));
+  const all = search({ results: lists({ posts: list(twelve.slice(0, 3), 12) }) });
+  const posts = search({ kind: 'posts', results: lists({ posts: list(twelve) }) });
+  const link = () => screen.getByRole('link', { name: 'Show all 12 posts' });
+  const visit = () => linkVisits.get('/search.index/garden?kind=posts&query=review');
+
+  it('gives the focus to the line with the number, which says what came', async () => {
+    const { rerender } = render(page(all));
+    expect(lines()[0]).toHaveTextContent('12 results for “review”');
+    link().focus();
+    act(() => visit()?.onStart?.());
+    rerender(page(posts));
+    act(() => {
+      visit()?.onSuccess?.();
+      visit()?.onFinish?.();
+    });
+
+    await waitFor(() => expect(lines()[0]).toHaveFocus());
+    expect(lines()[0]).toHaveTextContent('12 posts for “review”');
+    // The focus reads the line: it is not said a second time
+    expect(lines()[0]).toHaveAttribute('aria-live', 'off');
+  });
+
+  it('leaves the focus of a person who went to the field meanwhile, and on the link when no answer came', () => {
+    const { rerender } = render(page(all));
+    link().focus();
+    act(() => {
+      visit()?.onStart?.();
+      visit()?.onFinish?.();
+    });
+    expect(link()).toHaveFocus();
+    expect(lines()[0]).toHaveAttribute('aria-live', 'polite');
+
+    act(() => visit()?.onStart?.());
+    act(() => field().focus());
+    rerender(page(posts));
+    act(() => {
+      visit()?.onSuccess?.();
+      visit()?.onFinish?.();
+    });
+    expect(field()).toHaveFocus();
+    expect(lines()[0]).toHaveAttribute('aria-live', 'polite');
   });
 });
 

@@ -36,6 +36,12 @@ describe('EmptyState', () => {
     expect(button.parentElement).toHaveClass('[&_:is(a,button)]:touch-target');
   });
 
+  it.each(['box', 'inline'] as const)('breaks a long word or an address in the %s form', (size) => {
+    render(<EmptyState size={size} title="No result for “https://example.org/a-long-address”" description="ada.lovelace@example.org" />);
+    expect(screen.getByText(/^No result for/)).toHaveClass('wrap-anywhere');
+    expect(screen.getByText('ada.lovelace@example.org')).toHaveClass('wrap-anywhere');
+  });
+
   it('has a heading only when the page asks for one', () => {
     const { rerender } = render(<EmptyState title="Start with a first space" />);
     expect(screen.queryByRole('heading')).toBeNull();

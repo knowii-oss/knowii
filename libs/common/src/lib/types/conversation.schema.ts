@@ -37,12 +37,13 @@ export const newConversationFormSchema = chatMessageFormSchema.extend({
 export type NewConversationForm = z.infer<typeof newConversationFormSchema>;
 
 /**
- * The name of a conversation for the current member: the other participants
+ * The name of a conversation for the current member: the other participants. Nobody leaves a one-to-one conversation, so without the
+ * other person their account is deleted. In a group, the others can all have left
  */
 export function conversationTitle(conversation: Conversation, currentUserCuid: string | null): string {
   const others = (conversation.participants ?? []).filter((participant) => participant.cuid !== currentUserCuid);
   if (others.length === 0) {
-    return 'Only you';
+    return conversation.is_direct ? 'Deleted member' : 'Only you';
   }
   if (others.length <= 3) {
     return others.map((participant) => participant.name).join(', ');

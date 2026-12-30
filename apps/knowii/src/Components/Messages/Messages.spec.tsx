@@ -82,6 +82,25 @@ describe('ConversationList (#1186)', () => {
   });
 });
 
+describe('ConversationList, a conversation with nobody else', () => {
+  it('has "?" and "Deleted member" for a deleted account, and the disc of the member for a group that the others left', () => {
+    render(
+      <ConversationList
+        communitySlug="tests"
+        currentUserCuid="me"
+        activeCuid={null}
+        conversations={[conversation('c1', [me], { is_direct: true }), conversation('c2', [me], { is_direct: false })]}
+      />,
+    );
+
+    const [deleted, group] = screen.getAllByRole('link');
+    expect(deleted).toHaveTextContent('Deleted member');
+    expect(within(deleted as HTMLElement).getByText('?')).toBeInTheDocument();
+    expect(group).toHaveTextContent('Only you');
+    expect(within(group as HTMLElement).getByText('M')).toBeInTheDocument();
+  });
+});
+
 describe('ConversationList, a member who left a group (ADR 0028)', () => {
   it('says who left as the newest line of the group', () => {
     render(
