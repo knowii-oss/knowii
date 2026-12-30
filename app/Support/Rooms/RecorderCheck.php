@@ -27,7 +27,7 @@ final readonly class RecorderCheck
      * The first recorder with every call of the contract. An older one has the same version of the list and does not know who may be
      * stored
      */
-    public const string LEAST_VERSION = '0.2.0';
+    public const string LEAST_VERSION = '0.2.1';
 
     public function __construct(private Recorder $recorder) {}
 

@@ -26,7 +26,7 @@ use Closure;
  * RecorderContractTest runs the same cases against it and against the real one, so change a rule here only with a case there.
  *
  * It writes no file: `RecordingList` has tests with the list of a real recorder. It never stops because nobody asks it, which the
- * real one does after ten minutes. And it keeps no list after a start that was refused, which the real one does for ten minutes.
+ * real one does after four minutes. And it keeps no list after a start that was refused, which the real one does for ten minutes.
  */
 final class FakeRecorder implements Recorder
 {

@@ -31,7 +31,7 @@ function instanceWithRecorder(array $changes = [], mixed $answer = null): void
     Storage::fake(RecordingList::DISK)->put(RecorderCheck::MARK, "a-mark\n");
     Http::preventStrayRequests();
     Http::fake([
-        'recorder:8090/health' => $answer ?? Http::response([...['version' => '0.2.0', 'list_version' => 1, 'free_bytes' => 90_000_000_000, 'running' => 0, 'disk_mark' => 'a-mark'], ...$changes]),
+        'recorder:8090/health' => $answer ?? Http::response([...['version' => '0.2.1', 'list_version' => 1, 'free_bytes' => 90_000_000_000, 'running' => 0, 'disk_mark' => 'a-mark'], ...$changes]),
         'livekit:7880*' => Http::response('{"rooms":[]}', 200, ['Date' => now()->toRfc7231String()]),
         'rooms.example.com/*' => Http::response('requested room does not exist', 404),
     ]);
@@ -126,7 +126,7 @@ test('each cause has a text that names what to look at, and no secret (#1938)', 
     'another secret' => [static fn () => instanceWithRecorder(answer: Http::response('{"error":"secret"}', 401)), 'MEDIA_SECRET must be the same'],
     'the recorder cannot write' => [static fn () => instanceWithRecorder(answer: Http::response('{"error":"disk"}', 500)), 'it cannot write in its volume'],
     'another version of the list' => [static fn () => instanceWithRecorder(['version' => '9.9.9', 'list_version' => 2]), 'The recorder 9.9.9 writes a list of the version 2, and this application reads the version 1.'],
-    'a recorder without the list of the people' => [static fn () => instanceWithRecorder(['version' => '0.1.9']), 'The recorder 0.1.9 is too old: this application needs 0.2.0 or newer.'],
+    'a recorder without the list of the people' => [static fn () => instanceWithRecorder(['version' => '0.1.9']), 'The recorder 0.1.9 is too old: this application needs 0.2.1 or newer.'],
     'another volume' => [static fn () => instanceWithRecorder(['disk_mark' => 'another']), 'do not share the volume media-work'],
     'no volume in the application' => [static function () {
         instanceWithRecorder(['disk_mark' => '']);

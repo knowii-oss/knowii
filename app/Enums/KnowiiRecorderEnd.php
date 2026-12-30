@@ -23,7 +23,7 @@ enum KnowiiRecorderEnd: string
     case WriteFailed = 'write';
     case TooLong = 'too_long';
     /**
-     * The application did not ask for ten minutes
+     * The application did not ask for four minutes
      */
     case NotAsked = 'not_asked';
     /**

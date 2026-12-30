@@ -16,7 +16,7 @@ use InvalidArgumentException;
  *
  * The order: start() enters the room and stores nothing, people() gives the first list, the mark shows on every screen, then store()
  * begins. The number of this first list is taken after start() has answered. The application asks state() each minute: a recorder that
- * nobody asks for ten minutes stops by itself. The page documentation/architecture/recorder.md has every answer.
+ * nobody asks for four minutes stops by itself. The page documentation/architecture/recorder.md has every answer.
  *
  * Every call throws RecorderException when it gets no answer or a refusal. No call is tried again here. Two implementations:
  * App\Support\Rooms\HttpRecorder, and Tests\Fakes\FakeRecorder in memory. The same test runs against both
