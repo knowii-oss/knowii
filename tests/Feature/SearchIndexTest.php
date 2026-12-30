@@ -383,6 +383,12 @@ test('an entry names the place of its item at the last write (#123)', function (
     expect(searchIndexStray())->toBe([])
         ->and(searchIndexFinds('kumquat'))->toBe([])
         ->and(searchIndexFinds('kumquat', in: $elsewhere->community))->toBe([searchIndexName($post), searchIndexName($comment)]);
+
+    $answer = searchIndexComment(searchIndexPage('One', 'A walk'), 'A quince');
+    $lesson = searchIndexPage('Two', 'A walk');
+    DB::table('comments')->where('id', $answer->id)->update(['page_id' => $lesson->id]);
+    SearchIndex::put($answer);
+    expect(DB::table('search_entries')->where('comment_id', $answer->id)->value('lesson_id'))->toBe($lesson->id);
 });
 
 test('a delete finds the entries by an index, for each thing that can go (#123)', function (string $column) {

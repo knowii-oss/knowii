@@ -173,7 +173,7 @@ To make the words takes 0.05 ms for a comment, 0.3 ms for a post, 2 ms for a les
 
 `App\Support\Search\SearchIndex` is the one writer: `put($item)` and `forget($items)`. It runs in the same transaction as the item:
 
-- `put`: `CreatePost`, `UpdatePost`, `CreateComment`, `UpdateComment`, `CreatePage`, `UpdatePage`, and `RenderContentAgain`, which writes each row alone today: it gets one transaction for each item that it changes, and reads the text under its lock;
+- `put`: `CreatePost`, `UpdatePost`, `CreateComment`, `UpdateComment`, `CreatePage`, `UpdatePage`, and `RenderContentAgain`, which has one transaction for each item that it changes, and reads the text under its lock;
 - `forget`: `LeaveMarkers`. A row that is deleted takes its entry with it, by the foreign key;
 - `outdate`: `ChangeFileAddresses`. It changes the addresses of the images in many texts with one statement, and such an address can be a word that a reader sees, in a block of code. The next `search:build` makes these words again;
 - nothing: a pin, a reaction, a move of a lesson in its course.
