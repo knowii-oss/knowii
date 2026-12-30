@@ -49,7 +49,7 @@ export function ResourceChangesForm({ communityCuid, spaceCuid, resource, onSave
       <h2 id="resource-changes-title" className="text-sm font-bold">
         Type and level
       </h2>
-      <div className="grid gap-3 @md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 @md:grid-cols-2">
         <div>
           <InputLabel htmlFor="resource-change-type">Type</InputLabel>
           <Select<ResourceType> id="resource-change-type" className="mt-1" options={typeOptions} value={type} onChange={setType} />

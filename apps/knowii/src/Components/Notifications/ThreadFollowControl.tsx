@@ -149,7 +149,7 @@ export function ThreadFollowControl({
 
   return (
     <div ref={root} role="group" aria-label={words.group} className={cn('flex flex-col gap-1', className)}>
-      <div className="flex items-center gap-x-3">
+      <div className="flex items-center gap-x-3 large-text:flex-wrap">
         {follow.state === 'following' || isMuted ? (
           <DropdownMenu
             align="start"
@@ -165,7 +165,7 @@ export function ThreadFollowControl({
                 <FaChevronDown aria-hidden="true" className="size-3 text-muted" />
               </>
             }
-            triggerClassName="-ms-2 h-11 shrink-0 gap-2 rounded-lg px-2 text-sm font-bold hover:bg-overlay/10 focus-visible:outline-2 focus-visible:outline-primary md:h-8"
+            triggerClassName="-ms-2 h-11 shrink-0 gap-2 rounded-lg px-2 text-sm font-bold hover:bg-overlay/10 focus-visible:outline-2 focus-visible:outline-primary md:h-8 large-text:h-auto large-text:min-h-11 large-text:shrink"
           >
             {isMuted ? entry('follow', <FaBell />, words.follow) : entry('stop', <FaRegBell />, words.stop)}
             {isMuted ? entry('unmute', <FaRotateLeft />, words.unmute) : mute}

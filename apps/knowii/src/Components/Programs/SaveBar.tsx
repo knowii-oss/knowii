@@ -200,7 +200,7 @@ export function SaveBar(props: SaveBarProps) {
             </Link>
           )}
         </div>
-        <div className={cn('flex gap-2 max-sm:w-full', wraps && 'sm:ml-auto')}>
+        <div className={cn('flex flex-wrap gap-2 max-sm:w-full', wraps && 'sm:ml-auto')}>
           <Button
             id={saveId}
             variant={isPublic && dirty ? 'primary' : 'secondary'}

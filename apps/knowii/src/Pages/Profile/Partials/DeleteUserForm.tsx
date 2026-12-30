@@ -272,7 +272,7 @@ export default function DeleteUserForm({ deletion }: Props) {
           </p>
         ) : (
           <div className="mt-5 flex items-center">
-            <Button ref={openButtonRef} variant="danger" onClick={confirmUserDeletion}>
+            <Button ref={openButtonRef} variant="danger" wraps onClick={confirmUserDeletion}>
               Delete my account
             </Button>
           </div>

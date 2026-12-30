@@ -226,6 +226,24 @@ describe('the Notifications panel (#1484)', () => {
       expect(await screen.findByText(`Open discussion · ${name}`)).toHaveClass('min-w-0', 'wrap-anywhere');
     });
 
+    it('puts the buttons under the words where a line is narrow: large text on a phone (WCAG 1.4.4)', async () => {
+      api.list.mockResolvedValue(page([makeNotification('a')]));
+      renderBell();
+      await openPanel();
+
+      const actions = (await screen.findByRole('button', { name: /^Done: / })).parentElement as HTMLElement;
+      const row = actions.parentElement as HTMLElement;
+      // jsdom has no layout: the classes are what a test can see. The line measures itself, so it holds in the panel of the bell too
+      expect(row.closest('li')).toHaveClass('@container');
+      expect(row).toHaveClass('flex-wrap', '@3xs:flex-nowrap');
+      expect(actions).toHaveClass('w-full', '@3xs:w-auto');
+      expect(
+        within(row)
+          .getByText(/mentioned you|replied/)
+          .closest('.flex-1'),
+      ).toHaveClass('min-w-0');
+    });
+
     it('keeps the direction of the name of the community and of the title', async () => {
       const line = makeNotification('a', { title: 'שלום לכולם' });
       const name = 'מועדון הגן';

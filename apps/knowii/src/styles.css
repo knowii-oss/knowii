@@ -53,6 +53,12 @@
 }
 
 /*
+ * large-text: variant, for a phone with the text of the browser at 150 or 200 % (WCAG 1.4.4). A media query measures a rem with the
+ * text size of the browser: 360 px is 22.5rem at 100 %, 15rem at 150 % and 11.25rem at 200 %.
+ */
+@custom-variant large-text (@media (width < 19rem));
+
+/*
  * chat-end: variant, for a chat under the bar of a program that says the end of a stage, of a web address or of the program
  * (`data-says-an-end`, `StepBar`). In a window under 30rem high, the bar leaves these words out and the page scrolls.
  * low-chat: variant, for a chat under that bar with little room: in a low window, and under such an end at each height.

@@ -124,148 +124,152 @@ export function NotificationLine(props: NotificationLineProps) {
           props.onLeave(notification);
         }
       }}
-      className="relative flex gap-3 rounded-lg px-2 py-3 focus-within:bg-overlay/5 hover:bg-overlay/5"
+      className="@container relative rounded-lg px-2 py-3 focus-within:bg-overlay/5 hover:bg-overlay/5"
     >
-      {mark !== null ? (
-        // A line about an event that the member answered (#1482), a report (#1480), a storage (#1909) or the end of
-        // an access (#1452) names nobody: a mark, never "Deleted member"
-        <span
-          aria-hidden="true"
-          data-line-icon={mark}
-          className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-well text-primary"
-        >
-          {mark === 'report' && <FaFlag className="size-4" />}
-          {mark === 'storage' && <FaHardDrive className="size-4" />}
-          {mark === 'access' && <FaKey className="size-4" />}
-          {mark === 'event' && <FaRegCalendar className="size-4" />}
-        </span>
-      ) : (
-        <Avatar name={avatar?.name} imageUrl={avatar?.avatar_url ?? null} size="sm" />
-      )}
-      <div className="flex min-w-0 grow flex-col gap-1">
-        {href ? (
-          <Link
-            ref={registerLink}
-            href={href}
-            onClick={(event) => props.onOpen(event, notification, href)}
-            className={cn(
-              sentenceClasses,
-              'rounded text-primary after:absolute after:inset-0 after:content-[""] focus-visible:outline-2 focus-visible:outline-primary',
-            )}
+      {/* With large text on a phone, the buttons go under the words, which then have the whole width beside the avatar */}
+      <div data-line-row className="flex flex-wrap gap-3 @3xs:flex-nowrap">
+        {mark !== null ? (
+          // A line about an event that the member answered (#1482), a report (#1480), a storage (#1909) or the end of
+          // an access (#1452) names nobody: a mark, never "Deleted member"
+          <span
+            aria-hidden="true"
+            data-line-icon={mark}
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-well text-primary"
           >
-            {newWord}
-            {sentence}
-          </Link>
-        ) : (
-          <p className={sentenceClasses}>
-            {newWord}
-            {sentence}
-          </p>
-        )}
-        {showsTitle && (
-          <p dir="auto" className="truncate text-sm text-primary">
-            {notification.title}
-          </p>
-        )}
-        {showsItem && notification.excerpt && (
-          <p dir="auto" className="line-clamp-2 text-sm break-words text-muted">
-            {notification.excerpt}
-          </p>
-        )}
-        <p className="flex flex-wrap gap-x-2 text-xs text-muted">
-          {where && <span className="min-w-0 wrap-anywhere">{where}</span>}
-          <span>
-            <RelativeTime date={notification.updated_at} />
-            <span className="sr-only">, {formatFullDateTime(notification.updated_at, zone)}</span>
+            {mark === 'report' && <FaFlag className="size-4" />}
+            {mark === 'storage' && <FaHardDrive className="size-4" />}
+            {mark === 'access' && <FaKey className="size-4" />}
+            {mark === 'event' && <FaRegCalendar className="size-4" />}
           </span>
-        </p>
-        {doneElsewhere && <p className="text-xs font-bold text-primary">Done on another device</p>}
-        {whyOpen && (
-          <div
-            ref={why}
-            id={`notification-why-${notification.cuid}`}
-            tabIndex={-1}
-            className="relative z-10 flex flex-col gap-1 rounded-lg border border-border bg-well px-3 py-2 text-sm outline-none focus:outline-2 focus:outline-solid focus:outline-primary"
-          >
-            <p>{notificationReasonSentence(notification)}</p>
-            {/* No setting turns off a line about a report (#1480) or a storage (#1909) */}
-            {!isAboutReport && !isAboutStorage && (
-              <Link
-                href={props.settingsHref}
-                className="w-fit rounded font-bold underline focus-visible:outline-2 focus-visible:outline-primary"
-              >
-                {notificationSettingsLinkName(notification)}
-              </Link>
-            )}
-          </div>
+        ) : (
+          <Avatar name={avatar?.name} imageUrl={avatar?.avatar_url ?? null} size="sm" />
         )}
-      </div>
-      {/* Above the stretched link. aria-disabled and a guard, not `loading`: `busy` is true for the whole line (also for
-          an action of the menu), and `loading` would show a spinner on a button that was not pressed */}
-      <div className="relative z-10 flex shrink-0 flex-col items-end gap-1 self-start">
-        {!isFollowing && (
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-label={`Done: ${label}`}
-            aria-disabled={busy || doneElsewhere || undefined}
-            aria-busy={busy || undefined}
-            onClick={() => {
-              if (!busy && !doneElsewhere) {
-                props.onDone(notification);
-              }
-            }}
-          >
-            Done
-          </Button>
-        )}
-        {canStopFollowing(notification) && (
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-label={`Stop following: ${label}`}
-            aria-disabled={busy || undefined}
-            aria-busy={busy || undefined}
-            onClick={() => {
-              if (!busy) {
-                props.onStopFollowing(notification);
-              }
-            }}
-          >
-            Stop following
-          </Button>
-        )}
-        <DropdownMenu
-          label={`More for: ${label}`}
-          trigger={<FaEllipsis aria-hidden="true" className="size-4" />}
-          triggerClassName="size-8 justify-center bg-overlay/10 hover:bg-overlay/15 focus-visible:outline-2 focus-visible:outline-primary"
-        >
-          {thread && notification.space && (
-            <DropdownMenuItem>
-              <button type="button" className={dropdownMenuItemClasses} onClick={() => props.onMuteThread(notification)}>
-                Mute this thread
-              </button>
-            </DropdownMenuItem>
-          )}
-          {notification.space && (
-            <DropdownMenuItem>
-              <button type="button" className={dropdownMenuItemClasses} onClick={() => props.onMuteSpace(notification)}>
-                Mute <span dir="auto">{notification.space.name}</span>
-              </button>
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem>
-            <button
-              type="button"
-              aria-expanded={whyOpen}
-              aria-controls={`notification-why-${notification.cuid}`}
-              className={dropdownMenuItemClasses}
-              onClick={() => setWhyOpen((open) => !open)}
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          {href ? (
+            <Link
+              ref={registerLink}
+              href={href}
+              onClick={(event) => props.onOpen(event, notification, href)}
+              className={cn(
+                sentenceClasses,
+                'rounded text-primary after:absolute after:inset-0 after:content-[""] focus-visible:outline-2 focus-visible:outline-primary',
+              )}
             >
-              Why did I get this?
-            </button>
-          </DropdownMenuItem>
-        </DropdownMenu>
+              {newWord}
+              {sentence}
+            </Link>
+          ) : (
+            <p className={sentenceClasses}>
+              {newWord}
+              {sentence}
+            </p>
+          )}
+          {showsTitle && (
+            <p dir="auto" className="truncate text-sm text-primary">
+              {notification.title}
+            </p>
+          )}
+          {showsItem && notification.excerpt && (
+            <p dir="auto" className="line-clamp-2 text-sm break-words text-muted">
+              {notification.excerpt}
+            </p>
+          )}
+          <p className="flex flex-wrap gap-x-2 text-xs text-muted">
+            {where && <span className="min-w-0 wrap-anywhere">{where}</span>}
+            <span>
+              <RelativeTime date={notification.updated_at} />
+              <span className="sr-only">, {formatFullDateTime(notification.updated_at, zone)}</span>
+            </span>
+          </p>
+          {doneElsewhere && <p className="text-xs font-bold text-primary">Done on another device</p>}
+          {whyOpen && (
+            <div
+              ref={why}
+              id={`notification-why-${notification.cuid}`}
+              tabIndex={-1}
+              className="relative z-10 flex flex-col gap-1 rounded-lg border border-border bg-well px-3 py-2 text-sm outline-none focus:outline-2 focus:outline-solid focus:outline-primary"
+            >
+              <p>{notificationReasonSentence(notification)}</p>
+              {/* No setting turns off a line about a report (#1480) or a storage (#1909) */}
+              {!isAboutReport && !isAboutStorage && (
+                <Link
+                  href={props.settingsHref}
+                  className="w-fit rounded font-bold underline focus-visible:outline-2 focus-visible:outline-primary"
+                >
+                  {notificationSettingsLinkName(notification)}
+                </Link>
+              )}
+            </div>
+          )}
+        </div>
+        {/* Above the stretched link. aria-disabled and a guard, not `loading`: `busy` is true for the whole line (also for
+          an action of the menu), and `loading` would show a spinner on a button that was not pressed */}
+        <div className="relative z-10 flex w-full flex-wrap items-center justify-end gap-1 self-start @3xs:w-auto @3xs:shrink-0 @3xs:flex-col @3xs:items-end">
+          {!isFollowing && (
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-label={`Done: ${label}`}
+              aria-disabled={busy || doneElsewhere || undefined}
+              aria-busy={busy || undefined}
+              onClick={() => {
+                if (!busy && !doneElsewhere) {
+                  props.onDone(notification);
+                }
+              }}
+            >
+              Done
+            </Button>
+          )}
+          {canStopFollowing(notification) && (
+            <Button
+              variant="secondary"
+              size="sm"
+              wraps
+              aria-label={`Stop following: ${label}`}
+              aria-disabled={busy || undefined}
+              aria-busy={busy || undefined}
+              onClick={() => {
+                if (!busy) {
+                  props.onStopFollowing(notification);
+                }
+              }}
+            >
+              Stop following
+            </Button>
+          )}
+          <DropdownMenu
+            label={`More for: ${label}`}
+            trigger={<FaEllipsis aria-hidden="true" className="size-4" />}
+            triggerClassName="size-8 justify-center bg-overlay/10 hover:bg-overlay/15 focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            {thread && notification.space && (
+              <DropdownMenuItem>
+                <button type="button" className={dropdownMenuItemClasses} onClick={() => props.onMuteThread(notification)}>
+                  Mute this thread
+                </button>
+              </DropdownMenuItem>
+            )}
+            {notification.space && (
+              <DropdownMenuItem>
+                <button type="button" className={dropdownMenuItemClasses} onClick={() => props.onMuteSpace(notification)}>
+                  Mute <span dir="auto">{notification.space.name}</span>
+                </button>
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem>
+              <button
+                type="button"
+                aria-expanded={whyOpen}
+                aria-controls={`notification-why-${notification.cuid}`}
+                className={dropdownMenuItemClasses}
+                onClick={() => setWhyOpen((open) => !open)}
+              >
+                Why did I get this?
+              </button>
+            </DropdownMenuItem>
+          </DropdownMenu>
+        </div>
       </div>
     </li>
   );

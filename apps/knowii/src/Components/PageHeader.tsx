@@ -65,9 +65,9 @@ export default function PageHeader(props: PropsWithChildren<Props>) {
   // The same proportions as the compact header, larger: the mark matches the height of the letters of the name, on the
   // same line, and the viewBox of the name is cropped to its letters so that the centers match
   const normalLogoAndMark = (
-    <div className="flex h-full flex-row items-center gap-3">
-      <ApplicationMark className="w-9 md:w-10 lg:w-13" />
-      <ApplicationName viewBox="0 140 1132 268" className="w-40 md:w-44 lg:w-56" />
+    <div className="flex h-full max-w-full flex-row items-center gap-3">
+      <ApplicationMark className="w-9 shrink-0 md:w-10 lg:w-13" />
+      <ApplicationName viewBox="0 140 1132 268" className="w-40 max-w-full min-w-0 md:w-44 lg:w-56" />
     </div>
   );
 

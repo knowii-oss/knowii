@@ -98,7 +98,7 @@ export const LongText: Story = {
 };
 
 /**
- * `wraps`: a place for one long button, for example on a phone with large text. The text goes on in a second line.
+ * `wraps`: a narrow place for one long button. The text goes on in a second line. On a phone with large text, every button does it.
  */
 export const LongTextInANarrowPlace: Story = {
   args: { wraps: true, children: 'Save the changes of the community and tell every member about them' },

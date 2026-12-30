@@ -84,9 +84,9 @@ export default function Footer({ variant = 'full' }: Props) {
   return (
     <footer className="page-container mt-auto">
       <div className="rounded-t-xl border border-b-0 border-border bg-well px-4 py-8 md:px-8">
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,4fr)]">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,4fr)]">
           <div className="flex flex-col gap-4">
-            <ApplicationName className="w-40" />
+            <ApplicationName className="w-40 max-w-full" />
             <p className="text-sm text-muted">A place for your community&apos;s knowledge, ideas and inspiration.</p>
             <div className="flex flex-row gap-3">
               {contactEmail !== '' && (
@@ -126,7 +126,7 @@ export default function Footer({ variant = 'full' }: Props) {
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-8 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-8 md:grid-cols-4 large-text:grid-cols-1">
             {buildFooterLinkGroups(...linkValues).map((group) => {
               const titleId = `footer-${slug(group.title)}`;
               return (
