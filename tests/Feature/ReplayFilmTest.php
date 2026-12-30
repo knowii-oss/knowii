@@ -350,6 +350,21 @@ test('a film of a disk that is not of this server is no film yet', function () {
     Log::shouldHaveReceived('error')->once();
 });
 
+test('the application sends a film of another place, because the web server knows the folder of today only (#1943)', function () {
+    config()->set('replays.sent_by', 'web-server');
+    $film = flmMake('published');
+    flmAsk('member')->assertOk()->assertHeader('X-Accel-Redirect', '/_films/'.substr((string) $film?->path, 6));
+
+    Storage::fake('vault');
+    config()->set('filesystems.disks.vault', ['driver' => 'local', 'root' => Storage::disk('vault')->path('')]);
+    config()->set('filesystems.places.vault', ['course_files', 'films']);
+    Storage::disk('vault')->put((string) $film?->path, 'THE FILM');
+    Storage::disk('replays')->delete((string) $film?->path);
+    $film?->update(['disk' => 'vault', 'size_bytes' => 8]);
+
+    expect(flmBody(flmAsk('member')->assertOk()->assertHeaderMissing('X-Accel-Redirect')))->toBe('THE FILM');
+});
+
 test('the setting has two values, and another one stops the start', function () {
     expect(FilmResponse::sentBy(null))->toBeNull()->and(FilmResponse::sentBy(''))->toBeNull()
         ->and(FilmResponse::sentBy('web-server'))->toBe('web-server')

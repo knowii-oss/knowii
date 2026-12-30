@@ -91,7 +91,8 @@ final class FilmResponse
             ...($downloadAs === null ? [] : ['Content-Disposition' => self::attachment($downloadAs)]),
         ];
 
-        return config('replays.sent_by') === self::SENT_BY_WEB_SERVER
+        // The web server knows the folder of the films of today. The application sends a film of another place
+        return config('replays.sent_by') === self::SENT_BY_WEB_SERVER && $film->disk === MediaDisk::DISK
             // The proxy in front of the web server passes the film on, and writes it to no temporary file
             ? response('', 200, [...$headers, self::HEADER => self::ADDRESS.$address, 'X-Accel-Buffering' => 'no'])
             : new FilmPart($path, $headers);

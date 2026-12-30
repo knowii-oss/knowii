@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\Schema;
  * The defaults stay: the version of before writes a community without these columns, and an update that fails goes back to it. The
  * names are literals: the code changes over time, a migration must not.
  *
- * It stops before its first change when a row names a disk that is no place for its kind of file, or when a setting of before still has
- * a value of its own. So every file of the instance can be opened after the update, or the operator reads what to do.
+ * It stops before its first change when a row names a disk that cannot give its file, or when a setting of before still has a value of
+ * its own. So every file of the instance can be opened after the update, or the operator reads what to do.
  */
 return new class extends Migration
 {
@@ -47,12 +47,13 @@ return new class extends Migration
     public function up(): void
     {
         if (! config()->has('filesystems.places')) {
-            throw new RuntimeException('The stored configuration is the one of the release before. Run php artisan config:clear, then run the migrations again. Nothing is changed.');
+            throw new RuntimeException('The configuration has no list "places": it is the one of the release before. Run php artisan config:clear, then run the migrations again. '
+                .'When this message comes again, config/filesystems.php is the file of before: take the one of this release, and add your disks to it. This step changed nothing.');
         }
 
         $problems = [...self::placesOfTwoGroups(), ...self::filesElsewhere(), ...self::settingsInUse()];
         if ($problems !== []) {
-            throw new RuntimeException("The files of this instance need a decision before this version can start. Nothing is changed.\n- "
+            throw new RuntimeException("The files of this instance need a decision before this version can start. This step changed nothing.\n- "
                 .implode("\n- ", $problems)."\nThe steps are in SELF_HOSTING.md, \"The places of the files\". Then run the migrations again.");
         }
 
@@ -80,8 +81,16 @@ return new class extends Migration
             /** @var array<string, int> $disks */
             $disks = DB::table($table)->whereNotNull($column)->groupBy($column)->orderBy($column)->selectRaw("{$column} AS disk, count(*) AS files")->pluck('files', 'disk')->all();
             foreach ($disks as $disk => $files) {
-                if (! in_array($kind, self::places()[$disk] ?? [], true)) {
-                    $problems[] = "{$files} rows of \"{$table}\" name the disk \"{$disk}\" ({$column}), and this disk is no place for {$kind} in the list \"places\" of config/filesystems.php.";
+                $driver = config("filesystems.disks.{$disk}.driver");
+                $problem = match (true) {
+                    // The web server and the application send these files from a folder
+                    $driver !== null && $driver !== 'local' && $kind !== 'course_files' => 'it is not on this server. This version sends only files of courses from there: copy these files to the server.',
+                    ! in_array($kind, self::places()[$disk] ?? [], true) => "this disk is no place for {$kind} in the list \"places\" of config/filesystems.php.",
+                    $driver === null => 'the list "disks" of config/filesystems.php does not have it.',
+                    default => null,
+                };
+                if ($problem !== null) {
+                    $problems[] = "{$files} rows of \"{$table}\" name the disk \"{$disk}\" ({$column}), and {$problem}";
                 }
             }
         }
@@ -97,7 +106,9 @@ return new class extends Migration
         $problems = [];
         foreach (self::places() as $place => $kinds) {
             $private = array_intersect($kinds, self::PRIVATE_KINDS);
-            if ($private !== [] && count($private) < count($kinds)) {
+            if ($place === 'public' && $private !== []) {
+                $problems[] = 'The place "public" of config/filesystems.php holds '.implode(', ', $kinds).'. It is for images and pictures only: files of courses and films have a private place.';
+            } elseif ($private !== [] && count($private) < count($kinds)) {
                 $problems[] = "The place \"{$place}\" of config/filesystems.php holds ".implode(', ', $kinds).'. A place holds course_files and films, or images and pictures, and never both.';
             }
         }
