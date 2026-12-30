@@ -218,25 +218,26 @@ A label on an issue of the tracker gives its state:
 - Two themes: dark (default) and light, selected with `data-theme` on
   `<html>` (inline script in `app.blade.php`, `useTheme()` and
   `<ThemeToggle>`, for a member `<ThemeMenuItem>`). Tokens change with the theme, so never hardcode
-  `white`/`black`: use `bg-overlay/10` for subtle fills and hovers,
+  `white`/`black`: use `bg-overlay/10` for subtle fills,
   `text-primary` for text, `outline-primary` for focus. `text-white` is only
   for text on `secondary` or `danger` fills. Check every screen in both
   themes.
 - The accent color says one of five things: the main action, something new,
   the current or the chosen item, a link in a text, the brand. Never a person,
   the icon of a title, a bar for the look or a quantity
-  (`accent-color.spec.ts` lists its places). `secondary` is for fills and
+  (`accent-color.spec.ts` lists its places). What loads or saves, and the
+  place in a film, have it too. `secondary` is for fills and
   buttons only. Pink text (links in a text, with an underline, and mentions)
   and a border or a bar that marks the current or the chosen item use
   `secondary-text`, which passes WCAG AA on every surface of both themes.
   `contrast.spec.ts` checks the text tokens on their surfaces: a new token
   value must pass it.
-- What stands on the page is a `surface`. Only what floats over it (a menu, a
-  toast, a bar that stays in view) is `surface-elevated`, with a border and a
-  shadow. Under the pointer, a row takes `hover:bg-overlay/5` and a card
+- What stands on the page is a `surface`, also a dialog with its dark layer.
+  Only what floats over the page without a dark layer (a menu, a toast, a bar
+  that stays in view) is `surface-elevated`, with a border and a shadow. Under the pointer, a row takes `hover:bg-overlay/5` and a card
   `hover-layer` (`surface-levels.spec.ts`).
-- The icon of a main thing of the product (a community, a program, an event)
-  comes from `Components/product-icons.tsx`.
+- A new screen takes the icon of a main thing of the product (a community, a
+  program, an event) from `Components/product-icons.tsx`.
 - `<Button>` defaults to `type="button"`: set `type="submit"` explicitly. For
   navigation, use `<LinkButton>` (or `buttonClasses()` on a link), never a
   button inside a link.
