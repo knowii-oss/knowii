@@ -21,8 +21,10 @@ use App\Models\InvitationImport;
 use App\Models\User;
 use App\Support\InvitationImports\InvitationCsv;
 use App\Support\PlanGate;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
@@ -329,9 +331,13 @@ test('"Send" asks again: a place that is gone refuses the row, in one statement,
     DB::listen(static function ($query) use (&$updates): void {
         $updates += str_starts_with($query->sql, 'update "invitation_import_rows"') && in_array('team_full', $query->bindings, true) ? 1 : 0;
     });
+    $counts = null;
+    Log::listen(static function ($message) use (&$counts): void {
+        $counts = $message->message === 'Invitation import sent' ? Arr::only($message->context, ['queued', 'refused_now']) : $counts;
+    });
 
     app(ConfirmsInvitationImports::class)->confirm($this->c['owner'], $import->fresh());
-    expect(teamRows($import))->toBe(['sent', 'sent', 'refused team_full', 'refused team_full', 'refused team_full'])->and($updates)->toBe(1)
+    expect(teamRows($import))->toBe(['sent', 'sent', 'refused team_full', 'refused team_full', 'refused team_full'])->and($updates)->toBe(1)->and($counts)->toBe(['queued' => 2, 'refused_now' => 3])
         ->and($this->community->communityInvitations()->orderBy('email')->get()->map(fn ($one): string => "{$one->email} {$one->role->value}")->all())->toBe(['a@example.com moderator', 'b@example.com member']);
 });
 
