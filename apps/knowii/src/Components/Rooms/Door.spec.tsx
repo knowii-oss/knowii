@@ -8,6 +8,7 @@ import { refused } from '@/test-utils/false-room-api';
 import type { RoomWorld } from '@/test-utils/room-page';
 import { ROOM_TIMES, endRoomWorld, passes, show, startRoomWorld } from '@/test-utils/room-page';
 import { EVENT_END } from '@/test-utils/events';
+import { AccountTimeZoneProvider } from '../ui/AccountTimeZone';
 import { Door } from './Door';
 import { ROOM_DEVICES_KEY } from './room-devices';
 
@@ -82,6 +83,19 @@ describe('the door of a live room (#1933)', () => {
     } else {
       expect(screen.getByText(words)).toBeVisible();
     }
+  });
+
+  it('says the end of the access in the time zone of the account (#1934)', async () => {
+    world.api.room = { access_ends_at: new Date('2026-11-18T16:30:00Z') };
+    stop = world.session.start(ROOM_TIMES);
+    await passes();
+    world.session.toDoor();
+    await show(
+      <AccountTimeZoneProvider value="Asia/Tokyo">
+        <Door session={world.session} me={me} hostName="Ben Host" endsAt={EVENT_END} />
+      </AccountTimeZoneProvider>,
+    );
+    expect(screen.getByText(/^Your access ends at 01:30/)).toBeVisible();
   });
 
   it('asks the browser for nothing before a press, and says who is there and that nothing is recorded', async () => {

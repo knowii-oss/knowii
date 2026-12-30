@@ -8,7 +8,8 @@ import type { RoomIds } from './room-session';
  * needs a new place of our server, so a person who left, who was removed or who went on with another device does not come back by itself.
  *
  * The clock of the wall counts, from the moment at which the page says "Connecting again": up to 15 seconds everything that was on comes
- * back, up to a minute the person and the camera, and after it nothing.
+ * back, up to a minute the person and the camera, and after it nothing. Somebody can set that clock back meanwhile, so the time that the page
+ * itself counted holds too: the longer of the two.
  */
 
 const SECOND = 1000;
@@ -39,6 +40,10 @@ export interface ReturnWorld {
 
 interface Away {
   readonly since: number;
+  /**
+   * The same moment for `performance.now()`, which nobody sets back
+   */
+  readonly begunAt: number;
   isLong: boolean;
 }
 
@@ -90,7 +95,11 @@ export class RoomReturn {
     this.#lives();
     const now = Date.now();
     const still = this.#stoodStill;
-    this.#away = { since: still !== null && now - still.until < NOTICES_WITHIN_MS ? still.from : now, isLong: false };
+    this.#away = {
+      since: still !== null && now - still.until < NOTICES_WITHIN_MS ? still.from : now,
+      begunAt: performance.now(),
+      isLong: false,
+    };
     this.#isWoken = false;
     this.looksAtClock();
   }
@@ -103,7 +112,7 @@ export class RoomReturn {
     if (away === null) {
       return;
     }
-    const ms = Date.now() - away.since;
+    const ms = Math.max(Date.now() - away.since, performance.now() - away.begunAt);
     if (ms > COMES_BACK_MS) {
       this.#world.isOver('lost');
     } else if (ms > EVERYTHING_MS && !away.isLong) {
@@ -127,9 +136,8 @@ export class RoomReturn {
   async tries(): Promise<void> {
     const away = this.#away;
     for (let count = 0; away !== null && this.#away === away; count += 1) {
-      if (await this.#waits(WAITS_MS[Math.min(count, WAITS_MS.length - 1)] ?? 0)) {
-        count = 0;
-      }
+      // What wakes it brings the next try forward, and the ones after it wait as long as before
+      await this.#waits(WAITS_MS[Math.min(count, WAITS_MS.length - 1)] ?? 0);
       this.looksAtClock();
       if (this.#away !== away) {
         return;
@@ -142,16 +150,15 @@ export class RoomReturn {
   }
 
   /**
-   * True: something woke it before the time
+   * Until the time is over, or something wakes it
    */
-  #waits(ms: number): Promise<boolean> {
+  #waits(ms: number): Promise<void> {
     return new Promise((done) => {
       const goesOn = () => {
         clearTimeout(timer);
-        const isWoken = this.#isWoken;
         this.#isWoken = false;
         this.#wake = null;
-        done(isWoken);
+        done();
       };
       const timer = setTimeout(goesOn, ms);
       this.#wake = goesOn;

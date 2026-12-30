@@ -292,6 +292,18 @@ test('a shared screen that the team ended stays ended until the person asks agai
     expect(screenRights()['member'])->toBe(['microphone', 'camera', 'screen_share', 'screen_share_audio']);
 });
 
+test('a camera that a person asks for gives them no shared screen that the team ended', function () {
+    $session = screenRoom('host', 'member');
+    screenCall('member')->assertNoContent();
+    $earlier = $this->media->signPlace(new MediaPlace($session->room_name, $this->c['member']->cuid, KnowiiMediaSource::cases()));
+    roomCall('PATCH', '/people/'.$this->c['member']->cuid, 'host', ['screen' => false])->assertOk();
+
+    // Before the check that follows each person who comes in
+    expect($this->media->join($earlier))->toBe(101);
+    roomCall('PATCH', '/place', 'member', ['camera' => true])->assertNoContent();
+    expect(screenRights()['member'])->toBe(['microphone', 'camera']);
+});
+
 test('a participant that nobody sees gets no right, and holds none', function () {
     $session = screenRoom('member');
     // The recorder under the name of an account: nobody can ask for something in its place

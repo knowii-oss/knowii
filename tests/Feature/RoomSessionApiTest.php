@@ -230,6 +230,23 @@ test('a person reads when the last of their ways to the space ends, and nobody e
     'one starts too late' => [[['first', '08:00', '10:00'], ['second', '10:01', '12:00']], '10:00'],
 ]);
 
+test('a reason that ended, or one of somebody else, changes nothing about when the access of a person ends (#1934)', function () {
+    $group = AccessGroup::query()->create(['community_id' => $this->event->community_id, 'name' => 'first']);
+    $this->space->update(['visibility' => KnowiiSpaceVisibility::Groups]);
+    $this->space->accessGroups()->attach($group);
+    $from = CarbonImmutable::parse('2026-11-10T08:00:00Z');
+    foreach ([['member', KnowiiAccessReasonKind::Manual, '10:00', null], ['member', KnowiiAccessReasonKind::NewMember, null, '08:30'], ['other', KnowiiAccessReasonKind::Manual, '11:00', null]] as [$who, $kind, $until, $ended]) {
+        AccessGroupGrant::query()->create([
+            'community_id' => $this->event->community_id, 'access_group_id' => $group->id, 'user_id' => $this->c[$who]->id, 'kind' => $kind, 'starts_at' => $from,
+            'ends_at' => $until === null ? null : CarbonImmutable::parse("2026-11-10T{$until}:00Z"), 'ended_at' => $ended === null ? null : CarbonImmutable::parse("2026-11-10T{$ended}:00Z"),
+        ]);
+        AccessGroupMember::query()->firstOrCreate(['access_group_id' => $group->id, 'user_id' => $this->c[$who]->id]);
+    }
+
+    roomCall('GET', '', 'member')->assertOk()->assertJsonPath('data.access_ends_at', '2026-11-10T10:00:00.000000Z');
+    roomCall('GET', '', 'other')->assertOk()->assertJsonPath('data.access_ends_at', '2026-11-10T11:00:00.000000Z');
+});
+
 test('while people are there and none of them can run the room, they read when it closes (#1933)', function () {
     $closes = static function (): array {
         $room = roomCall('GET', '', 'member')->assertOk()->json('data');
