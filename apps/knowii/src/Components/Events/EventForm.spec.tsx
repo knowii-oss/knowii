@@ -2672,6 +2672,17 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
 });
 
 describe('who reads the description (#1581)', () => {
+  it('is under the label of the description, also in a form that says the plan has no live rooms', () => {
+    const noRooms = { message: 'Live rooms are in the plan Oak.', plan_url: '/tests/plan' };
+    renderForm({ noRooms, space: { ...eventsSpace, visibility: 'public' } });
+    const words = 'Once published, anyone on the internet can read this, with your name.';
+    const field = screen.getByRole('textbox', { name: 'Description' });
+    expect(field).toHaveAccessibleDescription(words);
+    expect(screen.getByText('Description', { selector: 'label' }).nextElementSibling).toHaveTextContent(words);
+    expect(screen.getAllByText(words)).toHaveLength(1);
+    expect(screen.getByText(noRooms.message)).toBeInTheDocument();
+  });
+
   const described = () => expect(screen.getByRole('textbox', { name: 'Description' }));
   const open = { ...eventsSpace, visibility: 'public' } as Space;
 

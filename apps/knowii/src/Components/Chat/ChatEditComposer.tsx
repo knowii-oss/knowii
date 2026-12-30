@@ -23,9 +23,11 @@ export interface ChatEditComposerProps {
  * message as `key`: the edit of another message starts with the text of that message.
  */
 export function ChatEditComposer({ message, text, communityCuid, readers, onSave, onCancel, onFocusLost, onHold }: ChatEditComposerProps) {
+  // Its words can only be copied: nobody reads them there
+  const isDeleted = Boolean(message.deleted_at);
   return (
     <>
-      {message.deleted_at && (
+      {isDeleted && (
         <p role="alert" className="text-sm">
           Your message was deleted. Insert the image or the video in your words, then copy them.
         </p>
@@ -33,8 +35,8 @@ export function ChatEditComposer({ message, text, communityCuid, readers, onSave
       <ChatComposer
         id={`edit-${message.cuid}`}
         communityCuid={communityCuid}
-        // The words of a deleted message can only be copied: nobody reads them there
-        readers={message.deleted_at ? null : readers}
+        copyOnly={isDeleted}
+        readers={isDeleted ? null : readers}
         label="Edit your message"
         text={text}
         submitLabel="Save"

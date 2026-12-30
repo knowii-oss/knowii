@@ -2057,6 +2057,38 @@ describe('a comment that goes while a member writes about it', () => {
       expect(screen.queryByRole('textbox', { name: /^(Reply to|Edit your comment)/ })).toBeNull();
     });
 
+    it('stays in the window with its buttons when the note comes or the readers change, for a person who writes in it', async () => {
+      const section = (visibility: Space['visibility']) => (
+        <AppDataProvider>
+          <CommentSection
+            community={memberView}
+            subject={{ communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' }}
+            readers={readersIn(visibility)}
+            initialComments={three}
+            currentUserCuid="ada"
+            canComment
+            canModerate={false}
+          />
+        </AppDataProvider>
+      );
+      const { rerender } = render(section('members'), { wrapper: WithModerationRules });
+      await answer('c1', 'Half');
+      const shown = vi.spyOn(Element.prototype, 'scrollIntoView').mockClear();
+      const whole = [field().closest('form'), field()];
+      rerender(section('public'));
+      expect(shown.mock.contexts).toEqual(whole);
+      shown.mockClear();
+      await become(without('c1'));
+      expect(shown.mock.contexts).toEqual(whole);
+
+      // Not for a person who is elsewhere in the page
+      shown.mockClear();
+      act(() => field().blur());
+      rerender(section('members'));
+      expect(field()).toHaveAccessibleDescription(MEMBERS);
+      expect(shown).not.toHaveBeenCalled();
+    });
+
     it('stays a reply of the thread when only the answered reply is gone: the key sends it there', async () => {
       const thread = (replies: Comment[]) => [comment('c1', bob, 'First', null, replies)];
       const create = vi.spyOn(comments, 'create').mockResolvedValue({ ok: true, message: '', data: comment('r9', ada, 'Yes', 'c1') });

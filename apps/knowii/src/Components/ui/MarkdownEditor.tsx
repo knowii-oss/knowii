@@ -1271,7 +1271,8 @@ export function MarkdownEditor({
               <FaImage aria-hidden="true" />
             </button>
           )}
-          {row.end && <div className="order-2 ms-auto flex shrink-0 items-center gap-2 pe-1">{row.end}</div>}
+          {/* Three buttons take two lines on a phone */}
+          {row.end && <div className="order-2 ms-auto flex flex-wrap items-center justify-end gap-2 pe-1">{row.end}</div>}
         </div>
       )}
     </div>
