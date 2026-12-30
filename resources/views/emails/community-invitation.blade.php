@@ -1,5 +1,9 @@
 @component('mail::message')
 {{ App\Support\MailText::plain(__('You are invited to join the :community community on Knowii.', ['community' => $communityName])) }}
+@if ($isFull)
+
+{{ App\Support\MailText::plain(__(':community is full at the moment. You can join when there is a place, until :date.', ['community' => $communityName, 'date' => $expiresAt->toFormattedDateString()])) }}
+@endif
 
 @if (Laravel\Fortify\Features::enabled(Laravel\Fortify\Features::registration()))
 {{ __('If you do not have an account, create one with this email address first:') }}
@@ -11,10 +15,6 @@
 {{ __('Then, or if you already have an account with this email address, accept the invitation:') }}
 @else
 {{ __('Sign in with this email address, then accept the invitation:') }}
-@endif
-@if ($isFull)
-
-{{ App\Support\MailText::plain(__(':community is full at the moment. You can join when there is a place, until :date.', ['community' => $communityName, 'date' => $expiresAt->format('j F Y')])) }}
 @endif
 
 @component('mail::button', ['url' => App\Support\MailText::address($acceptUrl)])

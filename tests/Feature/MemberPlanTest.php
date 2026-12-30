@@ -28,6 +28,7 @@ use App\Models\Program;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\InviteLinkTexts;
 use App\Support\PlanGate;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -49,6 +50,8 @@ beforeEach(function () {
     plansConfigured();
     membersOfThePlans(4, 6, 8, null);
     membersPlan('acorn');
+    // The people of another community never count
+    communityWithMembers()['community']->users()->attach(User::factory()->count(4)->create(), ['role' => KnowiiCommunityMemberRole::Admin]);
 });
 
 function membersOfThePlans(?int ...$numbers): void
@@ -290,6 +293,24 @@ test('the number of a plan of before counts too, and a community without a numbe
     'nobody settled it yet' => [null, null, true],
 ]);
 
+test('an invitation, and a link that works no more, answer as an API reads them', function () {
+    try {
+        app(AcceptsCommunityInvitations::class)->accept($this->c['outsider']->fresh(), planInvitation($this->c['outsider']));
+        $refusal = null;
+    } catch (PlanRefusalException $e) {
+        $refusal = $e;
+    }
+    // No number and no plan for a person who does not read the plan
+    expect($refusal?->getMetadata())->toBe(['reason' => 'limit_reached'])->and($refusal?->getErrors())->toBe([]);
+
+    foreach ([['expires_at' => now()->subDay()], ['active' => false], ['max_uses' => 1, 'uses_count' => 1]] as $values) {
+        $link = InviteLink::factory()->create(['community_id' => $this->community->id, ...$values]);
+        $answer = memberCall('POST', ApiRoutes::path(ApiRoutes::INVITE_LINK_MEMBERSHIP, [ApiRoutes::PARAM_INVITE_LINK_TOKEN => $link->token]), $this->c['outsider']);
+        expect($answer->status())->toBeGreaterThanOrEqual(400)->and((string) $answer->getContent())->not->toContain('full at the moment')->not->toContain('limit_reached')
+            ->and($answer->json('message'))->toBe(InviteLinkTexts::UNUSABLE);
+    }
+});
+
 test('one place is the one of the owner', function () {
     membersOfThePlans(1);
     $this->community->users()->detach();
@@ -405,13 +426,14 @@ test('no answer has a number, and the question reads no more rows than the plan 
 // The email of an invitation
 // ---------------------------------------------------------------------------------------------------------------------
 
-test('the email of an invitation to a full community says it before its button, with the last day', function () {
+test('the email of an invitation to a full community says it first, before a person creates an account for it, with the last day', function () {
     $this->travelTo('2026-12-29 13:20:00');
     $mail = fn (): string => (new CommunityInvitationMail(planInvitation(newPerson()), $this->c['owner']))->render();
-    $sentence = 'Writers Club is full at the moment. You can join when there is a place, until 5 January 2027.';
+    $sentence = 'Writers Club is full at the moment. You can join when there is a place, until Jan 5, 2027.';
 
     $full = $mail();
-    expect($full)->toContain($sentence)->and(strpos($full, $sentence))->toBeLessThan(strpos($full, 'Accept the invitation'))
+    // The date has the form of the last sentence of the email
+    expect($full)->toContain($sentence)->toContain('The invitation expires on Jan 5, 2027.')->and(strpos($full, $sentence))->toBeLessThan(strpos($full, 'Create an account'))
         ->and($full)->not->toMatch('/\bplans?\b/i');
     membersOfThePlans(5);
     expect($mail())->not->toContain('is full');
@@ -463,6 +485,13 @@ test('one place for members is the one of the owner, in the words too', function
     $this->community->users()->detach();
 
     expect(membersNotice('owner')['message'])->toBe('The one place for members is in use. Nobody new can join. For more, you need a larger plan.');
+});
+
+test('a personal community has no notice about members', function () {
+    $personal = Community::factory()->create(['owner_id' => $this->c['owner']->id, 'visibility' => KnowiiCommunityVisibility::Personal]);
+    membersOfThePlans(1);
+
+    expect(PlanGate::closed($personal, $this->c['owner'], KnowiiPlanGate::Members))->toBe([]);
 });
 
 test('the settings have the notice for each person who can invite, and a free place has none', function () {

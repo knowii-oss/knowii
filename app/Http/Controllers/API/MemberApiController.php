@@ -73,6 +73,7 @@ class MemberApiController extends Controller
      * @throws AuthenticationException
      */
     #[BodyParameter('role', description: 'admin, moderator or member: lower than the role of the caller', required: true, type: 'string', example: 'moderator')]
+    #[OpenApiResponse(403, 'A person without the right to give this role, or to change the role of this member, or a token without the ability `communities:write`. Or the plan of the community has no free place in the team, for a member who becomes an admin or a moderator: `metadata.reason` is then `limit_reached`, and `errors.role` has the same words. The owner and the admins (a token needs `communities:read` too) also get `limit` (`team`), `used`, `most`, the smallest `plan` that has a place for one more, or null, and `plan_url` when there is one. Everybody keeps the role', type: 'array{message: string, errors?: array{role: list<string>}, metadata: array{reason: "limit_reached", limit?: "team", used?: int, most?: int, plan?: string|null, plan_url?: string}|null}')]
     final public function update(Request $request, Community $community, string $member): JsonResponse
     {
         $caller = $request->user() ?? throw new AuthenticationException;
@@ -108,7 +109,7 @@ class MemberApiController extends Controller
      * your email address verified. You must not be a member yet, and no manager must have removed you: ask the team for an
      * invitation then. Joining gives the access groups that the managers marked for every new member (#1398), and no
      * other group by itself. On an instance with plans, the plan of the community needs a free place (#1910): without one, the answer is a
-     * 403 with `metadata.reason` `limit_reached`, and `is_full` of the community says it before. Every other refusal is a 422 with a message. When you are a member already, the 422 has
+     * 403 with `metadata.reason` `limit_reached`, and `is_full` of the community says it before. An address that is not verified is a 403 too. A community that is not open, or a manager who removed you, is a 422 with a message. When you are a member already, the 422 has
      * `metadata.landing` too (#1883). Returns the community as a
      * member sees it, `metadata.hidden_from_member_list`: whether the join hid you from the member lists, because an
      * invitation of your address carried that choice (#1396), and `metadata.landing`: the path of the page to open after

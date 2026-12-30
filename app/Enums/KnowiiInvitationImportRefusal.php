@@ -56,7 +56,7 @@ enum KnowiiInvitationImportRefusal: string
             self::AlreadyMember => 'This person is already a member',
             self::RemovedByManager => 'A manager removed this person. Invite them one at a time if they may come back.',
             self::PendingInvitation => 'This address has a pending invitation. It is valid until '.self::date($detail).'.',
-            self::TeamFull => 'The team has no free place. Use the role member to invite this person.',
+            self::TeamFull => 'The team has no free place for this row. Use the role member to invite this person.',
         };
     }
 

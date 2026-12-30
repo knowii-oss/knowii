@@ -115,8 +115,9 @@ class CommunityApiController extends Controller
      * Get a community. A member gets it with its description, its moderator rights and its number of members (#1135).
      * A visitor and a signed-in person who is not a member get the public shape (cuid, name, slug, description,
      * visibility, `is_member` false) when the community has at least one public space that is not a chat space (#1485,
-     * ADR 0044). Otherwise a visitor gets 404 (like for a community that does not exist) and a signed-in person who is
-     * not a member gets 403.
+     * ADR 0044), with `join_policy`: `open` or `invitation`. When an open community has no free place in its plan, and this person could
+     * join it otherwise, the shape has `is_full: true` too (#1910); the key is not there in every other case. Otherwise a visitor gets 404
+     * (like for a community that does not exist) and a signed-in person who is not a member gets 403.
      */
     final public function show(Request $request, Community $community): JsonResponse
     {
