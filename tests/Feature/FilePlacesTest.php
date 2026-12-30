@@ -776,3 +776,89 @@ test('uploads:measure leaves out a file at a place that is not in the configurat
 
     expect($article->fresh()->captured_images_bytes)->toBeNull()->and($image->fresh()->stored_bytes)->toBeNull();
 });
+
+/*
+ * Each reader asks the row, also for a film and for the smaller versions
+ */
+
+test('the export of a community holds a film from the place of its row', function () {
+    Storage::fake('vault');
+    config()->set('filesystems.disks.vault', ['driver' => 'local', 'root' => Storage::disk('vault')->path('')]);
+    config()->set('filesystems.places.vault', ['course_files', 'films']);
+    $event = StorageFiles::event($this->c['community']);
+    $film = StorageFiles::film($event);
+    Storage::disk('vault')->put((string) $film->path, 'THE FILM');
+    Storage::disk('replays')->delete((string) $film->path);
+    $film->update(['disk' => 'vault', 'size_bytes' => 8]);
+
+    $zip = new ZipArchive;
+    $zip->open(app(ExportCommunity::class)->export($this->c['community']->fresh(), withFilms: true));
+
+    expect($zip->getFromName('files/replays/'.$event->cuid.'.mp4'))->toBe('THE FILM');
+});
+
+test('uploads:build-sizes puts the smaller versions beside the image', function () {
+    $image = placesBefore(fn () => StorageFiles::image($this->c['member'], $this->c['community']));
+    Storage::disk('archive')->delete([$image->sizePath(640), $image->sizePath(1280)]);
+    DB::table('uploads')->update(['sizes' => null, 'stored_bytes' => null]);
+
+    $this->artisan('uploads:build-sizes')->assertSuccessful();
+
+    Storage::disk('archive')->assertExists([$image->sizePath(640), $image->sizePath(1280)]);
+    expect(Storage::disk('public')->allFiles())->toBe([]);
+});
+
+test('uploads:measure counts the smaller versions at the place of the image', function () {
+    $image = placesBefore(fn () => StorageFiles::image($this->c['member'], $this->c['community']));
+    DB::table('uploads')->update(['stored_bytes' => null]);
+
+    $this->artisan('uploads:measure')->assertSuccessful();
+
+    expect($image->fresh()->stored_bytes)->toBe(StorageFiles::bytesOnDisk(['archive']))->toBeGreaterThan($image->size_bytes);
+});
+
+test('the end of a capture keeps the name of a place that is not in the configuration', function () {
+    $article = StorageFiles::article($this->library, 1);
+    placesGone('community_resources', $article->id, 'captured_images_disk');
+    Storage::disk('public')->deleteDirectory('community-resources');
+
+    (new CaptureCommunityResource($article->fresh()))->failed(null);
+
+    expect($article->fresh()->captured_images_disk)->toBe('gone');
+});
+
+test('an article that is deleted during its capture leaves no image at the place of its community', function () {
+    Storage::fake('garden');
+    config()->set('filesystems.places.garden', ['images']);
+    $article = CommunityResource::factory()->create(['space_id' => $this->library->id]);
+    DB::table('communities')->update(['images_place' => 'garden']);
+
+    ArticleImages::store($article, '![One](https://cdn.example.com/1.png)', static function () use ($article): string {
+        DB::table('community_resources')->where('id', $article->id)->delete();
+
+        return StorageFiles::png();
+    });
+
+    expect(Storage::disk('garden')->allFiles())->toBe([])->and(placesCount())->toBe(['public' => 0, 'archive' => 0]);
+});
+
+test('a disk that is in the configuration and in no list of places gives nothing', function (string $disk) {
+    config()->set("filesystems.disks.{$disk}", ['driver' => 'local', 'root' => Storage::disk('archive')->path('')]);
+    Storage::disk('archive')->put('films/a/b.mp4', 'x');
+
+    expect(FilePlaces::pathOnThisServer($disk, 'films/a/b.mp4'))->toBeNull()
+        ->and(FilePlaces::find($disk, 'films/a/b.mp4'))->toBeNull()
+        ->and(iterator_to_array(FilePlaces::files($disk, 'films')))->toBe([])
+        ->and(FilePlaces::folders($disk, 'films'))->toBe([])
+        ->and(FilePlaces::deleteFolderOn($disk, 'films/a'))->toBeFalse()
+        ->and(Storage::disk('archive')->exists('films/a/b.mp4'))->toBeTrue();
+})->with(['shelf', 'media-work', 's3']);
+
+test('a course file that is gone from its place does not exist for its reader', function () {
+    $material = StorageFiles::material($this->c['owner'], StorageFiles::space($this->c['community'], KnowiiSpaceType::Course));
+    expect(FilePlaces::find('local', (string) $material->path)?->size())->toBe($material->size_bytes);
+    Storage::disk('local')->delete((string) $material->path);
+
+    expect(FilePlaces::find('local', (string) $material->path))->toBeNull()
+        ->and(fn () => CourseMaterials::download($material->fresh()))->toThrow(NotFoundHttpException::class);
+});

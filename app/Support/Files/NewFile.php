@@ -33,7 +33,7 @@ final readonly class NewFile
 
     /**
      * Whether the place has the whole file now. When the place refuses, for example because its disk is full, nothing of the file
-     * stays there: a part would keep the disk full
+     * stays there
      */
     public function write(string|UploadedFile $contents): bool
     {

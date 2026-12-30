@@ -11,7 +11,6 @@ use App\Support\UploadFiles;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use League\Flysystem\FileAttributes;
 use Throwable;
 
 /**
@@ -118,8 +117,14 @@ final class MeasureUploads implements MeasuresUploads
      */
     private static function sizeOfArticle(string $place, string $folder): ?array
     {
-        return FilePlaces::has($place)
-            ? ['captured_images_bytes' => array_sum(array_map(static fn (FileAttributes $file): int => $file->fileSize() ?? 0, FilePlaces::files($place, $folder)))]
-            : null;
+        if (! FilePlaces::has($place)) {
+            return null;
+        }
+        $bytes = 0;
+        foreach (FilePlaces::files($place, $folder) as $file) {
+            $bytes += $file->fileSize() ?? 0;
+        }
+
+        return ['captured_images_bytes' => $bytes];
     }
 }

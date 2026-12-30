@@ -5,11 +5,17 @@ use App\Contracts\Users\UpdatesAvatars;
 use App\Enums\KnowiiFileKind;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiStorageKind;
+use App\Exceptions\TechnicalException;
 use App\Models\Community;
+use App\Models\CommunityResource;
+use App\Models\ResourceCapture;
+use App\Models\Space;
 use App\Models\User;
+use App\Support\ArticleImages;
 use App\Support\Files\FilePlaces;
 use App\Support\ResourceImages;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -31,7 +37,9 @@ beforeEach(function () {
     foreach (['gardenimages' => ['images'], 'gardenfiles' => ['course_files', 'films'], 'meadowimages' => ['images'], 'meadowfilms' => ['films']] as $place => $kinds) {
         config()->set("filesystems.places.{$place}", $kinds);
     }
-    array_map(Storage::fake(...), array_keys(config('filesystems.places')));
+    foreach (array_keys(config('filesystems.places')) as $place) {
+        config()->set("filesystems.disks.{$place}", ['driver' => 'local', 'root' => Storage::fake($place)->path('')]);
+    }
     $this->garden = communityWithMembers();
     $this->meadow = communityWithMembers();
     foreach (TWO_PLACES as $name => $places) {
@@ -240,6 +248,45 @@ test('a file that is shorter than its content is refused', function () {
     expect($new->write('a longer film'))->toBeFalse()->and(filesByPlace())->toBe([]);
 });
 
+/**
+ * A disk that takes a part of each file, and then answers as this test wants
+ */
+function diskThatTakesAPart(string $name, Closure $answer): void
+{
+    $real = Storage::disk($name);
+    Storage::set($name, new class($real->getDriver(), $real->getAdapter(), $real->getConfig(), $answer) extends FilesystemAdapter
+    {
+        public function __construct($driver, $adapter, array $config, private readonly Closure $answer)
+        {
+            parent::__construct($driver, $adapter, $config);
+        }
+
+        public function put($path, $contents, $options = [])
+        {
+            parent::put($path, 'short', $options);
+
+            return ($this->answer)();
+        }
+    });
+}
+
+test('a file of a course that is not whole at its place is refused, and its folder goes too', function () {
+    diskThatTakesAPart('gardenfiles', static fn (): bool => true);
+    $course = StorageFiles::space($this->garden['community'], KnowiiSpaceType::Course);
+
+    expect(fn () => StorageFiles::material($this->garden['owner'], $course))->toThrow(TechnicalException::class, 'We could not store the file')
+        ->and(filesByPlace())->toBe([])
+        ->and(Storage::disk('gardenfiles')->directories('course-materials/'.$this->garden['community']->cuid))->toBe([])
+        ->and(DB::table('course_materials')->count())->toBe(0);
+});
+
+test('a place that stops with an error keeps no part of the file', function () {
+    diskThatTakesAPart('public', static fn () => throw new RuntimeException('The disk went away'));
+
+    expect(fn () => FilePlaces::forNewPicture('avatars/a/b.webp')->write('a picture'))->toThrow(RuntimeException::class, 'The disk went away')
+        ->and(filesByPlace())->toBe([]);
+});
+
 test('a folder that cannot be made is an error, and nothing stays', function () {
     $course = StorageFiles::space($this->garden['community'], KnowiiSpaceType::Course);
     $blocker = 'course-materials/'.$this->garden['community']->cuid;
@@ -250,8 +297,71 @@ test('a folder that cannot be made is an error, and nothing stays', function () 
         ->and(DB::table('course_materials')->count())->toBe(0);
 });
 
+test('a file whose row is refused goes from the place of its community, with its folder', function (string $table, Closure $make) {
+    $course = StorageFiles::space($this->garden['community'], KnowiiSpaceType::Course);
+    DB::statement("ALTER TABLE {$table} ADD CONSTRAINT test_no_row CHECK (false) NOT VALID");
+
+    expect(fn () => DB::transaction(fn () => $make($this->garden, $course)))->toThrow(QueryException::class, 'test_no_row')
+        ->and(filesByPlace())->toBe([])
+        ->and(Storage::disk('gardenfiles')->allDirectories('course-materials/'.$this->garden['community']->cuid))->toBe([]);
+})->with([
+    'an image with its smaller versions' => ['uploads', fn (array $c) => StorageFiles::image($c['member'], $c['community'])],
+    'a file of a course' => ['course_materials', fn (array $c, Space $course) => StorageFiles::material($c['owner'], $course)],
+]);
+
+test('all images of one capture go to one place, also when the community gets another one in between', function () {
+    $article = CommunityResource::factory()->create(['space_id' => StorageFiles::space($this->garden['community'], KnowiiSpaceType::Resources)->id]);
+    $images = 0;
+    $text = '';
+
+    ArticleImages::during($article, static function () use ($article, &$images, &$text): void {
+        $text = ArticleImages::store($article, "![One](https://cdn.example.com/1.png)\n\n![Two](https://cdn.example.com/2.png)", static function () use (&$images): string {
+            if (++$images === 2) {
+                DB::table('communities')->update(['images_place' => 'meadowimages']);
+            }
+
+            return StorageFiles::png();
+        });
+        ResourceCapture::factory()->create(['community_resource_id' => $article->id, 'markdown' => $text]);
+    });
+
+    preg_match_all('~\]\((/files/.+?)\)~', $text, $addresses);
+    expect($addresses[1])->toHaveCount(2)->and(array_map('count', filesByPlace()))->toBe(['gardenimages' => 2])
+        ->and($article->fresh()?->captured_images_disk)->toBe('gardenimages');
+    foreach ($addresses[1] as $address) {
+        $this->get($address)->assertOk();
+    }
+});
+
+test('the row of an article names the place of its community before the capture ends', function () {
+    $article = CommunityResource::factory()->create(['space_id' => StorageFiles::space($this->garden['community'], KnowiiSpaceType::Resources)->id]);
+
+    // A worker that is killed here leaves no text
+    ArticleImages::store($article, '![One](https://cdn.example.com/1.png)', static fn (): string => StorageFiles::png());
+
+    expect($article->fresh()?->captured_images_disk)->toBe('gardenimages')->and($article->fresh()?->captured_images_bytes)->toBe(StorageFiles::bytesOnDisk(['gardenimages']));
+});
+
+test('an image of an article that its place refuses is a text, and takes no room', function () {
+    diskThatTakesAPart('gardenimages', static fn (): bool => false);
+    $article = CommunityResource::factory()->create(['space_id' => StorageFiles::space($this->garden['community'], KnowiiSpaceType::Resources)->id]);
+
+    expect(ArticleImages::store($article, '![One](https://cdn.example.com/1.png)', static fn (): string => StorageFiles::png()))->toBe('One')
+        ->and($article->fresh()?->captured_images_bytes)->toBe(0)->and(filesByPlace())->toBe([]);
+});
+
+test('the comparison of the night looks at each place, also at one that no row names', function () {
+    Storage::disk('gardenimages')->put('uploads/gone/2026/01/a.webp', 'x');
+    Storage::disk('gardenimages')->put('community-resources/gone/images/a.webp', 'x');
+    Storage::disk('gardenfiles')->put('course-materials/gone/material/a.pdf', 'x');
+    Storage::disk('meadowfilms')->put('films/gone/a.mp4', 'x');
+    $this->travel(2)->days();
+
+    expect(app(ComparesStorage::class)->compare())->toBe(['missing_files' => 0, 'files_without_row' => 4, 'other_sizes' => 0]);
+});
+
 test('a private file has the mode of a private file, and an image the one of an open file', function () {
-    Storage::fake('public', array_diff_key(config('filesystems.disks.public'), ['root' => 0]));
+    Storage::fake('public', ['visibility' => 'public']);
     foreach (['an image with its smaller versions', 'an image of an article', 'a file of a course', 'a film', 'the picture of an account'] as $kind) {
         makersOfEachKind()[$kind][2]($this->garden);
     }
