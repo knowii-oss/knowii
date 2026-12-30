@@ -8,6 +8,7 @@ use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiGettingStartedState;
 use App\Events\CommunityMembers\CommunityMembersChanged;
 use App\Exceptions\BusinessException;
+use App\Exceptions\PlanRefusalException;
 use App\Models\AccessGroup;
 use App\Models\CommunityInvitation;
 use App\Models\CommunityJoinBlock;
@@ -70,8 +71,9 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
 
         // 3 attempts: a deadlock or a serialization failure runs the join again. The closure writes only rows; the
         // events of the join wait for the commit. The closure answers whether the person became a member now, the groups that
-        // gave nothing because the person had them for a time before, and whether the person got no role
-        [$joined, $hadBefore, $withoutRole] = DB::transaction(static function () use ($user, $community, $invitation): array {
+        // gave nothing because the person had them for a time before, and whether the person got no role. Or the refusal of the plan, as a
+        // value: the message to the managers stays
+        $result = DB::transaction(static function () use ($user, $community, $invitation): array|PlanRefusalException {
             // The community first, then the invitation. With and without plans, the lock is the one of an invite link and of a removal:
             // two joins count one after the other, and a person who joins by two ways at once is a member for the second one.
             // A deletion of the community or of an account can still take some rows in another order; the attempts of
@@ -95,7 +97,10 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
             // Read in the transaction with a shared lock: a group or a tag deleted meanwhile is skipped, and one that is
             // read stays until the commit
             if ($joins) {
-                $gate->invited($user, $locked->expiresAt());
+                $refusal = $gate->invited($user, $locked->expiresAt());
+                if ($refusal !== null) {
+                    return $refusal;
+                }
                 $role = $locked->role !== KnowiiCommunityMemberRole::Member && $gate->freeTeam() === 0 ? KnowiiCommunityMemberRole::Member : $locked->role;
                 // The "Getting started" card of the new member is open (#1398, ADR 0083); a member already keeps their state
                 $community->users()->attach($user, ['role' => $role, 'getting_started' => KnowiiGettingStartedState::Open]);
@@ -112,6 +117,7 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
             // new attempt does not trust the model of a rolled back one
             if ($joins) {
                 CarriedMemberListChoice::applyAtJoin($community, $user);
+                $gate->joined();
             }
             // A person whom a manager removed joins again with an invitation: the block ends (#1486)
             CommunityJoinBlock::query()->where('community_id', $community->id)->where('user_id', $user->id)->delete();
@@ -119,6 +125,10 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
 
             return [$joins, $hadBefore, $joins && $role !== $locked->role];
         }, 3);
+        if ($result instanceof PlanRefusalException) {
+            throw $result;
+        }
+        [$joined, $hadBefore, $withoutRole] = $result;
 
         // The memberships and the access groups of this request are loaded again: the person is a member from now on, with
         // the groups that the invitation gave (#1398, design 3.11.1)

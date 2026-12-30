@@ -764,8 +764,11 @@ test('the migration of the invite links goes down and up again', function () {
     // The reasons for access name a link (#1452): their migration goes down before this one
     $reasons = require database_path('migrations/2026_12_30_100000_keep_the_reasons_of_an_access.php');
     $dates = require database_path('migrations/2026_12_31_200000_add_the_length_and_the_reminder_of_an_access.php');
+    // The check of the notifications names the reason of an access and the message about the members (#1910)
+    $members = require database_path('migrations/2027_01_10_100000_tell_the_managers_about_the_members.php');
     $migration = require database_path('migrations/2026_11_23_100000_create_invite_links_tables.php');
 
+    $members->down();
     $dates->down();
     $reasons->down();
     $migration->down();
@@ -777,5 +780,6 @@ test('the migration of the invite links goes down and up again', function () {
     $migration->up();
     $reasons->up();
     $dates->up();
+    $members->up();
     expect(Schema::hasTable('invite_links'))->toBeTrue()->and(Schema::hasTable('invite_link_uses'))->toBeTrue();
 });

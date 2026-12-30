@@ -55,6 +55,8 @@ enum KnowiiNotificationKind: string
     case AccessEndsSoon = 'access_ends_soon';
     // The access of the person to a group ended at its date (#1452, ADR 0088, kind 17)
     case AccessEnded = 'access_ended';
+    // A community that the person manages is nearly full or full: the number of members of its plan (#1910, ADR 0090)
+    case MemberPlaces = 'member_places';
 
     /**
      * 0 Account, 1 Needs you, 2 Following, 3 Around you (design 2.1).
@@ -63,7 +65,7 @@ enum KnowiiNotificationKind: string
     {
         return match ($this) {
             self::ModerationDecision, self::ReportResult, self::Storage => 0,
-            self::PostComment, self::CommentReply, self::Mention, self::EventComment, self::LessonComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h, self::EventReplay, self::ReportNew, self::AccessEndsSoon, self::AccessEnded => 1,
+            self::PostComment, self::CommentReply, self::Mention, self::EventComment, self::LessonComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h, self::EventReplay, self::ReportNew, self::AccessEndsSoon, self::AccessEnded, self::MemberPlaces => 1,
             self::ThreadComment, self::ThreadReply, self::SpacePost, self::SpaceChat, self::LessonNew, self::EventNew, self::EventReplayYes => 2,
         };
     }
@@ -74,7 +76,8 @@ enum KnowiiNotificationKind: string
      * group (#1393, ADR 0084). WARNING: aligned with NotificationMailItems::KINDS, which reads what these lines hold. The kinds
      * of events come with the email part of #1482 (T-24 h, T-1 h, the settle time of a change, the calendar file). The kinds of
      * level 0 have no group: their email is account mail, which no choice turns off (App\Mail\AccountNotice). A new report has
-     * none either: its email goes at once and has no switch of its own. The same for the reminder of the end of an access (#1452).
+     * none either: its email goes at once and has no switch of its own. The same for the reminder of the end of an access (#1452). A
+     * community that is nearly full or full (#1910) has an email with a group, which goes at once: no line waits for the planner.
      */
     final public function emailGroup(): ?KnowiiNotificationEmailGroup
     {
@@ -127,8 +130,8 @@ enum KnowiiNotificationKind: string
             self::ModerationDecision, self::ReportResult => 'reports:read',
             // The page of the case that the line opens
             self::ReportNew => 'moderation:read',
-            // The one of the page "Storage", which the line opens
-            self::Storage => 'communities:read',
+            // The one of the page "Storage" and of the page "Plan", which the line opens
+            self::Storage, self::MemberPlaces => 'communities:read',
             self::PostComment, self::CommentReply, self::Mention, self::ThreadComment, self::ThreadReply, self::SpacePost, self::SpaceChat,
             self::LessonNew, self::EventNew, self::EventComment, self::LessonComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h,
             self::EventReplay, self::EventReplayYes, self::AccessEndsSoon, self::AccessEnded => null,
@@ -156,7 +159,7 @@ enum KnowiiNotificationKind: string
             self::ModerationDecision => KnowiiNotificationReason::DecisionAboutYou,
             self::ReportResult => KnowiiNotificationReason::SentReport,
             self::ReportNew => KnowiiNotificationReason::ModeratesCommunity,
-            self::Storage => KnowiiNotificationReason::ManagesCommunity,
+            self::Storage, self::MemberPlaces => KnowiiNotificationReason::ManagesCommunity,
             self::AccessEndsSoon, self::AccessEnded => KnowiiNotificationReason::HasAccess,
         };
     }

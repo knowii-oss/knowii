@@ -16,6 +16,7 @@ use App\Mail\FinishSignUp;
 use App\Mail\IllegalContentReported;
 use App\Mail\MagicLink;
 use App\Mail\MailBudgetAlert;
+use App\Mail\MemberPlaces;
 use App\Mail\NeedsYou;
 use App\Mail\NewReports;
 use App\Mail\PlanNotice;
@@ -27,6 +28,7 @@ use App\Mail\StorageNotice;
 use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\CommunityPlanGrant;
+use App\Models\MemberAlert;
 use App\Models\ModerationCase;
 use App\Models\Notification;
 use App\Models\Post;
@@ -220,6 +222,27 @@ function mailPlainTextCase(string $class): array
                 'values' => 2,
                 'subject' => MAIL_PLAIN_TEXT_PRINTED.' has almost no room for new files',
                 'anchors' => [['See the files', 'https://knowii.test/community/notes/settings/storage', true]],
+            ];
+        case MemberPlaces::class:
+            $owner = $person();
+            $community = Community::factory()->create(['name' => MAIL_PLAIN_TEXT_TYPED, 'slug' => 'notes', 'owner_id' => $owner->id]);
+            plansConfigured();
+            $community->forceFill(['plan_key' => 'acorn'])->save();
+            config()->set('plans.plans.0.limits.members', 5);
+            $community->users()->attach(User::factory()->count(4)->create(), ['role' => 'member']);
+            $alert = MemberAlert::query()->create(['community_id' => $community->id, 'percent' => MemberAlert::FULL, 'used' => 5, 'most' => 5]);
+            Notification::query()->create(['user_id' => $owner->id, 'community_id' => $community->id, 'kind' => KnowiiNotificationKind::MemberPlaces, 'member_alert_id' => $alert->id, 'dedupe_key' => 'member_places:'.$alert->id]);
+
+            return [
+                'send' => $to(new MemberPlaces($owner, $alert)),
+                // The first sentence and why the email came
+                'values' => 2,
+                'subject' => MAIL_PLAIN_TEXT_PRINTED.' is full: all 5 places are in use',
+                'anchors' => [
+                    ['See the plans', 'https://knowii.test/community/notes/settings/plan', true],
+                    ['Stop emails like this', MailStopLink::for($owner, [KnowiiNotificationEmailGroup::MemberPlaces], $community)->address(), false],
+                    ['Settings', 'https://knowii.test/user/notifications', false],
+                ],
             ];
         case PlanNotice::class:
             $owner = $person();

@@ -19,7 +19,6 @@ use App\Models\Post;
 use App\Models\Space;
 use App\Models\User;
 use App\Support\ContentPreview;
-use App\Support\ModerationMessages;
 use App\Support\NotificationAccess;
 use App\Support\NotificationBundles;
 use App\Support\SpaceNotificationLevels;
@@ -116,8 +115,7 @@ final class BuildCatchUp implements BuildsCatchUp
             $space = $row->space;
             $lines[] = [
                 'kind' => 'needs_you',
-                // The whole line, for a line about a report or a decision on a report (#1480)
-                'message' => ModerationMessages::ofLine($row),
+                'message' => NotificationResource::messageOf($row),
                 'title' => NotificationResource::titleOf($row),
                 'excerpt' => NotificationResource::excerptOf($row),
                 'space' => $space === null ? null : ['cuid' => $space->cuid, 'slug' => $space->slug, 'name' => $space->name],

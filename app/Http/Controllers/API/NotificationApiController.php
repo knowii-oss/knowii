@@ -46,7 +46,9 @@ class NotificationApiController extends Controller
      * and a token needs the ability `moderation:read` too. It goes when the case is closed, or when the person may not decide on
      * it any more. The owner and the admins of a community get `storage` when its storage is nearly full or full (#1909): level 0,
      * `message` is its whole text, `target.storage_alert_cuid` is set, and a token needs the ability `communities:read` too. It
-     * comes again only after the use was under 70 %. A member whose access to a group ends gets `access_ends_soon` some
+     * comes again only after the use was under 70 %. They get `member_places` when a community with a number of members on its plan is
+     * nearly full (80 %) or full (#1910): level 1, `message` is its whole text, `target.member_alert_cuid` is there on this kind only,
+     * and a token needs `communities:read` too. Each of the two comes one time for one number. A member whose access to a group ends gets `access_ends_soon` some
      * days before, and `access_ended` when the end came (#1452): `access` holds the group and `ends_at`, null for the other
      * kinds. Each notification holds `reason`, a code that the client turns into the sentence "Why did I get this?"
      * (`wrote_post`, `wrote_comment`, `mentioned`, `follows_thread`, `space_everything`, `started_course`, `hosts_event`,

@@ -280,7 +280,7 @@ test('the settings of the notification email and its pause are documented, each 
         ->and($change['required'] ?? [])->toBe([])
         ->and(array_keys($change['properties']['quiet_hours']['properties'] ?? []))->toEqualCanonicalizing(['from', 'until'])
         ->and($change['properties']['quiet_hours']['required'] ?? [])->toBe([])
-        ->and(array_keys($change['properties']['groups']['properties'] ?? []))->toEqualCanonicalizing(['replies_and_mentions', 'direct_messages'])
+        ->and(array_keys($change['properties']['groups']['properties'] ?? []))->toEqualCanonicalizing(['replies_and_mentions', 'direct_messages', 'member_places'])
         ->and($pause)->toHaveKeys(['put', 'delete'])
         ->and($pause['put']['requestBody']['content']['application/json']['schema']['required'] ?? [])->toBe(['duration'])
         // "Stop all email from this community" names the community in its address, and takes no body

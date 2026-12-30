@@ -18,11 +18,29 @@ use Illuminate\Support\Facades\Schema;
 
 const ACCESS_DATES_MIGRATION = 'migrations/2026_12_31_200000_add_the_length_and_the_reminder_of_an_access.php';
 
+/** The migration after it changes the same check: it goes back first, and comes again last */
+const AFTER_THE_ACCESS_DATES = 'migrations/2027_01_10_100000_tell_the_managers_about_the_members.php';
+
 beforeEach(function () {
     $this->c = communityWithMembers();
     $this->club = AccessGroup::query()->create(['community_id' => $this->c['community']->id, 'name' => 'Qxdates Club']);
     AccessGroupMemberships::give($this->club, $this->c['member'], AccessReason::manual($this->c['owner']->id));
-    $this->migration = require database_path(ACCESS_DATES_MIGRATION);
+    $this->migration = new class(require database_path(ACCESS_DATES_MIGRATION), require database_path(AFTER_THE_ACCESS_DATES))
+    {
+        public function __construct(public readonly object $dates, public readonly object $last) {}
+
+        public function up(): void
+        {
+            $this->dates->up();
+            $this->last->up();
+        }
+
+        public function down(): void
+        {
+            $this->last->down();
+            $this->dates->down();
+        }
+    };
 });
 
 /**
@@ -101,7 +119,7 @@ test('the check of the one item counts every column of a notification that point
     sort($counted);
 
     expect(array_values(array_diff($keys, $around)))->toBe($counted)
-        ->and($counted)->toContain('storage_alert_id', 'access_group_grant_id');
+        ->and($counted)->toContain('storage_alert_id', 'access_group_grant_id', 'member_alert_id');
 });
 
 test('the way back and the way forward keep a line about a storage', function () {

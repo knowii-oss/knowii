@@ -10,6 +10,7 @@ use App\Enums\KnowiiInviteLinkStatus;
 use App\Events\CommunityMembers\CommunityMembersChanged;
 use App\Exceptions\BusinessException;
 use App\Exceptions\InviteLinkUnusableException;
+use App\Exceptions\PlanRefusalException;
 use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\InviteLink;
@@ -91,8 +92,8 @@ class JoinCommunityThroughInviteLink implements JoinsCommunitiesThroughInviteLin
 
         try {
             // 3 attempts: a deadlock or a serialization failure runs the join again. The closure writes only rows; the
-            // events of the join wait for the commit
-            [$community, $hadBefore] = DB::transaction(static function () use ($user, $link): array {
+            // events of the join wait for the commit. The refusal of the plan is a value: the message to the managers stays
+            $result = DB::transaction(static function () use ($user, $link): array|PlanRefusalException {
                 $gate = PlanGate::lockToCount((new Community)->forceFill(['id' => $link->community_id]));
                 $community = $gate->community;
                 // The link as it is stored now, locked until the commit: two joins at the last use take it one after the other
@@ -109,7 +110,10 @@ class JoinCommunityThroughInviteLink implements JoinsCommunitiesThroughInviteLin
                 if ($community->joinBlocks()->where('user_id', $user->id)->exists()) {
                     throw new BusinessException(InviteLinkTexts::BLOCKED);
                 }
-                $gate->member(hasLink: true);
+                $refusal = $gate->member(hasLink: true);
+                if ($refusal !== null) {
+                    return $refusal;
+                }
 
                 // The "Getting started" card of the new member is open (#1398, ADR 0083)
                 $community->users()->attach($user, ['role' => KnowiiCommunityMemberRole::Member, 'getting_started' => KnowiiGettingStartedState::Open]);
@@ -126,6 +130,7 @@ class JoinCommunityThroughInviteLink implements JoinsCommunitiesThroughInviteLin
                 $hadBefore = JoinGrants::apply($community, $user, $groups, $tags, isNew: true, given: AccessReason::inviteLink($locked->id)->forDays($locked->access_days), givenIds: $givenIds);
                 // The choice that an invitation carries applies at every way to join (#1396, ADR 0079)
                 CarriedMemberListChoice::applyAtJoin($community, $user);
+                $gate->joined();
 
                 return [$community, $hadBefore];
             }, 3);
@@ -133,6 +138,10 @@ class JoinCommunityThroughInviteLink implements JoinsCommunitiesThroughInviteLin
             // The community was deleted at this moment, and its links with it
             throw new InviteLinkUnusableException;
         }
+        if ($result instanceof PlanRefusalException) {
+            throw $result;
+        }
+        [$community, $hadBefore] = $result;
 
         // The memberships and the access groups of this request are loaded again: the person is a member from now on, with
         // the groups that the join gave (#1398, design 3.11.1)

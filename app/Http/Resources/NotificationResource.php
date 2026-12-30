@@ -11,6 +11,7 @@ use App\Models\Notification;
 use App\Models\Page;
 use App\Models\Post;
 use App\Support\ContentPreview;
+use App\Support\MemberAlertMessages;
 use App\Support\ModerationMessages;
 use App\Support\Rooms\RoomSessions;
 use App\Support\StorageMessages;
@@ -52,9 +53,7 @@ class NotificationResource extends AbstractKnowiiJsonResource
             'others_count' => $notification->getAttributes()['others_count'] ?? 0,
             // The live posts, comments, replies or lessons that a bundled row holds (set by the list)
             'items_count' => $notification->getAttributes()['items_count'] ?? 0,
-            // The whole line, for a line about a report or a decision on a report (#1480), and about a full storage (#1909): the
-            // client writes no sentence of its own. Null for the other kinds
-            'message' => ModerationMessages::ofLine($notification) ?? StorageMessages::ofLine($notification),
+            'message' => self::messageOf($notification),
             // The marker of a deleted post or comment shows nothing of the old content (#1344)
             'title' => self::titleOf($notification),
             'excerpt' => self::excerptOf($notification),
@@ -79,6 +78,15 @@ class NotificationResource extends AbstractKnowiiJsonResource
             'created_at' => $notification->created_at,
             'updated_at' => $notification->updated_at,
         ];
+    }
+
+    /**
+     * The whole line, for a line about a report or a decision on a report (#1480), a full storage (#1909) and a full community (#1910): the
+     * client writes no sentence of its own. Null for the other kinds. Also used by the "Catch up" lines
+     */
+    public static function messageOf(Notification $notification): ?string
+    {
+        return ModerationMessages::ofLine($notification) ?? StorageMessages::ofLine($notification) ?? MemberAlertMessages::ofLine($notification);
     }
 
     /**
@@ -112,7 +120,7 @@ class NotificationResource extends AbstractKnowiiJsonResource
     /**
      * What the client needs to open the exact item (also used by the "Catch up" lines, #1476)
      *
-     * @return array{post_slug: ?string, post_cuid: ?string, comment_cuid: ?string, chat_message_cuid: ?string, thread_cuid: ?string, resource_cuid: ?string, resource_slug: ?string, page_slug: ?string, event_cuid: ?string, event_slug: ?string, report_cuid: ?string, decision_cuid: ?string, moderation_case_cuid: ?string, storage_alert_cuid: ?string, access_group_cuid: ?string}
+     * @return array{post_slug: ?string, post_cuid: ?string, comment_cuid: ?string, chat_message_cuid: ?string, thread_cuid: ?string, resource_cuid: ?string, resource_slug: ?string, page_slug: ?string, event_cuid: ?string, event_slug: ?string, report_cuid: ?string, decision_cuid: ?string, moderation_case_cuid: ?string, storage_alert_cuid: ?string, access_group_cuid: ?string, member_alert_cuid?: string}
      */
     public static function targetOf(Notification $notification): array
     {
@@ -145,6 +153,8 @@ class NotificationResource extends AbstractKnowiiJsonResource
             'storage_alert_cuid' => $notification->storageAlert?->cuid,
             // The group of a line about the end of an access (#1452): "Your access" on the page about the community opens it
             'access_group_cuid' => $notification->accessGroupGrant?->accessGroup->cuid,
+            // A message about the members of the community (#1910): its page "Plan" opens it. Only a line of this kind has the key
+            ...$notification->memberAlert === null ? [] : ['member_alert_cuid' => $notification->memberAlert->cuid],
         ];
     }
 

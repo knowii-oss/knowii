@@ -25,8 +25,8 @@ final readonly class NotificationMailChoices
     public const array RHYTHM_GROUPS = [KnowiiNotificationEmailGroup::RepliesAndMentions, KnowiiNotificationEmailGroup::DirectMessages];
 
     /**
-     * The groups that the settings turn on and off: the ones whose email is part of the plan of #1393. The slice of another
-     * group adds it here, so the settings never offer a switch for an email that does not exist
+     * The groups that the settings of every account turn on and off: the ones whose email is part of the plan of #1393. The slice of
+     * another group adds it here, so the settings never offer a switch for an email that does not exist
      *
      * @var list<KnowiiNotificationEmailGroup>
      */
@@ -45,6 +45,17 @@ final readonly class NotificationMailChoices
         public array $stoppedGroups = [],
         public array $stoppedCommunityIds = [],
     ) {}
+
+    /**
+     * The groups that the settings of this account turn on and off. The one about the places for members (#1910) is there for a person who
+     * can get its email: they manage a community, on an instance with plans
+     *
+     * @return list<KnowiiNotificationEmailGroup>
+     */
+    public static function settingsGroupsOf(User $user): array
+    {
+        return MemberAlerts::concern($user) ? [...self::SETTINGS_GROUPS, KnowiiNotificationEmailGroup::MemberPlaces] : self::SETTINGS_GROUPS;
+    }
 
     /**
      * The time zone of an account. An account without one has the time zone of the instance (ADR 0048)

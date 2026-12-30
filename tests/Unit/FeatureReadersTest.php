@@ -85,6 +85,8 @@ test('a switch never decides who reads: only these files ask for one', function 
         'app/Support/GettingStarted.php',
         'app/Support/Landing.php',
         'app/Support/LegalPages.php',
+        // Whether a person has the switch of the emails about the members: only on an instance with plans (#1910)
+        'app/Support/MemberAlerts.php',
         // The gate of the plans, which an action asks before something new, and its words (#1910)
         'app/Support/PlanGate.php',
         'app/Support/PlanRefusals.php',
@@ -114,6 +116,8 @@ test('a limit is asked where the room is given and where the managers read it, a
         // How much a community uses of each one (#1910)
         'app/Support/CommunityUse.php',
         'app/Support/Features.php',
+        // The messages to the managers about the members: none without a limit (#1910)
+        'app/Support/MemberAlerts.php',
         // The gate of a new space, and its words (#1910)
         'app/Support/PlanGate.php',
         'app/Support/PlanRefusals.php',

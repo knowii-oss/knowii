@@ -22,8 +22,9 @@ use Illuminate\Support\Facades\Schema;
 
 const ACCESS_REASONS_MIGRATION = 'migrations/2026_12_30_100000_keep_the_reasons_of_an_access.php';
 
-/** The migration after it that needs its table: it goes back first, and comes again last */
+/** The migrations after it that need its table, or the check of the notifications that names it: they go back first, and come again last */
 const AFTER_THE_REASONS_MIGRATION = 'migrations/2026_12_31_200000_add_the_length_and_the_reminder_of_an_access.php';
+const AFTER_THE_DATES_MIGRATION = 'migrations/2027_01_10_100000_tell_the_managers_about_the_members.php';
 
 beforeEach(function () {
     $this->c = communityWithMembers();
@@ -36,18 +37,20 @@ beforeEach(function () {
     $this->elsewhere = $group('Qxmove Elsewhere', $this->other['community']->id);
     $this->space = Space::factory()->create(['community_id' => $this->community->id, 'type' => KnowiiSpaceType::Discussion, 'visibility' => KnowiiSpaceVisibility::Groups]);
     $this->space->accessGroups()->attach($this->club);
-    $this->migration = new class(require database_path(ACCESS_REASONS_MIGRATION), require database_path(AFTER_THE_REASONS_MIGRATION))
+    $this->migration = new class(require database_path(ACCESS_REASONS_MIGRATION), require database_path(AFTER_THE_REASONS_MIGRATION), require database_path(AFTER_THE_DATES_MIGRATION))
     {
-        public function __construct(public readonly object $reasons, public readonly object $after) {}
+        public function __construct(public readonly object $reasons, public readonly object $after, public readonly object $last) {}
 
         public function up(): void
         {
             $this->reasons->up();
             $this->after->up();
+            $this->last->up();
         }
 
         public function down(): void
         {
+            $this->last->down();
             $this->after->down();
             $this->reasons->down();
         }
