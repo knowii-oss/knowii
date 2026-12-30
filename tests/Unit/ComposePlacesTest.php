@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Files\PlaceMark;
 use App\Support\Files\PlaceSettings;
 use Spatie\Backup\Tasks\Backup\FileSelection;
 
@@ -66,6 +67,10 @@ test('the backup of the application leaves the other disks out, also one with a 
     } finally {
         exec('rm -rf '.escapeshellarg($root));
     }
+});
+
+test('the backup of the guide looks for the mark of the disk by its name', function () {
+    expect(placesOfTheRepository('SELF_HOSTING.md'))->toContain('test -f /srv/knowii-places/disk2/'.PlaceMark::FILE.' && sudo tar czf ');
 });
 
 test('the configuration of the backup names the folder of the places', function () {

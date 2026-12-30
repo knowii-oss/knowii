@@ -92,7 +92,7 @@ final class CheckPlace implements ChecksPlaces
             // A typing mistake: no file is lost
             $names = array_keys(config()->array('filesystems.added_places', []));
 
-            return $refused("The place \"{$place}\" is not in the settings. ".($names === [] ? 'STORAGE_PLACES is empty.' : 'STORAGE_PLACES has: '.implode(', ', $names).'.'));
+            return $refused("The place \"{$place}\" is not in the settings. ".($names === [] ? 'STORAGE_PLACES is empty.' : 'STORAGE_PLACES has: '.implode(', ', $names).'.').' After a change of .env, make the containers again, or run php artisan config:cache.');
         }
         $state = PlaceState::of($place);
         $folder = PlaceFolder::of($place);
@@ -105,7 +105,8 @@ final class CheckPlace implements ChecksPlaces
         }
         $row = StoragePlace::query()->where('name', $place)->first();
         $mark = PlaceMark::read($folder->root);
-        $isNew = $row === null && $mark === null;
+        // A name that nothing uses any more can have a new disk. The one of before had its last file deleted
+        $isNew = $mark === null && ($row === null || ! isset(PlacesInUse::all()[$place]));
         if (! $state->writes && ! $isNew && (! $take || ($row !== null && $row->holds !== self::holds($place)))) {
             return $refused((string) $state->problem);
         }

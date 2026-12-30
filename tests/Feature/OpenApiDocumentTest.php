@@ -427,6 +427,19 @@ test('the stored film of a replay is documented as a film, whole or a part of it
         ->and(array_column($film['parameters'] ?? [], 'in', 'name'))->toMatchArray(['film' => 'query', 'download' => 'query']);
 });
 
+test('the four operations with a stored file document the answer of a disk that is away (#1943)', function () {
+    $paths = openApiDocument()['paths'];
+    $space = '/v1/communities/{community}/spaces/{space}';
+    $operations = [
+        $paths[$space.'/materials']['post'], $paths[$space.'/materials/{material}/download']['get'], $paths[$space.'/events/{event}/replay/film']['get'],
+        array_find($paths, static fn (array $_, string $path): bool => str_contains($path, 'free-preview') && str_ends_with($path, '/materials/{material}/download'))['get'],
+    ];
+
+    foreach ($operations as $operation) {
+        expect($operation['responses'][503]['description'] ?? '')->toContain('storage_unavailable');
+    }
+});
+
 test('the routes of the comments of an event are documented, with their body and no reaction on the event itself (#1516)', function () {
     $paths = openApiDocument()['paths'];
     $event = '/v1/communities/{community}/spaces/{space}/events/{event}';

@@ -6,6 +6,7 @@ use App\Contracts\Files\ListsPlaces;
 use App\Enums\KnowiiSpaceType;
 use App\Models\StoragePlace;
 use App\Support\AdvisoryLocks;
+use App\Support\ByteSizes;
 use App\Support\Files\FilePlaces;
 use App\Support\Files\PlaceFolder;
 use App\Support\Files\PlaceMark;
@@ -117,6 +118,7 @@ test('a check takes away what an older one left, and never follows a link', func
 test('a later check that fails keeps the place in the list, with its problem', function () {
     ($this->check)();
     $row = StoragePlace::query()->sole();
+    DB::table('communities')->where('id', communityWithMembers()['community']->id)->update(['films_place' => 'disk2']);
     OtherDisk::goAway();
 
     expect(($this->check)())->toContain('has no mark')->and($row->fresh()->problem)->toContain('has no mark')->and($row->fresh()->problem_from)->toBe(gethostname())
@@ -186,9 +188,9 @@ test('a second check at the same time waits for nobody, writes nothing, and call
     } finally {
         DB::purge('second_check');
     }
-    // A check that ends gives its place back, also one that failed
-    OtherDisk::goAway();
-    expect(($this->check)())->toContain('has no mark');
+    // A check that ends lets the next one run, also one that failed
+    config()->set('app.url', 'https://new.example.org');
+    expect(($this->check)())->toContain('only reads there');
     $other = DB::connection('second_check');
     expect($other->selectOne('select pg_try_advisory_lock(?, ?) as locked', [AdvisoryLocks::PLACE_CHECK, 0])->locked)->toBeTrue();
     DB::purge('second_check');
@@ -218,6 +220,18 @@ test('root does not check a disk for the user of the application', function () {
     expect(($this->check)())->toContain('Run this command as the user of the application, not as root')->toContain("sudo -u '#".fileowner(storage_path('app'))."' php artisan storage:check disk2")
         ->and(StoragePlace::query()->count())->toBe(0)->and(OtherDisk::everythingIn($this->root))->toBe([]);
 })->skip(fn (): bool => fileowner(storage_path('app')) === 0, 'The user of the application is root here');
+
+test('a name that nothing uses can have a new disk, and one that has a file cannot', function () {
+    ($this->check)();
+    $mark = StoragePlace::query()->sole()->mark;
+    $c = communityWithMembers();
+    DB::table('communities')->where('id', $c['community']->id)->update(['films_place' => 'disk2']);
+    unlink($this->root.'/'.PlaceMark::FILE);
+    expect(($this->check)())->toContain('its folder has no mark')->and(StoragePlace::query()->sole()->mark)->toBe($mark);
+
+    DB::table('communities')->update(['films_place' => 'replays']);
+    expect(($this->check)())->toBeNull()->and(StoragePlace::query()->sole()->mark)->not->toBe($mark)->and(PlaceMark::read($this->root)->is(StoragePlace::query()->sole()->mark))->toBeTrue();
+});
 
 test('one disk is one place, also with two folders', function () {
     ($this->check)();
@@ -274,6 +288,8 @@ test('the list says what is at each place, what names it, and when it can go', f
     config()->set('filesystems.places_of_new_communities', ['films' => 'disk2']);
     expect($line('disk2'))->toMatchArray(['settings' => ['STORAGE_FILMS'], 'canGo' => false]);
 
+    $address = config('app.url');
+    $space = static fn (string $name): string => ByteSizes::inWords((int) $line($name)['freeBytes']).' of '.ByteSizes::inWords((int) $line($name)['totalBytes']);
     // A new address of the instance: it only reads. A disk that is away: the free space of its folder is the one of the server
     config()->set('app.url', 'https://new.example.org');
     expect($line('disk2'))->toMatchArray(['state' => 'only reads'])->and($line('disk2')['freeBytes'])->toBeGreaterThan(0);
@@ -287,6 +303,18 @@ test('the list says what is at each place, what names it, and when it can go', f
     // A place that left the settings while a community names it
     DB::table('communities')->where('id', $c['community']->id)->update(['films_place' => 'disk9']);
     expect($line('disk9'))->toMatchArray(['isAdded' => true, 'state' => 'closed', 'communities' => 1, 'canGo' => false]);
+    $this->artisan('storage:places')->expectsTable(['Place', 'State', 'Files', 'Size', 'Space left', 'New files of'], [
+        ['public', 'open', '0', '0 KB', $space('public'), '1 community'],
+        ['local', 'open', '0', '0 KB', $space('local'), '1 community'],
+        ['replays', 'open', '0', '0 KB', $space('replays'), ''],
+        ['disk2', 'closed', '0', '0 KB', '', ''],
+        ['disk9', 'closed', '0', '0 KB', '', '1 community'],
+    ]);
+    OtherDisk::comeBack();
+    OtherDisk::settings();
+    config()->set('app.url', $address);
+    config()->set('filesystems.places_of_new_communities', ['course_files' => 'disk2', 'films' => 'disk2']);
+    $this->artisan('storage:places')->expectsOutputToContain('| disk2   | open   | 0     | 0 KB | '.$space('disk2').' | new ones (STORAGE_COURSE_FILES), new ones (STORAGE_FILMS)');
     // Its files are lost for nobody: the check says how to have them back. A name that nothing knows is a typing mistake
     $this->artisan('storage:check', ['place' => 'disk9'])->expectsOutputToContain('Write it in STORAGE_PLACES again: files are there.')->assertFailed();
     config()->set('filesystems.added_places', []);

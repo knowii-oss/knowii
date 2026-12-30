@@ -56,8 +56,8 @@ test('the health check names a place that left the settings while files are ther
     OtherDisk::open();
     config()->set('filesystems.added_places', []);
     config()->set('filesystems.places', array_diff_key(config('filesystems.places'), ['disk2' => 0]));
-    expect(StorageCheck::applies())->toBeTrue()->and(StorageCheck::problem())->toBeNull();
+    expect(StorageCheck::applies())->toBeFalse()->and(StorageCheck::problem())->toBeNull();
 
     DB::table('communities')->where('id', communityWithMembers()['community']->id)->update(['films_place' => 'disk2']);
-    expect(StorageCheck::problem())->toBe('The place "disk2" is not in the settings, and 1 community names it. Write it in STORAGE_PLACES again.');
+    expect(StorageCheck::applies())->toBeTrue()->and(StorageCheck::problem())->toBe('The place "disk2" is not in the settings, and 1 community names it. Write it in STORAGE_PLACES again.');
 });
