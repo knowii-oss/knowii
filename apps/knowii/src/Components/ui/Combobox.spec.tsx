@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ComboboxOption } from './Combobox';
-import { comboboxOptionMatches } from './Combobox';
+import { Combobox, comboboxOptionMatches } from './Combobox';
 
 // The default filter of the Combobox (#1666). The keyboard path, the pinned values, the status and the limit of the
 // list are the stories of Combobox.stories.tsx (stories.spec.tsx runs them).
@@ -9,6 +11,18 @@ const brussels: ComboboxOption<string> = { value: 'Europe/Brussels', label: 'Bru
 const newYork: ComboboxOption<string> = { value: 'America/New_York', label: 'New York, America (UTC-5)', keywords: ['America/New_York'] };
 const saoPaulo: ComboboxOption<string> = { value: 'sao-paulo', label: 'São Paulo' };
 const described: ComboboxOption<string> = { value: 'jp-tyo', label: 'Tokyo', description: 'Japan Standard Time' };
+
+describe('the search text of the Combobox (#1910)', () => {
+  it('is given at each key, and is empty when the list closes', async () => {
+    const onSearch = vi.fn();
+    render(<Combobox aria-label="Time zone" options={[brussels, newYork]} value={null} onChange={vi.fn()} onSearch={onSearch} />);
+    await userEvent.type(screen.getByRole('combobox', { name: 'Time zone' }), 'br');
+    expect(onSearch.mock.calls).toEqual([['b'], ['br']]);
+
+    await userEvent.keyboard('{Escape}');
+    expect(onSearch).toHaveBeenLastCalledWith('');
+  });
+});
 
 describe('the default filter of the Combobox (#1666)', () => {
   it.each([

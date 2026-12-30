@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import type { Community, CommunityMember, CommunityRole, Paginated } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient, secondFactorIsOn } from '@knowii/common';
+import { Toaster } from '@/Components/ui';
 import TransferOwnershipForm from './TransferOwnershipForm';
 
 const member = (cuid: string, name: string, role: CommunityRole): CommunityMember => ({
@@ -48,6 +49,7 @@ interface FormProps {
 const form = (props: FormProps = {}) => (
   <AppDataProvider>
     <TransferOwnershipForm communityCuid="c1" communityName="Tests" onTransferred={onTransferred} {...props} />
+    <Toaster />
   </AppDataProvider>
 );
 
@@ -122,6 +124,8 @@ describe('TransferOwnershipForm', () => {
     await waitFor(() => expect(transfer).toHaveBeenCalledWith('c1', { member: 'u', password: 'secret' }));
     await waitFor(() => expect(onTransferred).toHaveBeenCalledExactlyOnceWith(false));
     expect(within(dialog).queryByLabelText(CODE_LABEL)).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('region', { name: 'Status messages' })).toHaveTextContent('Ursula now owns Tests');
   });
 
   const AS_A_MEMBER = 'You become a member, because the team has no free place on this plan. You cannot manage this community any more.';
@@ -135,9 +139,16 @@ describe('TransferOwnershipForm', () => {
       .spyOn(knowiiApiClient.communities, 'transferOwnership')
       .mockResolvedValue({ ok: true, message: '', data: { cuid: 'c1' } as Community });
     renderForm({ isTeamFull: true });
+    expect(screen.getByText(/Else you become a member, because the team has no free place\./)).toBeInTheDocument();
     const dialog = await openDialog();
 
     await choose(dialog, name);
+    // A screen reader hears the choice
+    expect(
+      within(dialog)
+        .getByText(/becomes the owner of/)
+        .closest('[role="status"]'),
+    ).not.toBeNull();
     expect(within(dialog).queryByText(AS_A_MEMBER) !== null).toBe(isMember);
     expect(within(dialog).queryByText('You become an admin.') !== null).toBe(!isMember);
     await send(dialog);
@@ -169,10 +180,17 @@ describe('TransferOwnershipForm', () => {
     expect(onTeamFull).toHaveBeenCalledTimes(1);
     expect(onTransferred).not.toHaveBeenCalled();
 
+    // The answer was about Ursula. An admin leaves a place, and the error goes with the other choice
+    await choose(dialog, /^Alan/);
+    expect(within(dialog).getByText('You become an admin.')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+    await choose(dialog, /^Ursula/);
+    expect(within(dialog).getByText(AS_A_MEMBER)).toBeInTheDocument();
+
     transfer.mockResolvedValueOnce({ ok: true, message: '', data: { cuid: 'c1' } as Community });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Transfer' }));
     await waitFor(() => expect(transfer).toHaveBeenLastCalledWith('c1', { member: 'u', password: 'secret', accept_member_role: true }));
-    await waitFor(() => expect(onTransferred).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onTransferred).toHaveBeenCalledExactlyOnceWith(true));
   });
 
   it('forgets that the team was full when a place comes free', async () => {
@@ -184,7 +202,8 @@ describe('TransferOwnershipForm', () => {
     });
     const view = renderForm();
     const dialog = await openDialog();
-    await choose(dialog, /^Ursula/);
+    // A member meanwhile: the list still says "Moderator"
+    await choose(dialog, /^Margaret/);
     await send(dialog);
     expect(await within(dialog).findByText(AS_A_MEMBER)).toBeInTheDocument();
 
@@ -222,9 +241,82 @@ describe('TransferOwnershipForm', () => {
     // Never the name of a person who is gone, in the list or over the password
     expect(within(dialog).queryByText(/becomes the owner of/) !== null).toBe(isListed);
     await userEvent.click(field);
-    await screen.findByRole('option', { name: /^Alan/ });
+    const alan = await screen.findByRole('option', { name: /^Alan/ });
     expect(screen.queryByRole('option', { name: /^Ursula/ }) !== null).toBe(isListed);
     expect(onTransferred).not.toHaveBeenCalled();
+    // The error is about the person before
+    await userEvent.click(alan);
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('finds a person of a small community by the first letters, and says that a search is under way in a large one', async () => {
+    const list = vi.mocked(knowiiApiClient.communities.members.list);
+    const view = renderForm();
+    let dialog = await openDialog();
+    await userEvent.type(await newOwnerField(dialog), 'urs');
+    expect(await screen.findAllByRole('option')).toHaveLength(1);
+    expect(screen.getByRole('option', { name: /^Ursula/ })).toBeInTheDocument();
+    view.unmount();
+
+    list.mockImplementation((_community, _limit, _offset, search) =>
+      search === undefined ? Promise.resolve({ ok: true, message: '', data: page(everyone, 100) }) : new Promise(() => undefined),
+    );
+    renderForm();
+    dialog = await openDialog();
+    await userEvent.type(await newOwnerField(dialog), 'zoe');
+    expect((await screen.findAllByText('Searching…')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('No member has this name or username')).not.toBeInTheDocument();
+  });
+
+  it('finds a person by the username', async () => {
+    vi.spyOn(knowiiApiClient.communities.members, 'list').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: page([...everyone, { ...member('n', 'Nele Brandt', 'member'), username: 'greenhouse' }]),
+    });
+    renderForm();
+    const dialog = await openDialog();
+    const field = await newOwnerField(dialog);
+    for (const words of ['greenhouse', '@greenhouse']) {
+      await userEvent.clear(field);
+      await userEvent.type(field, words);
+      expect(await screen.findAllByRole('option')).toHaveLength(1);
+      expect(screen.getByRole('option', { name: /^Nele Brandt/ })).toBeInTheDocument();
+    }
+  });
+
+  it('keeps nothing of a try after the close', async () => {
+    vi.spyOn(knowiiApiClient.communities, 'transferOwnership').mockResolvedValue({
+      ok: false,
+      status: 400,
+      message: 'Invalid',
+      errors: {
+        accept_member_role: ['No place'],
+        password: ['The password is not correct. Try again.'],
+        code: ['The code is not correct.'],
+      },
+    });
+    renderForm({ twoFactor: true });
+    const dialog = await openDialog();
+    await choose(dialog, /^Ursula/);
+    await userEvent.type(within(dialog).getByLabelText(CODE_LABEL), '123456');
+    await send(dialog);
+    // The first field with an error, from the top
+    await waitFor(() => expect(within(dialog).getByLabelText('Your password, to confirm')).toHaveFocus());
+    expect(within(dialog).getByText(AS_A_MEMBER)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    const again = await openDialog();
+    const field = await newOwnerField(again);
+    expect(field).toHaveValue('');
+    expect(within(again).getByLabelText('Your password, to confirm')).toHaveValue('');
+    expect(within(again).getByLabelText(CODE_LABEL)).toHaveValue('');
+    expect(within(again).queryByRole('alert')).not.toBeInTheDocument();
+    expect(within(again).queryByText(/becomes the owner of/)).not.toBeInTheDocument();
+    // What the server said about Ursula is over too
+    await choose(again, /^Ursula/);
+    expect(within(again).getByText('You become an admin.')).toBeInTheDocument();
   });
 
   it('keeps the choice and the focus of the first field while the form is sent', async () => {
@@ -367,6 +459,17 @@ describe('TransferOwnershipForm', () => {
     expect(code).toHaveAttribute('aria-invalid', 'true');
     expect(code).toHaveAccessibleDescription('Enter the code of your authenticator app or a recovery code.');
     expect(onTransferred).not.toHaveBeenCalled();
+
+    // The page did not know the second factor, the server does
+    await userEvent.type(code, '123456');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Transfer' }));
+    await waitFor(() =>
+      expect(knowiiApiClient.communities.transferOwnership).toHaveBeenLastCalledWith('c1', {
+        member: 'a',
+        password: 'secret',
+        code: '123456',
+      }),
+    );
   });
 
   it('asks for a new owner before it calls the API (#1339)', async () => {
@@ -389,7 +492,8 @@ describe('TransferOwnershipForm', () => {
       message: 'Invalid',
       errors: { password: ['The password is not correct. Try again.'] },
     });
-    renderForm();
+    const onTeamFull = vi.fn();
+    renderForm({ onTeamFull });
     const dialog = await openDialog();
 
     await choose(dialog, /^Alan/);
@@ -402,6 +506,12 @@ describe('TransferOwnershipForm', () => {
     expect(password).toHaveAttribute('aria-invalid', 'true');
     expect(password).toHaveAccessibleDescription('The password is not correct. Try again.');
     expect(onTransferred).not.toHaveBeenCalled();
+    // Nothing about the team
+    expect(onTeamFull).not.toHaveBeenCalled();
+    expect(within(dialog).getByText('You become an admin.')).toBeInTheDocument();
+    // Another person changes nothing about the password
+    await choose(dialog, /^Grace/);
+    expect(within(dialog).getByText('The password is not correct. Try again.')).toBeInTheDocument();
   });
 
   it.each([

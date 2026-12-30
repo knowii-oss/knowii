@@ -238,6 +238,7 @@ describe('the line about a full community, for the people who manage it (#1910)'
       '/communities.plan?communitySlug=knowii',
     );
     expect(lineOf(text).querySelector('[data-line-icon="members"]')).toHaveAttribute('aria-hidden', 'true');
+    expect(lineOf(text).querySelector('[data-line-icon="members"] svg')).not.toBeNull();
     expect(lineOf(text)).not.toHaveTextContent('Deleted member');
     await user.click(within(lineOf(text)).getByRole('button', { name: `More for: ${text}` }));
     await user.click(screen.getByRole('menuitem', { name: 'Why did I get this?' }));

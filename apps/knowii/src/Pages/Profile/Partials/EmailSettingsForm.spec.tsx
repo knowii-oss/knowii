@@ -237,6 +237,12 @@ describe('the email settings of a member (#1393)', () => {
 
       expect(save).toHaveBeenCalledExactlyOnceWith({ groups: { member_places: false } });
       expect(toggle('Places for members')).not.toBeChecked();
+
+      // The person manages no community any more when the answer comes: the switch stays under their hand
+      save.mockResolvedValue(accepts({ groups: stored.groups }));
+      await userEvent.click(toggle('Places for members'));
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+      expect(toggle('Places for members')).toBeChecked();
     });
 
     it.each([

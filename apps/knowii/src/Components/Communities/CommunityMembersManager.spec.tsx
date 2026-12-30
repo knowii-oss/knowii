@@ -300,7 +300,9 @@ describe('CommunityMembersManager', () => {
       await screen.findByText('Ursula');
       await choose('Role of Margaret: Moderator', 'Member');
       const question = await screen.findByRole('dialog', { name: 'Take the role away from Margaret?' });
-      expect(question).toHaveAccessibleDescription(/You cannot give it back on this plan/);
+      expect(question).toHaveAccessibleDescription(
+        'They become a member. You cannot give it back on this plan, because the team has more people than places.',
+      );
       expect(update).not.toHaveBeenCalled();
 
       await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
@@ -317,6 +319,9 @@ describe('CommunityMembersManager', () => {
       // They stay in the team: no question
       await choose('Role of Alan: Admin', 'Moderator');
       expect(await screen.findByRole('button', { name: 'Role of Alan: Moderator' })).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      // Nor for a person who had no role
+      await choose('Role of Ursula: Member', 'Member');
       expect(screen.queryByRole('dialog')).toBeNull();
     });
 
