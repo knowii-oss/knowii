@@ -971,8 +971,8 @@ final class ExportCommunity implements ExportsCommunities
         if (! $this->withFilms || $film?->path === null || $film->disk === null) {
             return null;
         }
-        $path = FilePlaces::find($film->disk, $film->path) === null ? '' : FilePlaces::pathOnThisServer($film->disk, $film->path) ?? '';
-        if (! is_file($path) || ! is_readable($path)) {
+        $path = FilePlaces::readablePath($film->disk, $film->path);
+        if ($path === null) {
             $this->missingFilms[] = $event->cuid;
 
             return null;
@@ -995,15 +995,12 @@ final class ExportCommunity implements ExportsCommunities
             return null;
         }
 
-        $file = FilePlaces::find($disk, $path);
-        if ($file === null) {
+        $copy = $this->workDirectory.'/file-'.count($this->files);
+        if (FilePlaces::find($disk, $path)?->copyTo($copy) !== true) {
             return null;
         }
 
         $entry = 'files/'.$folder.'/'.$cuid.'-'.basename($path);
-        $copy = $this->workDirectory.'/file-'.count($this->files);
-        $file->copyTo($copy);
-
         $this->files[$entry] = $copy;
 
         return $entry;
@@ -1025,7 +1022,7 @@ final class ExportCommunity implements ExportsCommunities
                 clearstatcache(true, $film['file']);
                 try {
                     // The place can be away since the film was found: this stops the export
-                    $isThere = FilePlaces::find($film['place'], $film['path']) !== null;
+                    $isThere = FilePlaces::readablePath($film['place'], $film['path']) !== null;
                 } catch (StorageUnavailableException $e) {
                     // Without this, the end of the object writes a file with the films until here
                     $zip->unchangeAll();
@@ -1033,7 +1030,7 @@ final class ExportCommunity implements ExportsCommunities
 
                     throw $e;
                 }
-                if ($isThere && is_file($film['file']) && is_readable($film['file'])) {
+                if ($isThere) {
                     throw new RuntimeException('Cannot read the film of the event '.basename($entry, '.mp4').' for the export file');
                 }
                 $this->missingFilms[] = basename($entry, '.mp4');

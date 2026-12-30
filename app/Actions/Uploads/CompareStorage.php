@@ -13,6 +13,7 @@ use App\Models\Replay;
 use App\Models\Upload;
 use App\Support\CommunityResourceFiles;
 use App\Support\Files\FilePlaces;
+use App\Support\Files\PlaceState;
 use App\Support\Films\MediaDisk;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -72,14 +73,22 @@ final class CompareStorage implements ComparesStorage
             Log::warning('The storage and the files were not compared at each place', $notCompared);
         }
 
-        $atAddedPlaces = [];
-        foreach ($comparisons as ['disk' => $disk, 'found' => ['files_without_row' => $paths]]) {
-            if ($paths !== [] && FilePlaces::isAdded($disk)) {
-                $atAddedPlaces[$disk] = [...$atAddedPlaces[$disk] ?? [], ...$paths];
+        [$atAddedPlaces, $onlyRead] = [[], []];
+        foreach ($comparisons as ['disk' => $disk, 'found' => ['missing_files' => $missing, 'files_without_row' => $more]]) {
+            if (! FilePlaces::isAdded($disk)) {
+                continue;
+            }
+            // Two instances can see one disk. The files that only the other one knows are in no list of this one: nobody deletes them
+            $state = $more === [] ? null : PlaceState::of($disk);
+            if ($state?->writes === false) {
+                [$more, $onlyRead[$disk]] = [[], (string) $state->problem];
+            }
+            foreach (array_filter(['missing_files' => $missing, 'files_without_row' => $more]) as $kind => $paths) {
+                $atAddedPlaces[$disk][$kind] = [...$atAddedPlaces[$disk][$kind] ?? [], ...$paths];
             }
         }
 
-        return [...$counts, ...($notCompared === [] ? [] : ['not_compared' => $notCompared]), ...($atAddedPlaces === [] ? [] : ['at_added_places' => $atAddedPlaces])];
+        return [...$counts, ...array_filter(['not_compared' => $notCompared, 'only_read' => $onlyRead, 'at_added_places' => $atAddedPlaces])];
     }
 
     /**

@@ -6,6 +6,7 @@ use App\Contracts\Files\ChecksPlaces;
 use App\Support\ByteSizes;
 use App\Support\Files\FilePlaces;
 use App\Support\Files\PlaceFolder;
+use App\Support\Files\PlaceState;
 use App\Support\Files\StorageCheck;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -22,7 +23,8 @@ class StorageCheckCommand extends Command
     {
         $place = $this->argument('place');
         $take = (bool) $this->option('take');
-        if ($take && FilePlaces::isAdded($place)) {
+        // Without a folder there is nothing to take: the check says why
+        if ($take && FilePlaces::isAdded($place) && PlaceState::of($place)->opens) {
             ['there' => $there, 'named' => $named, 'whose' => $whose] = $checks->filesThere($place);
             $this->line('The folder has '.number_format($there).' of the '.number_format($named)." files that the database names at the place \"{$place}\".");
             if ($whose !== '') {

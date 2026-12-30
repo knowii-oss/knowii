@@ -37,7 +37,7 @@ final readonly class PlaceState
             return FilePlaces::has($place)
                 // The places of today have no mark: they are folders of the instance
                 ? new self($place, true, true, true, null)
-                : self::away($place, "The place \"{$place}\" is not in the settings. Write it in STORAGE_PLACES again: files are there.");
+                : self::away($place, "The place \"{$place}\" is not in the settings. Write it in STORAGE_PLACES again: files are there. ".PlaceSettings::READ_AGAIN);
         }
         if ($added[$place]['problem'] !== null) {
             return self::away($place, "The place \"{$place}\" is closed: ".$added[$place]['problem']);
@@ -57,13 +57,29 @@ final readonly class PlaceState
      */
     public function tell(): self
     {
-        $host = (string) gethostname();
-        if ($this->problem !== null && Cache::add("closed-place:{$host}:".hash('sha256', $this->place.$this->problem.Cache::string(self::checkOf($this->place), '')), true, self::SECONDS)) {
+        if ($this->problem !== null && self::isNew($this->place, $this->problem)) {
+            $host = (string) gethostname();
             Log::error('A place of files is closed', ['place' => $this->place, 'problem' => $this->problem, 'from' => $host]);
             StoragePlace::query()->where('name', $this->place)->update(['problem' => $this->problem, 'problem_at' => now(), 'problem_from' => $host]);
         }
 
         return $this;
+    }
+
+    /**
+     * For the operator, when a file or a list does not come: the problem of a place that is closed, or what an open one did
+     */
+    public function problemOr(string $what): string
+    {
+        return $this->knows ? $what : (string) $this->tell()->problem;
+    }
+
+    /**
+     * Whether this server says a problem for the first time in this hour
+     */
+    public static function isNew(string $place, string $problem): bool
+    {
+        return Cache::add('closed-place:'.gethostname().':'.hash('sha256', $place.$problem.Cache::string(self::checkOf($place), '')), true, self::SECONDS);
     }
 
     /**

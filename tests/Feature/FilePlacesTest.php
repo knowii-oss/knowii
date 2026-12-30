@@ -424,6 +424,26 @@ test('the export of a community stops at a place that is not in the settings, an
     expect(Storage::disk('local')->allFiles(ExportCommunity::DIRECTORY))->toBe([]);
 })->with(['uploads', 'course_materials']);
 
+test('an export leaves out a file of today that nobody can read, and holds no empty file for it', function () {
+    $image = StorageFiles::image($this->c['member'], $this->c['community']);
+    $material = StorageFiles::material($this->c['owner'], StorageFiles::space($this->c['community'], KnowiiSpaceType::Course));
+    foreach (['public' => $image->path, 'local' => $material->path] as $disk => $path) {
+        chmod(Storage::disk($disk)->path((string) $path), 0);
+    }
+
+    foreach (['communities:export' => ['slug' => $this->c['community']->slug], 'users:export' => ['email' => $this->c['member']->email]] as $command => $arguments) {
+        $this->artisan($command, $arguments)->assertSuccessful();
+        $exports = Storage::disk('local')->files('exports');
+        expect($exports)->toHaveCount(1);
+        $zip = new ZipArchive;
+        expect($zip->open(Storage::disk('local')->path($exports[0])))->toBeTrue();
+        $names = array_map(static fn (int $at): string => (string) $zip->getNameIndex($at), range(0, $zip->numFiles - 1));
+        $zip->close();
+        expect(array_filter($names, static fn (string $name): bool => str_contains($name, (string) $image->cuid) || str_contains($name, (string) $material->cuid)))->toBe([]);
+        Storage::disk('local')->delete($exports);
+    }
+})->skip(fn (): bool => posix_geteuid() === 0, 'The user root can read each file');
+
 test('storage:compare does not compare a place that is not in the settings, and names it', function () {
     $c = $this->c;
     $rows = ['uploads' => StorageFiles::image($c['member'], $c['community'])->id, 'course_materials' => StorageFiles::material($c['owner'], StorageFiles::space($c['community'], KnowiiSpaceType::Course))->id, 'replays' => StorageFiles::film(StorageFiles::event($c['community']))->id];

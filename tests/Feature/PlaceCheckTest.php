@@ -256,6 +256,10 @@ test('--take names the instance whose mark is in the folder, and nobody takes it
     expect(Artisan::call('storage:check', ['place' => 'disk2', '--take' => true, '--no-interaction' => true]))->toBe(1)->and(Artisan::output())->toContain('Nothing changed.');
 
     expect(file_get_contents($this->root.'/'.PlaceMark::FILE))->toBe($theirs)->and(StoragePlace::query()->sole()->mark)->toBe('ours');
+
+    // Without a folder there is nothing to take, so there is no question
+    rename($this->root, $this->root.'.away');
+    $this->artisan('storage:check', ['place' => 'disk2', '--take' => true])->expectsOutputToContain('is not there. Is its disk mounted?')->assertFailed();
 });
 
 test('the list says what is at each place, what names it, and when it can go', function () {
@@ -318,5 +322,5 @@ test('the list says what is at each place, what names it, and when it can go', f
     // Its files are lost for nobody: the check says how to have them back. A name that nothing knows is a typing mistake
     $this->artisan('storage:check', ['place' => 'disk9'])->expectsOutputToContain('Write it in STORAGE_PLACES again: files are there.')->assertFailed();
     config()->set('filesystems.added_places', []);
-    $this->artisan('storage:check', ['place' => 'disk8'])->expectsOutputToContain('The place "disk8" is not in the settings. STORAGE_PLACES is empty.')->assertFailed();
+    $this->artisan('storage:check', ['place' => 'disk8'])->expectsOutputToContain('The place "disk8" is not in the settings. STORAGE_PLACES is empty. Is it in .env already? With Docker, make the containers again (up -d --wait).')->assertFailed();
 });

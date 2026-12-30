@@ -3,6 +3,7 @@
 namespace App\Support\Files;
 
 use App\Exceptions\StorageUnavailableException;
+use Closure;
 use Illuminate\Filesystem\FilesystemAdapter;
 use League\Flysystem\FilesystemException;
 use RuntimeException;
@@ -20,7 +21,7 @@ final readonly class PlacedFile
 
     public function size(): int
     {
-        return $this->disk->size($this->path);
+        return $this->ask(fn (): int => $this->disk->size($this->path));
     }
 
     /**
@@ -28,40 +29,36 @@ final readonly class PlacedFile
      */
     public function contents(): ?string
     {
-        return $this->disk->get($this->path);
-    }
-
-    /**
-     * @return resource|null
-     */
-    public function stream()
-    {
-        return $this->disk->readStream($this->path);
+        return $this->ask(fn (): ?string => $this->disk->get($this->path));
     }
 
     /**
      * Copy the file to a path of this server
      *
+     * @return bool False: a place of today does not give the file, and there is no copy
+     *
      * @throws RuntimeException When the copy cannot be written
      * @throws StorageUnavailableException When an added place does not give the whole file
      */
-    public function copyTo(string $copy): void
+    public function copyTo(string $copy): bool
     {
-        $isAdded = FilePlaces::isAdded($this->place);
-        try {
-            [$size, $source] = [$isAdded ? $this->size() : null, $this->stream()];
-        } catch (FilesystemException $e) {
-            throw $isAdded ? StorageUnavailableException::toOpen($this->place, $e->getMessage()) : $e;
+        $size = FilePlaces::isAdded($this->place) ? $this->size() : null;
+        $source = $this->stream();
+        if ($source === null) {
+            return false;
         }
         $target = fopen($copy, 'wb');
         if ($target === false) {
             throw new RuntimeException('Cannot write the export file');
         }
-        $copied = $source === null ? 0 : stream_copy_to_stream($source, $target);
+        $copied = stream_copy_to_stream($source, $target);
         fclose($target);
-        if ($isAdded && $copied !== $size) {
-            throw StorageUnavailableException::toOpen($this->place, "The place \"{$this->place}\" did not give the whole file {$this->path}. Look at its disk with dmesg.");
+        fclose($source);
+        if ($size !== null && $copied !== $size) {
+            throw FilePlaces::notGiven($this->place, $this->path);
         }
+
+        return true;
     }
 
     /**
@@ -71,6 +68,48 @@ final readonly class PlacedFile
      */
     public function download(string $name, array $headers): StreamedResponse
     {
-        return $this->disk->download($this->path, $name, $headers);
+        if (! FilePlaces::isAdded($this->place)) {
+            return $this->disk->download($this->path, $name, $headers);
+        }
+        // Opened before the answer: after "200", nobody can say that the disk went away
+        $file = $this->stream();
+        $answer = $this->ask(fn (): StreamedResponse => $this->disk->download($this->path, $name, $headers));
+
+        return $answer->setCallback(static function () use ($file): void {
+            if ($file !== null) {
+                fpassthru($file);
+                fclose($file);
+            }
+        });
+    }
+
+    /**
+     * @return resource|null Null at a place of today only
+     */
+    private function stream()
+    {
+        return $this->ask(fn () => $this->disk->readStream($this->path));
+    }
+
+    /**
+     * An added place can go away after the file was found: then the file is not missing, and it is not empty
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $question
+     * @return T
+     *
+     * @throws StorageUnavailableException
+     */
+    private function ask(Closure $question): mixed
+    {
+        if (! FilePlaces::isAdded($this->place)) {
+            return $question();
+        }
+        try {
+            return $question() ?? throw FilePlaces::notGiven($this->place, $this->path);
+        } catch (FilesystemException) {
+            throw FilePlaces::notGiven($this->place, $this->path);
+        }
     }
 }

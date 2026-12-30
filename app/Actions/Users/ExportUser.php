@@ -1440,15 +1440,12 @@ final class ExportUser implements ExportsUsers
             return null;
         }
 
-        $file = FilePlaces::find($disk, $path);
-        if ($file === null) {
+        $copy = $this->workDirectory.'/file-'.count($this->files);
+        if (FilePlaces::find($disk, $path)?->copyTo($copy) !== true) {
             return null;
         }
 
         $entry = 'files/'.$name;
-        $copy = $this->workDirectory.'/file-'.count($this->files);
-        $file->copyTo($copy);
-
         $this->files[$entry] = $copy;
 
         return $entry;

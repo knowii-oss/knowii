@@ -54,7 +54,7 @@ final class StorageCheck
             }
         }
         foreach (self::left() as $name => $use) {
-            $problems[] = "The place \"{$name}\" is not in the settings, and ".PlacesInUse::inWords($use).' '.($use['files'] + $use['communities'] === 1 ? 'names' : 'name').' it. Write it in STORAGE_PLACES again.';
+            $problems[] = "The place \"{$name}\" is not in the settings, and ".PlacesInUse::inWords($use).' '.($use['files'] + $use['communities'] === 1 ? 'names' : 'name').' it. Write it in STORAGE_PLACES again. '.PlaceSettings::READ_AGAIN;
         }
 
         return $problems === [] ? null : implode(' Also: ', array_map(static fn (string $problem): string => preg_match('/[.?!]\z/', $problem) === 1 ? $problem : $problem.'.', $problems));

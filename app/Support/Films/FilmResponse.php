@@ -115,20 +115,19 @@ final class FilmResponse
             return null;
         }
         // A place that is closed answers for itself: "no film" is said only when it is true
-        if (FilePlaces::find((string) $film->disk, (string) $film->path) === null) {
+        $stored = FilePlaces::readablePath((string) $film->disk, (string) $film->path);
+        if ($stored === null) {
             return null;
         }
         $films = FilePlaces::pathOnThisServer((string) $film->disk, MediaDisk::FILMS);
-        $stored = FilePlaces::pathOnThisServer((string) $film->disk, (string) $film->path);
-        if ($films === null || $stored === null) {
-            return null;
-        }
-        $folder = realpath($films);
-        $path = realpath($stored);
+        [$folder, $path] = [$films === null ? false : realpath($films), realpath($stored)];
 
-        return $folder !== false && $path === implode(DIRECTORY_SEPARATOR, [$folder, $parts[1], $parts[2]]) && is_file($path) && is_readable($path)
-            ? [$parts[1].'/'.$parts[2], $path]
-            : null;
+        return match (true) {
+            $folder !== false && $path === implode(DIRECTORY_SEPARATOR, [$folder, $parts[1], $parts[2]]) => [$parts[1].'/'.$parts[2], $path],
+            // It is there, behind a link
+            FilePlaces::isAdded((string) $film->disk) => throw FilePlaces::notGiven((string) $film->disk, (string) $film->path),
+            default => null,
+        };
     }
 
     /**

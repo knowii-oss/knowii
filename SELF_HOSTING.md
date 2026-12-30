@@ -1313,7 +1313,7 @@ The site goes on, and nothing is written into the empty folder. Each added disk 
 | `storage:compare`, each night        | "Not compared", with exit code 1                                                                          |
 | `communities:export`                 | Stops, names the place and says what to do                                                                |
 
-**A disk with an error, or a full one,** refuses new files in the same way. The files on it still open, and a delete makes room.
+**A disk with an error, or a full one,** refuses new files in the same way. The files on it still open, and a delete makes room. The reason is in the log of the application, in a line "A place did not take or give a file".
 
 **Mount the disk again, or take it out.** A container keeps the folders that it saw at its start, and `up` alone does nothing here. So stop the containers first, and start them when the disk is there:
 
@@ -1349,19 +1349,21 @@ It says first how many of the files of the database are on the disk, and asks.
 First the dump of the database (["Backup"](#backup)), then the files. `test` looks for the file of the disk first, so an empty archive never takes the place of a good one:
 
 ```bash
-test -f /srv/knowii-places/disk2/.knowii-place.json && sudo tar czf knowii-disk2-$(date +%F).tar.gz --exclude=./lost+found -C /srv/knowii-places/disk2 .
+test -f /srv/knowii-places/disk2/.knowii-place.json && sudo tar czf knowii-disk2-$(date +%F).tar.gz --exclude=./lost+found -C /srv/knowii-places/disk2 . || echo "No good archive: is disk2 mounted?"
 ```
 
 The archive has the files of your members: keep it on another machine, and let only you read it (`sudo chmod 600`).
 
 `php artisan backup:run` leaves this disk out too. After a restore:
 
-| What came back                          | What to do                                                                                                                                                                                                                                                            |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| An older database, and the disk of now  | `storage:places`. When `disk2` is open, nothing. When the database does not know its mark, `storage:check disk2 --take`. `storage:compare` lists the files that people added after the dump: keep them until you are sure that you stay with this database            |
-| A new and empty disk                    | Take the line of the old disk out of `/etc/fstab`, and do step 2 with the new one. When `findmnt` prints its line, unpack the archive with `sudo tar xzpf <archive> -C /srv/knowii-places/disk2`. Then stop the containers, start them, and run `storage:check disk2` |
-| An archive without `.knowii-place.json` | The same, with `storage:check disk2 --take`                                                                                                                                                                                                                           |
-| A server with one disk only             | Unpack the archive with its `.knowii-place.json` at `/srv/knowii-places/disk2`. It works, and `app:health` says that the files are on the disk of the server                                                                                                          |
+| What came back                          | What to do                                                                                                                                                                                                                                                                                                                                           |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An older database, and the disk of now  | `storage:places`. When `disk2` is open, nothing. When the database does not know its mark, `storage:check disk2 --take`. `storage:compare` lists the files that people added after the dump: keep them until you are sure that you stay with this database                                                                                           |
+| A new and empty disk                    | Stop the containers (`down`). When the old disk is still mounted, `sudo umount /srv/knowii-places/disk2`. Take its line out of `/etc/fstab`, and do step 2 with the new one. When `findmnt` prints its line, unpack the archive with `sudo tar xzpf <archive> -C /srv/knowii-places/disk2`. Then start the containers, and run `storage:check disk2` |
+| An archive without `.knowii-place.json` | The same, with `storage:check disk2 --take`                                                                                                                                                                                                                                                                                                          |
+| A server with one disk only             | Unpack the archive with its `.knowii-place.json` at `/srv/knowii-places/disk2`. It works, and `app:health` says that the files are on the disk of the server                                                                                                                                                                                         |
+
+Files that people added after the archive are lost: "not found" is the answer for them. The day after, `storage:compare` lists them under "Rows without a file". Ask their owners to add them again.
 
 #### Without Docker
 
@@ -1401,11 +1403,15 @@ docker run --rm -v <project>_storage:/data:ro -v "$PWD":/backup alpine tar czf /
 
 [Another disk](#another-disk-for-the-files) needs [an archive of its own](#the-backup-of-the-disk).
 
-To restore, start the database alone with an empty volume (`up -d --wait postgres`), load the dump, unpack the archive into the volume `storage`, then start the rest (`up -d --wait`), which runs the migrations:
+To restore, stop the containers, delete the volume of the database, and start the database alone. Load the dump, unpack the archive into the volume `storage`, then start the rest, which runs the migrations. **Never use `down -v`:** it deletes the volume of the files too.
 
 ```bash
+docker compose -f compose.production.yaml down
+docker volume rm <project>_postgres-data
+docker compose -f compose.production.yaml up -d --wait postgres
 gunzip -c <dump> | docker compose -f compose.production.yaml exec -T postgres sh -c 'psql --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"'
 docker run --rm -v <project>_storage:/data -v "$PWD":/backup alpine tar xzpf /backup/<archive> -C /data
+docker compose -f compose.production.yaml up -d --wait
 ```
 
 Keep the snapshots as long as `RETENTION_BACKUPS_*` say.
