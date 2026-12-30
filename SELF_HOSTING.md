@@ -654,16 +654,15 @@ server {
 
     # The films on another disk (storage/places), and no other file of it. The application saw the film a moment ago: when nginx does
     # not find it, the disk went away. A person who opens this address gets the 404 of a page that does not exist
-    location /_places/ {
+    location ^~ /_places/ {
+        location ~ ^/_places/(?<place>[a-z0-9]+)/(?<film>films/[a-z0-9]+/[A-Za-z0-9]+\.mp4)$ {
+            internal;
+            alias /var/www/knowii/storage/places/$place/$film;
+            disable_symlinks on from=/var/www/knowii/storage/places/$place;
+            add_header X-Content-Type-Options nosniff;
+            error_page 403 404 500 = @disk_away;
+        }
         return 404;
-    }
-
-    location ~ ^/_places/([a-z0-9]+/films/[a-z0-9]+/[A-Za-z0-9]+\.mp4)$ {
-        internal;
-        alias /var/www/knowii/storage/places/$1;
-        disable_symlinks on from=/var/www/knowii/storage/places;
-        add_header X-Content-Type-Options nosniff;
-        error_page 403 404 = @disk_away;
     }
 
     location @disk_away {

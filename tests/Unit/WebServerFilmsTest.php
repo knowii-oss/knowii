@@ -1,5 +1,6 @@
 <?php
 
+use App\Constants;
 use App\Exceptions\StorageUnavailableException;
 use App\Support\Files\PlaceMark;
 use App\Support\Files\PlaceSettings;
@@ -60,8 +61,25 @@ test('each web server sends the films of another disk, and no other file of it (
 
         expect($sends('disk2/films/a1b2/Film9.mp4'))->toBeTrue($server)->and($sends('2tb/films/a1b2/Film9.mp4'))->toBeTrue($server);
         foreach ([PlaceMark::FILE, 'disk2/'.PlaceMark::FILE, 'disk2/course-materials/a1b2/c.pdf', 'disk2/course-materials/a1b2/c.mp4', 'disk2/films/one.mp4', 'disk2/films/a1b2/one.txt', 'disk2/films/a1b2/../../x/one.mp4',
-            'disk2/films/a1b2/.mp4', 'disk2/films/a1b2/one.mp4/x', '../app/films/a1b2/one.mp4', 'x/disk2/films/a1b2/one.mp4'] as $other) {
+            'disk2/films/a1b2/.mp4', 'disk2/films/a1b2/one.mp4/x', '../app/films/a1b2/one.mp4', 'x/disk2/films/a1b2/one.mp4', 'x/_places/disk2/films/a1b2/one.mp4', 'disk2/films/a1b2/onexmp4', 'disk2/FILMS/a1b2/one.mp4'] as $other) {
             expect($sends($other))->toBeFalse("{$server}: {$other}");
+        }
+    }
+});
+
+test('the web servers take each name that the application can give, and no other one (#1943)', function () {
+    $rules = [
+        'a place' => [PlaceSettings::NAME, 'a%sa', '%s/films/a1b2/one.mp4'],
+        'a community' => [Constants::CUID_PATTERN, 'a%sa', 'disk2/films/%s/one.mp4'],
+        'a film' => [FilmResponse::FILE_PATTERN, 'a%sa.mp4', 'disk2/films/a1b2/%s'],
+    ];
+    foreach (webServerPatternsOfPlaces() as $server => $pattern) {
+        foreach ($rules as $what => [$rule, $name, $address]) {
+            // Each sign of a keyboard, in the middle of a name
+            foreach (array_map(chr(...), range(32, 126)) as $sign) {
+                $named = str_replace('%s', $sign, $name);
+                expect(preg_match('#'.$pattern.'#', FilmResponse::ADDRESS_OF_PLACES.str_replace('%s', $named, $address)))->toBe(preg_match($rule, $named), "{$server}, {$what}: {$named}");
+            }
         }
     }
 });
@@ -91,12 +109,16 @@ test('the example of nginx sends the same folder, and no browser opens its addre
 });
 
 test('the example of nginx reads another disk in the folder of the places, follows no link there, and says 503 when it is away (#1943)', function () {
-    preg_match('/location ~ \S*_places\S* \{\n(.*?)\n    \}\n/s', webServerFile('SELF_HOSTING.md'), $location);
+    preg_match('/    location \^~ \/_places\/ \{\n        location ~ \S+ \{\n(.*?)\n        \}\n        return 404;\n    \}\n/s', webServerFile('SELF_HOSTING.md'), $location);
     $folder = '/var/www/knowii/storage/'.PlaceSettings::FOLDER;
 
-    expect($location[1] ?? '')->toContain("        internal;\n")->toContain("        alias {$folder}/$1;\n")->toContain("        disable_symlinks on from={$folder};\n")
-        ->toContain("        add_header X-Content-Type-Options nosniff;\n")->toContain('        error_page 403 404 = @disk_away;')
-        // Every other name, and a person who opens the address, get a 404
-        ->and(webServerFile('SELF_HOSTING.md'))->toContain("    location /_places/ {\n        return 404;\n    }\n")
-        ->toMatch('/location @disk_away \{\n        if \(\$upstream_http_x_accel_redirect = ""\) \{\n            return 404;\n        \}\n        add_header Retry-After 300 always;\n        return 503;\n    \}/');
+    expect($location[1] ?? '')->toBe(<<<NGINX
+                    internal;
+                    alias {$folder}/\$place/\$film;
+                    disable_symlinks on from={$folder}/\$place;
+                    add_header X-Content-Type-Options nosniff;
+                    error_page 403 404 500 = @disk_away;
+        NGINX)
+        // A person who opens the address gets a 404
+        ->and(webServerFile('SELF_HOSTING.md'))->toMatch('/location @disk_away \{\n        if \(\$upstream_http_x_accel_redirect = ""\) \{\n            return 404;\n        \}\n        add_header Retry-After 300 always;\n        return 503;\n    \}/');
 });

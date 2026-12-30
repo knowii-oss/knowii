@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The web server of the production image sends the stored films (#1937, ADR 0096), also the ones on another disk of the server
-# (#1943, ADR 0100): the right bytes, only after an answer of PHP, and nothing outside the folders of the films. It runs docker/production/Caddyfile in the image, with a page of PHP that names
-# the address of each check in place of the application.
+# (#1943, ADR 0100): the right bytes, only after an answer of PHP, and nothing outside the folders of the films. It runs
+# docker/production/Caddyfile in the image, with a page of PHP that names the address of each check in place of the application.
 #
 # Usage: tools/test/web-server-films.sh <image>
 set -euo pipefail
@@ -38,12 +38,14 @@ header('X-Content-Type-Options: nosniff');
 header('Cache-Control: private, no-store');
 header('Accept-Ranges: bytes');
 header('Content-Disposition: attachment; filename="Weekly review.mp4"');
+header('X-Accel-Buffering: no');
 header('X-Accel-Redirect: '.$film);
 PHP
 # Another disk: its films, its mark and the other files that it holds
-mkdir -p "$work/storage/places/disk2/films/community" "$work/storage/places/disk2/course-materials/community"
+mkdir -p "$work/storage/places/disk2/films/community" "$work/storage/places/disk2/FILMS/community" "$work/storage/places/disk2/course-materials/community"
 seq -w 1 100000 | tac >"$work/storage/places/disk2/films/community/one.mp4"
-for file in .knowii-place.json course-materials/community/one.mp4 course-materials/community/one.pdf films/one.mp4 films/community/closed.mp4 films/community/one.txt; do
+echo 'FILM NINE' >"$work/storage/places/disk2/films/community/Film9.mp4"
+for file in .knowii-place.json course-materials/community/one.mp4 course-materials/community/one.pdf films/one.mp4 films/community/closed.mp4 films/community/one.txt films/community/onexmp4 FILMS/community/one.mp4; do
     echo 'SECRET' >"$work/storage/places/disk2/$file"
 done
 echo 'SECRET' >"$work/storage/places/outside.mp4"
@@ -55,7 +57,14 @@ docker run -d --name "$name" -p 127.0.0.1::8000 -e SERVER_PORT=8000 --entrypoint
     -v "$root/docker/production/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$work/public:/app/public:ro" -v "$work/storage/app:/app/storage/app:ro" \
     -v "$work/storage/places:/app/storage/places:ro" \
     "$image" run --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
-base="http://$(docker port "$name" 8000/tcp | head -n 1)"
+# On a busy machine, Docker knows the port a moment later
+for _ in $(seq 1 50); do
+    port="$(docker port "$name" 8000/tcp 2>/dev/null | head -n 1 || true)"
+    if [ -n "$port" ]; then break; fi
+    sleep 0.2
+done
+if [ -z "$port" ]; then echo "FAIL  Docker gives no port for $name"; exit 1; fi
+base="http://$port"
 for _ in $(seq 1 50); do
     curl -s -o /dev/null "$base/" && break
     sleep 0.2
@@ -86,8 +95,10 @@ for film in films/community/one.mp4 places/disk2/films/community/one.mp4; do
     for header in 'content-type: video/mp4' 'x-content-type-options: nosniff' 'cache-control: private, no-store' "content-range: bytes 0-9/$size" 'accept-ranges: bytes'; do
         check "$one, the header $header" "$header" "$(grep -F "$header" <<<"$headers" || true)"
     done
-    check "$one, the address of the film stays inside" '' "$(grep '^x-accel' <<<"$headers" || true)"
+    check "$one, the address of the film stays inside" '' "$(grep '^x-accel-redirect' <<<"$headers" || true)"
 done
+
+check 'a film with a capital letter and a digit' 'FILM NINE' "$(film /_places/disk2/films/community/Film9.mp4)"
 
 # The address from outside is a page of the application that does not exist
 for address in /_films/community/one.mp4 //_films/community/one.mp4 /_films/%2e%2e/outside.mp4 /_films/../storage/app/outside.mp4 \
@@ -99,7 +110,7 @@ done
 for address in /_films/../outside.mp4 /_films/community/../../outside.mp4 /_films/%2e%2e/outside.mp4 /_films/%2e%2e%2foutside.mp4 /_films/..%2foutside.mp4 \
     /_films/%252e%252e/outside.mp4 /_films//../outside.mp4 /_films//app/storage/app/outside.mp4 '/_films/..\outside.mp4' /_films/ /_films/community/ /_films/community/none.mp4 \
     /_places/disk2/.knowii-place.json /_places/disk2/films/../.knowii-place.json /_places/disk2/course-materials/community/one.mp4 /_places/disk2/course-materials/community/one.pdf \
-    /_places/disk2/films/one.mp4 /_places/disk2/films/community/one.txt /_places/disk2/films/community/../../course-materials/community/one.mp4 \
+    /_places/disk2/films/one.mp4 /_places/disk2/films/community/one.txt /_places/disk2/films/community/onexmp4 /_places/disk2/FILMS/community/one.mp4 /_places/disk2/films/community/../../course-materials/community/one.mp4 \
     /_places/disk2/films/%2e%2e/course-materials/community/one.mp4 /_places/disk2/films/..%2fcourse-materials/community/one.mp4 /_places/disk2/films/community%2f..%2f..%2f.knowii-place.json \
     /_places/outside.mp4 /_places/../app/outside.mp4 /_places/disk2/../outside.mp4 /_places//disk2/films/one.mp4 /_places/ /_places/disk2/ /_places/disk2/films/community/ /_places/disk2/films/community/none.mp4; do
     answer="$(film "$address")"
@@ -115,8 +126,9 @@ for address in /_films/community/none.mp4 /_films/community/closed.mp4; do
     done
 done
 
-# The application saw a film on another disk a moment ago. When the web server has none, the disk went away: 503, and never "not there"
-for address in /_places/disk2/films/community/none.mp4 /_places/disk2/films/community/closed.mp4 /_places/disk3/films/community/one.mp4; do
+# The application saw a film on another disk a moment ago. When the web server has none, the disk went away: 503, and never "not there".
+# An address of another form, which the application never names, has the same answer
+for address in /_places/disk2/.knowii-place.json /_places/disk2/films/community/none.mp4 /_places/disk2/films/community/closed.mp4 /_places/disk3/films/community/one.mp4; do
     for range in '' 0-9; do
         answer="$(film "$address" ${range:+-r "$range"} -D - | tr -d '\r')"
         check "no disk at $address ${range:+(a part)}" 'HTTP/1.1 503 Service Unavailable' "$(head -n 1 <<<"$answer")"
