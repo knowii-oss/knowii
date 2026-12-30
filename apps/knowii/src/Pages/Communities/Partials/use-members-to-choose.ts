@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { ApiResult, CommunityMember, Paginated } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 
-// The owner comes first, then the team: the first page holds the whole team of a normal community, and all of a small one
-const FIRST_PAGE_SIZE = 100;
-
-const SEARCH_PAGE_SIZE = 20;
+// The most that the API gives. The owner comes first, then the team: the first page holds the whole team of a normal community, and all of a
+// small one. A search that finds more people than this needs more words
+const PAGE_SIZE = 100;
 
 const SEARCH_DELAY_MS = 150;
+
+const NO_SEARCH = { query: '', found: [] };
 
 interface Props {
   communityCuid: string;
@@ -48,15 +49,15 @@ export function useMembersToChoose({ communityCuid, open, refreshKey, query }: P
   // The list did not come: never "nobody", which a failed load does not know (#1595)
   const [hasFailed, setHasFailed] = useState(false);
   const [tries, setTries] = useState(0);
-  // The last search with an answer, and the words when it did not work
-  const [answered, setAnswered] = useState<{ query: string; error?: string | undefined }>({ query: '' });
+  // The last search with an answer: who it found, and the words when it did not work
+  const [answered, setAnswered] = useState<{ query: string; found: readonly string[]; error?: string | undefined }>(NO_SEARCH);
 
   useEffect(() => {
     if (!open) {
       return;
     }
     let cancelled = false;
-    void knowiiApiClient.communities.members.list(communityCuid, FIRST_PAGE_SIZE, 0).then((result) => {
+    void knowiiApiClient.communities.members.list(communityCuid, PAGE_SIZE, 0).then((result) => {
       if (cancelled) {
         return;
       }
@@ -80,13 +81,13 @@ export function useMembersToChoose({ communityCuid, open, refreshKey, query }: P
     }
     let cancelled = false;
     const timer = setTimeout(() => {
-      void knowiiApiClient.communities.members.list(communityCuid, SEARCH_PAGE_SIZE, 0, wanted).then((result) => {
+      void knowiiApiClient.communities.members.list(communityCuid, PAGE_SIZE, 0, wanted).then((result) => {
         if (cancelled) {
           return;
         }
-        setAnswered({ query: wanted, error: result.ok ? undefined : result.message });
+        const found = result.ok ? withoutTheOwner(result) : [];
+        setAnswered({ query: wanted, found: found.map((member) => member.cuid), error: result.ok ? undefined : result.message });
         if (result.ok) {
-          const found = withoutTheOwner(result);
           setLoaded((current) => current && { ...current, people: [...without(current.people, found), ...found] });
         }
       });
@@ -110,11 +111,20 @@ export function useMembersToChoose({ communityCuid, open, refreshKey, query }: P
     },
     isSearching: wanted !== '' && answered.query !== wanted,
     searchError: wanted !== '' && answered.query === wanted ? answered.error : undefined,
+    /**
+     * The server found this person for these words. It reads more than the field does: the words of a name in any order, "o" for "ø"
+     */
+    isFound: useCallback((cuid: string, words: string) => answered.query === words.trim() && answered.found.includes(cuid), [answered]),
+    /**
+     * The person is no member any more
+     */
+    forget: (cuid: string) =>
+      setLoaded((current) => current && { ...current, people: current.people.filter((person) => person.cuid !== cuid) }),
     reset: () => {
       setLoaded(null);
       setHasFailed(false);
       setTries(0);
-      setAnswered({ query: '' });
+      setAnswered(NO_SEARCH);
     },
   };
 }

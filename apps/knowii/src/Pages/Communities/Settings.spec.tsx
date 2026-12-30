@@ -136,10 +136,19 @@ afterEach(() => {
   live.left.mockReset();
 });
 
-const renderPage = (changes: Partial<CommunityPermissions> = {}) =>
+const renderPage = (
+  changes: Partial<CommunityPermissions> = {},
+  more: Pick<React.ComponentProps<typeof CommunitySettingsPage>, 'closed_gates'> = {},
+) =>
   render(
     <AppDataProvider>
-      <CommunitySettingsPage community={community} spaceGroups={[]} permissions={{ ...permissions, ...changes }} currentRole="owner" />
+      <CommunitySettingsPage
+        community={community}
+        spaceGroups={[]}
+        permissions={{ ...permissions, ...changes }}
+        currentRole="owner"
+        {...more}
+      />
     </AppDataProvider>,
   );
 
@@ -326,6 +335,32 @@ describe('the section "New members" of the community settings (#1398, design 6.1
       }),
     );
     expect(within(setting).getByRole('checkbox', { name: 'Free tier' })).toBeChecked();
+  });
+
+  it('tells the owner of a full team that they become a member, and leads them to the community after it (#1910)', async () => {
+    const ursula = { cuid: 'u', name: 'Ursula', username: 'ursula', role: 'member' };
+    vi.spyOn(knowiiApiClient.communities.members, 'list').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { items: [ursula], pagination: { nextOffset: null } },
+    } as never);
+    vi.spyOn(knowiiApiClient.communities, 'transferOwnership').mockResolvedValue({ ok: true, message: '', data: {} } as never);
+    renderPage({ canTransferOwnership: true }, { closed_gates: { team: { message: 'All 3 places are in use.' } } });
+    await userEvent.click(within(await screen.findByRole('form', { name: 'New members' })).getByRole('checkbox', { name: 'Free tier' }));
+    vi.mocked(router.reload).mockClear();
+    live.left.mockClear();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Transfer the ownership' }));
+    const dialog = await screen.findByRole('dialog', { name: /^Transfer the ownership of/ });
+    await userEvent.click(await within(dialog).findByRole('combobox', { name: 'New owner (a member of the community)' }));
+    await userEvent.click(await screen.findByRole('option', { name: /^Ursula/ }));
+    expect(within(dialog).getByText(/^You become a member, because the team has no free place on this plan\./)).toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText('Your password, to confirm'), 'secret');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Transfer' }));
+
+    // A member does not open the settings. No question about a change that they cannot save any more
+    await waitFor(() => expect(live.left).toHaveBeenCalledExactlyOnceWith('/communities.show/atlas'));
+    expect(router.reload).not.toHaveBeenCalled();
   });
 
   it('a deleted community leaves the page without a question, also with changes that are not saved', async () => {

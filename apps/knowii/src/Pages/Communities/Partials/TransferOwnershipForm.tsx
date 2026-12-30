@@ -1,10 +1,22 @@
 import type { FormEventHandler } from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FaLock } from 'react-icons/fa';
 import { COMMUNITY_ROLE_LABELS, knowiiApiClient, useAppData } from '@knowii/common';
 import ActionSection from '@/Components/ActionSection';
 import type { ComboboxOption } from '@/Components/ui';
-import { Button, Callout, Combobox, Dialog, InputError, PasswordInput, Spinner, TextInput, sentence, LoadError } from '@/Components/ui';
+import {
+  Button,
+  Callout,
+  Combobox,
+  comboboxOptionMatches,
+  Dialog,
+  InputError,
+  PasswordInput,
+  Spinner,
+  TextInput,
+  sentence,
+  LoadError,
+} from '@/Components/ui';
 import { wordsBesideFields } from '@/refusal-words';
 import { useMembersToChoose } from './use-members-to-choose';
 
@@ -16,9 +28,10 @@ interface Props {
    */
   refreshKey?: number;
   /**
-   * Called once the community has a new owner: the page loads its permissions again
+   * Called once the community has a new owner: the page loads its permissions again. A person who agreed to become a member cannot open
+   * the settings any more
    */
-  onTransferred: () => void;
+  onTransferred: (isMember: boolean) => void;
   /**
    * The owner has two-factor authentication: the dialog asks for a code of the authenticator app or a recovery code too
    */
@@ -32,6 +45,8 @@ interface Props {
    */
   onTeamFull?: () => void;
 }
+
+const NO_MEMBER_NOW = 'This person is not a member any more. Choose another new owner.';
 
 const TEAM_FULL_NOW = 'The team has no free place any more. Read what you become now, then press "Transfer" again.';
 
@@ -61,11 +76,21 @@ export default function TransferOwnershipForm({
     retry,
     isSearching,
     searchError,
+    isFound,
+    forget,
     reset: resetPeople,
   } = useMembersToChoose({ communityCuid, open, refreshKey, query });
   const [memberCuid, setMemberCuid] = useState<string | null>(null);
   // The new owner for whom the server said that the team has no place for the person
   const [refusedFor, setRefusedFor] = useState<string | null>(null);
+  // The page read the places again, and there is one: what the server said before is over
+  const [wasTeamFull, setWasTeamFull] = useState(isTeamFull);
+  if (wasTeamFull !== isTeamFull) {
+    setWasTeamFull(isTeamFull);
+    if (!isTeamFull) {
+      setRefusedFor(null);
+    }
+  }
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [errors, setErrors] = useState<Record<string, string[]>>({});
@@ -85,8 +110,9 @@ export default function TransferOwnershipForm({
   // An admin or a moderator leaves their place in the team to the owner before
   const becomesMember = newOwner !== null && ((isTeamFull && newOwner.role === 'member') || refusedFor === newOwner.cuid);
 
-  // A wrong password or code: the focus goes to its field. The two fields are read-only while the form is sent, and not
-  // disabled: a disabled field loses the focus, and Enter in a field sends the form
+  // Something wrong in a field: the focus goes to it. The fields do not change while the form is sent, and they are not disabled: a
+  // disabled field loses the focus, and Enter in a field sends the form
+  const newOwnerError = errors['member']?.[0];
   const passwordError = errors['password']?.[0];
   const codeError = errors['code']?.[0];
   // The server asks for the code of an owner with two-factor authentication, also when the page did not know it
@@ -96,12 +122,14 @@ export default function TransferOwnershipForm({
     if (busy) {
       return;
     }
-    if (passwordError !== undefined) {
+    if (newOwnerError !== undefined) {
+      document.getElementById('transfer-ownership-member')?.focus();
+    } else if (passwordError !== undefined) {
       passwordRef.current?.focus();
     } else if (codeError !== undefined) {
       codeRef.current?.focus();
     }
-  }, [busy, passwordError, codeError]);
+  }, [busy, newOwnerError, passwordError, codeError]);
 
   const options = useMemo<ComboboxOption<string>[]>(
     () =>
@@ -112,6 +140,11 @@ export default function TransferOwnershipForm({
         keywords: [member.username, `@${member.username}`],
       })),
     [people],
+  );
+
+  const filter = useCallback(
+    (option: ComboboxOption<string>, words: string) => comboboxOptionMatches(option, words) || isFound(option.value, words),
+    [isFound],
   );
 
   const close = () => {
@@ -150,6 +183,16 @@ export default function TransferOwnershipForm({
     });
     setBusy(false);
     if (!result.ok) {
+      if (result.status === 404) {
+        forget(newOwner.cuid);
+        setErrors({ member: [NO_MEMBER_NOW] });
+        return;
+      }
+      // Every refusal of this kind is about the new owner
+      if (result.status === 422) {
+        setErrors({ member: [result.message] });
+        return;
+      }
       setErrors(result.errors);
       if (result.errors['accept_member_role']?.length) {
         setRefusedFor(newOwner.cuid);
@@ -163,11 +206,11 @@ export default function TransferOwnershipForm({
     }
     showToast({ severity: 'success', summary: sentence`${newOwner.name} now owns ${communityName}` });
     setOpen(false);
-    onTransferred();
+    onTransferred(becomesMember);
   };
 
   const loading = people === null;
-  const memberError = errors['member']?.[0] ?? searchError;
+  const memberError = newOwnerError ?? searchError;
 
   return (
     <ActionSection title="Transfer the ownership" description="Give this community to one of its members.">
@@ -237,14 +280,16 @@ export default function TransferOwnershipForm({
                 options={options}
                 value={newOwner?.cuid ?? null}
                 onChange={(value) => {
-                  setMemberCuid(value);
-                  setErrors((current) => ({ ...current, member: [], accept_member_role: [] }));
+                  if (!busy) {
+                    setMemberCuid(value);
+                    setErrors((current) => ({ ...current, member: [], accept_member_role: [] }));
+                  }
                 }}
                 onSearch={setQuery}
+                filter={filter}
                 placeholder="Search by name or username"
                 noResultsText={isSearching ? 'Searching…' : (searchError ?? 'No member has this name or username')}
                 invalid={memberError !== undefined}
-                disabled={busy}
                 aria-describedby={
                   [memberError && 'transfer-ownership-member-error', newOwner && 'transfer-ownership-result'].filter(Boolean).join(' ') ||
                   undefined
@@ -255,7 +300,8 @@ export default function TransferOwnershipForm({
               <div role="status">
                 {newOwner !== null && (
                   <Callout id="transfer-ownership-result" tone={becomesMember ? 'warning' : 'neutral'} className="mt-3">
-                    <p>{sentence`${newOwner.name} becomes the owner of ${communityName}.`}</p>
+                    {/* The username too: two members can have one name, and only the new owner can give the community back */}
+                    <p>{sentence`${newOwner.name} (@${newOwner.username}) becomes the owner of ${communityName}.`}</p>
                     <p className="mt-1">
                       {becomesMember
                         ? 'You become a member, because the team has no free place on this plan. You cannot manage this community any more.'

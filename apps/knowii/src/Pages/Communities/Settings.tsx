@@ -339,8 +339,12 @@ export default function CommunitySettingsPage(props: Props) {
               communityName={props.community.name}
               refreshKey={membersVersion}
               // Not the whole page, so that nothing asks to discard a change. "New members" keeps its change; the details of the community
-              // go away, because only the owner changes them
-              onTransferred={() => router.reload({ only: EVERY_PROP })}
+              // go away, because only the owner changes them. A member does not open the settings: they go to the community
+              onTransferred={(isMember) =>
+                isMember
+                  ? leaveWithoutQuestion(route(COMMUNITY_URL, { communitySlug: props.community.slug }))
+                  : router.reload({ only: EVERY_PROP })
+              }
               twoFactor={secondFactorIsOn(page.props.auth.user)}
               isTeamFull={props.closed_gates?.team !== undefined}
               onTeamFull={readPlacesAgain}

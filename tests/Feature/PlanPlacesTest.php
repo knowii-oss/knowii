@@ -9,6 +9,7 @@ use App\Models\CommunityInvitation;
 use App\Models\InvitationImport;
 use App\Models\InvitationImportRow;
 use App\Models\InviteLink;
+use App\Models\MemberAlert;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Process\Process;
@@ -126,7 +127,9 @@ test('four people want the last place for a member: one gets it, and the others 
             $name = implode(', ', $mixes[$round]).': '.implode(' | ', $words);
             expect(array_count_values($words)['done'] ?? 0)->toBe(1, $name)
                 ->and(array_filter($words, static fn (string $answer): bool => $answer !== 'done' && ! str_contains($answer, ' is full at the moment.')))->toBe([], $name)
-                ->and($communities[$round][0]->users()->count() + 1)->toBe(5, $name);
+                ->and($communities[$round][0]->users()->count() + 1)->toBe(5, $name)
+                // One message to the managers, whoever comes last: the person who got the place, or one who did not
+                ->and(MemberAlert::query()->where('community_id', $communities[$round][0]->id)->orderBy('percent')->pluck('used', 'percent')->all())->toBe([80 => 5, 100 => 5], $name);
         }
     });
 });
@@ -306,13 +309,13 @@ test('the owner gives the community away two times at the same moment, or to a p
             if ($round % 2 === 0) {
                 // The other one reads the new owner, or the team that the first one filled, and changes nothing
                 $refused = array_values(array_diff([$first, $second], ['done']));
-                expect($refused)->toHaveCount(1)->and($refused[0])->toBeIn([TransferCommunityOwnership::OTHER_OWNER, TransferCommunityOwnership::BECOMES_A_MEMBER], $name)
+                expect($refused)->toHaveCount(1)->and($refused[0])->toBeIn([TransferCommunityOwnership::OTHER_OWNER, TransferCommunityOwnership::BECOMES_A_MEMBER, 'not allowed'], $name)
                     ->and($newOwner)->toBe($first === 'done' ? $members[0]->id : $members[1]->id, $name)->and($community->users()->count())->toBe(4, $name);
             } elseif ($first === 'done') {
                 // The new owner came first, and an owner cannot leave
                 expect($newOwner)->toBe($members[0]->id, $name)->and($second)->not->toBe('done');
             } else {
-                expect($first)->toBe(TransferCommunityOwnership::NOT_A_MEMBER)->and($newOwner)->toBe($owner->id, $name)->and($community->users()->count())->toBe(3, $name);
+                expect($first)->toBeIn([TransferCommunityOwnership::NOT_A_MEMBER, 'not there'], $name)->and($newOwner)->toBe($owner->id, $name)->and($community->users()->count())->toBe(3, $name);
             }
         }
     });

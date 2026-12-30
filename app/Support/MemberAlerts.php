@@ -6,6 +6,7 @@ use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiLimit;
+use App\Enums\KnowiiMailDeliveryStatus;
 use App\Enums\KnowiiNotificationEmailGroup;
 use App\Enums\KnowiiNotificationKind;
 use App\Jobs\TellAboutMembers;
@@ -46,27 +47,26 @@ final class MemberAlerts
         if ($most === null || $most < 2) {
             return;
         }
+        // Also when there is nothing to tell: a number that comes back later is a new start then
+        self::forgetOtherNumbers($community, $most);
         $used = CommunityUse::members($community);
         $percent = self::percentOf($used, $most);
-        if ($percent === 0) {
-            return;
-        }
-
-        self::forgetOtherNumbers($community, $most);
-        $told = MemberAlert::query()->where('community_id', $community->id)->pluck('percent')->all();
+        $told = MemberAlert::query()->where('community_id', $community->id)->get()->keyBy('percent');
         foreach ([MemberAlert::NEARLY_FULL, MemberAlert::FULL] as $one) {
-            if ($one > $percent || in_array($one, $told, true)) {
-                continue;
+            if ($one > $percent) {
+                break;
             }
-            $alert = MemberAlert::query()->create(['community_id' => $community->id, 'percent' => $one, 'used' => $used, 'most' => $most]);
-            if ($one === $percent) {
+            $known = $told->get($one);
+            $alert = $known ?? MemberAlert::query()->create(['community_id' => $community->id, 'percent' => $one, 'used' => $used, 'most' => $most]);
+            if ($one === $percent && ($known === null || self::hasEmailToWrite($known))) {
                 TellAboutMembers::dispatch($alert->id);
             }
         }
     }
 
     /**
-     * Writes the line and queues the email of each person who can act. A second run writes nothing twice
+     * Writes the line and queues the email of each person who can act. A second run writes nothing twice: it queues the email of a person
+     * whose first one had nothing to say at its moment
      */
     public static function tell(MemberAlert $alert): void
     {
@@ -133,8 +133,13 @@ final class MemberAlerts
             $user = User::query()->whereKey($userId)->lock('for no key update')->first();
             if ($community === null || $user === null
                 || MemberAlert::query()->whereKey($alert->id)->lock('for key share')->first() === null
-                || ! self::isFor($user, $community, $alert)
-                || Notification::query()->where('user_id', $userId)->where('member_alert_id', $alert->id)->exists()) {
+                || ! self::isFor($user, $community, $alert)) {
+                return null;
+            }
+            if (Notification::query()->where('user_id', $userId)->where('member_alert_id', $alert->id)->exists()) {
+                $waiting = self::lineToMail($user, $alert);
+                $waiting === null || self::queueMail($user, $alert, $waiting);
+
                 return null;
             }
             // "Nearly full" says nothing any more after "full", also when its job runs late. The new line is a row of its own: its numbers
@@ -167,10 +172,14 @@ final class MemberAlerts
     }
 
     /**
-     * The caller holds the lock of the account
+     * The caller holds the lock of the account. One email for each line: a second one only after a first one that did not go. An email
+     * without an answer of the provider can be in the mailbox already
      */
     private static function queueMail(User $user, MemberAlert $alert, Notification $line): void
     {
+        if (MailDelivery::query()->where('status', '<>', KnowiiMailDeliveryStatus::Skipped)->whereHas('items', static fn (Builder $items) => $items->where('notification_id', $line->id))->exists()) {
+            return;
+        }
         $choices = NotificationMailChoices::of($user);
         if (ModerationNotices::mailRefusal($user) !== null || NotificationMailGate::refusalOfGroups($choices, self::GROUPS, $alert->community_id) !== null) {
             return;
@@ -181,6 +190,17 @@ final class MemberAlerts
         $mail = new MemberPlaces($user, $alert);
         $moment->greaterThan($now) ? Mail::to($user)->later($moment, $mail) : Mail::to($user)->queue($mail);
         MailDelivery::query()->where('cuid', $mail->deliveryCuid)->first()?->items()->create(['notification_id' => $line->id, 'through_item_id' => $alert->id]);
+    }
+
+    /**
+     * Whether an email about this message did not go, for a line that nobody saw: people left before its moment, for example. The message
+     * is true again, so the job asks again who needs an email
+     */
+    private static function hasEmailToWrite(MemberAlert $alert): bool
+    {
+        return MailDelivery::query()->where('status', KnowiiMailDeliveryStatus::Skipped)
+            ->whereHas('items', static fn (Builder $items) => $items->whereIn('notification_id', Notification::query()->where('member_alert_id', $alert->id)->whereNull('seen_at')->whereNull('read_at')->select('id')))
+            ->exists();
     }
 
     private static function lineToMail(User $user, MemberAlert $alert): ?Notification

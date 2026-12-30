@@ -57,7 +57,9 @@ return new class extends Migration
     public function down(): void
     {
         DB::transaction(static function () {
-            // The code before this migration does not know this kind
+            // The code before this migration does not know this kind, its email and its switch, and cannot read a row with one of them
+            DB::table('notification_email_choices')->where('group', 'member_places')->delete();
+            DB::table('mail_deliveries')->where('kind', 'member_places')->delete();
             DB::table('notifications')->where('kind', 'member_places')->delete();
             DB::statement('ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_one_item');
             // Its key and its index go with it

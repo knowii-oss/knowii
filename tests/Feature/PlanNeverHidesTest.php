@@ -104,6 +104,10 @@ function hidesAnswers(?string $role, ?Closure $only = null): array
         if (str_ends_with($address, '/room')) {
             unset($body['data']['cannot_open']);
         }
+        // "About" says on each instance with plans whether a person who leaves finds a place. No is the answer of an instance without plans
+        if (Arr::get($body, 'props.is_full') === false) {
+            Arr::forget($body, 'props.is_full');
+        }
         $answers[$address] = [$answer->status(), $answer->headers->get('Location'), $body];
     }
 

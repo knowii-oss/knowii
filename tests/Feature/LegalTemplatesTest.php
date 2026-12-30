@@ -246,3 +246,8 @@ test('the template of the privacy policy tells why a person has an access group,
         ->toContain('10. To send you an email some days before your access to a group of a community ends:')
         ->toContain('When your access to a group ends soon, you can get an email with the name of the group, the name of the community and the end.');
 });
+
+test('the terms of the template have a note for an operator who has plans (#1910)', function () {
+    // Most instances have none: the sentence itself stays as it is
+    expect(File::get(legalTemplatesFolder().'/terms.md'))->toContain('who moderates, and its own rules. [TODO: if your instance has plans, say that a plan can limit this]');
+});

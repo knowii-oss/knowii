@@ -48,6 +48,8 @@ use App\Models\RoomSession;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\AccessGroupMemberships;
+use App\Support\AccessReason;
 use App\Support\CommunityPlan;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -417,6 +419,28 @@ test('after a deadlock each act that takes or gives a place runs again, one time
     'a join with an invitation' => ['with an invitation', 'delete from "community_invitations"'],
     'a join through a link' => ['through a link', 'insert into "invite_link_uses"'],
 ]);
+
+test('a member who gets the community while they leave stays its owner, with and without plans', function (bool $hasPlans) {
+    planTeamRace($hasPlans, function (Community $community, User $owner, User $admin, User $member): void {
+        $group = AccessGroup::query()->create(['community_id' => $community->id, 'name' => 'Moss']);
+        AccessGroupMemberships::give($group, $member, AccessReason::manual($owner->id));
+        $leave = static function () use ($member, $community): string {
+            try {
+                app(LeavesCommunities::class)->leave(User::query()->findOrFail($member->id), Community::query()->findOrFail($community->id));
+            } catch (BusinessException $e) {
+                return $e->getMessage();
+            }
+
+            return 'done';
+        };
+        $transfer = fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $member->cuid, 'password' => 'password', 'accept_member_role' => true]);
+
+        expect(changesAtTheSameMoment($transfer, $leave, PLAN_LOCK))->toStartWith('The owner cannot leave the community.')
+            ->and($community->fresh()->owner_id)->toBe($member->id)
+            // Nothing of the leave stays
+            ->and($group->members()->whereKey($member->id)->exists())->toBeTrue();
+    });
+})->with(['with plans' => true, 'without plans' => false]);
 
 test('a member who leaves at the same moment gets no role, and the answer says so', function () {
     planTeamRace(false, function (Community $community, User $owner, User $admin, User $member, Closure $role): void {
