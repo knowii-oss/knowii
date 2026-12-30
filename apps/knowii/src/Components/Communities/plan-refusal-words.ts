@@ -17,7 +17,7 @@ const FOR_MORE = ' For more, ';
  * Several limits of one plan in one notice: a way that is the same for all of them stands once, at the end
  */
 export function inOneNotice(notices: readonly PlanNotice[]): { messages: string[]; planUrl: string | undefined } {
-  const wayOf = (message: string) => (message.includes(FOR_MORE) ? message.slice(message.lastIndexOf(FOR_MORE)) : '');
+  const wayOf = (message: string) => (message.includes(FOR_MORE) ? message.slice(message.indexOf(FOR_MORE)) : '');
   const messages = notices.map(({ message }, index) => {
     const way = wayOf(message);
     const isSaidLater = way !== '' && notices.slice(index + 1).some((later) => wayOf(later.message) === way);
