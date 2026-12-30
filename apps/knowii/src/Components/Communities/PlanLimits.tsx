@@ -25,7 +25,7 @@ export function PlanLimits({ plan, communitySlug, isOwner }: { plan: CommunityPl
               <span
                 aria-hidden="true"
                 data-testid={`${limit}-bar`}
-                className="flex h-3 overflow-hidden rounded-full bg-overlay/15 forced-colors:border"
+                className="flex h-3 overflow-hidden rounded-full bg-overlay/10 forced-colors:border"
               >
                 {used > 0 && (
                   <span

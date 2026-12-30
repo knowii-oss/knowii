@@ -257,6 +257,24 @@ describe.each<Theme>(['dark', 'light'])('the contrast of the %s theme', (theme) 
     expect(contrast(token(theme, 'secondary-text'), fill)).toBeGreaterThanOrEqual(TEXT);
   });
 
+  // The label of something new and the count (Badge, CountBadge): white words on the magenta
+  it(`gives the words of a new thing ${TEXT}:1 on their fill`, () => {
+    expect(contrast({ rgb: [255, 255, 255], alpha: 1 }, token(theme, 'secondary'))).toBeGreaterThanOrEqual(TEXT);
+  });
+
+  // The bars of the plan and of the storage (#1602), on a card: each part against the empty rest of its bar
+  it.each([
+    ['PlanLimits', ['primary', 'warning']],
+    ['StorageMeter', ['tag-purple', 'tag-orange', 'tag-gray', 'tag-green']],
+  ])(`gives each color of the bar of %s ${GRAPHIC}:1 on its place`, (file, names) => {
+    const source = readFileSync(`${import.meta.dirname}/Components/Communities/${file}.tsx`, 'utf8');
+    const percent = Number(/-bar[^>]*?overflow-hidden rounded-full bg-overlay\/(\d+)/.exec(source)?.[1]);
+    names.forEach((name) => {
+      expect(source).toContain(`bg-${name}`);
+      expect(contrast(token(theme, name), rowOn(theme, 'surface', percent)), name).toBeGreaterThanOrEqual(GRAPHIC);
+    });
+  });
+
   // The fill of the new content dot (NewDot, #1579), a graphical object: on every surface, and on a row of the navigation
   // under the pointer (the overlay at 10 %) or current (15 %)
   it.each(ALL_SURFACES)(`gives the fill of the new content dot ${GRAPHIC}:1 on %s and on its rows`, (surface) => {

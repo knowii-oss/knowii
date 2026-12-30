@@ -53,6 +53,7 @@ These rules keep the code structurally sound as it grows. Each rule has a reason
 15. What stands on the page is a card, also a dialog with its dark layer. What floats over the page without a dark layer is raised, with a border and a shadow. Under the pointer, a thing keeps its level and gets a thin layer (`surface-levels.spec.ts`). The active entry of a list has an outline (`activeEntryClasses`).
 16. A color never says something alone: a word, an icon with another shape or a line says it too. In forced colors a fill is not there.
 17. A new screen takes the icon of a main thing of the product from `Components/product-icons.tsx`: one thing has one icon. The [front-end design](../architecture/frontend.md#themes-and-tokens) has the details of these four rules.
+18. A label is a `Badge`, never a box made by hand: a state of a thing, a mark that only some items have, or a role. A fact that each item has is plain text in one `MetaLine`. The states of a thing are in one map with their words, variants and icons (`labels.spec.ts`). Reason: a person learns one look for one meaning, and what looks like a button is one. See [Labels and facts](../architecture/frontend.md#labels-and-facts).
 
 ## Words on the screen
 
