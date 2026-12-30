@@ -22,6 +22,7 @@ use App\Models\NotificationEmailSetting;
 use App\Models\User;
 use App\Support\InvitationMailCaps;
 use App\Support\Retention;
+use App\Support\Rooms\RecordingParts;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -47,6 +48,7 @@ use Laravel\Sanctum\PersonalAccessToken;
  * - the reasons for access groups that ended (#1452, ADR 0088), some days after their end
  * - reports (#1394, ADR 0081): an open case whose content went, that nobody may decide or that waited too long closes,
  *   without its copy; a closed case goes with its reports some days after its close. A case that the operator holds stays
+ * - the raw files of the recordings of live rooms (#1939), some days after the end of the recording
  * - community exports (zip files of `php artisan communities:export`, #1353) after their retention period
  * - a new email address that waits for its confirmation (#1706, ADR 0058), some days after the request: the address and
  *   the time of the request are cleared, the account stays
@@ -160,6 +162,8 @@ final class PruneExpiredData implements PrunesExpiredData
                     ->toBase(),
                 $dryRun
             ),
+            // The voices and the pictures of people (#1939, ADR 0094): the row and the proofs of the yes stay with the event
+            'recording_parts' => RecordingParts::prune($dryRun),
             'exports' => $this->pruneExports($dryRun),
             'pending_emails' => $this->prunePendingEmails($dryRun),
             'email_pauses' => $this->pruneEmailPauses($dryRun),

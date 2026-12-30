@@ -41,7 +41,7 @@ enum KnowiiFeature: string
      */
     public function isBuilt(): bool
     {
-        return in_array($this, [self::Programs, self::Plans, self::Rooms], true);
+        return in_array($this, [self::Programs, self::Plans, self::Rooms, self::Recordings], true);
     }
 
     /**

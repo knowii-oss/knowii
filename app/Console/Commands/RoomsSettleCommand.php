@@ -10,6 +10,8 @@ use App\Exceptions\PersonWithoutAnswerException;
 use App\Models\RoomSession;
 use App\Support\Features;
 use App\Support\Rooms\MediaRoom;
+use App\Support\Rooms\RecordingParts;
+use App\Support\Rooms\Recordings;
 use App\Support\Rooms\RoomNote;
 use App\Support\Rooms\RoomSessions;
 use Illuminate\Console\Attributes\Description;
@@ -36,6 +38,9 @@ class RoomsSettleCommand extends Command
 
     public function handle(): int
     {
+        // The recordings whose session is over, and their files (#1939). Without one, this reads two tables and no server
+        Recordings::finishEnded();
+        rescue(RecordingParts::tidy(...));
         $sessions = RoomSession::query()->open()->orderBy('id')->get();
         /** @var list<string> $namesBefore */
         $namesBefore = $sessions->pluck('room_name')->all();

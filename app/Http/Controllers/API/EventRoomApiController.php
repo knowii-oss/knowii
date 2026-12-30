@@ -3,21 +3,17 @@
 namespace App\Http\Controllers\API;
 
 use App\Contracts\Rooms\JoinsRooms;
-use App\Contracts\Rooms\MediaServer;
 use App\Contracts\Rooms\ModeratesRooms;
 use App\Contracts\Rooms\RunsRooms;
 use App\Exceptions\MediaServerException;
 use App\Http\Controllers\Controller;
-use App\Http\Resources\EventRoomResource;
 use App\Http\Resources\RoomPlaceResource;
 use App\Models\Community;
 use App\Models\Event;
-use App\Models\RoomSession;
 use App\Models\Space;
-use App\Models\User;
-use App\Support\PlanGate;
 use App\Support\Rooms\RoomRights;
 use App\Support\Rooms\RoomSessions;
+use App\Traits\AnswersWithRoom;
 use App\Traits\ApiResponses;
 use Closure;
 use Dedoc\Scramble\Attributes\BodyParameter;
@@ -27,7 +23,6 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Gate;
 
 /**
  * The live room of an event (#1931, ADR 0092 and 0093). Every address answers 404 to a person who may neither be in the room nor run
@@ -37,7 +32,7 @@ use Illuminate\Support\Facades\Gate;
  */
 class EventRoomApiController extends Controller
 {
-    use ApiResponses;
+    use AnswersWithRoom, ApiResponses;
 
     public const string NO_ANSWER_MESSAGE = 'The rooms do not answer at the moment. Try again.';
 
@@ -65,6 +60,12 @@ class EventRoomApiController extends Controller
      * `cannot_open` is there only when the plan of the community has no live rooms, the room is not open, and 2 hours after the end of
      * the event are not over. `message` says it to you, and `plan_url` is the page "Plan", for the owner and the admins only (a token
      * needs the ability `communities:read` for it).
+     *
+     * `recording` is there only on an instance with a recorder. `state` is `starting` (a countdown of 5 seconds), `running`, `stopping` (the recorder
+     * has not said yet that it stopped) or null. `notice` is what a person reads before they say yes, with its version. `is_planned` says that the
+     * event announces a replay. `your_answer` is what you said for the place that you have now, and nobody else reads it. The people who
+     * run the room also read `cannot_start`, `is_empty` (nobody said yes, so nothing is recorded), `has_no_answer` (we cannot reach the recorder at the
+     * moment) and why the last recording ended.
      *
      * @throws AuthenticationException
      */
@@ -124,18 +125,24 @@ class EventRoomApiController extends Controller
      * connection sends `again` with its own word in `device`. When you went on with another device since, it gets a 409 with
      * `metadata.elsewhere` true, and no place.
      *
+     * On an instance with a recorder, `recorded` says whether you may be recorded, and nobody else reads it. When the session is recorded,
+     * or its event announces it, a place without an answer is refused: 409 with `metadata.notice_version`. A yes needs its version in
+     * `notice_version`. You can always answer no, and take part like everybody else. `id` is the name of your place, for a later answer.
+     *
      * @throws AuthenticationException
      */
     #[BodyParameter('device', description: 'A word that your program makes for itself, to be known again, for example a random one. Needed with again', required: false, type: 'string', example: '5b1f0c9e')]
     #[BodyParameter('again', description: 'true: you come back by yourself after a lost connection. Never in place of another device', required: false, type: 'bool', example: false)]
-    #[OpenApiResponse(409, 'Your sign-in or the room changed at the same moment: ask again. Or, with metadata.elsewhere, you went on with another device', type: 'array{message: string, metadata: array{elsewhere: bool}|null}')]
+    #[BodyParameter('recorded', description: 'true: you may be recorded. false: not. Nothing: you are not, until you say yes', required: false, type: 'bool', example: false)]
+    #[BodyParameter('notice_version', description: 'Needed with recorded true: the version of the notice that you read (recording.notice of the room)', required: false, type: 'string', example: '1-30')]
+    #[OpenApiResponse(409, 'Your sign-in or the room changed at the same moment: ask again. With metadata.elsewhere, you went on with another device. With metadata.notice_version, the session is recorded and you have to answer first', type: 'array{message: string, metadata: array{elsewhere: bool}|array{notice_version: string}|null}')]
     #[OpenApiResponse(422, 'The room is not open yet, or it is full: "12 of 12 places are taken."', type: 'array{message: string}')]
     #[OpenApiResponse(503, 'The media server does not answer. Try again', type: 'array{message: string}')]
     final public function join(Request $request, Community $community, Space $space, Event $event): JsonResponse
     {
         $user = $request->user() ?? throw new AuthenticationException;
 
-        $input = $request->only(['device', 'again']);
+        $input = $request->only(['device', 'again', 'recorded', 'notice_version']);
 
         return self::ask(static fn (): JsonResponse => self::created(RoomPlaceResource::make(app(JoinsRooms::class)->join($user, $event, $input)), 'Place in the room'));
     }
@@ -254,23 +261,6 @@ class EventRoomApiController extends Controller
 
             return self::deleted();
         });
-    }
-
-    /**
-     * The room with the people who are there. A media server that does not answer is no reason to refuse the page
-     */
-    private static function room(User $user, Event $event, ?RoomSession $session): EventRoomResource
-    {
-        // A room that is open goes on, and one whose time is over needs no word (#1910)
-        $cannotOpen = $session !== null || RoomSessions::isTooLate($event) ? null
-            : PlanGate::cannotOpen($event->community, $user, Gate::forUser($user)->allows('runRoom', $event), $event->isPast());
-        try {
-            $people = $session === null ? [] : app(MediaServer::class)->people($session->room_name);
-        } catch (MediaServerException) {
-            $people = null;
-        }
-
-        return $event->toResource(EventRoomResource::class)->withSession($session, $people, $cannotOpen);
     }
 
     /**

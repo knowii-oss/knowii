@@ -1,0 +1,28 @@
+meta {
+  name: Events - Room - Answer about the recording
+  type: http
+  seq: 332
+}
+
+put {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event with a live room>/room/answer
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "place": "<id of your place, from Join>",
+    "number": 1,
+    "recorded": false
+  }
+}
+
+docs {
+  Say whether you may be recorded, from your place in the live room (#1939). Nobody else reads your answer, and without one you are not recorded. number counts the answers of this place from 1 on, and the highest one counts. A yes needs notice_version: the version of the notice that you read (recording.notice of the room). With recorded false, 200 comes after the recorder said that it does not store you any more. Until then, treat what you send as recorded: 503 means that it is not confirmed yet, so ask again with a higher number. A shared screen needs a word of its own with each yes: screen, with the id of the recording and the names of the tracks on the media server. in_recording is null while nothing is recorded. 409 with metadata.notice_version when the words changed, with metadata.elsewhere when you went on with another device. Ability rooms:join.
+}

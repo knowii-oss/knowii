@@ -274,6 +274,11 @@ final class ApiRoutes
 
     public const COMMUNITY_SPACE_EVENT_ROOM_PERSON = self::COMMUNITY_SPACE_EVENT_ROOM.'/people/{'.self::PARAM_USER_CUID.'}';
 
+    // The recording of the open room, and the answer of a person about it (#1939, ADR 0095 and 0101)
+    public const COMMUNITY_SPACE_EVENT_ROOM_RECORDING = self::COMMUNITY_SPACE_EVENT_ROOM.'/recording';
+
+    public const COMMUNITY_SPACE_EVENT_ROOM_ANSWER = self::COMMUNITY_SPACE_EVENT_ROOM.'/answer';
+
     // The calendar file of an event, for a member (#1515, ADR 0053): one iCalendar file, built at each request
     public const COMMUNITY_SPACE_EVENT_CALENDAR_FILE = self::COMMUNITY_SPACE_EVENT.'/calendar-file';
 

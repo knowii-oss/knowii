@@ -1,0 +1,162 @@
+<?php
+
+namespace App\Support\Rooms;
+
+use App\Contracts\Rooms\MediaServer;
+use App\Contracts\Rooms\Recorder;
+use App\Enums\KnowiiRecorderRefusal;
+use App\Exceptions\MediaServerException;
+use App\Exceptions\RecorderException;
+use App\Exceptions\RecorderRejectedException;
+use App\Models\Recording;
+use App\Models\RoomSession;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Visus\Cuid2\Cuid2;
+
+/**
+ * Tells the recorder who may be stored (#1939, ADR 0101): the whole list, with a number.
+ *
+ * The order of one list: the number, then the answers, then the proofs, then the call. The number comes from a sequence of the
+ * database, which never goes back. So a no that was written before the number was taken is in this list and in every later one, and the
+ * recorder takes the highest number, in whatever order the calls arrive.
+ */
+final class RecorderList
+{
+    /**
+     * The most connections that the recorder takes (media/internal/api/api.go)
+     */
+    private const int MOST_PEOPLE = 200;
+
+    /**
+     * Write the proofs and give the recorder the list of now
+     *
+     * @return array{int, list<string>} The number of the list, and the accounts that are in it
+     *
+     * @throws RecorderException No answer, or a refusal: the caller asks isSettledBy()
+     */
+    public static function send(Recording $recording, RoomSession $session): array
+    {
+        $number = self::nextNumber();
+        $allowed = self::allowed($recording, $session);
+        $withProof = array_flip(self::prove($recording, $number, $allowed));
+        $allowed = array_values(array_filter($allowed, static fn (array $one): bool => isset($withProof[$one['person']->identity])));
+        app(Recorder::class)->people($recording->cuid, $number, array_map(static fn (array $one): RecordedPerson => new RecordedPerson(
+            $one['person']->session,
+            $one['person']->identity,
+            microphone: true,
+            camera: true,
+            screens: $one['answer']->screen?->recording === $recording->cuid ? $one['answer']->screen->tracks() : [],
+        ), $allowed));
+
+        return [$number, array_map(static fn (array $one): string => $one['person']->identity, $allowed)];
+    }
+
+    /**
+     * Whether this refusal says that nobody without a yes is stored: a newer list counts, and its answers were read after the ones of
+     * this one, or the recorder does not store this recording
+     */
+    public static function isSettledBy(RecorderException $exception): bool
+    {
+        return $exception instanceof RecorderRejectedException
+            && in_array($exception->reason, [KnowiiRecorderRefusal::Newer, KnowiiRecorderRefusal::Ended, KnowiiRecorderRefusal::Unknown], true);
+    }
+
+    /**
+     * Who is in the room now, as the media server says. Without an answer of it, the ones of the last time: a no counts then too
+     *
+     * @return list<MediaPerson>
+     */
+    private static function people(Recording $recording): array
+    {
+        $key = 'rooms:recorded:'.$recording->cuid;
+        try {
+            $people = array_values(array_filter(app(MediaServer::class)->people($recording->room_name), static fn (MediaPerson $person): bool => ! $person->isHidden && $person->place !== ''));
+        } catch (MediaServerException) {
+            $stored = Cache::get($key);
+            $people = [];
+            foreach (is_array($stored) ? $stored : [] as $one) {
+                if (is_array($one) && is_string($one[0] ?? null) && is_string($one[1] ?? null) && is_string($one[2] ?? null)) {
+                    $people[] = new MediaPerson($one[0], $one[1], $recording->created_at?->toImmutable() ?? now()->toImmutable(), [], place: $one[2]);
+                }
+            }
+
+            return $people;
+        }
+        Cache::put($key, array_map(static fn (MediaPerson $person): array => [$person->identity, $person->session, $person->place], $people), RoomNote::MINUTES * 60);
+
+        return $people;
+    }
+
+    /**
+     * The connections with a yes of their own place, to the notice of today
+     *
+     * @return list<array{person: MediaPerson, answer: RoomAnswer}>
+     */
+    private static function allowed(Recording $recording, RoomSession $session): array
+    {
+        $people = self::people($recording);
+        $answers = RoomAnswers::ofAll($session, array_column($people, 'identity'));
+        $allowed = [];
+        foreach ($people as $person) {
+            $answer = $answers[$person->identity] ?? null;
+            if ($answer?->place === $person->place && $answer->mayBeRecorded()) {
+                $allowed[] = ['person' => $person, 'answer' => $answer];
+            }
+        }
+
+        return array_slice($allowed, 0, self::MOST_PEOPLE);
+    }
+
+    /**
+     * One row for each yes, with the number of this list. An account that is gone gets none, and is in no list
+     *
+     * @param  list<array{person: MediaPerson, answer: RoomAnswer}>  $allowed
+     * @return list<string> The accounts with a proof
+     */
+    private static function prove(Recording $recording, int $number, array $allowed): array
+    {
+        $proven = [];
+        foreach ($allowed as ['person' => $person, 'answer' => $answer]) {
+            $written = DB::affectingStatement(
+                'INSERT INTO recording_people (cuid, community_id, recording_id, user_id, agreed_at, notice_version, lists, created_at, updated_at) '
+                .'SELECT ?, recordings.community_id, recordings.id, users.id, ?, ?, ARRAY[?::bigint], ?, ? FROM recordings CROSS JOIN users WHERE recordings.id = ? AND users.cuid = ? '
+                .'ON CONFLICT (recording_id, user_id, agreed_at, notice_version) DO UPDATE SET lists = recording_people.lists || excluded.lists, updated_at = excluded.updated_at',
+                [(new Cuid2)->toString(), $answer->agreedAt, $answer->notice, $number, now(), now(), $recording->id, $person->identity],
+            );
+            if ($written === 1) {
+                $proven[] = $person->identity;
+            }
+        }
+
+        return $proven;
+    }
+
+    /**
+     * The proofs of a recording: which account said yes for which list
+     *
+     * @return array<int, array<string, true>> By the number of the list, the accounts
+     */
+    public static function proofsOf(Recording $recording): array
+    {
+        $proofs = [];
+        /** @var list<object{cuid: string, list: int}> $rows */
+        $rows = DB::select('SELECT users.cuid, unnest(recording_people.lists) AS list FROM recording_people JOIN users ON users.id = recording_people.user_id WHERE recording_id = ?', [$recording->id]);
+        foreach ($rows as $row) {
+            $proofs[$row->list][$row->cuid] = true;
+        }
+
+        return $proofs;
+    }
+
+    /**
+     * @return positive-int
+     */
+    private static function nextNumber(): int
+    {
+        /** @var object{number: positive-int} $row */
+        $row = DB::selectOne("SELECT nextval('recording_list_numbers') AS number");
+
+        return $row->number;
+    }
+}

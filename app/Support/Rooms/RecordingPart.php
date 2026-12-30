@@ -14,6 +14,7 @@ final readonly class RecordingPart
      * @param  string  $track  The parts of one track follow each other: a new size of the picture begins a new file
      * @param  int|null  $width  Of the picture. Null for a sound
      * @param  bool  $isClosed  False: the recorder did not close it, and it ends at the last moment that was safe on the disk
+     * @param  int  $list  The number of the list of our server that allowed the track (ADR 0101). 0: the recorder names none
      */
     public function __construct(
         public string $file,
@@ -27,5 +28,6 @@ final readonly class RecordingPart
         public int $toMs,
         public int $bytes,
         public bool $isClosed,
+        public int $list = 0,
     ) {}
 }

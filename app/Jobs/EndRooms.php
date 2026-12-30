@@ -10,6 +10,7 @@ use App\Exceptions\MediaServerRejectedException;
 use App\Exceptions\MediaServerUnavailableException;
 use App\Support\Features;
 use App\Support\Rooms\MediaServerPause;
+use App\Support\Rooms\Recordings;
 use App\Support\Rooms\RoomSessions;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -29,8 +30,10 @@ class EndRooms implements ShouldQueue
 
     /**
      * @param  list<string>  $rooms  The names on the media server
+     * @param  array<string, string>  $recordings  The recordings that the recorder can still hold, with the room of each: it closes their
+     *                                             files before the room goes (#1939)
      */
-    public function __construct(public readonly array $rooms)
+    public function __construct(public readonly array $rooms, public readonly array $recordings = [])
     {
         $this->onQueue(Constants::QUEUE_BROADCASTS);
         $this->afterCommit();
@@ -41,6 +44,9 @@ class EndRooms implements ShouldQueue
         // The operator took the settings away: there is no media server to ask
         if (! Features::isConfigured(KnowiiFeature::Rooms)) {
             return;
+        }
+        foreach ($this->recordings as $name => $room) {
+            Recordings::letGo($name, $room);
         }
         if (MediaServerPause::isOn()) {
             CheckRoomPlaces::tryAgain($this, $this->attempts());

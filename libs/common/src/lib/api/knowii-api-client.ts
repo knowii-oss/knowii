@@ -156,10 +156,12 @@ import {
   COMMUNITY_SPACE_EVENT_ANSWER_API_PATH,
   COMMUNITY_SPACE_EVENT_ANSWERS_API_PATH,
   COMMUNITY_SPACE_EVENT_REPLAY_API_PATH,
+  COMMUNITY_SPACE_EVENT_ROOM_ANSWER_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_END_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_PERSON_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_PLACE_API_PATH,
+  COMMUNITY_SPACE_EVENT_ROOM_RECORDING_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_UNUSED_PLACE_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_SESSIONS_API_PATH,
   COMMUNITY_SPACE_EVENT_CALENDAR_FILE_API_PATH,
@@ -269,7 +271,7 @@ import type { EventReplayRequest, EventRequest, EventScope, EventUpdateRequest }
 import type { EventReplay, EventState, SpaceEvent } from '../types/event.schema';
 import { eventReplaySchema, eventSchema } from '../types/event.schema';
 import type { EventRoom, RoomPlace } from '../types/event-room.schema';
-import { eventRoomSchema, roomPlaceSchema } from '../types/event-room.schema';
+import { eventRoomSchema, roomAnswerSchema, roomPlaceSchema } from '../types/event-room.schema';
 import type { EventAnswer, EventAnswerCounts, EventAnswerMember, EventAnswerValue } from '../types/event-answer.schema';
 import { eventAnswerCountsSchema, eventAnswerMemberSchema, eventAnswerSchema } from '../types/event-answer.schema';
 import type { Space, SpaceCreateInput, SpaceForm, SpaceGroup, SpaceGroupForm } from '../types/space.schema';
@@ -1046,13 +1048,14 @@ export const knowiiApiClient = {
         /**
          * A place for the reader. 422 while the room is not open or is full, 409 when something changed at the same moment. `device` is a
          * word that this page made for itself. `again`: it comes back by itself after a lost connection, and gets a 409 with
-         * `metadata.elsewhere` when the reader went on with another device
+         * `metadata.elsewhere` when the reader went on with another device. `recorded` is their answer about the recording. Without one, a
+         * session that is recorded gives a 409 with `metadata.notice_version`
          */
         join: (
           communityCuid: string,
           spaceCuid: string,
           eventCuid: string,
-          from: { device: string; again?: true },
+          from: { device: string; again?: true; recorded?: boolean; notice_version?: string },
         ): Promise<ApiMetadataResult<RoomPlace>> =>
           apiMetadataRequest(
             'post',
@@ -1060,6 +1063,46 @@ export const knowiiApiClient = {
             roomPlaceSchema,
             couldNot('join the room'),
             from,
+          ),
+        /**
+         * Records the open room (201), or answers with the recording that runs (200), for the people who run it. 503: it did not start
+         */
+        startRecording: (communityCuid: string, spaceCuid: string, eventCuid: string): Promise<ApiResult<EventRoom>> =>
+          apiRequest(
+            'post',
+            eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_RECORDING_API_PATH),
+            eventRoomSchema,
+            couldNot('start the recording'),
+          ),
+        stopRecording: (communityCuid: string, spaceCuid: string, eventCuid: string): Promise<ApiResult<EventRoom>> =>
+          apiRequest(
+            'delete',
+            eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_RECORDING_API_PATH),
+            eventRoomSchema,
+            couldNot('stop the recording'),
+          ),
+        /**
+         * What the reader says about being recorded, from the place `place`. `number` counts the answers of this place. A no works only when
+         * the answer is `ok`: until then the recorder can still store them. `screen`: the shared screen that may be stored
+         */
+        answer: (
+          communityCuid: string,
+          spaceCuid: string,
+          eventCuid: string,
+          answer: {
+            place: string;
+            number: number;
+            recorded: boolean;
+            notice_version?: string;
+            screen?: { recording: string; track: string; sound: string | null };
+          },
+        ): Promise<ApiMetadataResult<{ in_recording: boolean | null }>> =>
+          apiMetadataRequest(
+            'put',
+            eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_ANSWER_API_PATH),
+            roomAnswerSchema,
+            couldNot('send your answer'),
+            answer,
           ),
         /**
          * The right to send a camera, for the reader, who is in the room (204). 422 when the most cameras are on. A place has none

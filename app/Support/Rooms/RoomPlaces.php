@@ -60,6 +60,7 @@ final class RoomPlaces
      *
      * @param  string  $device  A word of the device that asks, to know it again. "" when it gives none
      * @param  bool  $isAgain  The device comes back by itself after a lost connection: it never pushes out another device of the person
+     * @param  bool|null  $isRecorded  What the person said about the recording (#1939). Null: nothing
      *
      * @throws ModelNotFoundException<Event> The person may not join, or not any more
      * @throws RoomRefusedException The room is not open, or it is full
@@ -67,7 +68,7 @@ final class RoomPlaces
      * @throws RoomElsewhereException The person went on with another device
      * @throws MediaServerException|LockTimeoutException
      */
-    public static function give(User $user, Event $event, string $device = '', bool $isAgain = false): RoomPlace
+    public static function give(User $user, Event $event, string $device = '', bool $isAgain = false, ?bool $isRecorded = null): RoomPlace
     {
         $askedAt = self::askedAt();
         $token = self::tokenId($user);
@@ -81,7 +82,8 @@ final class RoomPlaces
         if (! RoomNote::give($session, $user->cuid, $askedAt, $token, $assertFree, $device, $isAgain)) {
             throw new RoomChangedException(self::TRY_AGAIN_MESSAGE);
         }
-        $signed = app(MediaServer::class)->signPlace(new MediaPlace($session->room_name, $user->cuid, self::SOURCES));
+        $id = Recordings::exist() ? self::beginAnswer($session, $user->cuid, in_array($user->cuid, $there, true), $isAgain, $isRecorded) : '';
+        $signed = app(MediaServer::class)->signPlace(new MediaPlace($session->room_name, $user->cuid, self::SOURCES, $id));
         $expiresAt = now()->addSeconds(MediaPlace::SECONDS);
 
         // Everything again, from the database and not from what the request loaded
@@ -103,7 +105,28 @@ final class RoomPlaces
             throw $open === null ? new RoomRefusedException(self::NOT_OPEN_MESSAGE) : new RoomChangedException('The room changed meanwhile. Try again.');
         }
 
-        return new RoomPlace(RoomsSettings::publicUrl(), $signed, $expiresAt);
+        return new RoomPlace(RoomsSettings::publicUrl(), $signed, $expiresAt, $id);
+    }
+
+    /**
+     * The new place has an answer of its own, and the one of the place before is over (#1939)
+     *
+     * @return string The name of the new place
+     *
+     * @throws LockTimeoutException
+     */
+    private static function beginAnswer(RoomSession $session, string $cuid, bool $isThere, bool $isAgain, ?bool $isRecorded): string
+    {
+        [$id, $before] = RoomAnswers::begin($session, $cuid, $isRecorded, $isAgain);
+        if ($isThere) {
+            Recordings::placeEnded($session, $before);
+        }
+        // The first device can be in the room for some moments more. With a yes for both, nothing changes for the person
+        if ($isRecorded !== true && $before?->isYes === true) {
+            Recordings::confirmNo($session);
+        }
+
+        return $id;
     }
 
     /**
@@ -122,6 +145,7 @@ final class RoomPlaces
         $session = RoomSessions::openOf($event);
         if ($session !== null && ($device === null || ! RoomNote::wentElsewhere($session, $user->cuid, $device))) {
             $given = RoomNote::read($session)[$user->cuid]['given'] ?? null;
+            Recordings::placeEnded($session, RoomAnswers::of($session, $user->cuid));
             app(MediaServer::class)->removePerson($session->room_name, $user->cuid);
             RoomNote::taken($session, [$user->cuid => $given]);
             RoomSources::left($session, $user->cuid);
@@ -182,6 +206,9 @@ final class RoomPlaces
             RoomNote::keep($session);
             throw $exception;
         }
+        // The recorder of a recording that is not over is no person: only its row says that it may be there (#1939)
+        $recorder = Recordings::namesOf([$session->id]);
+        $people = array_values(array_filter($people, static fn (MediaPerson $person): bool => ! $person->isHidden || ! in_array($person->identity, $recorder, true)));
 
         $there = array_flip(array_column($people, 'identity'));
         $entries = RoomNote::seen($session, $people);

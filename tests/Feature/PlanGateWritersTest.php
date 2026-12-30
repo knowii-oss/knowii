@@ -21,6 +21,7 @@ use App\Contracts\Programs\PublishesPrograms;
 use App\Contracts\Programs\SavesProgramPaths;
 use App\Contracts\Programs\UnpublishesPrograms;
 use App\Contracts\Programs\UpdatesPrograms;
+use App\Contracts\Rooms\RecordsRooms;
 use App\Contracts\Rooms\RunsRooms;
 use App\Contracts\Spaces\CreatesSpaces;
 use App\Enums\KnowiiCommunityJoinPolicy;
@@ -39,8 +40,11 @@ use App\Models\Page;
 use App\Models\Program;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
+use App\Models\RoomSession;
 use App\Models\Space;
 use App\Models\User;
+use App\Support\Rooms\MediaPlace;
+use App\Support\Rooms\RoomPlaces;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Support\Facades\DB;
@@ -54,7 +58,7 @@ use Illuminate\Support\Facades\Mail;
  */
 
 // The writes that a gate comes before
-const GATED_WRITE = '/^(insert into "?(programs|program_steps|community_members|community_invitations|spaces|events|room_sessions|communities)\b"?|update "programs" set .*"state"|update "community_members" set .*"role"|update "communities" set .*"(visibility|join_policy)"|update "events" set .*"(has_room|state|starts_at)")/';
+const GATED_WRITE = '/^(insert into "?(programs|program_steps|community_members|community_invitations|spaces|events|room_sessions|recordings|communities)\b"?|update "programs" set .*"state"|update "community_members" set .*"role"|update "communities" set .*"(visibility|join_policy)"|update "events" set .*"(has_room|state|starts_at)")/';
 
 // PlanGate::lockForPlan() with plans: the whole row, with a lock that waits for the end of a plan
 const GATE_OF_THE_PLAN = '/^select \* from "communities" where .* for (update|no key update)$/';
@@ -63,7 +67,7 @@ const GATED_ACTS = [
     'a new program', 'a new program with a path', 'a program from a course', 'a publication', 'a publication of a program that was a draft again', 'a publication of an archived program', 'one more step', 'one more step, with the words',
     'a program goes back to draft', 'a program goes to the archive', 'a transfer', 'a copy of an event',
     'a space', 'a private community', 'a new community by invitation', 'a new community that is open', 'a personal community', 'a community that becomes private', 'a community that becomes by invitation', 'a private community that stays private', 'a community that stays by invitation', 'a private community that becomes public', 'a community that opens', 'a person who joins', 'a person who accepts an invitation', 'a person who joins through a link',
-    'a member who becomes a moderator', 'a moderator who becomes an admin', 'a moderator who becomes a member', 'an invitation with a role', 'an invitation for a member', 'a person who accepts an invitation with a role', 'a file of invitations that is sent', 'an event in a live room', 'an event that gets a room', 'a draft event that is published', 'an event that is over and gets a new day', 'an event that gets a new time', 'a cancelled event that comes back', 'a live room that opens',
+    'a member who becomes a moderator', 'a moderator who becomes an admin', 'a moderator who becomes a member', 'an invitation with a role', 'an invitation for a member', 'a person who accepts an invitation with a role', 'a file of invitations that is sent', 'an event in a live room', 'an event that gets a room', 'a draft event that is published', 'an event that is over and gets a new day', 'an event that gets a new time', 'a cancelled event that comes back', 'a live room that opens', 'a recording that starts',
 ];
 
 beforeEach(function () {
@@ -85,6 +89,13 @@ beforeEach(function () {
     $this->draftWithRoom = Event::factory()->inSpace($this->space)->hostedBy($this->c['host'])->withRoom()->create(['state' => KnowiiEventState::Draft, 'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour()]);
     $this->cancelled = Event::factory()->inSpace($this->space)->hostedBy($this->c['host'])->withRoom()->create(['state' => KnowiiEventState::Cancelled, 'starts_at' => now()->addDays(2), 'ends_at' => now()->addDays(2)->addHour()]);
     $this->over = Event::factory()->inSpace($this->space)->hostedBy($this->c['host'])->withRoom()->create(['starts_at' => now()->subDays(2), 'ends_at' => now()->subDays(2)->addHour()]);
+    // A session that is open, with its host in it, beside the event of the other acts
+    config()->set('rooms.max_sessions', 2);
+    recorderConfigured($this->media);
+    $this->running = Event::factory()->inSpace($this->space)->hostedBy($this->c['host'])->withRoom()->create(['starts_at' => now(), 'ends_at' => now()->addHour()]);
+    $session = RoomSession::factory()->create(['event_id' => $this->running->id]);
+    $this->media->makeRoom($session->room_name, 12);
+    $this->media->join($this->media->signPlace(new MediaPlace($session->room_name, $this->c['host']->cuid, RoomPlaces::SOURCES)));
     plansConfigured();
     // The small plan gives less than the community has
     config()->set(['plans.plans.0.limits.spaces' => 1, 'plans.plans.0.limits.members' => 1, 'plans.plans.0.limits.team' => 1]);
@@ -169,6 +180,7 @@ function gatedActs(): array
         'an event that gets a new time' => ['never: it is still to come, and has its place in the calendar of the rooms', fn () => app(UpdatesEvents::class)->update($owner(), $event(), $newTime)],
         'a cancelled event that comes back' => ['asks', fn () => app(SetsEventStates::class)->setState($owner(), test()->cancelled->fresh(), ['state' => 'published'])],
         'a live room that opens' => ['asks', fn () => app(RunsRooms::class)->open($c['host']->fresh(), $event())],
+        'a recording that starts' => ['asks', fn () => app(RecordsRooms::class)->start($c['host']->fresh(), test()->running->fresh())],
     ];
 }
 

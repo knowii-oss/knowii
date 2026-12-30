@@ -5,6 +5,7 @@ namespace App\Support\Rooms;
 use App\Enums\KnowiiMediaSource;
 use App\Enums\KnowiiRecorderEnd;
 use Carbon\CarbonImmutable;
+use Generator;
 use Illuminate\Support\Facades\Storage;
 use stdClass;
 
@@ -127,19 +128,19 @@ final readonly class RecordingList
                     $person = self::text($line, 'person');
                     $source = self::source($line);
                     if ($isGood = $track !== null && $person !== null && $source !== null && $at !== null && ! isset($tracks[$track])) {
-                        $tracks[$track] = [$person, $source];
+                        $tracks[$track] = [$person, $source, self::number($line, 'list') ?? 0];
                         $people[$person] = $person;
                     }
                     break;
                 case 'file':
                     $file = self::fileName($line);
-                    [$person, $source] = $tracks[self::text($line, 'track') ?? ''] ?? [null, null];
+                    [$person, $source, $allowedBy] = $tracks[self::text($line, 'track') ?? ''] ?? [null, null, 0];
                     $codec = self::text($line, 'codec');
                     $isSound = $source === KnowiiMediaSource::Microphone || $source === KnowiiMediaSource::ScreenSound;
                     $width = $isSound ? null : self::number($line, 'width');
                     $height = $isSound ? null : self::number($line, 'height');
                     if ($isGood = $file !== null && $person !== null && $codec !== null && $at !== null && ($isSound || $width > 0 && $height > 0) && ! isset($files[$file])) {
-                        $files[$file] = new RecordingPart($file, (string) self::text($line, 'track'), $person, $source, $codec, $width, $height, $at, $at, 0, false);
+                        $files[$file] = new RecordingPart($file, (string) self::text($line, 'track'), $person, $source, $codec, $width, $height, $at, $at, 0, false, $allowedBy);
                     }
                     break;
                 case 'file_end':
@@ -193,6 +194,82 @@ final readonly class RecordingList
     }
 
     /**
+     * Write the list again with these files only: nothing of another person stays in it
+     *
+     * @param  list<string>  $files
+     */
+    public static function keepOnly(string $recording, array $files): void
+    {
+        RecorderStart::checkRecording($recording);
+        $path = self::FOLDER."/{$recording}/".self::NAME;
+        $files = array_flip($files);
+        $tracks = $people = [];
+        // The file of a track comes after it, so the names need a pass of their own
+        foreach (self::lines($path) as $line) {
+            if (self::text($line, 'type') === 'file' && isset($files[self::fileName($line) ?? ''])) {
+                $tracks[self::text($line, 'track') ?? ''] = true;
+            }
+        }
+        foreach (self::lines($path) as $line) {
+            if (self::text($line, 'type') === 'track' && isset($tracks[self::text($line, 'track') ?? ''])) {
+                $people[self::text($line, 'person') ?? ''] = true;
+            }
+        }
+
+        $kept = fopen('php://temp', 'w+b');
+        if ($kept === false) {
+            return;
+        }
+        foreach (self::lines($path) as $line) {
+            $isKept = match (self::text($line, 'type')) {
+                'track', 'on', 'off' => isset($tracks[self::text($line, 'track') ?? '']),
+                'file', 'file_end' => isset($files[self::fileName($line) ?? '']),
+                default => true,
+            };
+            if (! $isKept) {
+                continue;
+            }
+            if (is_array($line->files ?? null)) {
+                $line->files = array_values(array_filter($line->files, static fn ($one): bool => $one instanceof stdClass && isset($files[self::fileName($one) ?? ''])));
+            }
+            if (is_array($line->people ?? null)) {
+                $line->people = array_values(array_filter($line->people, static fn ($person): bool => is_string($person) && isset($people[$person])));
+            }
+            fwrite($kept, json_encode($line, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n");
+        }
+        if (ftell($kept) > 0) {
+            rewind($kept);
+            Storage::disk(self::DISK)->put($path, $kept);
+        }
+        fclose($kept);
+    }
+
+    /**
+     * The lines that can be read, one at a time
+     *
+     * @return Generator<int, stdClass>
+     */
+    private static function lines(string $path): Generator
+    {
+        $stream = Storage::disk(self::DISK)->readStream($path);
+        if (! is_resource($stream)) {
+            return;
+        }
+        $bytes = $lines = 0;
+        while (($text = fgets($stream, self::LINE_MAX_BYTES + 2)) !== false) {
+            $bytes += strlen($text);
+            if (strlen($text) > self::LINE_MAX_BYTES || $bytes > self::MAX_BYTES || ++$lines > self::MAX_LINES) {
+                break;
+            }
+            $line = json_decode($text, flags: JSON_BIGINT_AS_STRING);
+            if ($line instanceof stdClass) {
+                yield $line;
+            }
+        }
+        fclose($stream);
+    }
+
+    /**
      * Give a file a later end. An end before its start, or a file that did not begin, says nothing
      *
      * @param  array<string, RecordingPart>  $files
@@ -209,7 +286,7 @@ final readonly class RecordingList
             // The line of what is safe on the disk can come after the file was closed, and then it says less
             return true;
         }
-        $files[$part->file] = new RecordingPart($part->file, $part->track, $part->person, $part->source, $part->codec, $part->width, $part->height, $part->fromMs, max($part->toMs, $to), max($part->bytes, $bytes), $isClosed);
+        $files[$part->file] = new RecordingPart($part->file, $part->track, $part->person, $part->source, $part->codec, $part->width, $part->height, $part->fromMs, max($part->toMs, $to), max($part->bytes, $bytes), $isClosed, $part->list);
 
         return true;
     }

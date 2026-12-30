@@ -41,6 +41,7 @@ use App\Models\ProgramEnrolment;
 use App\Models\ProgramMark;
 use App\Models\QuizResult;
 use App\Models\Reaction;
+use App\Models\RecordingPerson;
 use App\Models\Replay;
 use App\Models\Report;
 use App\Models\RoomSession;
@@ -149,6 +150,7 @@ final class ExportUser implements ExportsUsers
                     'program_marks' => $this->programMarks($user),
                     'event_answers' => $this->eventAnswers($user),
                     'live_sessions' => $this->liveSessions($user),
+                    ...(RecordingPerson::query()->exists() ? ['recordings' => $this->recordings($user)] : []),
                     'chat_space_read_markers' => $this->chatSpaceReadMarkers($user),
                     'conversation_read_markers' => $this->conversationReadMarkers($user),
                     'blocked_members' => $this->blockedMembers($user),
@@ -971,6 +973,27 @@ final class ExportUser implements ExportsUsers
                 'event_title' => $session->event->title,
                 'opened_at' => $this->date($session->opened_at),
                 'ended_at' => $this->date($session->ended_at),
+            ];
+        }
+    }
+
+    /**
+     * The recordings of live rooms that the member said yes to, and when (#1939). A no is written nowhere
+     *
+     * @return Generator<int, Row>
+     */
+    private function recordings(User $user): Generator
+    {
+        foreach (RecordingPerson::query()->where('user_id', $user->id)->with('recording.event.space')->lazyById(self::CHUNK) as $yes) {
+            yield [
+                'cuid' => $yes->recording->cuid,
+                ...$this->place($yes->community_id, $yes->recording->event->space),
+                'event' => $yes->recording->event->cuid,
+                'event_title' => $yes->recording->event->title,
+                'you_agreed_at' => $this->date($yes->agreed_at),
+                'notice_version' => $yes->notice_version,
+                'started_at' => $this->date($yes->recording->started_at),
+                'ended_at' => $this->date($yes->recording->ended_at),
             ];
         }
     }

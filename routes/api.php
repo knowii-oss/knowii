@@ -22,6 +22,7 @@ use App\Http\Controllers\API\EventCalendarFileApiController;
 use App\Http\Controllers\API\EventCommentApiController;
 use App\Http\Controllers\API\EventReplayApiController;
 use App\Http\Controllers\API\EventRoomApiController;
+use App\Http\Controllers\API\EventRoomRecordingApiController;
 use App\Http\Controllers\API\FeatureApiController;
 use App\Http\Controllers\API\FreePreviewApiController;
 use App\Http\Controllers\API\GettingStartedApiController;
@@ -313,6 +314,12 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
                 Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_UNUSED_PLACE, [EventRoomApiController::class, 'giveBack'])->middleware('ability:rooms:join');
                 Route::patch(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PERSON, [EventRoomApiController::class, 'turnOff'])->middleware('ability:rooms:run')->middleware('throttle:room-people');
                 Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PERSON, [EventRoomApiController::class, 'remove'])->middleware('ability:rooms:run')->middleware('throttle:room-people');
+                // Its recording (#1939). The answer of a person has a limit of its own, so nothing else uses up a no
+                Route::middleware('feature:recordings')->group(static function (): void {
+                    Route::post(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_RECORDING, [EventRoomRecordingApiController::class, 'start'])->middleware('ability:rooms:run')->middleware('throttle:room-recordings');
+                    Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_RECORDING, [EventRoomRecordingApiController::class, 'stop'])->middleware('ability:rooms:run');
+                    Route::put(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_ANSWER, [EventRoomRecordingApiController::class, 'answer'])->middleware('ability:rooms:join')->middleware('throttle:room-answers');
+                });
             });
             // The answers of members to an event (#1515, ADR 0053): a member reads and sets their own answer; the host, the
             // owner and the admins read the list, with an ability that is never in the default set of a token

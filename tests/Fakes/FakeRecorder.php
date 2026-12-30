@@ -19,13 +19,14 @@ use App\Support\Rooms\RecorderStart;
 use App\Support\Rooms\RecorderState;
 use App\Support\Rooms\RecordingList;
 use Carbon\CarbonImmutable;
+use Closure;
 
 /**
  * The recorder in memory (#1938, ADR 0094), for the tests. It is in the rooms of a FakeMediaServer and follows the clock of the test.
  * RecorderContractTest runs the same cases against it and against the real one, so change a rule here only with a case there.
  *
- * It writes no file: `RecordingList` has tests with the list of a real recorder. And it never stops because nobody asks it, which the
- * real one does after ten minutes.
+ * It writes no file: `RecordingList` has tests with the list of a real recorder. It never stops because nobody asks it, which the
+ * real one does after ten minutes. And it keeps no list after a start that was refused, which the real one does for ten minutes.
  */
 final class FakeRecorder implements Recorder
 {
@@ -48,6 +49,25 @@ final class FakeRecorder implements Recorder
     private int $failures = 0;
 
     /**
+     * Each call that arrived, in its order, also the ones that got no answer: its name, the recording, and what it said
+     *
+     * @var list<array{0: string, 1: string, 2: int, 3: list<RecordedPerson>}>
+     */
+    public array $calls = [];
+
+    /**
+     * What happens before the next call of this name
+     *
+     * @var array<string, Closure(): void>
+     */
+    private array $before = [];
+
+    /**
+     * The recorder is older than this application
+     */
+    public string $version = RecorderCheck::LEAST_VERSION;
+
+    /**
      * The names that have a folder: it stays when the recorder starts again
      *
      * @var list<string>
@@ -65,6 +85,26 @@ final class FakeRecorder implements Recorder
     }
 
     /**
+     * Something happens at the moment when the next call of this name arrives
+     *
+     * @param  Closure(): void  $do
+     */
+    public function before(string $call, Closure $do): void
+    {
+        $this->before[$call] = $do;
+    }
+
+    /**
+     * Who may be stored of a recording now, by the last list
+     *
+     * @return list<string> The accounts
+     */
+    public function allowed(string $recording): array
+    {
+        return array_column($this->recordings[$recording]['allowed'] ?? [], 'person');
+    }
+
+    /**
      * The recorder starts again: it knows no recording, and the folders stay
      */
     public function restart(): void
@@ -77,7 +117,7 @@ final class FakeRecorder implements Recorder
 
     public function start(RecorderStart $start): RecorderState
     {
-        $this->answer();
+        $this->answer('start', $start->recording);
         $known = $this->look($start->recording);
         if ($known !== null) {
             return $known->phase === KnowiiRecorderPhase::Stopped ? throw new RecorderRejectedException(KnowiiRecorderRefusal::Ended) : $known;
@@ -101,7 +141,7 @@ final class FakeRecorder implements Recorder
     public function people(string $recording, int $number, array $people): void
     {
         RecorderStart::checkRecording($recording);
-        $this->answer();
+        $this->answer('people', $recording, $number, $people);
         $state = $this->look($recording) ?? throw new RecorderRejectedException(KnowiiRecorderRefusal::Unknown);
         $one = $this->recordings[$recording];
         $refusal = match (true) {
@@ -119,7 +159,7 @@ final class FakeRecorder implements Recorder
     public function store(string $recording, int $list): RecorderState
     {
         RecorderStart::checkRecording($recording);
-        $this->answer();
+        $this->answer('store', $recording, $list);
         $state = $this->look($recording) ?? throw new RecorderRejectedException(KnowiiRecorderRefusal::Unknown);
         throw_if($state->phase === KnowiiRecorderPhase::Stopped, new RecorderRejectedException(KnowiiRecorderRefusal::Ended));
         throw_if($state->phase === KnowiiRecorderPhase::Ready && $this->recordings[$recording]['list'] < $list, new RecorderRejectedException(KnowiiRecorderRefusal::List));
@@ -132,7 +172,7 @@ final class FakeRecorder implements Recorder
     public function state(string $recording): ?RecorderState
     {
         RecorderStart::checkRecording($recording);
-        $this->answer();
+        $this->answer('state', $recording);
 
         return $this->look($recording);
     }
@@ -140,7 +180,7 @@ final class FakeRecorder implements Recorder
     public function stop(string $recording): ?RecorderState
     {
         RecorderStart::checkRecording($recording);
-        $this->answer();
+        $this->answer('stop', $recording);
         if ($this->look($recording)?->phase !== KnowiiRecorderPhase::Stopped && isset($this->recordings[$recording])) {
             $this->end($recording, KnowiiRecorderEnd::Asked);
         }
@@ -150,9 +190,9 @@ final class FakeRecorder implements Recorder
 
     public function health(): RecorderHealth
     {
-        $this->answer();
+        $this->answer('health');
 
-        return new RecorderHealth(RecorderCheck::LEAST_VERSION, RecordingList::VERSION, $this->freeBytes, count(array_filter($this->recordings, static fn (array $one): bool => $one['phase'] !== KnowiiRecorderPhase::Stopped)), 'the-mark-of-the-tests');
+        return new RecorderHealth($this->version, RecordingList::VERSION, $this->freeBytes, count(array_filter($this->recordings, static fn (array $one): bool => $one['phase'] !== KnowiiRecorderPhase::Stopped)), 'the-mark-of-the-tests');
     }
 
     /**
@@ -229,10 +269,18 @@ final class FakeRecorder implements Recorder
     }
 
     /**
+     * @param  list<RecordedPerson>  $people
+     *
      * @throws RecorderException
      */
-    private function answer(): void
+    private function answer(string $call, string $recording = '', int $number = 0, array $people = []): void
     {
+        $do = $this->before[$call] ?? null;
+        unset($this->before[$call]);
+        if ($do !== null) {
+            $do();
+        }
+        $this->calls[] = [$call, $recording, $number, $people];
         if ($this->failures > 0) {
             $this->failures--;
             throw new RecorderUnavailableException('no connection to RECORDER_URL');

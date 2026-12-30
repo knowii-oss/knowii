@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
  * What the files of a community take (#1909, ADR 0089): the one sum, over its rows. Nothing counts up or down, so the sum is
  * right after an upload, a delete, a cascade, an import and a restore.
  *
- * The films of its replays, the images of the community with their smaller versions, the files of its courses and the images of
+ * The films of its replays with the raw files of its recordings, the images of the community with their smaller versions, the files of its courses and the images of
  * its captured articles count. Links, text, the picture of an account and the cover of a resource do not. The personal communities of one account
  * share one storage: each of them gives the sum of all.
  *
@@ -44,6 +44,16 @@ final class StorageUse
     }
 
     /**
+     * Whether nothing more fits: a recording that has not begun is refused then (#1939)
+     */
+    public static function isFull(Community $community): bool
+    {
+        $limit = Features::limit($community, KnowiiLimit::Storage);
+
+        return $limit !== null && self::of($community) >= $limit;
+    }
+
+    /**
      * The bytes of this community alone: also for a personal one
      */
     public static function ofThisOne(Community $community): int
@@ -63,6 +73,7 @@ final class StorageUse
         $rows = DB::select(
             'SELECT community_id, sum(bytes)::bigint AS bytes FROM ('
             .'SELECT community_id, size_bytes AS bytes FROM replays WHERE size_bytes IS NOT NULL '
+            .'UNION ALL SELECT community_id, size_bytes FROM recordings WHERE size_bytes > 0 '
             .'UNION ALL SELECT community_id, coalesce(stored_bytes, size_bytes) FROM uploads '
             .'UNION ALL SELECT community_id, size_bytes FROM course_materials WHERE size_bytes IS NOT NULL '
             .'UNION ALL SELECT community_id, captured_images_bytes FROM community_resources WHERE captured_images_bytes > 0'
@@ -82,11 +93,12 @@ final class StorageUse
         [$in, $target] = self::scope($community);
         /** @var object{replays: int, images: int, course_files: int, article_images: int} $counts */
         $counts = DB::selectOne(
-            "SELECT (SELECT count(*) FROM replays WHERE size_bytes IS NOT NULL AND community_id {$in}) AS replays, "
+            "SELECT (SELECT count(*) FROM replays WHERE size_bytes IS NOT NULL AND community_id {$in}) "
+            ."+ (SELECT count(*) FROM recordings WHERE size_bytes > 0 AND community_id {$in}) AS replays, "
             ."(SELECT count(*) FROM uploads WHERE community_id {$in}) AS images, "
             ."(SELECT count(*) FROM course_materials WHERE size_bytes IS NOT NULL AND community_id {$in}) AS course_files, "
             ."(SELECT count(*) FROM community_resources WHERE captured_images_bytes > 0 AND community_id {$in}) AS article_images",
-            [$target, $target, $target, $target],
+            [$target, $target, $target, $target, $target],
         );
 
         return ['replays' => $counts->replays, 'images' => $counts->images, 'course_files' => $counts->course_files, 'article_images' => $counts->article_images];
@@ -112,11 +124,12 @@ final class StorageUse
     {
         /** @var object{replays: int, images: int, course_files: int, article_images: int} $sums */
         $sums = DB::selectOne(
-            "SELECT (SELECT coalesce(sum(size_bytes), 0)::bigint FROM replays WHERE size_bytes IS NOT NULL AND community_id {$in}) AS replays, "
+            "SELECT (SELECT coalesce(sum(size_bytes), 0)::bigint FROM replays WHERE size_bytes IS NOT NULL AND community_id {$in}) "
+            ."+ (SELECT coalesce(sum(size_bytes), 0)::bigint FROM recordings WHERE size_bytes > 0 AND community_id {$in}) AS replays, "
             ."(SELECT coalesce(sum(coalesce(stored_bytes, size_bytes)), 0)::bigint FROM uploads WHERE community_id {$in}) AS images, "
             ."(SELECT coalesce(sum(size_bytes), 0)::bigint FROM course_materials WHERE size_bytes IS NOT NULL AND community_id {$in}) AS course_files, "
             ."(SELECT coalesce(sum(captured_images_bytes), 0)::bigint FROM community_resources WHERE captured_images_bytes > 0 AND community_id {$in}) AS article_images",
-            [$target, $target, $target, $target],
+            [$target, $target, $target, $target, $target],
         );
 
         return ['replays' => $sums->replays, 'images' => $sums->images, 'course_files' => $sums->course_files, 'article_images' => $sums->article_images];

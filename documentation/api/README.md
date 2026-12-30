@@ -41,8 +41,8 @@ A personal API token (created on the page "API tokens" of "Account settings") ha
 | `resources:create`  | Add resources, nothing else (the browser extension, ADR 0018)         |
 | `events:read`       | Read the events of events spaces, the upcoming events of a community, and your own answer to an event (ADR 0053) |
 | `events:write`      | Create, change, publish, cancel, duplicate and delete events, set and clear your own answer to an event (not in the default set) |
-| `rooms:join`        | Get a place in the live rooms that you can join, and leave them: whoever holds the token is there as you, by your name, for everybody in the room to see (not in the default set). It does not run a room |
-| `rooms:run`         | Open and end the live rooms that you run, turn off the microphone or the shared screen of a person, remove a person (not in the default set). It gives no place |
+| `rooms:join`        | Get a place in the live rooms that you can join, leave them, and say whether you may be recorded: whoever holds the token is there as you, by your name, for everybody in the room to see (not in the default set). It does not run a room |
+| `rooms:run`         | Open, record and end the live rooms that you run, turn off the microphone or the shared screen of a person, remove a person (not in the default set). It gives no place |
 | `event-answers:read` | Read who answered the events that you host or manage: the names of Yes and of Replay only, the counts, and the limit of places (`capacity`) of these events (not in the default set). Your own answer needs `events:read` |
 | `programs:read`     | Read the programs of a community and their paths, start and leave a program, and mark its steps for yourself (a lesson and a whole course also need `pages:read`, an event `events:read`). The facts of what a step points at (title, address, dates, state) come with the ability to read its kind only: `pages:read`, `events:read`, `resources:read`, and `communities:read` for a whole space |
 | `programs:write`    | Create, change, publish and delete programs, and save their paths (not in the default set). The picker needs `programs:write`, and gives a kind with the ability to read it only: `pages:read`, `events:read`, `resources:read`, and `communities:read` for whole spaces |
@@ -220,14 +220,17 @@ The live room (#1931, [ADR 0092](../adr/0092-a-live-room-is-the-place-of-an-even
 
 | Method and path | What it does |
 |---|---|
-| `GET .../room` | Open or not, `opens_at`, `max_people`, what you can do, and `people`: who is there now (null while the media server does not answer). `turned_off` is what the team turned off for you in the last minute, and when (`what`, `at`), and `access_ends_at` is when you cannot read the space any more. `cannot_open` is there only when the plan of the community has no live rooms (see "The plan of a community"). Ability `events:read` |
+| `GET .../room` | Open or not, `opens_at`, `max_people`, what you can do, and `people`: who is there now (null while the media server does not answer). `turned_off` is what the team turned off for you in the last minute, and when (`what`, `at`), and `access_ends_at` is when you cannot read the space any more. `cannot_open` is there only when the plan of the community has no live rooms (see "The plan of a community"). `recording` is there only on an instance with the feature `recordings` (below). Ability `events:read` |
 | `POST .../room/sessions` | Open the room: the host, the owner and the admins, from 60 minutes before the start until 2 hours after the end (422 otherwise). 403 when the plan of the community has no live rooms. 201, or 200 with the open session. Ability `rooms:run` |
 | `POST .../room/end` | End it for everyone, 204. Ability `rooms:run` |
-| `POST .../room/place` | A place for yourself: `url`, `token` and `expires_at` (two minutes). It counts as a person for three minutes at most: the media server takes a place for one minute after its end. 422 while the room is not open or is full. 409 when your sign-in or the room changed at the same moment: ask again. `device` is a word that your program makes for itself. With `again` true, for a program that comes back by itself after a lost connection, a 409 with `metadata.elsewhere` says that you went on with another device: no place, and no next try. 10 a minute. Ability `rooms:join` |
+| `POST .../room/place` | A place for yourself: `url`, `token` and `expires_at` (two minutes). It counts as a person for three minutes at most: the media server takes a place for one minute after its end. 422 while the room is not open or is full. 409 when your sign-in or the room changed at the same moment: ask again. `device` is a word that your program makes for itself. With `again` true, for a program that comes back by itself after a lost connection, a 409 with `metadata.elsewhere` says that you went on with another device: no place, and no next try. On an instance with the feature `recordings`, `recorded` says whether you may be recorded, and a yes needs `notice_version`: a 409 with `metadata.notice_version` says that the session is recorded and you have to answer first. `id` is then the name of your place. 10 a minute. Ability `rooms:join` |
 | `DELETE .../room/place` | Leave on every device, 204. With `device`, nothing changes when you went on with another one. Ability `rooms:join` |
 | `DELETE .../room/place/unused` | Give back a place that you did not use, `{expires_at}` (the one that came with the place), 204. It opens nothing any more and is free for others at once. Nothing changes for a person who is in the room, on any device, or who got a newer place since. Ability `rooms:join` |
 | `PATCH .../room/people/{user}` | `microphone` or `screen` false: turn it off. The same people, and the moderators of the space who can join. Ability `rooms:run` |
 | `DELETE .../room/people/{user}` | Remove a person with a lower role until the session ends, 204. Only the owner and the admins remove the host. Ability `rooms:run` |
+| `POST .../room/recording` | Record the session: 201, or 200 when it is recorded already. It begins after a countdown of 5 seconds. 403 when the plan of the community has no recordings, 422 when the storage is full or the recording before is not over, 503 when it did not start. 10 a minute. Ability `rooms:run` |
+| `DELETE .../room/recording` | Stop the recording, 200. Ability `rooms:run` |
+| `PUT .../room/answer` | Whether you may be recorded: `place` (the `id` of your place), `number` (from 1 on, the highest one counts), `recorded`, `notice_version` with a yes, and `screen` for a shared screen. 200 for a no means that the recorder does not store you any more. 503: not confirmed yet, ask again with a higher number. 120 a minute. Ability `rooms:join` |
 
 A place ends when its reason ends: the membership, the access to the space, the Yes of an event for the people who said Yes, the sign-in, or the API token that asked for it. The person goes out within some seconds, and an earlier token opens nothing.
 
@@ -340,7 +343,7 @@ An operator can give an instance plans ([ADR 0090](../adr/0090-plans-are-configu
 
 No route buys or changes a plan for a manager. An administrator of the instance gives one (see "The plans that an administrator gives").
 
-What the plan of a community does not give is a 403 with `metadata.reason`, after the check of the right. The programs, the live rooms, the spaces, a new member, a role of the team and what makes a community private answer so; a storage that is full is a 409. The 403 is never about your token or your role, so read `metadata.reason` before you say so. `message` is for the person, and what is there already stays and works.
+What the plan of a community does not give is a 403 with `metadata.reason`, after the check of the right. The programs, the live rooms, the recordings, the spaces, a new member, a role of the team and what makes a community private answer so; a storage that is full is a 409. The 403 is never about your token or your role, so read `metadata.reason` before you say so. `message` is for the person, and what is there already stays and works.
 
 | `metadata.reason` | Who gets it | What else is in `metadata` |
 | ----------------- | ----------- | -------------------------- |
@@ -367,6 +370,8 @@ The routes that ask the plan for `rooms`:
 - `POST .../room/sessions`, when the room is not open, until 2 hours after the end of the event.
 
 The first three also have the words in `errors.has_room`. An event that has a live room keeps it, with its answers and its reminders: a correction, a copy, a cancel, another time for an event that is not over, a later end while the room is open, and to take the room away never ask. An open room goes on, and nobody needs the plan to join it. `GET .../room` has `cannot_open` when the room cannot open for this reason: `message`, and `plan_url` for the people of `plan_required`.
+
+`POST .../room/recording` asks the plan for `recordings`, for a new recording only: one that runs goes on. Before a press, `recording.cannot_start` of the room says it to the people who run the room.
 
 The route that asks the plan for the number of `spaces`: `POST /v1/communities/{community}/spaces`. A community can have more spaces than its plan gives, from before: all of them stay, with everything in them. To change, move, order or delete a space never asks, and neither does a space group. At 200 spaces, the answer is the 422 of every community, whatever its plan is.
 

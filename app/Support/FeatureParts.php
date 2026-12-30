@@ -15,12 +15,15 @@ use App\Enums\KnowiiMailKind;
 use App\Enums\KnowiiModeratorPermission;
 use App\Enums\KnowiiNotificationKind;
 use App\Events\Programs\ProgramsChanged;
+use App\Jobs\AdvanceRecording;
+use App\Jobs\CheckRecordingParts;
 use App\Jobs\CheckRoomPlaces;
 use App\Jobs\EndRooms;
 use App\Mail\PlanNotice;
 use App\Models\CommunityPlanGrant;
 use App\Models\ProgramEnrolment;
 use App\Models\ProgramMark;
+use App\Models\Recording;
 use App\Models\Replay;
 use App\Models\RoomSession;
 use Closure;
@@ -114,14 +117,17 @@ final readonly class FeatureParts
                 words: ['room'],
                 holdsPersonalData: static fn (): bool => RoomSession::query()->exists(),
             ),
+            // The recordings of the live rooms (#1939, ADR 0094 and 0095). They use the abilities of the rooms
+            KnowiiFeature::Recordings => new self(
+                apiPaths: [ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_RECORDING, ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_ANSWER],
+                alsoWhileOff: [AdvanceRecording::class, CheckRecordingParts::class],
+                words: ['recording'],
+                // A stored film (#1937) shows the people of a session
+                holdsPersonalData: static fn (): bool => Recording::query()->exists() || Replay::query()->whereNotNull('path')->exists(),
+            ),
             // Not built yet: the words find the first part that comes without its line here
             KnowiiFeature::Cohorts => new self(words: ['cohort']),
             KnowiiFeature::Payments => new self(words: ['payment', 'purchase', 'affiliat']),
-            KnowiiFeature::Recordings => new self(
-                words: ['recording'],
-                // A stored film (#1937) shows the people of a session
-                holdsPersonalData: static fn (): bool => Replay::query()->whereNotNull('path')->exists(),
-            ),
             // The plans of the communities (#1910, ADR 0090)
             KnowiiFeature::Plans => new self(
                 commands: [SettlePlansCommand::class],

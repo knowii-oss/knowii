@@ -43,6 +43,9 @@ const PLAN_GATE_FILES = [
     'a session of a live room' => ['RoomSession', 'roomSessions|sessions', 'room_sessions', [
         'app/Support/Rooms/RoomSessions.php' => 'asks',
     ]],
+    'a recording of a live room' => ['Recording', 'recordings', 'recordings', [
+        'app/Support/Rooms/Recordings.php' => 'asks',
+    ]],
     'a community' => ['Community', 'ownedCommunities|communities', 'communities', [
         'app/Actions/Communities/CreateCommunity.php' => 'asks',
         'app/Actions/Fortify/CreateNewUser.php' => 'never: the personal community of a new account',
@@ -65,6 +68,7 @@ const PLAN_GATE_WRITES = [
     'app/Actions/Programs/CreateProgram.php' => 1,
     'app/Actions/Programs/SaveProgramPath.php' => 1,
     'app/Actions/Spaces/CreateSpace.php' => 1,
+    'app/Support/Rooms/Recordings.php' => 1,
     'app/Support/Rooms/RoomSessions.php' => 1,
 ];
 
@@ -136,7 +140,7 @@ test('no file writes a row in a way that this test does not see: a copy, or a mo
 test('a file that asks holds the gate, and one that never asks does not', function (string $model, string $relations, string $table, array $files) {
     foreach ($files as $file => $what) {
         // The gate itself, or the one that the caller hands over. A new community has no row to lock yet
-        $asks = preg_match('/\$gate->(programs|steps|publication|member|invited|team|freeTeam|space|room|opening)\(|\bPlanGate::forNewCommunity\(/', planGateCode()[$file]) === 1;
+        $asks = preg_match('/\$gate->(programs|steps|publication|member|invited|team|freeTeam|space|room|opening|recording)\(|\bPlanGate::forNewCommunity\(/', planGateCode()[$file]) === 1;
         expect($asks)->toBe($what === 'asks', "{$file}: {$what}");
     }
 })->with(PLAN_GATE_FILES);
@@ -170,7 +174,9 @@ test('each file that gives an event a place in the calendar of the rooms asks fo
     $ofEvents = array_filter(planGateCode(), static fn (string $code): bool => preg_match('/\bModels\\\\Event\b|\bclass Event extends\b|table\(\s*[\'"]events[\'"]/', $code) === 1);
     // These only read them: the exports, the answers of the API, a list of steps, and the casts of the model. A replay has a state of its own
     $readers = ['app/Actions/Communities/ExportCommunity.php', 'app/Actions/Events/SaveReplay.php', 'app/Actions/Users/ExportUser.php', 'app/Http/Resources/EventReplayResource.php', 'app/Http/Resources/EventResource.php',
-        'app/Http/Resources/ProgramStepResource.php', 'app/Models/Event.php', 'app/Support/StepsOnHold.php'];
+        'app/Http/Resources/ProgramStepResource.php', 'app/Models/Event.php', 'app/Support/StepsOnHold.php',
+        // The state of a recording
+        'app/Http/Resources/EventRoomResource.php', 'app/Support/Rooms/Recordings.php'];
     $create = 'app/Actions/Events/CreateEvent.php';
     $copy = 'app/Actions/Events/DuplicateEvent.php';
 
@@ -235,7 +241,7 @@ test('one class refuses, and one class has the words', function () {
     expect($that('/new PlanRefusalException\(/'))->toBe(['app/Support/PlanRefusals.php'])
         ->and($that('/\bPlanRefusals::/'))->toBe(['app/Support/PlanGate.php'])
         // The actions that ask, and the pages that say it before a press
-        ->and($that('/\bPlanGate::lockForPlan\(/'))->toBe(['app/Actions/CommunityMembers/InviteCommunityMember.php', 'app/Actions/CommunityMembers/JoinCommunity.php', 'app/Actions/Events/CreateEvent.php', 'app/Actions/Events/SetEventState.php', 'app/Actions/Events/UpdateEvent.php', 'app/Actions/Programs/CreateProgram.php', 'app/Actions/Programs/ProgramInputRules.php', 'app/Support/Rooms/RoomSessions.php'])
+        ->and($that('/\bPlanGate::lockForPlan\(/'))->toBe(['app/Actions/CommunityMembers/InviteCommunityMember.php', 'app/Actions/CommunityMembers/JoinCommunity.php', 'app/Actions/Events/CreateEvent.php', 'app/Actions/Events/SetEventState.php', 'app/Actions/Events/UpdateEvent.php', 'app/Actions/Programs/CreateProgram.php', 'app/Actions/Programs/ProgramInputRules.php', 'app/Support/Rooms/Recordings.php', 'app/Support/Rooms/RoomSessions.php'])
         // An action that counts, or that changes the community itself, takes the lock that holds without plans too
         ->and($that('/\bPlanGate::lockToChange\(/'))->toBe(['app/Actions/Communities/UpdateCommunity.php', 'app/Actions/Communities/UpdateCommunityJoinPolicy.php'])
         ->and($that('/\bPlanGate::lockToCount\(/'))->toBe(['app/Actions/CommunityMembers/AcceptCommunityInvitation.php', 'app/Actions/CommunityMembers/UpdateCommunityMemberRole.php', 'app/Actions/InvitationImports/ConfirmInvitationImport.php', 'app/Actions/InviteLinks/JoinCommunityThroughInviteLink.php', 'app/Actions/Spaces/CreateSpace.php'])
@@ -246,7 +252,8 @@ test('one class refuses, and one class has the words', function () {
         // The door of a page or of an answer, and the email of an invitation
         ->and($that('/\bPlanGate::isFull\(/'))->toBe(['app/Mail/CommunityInvitation.php', 'app/Support/JoinDoor.php'])
         ->and($that('/\bJoinDoor::places\(/'))->toBe(['app/Exceptions/NoAccessException.php', 'app/Http/Controllers/API/InviteLinkJoinApiController.php', 'app/Http/Controllers/Inertia/InviteLinkController.php', 'app/Http/Resources/CommunityResource.php'])
-        ->and($that('/\bPlanGate::cannotOpen\(/'))->toBe(['app/Http/Controllers/API/EventRoomApiController.php']);
+        ->and($that('/\bPlanGate::cannotOpen\(/'))->toBe(['app/Traits/AnswersWithRoom.php'])
+        ->and($that('/\bPlanGate::cannotRecord\(/'))->toBe(['app/Support/Rooms/Recordings.php']);
 });
 
 test('no rule about who reads or acts asks the gate', function () {

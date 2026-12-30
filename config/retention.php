@@ -43,6 +43,10 @@ return [
     // with the event, with the account, and when the member leaves the community
     'event_answers_days' => (int) env('RETENTION_EVENT_ANSWERS_DAYS', 90),
 
+    // The raw files of a recording of a live room (#1939, ADR 0094) are deleted at most this many days after the end of the session.
+    // The notice before a yes says this number, so another one asks everybody again
+    'recording_parts_days' => (int) env('RETENTION_RECORDING_PARTS_DAYS', 30),
+
     // The record of a join through an invite link (#1391, ADR 0062): the link, the member and the date, deleted this many
     // days after the join. It also goes when the member leaves the community or is removed, with the link and with the
     // account. The count of the link stays

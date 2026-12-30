@@ -1,0 +1,222 @@
+<?php
+
+namespace App\Support\Rooms;
+
+use App\Models\RoomSession;
+use Carbon\CarbonImmutable;
+use Closure;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
+
+/**
+ * What the people in a live room said about being recorded (#1939, ADR 0095 and 0101): one value of the cache for each person of a
+ * session. Everything that is not a yes to the notice of today is a no, also a cache that is gone.
+ *
+ * An answer belongs to one place. Our server names each place that it signs, and a new place of the same person ends the answer of the
+ * one before at once. So a yes on one device never counts for another one.
+ *
+ * The page counts its answers. The one with the highest number of the place counts, in whatever order they arrive.
+ *
+ * Nobody else reads an answer: it is not on the media server, in no table, in no log and in no job. RecorderList gives the recorder the
+ * people who said yes. The answers go with the session, and some minutes after the person.
+ *
+ * Never call it inside a transaction: the lock is a row when the cache is the database.
+ */
+final class RoomAnswers
+{
+    private const int LOCK_SECONDS = 10;
+
+    private const int LOCK_WAIT_SECONDS = 3;
+
+    /**
+     * The highest number of an answer: far above what a person can press
+     */
+    public const int MOST_ANSWERS = 1_000_000;
+
+    /**
+     * How many places of a person keep their number
+     */
+    private const int MOST_PLACES = 10;
+
+    /**
+     * This person gets a new place: the answer of the one before is over
+     *
+     * @param  bool|null  $isYes  What they answered at the door. Null: nothing
+     * @param  bool  $isAgain  The page came back by itself after a lost connection: the yes is still the one of before
+     * @return array{string, RoomAnswer|null} The name of the new place, and the answer of the one before
+     *
+     * @throws LockTimeoutException
+     */
+    public static function begin(RoomSession $session, string $cuid, ?bool $isYes, bool $isAgain = false): array
+    {
+        $before = null;
+        $place = Str::lower(Str::random(24));
+        self::inOrder($session, $cuid, static function () use ($session, $cuid, $place, $isYes, $isAgain, &$before): void {
+            $before = self::of($session, $cuid);
+            $agreedAt = $isAgain && $before?->mayBeRecorded() === true ? $before->agreedAt : CarbonImmutable::now();
+            $numbers = $before === null ? [] : self::numbersOf($before);
+            self::write($session, $cuid, $isYes === true
+                ? new RoomAnswer($place, 0, true, RecordingNotice::version(), $agreedAt, before: $numbers)
+                : new RoomAnswer($place, 0, $isYes, before: $numbers));
+        });
+
+        return [$place, $before];
+    }
+
+    /**
+     * Write an answer of this place. A yes is always to the notice of today: the caller compared the versions
+     *
+     * @param  bool  $isThere  The person is in the room with this place now. Another place that they got since is not used, and gives way
+     * @return bool False: the person has another place now, or a newer answer of this place counts already
+     *
+     * @throws LockTimeoutException
+     */
+    public static function say(RoomSession $session, string $cuid, string $place, int $number, bool $isYes, ?RecordedScreen $screen = null, bool $isThere = false): bool
+    {
+        $isWritten = false;
+        self::inOrder($session, $cuid, static function () use ($session, $cuid, $place, $number, $isYes, $screen, $isThere, &$isWritten): void {
+            $before = self::of($session, $cuid);
+            $numbers = $before === null ? [] : self::numbersOf($before);
+            if ($number <= ($numbers[$place] ?? 0)) {
+                return;
+            }
+            if ($before?->place !== $place && ! $isThere) {
+                // The answer of another place stays. This number counts all the same: nothing older of this place comes after it
+                if ($before !== null) {
+                    self::write($session, $cuid, new RoomAnswer($before->place, $before->number, $before->isYes, $before->notice, $before->agreedAt, $before->screen, [...$before->before, $place => $number]));
+                }
+
+                return;
+            }
+            $isWritten = true;
+            self::write($session, $cuid, $isYes
+                // The time of the yes is the one of the first word, also when a shared screen changes
+                ? new RoomAnswer($place, $number, true, RecordingNotice::version(), $before?->place === $place && $before->mayBeRecorded() ? $before->agreedAt : CarbonImmutable::now(), $screen, $numbers)
+                : new RoomAnswer($place, $number, false, before: $numbers));
+        });
+
+        return $isWritten;
+    }
+
+    /**
+     * A yes did not reach the recorder: it never begins later by itself
+     *
+     * @throws LockTimeoutException
+     */
+    public static function takeBack(RoomSession $session, string $cuid, string $place, int $number): void
+    {
+        self::inOrder($session, $cuid, static function () use ($session, $cuid, $place, $number): void {
+            $now = self::of($session, $cuid);
+            if ($now !== null && $now->place === $place && $now->number === $number) {
+                self::write($session, $cuid, new RoomAnswer($place, $number, before: $now->before));
+            }
+        });
+    }
+
+    public static function of(RoomSession $session, string $cuid): ?RoomAnswer
+    {
+        return self::read(Cache::get(self::key($session, $cuid)));
+    }
+
+    /**
+     * @param  list<string>  $cuids
+     * @return array<string, RoomAnswer>
+     */
+    public static function ofAll(RoomSession $session, array $cuids): array
+    {
+        $keys = [];
+        foreach ($cuids as $cuid) {
+            $keys[self::key($session, $cuid)] = $cuid;
+        }
+        $answers = [];
+        foreach ($keys === [] ? [] : Cache::many(array_keys($keys)) as $key => $stored) {
+            $answer = self::read($stored);
+            if ($answer !== null) {
+                $answers[$keys[$key]] = $answer;
+            }
+        }
+
+        return $answers;
+    }
+
+    /**
+     * These people are there: their answers stay as long as they do
+     *
+     * @param  list<string>  $cuids
+     */
+    public static function keep(RoomSession $session, array $cuids): void
+    {
+        foreach ($cuids as $cuid) {
+            Cache::touch(self::key($session, $cuid), RoomNote::MINUTES * 60);
+        }
+    }
+
+    /**
+     * The session is over
+     *
+     * @param  list<string>  $cuids
+     */
+    public static function forget(RoomSession $session, array $cuids): void
+    {
+        foreach ($cuids as $cuid) {
+            Cache::forget(self::key($session, $cuid));
+        }
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private static function numbersOf(RoomAnswer $answer): array
+    {
+        return [...$answer->before, $answer->place => $answer->number];
+    }
+
+    private static function write(RoomSession $session, string $cuid, RoomAnswer $answer): void
+    {
+        Cache::put(self::key($session, $cuid), [
+            'place' => $answer->place,
+            'number' => $answer->number,
+            'yes' => $answer->isYes,
+            'notice' => $answer->notice,
+            'at' => $answer->agreedAt?->getTimestamp(),
+            'before' => array_slice($answer->before, -self::MOST_PLACES, null, true),
+            'screen' => $answer->screen === null ? null : [$answer->screen->recording, $answer->screen->track, $answer->screen->sound],
+        ], RoomNote::MINUTES * 60);
+    }
+
+    private static function read(mixed $stored): ?RoomAnswer
+    {
+        if (! is_array($stored) || ! is_string($stored['place'] ?? null) || ! is_int($stored['number'] ?? null)) {
+            return null;
+        }
+        $at = $stored['at'] ?? null;
+        $screen = is_array($stored['screen'] ?? null) ? $stored['screen'] : [];
+        [$recording, $track, $sound] = [$screen[0] ?? null, $screen[1] ?? null, $screen[2] ?? null];
+
+        return new RoomAnswer(
+            $stored['place'],
+            $stored['number'],
+            is_bool($stored['yes'] ?? null) ? $stored['yes'] : null,
+            is_string($stored['notice'] ?? null) ? $stored['notice'] : '',
+            is_int($at) ? CarbonImmutable::createFromTimestampUTC($at) : null,
+            is_string($recording) && is_string($track) ? new RecordedScreen($recording, $track, is_string($sound) ? $sound : null) : null,
+            array_filter(is_array($stored['before'] ?? null) ? $stored['before'] : [], static fn ($number, $place): bool => is_int($number) && is_string($place), ARRAY_FILTER_USE_BOTH),
+        );
+    }
+
+    /**
+     * @param  Closure(): void  $change
+     *
+     * @throws LockTimeoutException
+     */
+    private static function inOrder(RoomSession $session, string $cuid, Closure $change): void
+    {
+        Cache::lock(self::key($session, $cuid).':lock', self::LOCK_SECONDS)->block(self::LOCK_WAIT_SECONDS, $change);
+    }
+
+    private static function key(RoomSession $session, string $cuid): string
+    {
+        return "rooms:answer:{$session->cuid}:{$cuid}";
+    }
+}

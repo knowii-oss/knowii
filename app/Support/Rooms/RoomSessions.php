@@ -5,6 +5,7 @@ namespace App\Support\Rooms;
 use App\Contracts\Rooms\MediaServer;
 use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiFeature;
+use App\Enums\KnowiiRecordingEnd;
 use App\Enums\KnowiiRoomEndReason;
 use App\Exceptions\BusinessException;
 use App\Exceptions\MediaServerException;
@@ -193,6 +194,8 @@ final class RoomSessions
      */
     public static function renew(RoomSession $session, bool $endsOld = false): RoomSession
     {
+        // First the recorder, by both ways: it never stays behind in a room that nobody looks at (#1939)
+        Recordings::stop($session, KnowiiRecordingEnd::Connection);
         $given = array_map(static fn (array $entry): ?float => $entry['given'], RoomNote::read($session));
         $name = self::newName();
         $isMine = RoomSession::query()->open()->whereKey($session->id)->where('room_name', $session->room_name)->update(['room_name' => $name]) === 1;
@@ -270,6 +273,7 @@ final class RoomSessions
             $row->update($session->getDirty());
             $session->syncOriginal();
         }
+        Recordings::settle($session, $people, $withoutHostSince);
 
         if ($emptySince?->lte(now()->subMinutes(self::EMPTY_MINUTES)) === true) {
             self::end($session, KnowiiRoomEndReason::Empty);
@@ -306,6 +310,7 @@ final class RoomSessions
                 return;
             }
             $session->removals()->delete();
+            Recordings::endWith($session);
             // The room can have another name than the one that this run read
             self::endLater([RoomSession::query()->whereKey($session->id)->firstOrFail()]);
             Log::info('Room session ended', ['session' => $session->cuid, 'reason' => $reason->value]);
@@ -331,8 +336,9 @@ final class RoomSessions
      */
     public static function endWith(Builder $events): void
     {
+        RecordingParts::deleteWith($events->clone());
         if (Features::isConfigured(KnowiiFeature::Rooms)) {
-            self::endLater(RoomSession::query()->open()->whereIn('event_id', $events->select('id'))->get()->all());
+            self::endLater(RoomSession::query()->open()->whereIn('event_id', $events->clone()->select('id'))->get()->all());
         }
     }
 
@@ -346,11 +352,14 @@ final class RoomSessions
         if ($sessions !== []) {
             DB::afterCommit(static function () use ($sessions): void {
                 foreach ($sessions as $session) {
+                    RoomAnswers::forget($session, array_map(strval(...), array_keys(RoomNote::read($session))));
                     RoomNote::forget($session);
                     RoomSources::forgetAll($session);
                 }
             });
-            EndRooms::dispatch(array_values(array_map(static fn (RoomSession $session): string => $session->room_name, $sessions)));
+            // Read now: the rows of the recordings can go with their event
+            $recordings = Recordings::roomsOf(array_values(array_map(static fn (RoomSession $session): int => $session->id, $sessions)));
+            EndRooms::dispatch(array_values(array_map(static fn (RoomSession $session): string => $session->room_name, $sessions)), $recordings);
         }
     }
 }

@@ -148,6 +148,7 @@ use App\Actions\Resources\UpdateCommunityResource;
 use App\Actions\Retention\PruneExpiredData;
 use App\Actions\Rooms\JoinRoom;
 use App\Actions\Rooms\ModerateRoom;
+use App\Actions\Rooms\RecordRoom;
 use App\Actions\Rooms\RunRoom;
 use App\Actions\Search\BuildSearch;
 use App\Actions\Search\SearchCommunity;
@@ -330,6 +331,7 @@ use App\Contracts\Rooms\JoinsRooms;
 use App\Contracts\Rooms\MediaServer;
 use App\Contracts\Rooms\ModeratesRooms;
 use App\Contracts\Rooms\Recorder;
+use App\Contracts\Rooms\RecordsRooms;
 use App\Contracts\Rooms\RunsRooms;
 use App\Contracts\Search\BuildsSearch;
 use App\Contracts\Search\SearchesCommunity;
@@ -628,6 +630,7 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(RunsRooms::class, RunRoom::class);
         app()->singleton(JoinsRooms::class, JoinRoom::class);
         app()->singleton(ModeratesRooms::class, ModerateRoom::class);
+        app()->singleton(RecordsRooms::class, RecordRoom::class);
         app()->singleton(RemovesReplays::class, RemoveReplay::class);
         // The answers of members to events (#1515, ADR 0053)
         app()->singleton(AnswersEvents::class, AnswerEvent::class);
@@ -792,6 +795,12 @@ class AppServiceProvider extends ServiceProvider
         });
         RateLimiter::for('room-cameras', static function (Request $request) {
             return Limit::perMinute(Constants::ROOM_CAMERAS_PER_MINUTE)->by(self::rateLimitKey($request));
+        });
+        RateLimiter::for('room-answers', static function (Request $request) {
+            return Limit::perMinute(Constants::ROOM_ANSWERS_PER_MINUTE)->by(self::rateLimitKey($request));
+        });
+        RateLimiter::for('room-recordings', static function (Request $request) {
+            return Limit::perMinute(Constants::ROOM_RECORDINGS_PER_MINUTE)->by(self::rateLimitKey($request));
         });
         RateLimiter::for('room-people', static function (Request $request) {
             return Limit::perMinute(Constants::ROOM_PEOPLE_PER_MINUTE)->by(self::rateLimitKey($request));

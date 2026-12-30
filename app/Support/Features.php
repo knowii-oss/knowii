@@ -8,6 +8,7 @@ use App\Enums\KnowiiLimit;
 use App\Models\Community;
 use App\Support\Plans\Plan;
 use App\Support\Plans\Plans;
+use App\Support\Rooms\RecorderSettings;
 use App\Support\Rooms\RoomsSettings;
 use InvalidArgumentException;
 
@@ -56,6 +57,8 @@ final class Features
     {
         return match ($feature) {
             KnowiiFeature::Rooms => RoomsSettings::areSet(),
+            // The recorder (#1939). Without one, nothing is recorded
+            KnowiiFeature::Recordings => RecorderSettings::areSet(),
             // The file of the plans (#1910). Without one, a community has everything that is on
             KnowiiFeature::Plans => Plans::exist(),
             default => true,
