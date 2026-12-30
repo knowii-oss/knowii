@@ -508,7 +508,7 @@ test('a value in an attribute of a mail keeps its quotes inside the attribute', 
     expect($found)->toBe($links)
         ->and(substr_count((string) $markdown->renderText($view, $data), MAIL_PLAIN_TEXT_QUOTED_ADDRESS))->toBe($links);
 })->with([
-    'the invitation' => ['emails.community-invitation', ['communityName' => 'Notes', 'inviterName' => 'Ada', 'acceptUrl' => 'QUOTED', 'expiresAt' => CarbonImmutable::parse('2026-12-01'), 'operator' => 'Example Ltd', 'deletedAfter' => '30 days', 'privacyPolicyUrl' => null], 1],
+    'the invitation' => ['emails.community-invitation', ['communityName' => 'Notes', 'inviterName' => 'Ada', 'isFull' => true, 'acceptUrl' => 'QUOTED', 'expiresAt' => CarbonImmutable::parse('2026-12-01'), 'operator' => 'Example Ltd', 'deletedAfter' => '30 days', 'privacyPolicyUrl' => null], 1],
     'the new owner' => ['emails.community-ownership-transferred', ['communityName' => 'Notes', 'formerOwnerName' => 'Ada', 'settingsUrl' => 'QUOTED'], 1],
     'the new address to confirm' => ['emails.confirm-new-email-address', ['url' => 'QUOTED', 'minutes' => 60], 1],
     'the end of the sign-up' => ['emails.finish-sign-up', ['url' => 'QUOTED', 'minutes' => 60], 1],

@@ -204,9 +204,10 @@ test('a role and an invitation document the answer of a full team, and a communi
             expect($answer)->toContain($words);
         }
     }
+    expect($answer)->toContain('no email goes out');
     $text = static fn (string $path, string $method): string => ($paths[$path][$method]['summary'] ?? '').' '.($paths[$path][$method]['description'] ?? '');
     expect($text('/v1/communities/{community}', 'get'))->toContain('`join_policy`')->toContain('`is_full: true`')
-        ->and($text('/v1/communities/{community}/membership', 'post'))->toContain('An address that is not verified is a 403')->not->toContain('Every other refusal');
+        ->and($text('/v1/communities/{community}/membership', 'post'))->toContain('An address that is not verified is a 403')->toContain('A community that is not open, or a manager who removed you, is a 422')->not->toContain('Every other refusal');
 });
 
 test('each route that asks the plan for a live room documents it, with both reasons (#1910)', function () {
