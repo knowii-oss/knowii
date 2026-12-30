@@ -197,6 +197,16 @@ test('a person without the access is in no list', function () {
     expect(recordedPeople())->toBe([]);
 });
 
+test('an account that is gone has no proof, and is in no list', function () {
+    $recording = recordingRuns();
+    recordingAnswer('member', true)->assertOk();
+    expect(RecorderList::send($recording, $this->session->refresh())[1])->toBe([$this->c['member']->cuid]);
+
+    // The connection and the answer are still there for a moment
+    DB::table('users')->where('id', $this->c['member']->id)->delete();
+    expect(RecorderList::send($recording, $this->session->refresh())[1])->toBe([])->and(recordedPeople())->toBe([]);
+});
+
 test('a person who was taken out of the room still takes the yes back, and says no other yes', function () {
     recordingRuns();
     recordingAnswer('member', true)->assertOk();

@@ -69,6 +69,8 @@ const NOT_OF_A_MEMBER: Record<string, string[]> = {
   'Components/Notifications/NotificationsProvider.tsx': ['message.text'],
   'Components/Programs/ProgramCheck.tsx': ['line.text'],
   'Components/Programs/SaveBar.tsx': ['line.text'],
+  // A sentence of the words of the room, which isolates the name in it
+  'Components/Rooms/Recording.tsx': ['words?.title'],
   'Pages/Profile/Partials/ConnectedAccountsForm.tsx': ['account.label'],
 };
 

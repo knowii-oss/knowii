@@ -96,6 +96,20 @@ test('without the number of a first list nothing is stored', function () {
     expect(array_column($this->recorder->calls, 0))->not->toContain('store')->and($recording->refresh()->state->value)->toBe('failed');
 });
 
+test('without a mark in the room nothing is stored', function () {
+    Queue::fake([AdvanceRecording::class]);
+    roomCall('POST', '/recording', 'host')->assertCreated();
+    $recording = Recording::query()->sole();
+    // The media server lost the room while the page counted down
+    $this->media->endRoom($this->session->room_name);
+    $this->travel(Recordings::COUNTDOWN_SECONDS)->seconds();
+    Recordings::advance($recording);
+
+    expect(array_column($this->recorder->calls, 0))->not->toContain('store')
+        ->and($recording->refresh()->started_at)->toBeNull()
+        ->and($recording->stop_reason?->value)->toBe('not_started');
+});
+
 test('each start is a new recording with a new name', function () {
     $names = [];
     $this->recorder->before('people', fn () => $this->recorder->fail(1000));
