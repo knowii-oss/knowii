@@ -135,7 +135,8 @@ require_once __DIR__.'/atlas-shared.php';
         }
         $made++;
 
-        return app(CreateCommunity::class)->create($owner, ['name' => $name, 'description' => $description, 'visibility' => $visibility]);
+        // A public one is open: an instance whose first plan has no private community creates no other one
+        return app(CreateCommunity::class)->create($owner, ['name' => $name, 'description' => $description, 'visibility' => $visibility, 'join_policy' => $visibility === 'public' ? 'open' : 'invitation']);
     };
 
     $join = static function (Community $community, User $inviter, User $user, string $role) use (&$made): void {

@@ -95,6 +95,33 @@ final class PlanRefusals
     }
 
     /**
+     * A community that becomes private. Only the owner can do it, so nobody has an owner to ask
+     */
+    public static function private(Community $community, User $reader): PlanRefusalException
+    {
+        return self::noPrivacy($community, $reader, static fn (string $plan): string => "A private community is in the plan {$plan}.", 'private communities', 'This community cannot become private at the moment.', 'visibility');
+    }
+
+    /**
+     * A community that people join by invitation only from now on, for its owner and its admins
+     */
+    public static function byInvitation(Community $community, User $reader): PlanRefusalException
+    {
+        return self::noPrivacy($community, $reader, static fn (string $plan): string => "A community by invitation only is in the plan {$plan}.", 'communities by invitation only', 'This community cannot be by invitation only at the moment.', 'join_policy');
+    }
+
+    /**
+     * A new shared community that is private, by invitation, or whose request does not say that everybody can join it. Every account can ask
+     * for one, so it names no plan. The form of the application asks for the right one, so these words are for a program
+     *
+     * @param  'visibility'|'join_policy'  $field
+     */
+    public static function newCommunity(string $field): PlanRefusalException
+    {
+        return new PlanRefusalException('A new community here is open to everybody with an account. Send `visibility: public` and `join_policy: open`.', PlanRefusalException::NOT_AVAILABLE, field: $field);
+    }
+
+    /**
      * One more space, when the number of the plan is reached. Every space that is there stays
      */
     public static function spaces(Community $community, User $reader, int $used, int $most): PlanRefusalException
@@ -154,15 +181,25 @@ final class PlanRefusals
 
     /**
      * @param  callable(string): string  $inAPlan  With the name of the plan
+     * @param  string  $what  After "No plan of this site has"
      */
-    private static function refusal(Community $community, User $reader, callable $inAPlan, string $inNoPlan, string $withoutAPlan, KnowiiFeature $feature = KnowiiFeature::Programs, ?string $field = null): PlanRefusalException
+    private static function noPrivacy(Community $community, User $reader, callable $inAPlan, string $what, string $withoutAPlan, string $field): PlanRefusalException
+    {
+        return self::refusal($community, $reader, $inAPlan, "No plan of this site has {$what}. ".self::whoWrites($community, $reader), $withoutAPlan, null, $field);
+    }
+
+    /**
+     * @param  callable(string): string  $inAPlan  With the name of the plan
+     * @param  KnowiiFeature|null  $feature  Null: the rule `private` of a plan, which is no feature of the instance
+     */
+    private static function refusal(Community $community, User $reader, callable $inAPlan, string $inNoPlan, string $withoutAPlan, ?KnowiiFeature $feature = KnowiiFeature::Programs, ?string $field = null): PlanRefusalException
     {
         if (! self::readsThePlan($community, $reader)) {
             return new PlanRefusalException($withoutAPlan, PlanRefusalException::NOT_AVAILABLE, field: $field);
         }
-        $plan = Plans::smallestWith($feature);
+        $plan = $feature === null ? Plans::smallestPrivate() : Plans::smallestWith($feature);
 
-        return new PlanRefusalException($plan === null ? $inNoPlan : $inAPlan(sprintf(self::ISOLATED, $plan->name)), PlanRefusalException::PLAN_REQUIRED, ['feature' => $feature->value, ...self::planOf($community, $plan)], $field);
+        return new PlanRefusalException($plan === null ? $inNoPlan : $inAPlan(sprintf(self::ISOLATED, $plan->name)), PlanRefusalException::PLAN_REQUIRED, ['feature' => $feature->value ?? 'private', ...self::planOf($community, $plan)], $field);
     }
 
     /**

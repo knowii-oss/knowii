@@ -234,7 +234,7 @@ class CommunityController extends Controller
             ],
             // The member management screen offers only the roles below this one (#1242)
             'currentRole' => $this->currentRole($request, $community),
-            ...PlanGate::closed($community, $request->user(), KnowiiPlanGate::Spaces),
+            ...PlanGate::closed($community, $request->user(), KnowiiPlanGate::Private, KnowiiPlanGate::Invitation, KnowiiPlanGate::Spaces),
         ]);
     }
 

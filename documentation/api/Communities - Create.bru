@@ -19,10 +19,13 @@ body:json {
   {
     "name": "foo",
     "description": "bar",
-    "visibility": "public"
+    "visibility": "public",
+    "join_policy": "open"
   }
 }
 
 docs {
+  `join_policy` (#1910) says who can join: `invitation` (the default) or `open`. Never for a personal community (400). On an instance whose first plan has no private community, everybody with an account can join a new shared one: send `visibility: public` and `join_policy: open`. Any other value, and a request without `join_policy`, is a 403 with `metadata.reason` `not_available`, and nothing is created.
+
   One account owns at most `COMMUNITY_MAX_OWNED` shared communities (private or public; 10 by default, ADR 0077). At the limit a shared community is refused (400 on `visibility`: "You own 10 communities, which is the most that one account can own here."); a personal one is still created.
 }

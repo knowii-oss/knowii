@@ -11,7 +11,9 @@ use App\Rules\AvailableCommunityName;
 use App\Support\LiveConnections;
 use App\Support\PersonalCommunities;
 use App\Support\PlainText;
+use App\Support\PlanGate;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -23,7 +25,8 @@ class UpdateCommunity implements UpdatesCommunities
     /**
      * Change the details of a community (#1129): the owner only. The slug never changes, so links keep working (#508).
      * The visibility changes between private and public only: a personal community stays personal, and a community
-     * with members never becomes personal. A personal community has no switch for the direct messages (#1575).
+     * with members never becomes personal. A personal community has no switch for the direct messages (#1575). To become private needs a
+     * plan that has it (#1910), and a private community stays it.
      *
      * @throws AuthorizationException
      * @throws ValidationException
@@ -59,10 +62,18 @@ class UpdateCommunity implements UpdatesCommunities
             }
         }
 
-        $visibilityBefore = $community->visibility;
-        $directMessagesBefore = $community->allowsDirectMessages();
+        // The community of now: another person can have changed it since this request read it
+        [$community, $visibilityBefore, $directMessagesBefore] = DB::transaction(static function () use ($user, $community, $validated): array {
+            $gate = PlanGate::lockForPlan($community);
+            $now = $gate->community;
+            $before = [$now->visibility, $now->allowsDirectMessages()];
+            if (($validated['visibility'] ?? null) === KnowiiCommunityVisibility::Private->value) {
+                $gate->private($user);
+            }
+            $now->update($validated);
 
-        $community->update($validated);
+            return [$now, ...$before];
+        });
 
         Log::info('Community updated', ['community' => $community->cuid, 'fields' => array_keys($validated)]);
 

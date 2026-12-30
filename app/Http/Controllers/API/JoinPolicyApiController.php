@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Community;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
+use Dedoc\Scramble\Attributes\Response as OpenApiResponse;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,11 +22,13 @@ class JoinPolicyApiController extends Controller
     /**
      * Change who can join the community (owner and admins): `invitation` (the default) or `open` (a signed-in person with
      * a verified email address joins by themselves, as a member). Never for a personal community. Returns the community
-     * with its join policy. Read the current value with GET community (`join_policy`).
+     * with its join policy. Read the current value with GET community (`join_policy`). A community can change to `invitation`
+     * when its plan has it: else a 403 with `metadata.reason` `plan_required`. One that is by invitation stays it on every plan.
      *
      * @throws AuthenticationException
      */
     #[BodyParameter('join_policy', description: 'invitation: people join with an invitation. open: anyone with an account can join and read the members-only spaces', required: true, type: 'string', example: 'open')]
+    #[OpenApiResponse(403, 'Not the owner or an admin, or a token without the ability `communities:write`. Or an open community would change to `invitation`, and '.CommunityApiController::NOT_IN_THE_PLAN, type: 'array{message: string, errors?: array{join_policy: list<string>}, metadata: array{reason: "plan_required"|"not_available", feature?: "private", plan?: string|null, plan_url?: string}|null}')]
     final public function update(Request $request, Community $community): JsonResponse
     {
         $community = app(UpdatesCommunityJoinPolicy::class)->update($request->user() ?? throw new AuthenticationException, $community, $request->only(['join_policy']));

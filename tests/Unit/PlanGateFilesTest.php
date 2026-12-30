@@ -44,7 +44,7 @@ const PLAN_GATE_FILES = [
         'app/Support/Rooms/RoomSessions.php' => 'asks',
     ]],
     'a community' => ['Community', 'ownedCommunities|communities', 'communities', [
-        'app/Actions/Communities/CreateCommunity.php' => 'later',
+        'app/Actions/Communities/CreateCommunity.php' => 'asks',
         'app/Actions/Fortify/CreateNewUser.php' => 'never: the personal community of a new account',
     ]],
 ];
@@ -54,6 +54,7 @@ const PLAN_GATE_FILES = [
  * the new way is one more act of PlanGateWritersTest
  */
 const PLAN_GATE_WRITES = [
+    'app/Actions/Communities/CreateCommunity.php' => 1,
     'app/Actions/Events/CreateEvent.php' => 1,
     'app/Actions/Programs/CreateProgram.php' => 1,
     'app/Actions/Programs/SaveProgramPath.php' => 1,
@@ -128,8 +129,8 @@ test('no file writes a row in a way that this test does not see: a copy, or a mo
 
 test('a file that asks holds the gate, and one that does not ask yet does not', function (string $model, string $relations, string $table, array $files) {
     foreach ($files as $file => $what) {
-        // The gate itself, or the one that the caller hands over
-        $asks = preg_match('/\$gate->(programs|steps|publication|space|room|opening)\(/', planGateCode()[$file]) === 1;
+        // The gate itself, or the one that the caller hands over. A new community has no row to lock yet
+        $asks = preg_match('/\$gate->(programs|steps|publication|space|room|opening)\(|\bPlanGate::forNewCommunity\(/', planGateCode()[$file]) === 1;
         expect($asks)->toBe($what === 'asks', "{$file}: {$what}");
     }
 })->with(PLAN_GATE_FILES);
@@ -173,6 +174,23 @@ test('each file that gives an event a place in the calendar of the rooms asks fo
         ->and(planGateCode()[$copy])->toContain("'state' => KnowiiEventState::Draft");
 });
 
+test('each file that writes whether a community is private, or who can join it, asks for it', function () {
+    $that = static fn (string $expression): array => array_keys(array_filter(planGateCode(), static fn (string $code): bool => preg_match($expression, $code) === 1));
+    $ofCommunities = array_filter(planGateCode(), static fn (string $code): bool => preg_match('/\bModels\\\\Community\b|\bclass Community extends\b|table\(\s*[\'"]communities[\'"]/', $code) === 1);
+    $writers = static fn (string $field): array => array_keys(array_filter($ofCommunities, static fn (string $code): bool => preg_match("/['\"]{$field}['\"]\s*(=>|\]\s*=(?!=))|->{$field}\s*=(?!=)|setAttribute\(\s*['\"]{$field}|compact\([^)]*['\"]{$field}/", $code) === 1));
+    // These only read it, check it, or write the one of a space, a tag, an event or a file
+    $others = static fn (array $files): array => array_values(array_filter($files, static fn (string $file): bool => preg_match('#^app/(Http/Resources|Models|Support/Plans|Actions/(MemberTags|Spaces|Events|Uploads|CourseMaterials|Resources))/|(ExportUser|ExportCommunity|NoAccessException|StepsOnHold)\.php$#', $file) !== 1));
+    [$create, $change, $join] = array_map(static fn (string $act): string => "app/Actions/Communities/{$act}.php", ['CreateCommunity', 'UpdateCommunity', 'UpdateCommunityJoinPolicy']);
+
+    // A new account gets a personal community
+    expect($others($writers('visibility')))->toBe([$create, $change, 'app/Actions/Fortify/CreateNewUser.php', 'app/Support/PlanGate.php'])
+        ->and($others($writers('join_policy')))->toBe([$create, $join, 'app/Support/PlanGate.php'])
+        ->and($that('/\$gate->private\(\$user\)/'))->toBe([$change])
+        ->and($that('/\$gate->byInvitation\(\$user\)/'))->toBe([$join])
+        ->and($that('/\bPlanGate::forNewCommunity\(/'))->toBe([$create])
+        ->and(planGateCode()['app/Actions/Fortify/CreateNewUser.php'])->toContain("'visibility' => KnowiiCommunityVisibility::Personal,");
+});
+
 test('the client knows the same gates and the same reasons', function () {
     $common = dirname(__DIR__, 2).'/libs/common/src/lib';
     $constants = (string) file_get_contents("{$common}/constants.ts");
@@ -190,10 +208,11 @@ test('one class refuses, and one class has the words', function () {
     expect($that('/new PlanRefusalException\(/'))->toBe(['app/Support/PlanRefusals.php'])
         ->and($that('/\bPlanRefusals::/'))->toBe(['app/Support/PlanGate.php'])
         // The actions that ask, and the pages that say it before a press
-        ->and($that('/\bPlanGate::lockForPlan\(/'))->toBe(['app/Actions/Events/CreateEvent.php', 'app/Actions/Events/SetEventState.php', 'app/Actions/Events/UpdateEvent.php', 'app/Actions/Programs/CreateProgram.php', 'app/Actions/Programs/ProgramInputRules.php', 'app/Support/Rooms/RoomSessions.php'])
+        ->and($that('/\bPlanGate::lockForPlan\(/'))->toBe(['app/Actions/Communities/UpdateCommunity.php', 'app/Actions/Communities/UpdateCommunityJoinPolicy.php', 'app/Actions/Events/CreateEvent.php', 'app/Actions/Events/SetEventState.php', 'app/Actions/Events/UpdateEvent.php', 'app/Actions/Programs/CreateProgram.php', 'app/Actions/Programs/ProgramInputRules.php', 'app/Support/Rooms/RoomSessions.php'])
         // An action that counts takes the lock that holds without plans too
         ->and($that('/\bPlanGate::lockToCount\(/'))->toBe(['app/Actions/Spaces/CreateSpace.php'])
         ->and($that('/\bPlanGate::closed\(/'))->toBe(['app/Http/Controllers/Inertia/CommunityController.php', 'app/Http/Controllers/Inertia/EventController.php', 'app/Http/Controllers/Inertia/ProgramController.php', 'app/Http/Controllers/Inertia/SpaceController.php'])
+        ->and($that('/\bPlanGate::newCommunity\(/'))->toBe(['app/Http/Controllers/Inertia/DashboardController.php'])
         ->and($that('/\bPlanGate::cannotOpen\(/'))->toBe(['app/Http/Controllers/API/EventRoomApiController.php']);
 });
 

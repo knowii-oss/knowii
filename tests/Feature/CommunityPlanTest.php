@@ -232,15 +232,24 @@ test('a community that has the first plan already gets nothing for what it uses'
     'private' => [fn (Community $community) => $community->update(['visibility' => KnowiiCommunityVisibility::Private])],
 ]);
 
-test('a new community starts on the first plan, and keeps nothing', function () {
+test('a new community starts on the first plan, and keeps nothing, also when it is private', function (bool $canBePrivate, array $values) {
+    config()->set('plans.plans.0.private', $canBePrivate);
     $owner = User::factory()->withUserProfile()->create();
-    $community = app(CreatesCommunities::class)->create($owner, ['name' => 'Garden Friends', 'visibility' => KnowiiCommunityVisibility::Private->value]);
+    $community = app(CreatesCommunities::class)->create($owner, ['name' => 'Garden Friends', ...$values]);
     // The caller has the plan too
     expect(planStored($community))->toBe(['acorn', null, null])->and($community->plan_key)->toBe('acorn');
 
+    // The run of the night gives it nothing more
+    $this->artisan('plans:settle')->assertSuccessful();
+    expect(planStored($community))->toBe(['acorn', null, null]);
+
     $personal = app(CreatesCommunities::class)->create($owner, ['name' => 'My own notes', 'visibility' => KnowiiCommunityVisibility::Personal->value]);
     expect(planStored($personal))->toBe([null, null, null]);
-});
+})->with([
+    'private, where the first plan has it' => [true, ['visibility' => 'private']],
+    'public, where the first plan has it' => [true, ['visibility' => 'public']],
+    'open, where the first plan has it not' => [false, ['visibility' => 'public', 'join_policy' => 'open']],
+]);
 
 test('a personal community never gets a plan', function () {
     $community = Community::factory()->create(['visibility' => KnowiiCommunityVisibility::Personal]);

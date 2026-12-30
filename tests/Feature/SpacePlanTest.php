@@ -399,12 +399,13 @@ test('the settings say it before a press, to the people who add spaces', functio
     spacesThere(2);
 
     foreach (['owner', 'admin'] as $role) {
-        expect(spacesSettings($role)['closed_gates'])->toBe(['spaces' => ['message' => 'All 2 spaces are in use. They stay as they are. For one more, you need a larger plan.', 'plan_url' => $this->url]], $role);
+        expect(spacesSettings($role)['closed_gates']['spaces'])->toBe(['message' => 'All 2 spaces are in use. They stay as they are. For one more, you need a larger plan.', 'plan_url' => $this->url], $role);
     }
     expect(spacesSettings('moderator')['closed_gates'])->toBe(['spaces' => ['message' => NO_MORE_SPACES]]);
     // The reload after a deleted space asks for it by its name
     $this->community->spaces()->firstOrFail()->delete();
-    expect(spacesSettings('owner', 'spaceGroups,closed_gates'))->toHaveKey('closed_gates', null)
+    expect(spacesSettings('moderator', 'spaceGroups,closed_gates'))->toHaveKey('closed_gates', null)
+        ->and(spacesSettings('owner', 'spaceGroups,closed_gates')['closed_gates'])->not->toHaveKey('spaces')
         ->and(spacesSettings('owner', 'spaceGroups'))->not->toHaveKey('closed_gates');
 
     // A moderator who opens the settings for the members and adds no space

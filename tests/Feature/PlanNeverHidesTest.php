@@ -76,9 +76,9 @@ function hidesAddresses(): array
 }
 
 /**
- * What this person gets at each address, without what is new at each answer. Two keys say what the plan does not give, and they are the only
- * difference: `closed_gates` for the owner, the admins and the host of an event in a live room, and `cannot_open` for the readers of its
- * room (RoomPlanTest and PlanWordsPrivacyTest read their words)
+ * What this person gets at each address, without what is new at each answer. Three keys say what the plan does not give, and they are the
+ * only difference: `closed_gates` for the owner, the admins and the host of an event in a live room, `cannot_open` for the readers of its
+ * room, and `new_community` for the form of a new community, for everybody (RoomPlanTest, PlanWordsPrivacyTest and PrivatePlanTest read them)
  *
  * @return array<string, array{int, string|null, mixed}>
  */
@@ -95,6 +95,9 @@ function hidesAnswers(?string $role, ?Closure $only = null): array
         unset($body['props']['ziggy']);
         if (in_array($role, ['owner', 'admin'], true) || ($role === 'host' && str_ends_with($address, '/edit'))) {
             unset($body['props']['closed_gates']);
+        }
+        if ($address === route('dashboard')) {
+            unset($body['props']['new_community']);
         }
         if (str_ends_with($address, '/room')) {
             unset($body['data']['cannot_open']);

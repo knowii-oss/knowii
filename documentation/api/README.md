@@ -294,11 +294,11 @@ A link that does not work (an unknown token, a link that is off, ended, full or 
 
 ## Who can join
 
-A shared community is by invitation (`join_policy` `invitation`, the default) or open (`open`) ([ADR 0044](../adr/0044-public-spaces-for-visitors.md), #1486). Read `join_policy` on `GET /v1/communities/{community}`, for a member and for someone who is not one.
+A shared community is by invitation (`join_policy` `invitation`, the default) or open (`open`) ([ADR 0044](../adr/0044-public-spaces-for-visitors.md), #1486). Read `join_policy` on `GET /v1/communities/{community}`, for a member and for someone who is not one. `POST /v1/communities` can send it too, for a new shared community.
 
 | Route | What it does |
 | ----- | ------------ |
-| `PATCH /v1/communities/{community}/join-policy` | Change who can join (owner and admins). Body: `join_policy`. Never for a personal community (400) |
+| `PATCH /v1/communities/{community}/join-policy` | Change who can join (owner and admins). Body: `join_policy`. Never for a personal community (400). `invitation` can need another plan (403, see "The plan of a community") |
 | `POST /v1/communities/{community}/membership` | Join an open community by yourself, as a member. Optional `from`: the path of the page where you pressed "Join" (a string of at most 2048 characters, else 400). 201 with the community as a member sees it, `metadata.hidden_from_member_list` (whether the join hid you because an invitation of your address carried that choice, #1396) and `metadata.landing` (the path of the page to open after the join, #1398: `from` when it is a page in a space of the community (not a link space) that you now read, or a program of the community that you now see (#1883), else the landing space when you read it, else the community home). 422 with a message when the community is by invitation, you are a member (with `metadata.landing` too), or a manager removed you ("You cannot join this community by yourself. Ask the team for an invitation."). Needs a verified address (403 without). Limited to 10 a minute per person |
 | `GET /v1/communities/{community}/join-blocks` | The people whom a manager removed (owner, admins, moderators with `manage_members`) |
 | `DELETE /v1/communities/{community}/join-blocks/{member}` | "May join again": the person can join by themselves again (same managers). 204, or 404 without a block |
@@ -340,11 +340,11 @@ An operator can give an instance plans ([ADR 0090](../adr/0090-plans-are-configu
 
 No route buys or changes a plan for a manager. An administrator of the instance gives one (see "The plans that an administrator gives").
 
-What the plan of a community does not give is a 403 with `metadata.reason`, after the check of the right. For now, the programs, the live rooms and the spaces answer so; a storage that is full is a 409. The 403 is never about your token or your role, so read `metadata.reason` before you say so. `message` is for the person, and what is there already stays and works.
+What the plan of a community does not give is a 403 with `metadata.reason`, after the check of the right. For now, the programs, the live rooms, the spaces and what makes a community private answer so; a storage that is full is a 409. The 403 is never about your token or your role, so read `metadata.reason` before you say so. `message` is for the person, and what is there already stays and works.
 
 | `metadata.reason` | Who gets it | What else is in `metadata` |
 | ----------------- | ----------- | -------------------------- |
-| `plan_required` | The owner and the admins of a shared community. With a token: only with the ability `communities:read` | `feature` (its name, as in `GET /v1/features`), `plan` (the key of the smallest plan that has it; null when no plan of the instance has it) and `plan_url` (the page "Plan"; not there without a `plan`) |
+| `plan_required` | The owner and the admins of a shared community. With a token: only with the ability `communities:read` | `feature` (its name, as in `GET /v1/features`, or `private`), `plan` (the key of the smallest plan that has it; null when no plan of the instance has it) and `plan_url` (the page "Plan"; not there without a `plan`) |
 | `not_available` | Everybody else who can do it | Nothing: the answer names no plan |
 | `limit_reached` | Everybody who can do it, when a number of the plan is reached | For the people of `plan_required` only: `limit` (its name, as in `GET /v1/communities/{community}/plan`), `used`, `most`, `plan` (the key of the smallest plan that has a place for one more; null when none has) and `plan_url` (not there without a `plan`). For everybody else, nothing |
 
@@ -360,6 +360,10 @@ The routes that ask the plan for `rooms`:
 The first three also have the words in `errors.has_room`. An event that has a live room keeps it, with its answers and its reminders: a correction, a copy, a cancel, another time for an event that is not over, a later end while the room is open, and to take the room away never ask. An open room goes on, and nobody needs the plan to join it. `GET .../room` has `cannot_open` when the room cannot open for this reason: `message`, and `plan_url` for the people of `plan_required`.
 
 The route that asks the plan for the number of `spaces`: `POST /v1/communities/{community}/spaces`. A community can have more spaces than its plan gives, from before: all of them stay, with everything in them. To change, move, order or delete a space never asks, and neither does a space group. At 200 spaces, the answer is the 422 of every community, whatever its plan is.
+
+The routes that ask the plan for `private`: `PATCH /v1/communities/{community}`, when a public community becomes private (the words are also in `errors.visibility`), and `PATCH /v1/communities/{community}/join-policy`, when an open community changes to `invitation` (`errors.join_policy`). A community that is private, or by invitation, stays it on every plan, and to open it never asks.
+
+`POST /v1/communities` asks the first plan of the instance, because a new community has no other one. Where this plan has no private community, everybody with an account can join a new shared one, and the request says so itself: `visibility: public` and `join_policy: open`. Any other value, and a request without `join_policy`, is a 403 with `not_available`, for every account, and nothing is created. A personal community is created as everywhere.
 
 ## Getting started
 
