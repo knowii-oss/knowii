@@ -47,3 +47,9 @@ it('removes what the browser keeps of the account, and only of this one, on "Log
   expect(readFilmPlace('u1', 'f1')).toBeNull();
   expect(readFilmPlace('u2', 'f1')).toBe(1450);
 });
+
+it('leads to the account settings, by the name of the page (#1580)', () => {
+  render(<VerifyEmailPage status="" />);
+
+  expect(screen.getByRole('link', { name: 'Account settings' })).toHaveAttribute('href', '/profile.show');
+});

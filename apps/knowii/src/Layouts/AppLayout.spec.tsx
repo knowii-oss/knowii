@@ -328,7 +328,8 @@ describe('the controls of the header of a member (#1580)', () => {
     renderLayout();
 
     const main = screen.getByRole('navigation', { name: 'Main' });
-    expect(main).toHaveClass('flex-wrap', 'max-md:justify-end');
+    // The room at the edge and between the controls is a part of the measure
+    expect(main).toHaveClass('flex-wrap', 'max-md:justify-end', 'max-md:gap-2', 'max-sm:pr-3');
     expect(main).not.toHaveClass('max-md:flex-nowrap');
     // Only the mark counts for the row, not the word beside it, and the room beside the word is no part of the link
     expect(main.firstElementChild).toHaveClass('max-md:grow', 'max-md:basis-7', 'max-md:min-w-0');
@@ -575,6 +576,8 @@ describe('the bars of the page on a phone (#1873)', () => {
 
     expect(screen.getAllByRole('link', { name })[0]).toHaveClass(...classes);
     expect(screen.getByRole('button', { name: /theme/ })).toHaveClass('max-md:size-11');
+    // With large text, "Sign up" goes to a second line, not over the edge
+    expect(screen.getByRole('navigation', { name: 'Main' }).lastElementChild).toHaveClass('flex-wrap');
   });
 
   function Probe() {
