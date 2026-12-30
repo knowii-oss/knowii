@@ -7,21 +7,21 @@ import { classTextsOf } from './test-utils/source-texts';
  * mention, the brand. Also the work of the machine and the place in a film. It never stands for a person, the icon of a title, a
  * bar for the look, a kind of thing or a quantity.
  *
- * Each row below is a file, how many of its elements have the color, and what the color says there. A new place needs one of
+ * Each row below is a file, how many of its classes have the color, and what the color says there. A new place needs one of
  * these reasons, or another color.
  */
-type Places = Readonly<Record<string, readonly [elements: number, says: string]>>;
+type Places = Readonly<Record<string, readonly [classes: number, says: string]>>;
 
 // Fills, borders, rings, shadows and gradients
 const FILLS: Places = {
-  './Components/ui/Button.tsx': [1, 'the main action'],
+  './Components/ui/Button.tsx': [3, 'the main action'],
   './Components/Video/VideoPlayer.tsx': [1, 'the main action: play'],
 
   './Components/ui/CountBadge.tsx': [2, 'a count of what is new'],
   './Components/ui/NewDot.tsx': [1, 'something new'],
   './Components/Chat/ChatRoom.tsx': [2, 'something new: the line above the new messages'],
 
-  './Components/ui/Checkbox.tsx': [1, 'what is chosen'],
+  './Components/ui/Checkbox.tsx': [4, 'what is chosen'],
   './Components/ui/LinkTabs.tsx': [1, 'the open view'],
   './Components/ui/MarkdownEditor.tsx': [1, 'the open tab'],
   './Components/ui/Radio.tsx': [2, 'what is chosen'],
@@ -29,11 +29,11 @@ const FILLS: Places = {
   './Components/ui/StepList.tsx': [1, 'the current step'],
   './Components/ui/StepOutline.tsx': [1, 'the current step'],
   './Components/ui/Stepper.tsx': [1, 'the current step'],
-  './Components/ui/Switch.tsx': [1, 'it is on'],
+  './Components/ui/Switch.tsx': [2, 'it is on'],
   './Components/SpacePages/PageRows.tsx': [1, 'the open lesson'],
   './Components/Comments/CommentItem.tsx': [1, 'the comment that the link names'],
   './Components/Emoji/EmojiPicker.tsx': [1, 'an emoji that you chose'],
-  './Components/Reactions/ReactionBar.tsx': [1, 'a reaction that you gave'],
+  './Components/Reactions/ReactionBar.tsx': [2, 'a reaction that you gave'],
 
   './Components/ui/SaveStatus.tsx': [1, 'the work of the machine: it saves'],
   './Components/ui/Spinner.tsx': [2, 'the work of the machine: it loads'],
@@ -74,23 +74,45 @@ const TEXTS_THAT_GO: Places = {
 const RAW_VALUE = /#(e5007d|d10070|cc006f|b3005f)|229[ ,]+0[ ,]+125/i;
 const RAW_PLACES = ['./Components/ApplicationMark.tsx', './Components/ApplicationName.tsx', './main.tsx'];
 
+// A number in a magenta box is a count of what waits for you. The number of what a list has is plain text
+const COUNTS = [
+  './Components/Messages/ConversationList.tsx',
+  './Components/Notifications/NotificationBell.tsx',
+  './Components/Spaces/CommunityShell.tsx',
+  './Components/Spaces/SpaceNavigation.tsx',
+];
+
 const FILL =
-  /^(\S+:)?(bg|border(-[lrtbxyse])?|ring(-offset)?|outline|fill|stroke|from|via|to|decoration|accent|caret|shadow|divide|placeholder)-secondary(-hover|-text)?(\/\d+)?$|(^|:)(shadow-glow|text-gradient-brand)$|--color-secondary/;
-const TEXT = /^(\S+:)?text-secondary-text(\/\d+)?$/;
+  /^(\S+:)?!?(bg|border(-[lrtbxyse])?|(inset-)?ring(-offset)?|outline|fill|stroke|from|via|to|decoration|accent|caret|(inset-|drop-|text-)?shadow|divide|placeholder)-secondary(-hover|-text)?(\/\S+)?!?$|(^|:)(shadow-glow|text-gradient-brand)$|--color-secondary/;
+const TEXT = /^(\S+:)?!?text-secondary-text(\/\S+)?!?$/;
 
-const isFill = (classes: readonly string[]) => classes.some((one) => FILL.test(one));
-const isText = (classes: readonly string[]) => classes.some((one) => TEXT.test(one)) && !classes.includes('underline');
+type CountOf = (classes: readonly string[]) => number;
+const fillsOf: CountOf = (classes) => classes.filter((one) => FILL.test(one)).length;
+const textsOf: CountOf = (classes) => (classes.includes('underline') ? 0 : classes.filter((one) => TEXT.test(one)).length);
 
-/** How many elements of each source file have such a class */
-function placesOf(files: Readonly<Record<string, string>>, isPlace: (classes: readonly string[]) => boolean): Record<string, number> {
-  const counts = Object.entries(files).map(
-    ([path, source]) => [path, classTextsOf(source).filter(({ text }) => isPlace(text.split(' '))).length] as const,
+const elementsOf = (files: Readonly<Record<string, string>>) =>
+  Object.entries(files).flatMap(([path, source]) =>
+    classTextsOf(source).map(({ line, text }) => ({ path, line, text, classes: text.split(' ') })),
   );
-  return Object.fromEntries(counts.filter(([, count]) => count > 0));
+
+/** How many classes of each source file have the color */
+function countsOf(all: ReturnType<typeof elementsOf>, countOf: CountOf): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const { path, classes } of all.filter((one) => countOf(one.classes) > 0)) {
+    counts[path] = (counts[path] ?? 0) + countOf(classes);
+  }
+  return counts;
 }
 
-const countsOf = (...lists: Places[]) =>
-  Object.fromEntries(lists.flatMap((list) => Object.entries(list).map(([path, [count]]) => [path, count])));
+function expectOnly(all: ReturnType<typeof elementsOf>, countOf: CountOf, ...lists: Places[]) {
+  const wanted = Object.fromEntries(lists.flatMap((list) => Object.entries(list).map(([path, [count]]) => [path, count])));
+  const counts = countsOf(all, countOf);
+  const others = all.filter(({ path, classes }) => countOf(classes) > 0 && counts[path] !== wanted[path]);
+  const help = `The accent color says one of five things (the first comment of this file). Does this place say one of them? Then it gets a row, or
+the row of its file another number. If not, it takes the text color, \`text-muted\` or the color of a state. A row without a place goes.
+${others.map(({ path, line }) => `${path}:${line}`).join('\n')}`;
+  expect(counts, help).toEqual(wanted);
+}
 
 const sources = import.meta.glob<string>(
   [
@@ -102,6 +124,9 @@ const sources = import.meta.glob<string>(
   ],
   { query: '?raw', import: 'default', eager: true },
 );
+
+// Read one time: it takes some seconds
+const elements = elementsOf(sources);
 
 describe('the accent color', () => {
   it('reads the application, its building blocks and the shared library', () => {
@@ -119,27 +144,33 @@ describe('the accent color', () => {
       constant: `const bar = 'h-1 bg-secondary';`,
       state: `const a = <i className={cn('p-1', isOpen && 'hover:border-l-secondary-text/50')} />;`,
       value: `const a = <i className="[color:var(--color-secondary)]" />;`,
+      forms: `const a = <i className="bg-secondary! md:!bg-secondary/7.5 bg-secondary/[8%] inset-ring-secondary hover:drop-shadow-secondary/50" />;`,
       nothing: `// bg-secondary\nconst a = <Button variant="secondary" className="text-primary" />;`,
     };
-    expect(placesOf(files, isFill)).toEqual({ constant: 1, state: 1, value: 1 });
+    expect(countsOf(elementsOf(files), fillsOf)).toEqual({ constant: 1, state: 1, value: 1, forms: 5 });
 
     const links = {
       right: `const a = <a className={cn(\n'font-bold text-secondary-text',\n'underline')} />;`,
       late: `const a = <a className="text-secondary-text underline-offset-2 hover:underline" />;`,
     };
-    expect(placesOf(links, isText)).toEqual({ late: 1 });
+    expect(countsOf(elementsOf(links), textsOf)).toEqual({ late: 1 });
   });
 
   it('is a fill, a border or a shadow only where it says one of its five things', () => {
-    expect(placesOf(sources, isFill)).toEqual(countsOf(FILLS, FILLS_THAT_GO));
+    expectOnly(elements, fillsOf, FILLS, FILLS_THAT_GO);
   });
 
   it('is a text only for a link with a line under it, for what is new and for what is chosen', () => {
-    expect(placesOf(sources, isText)).toEqual(countsOf(TEXTS, TEXTS_THAT_GO));
+    expectOnly(elements, textsOf, TEXTS, TEXTS_THAT_GO);
   });
 
   it('is a raw value only in the logo, in the name and in the bar of a page that loads', () => {
-    const files = Object.entries(sources).filter(([, source]) => RAW_VALUE.test(source));
-    expect(files.map(([path]) => path).sort()).toEqual(RAW_PLACES);
+    const files = new Set(elements.filter(({ text }) => RAW_VALUE.test(text)).map(({ path }) => path));
+    expect([...files].sort(), 'Take a token (`secondary`, `secondary-text`), not its value').toEqual(RAW_PLACES);
+  });
+
+  it('has the box of a count only for what waits for you', () => {
+    const files = Object.keys(sources).filter((path) => /<CountBadge\b(?!P)/.test(sources[path] ?? ''));
+    expect(files.sort(), 'The number of what a list has is plain text: `text-muted`').toEqual(COUNTS);
   });
 });

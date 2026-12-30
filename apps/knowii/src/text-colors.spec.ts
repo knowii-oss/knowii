@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 // The fill tokens `danger` and `secondary` are for backgrounds with white text on them. As a text color on a surface
 // they are far below the contrast that WCAG 1.4.3 asks for (about 1.9:1 in the dark theme, #1570). Text uses
 // `text-danger-text` and `text-secondary-text`.
-const sources = import.meta.glob<string>(['./**/*.tsx', '!./**/*.spec.tsx', '!./**/*.stories.tsx'], {
+const sources = import.meta.glob<string>(['./**/*.{ts,tsx}', '!./**/*.{spec,stories}.{ts,tsx}', '!./test-utils/**'], {
   query: '?raw',
   import: 'default',
   eager: true,

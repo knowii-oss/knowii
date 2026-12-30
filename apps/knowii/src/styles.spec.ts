@@ -14,6 +14,13 @@ const SMALL_SCREEN = '@media (width < 960px)';
  */
 const compact = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, '');
 
+describe('the accent color in the style sheet (#1602)', () => {
+  it('is in no utility: `accent-color.spec.ts` reads the classes of the elements, and does not see it here', () => {
+    const sheet = readFileSync(`${import.meta.dirname}/styles.css`, 'utf8');
+    expect(sheet.match(/^.*(var\(--color-secondary|@apply[^;]*-secondary).*$/gm) ?? []).toEqual([]);
+  });
+});
+
 describe('the styles of a page that fills a small screen (#1582)', () => {
   let css = '';
 
