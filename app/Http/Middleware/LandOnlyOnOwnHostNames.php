@@ -17,6 +17,9 @@ use Symfony\Component\HttpFoundation\Response;
  * answers of Fortify, the sign-in link, the sign-up link, the callback of the provider, the address check), and after the
  * answer, so that the session stores no other address. It stands right after the start of the session in the `web`
  * group (bootstrap/app.php): every middleware and every route that writes the value runs inside it.
+ *
+ * After a sign-out, the next account of the browser can be another person: the address of a search then loses its question, and the
+ * path stays (keepNoQuestion).
  */
 class LandOnlyOnOwnHostNames
 {
@@ -24,6 +27,11 @@ class LandOnlyOnOwnHostNames
      * Where the session keeps the intended address (the key of the framework)
      */
     private const string SESSION_KEY = 'url.intended';
+
+    /**
+     * The mark of a session that started with a sign-out
+     */
+    private const string SIGNED_OUT_KEY = 'knowii.signed_out';
 
     /**
      * @param  Closure(Request): Response  $next
@@ -37,6 +45,17 @@ class LandOnlyOnOwnHostNames
         self::keepOnlyAnOwnAddress($request);
 
         return $response;
+    }
+
+    /**
+     * From now on, the intended address of this session keeps no words of a search. The mark goes in the new session, so call it
+     * after the old one was invalidated
+     */
+    public static function keepNoQuestion(Request $request): void
+    {
+        if ($request->hasSession()) {
+            $request->session()->put(self::SIGNED_OUT_KEY, true);
+        }
     }
 
     /**
@@ -87,6 +106,15 @@ class LandOnlyOnOwnHostNames
 
         if (! is_string($intended) || ! self::isOwnAddress($intended, $names)) {
             $request->session()->forget(self::SESSION_KEY);
+
+            return;
+        }
+
+        [$path, $query] = [...explode('?', $intended, 2), ''];
+        parse_str($query, $words);
+        // `query` holds the question of "Search" and of "Members"
+        if (isset($words['query']) && $request->session()->has(self::SIGNED_OUT_KEY)) {
+            $request->session()->put(self::SESSION_KEY, $path);
         }
     }
 }
