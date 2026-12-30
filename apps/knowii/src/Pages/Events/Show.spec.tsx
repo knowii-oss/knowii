@@ -5,6 +5,7 @@ import axe from 'axe-core';
 import type { Comment, Community, EventPermissions, Pagination, SpaceEvent } from '@knowii/common';
 import { AppDataProvider, keepFilmPlace, knowiiApiClient } from '@knowii/common';
 import { dropAndReconnect, emitSocketEvent } from '@/test-utils/fake-echo';
+import { badgeWith } from '@/test-utils/badges';
 import { EVENT_START, EVENT_TEST_NOW, eventFixture, eventsCommunity, eventsRoute, eventsSpace, replayFixture } from '@/test-utils/events';
 import { stubFilm } from '@/test-utils/film';
 import { reloadWorked } from '@/Components/Spaces/refused-reload';
@@ -655,6 +656,7 @@ describe('the page of an event (#1514, design 6.2)', () => {
       renderPage(withBody({ starts_at: started, ends_at: ends }));
 
       expect(stateOf()).toBe('Happening now');
+      expect(badgeWith('Happening now')).toHaveClass('border-success');
     });
 
     it('says "This event is over" for a past event, also under the banner of a cancelled one', () => {

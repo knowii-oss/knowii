@@ -5,6 +5,7 @@ import { router } from '@inertiajs/react';
 import type { Community, CommunityMember, CommunityPermissions, CommunityRole, GettingStarted, OwnAccess } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { accessReason } from '@/test-utils/access-reasons';
+import { badgeWith } from '@/test-utils/badges';
 import { gettingStartedFixture } from '@/test-utils/getting-started';
 import { TEAM_SECTION_ID } from '@/Components/Communities/membership-texts';
 import CommunityAboutPage from './About';
@@ -261,6 +262,7 @@ describe('CommunityAboutPage', () => {
     expect(within(you).getByText('Pin posts')).toBeInTheDocument();
     expect(within(you).queryByText('Delete the posts and comments of other members')).not.toBeInTheDocument();
     expect(within(you).getByRole('link', { name: 'Open the settings' })).toHaveAttribute('href', '/communities.settings/tests');
+    expect(within(you).getByRole('link', { name: 'Open the settings' })).toHaveClass('max-w-full', 'whitespace-normal');
     expect(within(screen.getByTestId('page-actions')).getByRole('link', { name: 'Settings' })).toBeInTheDocument();
   });
 
@@ -325,6 +327,10 @@ describe('CommunityAboutPage', () => {
     const leave = vi.spyOn(knowiiApiClient.communities.members, 'leave').mockResolvedValue({ ok: true, message: '', data: undefined });
     renderPage('member');
 
+    // Inside its card with large text on a phone
+    expect(screen.getByRole('button', { name: 'Leave this community' })).toHaveClass('max-w-full', 'whitespace-normal');
+    // The role of the reader is a label, as in the team (#1602)
+    expect(badgeWith('Member').closest('div')).toHaveTextContent('Your role');
     await userEvent.click(screen.getByRole('button', { name: 'Leave this community' }));
     const dialog = await screen.findByRole('dialog', { name: 'Leave Tests?' });
     expect(leave).not.toHaveBeenCalled();

@@ -1,9 +1,16 @@
 import { Link } from '@inertiajs/react';
 import type { CommunityPlan } from '@knowii/common';
 import { COMMUNITY_STORAGE_URL } from '@knowii/common';
-import { cn } from '@/Components/ui';
+import { FaTriangleExclamation } from 'react-icons/fa6';
+import type { BadgeProps } from '@/Components/ui';
+import { Badge, cn } from '@/Components/ui';
 import { inUse, LIMIT_NAMES, limitHelp, usedInWords } from './plan-words';
 import { STORAGE_WORDS } from './storage-words';
+
+/**
+ * The bar changes its color near the limit, and a color never says something alone (#1602)
+ */
+const NEARLY_FULL_BADGE = { variant: 'warning', icon: <FaTriangleExclamation />, children: 'Almost full' } satisfies BadgeProps;
 
 /**
  * How much of each limit the community uses (#1910). The words carry all of it, and the bar is for the eye only. Without a limit there
@@ -20,6 +27,13 @@ export function PlanLimits({ plan, communitySlug, isOwner }: { plan: CommunityPl
               <span className="block text-sm font-bold">{LIMIT_NAMES[limit]}</span>
               <strong className="text-2xl font-extrabold">{usedInWords(limit, used)}</strong>{' '}
               <span className="text-muted">{inUse(limit, most)}</span>
+              {/* At the limit, the sentence under the bar says it (#1602) */}
+              {state === 'nearly_full' && (
+                <>
+                  {' '}
+                  <Badge {...NEARLY_FULL_BADGE} />
+                </>
+              )}
             </p>
             {most !== null && (
               <span

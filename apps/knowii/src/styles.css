@@ -120,7 +120,8 @@
   --color-danger-text: #fdbaba; /* error text: 7.28 / 5.61 / 4.81 / 8.89 (#1648) */
 
   /*
-   * Member tags (#1389, ADR 0060): the border and the mark of a tag, never its text (the text is primary). Each one
+   * Member tags (#1389, ADR 0060): the border and the mark of a tag, never its text (the text is primary). Four of them are
+   * also the parts of the storage bar (#1602). Each one
    * reaches 3:1 on background / surface / surface-elevated / well (contrast.spec.ts). No magenta: it marks actions.
    */
   --color-tag-gray: #b8c0cc; /* 6.46 / 4.97 / 4.26 / 7.88 */
