@@ -33,7 +33,7 @@ export function FoundMember({ member, communitySlug }: FoundMemberProps) {
           </p>
         )}
       </div>
-      {member.role !== 'member' && <Badge variant="neutral">{COMMUNITY_ROLE_LABELS[member.role]}</Badge>}
+      {member.role !== 'member' && <Badge>{COMMUNITY_ROLE_LABELS[member.role]}</Badge>}
       {!member.in_member_list && <HiddenFromListBadge />}
     </li>
   );
