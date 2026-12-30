@@ -1,6 +1,6 @@
 # 0099. A search reads only what its reader can open, from one table of words
 
-- Status: Accepted. The words, the search of the members and the index of the texts are built
+- Status: Accepted. The words, the search of the members, the index of the texts and the routes of the search are built
 - Date: 2026-12-29
 - Issue: #123
 - Design: [Search of a community](../design/search/design.md)
@@ -12,7 +12,7 @@ The members need one search over posts, comments, lessons, pages and people. Eac
 
 ## Decision
 
-1. `SearchReach` asks the policies what the reader opens, before the search. The query reads rows inside this reach only. Results, numbers and extracts come from these rows.
+1. `SearchReach` asks the policies what the reader opens, before the search. The reach names what is open, never what is closed. The query reads rows inside this reach only. Results, numbers and extracts come from these rows.
 2. The table `search_entries` holds the words of each item, and no access. The item and its entry change in one transaction. `search:build` makes what is missing or old, and takes away what is too much, in small parts that can stop and go on. The item is the only foreign key of an entry: the community, the space and the lesson are plain columns, because an item goes with each of them.
 3. `SearchText` makes the words of a text and of a question, with the same rules for every language. No dictionary and no extension of PostgreSQL. The names of the members use it too.
 4. The order is: all the words in the title, the exact words, the newest. Each kind gives at most 500 results, and says "500+" when there are more.

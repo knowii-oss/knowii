@@ -784,7 +784,7 @@ The calendar file and "My events" (#1515, ADR 0053, "The calendar file and My ev
 
 ### The words of the search
 
-`App\Support\Search\SearchText` makes the words of a text and of a question, with the same rules for every language and without a dictionary of PostgreSQL (#123, [ADR 0099](../adr/0099-a-search-reads-only-what-its-reader-can-open.md), [design](../design/search/design.md), section 4). Today the lists of members use it. The words of the texts are kept too (below), and the search that reads them comes with the next slices.
+`App\Support\Search\SearchText` makes the words of a text and of a question, with the same rules for every language and without a dictionary of PostgreSQL (#123, [ADR 0099](../adr/0099-a-search-reads-only-what-its-reader-can-open.md), [design](../design/search/design.md), section 4). Today the lists of members use it. The search of the texts reads the words that `search_entries` keeps (below).
 
 1. `users.name_words` is a `tsvector` with a GIN index: `SearchText::nameVector()` of the username and of the name. `CommunityMemberQuery` asks it with `SearchText::nameQuestion()`.
 2. The model `User` writes it in the same write as the name or the username, on every path: the sign-up, the profile form, the seeders. It reads the other value from the row and locks the row, so two changes at the same moment keep the words of both. A write that does not go through the model writes the two columns itself.
@@ -792,12 +792,23 @@ The calendar file and "My events" (#1515, ADR 0053, "The calendar file and My ev
 4. `search:build` (`App\Actions\Search\BuildSearch`, each hour) writes the words that are missing or that older rules made, of the accounts and then of the texts, from the newest one back, and one run at a time. One transaction has 100 accounts, or 25 texts at most and 50 KB of their HTML. It leaves out an account or a text that is in use. A run can stop at any moment, and the next one goes on. When none is left, it writes the version in `search_builds`, in one row for the accounts (`members`) and one for the texts (`texts`).
 5. Until then (`SearchBuilds::isComplete()`), the lists of members search as before: the start of the username or of a word of the name, with its accents. A new instance has no account of before, so it reads the words from the start.
 
-`search_entries` holds the words of the texts: one row for each post, lesson, page and comment, with its community, its space, its kind (`App\Enums\KnowiiSearchKind`) and its date, and with the lesson of a comment on a lesson. It is made from the content, so it is in no export, and it can be emptied and built again. No route reads it yet.
+`search_entries` holds the words of the texts: one row for each post, lesson, page and comment, with its community, its space, its kind (`App\Enums\KnowiiSearchKind`) and its date, and with the lesson of a comment on a lesson. It is made from the content, so it is in no export, and it can be emptied and built again.
 
 1. `App\Support\Search\SearchIndex` is its one writer. An action that writes the title or the HTML of one of these items calls `SearchIndex::put($item)` in the same transaction, after its write. A marker calls `forget()`. A statement that changes many texts calls `outdate()`, and `search:build` makes their words again. The item is the one foreign key of an entry: a deleted item takes its entry with it, and an item goes with its lesson, its space and its community. `tests/Unit/SearchIndexWritersTest.php` finds a new writer that does not call it.
-2. The words are the ones that a reader sees (`SearchText::ofHtml()`): no address of a link, no mark of the HTML. A section of a course and a marker have no entry.
+2. The words are the ones that a reader sees (`SearchText::ofHtml()`): no address of a link, no mark of the HTML. A very long text is read up to a limit, `SearchText::MAX_SIGNS`: 100,000 signs, twice the longest text that a member can write. The words come one by one, so a save and the build need little memory for them. A section of a course and a marker have no entry.
 3. A write never fails because of the index. A new text never waits for `search:build`. An edit or a delete of a text waits at most for the end of the part that holds this text (section 3.3 of the design).
 4. `search:build` takes the locks of its texts only, and it leaves out a text that is in use.
+
+### The search of the texts
+
+`GET /communities/{community}/search/posts`, `/search/pages` and `/search/comments` (`SearchApiController`) call one action, `App\Actions\Search\SearchTexts`, with one kind each. A page that shows several kinds calls it once with all of them, so it waits once. The parts are in `App\Support\Search`:
+
+1. `SearchReach` says what the reader opens now, before the search. It asks `ReadableSpaces`, `PreviewAccess` and `LessonCommentAccess::openIn()`, and holds no rule of its own. It names what is open. A new kind needs its line in `condition()`, and in `SearchReadsWhatThePageShowsTest`, which compares the results of each reader with the policy of each item.
+2. `SearchTime::keep()` runs the whole search in one transaction, with the reach and the extracts. The answer, also a refusal, leaves at the next step of 100 ms, and the wait comes after the transaction. After 2 seconds the search stops: 422 "This search takes too long. Add a word." A part that takes time calls `limitTheNext()` before its statement.
+3. `SearchLists::first()` gives the first 500 of a kind in the order of the design: every word in the title, the exact words, the newest. It asks for up to four lists, and chooses for each one between the index of the words and a walk from the newest text back. Every statement has the condition of the reach.
+4. `SearchSizes` holds how many texts a kind has, for this choice only. `search:build` counts them once a day, in the cache. A number that is missing or old changes no result.
+5. `SearchExtract` makes the parts of the title and of the text, `{text, match}`: plain text, never HTML, and a cut is never inside a sign.
+6. The limiter `searches` (`Constants::SEARCHES_PER_MINUTE`, 30 a minute for each account) is one budget for the three routes. The route of the comments names the middleware `ability` four times, once for each ability, because one `ability` with four names passes with any of them.
 
 ### Direct messages
 
