@@ -184,6 +184,7 @@ Member management (#1242) adds a rule on top of the abilities above. `CommunityR
 3. A user gives only a role with a lower rank than their own: only the owner makes admins, admins make moderators and members, moderators with `manage_members` invite and remove members only.
 4. The same rule applies to invitations: the role of an invitation is lower than the role of the person who sends or cancels it. A manager replaces an invitation only when they may give its role (an invitation that expired gives nothing, and any manager replaces it).
 5. An invitation that carries access groups or member tags (#1390) needs the right of each: `manageAccessGroupMembers` for the groups, `assignMemberTags` for the tags, and with a token `groups:write` and `member-tags:write`. The person gets them at the join; the role hierarchy does not apply to them.
+6. A plan can hold a number for the team: the admins and the moderators, without the owner (#1910, [ADR 0090](../adr/0090-plans-are-configuration-and-open-tools-for-the-managers.md)). The number comes after the rules above and decides only about one more: nobody loses a role, and to take a role away always works. A person who accepts an invitation with a role joins as a member when no place is free. An instance without plans has no such number.
 
 | Who                             | Acts on                     | Gives the roles          |
 | ------------------------------- | --------------------------- | ------------------------ |
