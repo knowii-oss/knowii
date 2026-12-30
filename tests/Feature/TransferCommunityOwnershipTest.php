@@ -444,9 +444,11 @@ test('the email names the community and the former owner, and says what they are
     $mail->assertSeeInHtml('If you do not want to own this community, you can give it back: transfer the ownership in the settings.', false);
     expect($mail->build()->subject)->toContain($this->c['community']->name);
 
-    // The name of a person makes no link
+    // The name of a person is shown as they typed it, and makes no link
     $this->c['owner']->forceFill(['name' => 'Ada [now](https://elsewhere.example)']);
-    (new CommunityOwnershipTransferred($this->c['community'], $this->c['owner'], $role))->assertDontSeeInHtml('href="https://elsewhere.example"', false);
+    $html = (new CommunityOwnershipTransferred($this->c['community'], $this->c['owner'], $role))->render();
+    expect($html)->not->toContain('href="https://elsewhere.example"')
+        ->and(html_entity_decode(strip_tags($html)))->toContain('Ada [now](https://elsewhere.example)'.$words);
 })->with([
     'an admin' => [KnowiiCommunityMemberRole::Admin, ' is now an admin.'],
     'a member' => [KnowiiCommunityMemberRole::Member, ' is now a member, because the team has no free place.'],
