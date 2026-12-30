@@ -1,6 +1,6 @@
 # Search of a community, first slice (2026-12-29)
 
-Status: Accepted (2026-12-29); slices S1 (the words and the members) and S2 (the index) built. Tracking issue: #123. Decision record: [ADR 0099](../../adr/0099-a-search-reads-only-what-its-reader-can-open.md).
+Status: Accepted (2026-12-29); slices S1 (the words and the members), S2 (the index) and S3 (the reach and the API) built. Open: S4 (the page). Tracking issue: #123. Decision record: [ADR 0099](../../adr/0099-a-search-reads-only-what-its-reader-can-open.md).
 
 A member types a few words and finds what they can open with them: posts, comments, lessons, pages and members. One page, one field.
 
@@ -26,18 +26,18 @@ Every text between quotes is a word of the screen. The decisions of the owner on
 
 It holds by the way the question is asked, in two steps:
 
-1. **The reach.** Before the search, the policies say what this person reads in this community now: the open spaces, the free pages, and the lessons whose comments are closed to them. `App\Support\Search\SearchReach` is the one place. It holds no rule of its own: it asks the classes of the table below.
+1. **The reach.** Before the search, the policies say what this person reads in this community now: the open spaces, the free pages, and the lessons whose comments are open to them. It names what is open, never what is closed: what it does not know gives no result. `App\Support\Search\SearchReach` is the one place. It holds no rule of its own: it asks the classes of the table below.
 2. **The query** reads only rows inside the reach, in the same statement that compares the words. Numbers and extracts are made from the rows that come out, never before.
 
-| Kind                  | Rule of its page                                | What `SearchReach` asks                                                                          |
-| --------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Post                  | `PostPolicy::view`                              | `ReadableSpaces::among`                                                                          |
-| Lesson, page          | `PagePolicy::view`                              | `ReadableSpaces::among`, and `PreviewAccess::readableBy`                                         |
-| Comment on a post     | `PostPolicy::view`                              | `ReadableSpaces::among`                                                                          |
-| Comment on a lesson   | `PagePolicy::viewComments`                      | `ReadableSpaces::among`, without `LessonCommentAccess::closedAmong`. A free preview adds nothing |
-| Comment on an event   | The rule of its space: a draft holds no comment | `ReadableSpaces::among`                                                                          |
-| Comment on a resource | The rule of its space                           | `ReadableSpaces::among`                                                                          |
-| Member                | The member list                                 | `CommunityMemberQuery::for`, with the reader                                                     |
+| Kind                  | Rule of its page                                | What `SearchReach` asks                                                                 |
+| --------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Post                  | `PostPolicy::view`                              | `ReadableSpaces::among`                                                                 |
+| Lesson, page          | `PagePolicy::view`                              | `ReadableSpaces::among`, and `PreviewAccess::readableBy`                                |
+| Comment on a post     | `PostPolicy::view`                              | `ReadableSpaces::among`                                                                 |
+| Comment on a lesson   | `PagePolicy::viewComments`                      | `ReadableSpaces::among`, and `LessonCommentAccess::openIn`. A free preview adds nothing |
+| Comment on an event   | The rule of its space: a draft holds no comment | `ReadableSpaces::among`                                                                 |
+| Comment on a resource | The rule of its space                           | `ReadableSpaces::among`                                                                 |
+| Member                | The member list                                 | `CommunityMemberQuery::for`, with the reader                                            |
 
 What follows from the rule:
 
@@ -68,19 +68,19 @@ What follows from the rule:
 
 ### 2.2 When something changes
 
-| Change                                                 | What the next question gives                                                                                                           |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| An access starts or ends, a space changes who reads it | The rule of now. The open tab forgets its search pages with the pages of the space (`history-spaces.ts`)                               |
-| A person leaves or is removed                          | The answer for a person who is not a member                                                                                            |
-| A lesson becomes a free preview, or stops              | It comes, or it goes                                                                                                                   |
-| New questions in a quiz                                | The comments of the lesson close again until the next attempt                                                                          |
-| An edit                                                | The new words. The old words find nothing, from the moment of the edit                                                                 |
-| A delete, with or without a marker                     | Nothing, from the moment of the delete. An answer below a marker stays a result: "On a deleted post"                                   |
-| An account is deleted                                  | Its posts and comments go or stay as [ADR 0043](../../adr/0043-delete-content-with-the-account.md) says, and the results with them     |
-| A block                                                | No change, as in the feeds and the member list                                                                                         |
-| A member hides from the list                           | They leave the member results. Their posts and comments stay, with their name                                                          |
-| A lesson that opens later (#1441, not built)           | Its design puts the date in `PagePolicy::view` and the closed lessons in `SearchReach`: no result, no comment, no title before the day |
-| A report                                               | No change until the team decides. When it deletes the item, as a delete                                                                |
+| Change                                                 | What the next question gives                                                                                                         |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| An access starts or ends, a space changes who reads it | The rule of now. The open tab forgets its search pages with the pages of the space (`history-spaces.ts`)                             |
+| A person leaves or is removed                          | The answer for a person who is not a member                                                                                          |
+| A lesson becomes a free preview, or stops              | It comes, or it goes                                                                                                                 |
+| New questions in a quiz                                | The comments of the lesson close again until the next attempt                                                                        |
+| An edit                                                | The new words. The old words find nothing, from the moment of the edit                                                               |
+| A delete, with or without a marker                     | Nothing, from the moment of the delete. An answer below a marker stays a result: "On a deleted post"                                 |
+| An account is deleted                                  | Its posts and comments go or stay as [ADR 0043](../../adr/0043-delete-content-with-the-account.md) says, and the results with them   |
+| A block                                                | No change, as in the feeds and the member list                                                                                       |
+| A member hides from the list                           | They leave the member results. Their posts and comments stay, with their name                                                        |
+| A lesson that opens later (#1441, not built)           | Its design puts the date in `PagePolicy::view` and the open lessons in `SearchReach`: no result, no comment, no title before the day |
+| A report                                               | No change until the team decides. When it deletes the item, as a delete                                                              |
 
 ### 2.3 The test that keeps it
 
@@ -133,28 +133,40 @@ A rare word and a common word need two ways. The index is fast for a rare word, 
 
 PostgreSQL 18 with its default memory (128 MB), in the container of development. Made-up texts: 100,000 posts, 1,000,000 comments, 10,000 lessons and pages, 50,000 members, 40 communities. One community holds 40% of it, in 80 spaces. The index was made by the build of 3.4.
 
-The whole answer of the page: the reach, the three kinds with their numbers, the members, and the extracts, before the step of 100 ms. The first number is the median of 8 runs, in two rounds, and "worst" is the slowest run of both. The other heavy work of the machine waited; load average 2 to 5 on 24 processors.
+The numbers are the ones of the code as built (S3), through the routes of the API, in the whole application, before the wait for the step of 100 ms. The limits were written before the run. Each number is the median of 8 runs. The first round had a quiet machine (load average 1 to 5 on 24 processors). In the second round, other work took a large part of it (load average 16 to 23).
 
-| Question                                                           | The large community, a reader of all 80 spaces | The same, a reader of 54 spaces | A small community (2% of the texts) |
-| ------------------------------------------------------------------ | ---------------------------------------------- | ------------------------------- | ----------------------------------- |
-| A rare word (`kumquat`)                                            | 57 to 60 ms, worst 63                          | 43 to 46 ms, worst 51           | 15 to 32 ms, worst 40               |
-| A word of this week (`summit`, in 8% of the newest 4,000 comments) | 66 to 72 ms, worst 78                          | 55 to 59 ms, worst 63           | 20 ms, worst 23                     |
-| `cat`, rare beside "category"                                      | 114 to 115 ms, worst 131                       | 119 to 122 ms, worst 134        | 37 to 39 ms, worst 47               |
-| `news`, rare beside "new" and "newest"                             | 125 to 131 ms, worst 145                       | 100 to 113 ms, worst 122        | 44 to 46 ms, worst 56               |
-| `template`                                                         | 114 to 127 ms, worst 141                       | 141 to 152 ms, worst 166        | 35 to 36 ms, worst 37               |
-| `obsidian`                                                         | 117 to 135 ms, worst 140                       | 94 to 95 ms, worst 104          | 66 to 68 ms, worst 95               |
-| `note`                                                             | 122 to 129 ms, worst 132                       | 167 ms, worst 188               | 127 to 133 ms, worst 140            |
-| `the`, `no`: in most texts                                         | 91 to 116 ms, worst 368                        | 84 to 94 ms, worst 103          | 101 to 176 ms, worst 197            |
-| `weekly review`                                                    | 78 to 94 ms, worst 123                         | 67 to 74 ms, worst 78           | 35 to 37 ms, worst 38               |
-| `"weekly review"`                                                  | 58 ms, worst 64                                | 45 to 46 ms, worst 50           | 15 to 19 ms, worst 20               |
-| `obsidian template`, two common words                              | 307 to 308 ms, worst 331                       | 180 to 186 ms, worst 209        | 64 ms, worst 72                     |
-| `"obsidian note"`, two common words side by side                   | 212 to 215 ms, worst 226                       | 184 to 197 ms, worst 222        | 20 ms, worst 23                     |
+The three kinds in one search, 3 results of each with their extracts, as the page asks for them, without the members. A cell has the quiet round with its slowest run, and then the busy round:
 
-1. A usual question stays under 200 ms. **Two common words together do not, for a person who reads the whole large community**: 210 to 310 ms. Each of the two is in many texts, and the index has to compare them all.
-2. **The results are the right ones.** For 12 questions, three readers and three kinds, the first 500 were the same, in the same order, as in a plain read of every text that the reader can open.
-3. The number of communities of a person changes nothing: a person in 30 communities (67 of the 80 spaces) had 48 to 142 ms for the first ten rows of this table, and 191 to 223 ms for the last two.
-4. The reach takes 25 to 34 ms of it in the large community (80 spaces, 388 graded lessons without an attempt). This needs one change: `LessonCommentAccess::closedAmong` asks for the right on a space once, not once for each lesson. As it is today, the reach took 58 to 119 ms.
-5. With other work on the machine (load 12 to 30), an earlier form of the query took 2 to 7 times longer. The numbers say what the query costs, not what a small server gives.
+| Question            | The large community, a reader of all 80 spaces | The same, a reader of 54 spaces | A small community (2% of the texts) |
+| ------------------- | ---------------------------------------------- | ------------------------------- | ----------------------------------- |
+| `kumquat`           | 107 ms, worst 130; 81 ms                       | 92 ms, worst 100; 154 ms        | 22 ms, worst 24; 51 ms              |
+| `backlink`          | 105 ms, worst 119; 113 ms                      | 112 ms, worst 135; 106 ms       | 30 ms, worst 35; 70 ms              |
+| `summit`            | 89 ms, worst 99; 97 ms                         | 99 ms, worst 130; 107 ms        | 30 ms, worst 32; 62 ms              |
+| `cat`               | 130 ms, worst 146; 140 ms                      | 194 ms, worst 226; 186 ms       | 66 ms, worst 72; 127 ms             |
+| `news`              | 142 ms, worst 175; 127 ms                      | 139 ms, worst 165; 172 ms       | 68 ms, worst 74; 92 ms              |
+| `template`          | 159 ms, worst 173; 150 ms                      | 189 ms, worst 191; 274 ms       | 44 ms, worst 109; 90 ms             |
+| `category`          | 168 ms, worst 186; 175 ms                      | 187 ms, worst 202; 195 ms       | 54 ms, worst 136; 110 ms            |
+| `obsidian`          | 171 ms, worst 202; 337 ms                      | 144 ms, worst 164; 147 ms       | 58 ms, worst 60; 126 ms             |
+| `note`              | 184 ms, worst 203; 457 ms                      | 272 ms, worst 294; 510 ms       | 98 ms, worst 177; 219 ms            |
+| `the`               | 143 ms, worst 174; 364 ms                      | 141 ms, worst 171; 353 ms       | 82 ms, worst 96; 159 ms             |
+| `no`                | 138 ms, worst 147; 315 ms                      | 128 ms, worst 153; 228 ms       | 174 ms, worst 191; 246 ms           |
+| `weekly review`     | 114 ms, worst 172; 265 ms                      | 92 ms, worst 98; 279 ms         | 42 ms, worst 44; 83 ms              |
+| `"weekly review"`   | 88 ms, worst 133; 206 ms                       | 67 ms, worst 77; 205 ms         | 18 ms, worst 104; 49 ms             |
+| `obsidian template` | 355 ms, worst 368; 1126 ms                     | 257 ms, worst 303; 715 ms       | 67 ms, worst 68; 87 ms              |
+| `"obsidian note"`   | 562 ms, worst 800; 505 ms                      | 310 ms, worst 1114; 543 ms      | 28 ms, worst 114; 38 ms             |
+| `qqqqq`             | 199 ms, worst 357; 137 ms                      | 82 ms, worst 96; 155 ms         | 16 ms, worst 16; 38 ms              |
+
+| One route, 20 results                 | Limit, median | Quiet round: median, worst | Busy round: median, worst |
+| ------------------------------------- | ------------- | -------------------------- | ------------------------- |
+| A usual question, the large community | 200 ms        | 22 to 160 ms, 283 ms       | 34 to 241 ms, 293 ms      |
+| Two common words, the large community | 400 ms        | 73 to 185 ms, 212 ms       | 127 to 793 ms, 991 ms     |
+| Every question, the small community   | 200 ms        | 13 to 114 ms, 249 ms       | 28 to 254 ms, 325 ms      |
+
+1. A usual question stays under 200 ms on its route, and under 300 ms for the three kinds together. **Two common words together take longer, for a person who reads the whole large community**: up to 562 ms for the three kinds, and 1.1 s with other heavy work on the machine. Each of the two is in many texts, and the index has to compare them all. No question reached the stop of 2 seconds.
+2. **The results are the right ones.** For 20 questions, three readers and three kinds, the first 500 were the same, in the same order, as in a plain read of every text that the reader can open.
+3. The number of communities of a person changes nothing: a search asks for the reach in one community.
+4. The reach takes 45 to 80 ms of it in the large community (80 spaces, 388 graded lessons without an attempt), and 13 ms in the small one. `LessonCommentAccess` asks for the right on a space once, not once for each lesson.
+5. A request needs at most 8 MB of memory. With other work on the machine, a search took up to about 3 times longer. The numbers say what a search costs, not what a small server gives.
 6. One question over all 30 communities, with every match counted, in an earlier form: 2 ms for a rare word, 280 ms for `template`, 450 ms for `obsidian`, 1.5 s for `the`. It needs its own measure in its slice.
 
 **The cost of a write.** 3,000 writes one after the other, each on the disk, two rounds:
@@ -196,6 +208,8 @@ Two places say how far the words are, because a list must know whether it can tr
 
 `search:build` makes the rows that are missing and the rows of an older `version`, in small parts, from the newest item back: a part ends at 25 items, or before the item that brings its HTML over 50 KB. A longer text is a part of its own. It also takes away the rows of an item that became a marker. It reads 5,000 items in one step, with one statement that finds what is missing, old or too much. It runs every hour, never twice at the same time, and it is also a command. So an update needs no step from the operator, and a change of the rules of section 4 is one higher number.
 
+With the words of a text one by one (S3), one run for the 1,110,000 texts of 3.2 and 50,000 accounts took 20 minutes, with other work on the machine, and its process needed 42 MB at most.
+
 **It can stop at any moment and go on.** Each part is one transaction, and the next run looks for what is still missing.
 
 **Its locks are the ones of its items**, from the read of their texts to the end of the part (`FOR SHARE SKIP LOCKED`). So a part waits for nobody. An item that a person is changing is left out: its own write makes its row, or the next run does. An item that got long after the step that made the part is left out too.
@@ -228,7 +242,7 @@ A write with its words took 1.3 to 1.9 ms more than without them (the median of 
 
 **One class makes the words of a text and of a question: `App\Support\Search\SearchText`.** A community writes in several languages, often in one post. PostgreSQL has one dictionary for each language, and no text says its language. So the rules are the same for all of them.
 
-1. The text is the one that the reader sees: the stored HTML without its marks. The code is in it. The address of a link, the description of a picture and the Markdown source are not. A new line, a cell of a table and a picture end a word; a bold part inside a word does not. The extract uses the same function.
+1. The text is the one that the reader sees: the stored HTML without its marks. The code is in it. The address of a link, the description of a picture and the Markdown source are not. A new line, a cell of a table and a picture end a word; a bold part inside a word does not. The extract uses the same function. A very long text is read up to a limit: its first 100,000 signs, twice the longest text that a member can write.
 2. Capitals and accents do not count: `idee` finds "idée", `soren` finds "Søren", `strasse` finds "Straße".
 3. A word of the question finds each word that starts with it, from two signs on. "note" finds "notebook". A plural "s" is taken off a word of four letters or more: "notes" finds "note".
 4. Every word must be in the text, in any order.
@@ -297,7 +311,7 @@ The address also holds the number of loaded results (`&shown=60`, at most 500). 
 
 Keyboard and screen reader: the form has the role `search`. A search starts with Enter or the button, not at each letter. The line with the number is a status region, so it is read after each search, and "No result" is read once. With a keyboard the focus stays in the field. On a touch screen it goes to the line with the number, so the keyboard closes and the results show. Each kind is a heading, and each result is a heading with one link to the item. The extract has the direction of its own text (`dir="auto"`).
 
-The extract is made for the rows on the screen only, from the stored HTML, in pieces of about 2,000 characters until the first one with a word: 0.2 ms for a usual text, 1.8 ms at the end of a text of 52,000 characters. The server sends it as parts, `{ text, match }`. No HTML of a member goes through it.
+The extract is made for the rows of the answer only, from the stored HTML, in pieces of 1,000 signs until the first one with a match: 2 ms for a text of 900 characters, 9 ms at the end of a text of 50,000. It has 240 signs at most, and a cut is never inside a sign. The server sends it as parts, `{ text, match }`. No HTML of a member goes through it.
 
 A clickable prototype with the components of the application, and pictures at 360 and 1280 px, light and dark, were made for the review of this design. No page is wider than its window.
 
@@ -310,9 +324,9 @@ A clickable prototype with the components of the application, and pictures at 36
 | `GET /api/v1/communities/{community}/search/comments` | `posts:read`, `pages:read`, `events:read` and `resources:read` |
 | `GET /api/v1/communities/{community}/members?query=`  | As today: the same search of members, now without accents      |
 
-1. Parameters: `query`, `limit` (20, at most 50) and `offset`. An empty question, or one without a word, is a 422.
+1. Parameters: `query`, `limit` (20, at most 50) and `offset`. An empty question, or one without a word, is a 422, and so is a search that the server stops after 2 seconds. `offset` ends at 500.
 2. The answer has `data` and the usual `metadata.pagination`, whose `totalCount` is at most 500, and `metadata.isCapped`.
-3. A result has the cuid, the type, the title and the extract in parts, the author, the date, the space, and the item of a comment. It has no text in full: the route of the item gives it.
+3. A result has the cuid, the type, the address, the title (`title`, and in parts in `title_parts`), the extract in parts, the author, the date, the space, and the item of a comment (`is_deleted`: "On a deleted post"). It has no text in full: the route of the item gives it.
 4. For a free lesson of a closed space, the space has the fields of the free previews (`PreviewAccess`).
 5. **No new ability**: a token finds only what it can read. The route of the comments needs its four abilities together. The middleware `ability` passes with any of its names, so the route has it four times, once for each ability. A test calls the route with each token that misses one of the four: 403.
 6. A person who is not a member gets 403, as at the member list, also when the community has public spaces.
@@ -373,7 +387,7 @@ Nothing below changes the reach or the words. A filter by author, the events and
 | Events and resources                       | Two values of `kind`, two columns, and their policies in `SearchReach`: a draft event is closed to most readers                               |
 | Chat (#1408)                               | One value of `kind`. Its reach is the chat space. Direct messages are not in this table: they belong to no space                              |
 | Public spaces for visitors                 | A reach for a person who is not signed in, and a limit for each address                                                                       |
-| Lessons that open later (#1441)            | The closed lessons, in `SearchReach`                                                                                                          |
+| Lessons that open later (#1441)            | The open lessons, in `SearchReach`                                                                                                            |
 | The last searches                          | In the browser only, never on the server                                                                                                      |
 
 ## 11. The slices
