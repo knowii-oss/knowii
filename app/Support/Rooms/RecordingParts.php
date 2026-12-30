@@ -49,7 +49,7 @@ final class RecordingParts
         }
         $list = RecordingList::read($recording->cuid);
         $proofs = RecorderList::proofsOf($recording);
-        $parts = array_values(array_filter($list->parts, static fn (RecordingPart $part): bool => isset($proofs[$part->list][$part->person])));
+        $parts = array_values(array_filter($list->parts, static fn (RecordingPart $part): bool => RecorderList::isProven($proofs, $part->person, $part->list)));
         $disk = self::disk();
         $folder = self::folder($recording->cuid);
         $kept = array_flip(array_column($parts, 'file'));

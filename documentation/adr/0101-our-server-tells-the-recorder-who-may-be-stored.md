@@ -22,12 +22,13 @@ Two things are wanted: a person who says no gets a confirmation from the recorde
 6. The answers are not on the media server. A person reads their own answer from our server, and nobody else's.
 7. The application decides the sentence "Some people chose not to be recorded." from its own answers. It is there when somebody was in the room while it recorded and had no yes at the end of their place. The application keeps one yes or no for the recording, without a name and without a number.
 8. A list never keeps a recording alive. Only the question for the state does, because it comes from the part that can stop it.
+9. **A no that nobody could confirm ends the recording.** Our server takes the recorder out of the room, and the row keeps the moment of the first such no, without a name (`recordings.unconfirmed_at`). The film ends at this moment (slice K2a). Until then, nothing uses the raw files.
 
 ## Consequences
 
 1. The recorder needs no attribute, and the media server knows nothing of a yes or a no.
 2. After a new connection a person is not stored until our server has sent the next list. About a second is missing in the film.
-3. Our server sends a list when an answer, a connection or a shared screen changes.
+3. Our server sends a list when an answer, a connection or a shared screen changes. The proof of a yes has the numbers of the first and the last list that held it. A yes that was taken back never comes again, so the person had said yes for every list between the two.
 4. The team reads "The people who said yes are in the recording." and no number: a number that changes when a person comes in would say what that person answered. Consequence 1 of ADR 0095 changes with it: the team sees who is in the replay before it is published.
 5. The application needs the recorder 0.2.0 or newer, and `app:health` says so. The line `track` of the list of files has the number of the list that allowed it, so each stored track can be compared with the proof of its yes. That comparison needs the person, the kind and this number, and nothing about anybody else.
 6. The hour with twelve people (#1955) is measured again with this recorder before the hosted instance records.

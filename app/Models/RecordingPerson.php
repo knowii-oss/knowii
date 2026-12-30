@@ -12,8 +12,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * The proof of one yes to a recording (#1939, ADR 0095): who, when, and the version of the notice that they read. A no has no row. It
  * stays as long as the recording, also without its account. A yes of a person who never sent anything goes at the end.
  *
- * App\Support\Rooms\RecorderList writes it, before the recorder gets the list. The column `lists` has the numbers of the lists that
- * held the person by this yes: only the database reads it (RecordingParts).
+ * App\Support\Rooms\RecorderList writes it, before the recorder gets the list. `first_list` and `last_list` are the
+ * numbers of the first and the last list that held the person by this yes (RecordingParts).
  *
  * @property-read int $id
  * @property-read string $cuid
@@ -22,6 +22,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?int $user_id Null: the account was deleted
  * @property Carbon $agreed_at
  * @property string $notice_version
+ * @property int $first_list
+ * @property int $last_list
  * @property ?Carbon $created_at
  * @property ?Carbon $updated_at
  * @property-read Recording $recording
@@ -59,7 +61,8 @@ class RecordingPerson extends Model
         'community_id',
         'recording_id',
         'user_id',
-        'lists',
+        'first_list',
+        'last_list',
     ];
 
     /**
