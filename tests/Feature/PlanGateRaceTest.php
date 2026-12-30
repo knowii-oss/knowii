@@ -1,5 +1,6 @@
 <?php
 
+use App\Contracts\Communities\DeletesCommunities;
 use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\Communities\UpdatesCommunities;
 use App\Contracts\Communities\UpdatesCommunityJoinPolicy;
@@ -7,14 +8,18 @@ use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
 use App\Contracts\CommunityMembers\InvitesCommunityMembers;
 use App\Contracts\CommunityMembers\JoinsCommunities;
 use App\Contracts\CommunityMembers\LeavesCommunities;
+use App\Contracts\CommunityMembers\RemovesCommunityMembers;
 use App\Contracts\CommunityMembers\UpdatesCommunityMemberRoles;
 use App\Contracts\Events\CreatesEvents;
 use App\Contracts\Events\SetsEventStates;
 use App\Contracts\Events\UpdatesEvents;
+use App\Contracts\InvitationImports\ConfirmsInvitationImports;
 use App\Contracts\InviteLinks\JoinsCommunitiesThroughInviteLinks;
 use App\Contracts\Programs\CreatesPrograms;
 use App\Contracts\Programs\PublishesPrograms;
 use App\Contracts\Programs\SavesProgramPaths;
+use App\Contracts\Reports\DecidesModerationCases;
+use App\Contracts\Reports\ReportsContent;
 use App\Contracts\Rooms\RunsRooms;
 use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiCommunityMemberRole;
@@ -23,11 +28,17 @@ use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Exceptions\BusinessException;
+use App\Exceptions\InviteLinkUnusableException;
 use App\Exceptions\PlanRefusalException;
+use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\CommunityInvitation;
+use App\Models\CommunityJoinBlock;
 use App\Models\Event;
+use App\Models\InvitationImport;
+use App\Models\InvitationImportRow;
 use App\Models\InviteLink;
+use App\Models\ModerationCase;
 use App\Models\Program;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
@@ -163,6 +174,9 @@ function planPrivateRace(?string $plan, string $what, Closure $test): void
 
 const PLAN_LOCK = '/from "communities" .* for no key update$/';
 
+// A join by themselves and a removal: no other way in passes them, with and without plans
+const FULL_LOCK = '/from "communities" .* for update$/';
+
 dataset('the two ways to close a community', ['private', 'by invitation']);
 
 test('a community that closes and waits for the end of its plan reads the plan of after it', function (string $what) {
@@ -286,6 +300,87 @@ test('an admin who loses the role at the same moment gives none any more, with a
     });
 })->with(['with plans' => true, 'without plans' => false]);
 
+test('an owner who gives the community away changes the role of no admin any more', function () {
+    planTeamRace(false, function (Community $community, User $owner, User $admin, User $member, Closure $role): void {
+        $community->users()->updateExistingPivot($member->id, ['role' => KnowiiCommunityMemberRole::Admin]);
+        $answer = changesAtTheSameMoment(
+            fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $admin->cuid, 'password' => 'password']),
+            $role($owner, 'moderator'),
+            PLAN_LOCK,
+        );
+        expect($answer)->toBe('You cannot change the role of this member')->and($community->getMemberById($member->id)?->role)->toBe(KnowiiCommunityMemberRole::Admin);
+    });
+});
+
+test('a person who loses the role at the same moment invites nobody with the rights of before', function (string $by, string $role, string $words) {
+    planTeamRace(true, function (Community $community, User $owner, User $admin) use ($by, $role, $words): void {
+        $inviter = $by === 'the owner' ? $owner : $admin;
+        $answer = changesAtTheSameMoment(
+            $by === 'the owner'
+                ? fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $admin->cuid, 'password' => 'password'])
+                : fn () => app(UpdatesCommunityMemberRoles::class)->update(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), $admin->cuid, ['role' => 'member']),
+            static function () use ($inviter, $community, $role): string {
+                try {
+                    app(InvitesCommunityMembers::class)->invite(User::query()->findOrFail($inviter->id), Community::query()->findOrFail($community->id), ['email' => 'new@example.com', 'role' => $role]);
+                } catch (AuthorizationException $e) {
+                    return $e->getMessage();
+                }
+
+                return 'done';
+            },
+            PLAN_LOCK,
+        );
+        expect($answer)->toBe($words)->and(CommunityInvitation::query()->count())->toBe(0);
+    });
+})->with([
+    'an admin, for a member' => ['an admin', 'member', 'This action is unauthorized.'],
+    'an admin, for a moderator' => ['an admin', 'moderator', 'This action is unauthorized.'],
+    // The owner is an admin now
+    'the owner, for an admin' => ['the owner', 'admin', 'You cannot give this role'],
+]);
+
+test('a file that is sent and waits reads the plan, and the rank of the person, of after it', function (string $what, string $role, string $reason) {
+    planTeamRace(true, function (Community $community, User $owner, User $admin) use ($what, $role, $reason): void {
+        $import = InvitationImport::factory()->create(['community_id' => $community->id, 'user_id' => $owner->id]);
+        InvitationImportRow::factory()->create(['invitation_import_id' => $import->id, 'email' => 'a@example.com', 'role' => $role]);
+        changesAtTheSameMoment(
+            $what === 'the end of a plan'
+                ? fn () => DB::table('communities')->where('id', $community->id)->update(['plan_key' => 'acorn'])
+                : fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $admin->cuid, 'password' => 'password']),
+            fn () => app(ConfirmsInvitationImports::class)->confirm(User::query()->findOrFail($owner->id), InvitationImport::query()->findOrFail($import->id)),
+            PLAN_LOCK,
+        );
+        expect($import->rows()->sole()->reason?->value)->toBe($reason)->and(CommunityInvitation::query()->count())->toBe(0);
+    });
+})->with(['the end of a plan' => ['the end of a plan', 'moderator', 'team_full'], 'a transfer' => ['a transfer', 'admin', 'role_not_allowed']]);
+
+test('after a deadlock each act that asks for a place runs again, one time', function (string $what, string $statement) {
+    $run = static function (Closure $act) use ($statement): void {
+        $ended = deadlockOnce($statement);
+        expect($act())->toBe('done')->and($ended)->toHaveCount(1);
+    };
+    match ($what) {
+        'a role' => planTeamRace(true, function (Community $community, User $owner, User $admin, User $member, Closure $role) use ($run): void {
+            $run($role($owner, 'moderator'));
+            expect($community->getMemberById($member->id)?->role)->toBe(KnowiiCommunityMemberRole::Moderator);
+        }),
+        'an invitation' => planTeamRace(true, function (Community $community, User $owner) use ($run): void {
+            $run(static fn (): string => planRaceAnswer(static fn () => app(InvitesCommunityMembers::class)->invite($owner->fresh(), $community->fresh(), ['email' => 'new@example.com', 'role' => 'moderator'])));
+            expect(CommunityInvitation::query()->count())->toBe(1)->and(DB::table('invitation_mails')->count())->toBe(1);
+        }),
+        default => planJoinRace(true, function (Community $community, User $owner, Closure $join) use ($run, $what): void {
+            $run($join($what));
+            expect($community->users()->count())->toBe(2);
+        }),
+    };
+})->with([
+    'a role' => ['a role', 'update "community_members"'],
+    'an invitation' => ['an invitation', 'insert into "community_invitations"'],
+    'a join by themselves' => ['by themselves', 'insert into "community_members"'],
+    'a join with an invitation' => ['with an invitation', 'delete from "community_invitations"'],
+    'a join through a link' => ['through a link', 'insert into "invite_link_uses"'],
+]);
+
 test('a member who leaves at the same moment gets no role, and the answer says so', function () {
     planTeamRace(false, function (Community $community, User $owner, User $admin, User $member, Closure $role): void {
         $leave = fn () => app(LeavesCommunities::class)->leave(User::query()->findOrFail($member->id), Community::query()->findOrFail($community->id));
@@ -329,33 +424,88 @@ function planJoinRace(bool $hasPlans, Closure $test): void
 
 test('a person who joins and waits for the end of a plan reads the plan of after it', function (string $way) {
     planJoinRace(true, function (Community $community, User $owner, Closure $join) use ($way): void {
-        $answer = changesAtTheSameMoment(fn () => DB::table('communities')->where('id', $community->id)->update(['plan_key' => 'acorn']), $join($way), PLAN_LOCK);
+        $answer = changesAtTheSameMoment(fn () => DB::table('communities')->where('id', $community->id)->update(['plan_key' => 'acorn']), $join($way), $way === 'by themselves' ? FULL_LOCK : PLAN_LOCK);
 
         expect($answer)->toContain(' is full at the moment.')->and($community->users()->count())->toBe(1)->and(CommunityInvitation::query()->count())->toBe(1);
     });
 })->with(['by themselves', 'with an invitation', 'through a link']);
+
+test('a person whose invitation has a role, and who waits for the end of a plan, gets the role only when the plan of after it has a place', function () {
+    planJoinRace(true, function (Community $community, User $owner, Closure $join): void {
+        config()->set(['plans.plans.0.limits.members' => 9, 'plans.plans.0.limits.team' => 1]);
+        CommunityInvitation::query()->update(['role' => 'moderator']);
+        $person = User::query()->where('email', CommunityInvitation::query()->sole()->email)->sole();
+
+        expect(changesAtTheSameMoment(fn () => DB::table('communities')->where('id', $community->id)->update(['plan_key' => 'acorn']), $join('with an invitation'), PLAN_LOCK))->toBe('done')
+            ->and($community->getMemberById($person->id)?->role)->toBe(KnowiiCommunityMemberRole::Member);
+    });
+});
+
+test('a link of a community that is deleted at the same moment does not work any more', function () {
+    planJoinRace(true, function (Community $community, User $owner, Closure $join): void {
+        expect(fn () => changesAtTheSameMoment(fn () => app(DeletesCommunities::class)->delete(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id)), $join('through a link'), PLAN_LOCK))
+            ->toThrow(InviteLinkUnusableException::class);
+    });
+});
 
 test('a person who joins and waits for a community that closes does not come in, with and without plans', function (bool $hasPlans) {
     planJoinRace($hasPlans, function (Community $community, User $owner, Closure $join): void {
         DB::table('communities')->update(['plan_key' => 'oak']);
         $close = fn () => app(UpdatesCommunityJoinPolicy::class)->update($owner->fresh(), Community::query()->findOrFail($community->id), ['join_policy' => 'invitation']);
 
-        expect(changesAtTheSameMoment($close, $join('by themselves'), PLAN_LOCK))->toBe('This community is by invitation only. Ask the team for an invitation.')->and($community->users()->count())->toBe(1);
+        expect(changesAtTheSameMoment($close, $join('by themselves'), FULL_LOCK))->toBe('This community is by invitation only. Ask the team for an invitation.')->and($community->users()->count())->toBe(1);
     });
 })->with(['with plans' => true, 'without plans' => false]);
 
-test('one person who comes in by two ways at the same moment, without plans: the second way says that they are a member already', function (string $first, string $second) {
-    planJoinRace(false, function (Community $community, User $owner, Closure $join) use ($first, $second): void {
-        // No lock of the community stops the second one: the unique rule of the members does
-        expect(changesAtTheSameMoment($join($first), $join($second), '/^insert into "community_members"/'))->toBe('You are already a member of this community')
-            ->and($community->users()->count())->toBe(2);
+test('one person who comes in by two ways at the same moment, without plans: they are in one time, and an invitation still gives its groups', function (string $first, string $second, string $waitsAt, string $answer) {
+    planJoinRace(false, function (Community $community, User $owner, Closure $join) use ($first, $second, $waitsAt, $answer): void {
+        $group = AccessGroup::query()->create(['community_id' => $community->id, 'name' => 'Course 2026']);
+        CommunityInvitation::query()->sole()->accessGroups()->attach($group);
+
+        expect(changesAtTheSameMoment($join($first), $join($second), $waitsAt))->toBe($answer)
+            ->and($community->users()->count())->toBe(2)->and($group->members()->count())->toBe(1)->and(CommunityInvitation::query()->count())->toBe(0);
     });
 })->with([
-    'by themselves, after an invitation' => ['with an invitation', 'by themselves'],
-    'with an invitation, after a join by themselves' => ['by themselves', 'with an invitation'],
-    'through a link, after an invitation' => ['with an invitation', 'through a link'],
-    'with an invitation, after a link' => ['through a link', 'with an invitation'],
+    'by themselves, after an invitation' => ['with an invitation', 'by themselves', '/from "communities" .* for update$/', 'You are already a member of this community'],
+    'with an invitation, after a join by themselves' => ['by themselves', 'with an invitation', '/from "communities" .* for key share$/', 'done'],
+    // No lock of the community stops these two: the unique rule of the members does
+    'through a link, after an invitation' => ['with an invitation', 'through a link', '/^insert into "community_members"/', 'You are already a member of this community'],
+    'with an invitation, after a link' => ['through a link', 'with an invitation', '/^insert into "community_members"/', 'done'],
 ]);
+
+test('a member whom a manager removes comes back only with an invitation, also at the same moment', function (string $way, bool $hasPlans, bool $isDecision) {
+    planJoinRace($hasPlans, function (Community $community, User $owner, Closure $join) use ($way, $hasPlans, $isDecision): void {
+        $person = User::query()->where('email', CommunityInvitation::query()->sole()->email)->sole();
+        $community->users()->attach($person, ['role' => KnowiiCommunityMemberRole::Member]);
+        $remove = fn () => app(RemovesCommunityMembers::class)->remove(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), $person->cuid, $isDecision ? ['ground' => 'policy_spam', 'note' => 'Ten adverts.'] : []);
+        $answer = changesAtTheSameMoment($remove, $join($way), $way === 'by themselves' ? FULL_LOCK : ($hasPlans ? PLAN_LOCK : '/from "communities" .* for key share$/'));
+
+        $isBack = $way === 'with an invitation';
+        expect($answer)->toBe($isBack ? 'done' : 'You cannot join this community by yourself. Ask the team for an invitation.')
+            ->and($community->users()->whereKey($person->id)->exists())->toBe($isBack)
+            ->and(CommunityJoinBlock::query()->count())->toBe($isBack ? 0 : 1);
+    });
+})->with(['by themselves', 'with an invitation', 'through a link'])->with(['with plans' => true, 'without plans' => false])->with(['a removal' => false, 'a removal with a rule' => true]);
+
+test('a removal and a decision on a report that removes the member take the full lock of the community before any other row', function (string $what) {
+    $c = communityWithMembers();
+    $case = null;
+    if ($what === 'a decision') {
+        app(ReportsContent::class)->report($c['moderator'], $c['community'], ['item_kind' => 'profile', 'item_cuid' => $c['member']->cuid, 'reason' => 'spam']);
+        $case = ModerationCase::query()->sole();
+    }
+    $locks = [];
+    DB::listen(static function ($query) use (&$locks): void {
+        if (preg_match('/^select .* from "(\w+)" .* (for (?:no key )?update|for (?:key )?share)$/', $query->sql, $found) === 1) {
+            $locks[] = "{$found[1]} {$found[2]}";
+        }
+    });
+
+    $case === null
+        ? app(RemovesCommunityMembers::class)->remove($c['owner'], $c['community'], $c['member']->cuid, $what === 'with a rule' ? ['ground' => 'policy_spam', 'note' => 'Ten adverts.'] : [])
+        : app(DecidesModerationCases::class)->decide($c['owner'], $c['community'], $case, ['content_action' => 'kept', 'remove_member' => true, 'ground' => 'policy_spam', 'note' => 'Ten adverts.']);
+    expect($locks[0])->toBe('communities for update')->and($c['community']->users()->whereKey($c['member']->id)->exists())->toBeFalse();
+})->with(['for another reason', 'with a rule', 'a decision']);
 
 /**
  * An events space of the community, with an event of the owner in a live room that starts after this many hours. Oak is the smallest plan

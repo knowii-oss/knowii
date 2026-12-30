@@ -39,6 +39,7 @@ use App\Mail\CommunityInvitation as CommunityInvitationMail;
 use App\Models\Community;
 use App\Models\CommunityPlanGrant;
 use App\Models\Event;
+use App\Models\InvitationImport;
 use App\Models\InviteLink;
 use App\Models\Page;
 use App\Models\Program;
@@ -199,9 +200,10 @@ test('the managers do everything that a plan could stop', function (Closure $noP
 test('no page has a prop about what is closed', function (Closure $noPlans) {
     $course = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Members]);
     $program = Program::factory()->create(['community_id' => $this->community->id]);
+    $import = InvitationImport::factory()->create(['community_id' => $this->community->id, 'user_id' => $this->c['owner']->id]);
     $noPlans();
     $slug = ['communitySlug' => $this->community->slug];
-    foreach ([route('programs.index', $slug), route('programs.create', $slug), route('programs.edit', [...$slug, 'programSlug' => $program->slug]), route('spaces.show', [...$slug, 'spaceSlug' => $course->slug]), route('communities.settings', $slug), route('communities.show', $slug)] as $address) {
+    foreach ([route('invitation-imports.index', $slug), route('invitation-imports.show', [...$slug, 'importCuid' => $import->cuid]), route('programs.index', $slug), route('programs.create', $slug), route('programs.edit', [...$slug, 'programSlug' => $program->slug]), route('spaces.show', [...$slug, 'spaceSlug' => $course->slug]), route('communities.settings', $slug), route('communities.show', $slug)] as $address) {
         expect(noPlanPage('owner', $address)['props'])->not->toHaveKey('closed_gates', message: $address);
     }
     foreach (['owner', 'member', 'outsider'] as $role) {
@@ -265,6 +267,33 @@ test('no community is full, however many people it has, and no answer has the ke
     expect((new CommunityInvitationMail($invitation, $this->c['owner']))->render())->not->toContain('is full');
     app(AcceptsCommunityInvitations::class)->accept($people[2], $invitation);
     expect($this->community->users()->count())->toBe(6)->and($this->community->getMemberById($people[2]->id)?->role)->toBe(KnowiiCommunityMemberRole::Admin);
+})->with('no plans');
+
+test('nothing counts the people of a community: not a door, not a join, not a role, not an invitation', function (Closure $noPlans) {
+    $noPlans();
+    config('plans.plans') === null || config()->set(['plans.plans.0.limits.members' => 1, 'plans.plans.0.limits.team' => 0]);
+    $this->community->forceFill(['visibility' => 'public', 'join_policy' => 'open'])->save();
+    Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Discussion, 'visibility' => KnowiiSpaceVisibility::Public]);
+    $link = InviteLink::factory()->create(['community_id' => $this->community->id]);
+    $people = User::factory()->withUserProfile()->count(3)->create()->all();
+    $counted = [];
+    DB::listen(static function ($query) use (&$counted): void {
+        if (preg_match('/^select count\(\*\) as "?aggregate"? from (\(select .* from )?"community_members"/', $query->sql) === 1) {
+            $counted[] = $query->sql;
+        }
+    });
+
+    noPlanPage('outsider', route('communities.show', ['communitySlug' => $this->community->slug]));
+    newBrowser();
+    $this->get(route('communities.show', ['communitySlug' => $this->community->slug]))->assertOk();
+    $this->get(route('invite-links.open', ['inviteLinkToken' => $link->token]));
+    $this->get(route('invite-links.show'))->assertOk();
+    app(JoinsCommunities::class)->join($people[0], $this->community->fresh());
+    app(JoinsCommunitiesThroughInviteLinks::class)->join($people[1], $link->token);
+    $invitation = app(InvitesCommunityMembers::class)->invite($this->c['owner'], $this->community, ['email' => $people[2]->email, 'role' => 'moderator']);
+    app(AcceptsCommunityInvitations::class)->accept($people[2], $invitation);
+    app(UpdatesCommunityMemberRoles::class)->update($this->c['owner'], $this->community, $people[0]->cuid, ['role' => 'admin']);
+    expect($counted)->toBe([])->and($this->community->users()->count())->toBe(6);
 })->with('no plans');
 
 test('an event and its live room have the keys of today, for each reader', function (Closure $noPlans) {

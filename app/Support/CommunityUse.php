@@ -46,7 +46,7 @@ final class CommunityUse
      */
     public static function hasMembers(Community $community, int $number): bool
     {
-        $rows = DB::table('community_members')->where('community_id', $community->id)->select('id')->limit(max(0, $number - 1));
+        $rows = DB::table('community_members')->where('community_id', $community->id)->select('user_id')->limit(max(0, $number - 1));
 
         return DB::query()->fromSub($rows, 'some_members')->count() + 1 >= $number;
     }

@@ -2,6 +2,7 @@
 
 use App\ApiRoutes;
 use App\Contracts\Reports\ReportsContent;
+use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
@@ -15,6 +16,7 @@ use App\Models\ProgramStage;
 use App\Models\ProgramStep;
 use App\Models\Space;
 use App\Models\User;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 /*
@@ -127,3 +129,24 @@ test('each person reads the same after the plan has nothing any more', function 
         default => 40,
     });
 })->with(['owner', 'admin', 'moderator', 'member', 'host', 'outsider', 'a visitor' => null]);
+
+test('a full community hides nothing from a visitor and from a person who could join it: one key is new, at its door', function (?string $role) {
+    $this->community->update(['join_policy' => KnowiiCommunityJoinPolicy::Open]);
+    config()->set('plans.plans.0.limits.members', 1);
+    DB::table('communities')->update(['plan_key' => 'forest']);
+    hidesAnswers($role, static fn (string $address): bool => ! str_contains($address, '/api/'));
+    $before = hidesAnswers($role);
+    DB::table('communities')->update(['plan_key' => 'acorn', 'kept_plan_key' => null]);
+    $new = 0;
+    foreach (hidesAnswers($role) as $address => [$status, $location, $body]) {
+        foreach (['props.community', 'data'] as $door) {
+            if (Arr::has($body, "{$door}.is_full")) {
+                expect(Arr::get($body, "{$door}.is_full"))->toBeTrue()->and(Arr::get($body, "{$door}.join_policy"))->toBe('open', $address);
+                Arr::forget($body, "{$door}.is_full");
+                $new++;
+            }
+        }
+        expect([$status, $location, $body])->toBe($before[$address], $address);
+    }
+    expect($new)->toBeGreaterThanOrEqual($role === null ? 3 : 6);
+})->with(['outsider', 'a visitor' => null]);

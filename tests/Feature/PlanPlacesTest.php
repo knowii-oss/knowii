@@ -4,6 +4,7 @@ use App\Contracts\InvitationImports\ConfirmsInvitationImports;
 use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Models\Community;
+use App\Models\CommunityInvitation;
 use App\Models\InvitationImport;
 use App\Models\InvitationImportRow;
 use App\Models\InviteLink;
@@ -144,8 +145,10 @@ test('one person who comes in by two ways at the same moment is a member one tim
         foreach (atTheLastPlace($rounds, $hasPlans) as $round => $words) {
             // A person who is a member already still uses an invitation, for what it gives
             expect($words)->toContain('done')->and(array_diff($words, ['done', 'You are already a member of this community']))->toBe([], "round {$round}");
+            $rounds[$round][1]['act'] !== 'accept' || expect($words[1])->toBe('done', "round {$round}");
         }
-        expect(DB::table('community_members')->selectRaw('count(*) as members')->groupBy('community_id')->pluck('members')->all())->toBe([4, 4, 4, 4]);
+        // Both invitations are used, whatever came first
+        expect(DB::table('community_members')->selectRaw('count(*) as members')->groupBy('community_id')->pluck('members')->all())->toBe([4, 4, 4, 4])->and(CommunityInvitation::query()->count())->toBe(0);
     });
 })->with(['with plans' => true, 'without plans' => false]);
 
@@ -193,7 +196,7 @@ test('two people give the last place in the team at the same moment: one member 
     });
 });
 
-test('a role, an invitation with a role that is accepted, and a file with a role that is sent want the last place in the team: the team is never larger than the plan', function () {
+test('three ways to get a role at the last place in the team, at the same moment: a role, an accepted invitation and a file', function () {
     withoutTestTransaction(function (): void {
         plansConfigured();
         $rounds = [];
@@ -228,7 +231,7 @@ test('a role, an invitation with a role that is accepted, and a file with a role
     });
 });
 
-test('an invitation with a role and a role at the same moment: the invitation takes no place, and a full team refuses it', function () {
+test('an invitation with a role never takes the last place in the team, and is refused when somebody else has it', function () {
     withoutTestTransaction(function (): void {
         plansConfigured();
         $communities = array_map(static fn (): array => placesTeam(), range(1, 5));
