@@ -7,7 +7,7 @@ import { CommentForm } from '@/Components/Comments/CommentForm';
 import { GONE_WORDS } from '@/Components/Comments/gone-words';
 import { MemberIdentity, UNDER_NAME } from '@/Components/Members/MemberIdentity';
 import { commentHash } from '@/Components/Notifications/notification-link';
-import { Button, Card, cn, MarkdownContent, RelativeTime, sentence, textLinkClasses, useFocusAfterRender } from '@/Components/ui';
+import { Button, Card, cn, MarkdownContent, RelativeTime, sentence, useFocusAfterRender } from '@/Components/ui';
 import { textsOf } from '@/typed-texts';
 import type { LineEnd, ListedQuestion } from './lesson-question-list';
 import { LESSON_QUESTIONS_WORDS as WORDS, stateOf } from './lesson-questions-words';
@@ -132,7 +132,7 @@ export function LessonQuestionLine({
         <Link
           href={`${route(PAGE_URL, { communitySlug: community.slug, spaceSlug: space.slug, pageSlug: page.slug })}#${commentHash(comment.cuid)}`}
           data-question={comment.cuid}
-          className={textLinkClasses}
+          className="touch-target rounded underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           <span dir="auto">{page.title}</span>
         </Link>

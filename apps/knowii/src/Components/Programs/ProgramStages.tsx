@@ -141,11 +141,11 @@ function StageRow({ stage, number, open, isCurrent, follow, isEnded, onToggle, c
       aria-current={isCurrent ? 'step' : undefined}
       className={cn('@container overflow-hidden rounded-xl border bg-surface', isCurrent ? 'border-border-strong' : 'border-border')}
     >
-      {/* The bar is beside the title of the stage: below it, the next step has its own */}
+      {/* One bar on the page: an open stage shows its next step, and that step has the bar */}
       <div
         className={cn(
           'relative flex items-start gap-4 px-4 py-4',
-          isCurrent && currentItemClasses,
+          isCurrent && !open && currentItemClasses,
           !open && 'transition-colors hover:bg-overlay/5',
         )}
       >

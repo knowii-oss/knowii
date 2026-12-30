@@ -139,12 +139,22 @@ describe('the path in stages, after a start', () => {
     expect(row('Collect').getByText('1 of 2 done')).toBeInTheDocument();
     expect(row('Connect').getByText('1 step, about 10 min')).toBeInTheDocument();
     expect(row('Connect').getByText('ten links')).toBeInTheDocument();
-    // The stage to work on has the sign of a current item, not only a stronger line (#1602)
+    // The stage to work on has the sign of a current item, not only a stronger line: on its next step while it is open, and on its
+    // title when it is folded (#1602)
     const current = (name: string) => fold(name).closest('li');
+    const title = (name: string) => fold(name).closest('.relative');
     expect(current('Collect')).toHaveAttribute('aria-current', 'step');
-    expect(fold('Collect').closest('.relative')).toHaveClass(...currentItemClasses.split(' '));
+    expect(title('Collect')).not.toHaveClass('before:border-l-4');
+    expect(
+      row('Collect')
+        .getByRole('link', { name: /Write nine more/ })
+        .closest('li'),
+    ).toHaveClass(...currentItemClasses.split(' '));
+    await userEvent.click(fold('Collect'));
+    expect(title('Collect')).toHaveClass(...currentItemClasses.split(' '));
+    await userEvent.click(fold('Collect'));
     expect(current('Connect')).not.toHaveAttribute('aria-current');
-    expect(fold('Connect').closest('.relative')).not.toHaveClass('before:border-l-4');
+    expect(title('Connect')).not.toHaveClass('before:border-l-4');
     expect(screen.queryByText('Link two notes')).toBeNull();
     await userEvent.click(fold('Connect'));
     expect(row('Connect').getByRole('link', { name: 'Link two notes' })).toBeInTheDocument();

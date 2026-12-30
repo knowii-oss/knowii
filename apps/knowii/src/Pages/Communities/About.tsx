@@ -172,7 +172,9 @@ export default function CommunityAboutPage(props: Props) {
                 </div>
                 <div>
                   <dt className="text-sm text-muted">Your role</dt>
-                  <dd className="font-bold">{COMMUNITY_ROLE_LABELS[currentRole]}</dd>
+                  <dd>
+                    <Badge>{COMMUNITY_ROLE_LABELS[currentRole]}</Badge>
+                  </dd>
                 </div>
               </dl>
             </CardBody>

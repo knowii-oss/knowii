@@ -104,7 +104,7 @@ export default function MemberPage({ community, spaceGroups, member, memberTags 
 
           <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
             {member.phone && (
-              <a href={`tel:${member.phone.replace(/[^+\d]/g, '')}`} className="flex items-center gap-1 hover:underline">
+              <a href={`tel:${member.phone.replace(/[^+\d]/g, '')}`} className="flex items-center gap-1 underline underline-offset-2">
                 <FaPhone aria-hidden="true" />
                 {member.phone}
               </a>

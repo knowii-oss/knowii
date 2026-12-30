@@ -4,6 +4,7 @@ import axe from 'axe-core';
 import type { Community, CommunityPlan } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
 import { actOf, givenPlanOf, limitOf, planOf, PLANS } from '@/Components/Communities/plan-fixtures';
+import { badgeWith } from '@/test-utils/badges';
 import CommunityPlanPage from './Plan';
 
 const page = vi.hoisted(() => ({ props: { instance: { contactEmail: 'hello@example.com' } as { contactEmail: string } | undefined } }));
@@ -184,6 +185,21 @@ describe('the page "Plan" (#1910)', () => {
     };
 
     expect(bar('nearly_full')).not.toBe(bar('room'));
+  });
+
+  it('says in a word that a limit is nearly used up, because a color alone does not (#1602)', () => {
+    const limits = [
+      limitOf('members', 460, 500, { state: 'nearly_full' }),
+      limitOf('team', 2, 10),
+      limitOf('spaces', 10, 10, { state: 'full' }),
+    ];
+    renderPage(planOf({ limits }));
+
+    const label = badgeWith('Almost full');
+    expect(label).toHaveClass('border-warning');
+    expect(label.querySelector('svg')).not.toBeNull();
+    expect(items('In use').map((one) => one.includes('Almost full'))).toEqual([true, false, false]);
+    expect(items('In use')[2]).toContain('They stay as they are.');
   });
 
   it('lets the owner write to the team of the site, and tells an admin who can ask', () => {
