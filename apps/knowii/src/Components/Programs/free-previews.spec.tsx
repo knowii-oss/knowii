@@ -6,6 +6,7 @@ import type { FreePreviewLink, Program, ProgramCheckLine, ProgramPageAccess, Pro
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closedStepOf, programOf, PROGRAM_COMMUNITY, programStageOf, programStepOf } from '@/test-utils/programs';
+import { badgesWith, badgeWith } from '@/test-utils/badges';
 import { ProgramEditor } from './ProgramEditor';
 import { draftOf, newStep } from './path-editor';
 import { draftKey, keepDraft } from './stored-draft';
@@ -118,7 +119,7 @@ const dialog = async () => within(await screen.findByRole('dialog', { name: 'Cho
 describe('a step', () => {
   it('says what a person without access can open, also when it is closed', () => {
     const { rerender } = open(program([stepOf('a', 'free'), stepOf('b', 'members'), stepOf('c', 'locked'), stepOf('d', 'hidden')]));
-    expect(within(item('Step a')).getByText('Free preview')).toBeInTheDocument();
+    expect(badgeWith('Free preview', item('Step a'))).toHaveClass('border-border-strong');
     expect(item('Step b')).toHaveTextContent('open to every member');
     for (const name of ['Step c', 'Step d']) {
       expect(item(name)).not.toHaveTextContent(/Free preview|open to every member/);
@@ -146,6 +147,8 @@ describe('a step', () => {
     expect(freeSwitch()).toHaveFocus();
     expect(screen.getByText('This lesson is free now.').closest('[role=status]')).not.toBeNull();
     expect(within(item('Step a')).getAllByText('Free preview').length).toBeGreaterThan(1);
+    // On its row, and beside the switch: a name of its own would say "Free preview" two times
+    expect(badgesWith('Free preview', item('Step a')).length).toBeGreaterThan(0);
 
     // The mark is no part of the program: "Undo" of the bar does not have it, and the save does not send it
     expect(update).not.toHaveBeenCalled();
@@ -215,6 +218,8 @@ describe('a step', () => {
     } else {
       expect(screen.getByText(reason)).toBeInTheDocument();
     }
+    // The one that is free has the label a second time, over its reason
+    expect(badgesWith('Free preview', item('Step a'))).toHaveLength(step.page_access?.access === 'free' ? 2 : 0);
   });
 
   it('stays free when it leaves the program, and the bar says it', async () => {

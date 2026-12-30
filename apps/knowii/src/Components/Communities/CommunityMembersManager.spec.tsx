@@ -247,6 +247,9 @@ describe('CommunityMembersManager', () => {
     expect(within(list).getByRole('button', { name: 'Remove Ursula' })).toBeInTheDocument();
     expect(within(list).queryByRole('button', { name: /Role of Alan/ })).not.toBeInTheDocument();
     expect(within(list).getByRole('button', { name: 'Role of Ursula: Member' })).toHaveTextContent('Member');
+    // A role that an admin cannot change is a label, as on each other page (#1602)
+    expect(badgeWith('Owner', list)).toHaveClass('border-border-strong');
+    expect(badgeWith('Admin', list)).toHaveClass('border-border-strong');
   });
 
   it('marks a member who hides from the member list, and no other member (#1466)', async () => {

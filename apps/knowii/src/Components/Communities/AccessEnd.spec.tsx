@@ -6,6 +6,7 @@ import type { AccessGroup, AccessGroupMember, AccessReason } from '@knowii/commo
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { AccountTimeZoneProvider, Toaster } from '@/Components/ui';
 import { accessReason } from '@/test-utils/access-reasons';
+import { badgeWith } from '@/test-utils/badges';
 import { daysError, daysOf, lastDayError, lengthOfDays, NO_END } from './AccessEnd';
 import { GroupMembersDialog } from './GroupMembersDialog';
 
@@ -131,7 +132,7 @@ describe('"Members of Club" with the dates (#1452)', () => {
 
   it('shows the end once for one reason, and asks the server for the ends of the next 30 days', async () => {
     const { dialog, list } = await openWith(ada([accessReason('manual', { ends_at: END })], END));
-    expect(dialog.getByText('Ends 28 January')).toBeInTheDocument();
+    expect(badgeWith('Ends 28 January')).toHaveClass('border-border-strong');
     expect(dialog.queryByText(/until 28 January/)).toBeNull();
     expect(list).toHaveBeenLastCalledWith('c1', 'g1', 20, 0, null);
 

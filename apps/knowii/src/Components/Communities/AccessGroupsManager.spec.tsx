@@ -323,6 +323,7 @@ describe('AccessGroupsManager (#1241)', () => {
       'Notes that work The people of its other groups can still start it.',
       'A tour DraftIt has no other group. After the delete, nobody new can start it.',
     ]);
+    expect(badgeWith('Draft')).toHaveClass('border-warning');
     expect(
       dialog.getByText(/^People who started a program go on with it.* until you choose a group or open it to every member/),
     ).toBeVisible();

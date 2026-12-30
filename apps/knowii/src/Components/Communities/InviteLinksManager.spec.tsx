@@ -7,6 +7,7 @@ import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { AccountTimeZoneProvider, Toaster } from '@/Components/ui';
 import { INVITE_LINK_WORDS } from '@/Components/InviteLinks/invite-link-words';
 import { sentenceText } from '@/test-utils/sentence-text';
+import { badgeWith } from '@/test-utils/badges';
 import { InviteLinksManager, joinedText } from './InviteLinksManager';
 
 const tag: MemberTag = {
@@ -112,7 +113,7 @@ describe('InviteLinksManager (#1391)', () => {
     renderManager();
 
     const row = await rowOf('Course buyers');
-    expect(row).toHaveTextContent('Active');
+    expect(badgeWith('Active', row)).toHaveClass('border-success');
     expect(row).toHaveTextContent('3 of 100 joined');
     expect(row.querySelector('time')).toHaveAttribute('datetime', '2026-11-30T09:00:00.000Z');
     expect(row).toHaveTextContent('Ends');
@@ -120,10 +121,10 @@ describe('InviteLinksManager (#1391)', () => {
     expect(row).toHaveTextContent('Cohort');
     expect(row).toHaveTextContent('Buyer');
     expect(row).toHaveTextContent('Paid: a rule on an entitlement feeds this group, so this link does not give it.');
-    expect(await rowOf('Newsletter')).toHaveTextContent('Off');
+    expect(badgeWith('Off', await rowOf('Newsletter'))).toHaveClass('border-border-strong');
     expect(await rowOf('Newsletter')).toHaveTextContent('5 joined');
-    expect(await rowOf('Webinar')).toHaveTextContent('Ended');
-    expect(await rowOf('Beta')).toHaveTextContent('Full');
+    expect(badgeWith('Ended', await rowOf('Webinar'))).toHaveClass('border-border-strong');
+    expect(badgeWith('Full', await rowOf('Beta'))).toHaveClass('border-border-strong');
     expect(await rowOf('Beta')).toHaveTextContent('2 of 2 joined');
   });
 

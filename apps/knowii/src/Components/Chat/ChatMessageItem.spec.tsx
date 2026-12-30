@@ -8,6 +8,7 @@ import { sentenceText } from '@/test-utils/sentence-text';
 import { UNDER_NAME } from '@/Components/Members/MemberIdentity';
 import { VisitorProvider } from '@/Components/Reader/Reader';
 import { menuEntries } from '@/test-utils/content-menu';
+import { badgeWith } from '@/test-utils/badges';
 
 vi.mock('@/Components/Reactions/ReactionBar', () => ({ ReactionBar: ({ children }: { children?: ReactNode }) => children }));
 
@@ -123,7 +124,7 @@ it('says "Editing" in words while the member edits it, and keeps its text (#1582
   const { rerender } = renderItem({ editing: true });
 
   const item = screen.getByRole('article', { name: 'Message by Ada Lovelace' });
-  expect(item).toHaveTextContent('Editing');
+  expect(badgeWith('Editing', item)).toHaveClass('border-border-strong');
   expect(item).toHaveTextContent('Hello');
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /^(Edit|Delete)/ })).not.toBeInTheDocument();

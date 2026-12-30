@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, within } from 'storybook/test';
+import { currentItemClasses } from './current-item';
 import { StepOutline } from './StepOutline';
 
 /**
@@ -37,7 +38,10 @@ type Story = StoryObj<typeof meta>;
 export const OnAStep: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole('link', { name: 'Prepare the soil' })).toHaveAttribute('aria-current', 'page');
+    const current = canvas.getByRole('link', { name: 'Prepare the soil' });
+    await expect(current).toHaveAttribute('aria-current', 'page');
+    // The sign of the open step is a bar, not only its fill (#1602)
+    await expect(current.closest('.relative')).toHaveClass(...currentItemClasses.split(' '));
     await expect(canvas.getByRole('link', { name: 'Choose your tools (done)' })).not.toHaveAttribute('aria-current');
     const external = canvas.getByRole('link', { name: 'Watch how to sow (opens in a new tab)' });
     await expect(external).toHaveAttribute('target', '_blank');

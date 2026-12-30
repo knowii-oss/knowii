@@ -3,8 +3,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { FaCircleCheck, FaCircleXmark, FaListCheck, FaRotateRight } from 'react-icons/fa6';
 import type { LessonQuiz as LessonQuizData, QuizAttempt, QuizQuestion, QuizResult, QuizReview } from '@knowii/common';
 import { HttpStatus, knowiiApiClient, quizOutcome } from '@knowii/common';
-import type { BadgeProps } from '@/Components/ui';
 import { Badge, Button, Card, CardBody, CardHeader, Checkbox, cn, InputError, MarkdownContent, Radio } from '@/Components/ui';
+import { QUIZ_RESULT_BADGES } from './quiz-state-badges';
 
 interface Props {
   communityCuid: string;
@@ -336,15 +336,6 @@ function ResultSummary({ result, passMark, ref }: { result: QuizResult; passMark
 }
 
 /**
- * What the server says about a question and about a choice (#1602)
- */
-const RESULT_BADGES = {
-  correct: { variant: 'success', icon: <FaCircleCheck />, children: 'Correct' },
-  notCorrect: { variant: 'danger', icon: <FaCircleXmark />, children: 'Not correct' },
-  correctAnswer: { variant: 'success', icon: <FaCircleCheck />, children: 'Correct answer' },
-} satisfies Record<string, BadgeProps>;
-
-/**
  * A question after an attempt: what the member chose, which choices were correct, and the explanation
  */
 function ReviewedQuestion({ question, number, review }: { question: QuizQuestion; number: number; review: QuizReview | undefined }) {
@@ -354,7 +345,7 @@ function ReviewedQuestion({ question, number, review }: { question: QuizQuestion
     <div className="flex flex-col gap-2 rounded-lg border border-border bg-well p-4">
       <p className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-extrabold tracking-wide text-muted uppercase">Question {number}</span>
-        <Badge {...(review?.correct ? RESULT_BADGES.correct : RESULT_BADGES.notCorrect)} />
+        <Badge {...(review?.correct ? QUIZ_RESULT_BADGES.correct : QUIZ_RESULT_BADGES.notCorrect)} />
       </p>
       <MarkdownContent html={question.prompt_html} className="break-words" />
       <ul className="flex flex-col gap-2">
@@ -373,7 +364,7 @@ function ReviewedQuestion({ question, number, review }: { question: QuizQuestion
             {/* One group: on a phone the two labels go under the choice together */}
             <span className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1 empty:hidden">
               {selected.has(choice.cuid) && <Badge>Your answer</Badge>}
-              {correct.has(choice.cuid) && <Badge {...RESULT_BADGES.correctAnswer} />}
+              {correct.has(choice.cuid) && <Badge {...QUIZ_RESULT_BADGES.correctAnswer} />}
             </span>
           </li>
         ))}

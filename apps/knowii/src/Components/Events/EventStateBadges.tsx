@@ -13,7 +13,7 @@ export interface EventStateBadgesProps {
  * Nothing for a published event that is not in progress.
  */
 export function EventStateBadges({ event, now }: EventStateBadgesProps) {
-  if (event.state === 'draft' || event.state === 'cancelled') {
+  if (event.state !== 'published') {
     return <Badge {...EVENT_STATE_BADGES[event.state]} />;
   }
   return isHappeningNow(event, now) ? <Badge {...EVENT_STATE_BADGES.happeningNow} /> : null;

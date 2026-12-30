@@ -7,6 +7,7 @@ import type { ClosedGates, CourseForProgram, Program } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import { programOf, PROGRAM_COMMUNITY, programStepOf } from '@/test-utils/programs';
+import { badgeWith } from '@/test-utils/badges';
 import ProgramsPage from './Index';
 
 vi.mock('@inertiajs/react', () => ({
@@ -139,6 +140,7 @@ describe('the order of the programs, and the archived ones (#1868)', () => {
     await press('Change the order');
     expect(titlesIn('Start here')).toEqual(['🌱Notes that work']);
     expect(titlesIn('More programs')).toEqual(['🌱Letters', '🌱One pageDraft', '🌱Read music']);
+    expect(badgeWith('Draft')).toHaveClass('border-warning');
     expect(screen.queryByText('Old choir')).toBeNull();
     expect(await violations()).toEqual([]);
 

@@ -1,17 +1,17 @@
-import type { EventAnswerValue } from '@knowii/common';
+import type { EventAnswerValue, SpaceEvent } from '@knowii/common';
 import { FaBan, FaCheck, FaCircle, FaEyeSlash, FaPenRuler, FaTriangleExclamation } from 'react-icons/fa6';
 import type { BadgeProps } from '@/Components/ui';
 import { EVENT_WORDS } from './event-words';
 
 /**
  * The label of each state of an event: its word, its variant and its icon, in one place (#1602). A published event that is not
- * in progress has none
+ * in progress has none. A new state needs its row here
  */
 export const EVENT_STATE_BADGES = {
   draft: { variant: 'warning', icon: <FaPenRuler />, children: EVENT_WORDS.draft },
   cancelled: { variant: 'danger', icon: <FaBan />, children: EVENT_WORDS.cancelled },
   happeningNow: { variant: 'success', icon: <FaCircle />, children: EVENT_WORDS.happeningNow },
-} satisfies Record<string, BadgeProps>;
+} satisfies Record<Exclude<SpaceEvent['state'], 'published'> | 'happeningNow', BadgeProps>;
 
 /**
  * The answer of the reader. Only "yes" is a yes: the two others are facts

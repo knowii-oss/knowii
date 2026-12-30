@@ -6,6 +6,7 @@ import type { LockedSpace, Program } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
 import { closedStepOf, followedOf, nextProgramOf, programOf, PROGRAM_COMMUNITY, programStepOf } from '@/test-utils/programs';
 import { sentenceText } from '@/test-utils/sentence-text';
+import { badgeWith } from '@/test-utils/badges';
 import ProgramPage from './Show';
 
 vi.mock('@inertiajs/react', () => ({
@@ -133,6 +134,8 @@ describe('what comes next (#1868)', () => {
     const rows = within(screen.getByRole('region', { name: 'What comes next' })).getAllByRole('listitem');
     expect(rows[0]).toHaveTextContent(/Draft Members do not see it here\.$/);
     expect(rows[1]).toHaveTextContent(/Archived Members do not see it here\.$/);
+    expect(badgeWith('Draft', rows[0])).toHaveClass('border-warning');
+    expect(badgeWith('Archived', rows[1])).toHaveClass('border-border-strong');
     expect(screen.queryByText('Not open for you yet')).toBeNull();
   });
 

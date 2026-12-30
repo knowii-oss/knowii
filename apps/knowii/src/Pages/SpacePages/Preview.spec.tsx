@@ -6,6 +6,7 @@ import type { ApiResult, Community, FreePreview, Program } from '@knowii/common'
 import { AppDataProvider, freePreviewSchema, knowiiApiClient, REFUSAL_WORDS, couldNot, refusalWords } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import { followedOf, programOf, programStepOf } from '@/test-utils/programs';
+import { badgeWith } from '@/test-utils/badges';
 import FreePreviewPage from './Preview';
 
 /*
@@ -136,7 +137,7 @@ describe('The page of a free lesson', () => {
     const { container } = renderPage();
 
     expect(screen.getByRole('heading', { level: 1, name: 'What a text is for' })).toBeTruthy();
-    expect(screen.getByText('Free preview').closest('p')?.textContent).toBe('Free previewLesson');
+    expect(badgeWith('Free preview').closest('p')?.textContent).toBe('Free previewLesson');
     expect(screen.getByText('One reader.')).toBeTruthy();
     const materials = within(screen.getByRole('region', { name: 'Materials' }));
     expect(materials.getByRole('link', { name: /^Three lines ?\(download\)$/ }).getAttribute('href')).toBe(
@@ -305,7 +306,7 @@ describe('A free lesson with the program beside it, for a person who started', (
 
     expect(shell.breadcrumb.map((item) => item.label)).toEqual(['Writers Club', 'Notes that work', 'What a text is for']);
     expect(shell.width).toBe('wide');
-    expect(screen.getByText('Free preview').closest('p')?.textContent).toMatch(/^Free previewLesson, 10\smin$/);
+    expect(badgeWith('Free preview').closest('p')?.textContent).toMatch(/^Free previewLesson, 10\smin$/);
     expect(screen.getByRole('navigation', { name: 'Steps of the program' })).toBeTruthy();
     expect(screen.getByText(/also has a quiz/)).toBeTruthy();
     const end = within(screen.getByRole('region', { name: 'Go on' }));
