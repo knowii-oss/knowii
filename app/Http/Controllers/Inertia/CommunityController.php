@@ -157,7 +157,8 @@ class CommunityController extends Controller
     /**
      * The public page of a community (#1485, ADR 0044), for a visitor and for a signed-in person who is not a member. It
      * exists only when the community has a public space that is not a chat space: any other community answers 404 to a
-     * visitor (the sign-in page) and 403 to an outsider, as before, now with the page without access (#1561). Its props
+     * visitor (the sign-in page) and 403 to an outsider, with the page without access (#1561), which has "Join" for a public and open
+     * community (#1910). Its props
      * are cut here, on the server: the community without its member count, rights and settings, the public spaces without
      * any chat space, the newest public posts, the next events of the public events spaces. No team, no member list, no
      * permission.

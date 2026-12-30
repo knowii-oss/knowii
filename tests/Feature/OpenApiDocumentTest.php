@@ -219,7 +219,8 @@ test('each route that can make a community private documents the answer of the p
         expect($refusal($path, 'patch'))->toContain('its plan has no private community')->toContain('"plan_required"')->toContain('"not_available"')->toContain('"'.$field.'"');
     }
     expect($refusal('/v1/communities', 'post'))->toContain('open to everybody with an account')->toContain('"not_available"')->not->toContain('plan')
-        ->and($paths['/v1/communities']['post']['requestBody']['content']['application/json']['schema']['required'])->toBe(['name', 'visibility']);
+        ->and($paths['/v1/communities']['post']['requestBody']['content']['application/json']['schema']['required'])->toBe(['name', 'visibility'])
+        ->and($paths['/v1/communities']['post']['requestBody']['content']['application/json']['schema']['properties']['join_policy']['description'])->toContain('open');
 });
 
 test('the join routes are documented (#1486)', function () {

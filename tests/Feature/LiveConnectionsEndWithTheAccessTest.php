@@ -494,6 +494,16 @@ test('a change of many members ends the connections of every member of the commu
     'a community turns direct messages off',
 ]);
 
+test('a community that another request changed first: the values of now say who lost something', function () {
+    // It was private when this request read it, and it is public now
+    $read = $this->community->fresh();
+    DB::table('communities')->where('id', $this->community->id)->update(['visibility' => 'public']);
+    $ended = liveEnded();
+
+    app(UpdatesCommunities::class)->update($this->c['owner'], $read, ['visibility' => 'private']);
+    expect(liveSorted($ended))->toBe(liveEveryone());
+});
+
 test('a change of a community or a space that keeps every access ends nothing', function () {
     $ended = liveEnded();
 

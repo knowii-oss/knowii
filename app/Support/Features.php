@@ -41,7 +41,7 @@ final class Features
     }
 
     /**
-     * Whether this community can become private or "by invitation" (#1910): the rule `private` of its plan. One that is private stays it
+     * Whether this community can become private or "by invitation" (#1910): the rule `private` of its plan. One that is private stays private
      */
     public static function canBePrivate(Community $community): bool
     {

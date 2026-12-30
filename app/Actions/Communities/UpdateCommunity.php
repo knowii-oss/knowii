@@ -25,8 +25,8 @@ class UpdateCommunity implements UpdatesCommunities
     /**
      * Change the details of a community (#1129): the owner only. The slug never changes, so links keep working (#508).
      * The visibility changes between private and public only: a personal community stays personal, and a community
-     * with members never becomes personal. A personal community has no switch for the direct messages (#1575). To become private needs a
-     * plan that has it (#1910), and a private community stays it.
+     * with members never becomes personal. A personal community has no switch for the direct messages (#1575). On an instance with plans,
+     * to become private needs a plan that has it (#1910), and a private community stays private on every plan.
      *
      * @throws AuthorizationException
      * @throws ValidationException
@@ -66,6 +66,8 @@ class UpdateCommunity implements UpdatesCommunities
         [$community, $visibilityBefore, $directMessagesBefore] = DB::transaction(static function () use ($user, $community, $validated): array {
             $gate = PlanGate::lockForPlan($community);
             $now = $gate->community;
+            // Its owner of now too
+            Gate::forUser($user)->authorize('update', $now);
             $before = [$now->visibility, $now->allowsDirectMessages()];
             if (($validated['visibility'] ?? null) === KnowiiCommunityVisibility::Private->value) {
                 $gate->private($user);

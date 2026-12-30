@@ -44,8 +44,8 @@ final class Landing
     public const string PROGRAM_ROUTE = 'programs.show';
 
     /**
-     * The pages for signed-in people that offer "Join" to a person who is not a member, in an open community (#1883, ADR 0044,
-     * "Who can join", point 7). They are a landing too: the way back after a sign-up, a check of the address and a join.
+     * The pages for signed-in people whose address stays in the link of an email for a person who is not a member, in an open community
+     * (#1883, ADR 0044, "Who can join", point 7): the way back after a sign-up, a check of the address and a join. More pages offer "Join".
      *
      * An allow list of its own: a visitor cannot open these pages, so they are not in the group `auth.optional`.
      */

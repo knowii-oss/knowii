@@ -31,7 +31,7 @@ class CommunityApiController extends Controller
     /**
      * The end of a sentence about a 403. For the join policy too
      */
-    public const string NOT_IN_THE_PLAN = 'its plan has no private community. `metadata.reason` then says it: `plan_required` for the owner and the admins (a token needs `communities:read` too), with the `plan` that has it, or null, and `plan_url` when there is one, and `not_available` for a token without `communities:read`';
+    public const string NOT_IN_THE_PLAN = 'its plan has no private community. `metadata.reason` then says it. The owner and the admins get `plan_required` (a token needs `communities:read` too), with the `plan` that has it, or null, and with `plan_url` when there is one. A token without `communities:read` gets `not_available`';
 
     /**
      * List the communities of the current member: the ones they own and the ones they belong to, by name (#828).
@@ -87,7 +87,7 @@ class CommunityApiController extends Controller
      * public; 10 by default, ADR 0077): at the limit a shared one is refused (400 on `visibility`), and a personal one
      * is still created. On some instances everybody with an account can join a new shared community: send
      * `visibility: public` and `join_policy: open` there. Any other value, and a request without `join_policy`, is a 403
-     * with `metadata.reason` `not_available`: nothing becomes open without your word.
+     * with `metadata.reason` `not_available`: nothing becomes open unless the request says so.
      *
      * @throws AuthenticationException
      */
@@ -133,8 +133,8 @@ class CommunityApiController extends Controller
 
     /**
      * Change the name, the description or the visibility of a community (owner only, #1129). The slug stays the same.
-     * The visibility changes between private and public only. A community can become private when its plan has it: else a
-     * 403 with `metadata.reason` `plan_required`. One that is private stays it on every plan.
+     * The visibility changes between private and public only. On an instance with plans, a community can become private when
+     * its plan has it: else a 403 with `metadata.reason` `plan_required`. One that is private stays private on every plan.
      *
      * @throws AuthenticationException
      */
