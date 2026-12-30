@@ -92,9 +92,10 @@ One table, `search_entries`, with one row for each post, comment, lesson and pag
 
 | Column                             | Meaning                                                                                                                         |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `community_id`, `space_id`         | Where it is. Both with a foreign key that deletes the row                                                                       |
+| `community_id`, `space_id`         | Where it is, as plain numbers without a foreign key                                                                             |
 | `kind`                             | `post`, `page` or `comment`, as a small number                                                                                  |
-| `post_id`, `page_id`, `comment_id` | The item, with a foreign key that deletes the row. A comment on a lesson also has its `page_id`, for the rule of the quiz       |
+| `post_id`, `page_id`, `comment_id` | The item: one of the three, with a foreign key that deletes the row                                                             |
+| `lesson_id`                        | The lesson or page of a comment on it, for the rule of the quiz, without a foreign key                                          |
 | `written_at`                       | The date of creation of the item. An edit does not make an old post new                                                         |
 | `words`                            | `tsvector`: the words of section 4 with their places, each word of the title once more with `^` before it, and one word `=12.3` |
 | `version`                          | The number of the rules of section 4 that made the words. 0: the text changed since (3.3)                                       |
@@ -105,11 +106,11 @@ Indexes:
 
 1. GIN on `words`, with `fastupdate = off`;
 2. `(community_id, kind, written_at desc, id desc)`;
-3. `space_id`;
-4. unique on `post_id` and on `comment_id`, each where the column is not null;
-5. `page_id` where it is not null, not unique (a lesson and its comments), and unique on `page_id` for the kind `page`.
+3. unique on `post_id`, on `page_id` and on `comment_id`, each where the column is not null.
 
-The foreign keys delete by the columns of 4 and 5. Each of these columns needs an index whose only condition is that the column is not null: an index with a condition on `kind` does not serve a delete. A test deletes one item of each kind and reads the plan. The column `words` has a statistics target of 1,000.
+**The item is the only foreign key.** An item goes with its lesson, its space and its community, so its entry goes too, also when a comment, an event or a resource stands between them. A test reads the keys of the items, and other tests delete each of these and look for an entry that stayed. Nothing in the application moves an item to another space; a write of an entry stores the place of its item again all the same, and a test finds code that moves one. With more foreign keys, a write would also need the rows of the community, the space and the lesson, and a delete of one of these could take the entry before the item.
+
+The foreign keys delete by the columns of 3. Each of these columns needs an index whose only condition is that the column is not null: an index with a condition on `kind` does not serve a delete. A test reads the plan of each of these deletes. The column `words` has a statistics target of 1,000.
 
 **Why a table of its own.** The feeds read whole rows of `posts` and `comments`, and each pin or marker writes them. Words in these rows would make every feed heavier. The table is made from the content: it is in no export, and it can be deleted and built again.
 
@@ -172,31 +173,34 @@ To make the words takes 0.05 ms for a comment, 0.3 ms for a post, 2 ms for a les
 
 `App\Support\Search\SearchIndex` is the one writer: `put($item)` and `forget($items)`. It runs in the same transaction as the item:
 
-- `put`: `CreatePost`, `UpdatePost`, `CreateComment`, `UpdateComment`, `CreatePage`, `UpdatePage`, and `RenderContentAgain`, which writes each row alone today: it gets one transaction for each item that it changes;
+- `put`: `CreatePost`, `UpdatePost`, `CreateComment`, `UpdateComment`, `CreatePage`, `UpdatePage`, and `RenderContentAgain`, which writes each row alone today: it gets one transaction for each item that it changes, and reads the text under its lock;
 - `forget`: `LeaveMarkers`. A row that is deleted takes its entry with it, by the foreign key;
 - `outdate`: `ChangeFileAddresses`. It changes the addresses of the images in many texts with one statement, and such an address can be a word that a reader sees, in a block of code. The next `search:build` makes these words again;
 - nothing: a pin, a reaction, a move of a lesson in its course.
 
 `put` reads the item as it is stored, after the write: so one change of the title and one of the text at the same moment both count.
 
-**A write never fails and never waits because of the index.**
+**A write never fails because of the index.** When the database refuses the words of a text, the text gets an entry without words, and the log names the item. The words of before are gone in every case.
 
-1. The write holds its item, and a new entry also needs the rows of the community, the space and the lesson. A delete takes these rows first. So `put` never waits for them: when another person holds one of them (the settings of the space are saved at this moment, or it is deleted), an entry that exists gets its new words, and an entry that is missing waits for the next `search:build`.
-2. When the database refuses the words of a text, the text gets an entry without words, and the log names the item. The words of before are gone in every case.
+**What waits.** Only a transaction that holds the item writes its entry or takes it away. So the lock of the item is the only one:
+
+1. A new text never waits for `search:build`, and neither does a comment on a text or a reaction to it.
+2. An edit or a delete of a text waits at most for the end of the part of `search:build` that holds this text (3.4). This part has 25 texts at most, and 50 KB of HTML, or it is one longer text.
+3. `put` takes the lock of the item by itself (`FOR NO KEY UPDATE`): a save that changes nothing writes no row, and so it holds nothing before.
 
 A test lists every class that writes `body_html` of these tables, and fails for a new one that does not call the index. The names of the members have their own writers (section 8).
 
-Two places say how far the words are, because a list must know whether it can trust them. `users.name_words_version`, as the column `version` of `search_entries`, says which rules made the words of a row, so `search:build` finds what is missing or old. `search_builds` has one row for each part of the search (`members` today) with the version that every row has, so a question reads one row to know it, and not every account.
+Two places say how far the words are, because a list must know whether it can trust them. `users.name_words_version`, as the column `version` of `search_entries`, says which rules made the words of a row, so `search:build` finds what is missing or old. `search_builds` has one row for each part of the search (`members` today) with the version that every row has, so a question reads one row to know it, and not every account. It says what the last run found: the words of a text that `outdate` touched since are made again by the next run, an hour later at most.
 
 ### 3.4 The content that exists
 
-`search:build` makes the rows that are missing and the rows of an older `version`, 100 items at a time (25 for the lessons and pages, which are the long texts), from the newest item back. It also takes away the rows of an item that became a marker. It reads 5,000 items in one step, with one statement that finds what is missing, old or too much. It runs every hour, never twice at the same time, and it is also a command. So an update needs no step from the operator, and a change of the rules of section 4 is one higher number.
+`search:build` makes the rows that are missing and the rows of an older `version`, in small parts, from the newest item back: a part ends at 25 items, or before the item that brings its HTML over 50 KB. A longer text is a part of its own. It also takes away the rows of an item that became a marker. It reads 5,000 items in one step, with one statement that finds what is missing, old or too much. It runs every hour, never twice at the same time, and it is also a command. So an update needs no step from the operator, and a change of the rules of section 4 is one higher number.
 
 **It can stop at any moment and go on.** Each part is one transaction, and the next run looks for what is still missing.
 
-**Its locks come in the order of a delete**, from the outside in: the communities, the spaces and the lessons of its items (`FOR KEY SHARE`, each in the order of the `id`), then the items (`FOR SHARE SKIP LOCKED`). So a part and the delete of a space or of a lesson wait for each other, and both finish. Without the lock of the lesson, PostgreSQL stopped one of the two in our test. An item that a person is changing is left out: its own write makes its row, or the next run does. After a deadlock with another write, the part runs again, at most three times in all, as in the other actions.
+**Its locks are the ones of its items**, from the read of their texts to the end of the part (`FOR SHARE SKIP LOCKED`). So a part waits for nobody. An item that a person is changing is left out: its own write makes its row, or the next run does. An item that got long after the step that made the part is left out too.
 
-**The time.** For the 1,110,000 texts of 3.2, one run took 10 minutes and another one 15, with other work on the machine. A usual instance takes some seconds. A run with nothing to do took 2 seconds. An edit or a delete of an item waits while its part is at work; a new comment or a reaction does not:
+**The time.** For the 1,110,000 texts of 3.2, one run took 10 minutes and another one 15, with other work on the machine. A usual instance takes some seconds. A run with nothing to do took 2 seconds. This was with 100 items in one part:
 
 | 100 items | Median       | Worst  |
 | --------- | ------------ | ------ |
@@ -204,15 +208,19 @@ Two places say how far the words are, because a list must know whether it can tr
 | Lessons   | 424 ms       | 751 ms |
 | Comments  | 34 ms        | 255 ms |
 
-As built, with 200,000 texts (40,000 posts, 5,000 lessons, 155,000 comments) and 50,000 accounts, in two runs with other work on the machine (load average 8 to 30 on 24 processors): 134 and 142 seconds. A run with nothing to do took 0.9 to 1.4 seconds.
+As built, with 200,000 texts (40,000 posts, 5,000 lessons, 155,000 comments) and 50,000 accounts, with other work on the machine (load average 5 to 19 on 24 processors): 161 seconds, and 348 seconds at a load of 22 to 31, with parts of up to 100 KB. A run with nothing to do took 1.1 seconds.
 
-| One part, as built | Median        | Worst         |
-| ------------------ | ------------- | ------------- |
-| 100 posts          | 101 to 120 ms | 316 to 325 ms |
-| 25 lessons         | 89 ms         | 236 ms        |
-| 100 comments       | 35 to 36 ms   | 177 to 434 ms |
+| One part, as built                       | Median        | Worst  |
+| ---------------------------------------- | ------------- | ------ |
+| 25 posts                                 | 28 ms         | 111 ms |
+| Lessons, 50 KB                           | 47 ms         | 153 ms |
+| 25 comments                              | 12 ms         | 90 ms  |
+| One post of 50,000 signs, usual words    | 40 to 49 ms   | 205 ms |
+| One post of 50,000 signs, only rare ones | 124 to 319 ms | 569 ms |
 
-A write with its words took 1.4 to 2.6 ms more than without them (the median of 3,000 comments and of 3,000 posts), and an edit of a post 2.3 to 4.3 ms more. A post of 50,000 characters took 32 to 42 ms more. The table took 171 MB and its indexes 70 MB, for texts that take 210 MB: 1.8 KB of words for a post, 5.4 KB for a lesson, 0.4 KB for a comment.
+While the build wrote such long posts, two other processes asked for the lock of an edit on them, again and again: median 1 ms, worst 446 ms.
+
+A write with its words took 1.3 to 1.9 ms more than without them (the median of 3,000 comments and of 3,000 posts, two rounds), and an edit of a post 1.8 to 2.5 ms more. A post of 50,000 characters took 24 to 73 ms more. The table took 171 MB and its indexes 68 MB, for texts that take 209 MB: 1.8 KB of words for a post, 5.4 KB for a lesson, 0.4 KB for a comment.
 
 **The search works for each new text from the first moment**, because its own write makes its row. The old texts come from the newest to the oldest. The build writes in the database which `version` is complete. Until then the page says "The search is still reading older posts. Some results can be missing."
 
