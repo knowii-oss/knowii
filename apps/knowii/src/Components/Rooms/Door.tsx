@@ -1,10 +1,11 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import type { Author } from '@knowii/common';
+import type { Author, DateInput } from '@knowii/common';
+import { toDate } from '@knowii/common';
 import { FaVideoSlash } from 'react-icons/fa6';
-import { Avatar, Button, Callout, cn } from '@/Components/ui';
+import { Avatar, Button, Callout, cn, useAccountTimeZone } from '@/Components/ui';
 import { DeviceControls, OwnPicture, useDevices } from './DeviceControls';
 import { PeopleThere, othersOf } from './PeopleThere';
-import { ROOM_WORDS } from './room-words';
+import { ROOM_WORDS, roomTime } from './room-words';
 import type { RoomSession } from './room-session';
 
 function AgainIn({ at }: { at: number }) {
@@ -20,17 +21,25 @@ export interface DoorProps {
   session: RoomSession;
   me: Author;
   hostName: string | null;
+  /**
+   * The planned end of the event
+   */
+  endsAt: DateInput;
 }
 
 /**
  * The door of a live room (#1933, rooms design 3.2): the own picture, the level, the sound, who is there, and the way in. Nothing is
  * sent yet, and "Join" works without any device
  */
-export function Door({ session, me, hostName }: DoorProps) {
+export function Door({ session, me, hostName, endsAt }: DoorProps) {
   const { room, refusal, step, noAnswer, isFresh } = useSyncExternalStore(session.subscribe, session.getState);
   const devices = useDevices(session.devices);
   // The page asked up to a minute ago: only a new answer says who is there
   const people = isFresh ? othersOf(room, me.cuid) : [];
+  // A second device of the same person, or a tab that crashed a moment ago: one of them is in the room at a time (#1934)
+  const isElsewhere = isFresh && (room?.people ?? []).some((one) => one.author.cuid === me.cuid);
+  const zone = useAccountTimeZone();
+  const accessEnds = room?.access_ends_at && toDate(room.access_ends_at) < toDate(endsAt) ? roomTime(room.access_ends_at, zone) : null;
   const isCrowded = session.isCrowded();
   useEffect(() => {
     // Once, when it becomes true: the person can turn it on again
@@ -70,6 +79,7 @@ export function Door({ session, me, hostName }: DoorProps) {
           )}
           <PeopleThere people={people} form="pictures" />
           {hostName !== null && <p className="text-sm text-muted">{ROOM_WORDS.hosts(hostName)}</p>}
+          {accessEnds !== null && <p className="font-bold">{ROOM_WORDS.accessEnds(accessEnds)}</p>}
           {noAnswer && <Callout tone="warning">{ROOM_WORDS.noAnswer}</Callout>}
         </section>
 
@@ -89,6 +99,9 @@ export function Door({ session, me, hostName }: DoorProps) {
               )}
             </div>
           )}
+          <p role="status" className="font-bold empty:sr-only">
+            {isElsewhere && !isJoining && ROOM_WORDS.isElsewhere}
+          </p>
           <p role="status" className="text-sm empty:sr-only">
             {isJoining
               ? `${ROOM_WORDS.joining}.`
@@ -97,7 +110,13 @@ export function Door({ session, me, hostName }: DoorProps) {
                 : ROOM_WORDS.joinWith[joinsWith]}
           </p>
           <Button size="lg" fullWidth loading={isJoining} onClick={() => void session.join()}>
-            {isJoining ? ROOM_WORDS.joining : refusal && !refusal.hasPlace ? ROOM_WORDS.tryAgain : ROOM_WORDS.join}
+            {isJoining
+              ? ROOM_WORDS.joining
+              : refusal && !refusal.hasPlace
+                ? ROOM_WORDS.tryAgain
+                : isElsewhere
+                  ? ROOM_WORDS.moveHere
+                  : ROOM_WORDS.join}
           </Button>
           {/* With the button, so that nobody goes in without a look at it */}
           <p className="text-sm text-muted">

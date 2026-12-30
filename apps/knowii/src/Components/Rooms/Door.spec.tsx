@@ -7,6 +7,7 @@ import { deviceError } from '@/test-utils/false-devices';
 import { refused } from '@/test-utils/false-room-api';
 import type { RoomWorld } from '@/test-utils/room-page';
 import { ROOM_TIMES, endRoomWorld, passes, show, startRoomWorld } from '@/test-utils/room-page';
+import { EVENT_END } from '@/test-utils/events';
 import { Door } from './Door';
 import { ROOM_DEVICES_KEY } from './room-devices';
 
@@ -25,7 +26,7 @@ async function stand(people = ['u2']) {
   stop = world.session.start(ROOM_TIMES);
   await passes();
   world.session.toDoor();
-  return show(<Door session={world.session} me={me} hostName="Ben Host" />);
+  return show(<Door session={world.session} me={me} hostName="Ben Host" endsAt={EVENT_END} />);
 }
 
 beforeEach(() => {
@@ -42,6 +43,45 @@ describe('the door of a live room (#1933)', () => {
     await stand(['u1']);
     expect(screen.getByRole('heading', { name: 'Nobody else is there yet.' })).toBeVisible();
     expect(screen.queryByRole('list', { name: 'Who is here' })).not.toBeInTheDocument();
+  });
+
+  it('asks a person who is there on another device, and moves them here with one press (#1934)', async () => {
+    const { container } = await stand(['u1', 'u2']);
+    expect(screen.getByText('You are in this session on another device. Move it here?')).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('heading', { name: 'Ben Host is there.' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Join' })).toBeNull();
+    expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+    const button = screen.getByRole('button', { name: 'Move it here' });
+    button.focus();
+    await press('Move it here');
+    await passes(100);
+    expect(world.session.getState().step).toBe('in');
+    expect(world.api.others.get('u1')?.getState()).toMatchObject({ status: 'closed', closed: 'elsewhere' });
+    // A press moves it, whatever the last device was
+    expect(vi.mocked(knowiiApiClient.communities.events.room.join).mock.lastCall?.[3]).toEqual({ device: expect.any(String) });
+  });
+
+  it('keeps the focus on the button when the other device goes (#1934)', async () => {
+    await stand(['u1']);
+    screen.getByRole('button', { name: 'Move it here' }).focus();
+    await world.api.others.get('u1')?.close();
+    await passes(14_000);
+    expect(screen.getByRole('button', { name: 'Join' })).toHaveFocus();
+    expect(screen.queryByText(/on another device/)).toBeNull();
+  });
+
+  it.each([
+    ['before the end of the event', '2026-11-18T16:30:00Z', 'Your access ends at 16:30.'],
+    ['at the end of the event', EVENT_END, null],
+    ['never', null, null],
+  ])('says when the access ends, only when it is before the event does: %s (#1934)', async (_when, end, words) => {
+    world.api.room = { access_ends_at: end === null ? null : new Date(end) };
+    await stand();
+    if (words === null) {
+      expect(screen.queryByText(/Your access ends/)).toBeNull();
+    } else {
+      expect(screen.getByText(words)).toBeVisible();
+    }
   });
 
   it('asks the browser for nothing before a press, and says who is there and that nothing is recorded', async () => {
@@ -68,7 +108,7 @@ describe('the door of a live room (#1933)', () => {
       return { ok: true, data: world.api.answer() } as Awaited<ReturnType<typeof knowiiApiClient.communities.events.room.get>>;
     });
     world.session.toDoor();
-    await show(<Door session={world.session} me={me} hostName={null} />);
+    await show(<Door session={world.session} me={me} hostName={null} endsAt={EVENT_END} />);
     expect(screen.queryByText(/ there/)).toBeNull();
     answers();
     await passes();

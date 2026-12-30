@@ -78,7 +78,7 @@ export function RoomFrame({ session, title, when, endsAt, me, hostName }: RoomFr
                 <p className="mt-1 text-sm text-muted">{when}</p>
               </div>
             </div>
-            <Door session={session} me={me} hostName={hostName} />
+            <Door {...{ session, me, hostName, endsAt }} />
           </div>
         )}
       </DialogPanel>
