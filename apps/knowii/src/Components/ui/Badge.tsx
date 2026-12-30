@@ -3,9 +3,9 @@ import { cn } from './cn';
 
 /**
  * What the label means (#1602). The text says it, the variant supports it:
- * - `neutral`: a fact, without a judgement ("Moderator", "Free preview", "Archived", "Full")
+ * - `neutral`: a fact, without a judgment ("Moderator", "Free preview", "Archived", "Full")
  * - `success`: yes, it is on or it is right ("Published", "You said Yes")
- * - `warning`: the members do not see it yet ("Draft")
+ * - `warning`: look at it: the members do not see it yet ("Draft"), or it is nearly used up ("Almost full")
  * - `danger`: no, it does not happen or it is wrong ("Cancelled")
  * - `accent`: new for you, or the next one ("New", "Next"). It is filled, as the count of what is new
  */
@@ -116,24 +116,29 @@ export type BadgeProps = BadgeText & (FactBadge | StateBadge | NewBadge | NamedB
  */
 export function Badge({ variant = 'neutral', color, icon, children }: BadgeProps) {
   return (
+    // The icon is in the line of the text, and the room at the sides does not grow with the text: on a phone with text at 200 % the
+    // words stay whole
     <span
       className={cn(
-        'inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-bold',
+        'inline-block max-w-full rounded-md border px-[8px] py-0.5 text-xs font-bold wrap-anywhere',
         color === undefined ? boxClasses[variant] : colorBoxClasses[color],
       )}
     >
       {color !== undefined && (
-        <span aria-hidden="true" data-badge-mark="" className={cn('size-2 shrink-0 rounded-full', colorMarkClasses[color])} />
+        <span aria-hidden="true" data-badge-mark="" className={cn('mr-1.5 inline-block size-2 rounded-full', colorMarkClasses[color])} />
       )}
       {icon !== undefined && (
         <span
           aria-hidden="true"
-          className={cn('shrink-0', color === undefined && variant !== 'accent' ? iconClasses[variant] : 'text-muted')}
+          className={cn(
+            'mr-1.5 inline-block align-[-0.125em]',
+            color === undefined && variant !== 'accent' ? iconClasses[variant] : 'text-muted',
+          )}
         >
           {icon}
         </span>
       )}
-      <span className="min-w-0 wrap-anywhere">{children}</span>
+      <span>{children}</span>
     </span>
   );
 }

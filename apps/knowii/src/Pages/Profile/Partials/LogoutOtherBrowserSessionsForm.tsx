@@ -108,7 +108,7 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
                   {session.agent.platform} - {session.agent.browser}
                 </div>
 
-                <div>
+                <div className="text-xs">
                   <MetaLine>
                     {session.ip_address}
                     {session.is_current_device ? (

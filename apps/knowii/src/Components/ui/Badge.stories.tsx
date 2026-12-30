@@ -13,7 +13,7 @@ import { BADGE_COLORS, Badge } from './Badge';
  *
  * | Variant | It says |
  * | --- | --- |
- * | `neutral` | a fact, without a judgement: "Moderator", "Archived", "Full" |
+ * | `neutral` | a fact, without a judgment: "Moderator", "Archived", "Full" |
  * | `success` | yes: it is on, or it is right |
  * | `warning` | the members do not see it yet |
  * | `danger` | no: it does not happen, or it is wrong |
@@ -168,7 +168,8 @@ function colorStory(color: BadgeColor, theme: 'dark' | 'light'): Story {
       await expect(mark).toHaveAttribute('aria-hidden', 'true');
       // The mark adds no word: the text says it all
       await expect(badge).toHaveTextContent(new RegExp(`^${COLOR_NAMES[color]}$`));
-      await expect(text).toHaveClass('min-w-0');
+      // A long name goes on in the next line, inside its label
+      await expect(badge).toHaveClass('max-w-full', 'wrap-anywhere');
     },
   };
 }

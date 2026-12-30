@@ -88,7 +88,7 @@ export function SpaceHeader({ community, space, folds = false }: SpaceHeaderProp
           />
         )}
         {/* Facts that each space has: words on one line, as in the list of the spaces (#1602) */}
-        <p>
+        <p className="text-xs">
           <MetaLine>
             {typeLabel.name}
             {community.visibility === 'personal'
