@@ -33,6 +33,10 @@ export interface SelectProps<V extends string> {
   invalid?: boolean;
   size?: FormControlSize;
   className?: string;
+  /**
+   * The name without a label on the page. The button adds the chosen option to it, because this name takes the place of the words that it
+   * shows: "Role of Ada: Admin"
+   */
   'aria-label'?: string;
   /**
    * Ids of the texts that describe the select: its hint, its error
@@ -92,7 +96,7 @@ export function Select<V extends string>({
         as={SelectButton}
         ref={buttonRef}
         id={id}
-        aria-label={ariaLabel}
+        aria-label={ariaLabel && selected ? `${ariaLabel}: ${selected.label}` : ariaLabel}
         describedBy={ariaDescribedBy}
         aria-invalid={invalid || undefined}
         className={cn(

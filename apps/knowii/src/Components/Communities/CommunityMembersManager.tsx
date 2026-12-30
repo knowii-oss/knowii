@@ -646,7 +646,7 @@ export function CommunityMembersManager({
                         className="w-40"
                         size="sm"
                         // The list shows the role: its name holds it too (WCAG 2.5.3)
-                        aria-label={`Role of ${member.name}: ${COMMUNITY_ROLE_LABELS[member.role]}`}
+                        aria-label={`Role of ${member.name}`}
                         options={roleOptions}
                         value={member.role === 'owner' ? null : member.role}
                         onChange={(role) => void changeRole(member, role)}
