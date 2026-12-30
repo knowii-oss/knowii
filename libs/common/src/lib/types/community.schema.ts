@@ -120,6 +120,9 @@ export const communitySchema = baseEntitySchema
     join_policy: communityJoinPolicySchema.optional(),
     // The community has no free place (#1910). Only when it is true, and only for a person who could join it else
     is_full: z.literal(true).optional(),
+    // Until when nobody new can join by themselves (#1910). Only during a pause: for a person who could join it else, in the place of
+    // `is_full`, and for the people who can end the pause
+    joins_paused_until: z.string().optional(),
     // Search engines may index the public spaces (#1487): for the members only, never part of the public shape
     indexing_enabled: z.boolean().optional(),
     // Whether the current user belongs to the community (#1187): false for a visitor or an outsider
@@ -158,7 +161,7 @@ export type NoAccessKind = 'space' | 'community' | 'open' | 'program';
  * No description: without a public page, the managers wrote it for the members.
  * WARNING: aligned with NoAccessException::joinShape()
  */
-export type JoinableCommunity = Pick<Community, 'cuid' | 'name' | 'slug' | 'is_full'> & { join_policy: 'open' };
+export type JoinableCommunity = Pick<Community, 'cuid' | 'name' | 'slug' | 'is_full' | 'joins_paused_until'> & { join_policy: 'open' };
 
 /**
  * The props of the page without access (Pages/Communities/NoAccess.tsx, #1561).

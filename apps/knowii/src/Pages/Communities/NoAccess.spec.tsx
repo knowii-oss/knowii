@@ -398,3 +398,30 @@ describe('the door of a community without a free place (#1910)', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 });
+
+describe('the door of a community during a pause of the joins (#1910)', () => {
+  const paused = {
+    cuid: 'c1',
+    name: 'Writers Club',
+    slug: 'writers-club',
+    join_policy: 'open',
+    joins_paused_until: '2031-01-06T13:05:27Z',
+  } as const;
+
+  it.each([
+    ['open', 'This page is for the members of Writers Club.'],
+    ['program', 'Only the members of the community can open it.'],
+  ] as const)('%s: whose page it is, until when nobody new can join, and the way out', (kind, reason) => {
+    render(
+      <AppDataProvider>
+        <NoAccessPage kind={kind} community={paused} />
+      </AppDataProvider>,
+    );
+
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    expect(screen.getByText(/^Nobody new can join Writers Club until Mon 6 Jan 2031, /)).toBeInTheDocument();
+    expect(screen.queryByText(/can join this community|Anyone/)).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Go to your communities' })).toBeInTheDocument();
+  });
+});

@@ -55,6 +55,7 @@ import {
   COMMUNITY_MEMBER_API_PATH,
   COMMUNITY_MEMBERSHIP_ACCESS_API_PATH,
   COMMUNITY_MEMBERSHIP_API_PATH,
+  COMMUNITY_JOIN_PAUSE_API_PATH,
   COMMUNITY_JOIN_POLICY_API_PATH,
   COMMUNITY_GETTING_STARTED_API_PATH,
   COMMUNITY_ONBOARDING_API_PATH,
@@ -342,6 +343,7 @@ import {
   communityJoinBlockSchema,
   communityJoinMetadataSchema,
   communityMemberSchema,
+  joinPausedMetadataSchema,
 } from '../types/member.schema';
 import { reactionEmojiSchema, reactionSummarySchema, whoReactedSchema } from '../types/reaction.schema';
 
@@ -577,6 +579,14 @@ export const knowiiApiClient = {
       apiRequest('patch', communityPath(COMMUNITY_JOIN_POLICY_API_PATH, communityCuid), communitySchema, couldNot('save this choice'), {
         join_policy: joinPolicy,
       }),
+    /**
+     * Nobody new can join by themselves for JOIN_PAUSE_DAYS days, from now, or people can join again (owner and admins, #1910). Returns the
+     * community, with the end in `joins_paused_until` during a pause.
+     */
+    pauseJoins: (communityCuid: string): Promise<ApiResult<Community>> =>
+      apiRequest('put', communityPath(COMMUNITY_JOIN_PAUSE_API_PATH, communityCuid), communitySchema, couldNot('start the pause')),
+    endJoinPause: (communityCuid: string): Promise<ApiResult<Community>> =>
+      apiRequest('delete', communityPath(COMMUNITY_JOIN_PAUSE_API_PATH, communityCuid), communitySchema, couldNot('end the pause')),
     /**
      * The setting "New members" (owner and admins, #1398, ADR 0083): the access groups that every new member gets and the
      * landing space
@@ -2006,7 +2016,8 @@ export const knowiiApiClient = {
        * The current person joins an open community by themselves, as a member (#1486). Every refusal is a 422 with its message.
        * `from` is the path of the page where the person pressed "Join". Returns the community as a member sees it, whether
        * the join hid the person from the member lists (#1396), and the path of the page to open after the join (#1398). The
-       * refusal of a person who is a member already holds that path too, in `landing` (#1883).
+       * refusal of a person who is a member already holds that path too, in `landing` (#1883), and the one of a pause its end, in
+       * `pausedUntil` (#1910).
        */
       join: async (communityCuid: string, from?: string): Promise<CommunityJoinResult> => {
         const result = await apiRequestWith(
@@ -2021,6 +2032,10 @@ export const knowiiApiClient = {
           return { ok: true, message: result.message, data: { community: result.data.data, metadata: result.data.metadata } };
         }
         const { metadata, ...refusal } = result;
+        const paused = joinPausedMetadataSchema.safeParse(metadata);
+        if (paused.success) {
+          return { ...refusal, pausedUntil: paused.data.until };
+        }
         const member = communityJoinMetadataSchema.pick({ landing: true }).safeParse(metadata);
         return member.success ? { ...refusal, landing: member.data.landing } : refusal;
       },
@@ -2514,8 +2529,8 @@ export const knowiiApiClient = {
   },
   inviteLinks: {
     /**
-     * What an invite link opens, for the person who has it (#1391, ADR 0062): the community, the state and `is_full`. A link
-     * that does not work gives one error (404).
+     * What an invite link opens, for the person who has it (#1391, ADR 0062): the community, the state, and why nobody can join
+     * now (`is_full`, `joins_paused_until`). A link that does not work gives one error (404).
      */
     open: (token: string): Promise<ApiResult<InviteLinkOpening>> =>
       apiRequest('get', inviteLinkTokenPath(token), inviteLinkOpeningSchema, couldNot('open the invite link')),

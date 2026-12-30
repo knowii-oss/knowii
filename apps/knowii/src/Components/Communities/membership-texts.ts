@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import type { CommunityJoinPolicy } from '@knowii/common';
-import { isolate } from '@knowii/common';
+import type { Community, CommunityJoinPolicy } from '@knowii/common';
+import { formatEventStart, isolate } from '@knowii/common';
 import { sentence } from '@/Components/ui';
 
 /**
@@ -28,6 +28,31 @@ export const JOIN_TO_COMMENT = 'Join to comment';
  */
 export const fullInWords = (communityName: string, hasLink = false): string =>
   `${isolate(communityName)} is full at the moment. You can join when there is a place.${hasLink ? ' Ask the person who sent you this link.' : ''}`;
+
+/**
+ * In the same places, while nobody new can join by themselves for some days (#1910). It says no reason.
+ *
+ * @param zone The time zone of the account, or null: the one of the browser. The words name it
+ */
+export const pausedInWords = (communityName: string, until: string, zone: string | null): string =>
+  `Nobody new can join ${isolate(communityName)} until ${formatEventStart(until, zone)}.`;
+
+/**
+ * What stands in the place of "Join" and of "Sign up" (#1910): the pause, or else that there is no free place. Null when a person can join
+ * now
+ *
+ * @param hasLink The person has an invite link, so there is somebody to ask about a place
+ */
+export function closedDoorWords(
+  { name, is_full: isFull, joins_paused_until: until }: Pick<Community, 'name' | 'is_full' | 'joins_paused_until'>,
+  zone: string | null,
+  hasLink = false,
+): string | null {
+  if (until !== undefined) {
+    return pausedInWords(name, until, zone);
+  }
+  return isFull === true ? fullInWords(name, hasLink) : null;
+}
 
 /**
  * The line under the "Join" button: what the members see, and that the join can be undone
@@ -72,12 +97,22 @@ export const ACCESS_ONCE = 'Your access for a number of days does not come back,
 /**
  * Whether a member who leaves can come back by themselves. A leave makes no join block (only a removal by a manager
  * does, and a member never has one: an invitation that they accept lifts it, and a join is refused with it), so in an
- * open community the person can join again: at any time, or when there is a place (#1910). Null when the policy is not known: no
- * sentence is better than a wrong one.
+ * open community the person can join again: at any time, when there is a place, or after a pause (#1910). Null when the policy is not
+ * known: no sentence is better than a wrong one.
  *
  * @param isFull The plan of the community has no free place now, or fewer places than people
+ * @param pausedUntil The end of a pause of the joins, in words. An invitation works before it, but not without a free place
  */
-export function comeBackSentence(joinPolicy: CommunityJoinPolicy | undefined, isFull = false): string | null {
+export function comeBackSentence(
+  joinPolicy: CommunityJoinPolicy | undefined,
+  isFull = false,
+  pausedUntil: string | null = null,
+): string | null {
+  if (joinPolicy === 'open' && pausedUntil !== null) {
+    return isFull
+      ? `You can join again when there is a place, but not before ${pausedUntil}.`
+      : `Nobody new can join until ${pausedUntil}. To come back before then, you need an invitation.`;
+  }
   if (joinPolicy === 'open') {
     return isFull ? 'You can join again when there is a place.' : 'You can join again at any time.';
   }

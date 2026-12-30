@@ -90,11 +90,14 @@ export const inviteLinkOpeningSchema = z.object({
   state: inviteLinkJoinStateSchema,
   // The community has no free place (#1910). Only in the state `join`
   is_full: z.literal(true).optional(),
+  // Until when nobody new can join (#1910), in the place of `is_full`. Only in the state `join`
+  joins_paused_until: z.string().optional(),
 });
 export type InviteLinkOpening = z.infer<typeof inviteLinkOpeningSchema>;
 
 /**
- * The props of the page of a link (Pages/InviteLinks/Show.tsx): the community, the state and `is_full` only, never the token.
+ * The props of the page of a link (Pages/InviteLinks/Show.tsx): the community, the state, and `is_full` or `joins_paused_until`,
+ * never the token.
  * `community` is null when the link does not work. WARNING: aligned with InviteLinkController.php
  */
 export interface InviteLinkPageProps {
@@ -104,6 +107,10 @@ export interface InviteLinkPageProps {
    * The community has no free place (#1910). Only in the state `join`
    */
   is_full?: true;
+  /**
+   * Until when nobody new can join (#1910), in the place of `is_full`. Only in the state `join`
+   */
+  joins_paused_until?: string;
 }
 
 /**

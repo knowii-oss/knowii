@@ -30,6 +30,8 @@ function renderSetting(value: Community = community, onSaved = vi.fn(), closed?:
   return onSaved;
 }
 
+// The status of the choice. The pause under it has a status of its own
+const saveStatus = () => screen.getAllByRole('status')[0]!;
 const byInvitation = () => screen.getByRole('radio', { name: /By invitation/ });
 const open = () => screen.getByRole('radio', { name: /Open/ });
 
@@ -46,8 +48,24 @@ describe('JoinPolicySetting (#1486, #1569)', () => {
     expect(byInvitation().closest('label')).toHaveTextContent('People join when the team invites them.');
     expect(open()).not.toBeChecked();
     expect(open()).toHaveAccessibleDescription('Anyone with an account can join this community and read its members-only spaces.');
-    expect(screen.getByRole('status')).toHaveTextContent('');
+    expect(saveStatus()).toHaveTextContent('');
   });
+
+  it.each(['open', 'invitation'] as const)(
+    'has "Nobody new for 7 days" under the choice, and gives its answer to the page: %s (#1910)',
+    async (join_policy) => {
+      const paused = { ...community, join_policy, joins_paused_until: '2031-01-06T13:05:27Z' };
+      vi.spyOn(knowiiApiClient.communities, 'pauseJoins').mockResolvedValue({ ok: true, message: '', data: paused });
+      const onSaved = renderSetting({ ...community, join_policy });
+      await userEvent.click(
+        within(screen.getByRole('region', { name: 'Who can join' })).getByRole('button', { name: 'Nobody new for 7 days' }),
+      );
+
+      expect(screen.getByRole('button', { name: 'End the pause' })).toBeInTheDocument();
+      expect(onSaved).toHaveBeenCalledExactlyOnceWith(paused);
+      expect(join_policy === 'open' ? open() : byInvitation()).toBeChecked();
+    },
+  );
 
   it('shows "Open" for an open community', () => {
     renderSetting({ ...community, join_policy: 'open' });
@@ -114,7 +132,7 @@ describe('JoinPolicySetting (#1486, #1569)', () => {
     );
 
     expect(update).toHaveBeenCalledWith('c1', 'open');
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
+    await waitFor(() => expect(saveStatus()).toHaveTextContent('Saved'));
     expect(onSaved).toHaveBeenCalledWith(saved);
     expect(open()).toBeChecked();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -136,11 +154,11 @@ describe('JoinPolicySetting (#1486, #1569)', () => {
     expect(update).toHaveBeenCalledWith('c1', 'invitation');
     expect(byInvitation()).toBeChecked();
     expect(screen.getByRole('group', { name: 'Who can join this community' })).toHaveAttribute('aria-busy', 'true');
-    expect(screen.getByRole('status')).toHaveTextContent('Saving');
+    expect(saveStatus()).toHaveTextContent('Saving');
 
     answer({ ok: true, message: '', data: saved });
 
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
+    await waitFor(() => expect(saveStatus()).toHaveTextContent('Saved'));
     expect(onSaved).toHaveBeenCalledWith(saved);
     expect(byInvitation()).toBeChecked();
     expect(byInvitation()).toHaveFocus();
@@ -158,7 +176,7 @@ describe('JoinPolicySetting (#1486, #1569)', () => {
 
     await userEvent.click(byInvitation());
 
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Failed to save who can join.'));
+    await waitFor(() => expect(saveStatus()).toHaveTextContent('Failed to save who can join.'));
     expect(readAgain).not.toHaveBeenCalled();
     expect(open()).toBeChecked();
     expect(onSaved).not.toHaveBeenCalled();
@@ -189,7 +207,7 @@ describe('JoinPolicySetting (#1486, #1569)', () => {
 
       expect(update).not.toHaveBeenCalled();
       expect(open()).toBeChecked();
-      expect(screen.getByRole('status')).toHaveTextContent('');
+      expect(saveStatus()).toHaveTextContent('');
     });
 
     it('a community by invitation keeps it and reads nothing, until the question before "Open": there is no way back', async () => {
@@ -212,7 +230,7 @@ describe('JoinPolicySetting (#1486, #1569)', () => {
       // From now on, the choice is off
       await waitFor(() => expect(byInvitation()).toHaveAttribute('aria-disabled', 'true'));
       expect(screen.getByText(closed.message)).toBeInTheDocument();
-      expect(screen.getByRole('status')).toHaveTextContent('Saved');
+      expect(saveStatus()).toHaveTextContent('Saved');
     });
 
     it('keeps the refusal when the notice of the page comes, and forgets it when the plan gives it again', async () => {
@@ -263,7 +281,7 @@ describe('JoinPolicySetting (#1486, #1569)', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent(closed.message);
       expect(readAgain).toHaveBeenCalledOnce();
       expect(screen.getAllByText(closed.message)).toHaveLength(1);
-      expect(screen.getByRole('status')).toHaveTextContent('');
+      expect(saveStatus()).toHaveTextContent('');
       expect(screen.getByRole('link', { name: /^See the plans/ })).toHaveAttribute('href', '/tests/plan');
       expect(byInvitation()).toHaveAccessibleDescription(`People join when the team invites them. ${closed.message}`);
       expect(open()).toBeChecked();
@@ -271,7 +289,7 @@ describe('JoinPolicySetting (#1486, #1569)', () => {
       update.mockResolvedValueOnce({ ok: true, message: '', data: community });
       await userEvent.click(byInvitation());
 
-      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
+      await waitFor(() => expect(saveStatus()).toHaveTextContent('Saved'));
       expect(screen.queryByRole('alert')).toBeNull();
       expect(byInvitation()).toBeChecked();
     });

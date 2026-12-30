@@ -571,6 +571,29 @@ describe('the plan in the community settings (#1910)', () => {
     }
   });
 
+  it('during a pause of the joins, the setting and the invite links say its end, and a press reads the community again (#1910)', async () => {
+    vi.spyOn(knowiiApiClient.communities.inviteLinks, 'list').mockResolvedValue({ ok: true, message: '', data: [] });
+    vi.spyOn(knowiiApiClient.communities, 'endJoinPause').mockResolvedValue({ ok: true, message: '', data: community });
+    render(
+      <AppDataProvider>
+        <CommunitySettingsPage
+          community={{ ...community, joins_paused_until: '2031-01-06T13:05:27Z' }}
+          permissions={{ ...permissions, canManageInviteLinks: true }}
+          currentRole="owner"
+          spaceGroups={[]}
+        />
+      </AppDataProvider>,
+    );
+    const ends = /Nobody new can join until Mon 6 Jan 2031, /;
+    expect(within(screen.getByRole('region', { name: 'Invite links' })).getByText(ends)).toBeInTheDocument();
+    const setting = within(screen.getByRole('region', { name: 'Who can join' }));
+    expect(setting.getByText(ends)).toBeInTheDocument();
+    vi.mocked(router.reload).mockClear();
+    await userEvent.click(setting.getByRole('button', { name: 'End the pause' }));
+
+    expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['community', 'closed_gates'] });
+  });
+
   it('says that the community is full at the members and at the links, and asks again when somebody comes or goes', async () => {
     const words =
       'All 5 places for members are in use. Nobody new can join, and everybody who is in stays. For more, you need a larger plan.';

@@ -64,7 +64,7 @@ const use = (cuid: string, name: string): InviteLinkUse => ({
   joined_at: '2026-11-23T09:00:00.000000Z',
 });
 
-function renderManager(isFull = false) {
+function renderManager(isFull = false, pausedUntil?: string) {
   return render(
     <AppDataProvider>
       <AccountTimeZoneProvider value="Europe/Brussels">
@@ -72,6 +72,7 @@ function renderManager(isFull = false) {
           communityCuid="c1"
           permissions={{ canManageAccessGroupMembers: true, canAssignMemberTags: true }}
           isFull={isFull}
+          pausedUntil={pausedUntil}
         />
       </AccountTimeZoneProvider>
       <Toaster />
@@ -119,6 +120,19 @@ describe('the invite links of a full community (#1910)', () => {
     await rowOf('Course buyers');
 
     expect(screen.queryByText(INVITE_LINK_WORDS.fullCommunity)).toBeNull();
+  });
+});
+
+describe('the invite links during a pause of the joins (#1910)', () => {
+  it.each([false, true])('say until when they let nobody in, and stay as they are; full: %s', async (isFull) => {
+    renderManager(isFull, '2031-01-06T13:05:27Z');
+    await rowOf('Course buyers');
+
+    expect(
+      screen.getByText('Nobody new can join until Mon 6 Jan 2031, 14:05 Central European Standard Time, also not with a link.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(INVITE_LINK_WORDS.fullCommunity)).toBeNull();
+    expect(screen.getByRole('button', { name: INVITE_LINK_WORDS.newLink })).toBeEnabled();
   });
 });
 

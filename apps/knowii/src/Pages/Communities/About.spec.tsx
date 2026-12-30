@@ -10,7 +10,7 @@ import { gettingStartedFixture } from '@/test-utils/getting-started';
 import { TEAM_SECTION_ID } from '@/Components/Communities/membership-texts';
 import CommunityAboutPage from './About';
 
-const shared = vi.hoisted(() => ({ features: ['programs'] }));
+const shared = vi.hoisted(() => ({ features: ['programs'], auth: { user: null as { time_zone: string } | null } }));
 vi.mock('@inertiajs/react', () => ({
   usePage: () => ({ props: shared }),
   Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
@@ -123,8 +123,9 @@ function renderPage(
   gettingStarted: GettingStarted | null = null,
   access: OwnAccess[] = [],
   isFull = false,
+  pausedUntil: string | null = null,
 ) {
-  render(
+  return render(
     <AppDataProvider>
       <CommunityAboutPage
         community={{ ...community, ...changes }}
@@ -135,6 +136,7 @@ function renderPage(
         access={access}
         gettingStarted={gettingStarted}
         is_full={isFull}
+        joins_paused_until={pausedUntil}
       />
     </AppDataProvider>,
   );
@@ -146,8 +148,30 @@ describe('CommunityAboutPage', () => {
     for (const event of ['community.members.changed', 'community.updated']) {
       vi.mocked(router.reload).mockClear();
       [...listeners].find(([name]) => name.endsWith(event))?.[1]();
-      expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['community', 'team', 'permissions', 'currentRole', 'is_full'] });
+      expect(router.reload).toHaveBeenCalledExactlyOnceWith({
+        only: ['community', 'team', 'permissions', 'currentRole', 'is_full', 'joins_paused_until'],
+      });
     }
+  });
+
+  it('says the end of a pause in the time zone of the account (#1910)', () => {
+    shared.auth.user = { time_zone: 'Asia/Tokyo' };
+    const { container } = renderPage('member', {}, { join_policy: 'open' }, null, [], false, '2031-01-06T13:05:27Z');
+    shared.auth.user = null;
+    expect(container).toHaveTextContent('Nobody new can join until Mon 6 Jan 2031, 22:05 Japan Standard Time.');
+  });
+
+  it.each([
+    [false, /^Nobody new can join until Mon 6 Jan 2031, \d\d:\d\d .+\. To come back before then, you need an invitation\.$/],
+    [true, /^You can join again when there is a place, but not before Mon 6 Jan 2031, \d\d:\d\d .+\.$/],
+  ])('says before a leave, on the page and in the question, that nobody new can join for now; full: %s (#1910)', async (isFull, words) => {
+    renderPage('member', {}, { join_policy: 'open' }, null, [], isFull, '2031-01-06T13:05:27Z');
+    const wayBack = (text: string | null) => /(Nobody new|You can join again).*$/.exec(text ?? '')?.[0];
+    expect(wayBack(screen.getByRole('region', { name: 'Leave the community' }).querySelector('p')!.textContent)).toMatch(words);
+    await userEvent.click(screen.getByRole('button', { name: 'Leave this community' }));
+
+    expect(wayBack(screen.getByRole('dialog').querySelector('p')!.textContent)).toMatch(words);
+    expect(screen.queryByText(/at any time/)).toBeNull();
   });
 
   it.each([
@@ -214,7 +238,10 @@ describe('CommunityAboutPage', () => {
   it('loads "Your access", the team and the own role again with the navigation, also what an ended connection missed', () => {
     renderPage('member');
     // CommunityShell.spec.tsx has the live event and the connection that comes back
-    expect(screen.getByTestId('shell')).toHaveAttribute('data-tree-props', 'access,team,permissions,currentRole,is_full');
+    expect(screen.getByTestId('shell')).toHaveAttribute(
+      'data-tree-props',
+      'access,team,permissions,currentRole,is_full,joins_paused_until',
+    );
   });
 
   it('says to the member which groups they have and why (#1452)', () => {

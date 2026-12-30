@@ -64,6 +64,9 @@ describe('inviteLinkSchema (#1391)', () => {
     expect(inviteLinkOpeningSchema.parse(opening)).toEqual(opening);
     // A community without a free place (#1910)
     expect(inviteLinkOpeningSchema.parse({ ...opening, is_full: true })).toEqual({ ...opening, is_full: true });
+    // During a pause of the joins
+    const paused = { ...opening, joins_paused_until: '2031-01-06T13:05:27Z' };
+    expect(inviteLinkOpeningSchema.parse(paused)).toEqual(paused);
     expect(inviteLinkOpeningSchema.safeParse({ ...opening, state: 'unusable' }).success).toBe(false);
   });
 });

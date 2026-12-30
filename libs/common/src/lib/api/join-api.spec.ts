@@ -86,6 +86,39 @@ describe('the joins and the page after a join (#1398)', () => {
     }
   });
 
+  it('gives the end of a pause of the joins with its refusal, and nothing of an answer that has another form (#1910)', async () => {
+    const refused = async (metadata: unknown) => {
+      answer({ message: 'Nobody new can join Atlas until 6 January 2031, 13:05.', metadata }, 422);
+      return knowiiApiClient.communities.members.join('c1');
+    };
+    const until = '2031-01-06T13:05:27Z';
+    expect(await refused({ reason: 'joins_paused', until })).toMatchObject({ ok: false, status: 422, pausedUntil: until });
+    for (const metadata of [undefined, { reason: 'joins_paused' }, { reason: 'other', until }]) {
+      expect(await refused(metadata)).not.toHaveProperty('pausedUntil');
+    }
+  });
+
+  it('starts and ends a pause of the joins without a body, and reads its end on the community (#1910)', async () => {
+    const until = '2031-01-06T13:05:27Z';
+    const started = answer({ message: 'Nobody new can join for 7 days', data: { ...COMMUNITY, joins_paused_until: until } }, 200);
+    expect(await knowiiApiClient.communities.pauseJoins('c1')).toMatchObject({ ok: true, data: { joins_paused_until: until } });
+    expect(requestOf(started).path).toBe('/api/v1/communities/c1/join-pause');
+    expect(requestOf(started).init.method).toBe('PUT');
+    expect(requestOf(started).init.body).toBeUndefined();
+
+    const ended = answer({ message: 'People can join again', data: COMMUNITY }, 200);
+    const result = await knowiiApiClient.communities.endJoinPause('c1');
+    expect(result.ok && result.data.joins_paused_until).toBeUndefined();
+    expect(result.ok).toBe(true);
+    expect(requestOf(ended).path).toBe('/api/v1/communities/c1/join-pause');
+    expect(requestOf(ended).init.method).toBe('DELETE');
+
+    // When the server fails, the words are the ones of the button
+    answer({}, 500);
+    expect(await knowiiApiClient.communities.pauseJoins('c1')).toMatchObject({ message: 'We could not start the pause. Try again.' });
+    expect(await knowiiApiClient.communities.endJoinPause('c1')).toMatchObject({ message: 'We could not end the pause. Try again.' });
+  });
+
   it('reads the page after the join only as a path of slugs and of the words of the routes', () => {
     const parse = (landing: unknown) => communityJoinMetadataSchema.safeParse({ hidden_from_member_list: false, landing }).success;
 

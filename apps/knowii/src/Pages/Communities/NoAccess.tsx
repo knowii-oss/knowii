@@ -14,7 +14,7 @@ import {
   NO_ACCESS_TITLE,
   noAccessReason,
   openCommunityReason,
-  PROGRAM_LINK_FULL_REASON,
+  PROGRAM_LINK_CLOSED_REASON,
   PROGRAM_LINK_REASON,
   programLinkTitle,
 } from '@/Components/Communities/no-access-texts';
@@ -24,6 +24,9 @@ import { pageTitle } from '@/page-title';
 
 // The link and the button of the next step: 44 px high on a phone (WCAG 2.5.8, like the other links outside running text)
 const NEXT_STEP_TARGET = 'touch-target';
+
+// Nobody can join now (#1910): no free place, or a pause of the joins
+const isClosed = (community: JoinableCommunity): boolean => community.is_full === true || community.joins_paused_until !== undefined;
 
 /**
  * The page without access (#1561): a signed-in person who is not a member opens a page of a community that is for its
@@ -61,7 +64,7 @@ function OpenDoor({ community }: { community: JoinableCommunity }) {
       <NoAccessPanel
         icon={<FaLock />}
         title={NO_ACCESS_TITLE}
-        reason={openCommunityReason(community.name, community.is_full)}
+        reason={openCommunityReason(community.name, isClosed(community))}
         className="mx-auto mt-6 max-w-3xl"
       >
         {/* The server chooses the page after the join: this one, when it is in a space that the new member reads, else the first page of the community */}
@@ -100,7 +103,7 @@ function ProgramLink({ community }: { community: JoinableCommunity }) {
       <NoAccessPanel
         icon={<FaRoute />}
         title={title}
-        reason={community.is_full === true ? PROGRAM_LINK_FULL_REASON : PROGRAM_LINK_REASON}
+        reason={isClosed(community) ? PROGRAM_LINK_CLOSED_REASON : PROGRAM_LINK_REASON}
         className="mx-auto max-w-3xl sm:mt-6"
       >
         <div className="max-w-full max-sm:w-full [&_button]:min-h-11">

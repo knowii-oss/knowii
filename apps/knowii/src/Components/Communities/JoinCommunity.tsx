@@ -4,24 +4,25 @@ import type { Community, JoinableCommunity, ToastMessage } from '@knowii/common'
 import { knowiiApiClient, LOGIN_URL, REGISTER_URL, USER_PROFILE_URL, useAppData, useTypedPage } from '@knowii/common';
 import { FaDoorOpen } from 'react-icons/fa6';
 import { isPlainRefusal, isServerFailure } from '@/Components/Spaces/refused-reload';
-import { Button, cn, focusInView, LinkButton, Spinner } from '@/Components/ui';
+import { Button, cn, focusInView, LinkButton, Spinner, useAccountTimeZone } from '@/Components/ui';
 import { pageTitle } from '@/page-title';
 import {
-  fullInWords,
+  closedDoorWords,
   HIDDEN_FROM_MEMBER_LIST,
   JOIN_NOTE,
   joinedMessage,
   joinLabel,
   MEMBER_LIST_SECTION_ID,
   MEMBER_LIST_SETTING_LINK,
+  pausedInWords,
   signUpToJoinLabel,
 } from './membership-texts';
 import { NO_ACCESS_BY_INVITATION, PROGRAM_LINK_NOT_FOUND } from './no-access-texts';
 
 // A label with the name of the community wraps at a phone width
 const WRAPPING_LABEL = 'h-auto min-h-10 max-w-full py-2 text-left whitespace-normal wrap-anywhere';
-// The sentence of a full community holds its name, which can be one long word
-const FULL_SENTENCE = 'text-sm wrap-anywhere';
+// The sentence in the place of "Join" holds the name of the community, which can be one long word
+const CLOSED_SENTENCE = 'text-sm wrap-anywhere';
 
 export interface JoinCommunityProps {
   community: Community | JoinableCommunity;
@@ -62,7 +63,8 @@ function joinToast(communityName: string, hidden: boolean, programNotFound: bool
  * when the member now reads it, else the page after the join opens (#1398), and the focus goes to that page: the button
  * is not there anymore.
  *
- * When the plan of the community has no free place any more (#1910), `onFull` gets the sentence of the server.
+ * When the plan of the community has no free place any more, or when nobody new can join for some days (#1910), `onClosed` gets the
+ * sentence for the place of the button.
  *
  * The button stays enabled while it works (aria-busy and a guard): a disabled button loses the keyboard focus.
  */
@@ -71,9 +73,10 @@ function JoinButton({
   label,
   focusAfterJoin,
   fromProgramLink = false,
-  onFull,
-}: JoinCommunityProps & { onFull: (words: string) => void }) {
+  onClosed,
+}: JoinCommunityProps & { onClosed: (words: string) => void }) {
   const { showToast } = useAppData();
+  const zone = useAccountTimeZone();
   const id = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -97,7 +100,11 @@ function JoinButton({
     setBusy(false);
     // The answer of a join can get lost: the next press learns that the person is a member, and goes on as after a join (#1883)
     if (!result.ok && !('landing' in result)) {
-      (result.isOfPlan ? onFull : setError)(result.message);
+      if ('pausedUntil' in result) {
+        onClosed(pausedInWords(community.name, result.pausedUntil, zone));
+      } else {
+        (result.isOfPlan ? onClosed : setError)(result.message);
+      }
       return;
     }
     const { landing, hidden_from_member_list: hidden } = result.ok
@@ -159,20 +166,21 @@ function JoinButton({
  * invitation, both read that it is by invitation, with no button: an account does not let them in (#1578), and a member
  * signs in with the "Sign in" of the top bar (#1594). Shows nothing for a member.
  *
- * A community without a free place (#1910) says so in the place of the buttons, so nobody makes an account for nothing. When the last
- * place goes while the page is open, the sentence of the refused join stands in the place of "Join", with its focus, and the page loads
- * again: another way in and the text around then say the same.
+ * A community without a free place, or with a pause of the joins (#1910), says so in the place of the buttons, so nobody makes an account
+ * for nothing. When that comes while the page is open, the sentence of the refused join stands in the place of "Join", with its focus, and
+ * the page loads again: another way in and the text around then say the same.
  *
  * A person whom a manager removed also sees "Join"; the server refuses the join, and its message shows under the button.
  */
 export function JoinCommunity({ community, label, focusAfterJoin, fromProgramLink }: JoinCommunityProps) {
   const user = useTypedPage().props.auth.user;
+  const zone = useAccountTimeZone();
   const [refusal, setRefusal] = useState<string | null>(null);
-  const fullSentence = useRef<HTMLParagraphElement>(null);
+  const closedSentence = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     // The button that had the focus is gone. A person who writes somewhere else by now stays there
     if (refusal !== null && document.activeElement === document.body) {
-      fullSentence.current?.focus();
+      closedSentence.current?.focus();
     }
   }, [refusal]);
 
@@ -184,10 +192,12 @@ export function JoinCommunity({ community, label, focusAfterJoin, fromProgramLin
     return <p className="text-sm">{NO_ACCESS_BY_INVITATION}</p>;
   }
 
-  if (refusal !== null || community.is_full === true) {
+  // Until the page loaded again, the refusal knows more
+  const closed = closedDoorWords(community, zone) ?? refusal;
+  if (closed !== null) {
     return (
-      <p ref={fullSentence} tabIndex={-1} className={FULL_SENTENCE}>
-        {refusal ?? fullInWords(community.name)}
+      <p ref={closedSentence} tabIndex={-1} className={CLOSED_SENTENCE}>
+        {closed}
       </p>
     );
   }
@@ -205,9 +215,11 @@ export function JoinCommunity({ community, label, focusAfterJoin, fromProgramLin
     );
   }
 
-  const showAsFull = (words: string) => {
+  const showAsClosed = (words: string) => {
     setRefusal(words);
     router.reload({
+      // The page knows more now, also that people can join again
+      onSuccess: () => setRefusal(null),
       // The page without access is a 403 answer too: the router takes it, and only a plain error changes nothing
       onHttpException: (response) => (isPlainRefusal(response) || isServerFailure(response) ? false : undefined),
       onNetworkError: () => false,
@@ -215,6 +227,12 @@ export function JoinCommunity({ community, label, focusAfterJoin, fromProgramLin
   };
 
   return (
-    <JoinButton community={community} label={label} focusAfterJoin={focusAfterJoin} fromProgramLink={fromProgramLink} onFull={showAsFull} />
+    <JoinButton
+      community={community}
+      label={label}
+      focusAfterJoin={focusAfterJoin}
+      fromProgramLink={fromProgramLink}
+      onClosed={showAsClosed}
+    />
   );
 }
