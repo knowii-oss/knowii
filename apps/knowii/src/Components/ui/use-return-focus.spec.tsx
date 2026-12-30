@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Dialog } from './Dialog';
 import { Drawer } from './Drawer';
+import { useFocusAfterRender } from './use-focus-after-render';
 import { RETURN_DELAY_MS, useFocusAfterEmptyBox, useReturnFocus } from './use-return-focus';
 
 function Harness({ open }: { open: boolean }) {
@@ -98,6 +99,54 @@ describe('useReturnFocus (#1301)', () => {
     focus.mockRestore();
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Spaces' })).toHaveFocus());
+  });
+
+  // The code that waits for the end of a window moves the focus then. On a busy machine, the panel can leave the page in the same turn
+  // or later, and its opener must not take the focus
+  describe('a dialog that closed and gives the focus to another place', () => {
+    function Page({ when }: { when: 'same turn' | 'before' | 'after' }) {
+      const [open, setOpen] = useState(false);
+      const focusAfterRender = useFocusAfterRender();
+      const goTo = () => focusAfterRender(() => document.getElementById('step'));
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Publish
+          </button>
+          <button type="button" id="step">
+            Step b
+          </button>
+          <Dialog
+            open={open}
+            onClose={() => setOpen(false)}
+            title="Publish it?"
+            onAfterClose={() => {
+              if (when === 'before') {
+                document.getElementById('step')?.focus();
+              } else if (when === 'same turn') {
+                goTo();
+              } else {
+                window.setTimeout(goTo, 0);
+              }
+            }}
+          >
+            <button type="button" onClick={() => setOpen(false)}>
+              Go back
+            </button>
+          </Dialog>
+        </>
+      );
+    }
+
+    it.each(['before', 'same turn', 'after'] as const)('leaves it there: %s', async (when) => {
+      render(<Page when={when} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Go back' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await act(() => new Promise((done) => setTimeout(done, RETURN_DELAY_MS + 50)));
+
+      expect(screen.getByRole('button', { name: 'Step b' })).toHaveFocus();
+    });
   });
 
   describe('when the opener leaves the page with the box of an empty list', () => {

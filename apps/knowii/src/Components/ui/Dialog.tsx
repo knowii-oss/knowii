@@ -1,15 +1,16 @@
 import type { FocusEvent, ReactNode } from 'react';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { Dialog as HeadlessDialog, DialogBackdrop, DialogPanel, DialogTitle, Description, Transition, useClose } from '@headlessui/react';
+import { DialogBackdrop, DialogPanel, DialogTitle, Description, Transition, useClose } from '@headlessui/react';
 import { FaXmark } from 'react-icons/fa6';
 import type { ButtonProps } from './Button';
 import { Button } from './Button';
 import { cn } from './cn';
 import { openAtTitle, reserveFooterSpace, revealNewErrors, watchPlaceOfMessages } from './dialog-scroll';
 import { hasContent } from './has-content';
+import { PanelRoot } from './PanelRoot';
 import { useAskBeforeReload } from './use-ask-before-reload';
 import { useFirstFocus } from './use-first-focus';
-import { KeepFocusInNextDialog, useReturnFocus } from './use-return-focus';
+import { useReturnFocus } from './use-return-focus';
 
 export type DialogSize = 'sm' | 'md' | 'lg';
 
@@ -208,8 +209,7 @@ export function Dialog({
         onAfterClose?.();
       }}
     >
-      <HeadlessDialog onClose={requestClose} className="relative z-50">
-        <KeepFocusInNextDialog />
+      <PanelRoot onClose={requestClose} className="relative z-50">
         <DialogBackdrop
           transition
           className="fixed inset-0 bg-black/70 transition-opacity duration-200 ease-out data-closed:opacity-0 motion-reduce:transition-none"
@@ -294,7 +294,7 @@ export function Dialog({
             }
           />
         )}
-      </HeadlessDialog>
+      </PanelRoot>
     </Transition>
   );
 }

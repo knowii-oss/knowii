@@ -1,7 +1,8 @@
 import type { KeyboardEvent, PointerEvent } from 'react';
 import { useRef } from 'react';
-import { Dialog as HeadlessDialog, DialogBackdrop, DialogPanel, DialogTitle, Transition } from '@headlessui/react';
+import { DialogBackdrop, DialogPanel, DialogTitle, Transition } from '@headlessui/react';
 import { FaArrowUpRightFromSquare, FaChevronLeft, FaChevronRight, FaXmark } from 'react-icons/fa6';
+import { PanelRoot } from './PanelRoot';
 import { useReturnFocus } from './use-return-focus';
 
 export interface ViewerImage {
@@ -71,7 +72,7 @@ export function ImageViewer({ open, images, index, onIndexChange, onClose }: Ima
 
   return (
     <Transition show={open && image !== undefined}>
-      <HeadlessDialog onClose={onClose} className="relative z-50">
+      <PanelRoot onClose={onClose} className="relative z-50">
         <DialogBackdrop
           transition
           className="fixed inset-0 bg-black/90 transition-opacity duration-200 ease-out data-closed:opacity-0 motion-reduce:transition-none"
@@ -146,7 +147,7 @@ export function ImageViewer({ open, images, index, onIndexChange, onClose }: Ima
             {image?.alt}
           </p>
         </DialogPanel>
-      </HeadlessDialog>
+      </PanelRoot>
     </Transition>
   );
 }

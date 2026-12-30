@@ -131,29 +131,3 @@ export function useFocusAfterEmptyBox(list: RefObject<HTMLElement | null>, isEmp
     }
   }, [list, isEmpty]);
 }
-
-/**
- * Put it in a panel that can close while another dialog opens: a press in a drawer that opens a question. When the transition
- * of the panel ends, Headless UI gives the focus to the opener of the panel, whatever has it then. The focus stays in the
- * dialog that is open.
- */
-export function KeepFocusInNextDialog(): null {
-  useEffect(
-    () => () => {
-      const active = document.activeElement;
-      if (!(active instanceof HTMLElement) || !active.closest('[role="dialog"]')) {
-        return;
-      }
-      // Headless UI moves the focus in a microtask of the same turn: the second one here comes after it
-      queueMicrotask(() =>
-        queueMicrotask(() => {
-          if (active.isConnected && document.activeElement !== active) {
-            active.focus({ preventScroll: true });
-          }
-        }),
-      );
-    },
-    [],
-  );
-  return null;
-}
