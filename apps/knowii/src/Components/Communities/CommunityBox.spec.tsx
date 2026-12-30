@@ -48,17 +48,39 @@ describe('A community of the start page (#1580)', () => {
     expect(link).toHaveClass('focus-visible:outline-2', 'focus-visible:-outline-offset-2');
   });
 
-  it('has the description and the visibility in the card, and only the name in the row', () => {
+  it('has the description in the card, and not in the row', () => {
     show();
 
-    for (const text of ['We swap seeds.', 'Public']) {
-      expect(inCard(text)).toBe(true);
-      expect(inRow(text)).toBe(false);
-    }
+    expect(inCard('We swap seeds.')).toBe(true);
+    expect(inRow('We swap seeds.')).toBe(false);
     expect(screen.getByText('We swap seeds.')).toHaveClass('line-clamp-2');
     expect(screen.queryByText('Only you')).toBeNull();
-    // The color of the icon is not the only sign of it: in the row the icons have one color
-    expect(screen.getByRole('heading', { level: 3 }).querySelector('svg')?.parentElement).toHaveClass('max-md:[&_svg]:text-muted');
+  });
+
+  // The word was away under 960 px, so also with a zoom of 200 %, and a color of the icon took its place (#1602)
+  it.each([
+    ['private', 'Private'],
+    ['public', 'Public'],
+  ] as const)('says "%s" in a word at each width, not with a color or a box', (visibility, word) => {
+    show({ visibility });
+
+    expect(inCard(word)).toBe(true);
+    expect(inRow(word)).toBe(true);
+    expect(screen.getByText(word)).toHaveClass('text-muted');
+    expect(screen.getByText(word).className).not.toMatch(/\b(bg|border|rounded|px)-/);
+  });
+
+  it('has the same icon for each visibility, in the color of a muted text', () => {
+    const icons = (['personal', 'private', 'public'] as const).map((visibility) => {
+      const { container, unmount } = render(<CommunityBox community={community({ visibility })} link="/communities/garden" />);
+      const icon = container.querySelector('h3 svg')!;
+      expect(icon).toHaveClass('text-muted');
+      const { outerHTML } = icon;
+      unmount();
+      return outerHTML;
+    });
+
+    expect(new Set(icons).size).toBe(1);
   });
 
   it('says in the row who sees the personal community', () => {

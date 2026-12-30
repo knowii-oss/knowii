@@ -22,9 +22,8 @@ import {
   useSocket,
 } from '@knowii/common';
 import { breadcrumbHome } from '../../Components/BreadcrumbHome';
-import ResourceIcon from '@/Components/Resources/ResourceIcon';
+import { PRODUCT_ICONS } from '@/Components/product-icons';
 import { ResourceCard } from '@/Components/Resources/ResourceCard';
-import CommunityMembersIcon from '@/Components/Communities/CommunityMembersIcon';
 import { GettingStartedCard } from '@/Components/Communities/GettingStartedCard';
 import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
 import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
@@ -251,7 +250,10 @@ export default function CommunityPage(props: Props) {
             {/* Recent resources: only where a resource can be */}
             {hasResourcesSpace && (
               <Card aria-labelledby="recent-resources-title" className="overflow-hidden">
-                <CardHeader title={<span id="recent-resources-title">Recent resources</span>} icon={<ResourceIcon />} />
+                <CardHeader
+                  title={<span id="recent-resources-title">Recent resources</span>}
+                  icon={<PRODUCT_ICONS.resource aria-hidden="true" />}
+                />
                 <CardBody>
                   {recentResources.length > 0 ? (
                     <ul className="flex flex-col gap-3">
@@ -280,7 +282,7 @@ export default function CommunityPage(props: Props) {
           {!isPersonal && (
             <div className="flex flex-col gap-6 lg:h-full lg:w-1/5">
               <Card aria-labelledby="members-title">
-                <CardHeader title={<span id="members-title">Members</span>} icon={<CommunityMembersIcon />} />
+                <CardHeader title={<span id="members-title">Members</span>} icon={<PRODUCT_ICONS.members aria-hidden="true" />} />
                 <CardBody className="flex flex-col gap-2">
                   {props.community.member_count !== undefined && (
                     <p>

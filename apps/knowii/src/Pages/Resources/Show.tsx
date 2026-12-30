@@ -29,7 +29,7 @@ import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
 import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
 import { FaTrash } from 'react-icons/fa6';
 import { breadcrumbHome } from '../../Components/BreadcrumbHome';
-import ResourceIcon from '@/Components/Resources/ResourceIcon';
+import { PRODUCT_ICONS } from '@/Components/product-icons';
 import type { CapturedArticleData } from '@/Components/Resources/CapturedArticle';
 import { CapturedArticle } from '@/Components/Resources/CapturedArticle';
 import { ResourceChangesForm } from '@/Components/Resources/ResourceChangesForm';
@@ -143,7 +143,7 @@ export default function ResourcePage(props: Props) {
           href: route(SPACE_URL, { communitySlug: community.slug, spaceSlug: space.slug }),
           icon: <span aria-hidden="true">{space.emoji || SPACE_TYPE_LABELS[space.type].emoji}</span>,
         },
-    { label: name, icon: <ResourceIcon /> },
+    { label: name, icon: <PRODUCT_ICONS.resource aria-hidden="true" /> },
   ];
 
   return (

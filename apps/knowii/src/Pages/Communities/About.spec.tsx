@@ -131,6 +131,17 @@ function renderPage(
 }
 
 describe('CommunityAboutPage', () => {
+  it.each([
+    ['private', 'Private'],
+    ['public', 'Public'],
+  ] as const)('says "%s" in a word, without a color of its own (#1602)', (visibility, word) => {
+    renderPage('member', {}, { visibility });
+
+    const details = screen.getByText('Visibility').parentElement!;
+    expect(details).toHaveTextContent(new RegExp(`^Visibility${word}`));
+    expect(details.innerHTML).not.toMatch(/text-(success|warning|secondary|danger)/);
+  });
+
   it('shows the details, the team and what moderators can do (#1135)', () => {
     renderPage('member');
 
