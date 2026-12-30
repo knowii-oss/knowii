@@ -2576,7 +2576,7 @@ export const knowiiApiClient = {
     gettingStarted: (): Promise<ApiResult<GettingStarted[]>> =>
       apiRequest('get', USER_GETTING_STARTED_API_PATH, z.array(gettingStartedSchema), couldNot('load the first steps')),
     /**
-     * "My events" of the current member (#1515): the events that they answered Yes or Replay only and the ones they host,
+     * "Your events" of the current member (#1515): the events that they answered Yes or Replay only and the ones they host,
      * in all their communities. `upcoming`: their drafts first, then the next start first. `past`: the newest start
      * first. Each event carries its space and its community. No description in a list.
      */

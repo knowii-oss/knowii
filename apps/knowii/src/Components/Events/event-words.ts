@@ -14,7 +14,7 @@ const members = (count: number) => (count === 1 ? '1 member' : `${count} members
 /**
  * The words of the screens of events (#1514, #1515, ADR 0053), in one place. A text marked [Q] is a text where the
  * design is silent: the owner confirmed these words on 2026-11-20. A text marked [W] is a text of the screens of the
- * answers, of the calendar file and of "My events" (#1515) that the design does not give: a proposal that waits for the
+ * answers, of the calendar file and of "Your events" (#1515) that the design does not give: a proposal that waits for the
  * owner. A word changes here, and nowhere else. The specs read these values. The [W] words of slice E3 (#1516: after the
  * event, and "cancel it first") are proposals too; the sentence about the agreement of the people in a recording is the
  * one that the owner approved on 2026-11-17.
@@ -361,7 +361,7 @@ export const EVENT_WORDS = {
   youHost: 'You host',
   // [W] The line above the title of a row: "Example community, Office hours", or the space alone in one community
   myEventsContext: (community: string | null, space: string) => (community === null ? space : `${isolate(community)}, ${isolate(space)}`),
-  // [W] The texts of the two empty lists of "My events"
+  // [W] The texts of the two empty lists of "Your events"
   myEventsEmptyUpcomingDescription: 'The events that you answer Yes or Replay only, and the events that you host, show here.',
   myEventsEmptyPastDescription: 'Your events that ended show here.',
 } as const;

@@ -313,7 +313,7 @@ export function EventActions({ community, space, event, permissions, deleteReade
         onConfirm={() => setState('cancel', 'cancelled', EVENT_WORDS.eventCancelled)}
       />
       {/* A published event that members still expect (#1516, design 7.2 point 3): the server refuses its delete, so
-          "Delete" offers the cancel, which shows on the page, in "My events" and in the calendar file. It names no member
+          "Delete" offers the cancel, which shows on the page, in "Your events" and in the calendar file. It names no member
           and gives no count */}
       <ConfirmDialog
         open={confirming === 'cancel-first'}

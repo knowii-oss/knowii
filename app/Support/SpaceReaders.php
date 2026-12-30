@@ -14,7 +14,7 @@ use Illuminate\Database\Query\JoinClause;
  * 0053): the owner of the community or a row in `community_members`; then the owner, and for the others a space that is
  * not "groups", an admin, or a member of an access group of the space or of its space group (ADR 0025, ADR 0041). A public
  * space of a personal community is read by its owner, and by nobody else (ADR 0044). A person who is not a member never
- * passes, also in a public space: the answers that count and "My events" are for members.
+ * passes, also in a public space: the answers that count and "Your events" are for members.
  *
  * Its uses: `EventAnswer::scopeOfReaders` (the user is a column of each row of the answers), `Event::scopeReadableBy` (one
  * user), `ModerationCase::scopeDecidableBy` (one moderator, #1394), `ModerationCases` and `ItemReaders`. SpaceReadersTest

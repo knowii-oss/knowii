@@ -1,6 +1,6 @@
 # The way home, the menus, the footer and the writing fields (2026-12-29)
 
-Status: Accepted (2026-12-29); slices S1, W1, W2 and W3 built. Tracking issues: #1580 (the menus, the names, the footer), #1581 (the writing fields).
+Status: Accepted (2026-12-29); every slice built (S1 and S2, W1 to W3). Tracking issues: #1580 (the menus, the names, the footer), #1581 (the writing fields).
 
 A member is one press away from their start page, on every page. A menu holds one kind of thing. A page has one name. A person who writes sees the text, the button and who reads it, also with the keyboard of a phone open.
 
@@ -12,12 +12,14 @@ Every text between quotes is a word of the screen. "A phone" is a window under 9
 2. **The path under the header.** On a phone a member does not see its first step "Home": the header has it. Two other steps then fit in the line. A longer path shows its last step, after "Show the full path", which stands for the ones before. A path that holds only the title of the page goes away there. From 960 px the path is complete, and the page actions stand together at the end of the bar.
 3. **The user menu** has everything about the person, in three groups. First "Notifications", "Your events", "Your programs" (for a person who started one) and "Your reports". Then "Account settings", "Notification settings", "Use the dark theme" and "Help". Then "Log out". A visitor keeps the button of the theme in the header.
 4. **The bars icon** opens the spaces of a community, and nothing else.
-5. **The header has room for one more control.** "Home" and at most three controls fit in one row at 320 px. "Search" of a community (#123) is the third one, before the bell.
-6. **The footer.** The full footer, with the newsletter form, is on `/` only. Every other page has a compact one: "Help", the links of the instance, "Contact us", the legal pages, "Report content" for who needs it, "Source code", and the line of the publisher. A chat space on a phone has it behind "About this space"; an open conversation on a phone has none, the page of all conversations has it.
-7. **The start page** is "Home" in the header, in the path, in the tab and in its title. "Your communities" stands above "Your programs". On a phone a community is a row of 56 px with its name, on a wide screen a card about 110 px high with two lines of its description. The search and the filter show from 12 communities.
-8. **"Help"** is a page of the application, `/help`, for everybody. For a member it names the team of each community. It needs no setting.
-9. **The names.** "Account settings" and "Notification settings" are two tabs. "API tokens" is the last part of the account page. The addresses stay.
-10. **The contact page and the legal pages** show the header of a member to a member.
+5. **The header has room for one more control.** "Home" and at most three controls fit in one row at 320 px. "Search" of a community (#123) is the third one, before the bell. With large text, the word "Home" makes room first; a control that still has no room goes to a second row, and the page never gets wider than the window.
+6. **A person without a verified address** sees only what opens for them: the mark and "Home" lead to `/`, there is no bell, the theme stays in the header, and the user menu has "Account settings", "Help" and "Log out".
+7. **The footer.** The full footer, with the newsletter form, is on `/` only. Every other page has a compact one: "Help", the links of the instance, "Contact us", the legal pages, "Report content" for who needs it, "Source code", and the line of the publisher. A chat space on a phone has it behind "About this space"; an open conversation on a phone has none, the page of all conversations has it.
+8. **The start page** is "Home" in the header, in the path, in the tab and in its title. "Your communities" stands above "Your programs". On a phone a community is a row of 56 px with its name, on a wide screen a card about 110 px high with two lines of its description. The search and the filter show from 12 communities.
+9. **"Help"** is a page of the application, `/help`, for everybody: a visitor, a person without a verified address, a person without a shared community, a member and an owner read other parts of it, and each link opens for its reader. It is two presses away from every page. It names no community and says nothing about prices or plans. It needs no setting.
+10. **The names.** "Account settings" and "Notification settings" are two tabs. "API tokens" is the last part of the account page. The addresses stay. The tab of the browser names the page or the item, its space and its community, so two pages never share one.
+11. **The form of the profile** asks before a link, "Log out" or a reload loses its changes. The password and the setup of the second factor keep their fields without a question.
+12. **The contact page and the legal pages** show the header of a member to a member.
 
 This changes three designs: "Your programs" is in the user menu, not in the main menu ([programs](../programs/design.md)); "Notifications" takes the place of "Catch up" in the user menu, and the card stays ([notifications](../notifications/design.md)); the start page says "Your communities" ([onboarding](../onboarding/design.md)).
 
@@ -69,7 +71,7 @@ This changes three designs: "Your programs" is in the user menu, not in the main
 
 | #   | Rule                                                                                                                                     | Test                                      |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| 1   | A page has one name: menu, path, tab and title use the same word                                                                         | S2: `page-names.spec.ts`                  |
+| 1   | A page has one name: menu, path, tab and title use the same word                                                                         | `page-names.spec.ts`                      |
 | 2   | The header has "Home" and at most three controls for a member. A new entry goes in the user menu or in the drawer of the community       | `AppLayout.spec.tsx`                      |
 | 3   | The bars icon means "the spaces of this community"                                                                                       | `AppLayout.spec.tsx`                      |
 | 4   | The full footer is on `/` only                                                                                                           | `Footer.spec.tsx`                         |
@@ -84,10 +86,8 @@ This changes three designs: "Your programs" is in the user menu, not in the main
 | S1    | The way home, the user menu, the compact footer, the start page | Built |
 | W1    | The field: font, help, the fold on a phone, labels, one Enter   | Built |
 | W2    | Ctrl+Enter                                                      | Built |
-| S2    | "Help", the names of the pages of the account                   |       |
+| S2    | "Help", the names of the pages of the account                   | Built |
 | W3    | Who reads                                                       | Built |
-
-Until S2, the user menu keeps "My events", "Edit profile" and "API tokens", and has no "Help".
 
 ## 5. Not part of this design
 

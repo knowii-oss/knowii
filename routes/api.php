@@ -157,7 +157,7 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
         Route::delete(ApiRoutes::USER_IDENTITY, [UserIdentityApiController::class, 'destroy'])->middleware('ability:identities:write')->middleware('action.proof');
         // What the sign-in provider says the member owns (#1386, ADR 0047): own data only, the ability is not in the default set
         Route::get(ApiRoutes::USER_ENTITLEMENTS, [UserEntitlementApiController::class, 'index'])->middleware('ability:entitlements:read');
-        // "My events" (#1515, ADR 0053): the events that the member answered Yes or Replay only, and the ones they host, in all
+        // "Your events" (#1515, ADR 0053): the events that the member answered Yes or Replay only, and the ones they host, in all
         // their communities. Only the events of the spaces that the member can read today
         Route::get(ApiRoutes::USER_EVENTS, [UserEventApiController::class, 'index'])->middleware('ability:events:read');
         // The reports that the member sent, in every community (#1394, ADR 0081): own rows only, the ability is not in the default set

@@ -21,12 +21,12 @@ export interface EventCardProps {
    */
   context?: string;
   /**
-   * The actions of the card, under the host line ("Add to calendar" on a row of "My events", #1515). None in the list of
+   * The actions of the card, under the host line ("Add to calendar" on a row of "Your events", #1515). None in the list of
    * a space: a member answers on the page of the event
    */
   actions?: ReactNode;
   /**
-   * False: the card shows no cover (a row of "My events", #1515). Default true
+   * False: the card shows no cover (a row of "Your events", #1515). Default true
    */
   cover?: boolean;
   /**
@@ -42,7 +42,7 @@ export interface EventCardProps {
  * on a wide one it is next to it. The states are text labels, and so are the answer of the reader and the places that
  * are left (#1515). A card has no answer control: a member answers on the page of the event.
  *
- * A row of "My events" (#1515) uses the same card without the cover, with a line that names the space (and the
+ * A row of "Your events" (#1515) uses the same card without the cover, with a line that names the space (and the
  * community), the label "You host", and "Add to calendar" under the host line.
  */
 export function EventCard({ event, href, now, context, actions, cover = true, readerCuid }: EventCardProps) {

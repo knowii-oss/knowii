@@ -91,7 +91,7 @@ Route::middleware([
     // The page "Notifications": Needs you, Following, Earlier, and the "Catch up" cards (#1476)
     Route::get('/notifications', [NotificationsPageController::class, 'index'])->name('notifications.index');
 
-    // The page "My events": the events that the member answered Yes or Replay only, and the ones they host (#1515)
+    // The page "Your events": the events that the member answered Yes or Replay only, and the ones they host (#1515)
     Route::get('/events', [MyEventsController::class, 'index'])->name('events.index');
 
     // The notification settings of the member: the level of each space (#1497)

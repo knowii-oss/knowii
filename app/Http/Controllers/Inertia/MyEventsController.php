@@ -13,7 +13,7 @@ use Inertia\Response;
 use Laravel\Jetstream\Jetstream;
 
 /**
- * The page "My events" (#1515, design 6.8, ADR 0053 "The calendar file and My events"): the events that the member
+ * The page "Your events" (#1515, design 6.8, ADR 0053 "The calendar file and My events"): the events that the member
  * answered Yes or Replay only and the events that they host, in all their communities. The first page of the open list
  * comes with the page; more load from `GET user/events`. The page opens no live connection: it shows what the server gave
  * when it loaded.
@@ -30,7 +30,7 @@ class MyEventsController extends Controller
         $page = (new Pagination(SpaceController::EVENTS_PER_PAGE, 0))->apply(MyEvents::query($user, $scope));
 
         // The name of the community on each row, for a member of more than one community. The personal community of the
-        // account is its own place, not a community that it shares: it counts only when "My events" holds one of its events
+        // account is its own place, not a community that it shares: it counts only when "Your events" holds one of its events
         // (it may hold an events space), because the rows then come from two communities
         $communities = $user->allCommunities();
         $shared = $communities->filter(static fn (Community $community): bool => $community->visibility !== KnowiiCommunityVisibility::Personal)->count();

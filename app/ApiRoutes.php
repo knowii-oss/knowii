@@ -153,7 +153,7 @@ final class ApiRoutes
     // The entitlement keys of the current user at the sign-in provider (#1386, ADR 0047)
     public const USER_ENTITLEMENTS = 'user/entitlements';
 
-    // "My events" (#1515, ADR 0053): the events that the current member answered Yes or Replay only, and the ones they host
+    // "Your events" (#1515, ADR 0053): the events that the current member answered Yes or Replay only, and the ones they host
     public const USER_EVENTS = 'user/events';
 
     // "Your programs" (#1868): what the member started, in all their communities

@@ -495,7 +495,7 @@ describe('the calls of events (#1514, ADR 0053)', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('lists a page of "My events" with the scope, the limit and the offset, each event with its community (#1515)', async () => {
+  it('lists a page of "Your events" with the scope, the limit and the offset, each event with its community (#1515)', async () => {
     const community = { cuid: 'c1', slug: 'example-community', name: 'Example community' };
     const fetchMock = answer({ message: 'Your events', data: [{ ...event, community }], metadata: { pagination } });
 
@@ -507,7 +507,7 @@ describe('the calls of events (#1514, ADR 0053)', () => {
     expect(result.ok && result.data.pagination.nextOffset).toBe(20);
   });
 
-  it('lists the first 20 upcoming events of "My events" by default, and gives the message of a refusal', async () => {
+  it('lists the first 20 upcoming events of "Your events" by default, and gives the message of a refusal', async () => {
     const fetchMock = answer({ data: [], metadata: { pagination: { ...pagination, nextOffset: null, totalCount: 0 } } });
 
     const result = await knowiiApiClient.users.events.list('upcoming');

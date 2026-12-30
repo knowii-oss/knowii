@@ -32,7 +32,7 @@ import { forgetTextsOfClosedSpaces, forgetTextsOfCommunity } from './typed-texts
  *
  * - a tab that is offline, or that makes no request and has no live connection, keeps its pages until its next page or its
  *   next connection;
- * - a tab that never got a navigation (only the dashboard, the notifications or "My events") knows no space, so it clears
+ * - a tab that never got a navigation (only the dashboard, the notifications or "Your events") knows no space, so it clears
  *   nothing;
  * - a page that opens while the connection is down does not load its navigation again when the connection comes back: its
  *   own community is compared at the next page;

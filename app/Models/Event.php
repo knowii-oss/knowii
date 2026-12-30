@@ -513,7 +513,7 @@ class Event extends Model implements HoldsComments
     }
 
     /**
-     * The events of the spaces that one user can read today as a member of their community (#1515, "My events"): the
+     * The events of the spaces that one user can read today as a member of their community (#1515, "Your events"): the
      * reading rule of SpacePolicy::view for the database (App\Support\SpaceReaders, the rule of the answers that count).
      * A person who is not a member of the community gets none, also in a public space. It says nothing of the state: the
      * caller decides which drafts the user may see.
