@@ -280,6 +280,7 @@ export default function CommunitySettingsPage(props: Props) {
               grantsRefreshKey={accessGroupsVersion + membersTagsVersion}
               onMemberTagsChanged={() => setMemberTagsVersion((version) => version + 1)}
               full={props.closed_gates?.members}
+              fullTeam={props.closed_gates?.team}
               onPlacesChanged={readPlacesAgain}
             />
           </>
