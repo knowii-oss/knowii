@@ -26,8 +26,6 @@ import SiteLayout from '@/Layouts/SiteLayout';
 import { opensMemberPages } from '@/member-account';
 import { PAGE_NAMES } from '@/page-names';
 
-const WAY_TO_COMMUNITIES = 'Go to your communities';
-
 const linkClasses = 'touch-target underline underline-offset-2 wrap-anywhere';
 
 interface Props {
@@ -149,7 +147,7 @@ export default function HelpPage({ onlyCommunitySlug, runsCommunity }: Props) {
             {community ? (
               <Way href={`${route(COMMUNITY_ABOUT_URL, community)}#${TEAM_SECTION_ID}`}>See the team of your community</Way>
             ) : (
-              <Way href={route(DASHBOARD_URL)}>{WAY_TO_COMMUNITIES}</Way>
+              <Way href={route(DASHBOARD_URL)}>Go to your communities</Way>
             )}
           </Part>
         )}
@@ -169,7 +167,7 @@ export default function HelpPage({ onlyCommunitySlug, runsCommunity }: Props) {
               <Place name={FIRST_STEPS_WORDS.start.join}>{FIRST_STEPS_WORDS.start.joinText}</Place>
               <Place name={FIRST_STEPS_WORDS.start.create}>
                 {`${FIRST_STEPS_WORDS.start.createText} Press "${FIRST_STEPS_WORDS.start.createButton}" on the page "${PAGE_NAMES.home}".`}
-                <Way href={route(DASHBOARD_URL)}>{inCommunity ? WAY_TO_COMMUNITIES : PAGE_NAMES.home}</Way>
+                <Way href={route(DASHBOARD_URL)}>{PAGE_NAMES.home}</Way>
               </Place>
               {inCommunity && (
                 <>
