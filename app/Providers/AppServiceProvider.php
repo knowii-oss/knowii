@@ -150,6 +150,7 @@ use App\Actions\Rooms\JoinRoom;
 use App\Actions\Rooms\ModerateRoom;
 use App\Actions\Rooms\RunRoom;
 use App\Actions\Search\BuildSearch;
+use App\Actions\Search\SearchCommunity;
 use App\Actions\Search\SearchTexts;
 use App\Actions\SpaceGroups\CreateSpaceGroup;
 use App\Actions\SpaceGroups\DeleteSpaceGroup;
@@ -331,6 +332,7 @@ use App\Contracts\Rooms\ModeratesRooms;
 use App\Contracts\Rooms\Recorder;
 use App\Contracts\Rooms\RunsRooms;
 use App\Contracts\Search\BuildsSearch;
+use App\Contracts\Search\SearchesCommunity;
 use App\Contracts\Search\SearchesTexts;
 use App\Contracts\SpaceGroups\CreatesSpaceGroups;
 use App\Contracts\SpaceGroups\DeletesSpaceGroups;
@@ -653,6 +655,7 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(RendersContentAgain::class, RenderContentAgain::class);
         app()->singleton(BuildsSearch::class, BuildSearch::class);
         app()->singleton(SearchesTexts::class, SearchTexts::class);
+        app()->singleton(SearchesCommunity::class, SearchCommunity::class);
         app()->singleton(LeavesMarkers::class, LeaveMarkers::class);
         app()->singleton(PrunesExpiredData::class, PruneExpiredData::class);
         // Course materials (#1336)
