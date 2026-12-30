@@ -792,7 +792,7 @@ php artisan content:render-again    # renders the stored HTML again, so old cont
 
 Both commands accept `--dry-run`, and you can run them again: they only do what is left to do. A file that is missing is reported and skipped, never deleted.
 
-The release in which an image in a text is an uploaded image or an image of an http(s) address ([ADR 0013](documentation/adr/0013-markdown-rendered-on-the-server.md), point 6) needs `php artisan content:render-again` after the update, so that the stored HTML follows the rule too. The release in which a text of a member has no heading of level 1 (point 7 of the same ADR) needs it too.
+The release in which an image in a text is an uploaded image or an image of an http(s) address ([ADR 0013](documentation/adr/0013-markdown-rendered-on-the-server.md), point 6) needs `php artisan content:render-again` after the update, so that the stored HTML follows the rule too. The release in which a text of a member has no heading of level 1 (point 7 of the same ADR) needs it too, and so does the release in which the box of a task has a name for a screen reader (point 9).
 
 The release that counts the storage of the communities (#1909, [ADR 0089](documentation/adr/0089-the-storage-of-a-community-is-the-sum-of-its-stored-files.md)) needs this after the migration:
 

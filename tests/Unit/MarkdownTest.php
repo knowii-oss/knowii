@@ -75,7 +75,7 @@ it('makes a new line of a single Enter, and of nothing else', function (string $
     'a list with numbers' => ["1. milk\n2. bread", "<ol>\n<li>milk</li>\n<li>bread</li>\n</ol>"],
     'a list of tasks' => [
         "- [x] milk\n- [ ] bread",
-        "<ul>\n<li><input checked=\"\" disabled=\"\" type=\"checkbox\"> milk</li>\n<li><input disabled=\"\" type=\"checkbox\"> bread</li>\n</ul>",
+        "<ul>\n<li><input aria-label=\"Done\" checked=\"\" disabled=\"\" type=\"checkbox\"> milk</li>\n<li><input aria-label=\"Done\" disabled=\"\" type=\"checkbox\"> bread</li>\n</ul>",
     ],
     'a quote' => ["> one\n> two", "<blockquote>\n<p>one<br />\ntwo</p>\n</blockquote>", "<blockquote>\n<p>one\ntwo</p>\n</blockquote>"],
     'a block of code' => ["```\none\ntwo\n```", "<pre><code>one\ntwo\n</code></pre>"],

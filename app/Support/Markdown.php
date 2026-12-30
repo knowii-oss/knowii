@@ -8,6 +8,7 @@ use App\Support\Files\TextAddresses;
 use App\Support\MarkdownGalleries\ImageGalleryExtension;
 use App\Support\MarkdownHeadings\LowerHeadingsExtension;
 use App\Support\MarkdownNewLines\NewLinesExtension;
+use App\Support\MarkdownTasks\TaskNamesExtension;
 use App\Support\MarkdownUploads\UploadImagesExtension;
 use App\Support\MarkdownVideos\VideoEmbedExtension;
 use League\CommonMark\Environment\Environment;
@@ -29,6 +30,7 @@ use League\CommonMark\MarkdownConverter;
  * An image that is an upload of this instance gets its size and its `srcset` (#1207, ADR 0040).
  * A text has no heading of level 1: the page has its own title (#1889).
  * A single Enter is a new line (#1581).
+ * The box of a task has a name for a screen reader.
  */
 final class Markdown
 {
@@ -250,6 +252,7 @@ final class Markdown
         $environment->addExtension(new UploadImagesExtension);
         $environment->addExtension(new LowerHeadingsExtension);
         $environment->addExtension(new NewLinesExtension);
+        $environment->addExtension(new TaskNamesExtension);
 
         self::$converterHost = $appHost;
 
