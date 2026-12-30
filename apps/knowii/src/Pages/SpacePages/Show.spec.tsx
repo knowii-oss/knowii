@@ -202,6 +202,33 @@ describe('SpacePage', () => {
     reader.user = null;
   });
 
+  it('keeps the open editor with its words when the right to manage the pages goes, until the person closes it (#1581)', async () => {
+    const pageOf = (canManagePages: boolean) => (
+      <AppDataProvider>
+        <SpacePage
+          {...props}
+          community={{ ...props.community, join_policy: 'invitation' } as Community}
+          space={{ ...props.space, visibility: 'groups' } as Space}
+          // The server gives the mark to the people who manage the pages only
+          page={canManagePages ? { ...props.page, free_preview: true } : props.page}
+          permissions={{ canManagePages, canManageFreePreview: false, canComment: false, canModerateComments: false }}
+        />
+      </AppDataProvider>
+    );
+    const { rerender } = render(pageOf(true));
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(screen.getByTestId('readers-of-the-page')).toHaveTextContent('Every member of Tests can read this page.');
+
+    rerender(pageOf(false));
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(screen.getByText(/^The form has/)).toHaveTextContent(`The form has: ${props.page.title}`);
+    // Whether the page is free is not known any more: no sentence is better than a wrong one
+    expect(screen.getByTestId('readers-of-the-page')).toBeEmptyDOMElement();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Close the editor' }));
+    expect(screen.queryByText(/^The form has/)).toBeNull();
+  });
+
   it('follows the quiz of a lesson, but not under its open editor', async () => {
     render(
       <AppDataProvider>

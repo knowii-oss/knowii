@@ -2732,6 +2732,8 @@ describe('who reads the description (#1581)', () => {
     const search = vi.spyOn(knowiiApiClient.communities.members, 'search').mockResolvedValue({ ok: true, message: '', data: [GRACE] });
     renderForm({ space: open, permissions: OWNER });
     await userEvent.click(screen.getByRole('button', { name: 'Remove Ada Lovelace' }));
+    // Nobody is chosen: the page would show no name
+    described().toHaveAccessibleDescription('Once published, anyone on the internet can read this.');
     await userEvent.type(screen.getByRole('combobox', { name: 'Host' }), 'gra');
     await userEvent.click(await screen.findByRole('option', { name: /Grace Hopper/ }));
     described().toHaveAccessibleDescription('Once published, anyone on the internet can read this.');

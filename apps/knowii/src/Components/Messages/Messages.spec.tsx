@@ -130,6 +130,34 @@ describe('MemberPicker (#1186)', () => {
   });
 });
 
+describe('MemberPicker, for a screen reader (#1581)', () => {
+  it('has its hint, and then its error', () => {
+    const picker = (errorId?: string) => (
+      <>
+        <MemberPicker
+          id="to"
+          label="To"
+          communityCuid="c1"
+          value={[]}
+          onChange={vi.fn()}
+          excludeCuids={[]}
+          max={9}
+          invalid={errorId !== undefined}
+          errorId={errorId}
+        />
+        <p id="to-error">Choose at least one member</p>
+      </>
+    );
+    const { rerender } = render(picker());
+    const field = () => screen.getByRole('combobox', { name: 'To' });
+    const hint = document.getElementById('to-hint')?.textContent ?? '';
+    expect(hint).not.toBe('');
+    expect(field()).toHaveAccessibleDescription(hint);
+    rerender(picker('to-error'));
+    expect(field()).toHaveAccessibleDescription(`${hint} Choose at least one member`);
+  });
+});
+
 describe('MemberPicker, the remove button of a member (#1514)', () => {
   function Picker({ start, max }: { start: Author[]; max: number }) {
     const [value, setValue] = useState(start);
