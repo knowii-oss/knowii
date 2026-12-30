@@ -139,6 +139,8 @@ export class RoomRecording extends Watched<RoomRecordingState> {
   #wasIn = false;
   // The version of the notice that this person said yes to
   #version = '';
+  // The no that is on its way is not a word of this person: they are asked again after it
+  #asksAfter = false;
 
   constructor(world: RoomRecordingWorld) {
     super(NOTHING);
@@ -238,18 +240,30 @@ export class RoomRecording extends Watched<RoomRecordingState> {
 
   /**
    * What our server knows of the answer, for the question of `asks`. It can count a yes no more: this person went to another device that
-   * never came in, the words changed, or our server lost it. They are not in the recording then, and this page asks them again
+   * never came in, the words changed, or our server lost it. The recorder can have the list of before for some time, so the page asks our
+   * server to take them out first. Then it asks them again
    */
   readonly hears = (answer: boolean | null | undefined, asked: number | null): void => {
     const { said, mark } = this.getState();
     if (answer === undefined || answer === true || said !== true || asked !== this.#turn || this.#world.connection() === null) {
       return;
     }
-    this.set({ said: null, isAsked: mark !== null });
-    // "You are in the recording." is not true any more
-    this.#world.says(null);
+    if (mark !== null) {
+      this.#losesYes();
+      return;
+    }
+    this.set({ said: null });
     void this.#covers();
   };
+
+  /**
+   * A yes that counts no more. "Recorded, not you" is true only after our server confirmed it
+   */
+  #losesYes(): void {
+    this.#asksAfter = true;
+    this.#notesIn();
+    void this.#sends(false);
+  }
 
   /**
    * "Be in the recording"
@@ -259,6 +273,7 @@ export class RoomRecording extends Watched<RoomRecordingState> {
       return;
     }
     this.#version = this.notice()?.version ?? '';
+    this.#asksAfter = false;
     this.set({ isAsked: false });
     void this.#sends(true);
   };
@@ -268,6 +283,7 @@ export class RoomRecording extends Watched<RoomRecordingState> {
    */
   readonly no = (): void => {
     this.#notesIn();
+    this.#asksAfter = false;
     this.set({ isAsked: false });
     if (this.#canBeIn && !this.#isClosed) {
       this.#gate(true);
@@ -331,6 +347,7 @@ export class RoomRecording extends Watched<RoomRecordingState> {
     this.#place = null;
     this.#canBeIn = false;
     this.#wasIn = false;
+    this.#asksAfter = false;
     if (this.#isClosed) {
       this.#gate(false);
     }
@@ -424,13 +441,21 @@ export class RoomRecording extends Watched<RoomRecordingState> {
         if (recorded && wantsAnswer(answer)) {
           // The words changed: this person reads them first
           await this.#world.look();
-          if (isNow()) {
+          if (isNow() && this.getState().mark !== null && (this.getState().said === true || count > 0)) {
+            // The yes to the words of before can be in the list of the recorder
+            this.#losesYes();
+          } else if (isNow()) {
             this.set({ said: null, step: 'still', isLate: false, isAsked: this.getState().mark !== null });
           }
           return;
         }
         if (recorded && [400, 401, 403, 404, 422].includes(answer.status)) {
           // It does not get better by itself
+          if (count > 0) {
+            // A try before this one can have arrived, and nobody knows it: this person is out only after a word of our server
+            this.no();
+            return;
+          }
           this.set({ step: 'still', isLate: false });
           void this.#covers();
           this.#world.says(answer.message);
@@ -451,6 +476,15 @@ export class RoomRecording extends Watched<RoomRecordingState> {
 
   #isTaken(recorded: boolean): void {
     const { said, mark } = this.getState();
+    if (!recorded && this.#asksAfter) {
+      this.#asksAfter = false;
+      this.#canBeIn = false;
+      this.set({ said: null, step: 'still', isLate: false, isAsked: mark !== null });
+      // "You are in the recording." is not true any more
+      this.#world.says(null);
+      void this.#covers();
+      return;
+    }
     this.set({ said: recorded, step: 'still', isLate: false });
     this.#notesIn();
     void this.#covers();

@@ -205,6 +205,7 @@ export const ROOM_WORDS = {
   recordingStopped: 'The recording stopped.',
   isIn: 'You are in the recording.',
   isNotIn: 'You are not in it.',
+  goingOut: 'We take you out of it.',
   yesOnItsWay: 'Your answer did not arrive yet, so you can be in the recording already.',
   saidYes: 'If this session is recorded, you are in the recording.',
   takeBack: 'Do not record me',
