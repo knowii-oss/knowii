@@ -387,6 +387,7 @@ function noAccessDoorAddresses(): array
         'the lock screen of a space of nothing' => route('lock-screens.edit', $nothing),
         'a member of nothing' => route('members.show', [...$community, 'username' => 'no-such-person']),
         'the members' => route('members.index', $community),
+        'the search' => route('search.index', $community),
         'the programs' => route('programs.index', $community),
         'the form of a program' => route('programs.create', $community),
         'the editor of a program' => route('programs.edit', [...$community, 'programSlug' => $test->programs['published']->slug]),
