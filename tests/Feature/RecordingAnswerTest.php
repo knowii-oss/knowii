@@ -17,6 +17,7 @@ use App\Support\Rooms\RoomAnswers;
 use App\Support\Rooms\RoomNote;
 use App\Support\Rooms\RoomSessions;
 use Illuminate\Cache\Events\CacheHit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -497,6 +498,19 @@ test('a no after the end of the session is confirmed too, while the recorder is 
     expect($this->recorder->allowed($recording->cuid))->toBe([]);
 });
 
+test('a yes that was on its way at the end of the session counts for nothing', function () {
+    recordingAnswer('member', true)->assertOk();
+    $recording = recordingRuns();
+    Queue::fake([EndRooms::class]);
+    // The request read the open session, and writes the answer after its end
+    $session = $this->session->refresh();
+    roomCall('POST', '/end', 'host')->assertNoContent();
+    expect(RoomAnswers::say($session, $this->c['member']->cuid, $this->places['member'], 9, true, isThere: true))->toBeTrue();
+
+    recordingAnswer('member', false)->assertOk();
+    expect($this->recorder->allowed($recording->cuid))->toBe([]);
+});
+
 test('a no after the end of the session is not confirmed without an answer of the recorder', function () {
     recordingAnswer('member', true)->assertOk();
     recordingRuns();
@@ -625,7 +639,7 @@ test('a recorder without a row that does not answer goes out of the room', funct
     expect(array_any($this->media->peopleIn($room) ?? [], static fn (MediaPerson $person): bool => $person->isHidden))->toBeFalse();
 });
 
-test('each act on a recording needs its own ability of a token, and has its own limit', function (string $method, string $path, string $ability, ?int $limit) {
+test('each act on a recording needs its own ability of a token, and has its own limit', function (string $method, string $path, string $ability, ?int $limit, ?string $limiter) {
     $url = '/api/v1/communities/'.$this->c['community']->cuid.'/spaces/'.$this->space->cuid.'/events/'.$this->event->cuid.'/room'.$path;
     $try = function (array $abilities) use ($method, $url): TestResponse {
         app('auth')->forgetGuards();
@@ -638,11 +652,13 @@ test('each act on a recording needs its own ability of a token, and has its own 
     $answer = $try([$ability]);
     expect($answer->status())->not->toBe(403);
     if ($limit !== null) {
-        expect($answer->headers->get('X-RateLimit-Limit'))->toBe((string) $limit);
+        // The number alone is not enough: the limit of the whole API can have the same one
+        expect($answer->headers->get('X-RateLimit-Limit'))->toBe((string) $limit)
+            ->and(app('router')->getRoutes()->match(Request::create($url, $method))->gatherMiddleware())->toContain('throttle:'.$limiter);
     }
 })->with([
-    'record' => ['POST', '/recording', 'rooms:run', Constants::ROOM_RECORDINGS_PER_MINUTE],
+    'record' => ['POST', '/recording', 'rooms:run', Constants::ROOM_RECORDINGS_PER_MINUTE, 'room-recordings'],
     // A stop is never held back
-    'stop' => ['DELETE', '/recording', 'rooms:run', null],
-    'answer' => ['PUT', '/answer', 'rooms:join', Constants::ROOM_ANSWERS_PER_MINUTE],
+    'stop' => ['DELETE', '/recording', 'rooms:run', null, null],
+    'answer' => ['PUT', '/answer', 'rooms:join', Constants::ROOM_ANSWERS_PER_MINUTE, 'room-answers'],
 ]);

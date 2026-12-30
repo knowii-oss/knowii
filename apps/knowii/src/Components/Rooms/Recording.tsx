@@ -132,13 +132,13 @@ function useCountdown(until: number | null): number | null {
  * recording reads that here too, and changes it there
  */
 export function RecordingMark({ recording, onOpen, className }: { recording: RoomRecording; onOpen: () => void; className?: string }) {
-  const { mark, beginsAt, said, step } = useRecording(recording);
+  const { mark, beginsAt, said, step, isHeld } = useRecording(recording);
   const seconds = useCountdown(beginsAt);
   if (mark === null) {
     return null;
   }
   // From the press on a yes on, and until our server confirmed a no
-  const mayBeIn = said === true || step === 'yes';
+  const mayBeIn = said === true || step === 'yes' || isHeld;
   const isBeginning = mark.state === 'starting';
   return (
     <button
@@ -213,13 +213,15 @@ export const ANY_LENGTH = 'h-auto min-h-11 max-w-full py-2 whitespace-normal';
  */
 export function OwnRecording({ session, onDone }: { session: RoomSession; onDone: () => void }) {
   const { recording } = session;
-  const { mark, said, step } = useRecording(recording);
+  const { mark, said, step, isHeld } = useRecording(recording);
   if (recording.notice() === null || (mark === null && said !== true)) {
     return null;
   }
   const isIn = said === true && step !== 'no';
   // Our server can have it already: the way out is here from the press on
   const isOnItsWay = !isIn && step === 'yes';
+  // "You are not in it." waits for the word of our server
+  const isGoingOut = step === 'no' && (said === true || isHeld);
   const press = (act: () => void) => () => {
     act();
     onDone();
@@ -229,7 +231,17 @@ export function OwnRecording({ session, onDone }: { session: RoomSession; onDone
       <h3 id="room-recording" className="font-bold">
         {ROOM_WORDS.recording}
       </h3>
-      <p>{isIn ? (mark === null ? ROOM_WORDS.saidYes : ROOM_WORDS.isIn) : isOnItsWay ? ROOM_WORDS.yesOnItsWay : ROOM_WORDS.isNotIn}</p>
+      <p>
+        {isIn
+          ? mark === null
+            ? ROOM_WORDS.saidYes
+            : ROOM_WORDS.isIn
+          : isOnItsWay
+            ? ROOM_WORDS.yesOnItsWay
+            : isGoingOut
+              ? ROOM_WORDS.goingOut
+              : ROOM_WORDS.isNotIn}
+      </p>
       {isIn || isOnItsWay ? (
         <Button variant="secondary" className={ANY_LENGTH} onClick={press(recording.no)}>
           {mark === null ? ROOM_WORDS.takeBack : ROOM_WORDS.stopRecordingMe}

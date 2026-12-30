@@ -89,12 +89,16 @@ final class RecorderList
     }
 
     /**
-     * The connections with a yes of their own place, to the notice of today
+     * The connections with a yes of their own place, to the notice of today. A session that is over has none: a yes that was on its way at
+     * its end counts for nothing
      *
      * @return list<array{person: MediaPerson, answer: RoomAnswer}>
      */
     private static function allowed(Recording $recording, RoomSession $session): array
     {
+        if (! RoomSession::query()->open()->whereKey($session->id)->exists()) {
+            return [];
+        }
         $people = self::people($recording);
         $answers = RoomAnswers::ofAll($session, array_column($people, 'identity'));
         $allowed = [];

@@ -16,6 +16,11 @@ describe('the words of a live room (#1933)', () => {
     expect(ROOM_WORDS.there(['Ada', 'נועה'], 2)).toBe('Ada and \u2068נועה\u2069 are there.');
   });
 
+  it('asks the question about a recording also before it knows who records', () => {
+    expect(ROOM_WORDS.wantsToRecord('Mara')).toBe('Mara wants to record this session');
+    expect(ROOM_WORDS.wantsToRecord(null)).toBe('Do you want to be in the recording?');
+  });
+
   it('gives the hour in the zone of the person', () => {
     expect(roomTime(START, 'America/New_York')).toBe('11:00');
     expect(roomTime(START, 'Asia/Singapore')).toBe('00:00');

@@ -172,13 +172,58 @@ describe('what our server knows of the answer (#1939)', () => {
     await isRecorded();
     await settle(31_000);
     expect(recording()).toMatchObject({ said: true, isAsked: false });
-    // They went to another device that never came in, the words changed, or our server lost it
+    // They went to another device that never came in, the words changed, or our server lost it. The recorder can have the list of before
     api.counts = null;
+    const arrives = holdsAnswers();
     await session.look();
-    expect(recording()).toMatchObject({ said: null, isAsked: true, isHeld: false });
+    await settle();
+    expect(api.answers.at(-1)).toMatchObject({ recorded: false });
+    expect(recording()).toMatchObject({ said: true, step: 'no', isAsked: false, isHeld: false });
+    // Only the word of our server says that they are out
+    arrives();
+    await settle();
+    expect(recording()).toMatchObject({ said: null, step: 'still', isAsked: true, isHeld: false });
     session.recording.yes();
     await settle(31_000);
     expect(recording()).toMatchObject({ said: true, isAsked: false });
+  });
+
+  it('goes with a no of this person that comes in between, and asks nothing after it', async () => {
+    api.records({ is_planned: true });
+    await goIn(true);
+    await isRecorded();
+    api.counts = null;
+    const arrives = holdsAnswers();
+    await session.look();
+    session.recording.no();
+    arrives();
+    await settle();
+    expect(recording()).toMatchObject({ said: false, step: 'still', isAsked: false, isHeld: false });
+  });
+
+  it('takes a person out before it shows other words, when they were in the recording', async () => {
+    api.records({ is_planned: true });
+    await goIn(true);
+    await isRecorded();
+    api.records({ notice: { ...RECORDING_NOTICE, version: '2-30' } });
+    // A new connection says the yes of before again
+    session.recording.connected();
+    await settle();
+    expect(api.answers.map(({ recorded }) => recorded)).toEqual([true, false]);
+    expect(recording()).toMatchObject({ said: null, isAsked: true });
+  });
+
+  it.each([400, 401, 403, 404, 422])('takes a person out when a yes is refused with %d after one that nobody heard of', async (status) => {
+    await goIn(null);
+    await isRecorded();
+    api.next.answer = [refused(0), refused(status), refused(0)];
+    session.recording.yes();
+    await settle(1500);
+    // Nothing goes out until our server said it
+    expect(recording()).toMatchObject({ step: 'no', isHeld: true });
+    await settle(5000);
+    expect(api.answers.at(-1)).toMatchObject({ recorded: false });
+    expect(recording()).toMatchObject({ said: false, step: 'still', isHeld: false });
   });
 
   it('asks at the next recording when nothing is recorded now', async () => {
@@ -582,7 +627,11 @@ describe('a lost connection (#1939)', () => {
     expect(session.getState()).toMatchObject({ step: 'in', isAway: false });
     // Our server lets the page in without the older yes
     expect(api.joins).toHaveLength(2);
-    expect(api.answers).toMatchObject([{ place: 'p2', recorded: true, notice_version: RECORDING_NOTICE.version }]);
+    expect(api.answers).toMatchObject([
+      { place: 'p2', recorded: true, notice_version: RECORDING_NOTICE.version },
+      // The yes to the words of before is over for the recorder too, before the page asks
+      { place: 'p2', recorded: false },
+    ]);
     expect(recording()).toMatchObject({ said: null, step: 'still', isAsked: true });
   });
 });

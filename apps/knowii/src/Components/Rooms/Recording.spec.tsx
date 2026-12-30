@@ -282,19 +282,27 @@ describe('the question in the room (#1939)', () => {
     await press(ROOM_WORDS.stopRecordingMe, 500);
     expect(screen.getByText(ROOM_WORDS.takingOut)).toBeInTheDocument();
     await press(ROOM_WORDS.more, 300);
-    expect(screen.getByText(ROOM_WORDS.isNotIn)).toBeInTheDocument();
+    // Our server can have the yes, so nobody says that this person is out
+    expect(screen.queryByText(ROOM_WORDS.isNotIn)).toBeNull();
+    expect(screen.queryByText(ROOM_WORDS.recordedNotYou)).toBeNull();
+    expect(screen.getByText(ROOM_WORDS.goingOut)).toBeInTheDocument();
     expect(button(ROOM_WORDS.stopRecordingMe)).toBeNull();
   });
 
-  it('says "not in it" from the no on, before our server confirmed it', async () => {
+  it('says "not in it" only after our server confirmed the no', async () => {
     world.api.records({ is_planned: true });
     await goIn(ROOM_WORDS.joinRecorded);
     await isRecorded();
-    world.api.answersAfter = new Promise(() => undefined);
+    let arrives = (): void => undefined;
+    world.api.answersAfter = new Promise((done) => (arrives = done));
     await press(ROOM_WORDS.more, 300);
     await press(ROOM_WORDS.stopRecordingMe, 500);
     await press(ROOM_WORDS.more, 300);
     expect(screen.queryByText(ROOM_WORDS.isIn)).toBeNull();
+    expect(screen.queryByText(ROOM_WORDS.isNotIn)).toBeNull();
+    expect(screen.getByText(ROOM_WORDS.goingOut)).toBeInTheDocument();
+    arrives();
+    await passes(500);
     expect(screen.getByText(ROOM_WORDS.isNotIn)).toBeInTheDocument();
   });
 
