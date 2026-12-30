@@ -172,6 +172,8 @@ export class RoomSession extends Watched<RoomSessionState> {
   readonly screen: RoomScreen;
   readonly #ids: RoomIds;
   readonly #makes: MakesConnection;
+  // The word by which our server knows this page again
+  readonly #device = Array.from(crypto.getRandomValues(new Uint8Array(16)), (one) => one.toString(16).padStart(2, '0')).join('');
   #times: EventTimes | null = null;
   #lookTimer: ReturnType<typeof setTimeout> | undefined;
   #againTimer: ReturnType<typeof setTimeout> | undefined;
@@ -474,7 +476,7 @@ export class RoomSession extends Watched<RoomSessionState> {
     await this.#goingOut;
     for (let tries = 1; ; tries += 1) {
       assertStays();
-      const place = await knowiiApiClient.communities.events.room.join(...this.#ids);
+      const place = await knowiiApiClient.communities.events.room.join(...this.#ids, { device: this.#device });
       if (place.ok) {
         this.#getsPlace(place.data);
       }
@@ -550,7 +552,7 @@ export class RoomSession extends Watched<RoomSessionState> {
   async #askForPlace(): Promise<void> {
     this.#stopWaiting();
     const turn = this.#join;
-    const place = await knowiiApiClient.communities.events.room.join(...this.#ids);
+    const place = await knowiiApiClient.communities.events.room.join(...this.#ids, { device: this.#device });
     if (place.ok) {
       this.#getsPlace(place.data);
     }
@@ -744,7 +746,7 @@ export class RoomSession extends Watched<RoomSessionState> {
     this.#isLeaving = true;
     await this.#letGo()?.close();
     this.set({ step: 'page', back: 'left', connection: null, notice: null });
-    await knowiiApiClient.communities.events.room.leave(...this.#ids);
+    await knowiiApiClient.communities.events.room.leave(...this.#ids, { device: this.#device });
     void this.look();
   };
 

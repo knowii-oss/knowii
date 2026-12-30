@@ -214,6 +214,7 @@ final class RoomSources
                 // They left meanwhile
                 throw RoomRights::notFound($event);
             }
+            RoomTurnedOff::forget($session, $user->cuid, $what);
         });
     }
 

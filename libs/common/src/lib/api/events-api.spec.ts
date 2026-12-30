@@ -298,6 +298,8 @@ describe('the calls of events (#1514, ADR 0053)', () => {
         can_join: true,
         can_run: true,
         can_moderate: false,
+        turned_off: ['microphone', 'screen'],
+        access_ends_at: null,
         people: [],
       };
       const read = async (more: object) => {
@@ -324,6 +326,8 @@ describe('the calls of events (#1514, ADR 0053)', () => {
         can_join: true,
         can_run: true,
         can_moderate: true,
+        turned_off: [],
+        access_ends_at: '2026-11-18T17:00:00.000000Z',
         people: [{ author: event.host, runs_room: true, microphone: true, camera: false, screen: false, can_remove: false }],
       };
       const base = '/api/v1/communities/c1/spaces/s1/events/e1/room';
@@ -364,15 +368,27 @@ describe('the calls of events (#1514, ADR 0053)', () => {
         },
         201,
       );
-      const place = await client.join('c1', 's1', 'e1');
+      const place = await client.join('c1', 's1', 'e1', { device: 'd1' });
       expect(place.ok && place.data).toMatchObject({ url: 'wss://rooms.example.com', token: 'a.b.c' });
       expect(callOf(fetchMock)).toMatchObject({
         url: '/api/v1/communities/c1/spaces/s1/events/e1/room/place',
-        options: { method: 'POST' },
+        options: { method: 'POST', body: '{"device":"d1"}' },
       });
 
+      // The page comes back by itself, and the reader went on with another device (#1934)
+      fetchMock = answer({ message: 'You went on with another device.', metadata: { elsewhere: true } }, 409);
+      expect(await client.join('c1', 's1', 'e1', { device: 'd1', again: true })).toMatchObject({
+        status: 409,
+        metadata: { elsewhere: true },
+      });
+      expect(callOf(fetchMock)).toMatchObject({ options: { body: '{"device":"d1","again":true}' } });
+
       answer({ message: '12 of 12 places are taken.' }, 422);
-      expect(await client.join('c1', 's1', 'e1')).toMatchObject({ ok: false, status: 422, message: '12 of 12 places are taken.' });
+      expect(await client.join('c1', 's1', 'e1', { device: 'd1' })).toMatchObject({
+        ok: false,
+        status: 422,
+        message: '12 of 12 places are taken.',
+      });
 
       // The shared screen: who has it, and the call that takes its place (#1934)
       const shared_by = { cuid: 'u2', name: 'Ben Host' };
@@ -393,8 +409,8 @@ describe('the calls of events (#1514, ADR 0053)', () => {
       expect(callOf(fetchMock)).toMatchObject({ options: { body: '{"screen":false}' } });
 
       fetchMock = noContent();
-      expect((await client.leave('c1', 's1', 'e1')).ok).toBe(true);
-      expect(callOf(fetchMock)).toMatchObject({ options: { method: 'DELETE' } });
+      expect((await client.leave('c1', 's1', 'e1', { device: 'd1' })).ok).toBe(true);
+      expect(callOf(fetchMock)).toMatchObject({ options: { method: 'DELETE', body: '{"device":"d1"}' } });
 
       // It goes out also when the page closes (#1976)
       fetchMock = noContent();
@@ -641,6 +657,8 @@ describe('the live rooms (#1933)', () => {
       can_join: true,
       can_run: false,
       can_moderate: false,
+      turned_off: ['microphone', 'screen'],
+      access_ends_at: null,
       people: [],
     };
     answer({ message: 'Room', data: room });

@@ -1,18 +1,25 @@
 <?php
 
 use App\Contracts\Events\SetsEventStates;
+use App\Enums\KnowiiAccessReasonKind;
 use App\Enums\KnowiiApiResponseCategory;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiMediaSource;
 use App\Enums\KnowiiRoomEndReason;
+use App\Enums\KnowiiSpaceVisibility;
 use App\Exceptions\RoomRemovedException;
 use App\Http\Controllers\API\EventRoomApiController;
+use App\Models\AccessGroup;
+use App\Models\AccessGroupGrant;
+use App\Models\AccessGroupMember;
 use App\Models\Event as EventModel;
 use App\Models\RoomSession;
 use App\Models\RoomSessionRemoval;
 use App\Models\User;
+use App\Support\AccessGroupMemberships;
+use App\Support\AccessReason;
 use App\Support\Rooms\MediaPlace;
 use App\Support\Rooms\RoomSessions;
 use Carbon\CarbonImmutable;
@@ -163,7 +170,7 @@ test('the end is for everyone, says who ended it, and comes once', function (str
 test('the members who can join read who is there and what is on', function () {
     roomCall('GET', '', 'member')->assertOk()->assertJsonPath('data', [
         'open' => false, 'opened_at' => null, 'opens_at' => '2026-11-10T08:30:00.000000Z', 'closes_at' => null, 'closes_because' => null, 'ended_at' => null, 'ended_because' => null, 'max_people' => 12,
-        'can_join' => true, 'can_run' => false, 'can_moderate' => false, 'people' => [],
+        'can_join' => true, 'can_run' => false, 'can_moderate' => false, 'turned_off' => [], 'access_ends_at' => null, 'people' => [],
     ]);
     expect($this->media->calls)->toBe([]);
 
@@ -183,6 +190,45 @@ test('the members who can join read who is there and what is on', function () {
         // The name of the room at the media server is for nobody
         ->and(json_encode($room))->not->toContain($session->room_name);
 });
+
+test('a person reads when the last of their ways to the space ends, and nobody else reads it (#1934)', function (array $ways, ?string $end) {
+    $groups = [];
+    foreach (['first', 'second'] as $name) {
+        $groups[$name] = AccessGroup::query()->create(['community_id' => $this->event->community_id, 'name' => $name]);
+    }
+    // One opens the space, and the other one the whole space group
+    $this->space->update(['visibility' => KnowiiSpaceVisibility::Groups]);
+    $this->space->accessGroups()->attach($groups['first']);
+    $this->group->accessGroups()->attach($groups['second']);
+    $groups['another space'] = AccessGroup::query()->create(['community_id' => $this->event->community_id, 'name' => 'third']);
+    AccessGroupMemberships::give($groups['another space'], $this->c['member'], AccessReason::manual($this->c['owner']->id));
+    // One reason of each kind in one group
+    foreach ($ways as $at => [$group, $from, $until]) {
+        AccessGroupGrant::query()->create([
+            'community_id' => $this->event->community_id, 'access_group_id' => $groups[$group]->id, 'user_id' => $this->c['member']->id, 'kind' => [KnowiiAccessReasonKind::Manual, KnowiiAccessReasonKind::NewMember][$at],
+            'starts_at' => CarbonImmutable::parse("2026-11-10T{$from}:00Z"), 'ends_at' => $until === null ? null : CarbonImmutable::parse("2026-11-10T{$until}:00Z"),
+        ]);
+        AccessGroupMember::query()->firstOrCreate(['access_group_id' => $groups[$group]->id, 'user_id' => $this->c['member']->id]);
+    }
+
+    roomCall('GET', '', 'member')->assertOk()->assertJsonPath('data.access_ends_at', $end === null ? null : "2026-11-10T{$end}:00.000000Z");
+    // They read every space, also with a group that ends
+    AccessGroupMemberships::give($groups['first'], $this->c['admin'], AccessReason::manual($this->c['owner']->id)->until(CarbonImmutable::parse('2026-11-10T10:00:00Z')));
+    foreach (['owner', 'admin'] as $reader) {
+        roomCall('GET', '', $reader)->assertOk()->assertJsonPath('data.access_ends_at', null);
+    }
+    $this->space->update(['visibility' => KnowiiSpaceVisibility::Members]);
+    roomCall('GET', '', 'member')->assertOk()->assertJsonPath('data.access_ends_at', null);
+})->with([
+    'one way' => [[['first', '08:00', '10:00']], '10:00'],
+    'without an end' => [[['first', '08:00', null]], null],
+    'the later one of two groups' => [[['first', '08:00', '10:00'], ['second', '08:00', '11:00']], '11:00'],
+    'the later one of two reasons' => [[['first', '08:00', '11:00'], ['first', '08:30', '10:00']], '11:00'],
+    'one of two groups has no end' => [[['first', '08:00', '10:00'], ['second', '08:00', null]], null],
+    'one goes on where the other one ends' => [[['first', '08:00', '10:00'], ['second', '10:00', '12:00']], '12:00'],
+    'one that has no end goes on' => [[['first', '08:00', '10:00'], ['second', '09:30', null]], null],
+    'one starts too late' => [[['first', '08:00', '10:00'], ['second', '10:01', '12:00']], '10:00'],
+]);
 
 test('while people are there and none of them can run the room, they read when it closes (#1933)', function () {
     $closes = static function (): array {

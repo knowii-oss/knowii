@@ -2,6 +2,7 @@
 
 namespace App\Support\Rooms;
 
+use App\Exceptions\RoomElsewhereException;
 use App\Models\RoomSession;
 use Closure;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -22,9 +23,11 @@ use Illuminate\Support\Facades\Cache;
  *   one;
  * - `seen`: the last moment that the person was there or got a place. The entry goes some minutes after it;
  * - `out`: when a sign-in of the account ended. A place of before is worthless;
- * - `tokens`: the ids of the API tokens that asked for a place since the last removal. Each place ends with its own token.
+ * - `tokens`: the ids of the API tokens that asked for a place since the last removal. Each place ends with its own token;
+ * - `device`: the word of the device that got the last place, "" when it gave none. It stays when the place ends, so that a device of
+ *   before does not come back by itself. Null: not known.
  *
- * @phpstan-type Entry array{given: ?float, seen: float, out: ?float, tokens: list<int>}
+ * @phpstan-type Entry array{given: ?float, seen: float, out: ?float, tokens: list<int>, device: ?string}
  */
 final class RoomNote
 {
@@ -55,6 +58,7 @@ final class RoomNote
                 'seen' => $entry['seen'],
                 'out' => is_float($entry['out'] ?? null) ? $entry['out'] : null,
                 'tokens' => array_values(array_filter(is_array($entry['tokens'] ?? null) ? $entry['tokens'] : [], is_int(...))),
+                'device' => is_string($entry['device'] ?? null) ? $entry['device'] : null,
             ];
         }
 
@@ -67,19 +71,27 @@ final class RoomNote
      * @param  float  $askedAt  The start of the request
      * @param  Closure(string...): void  $assertFree  Gets the accounts that hold a place that opens the room now, and throws
      *                                                when none is left. Asked under the lock, so two people never get one place
+     * @param  string  $device  The word of the device that asks. "" when it gives none
+     * @param  bool  $isAgain  It comes back by itself, so it never takes the place of another device
      * @return bool False: a place of before the end of a sign-in still waits to be taken away. A new one now would hide it
      *
+     * @throws RoomElsewhereException Another device of the person got a place since
      * @throws LockTimeoutException
      */
-    public static function give(RoomSession $session, string $cuid, float $askedAt, ?int $token, Closure $assertFree): bool
+    public static function give(RoomSession $session, string $cuid, float $askedAt, ?int $token, Closure $assertFree, string $device = '', bool $isAgain = false): bool
     {
         $isGiven = true;
-        self::change($session, static function (array $entries) use ($cuid, $askedAt, $token, $assertFree, &$isGiven): array {
+        $isElsewhere = false;
+        self::change($session, static function (array $entries) use ($cuid, $askedAt, $token, $assertFree, $device, $isAgain, &$isGiven, &$isElsewhere): array {
+            $isElsewhere = $isAgain && self::isOfAnother($entries[$cuid] ?? null, $device);
+            if ($isElsewhere) {
+                return $entries;
+            }
             $since = self::now() - MediaPlace::OPENS_SECONDS;
             $holders = array_filter($entries, static fn (array $entry): bool => $entry['given'] !== null && $entry['given'] > $since && ($entry['out'] === null || $entry['given'] > $entry['out']));
             $assertFree(...array_map(strval(...), array_keys($holders)));
 
-            $before = $entries[$cuid] ?? ['given' => null, 'seen' => 0.0, 'out' => null, 'tokens' => []];
+            $before = $entries[$cuid] ?? ['given' => null, 'seen' => 0.0, 'out' => null, 'tokens' => [], 'device' => null];
             if ($before['given'] !== null && $before['out'] !== null && $before['given'] <= $before['out']) {
                 $isGiven = false;
 
@@ -87,10 +99,43 @@ final class RoomNote
             }
             $tokens = array_values(array_unique([...$before['tokens'], ...($token === null ? [] : [$token])]));
 
-            return [...$entries, $cuid => ['given' => $askedAt, 'seen' => self::now(), 'out' => $before['out'], 'tokens' => $tokens]];
+            return [...$entries, $cuid => ['given' => $askedAt, 'seen' => self::now(), 'out' => $before['out'], 'tokens' => $tokens, 'device' => $device]];
         });
+        throw_if($isElsewhere, RoomElsewhereException::make());
 
         return $isGiven;
+    }
+
+    /**
+     * The last place of this account was never used: nobody knows any more which device the person is on
+     *
+     * @throws LockTimeoutException
+     */
+    public static function unused(RoomSession $session, string $cuid, float $given): void
+    {
+        self::change($session, static function (array $entries) use ($cuid, $given): array {
+            if (isset($entries[$cuid]) && $entries[$cuid]['given'] === $given) {
+                $entries[$cuid] = [...$entries[$cuid], 'device' => null];
+            }
+
+            return $entries;
+        });
+    }
+
+    /**
+     * Whether the last place of this account went to another device than this one
+     */
+    public static function wentElsewhere(RoomSession $session, string $cuid, string $device): bool
+    {
+        return self::isOfAnother(self::read($session)[$cuid] ?? null, $device);
+    }
+
+    /**
+     * @param  Entry|null  $entry
+     */
+    private static function isOfAnother(?array $entry, string $device): bool
+    {
+        return $entry !== null && $entry['device'] !== null && $entry['device'] !== $device;
     }
 
     /**
@@ -105,7 +150,7 @@ final class RoomNote
     {
         return self::change($session, static function (array $entries) use ($people): array {
             foreach ($people as $person) {
-                $entry = $entries[$person->identity] ?? ['given' => (float) $person->joinedAt->getTimestamp(), 'seen' => 0.0, 'out' => null, 'tokens' => []];
+                $entry = $entries[$person->identity] ?? ['given' => (float) $person->joinedAt->getTimestamp(), 'seen' => 0.0, 'out' => null, 'tokens' => [], 'device' => null];
                 $entries[$person->identity] = [...$entry, 'seen' => self::now()];
             }
 
@@ -121,7 +166,13 @@ final class RoomNote
     {
         self::change($session, static fn (array $entries): array => [
             ...$entries,
-            $cuid => ['given' => $entries[$cuid]['given'] ?? null, 'seen' => self::now(), 'out' => $at, 'tokens' => $entries[$cuid]['tokens'] ?? []],
+            $cuid => [
+                'given' => $entries[$cuid]['given'] ?? null,
+                'seen' => self::now(),
+                'out' => $at,
+                'tokens' => $entries[$cuid]['tokens'] ?? [],
+                'device' => $entries[$cuid]['device'] ?? null,
+            ],
         ], isWrittenAnyway: true);
     }
 

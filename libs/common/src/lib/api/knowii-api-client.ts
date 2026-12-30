@@ -1033,14 +1033,22 @@ export const knowiiApiClient = {
             couldNot('end the room'),
           ),
         /**
-         * A place for the reader. 422 while the room is not open or is full, 409 when something changed at the same moment
+         * A place for the reader. 422 while the room is not open or is full, 409 when something changed at the same moment. `device` is a
+         * word that this page made for itself. `again`: it comes back by itself after a lost connection, and gets a 409 with
+         * `metadata.elsewhere` when the reader went on with another device
          */
-        join: (communityCuid: string, spaceCuid: string, eventCuid: string): Promise<ApiResult<RoomPlace>> =>
-          apiRequest(
+        join: (
+          communityCuid: string,
+          spaceCuid: string,
+          eventCuid: string,
+          from: { device: string; again?: true },
+        ): Promise<ApiMetadataResult<RoomPlace>> =>
+          apiMetadataRequest(
             'post',
             eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_PLACE_API_PATH),
             roomPlaceSchema,
             couldNot('join the room'),
+            from,
           ),
         /**
          * The right to send a camera, for the reader, who is in the room (204). 422 when the most cameras are on. A place has none
@@ -1072,14 +1080,15 @@ export const knowiiApiClient = {
             { screen: isOn, ...(insteadOf === undefined ? {} : { instead_of: insteadOf }) },
           ),
         /**
-         * Takes the reader out on every device (204, also when they are not there)
+         * Takes the reader out (204, also when they are not there). Nothing changes when they went on with another device than this one
          */
-        leave: (communityCuid: string, spaceCuid: string, eventCuid: string): Promise<ApiResult<undefined>> =>
+        leave: (communityCuid: string, spaceCuid: string, eventCuid: string, from: { device: string }): Promise<ApiResult<undefined>> =>
           apiRequest(
             'delete',
             eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_PLACE_API_PATH),
             null,
             couldNot('leave the room'),
+            from,
           ),
         /**
          * Gives back a place that the reader did not use (204, also without one). Somebody who is in the room, on any device, stays there,

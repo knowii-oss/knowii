@@ -6,7 +6,7 @@ meta {
 
 post {
   url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event with a live room>/room/place
-  body: none
+  body: json
   auth: none
 }
 
@@ -15,6 +15,12 @@ headers {
   Content-Type: application/json
 }
 
+body:json {
+  {
+    "device": "5b1f0c9e"
+  }
+}
+
 docs {
-  A place in the open live room, for yourself (#1931): the address of the media server (url) and a token that opens the room for two minutes. The others see you there by your name. Never store the token. The place ends with your access, your sign-in or your API token. It counts as a person until it opens nothing any more, three minutes at most (#1932). 422 while the room is not open or is full, 409 when something changed at the same moment, 503 when the media server does not answer. 10 places a minute. 404 for a person who may neither join the room nor run it, as for an event that does not exist, and on an instance without live rooms. It gives a microphone and no camera: see "Turn my camera on". Ability rooms:join.
+  A place in the open live room, for yourself (#1931): the address of the media server (url) and a token that opens the room for two minutes. The others see you there by your name. Never store the token. The place ends with your access, your sign-in or your API token. It counts as a person until it opens nothing any more, three minutes at most (#1932). 422 while the room is not open or is full, 409 when something changed at the same moment, 503 when the media server does not answer. You have one place: a new one ends the connection of the one before. device is a word that your program makes for itself. With again true (a program that comes back by itself after a lost connection, with its own device), you get a 409 with metadata.elsewhere when you went on with another device since, and no place (#1934). 10 places a minute. 404 for a person who may neither join the room nor run it, as for an event that does not exist, and on an instance without live rooms. It gives a microphone and no camera: see "Turn my camera on". Ability rooms:join.
 }

@@ -50,6 +50,10 @@ class EventRoomApiController extends Controller
      * answer. `can_join`, `can_run` and `can_moderate` are about you. When you can moderate, each person has `can_remove`: whether you
      * can remove them from the session.
      *
+     * `turned_off` says what somebody of the team turned off for you in the last minute, `microphone` or `screen`: after a lost
+     * connection, leave it off until you turn it on. `access_ends_at` is when you cannot read the space any more, and null while one
+     * of your ways to it has no end.
+     *
      * `closes_at` and `closes_because` say when the open room closes by itself: `booked`, from 15 minutes before the rooms of the
      * instance are needed for another event, `too_long`, from 10 minutes before the end of the longest session, or `no_host`, while
      * people are there and none of them can run the room. Both are null before that, and again when the reason is gone.
@@ -115,16 +119,24 @@ class EventRoomApiController extends Controller
      * of an event for the members who said Yes, did not say Yes, and would take the place of one of them. A member who said Yes always
      * finds a place, up to 100 people. 409 when your sign-in or the room changed at the same moment: ask again.
      *
+     * You have one place, and a new one ends the connection of the place before. A program that comes back by itself after a lost
+     * connection sends `again` with its own word in `device`. When you went on with another device since, it gets a 409 with
+     * `metadata.elsewhere` true, and no place.
+     *
      * @throws AuthenticationException
      */
-    #[OpenApiResponse(409, 'Your sign-in or the room changed at the same moment. Ask again', type: 'array{message: string}')]
+    #[BodyParameter('device', description: 'A word that your program makes for itself, to be known again, for example a random one. Needed with again', required: false, type: 'string', example: '5b1f0c9e')]
+    #[BodyParameter('again', description: 'true: you come back by yourself after a lost connection. Never in place of another device', required: false, type: 'bool', example: false)]
+    #[OpenApiResponse(409, 'Your sign-in or the room changed at the same moment: ask again. Or, with metadata.elsewhere, you went on with another device', type: 'array{message: string, metadata: array{elsewhere: bool}|null}')]
     #[OpenApiResponse(422, 'The room is not open yet, or it is full: "12 of 12 places are taken."', type: 'array{message: string}')]
     #[OpenApiResponse(503, 'The media server does not answer. Try again', type: 'array{message: string}')]
     final public function join(Request $request, Community $community, Space $space, Event $event): JsonResponse
     {
         $user = $request->user() ?? throw new AuthenticationException;
 
-        return self::ask(static fn (): JsonResponse => self::created(RoomPlaceResource::make(app(JoinsRooms::class)->join($user, $event)), 'Place in the room'));
+        $input = $request->only(['device', 'again']);
+
+        return self::ask(static fn (): JsonResponse => self::created(RoomPlaceResource::make(app(JoinsRooms::class)->join($user, $event, $input)), 'Place in the room'));
     }
 
     /**
@@ -160,17 +172,20 @@ class EventRoomApiController extends Controller
 
     /**
      * Leave the live room, on every device: your connection closes and your place opens nothing any more. 204, also when you are
-     * not there. You can take a new place.
+     * not there. You can take a new place. With `device`, nothing changes when you went on with another device since.
      *
      * @throws AuthenticationException
      */
+    #[BodyParameter('device', description: 'The word that came with the request for your place', required: false, type: 'string', example: '5b1f0c9e')]
     #[OpenApiResponse(503, 'The media server does not answer. Try again', type: 'array{message: string}')]
     final public function leave(Request $request, Community $community, Space $space, Event $event): JsonResponse|Response
     {
         $user = $request->user() ?? throw new AuthenticationException;
 
-        return self::ask(static function () use ($user, $event): Response {
-            app(JoinsRooms::class)->leave($user, $event);
+        $input = $request->only(['device']);
+
+        return self::ask(static function () use ($user, $event, $input): Response {
+            app(JoinsRooms::class)->leave($user, $event, $input);
 
             return self::deleted();
         });

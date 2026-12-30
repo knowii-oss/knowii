@@ -10,6 +10,7 @@ use App\Exceptions\MediaServerRejectedException;
 use App\Exceptions\MediaServerUnavailableException;
 use App\Exceptions\PersonWithoutAnswerException;
 use App\Exceptions\RoomChangedException;
+use App\Exceptions\RoomElsewhereException;
 use App\Exceptions\RoomRefusedException;
 use App\Jobs\CheckRoomPlaces;
 use App\Models\Event;
@@ -57,12 +58,16 @@ final class RoomPlaces
     /**
      * Give a place in the open session of the event
      *
+     * @param  string  $device  A word of the device that asks, to know it again. "" when it gives none
+     * @param  bool  $isAgain  The device comes back by itself after a lost connection: it never pushes out another device of the person
+     *
      * @throws ModelNotFoundException<Event> The person may not join, or not any more
      * @throws RoomRefusedException The room is not open, or it is full
      * @throws RoomChangedException The sign-in or the room changed meanwhile
+     * @throws RoomElsewhereException The person went on with another device
      * @throws MediaServerException|LockTimeoutException
      */
-    public static function give(User $user, Event $event): RoomPlace
+    public static function give(User $user, Event $event, string $device = '', bool $isAgain = false): RoomPlace
     {
         $askedAt = self::askedAt();
         $token = self::tokenId($user);
@@ -73,7 +78,7 @@ final class RoomPlaces
         // A place that was given and not used yet counts as a person
         $assertFree = static fn (string ...$holders) => RoomSize::assertFree($user, $event, array_values(array_diff(array_unique([...$there, ...$holders]), [$user->cuid])));
 
-        if (! RoomNote::give($session, $user->cuid, $askedAt, $token, $assertFree)) {
+        if (! RoomNote::give($session, $user->cuid, $askedAt, $token, $assertFree, $device, $isAgain)) {
             throw new RoomChangedException(self::TRY_AGAIN_MESSAGE);
         }
         $signed = app(MediaServer::class)->signPlace(new MediaPlace($session->room_name, $user->cuid, self::SOURCES));
@@ -105,14 +110,17 @@ final class RoomPlaces
      * A person goes out of the room by themselves: the media server closes their connection, and the place opens nothing any more.
      * They can take a new one, and it is free for others at once
      *
+     * @param  string|null  $device  The word of the device that leaves: nothing changes when the person went on with another one. Null: on
+     *                               every device
+     *
      * @throws ModelNotFoundException<Event>
      * @throws MediaServerException|LockTimeoutException
      */
-    public static function leave(User $user, Event $event): void
+    public static function leave(User $user, Event $event, ?string $device = null): void
     {
         RoomRights::assertJoins($user, $event);
         $session = RoomSessions::openOf($event);
-        if ($session !== null) {
+        if ($session !== null && ($device === null || ! RoomNote::wentElsewhere($session, $user->cuid, $device))) {
             $given = RoomNote::read($session)[$user->cuid]['given'] ?? null;
             app(MediaServer::class)->removePerson($session->room_name, $user->cuid);
             RoomNote::taken($session, [$user->cuid => $given]);
@@ -134,11 +142,16 @@ final class RoomPlaces
         RoomRights::assertJoins($user, $event);
         $session = RoomSessions::openOf($event);
         $given = $session === null ? null : RoomNote::read($session)[$user->cuid]['given'] ?? null;
-        if ($session === null || $given === null || ! self::canOpen($given)) {
+        if ($session === null || $given === null) {
             return;
         }
         // Asked for after the signature of the one that comes back
         if ($given > self::secondsOf($expiresAt) - MediaPlace::SECONDS) {
+            return;
+        }
+        // The person did not go on with this device: the one of before can still come back by itself
+        RoomNote::unused($session, $user->cuid, $given);
+        if (! self::canOpen($given)) {
             return;
         }
         // The last question before the removal, which would close a connection
@@ -301,7 +314,7 @@ final class RoomPlaces
     }
 
     /**
-     * @param  array<string, array{given: ?float, seen: float, out: ?float, tokens: list<int>}>  $entries
+     * @param  array<string, array{given: ?float, seen: float, out: ?float, tokens: list<int>, device: ?string}>  $entries
      * @return list<string>
      */
     private static function withoutRight(RoomSession $session, array $entries): array
