@@ -8,6 +8,7 @@ import {
   HISTORY_SPACES_KEY,
   isRefusedPage,
   readableSpacesOf,
+  rememberFreeLesson,
   startHistoryOfReadableSpaces,
 } from './history-spaces';
 
@@ -425,6 +426,41 @@ describe('the pages of the free lessons leave the history when a mark may be gon
     expect(forgetFreeLessons('library')).toBe(false);
     await visit(course, { ...library, freePreviews: [{ cuid: 'first' }] }, { component: 'Spaces/Locked', status: 403 });
     expect(forgetFreeLessons('library')).toBe(true);
+  });
+});
+
+describe('a search that found a free lesson (#123)', () => {
+  const garden = propsOf({ community: 'garden', spaces: ['beds', { locked: 'course' }] });
+  const found = (...spaces: object[]) => ({
+    ...garden,
+    search: { results: { posts: { items: [] }, pages: { items: spaces.map((space) => ({ cuid: 'l1', space })) } } },
+  });
+  const SEARCH = '/community/garden/search';
+
+  it.each([
+    ['a space that shows locked', { cuid: 'course', name: 'Course', locked: true }, true],
+    ['a hidden space, which gives no cuid', { name: 'Desk', locked: false }, true],
+    ['a space that the member reads', { cuid: 'beds', name: 'Beds', locked: false }, false],
+  ])('counts as the page of the lesson for %s', async (_what, space, isFree) => {
+    await visit(SEARCH, found({ cuid: 'beds', locked: false }, space), { component: 'Search/Index' });
+    expect(forgetFreeLessons('garden')).toBe(isFree);
+  });
+
+  it.each([
+    ['before a question', { ...garden, search: { results: null } }],
+    ['without a lesson', found()],
+  ])('does not count %s', async (_what, props) => {
+    await visit(SEARCH, props, { component: 'Search/Index' });
+    expect(forgetFreeLessons('garden')).toBe(false);
+  });
+
+  it('counts for "Load more" too, and the spaces of the community stay known', async () => {
+    await visit(SEARCH, found(), { component: 'Search/Index' });
+    rememberFreeLesson('garden');
+    expect(forgetFreeLessons('garden')).toBe(true);
+    expect(JSON.parse(window.sessionStorage.getItem(HISTORY_SPACES_KEY) ?? '')).toMatchObject({
+      garden: { spaces: ['beds'], freeLesson: true },
+    });
   });
 });
 

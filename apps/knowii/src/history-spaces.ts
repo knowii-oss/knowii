@@ -14,7 +14,7 @@ import { forgetTextsOfClosedSpaces, forgetTextsOfCommunity } from './typed-texts
  *    communities, so it forgets their pages (forgetHistoryOfOtherCommunities, called by NotificationsProvider).
  *
  * A free lesson is a page of a space that the member cannot read (#1881, ADR 0086), so no navigation says that it closed. The tab
- * remembers that it showed one, or a lock page that lists some, by community, and forgets its history at each sign of a change: a change of the spaces of this
+ * remembers that it showed one, a lock page that lists some, or a search that found one (#123), by community, and forgets its history at each sign of a change: a change of the spaces of this
  * community (forgetFreeLessons, called by CommunityShell), a new live connection, a refusal, a lock page of this community, and
  * the first page of this community after a page that does not listen to it.
  *
@@ -45,6 +45,7 @@ export const HISTORY_SPACES_KEY = 'knowii:history-spaces';
 const NO_ACCESS_PAGE = 'Communities/NoAccess';
 const LOCK_PAGE = 'Spaces/Locked';
 const FREE_LESSON_PAGE = 'SpacePages/Preview';
+const SEARCH_PAGE = 'Search/Index';
 
 /**
  * The cuids of the spaces that the reader can open. The public chat spaces are apart: the public page of a community never
@@ -121,6 +122,22 @@ const listsFreeLessons = ({ component, props }: ShownPage): boolean =>
   component === LOCK_PAGE && isRecord(props) && Array.isArray(props['freePreviews']) && props['freePreviews'].length > 0;
 
 /**
+ * Whether the results of a search hold a free lesson of a space that the reader cannot open: the space is locked, or has no cuid (#123)
+ */
+export const holdsFreeLesson = (results: readonly unknown[]): boolean =>
+  results.some((result) => {
+    const space = isRecord(result) ? result['space'] : null;
+    return isRecord(space) && (space['locked'] === true || space['cuid'] === undefined);
+  });
+
+const findsFreeLessons = ({ component, props }: ShownPage): boolean => {
+  const search = component === SEARCH_PAGE && isRecord(props) ? props['search'] : null;
+  const results = isRecord(search) ? search['results'] : null;
+  const pages = isRecord(results) ? results['pages'] : null;
+  return isRecord(pages) && Array.isArray(pages['items']) && holdsFreeLesson(pages['items']);
+};
+
+/**
  * The address (slug) of the community of a page whose reader is not a member of it: the page without access, the public page
  * and every page of a public space. Null for the other pages
  */
@@ -172,6 +189,14 @@ export function forgetHistory(): void {
 }
 
 /**
+ * Call it when the open page of a community gets a free lesson without a visit: "Load more" of its search
+ */
+export function rememberFreeLesson(community: string): void {
+  const known = remembered();
+  remember({ ...known, [community]: { ...(known[community] ?? { spaces: [], publicChats: [] }), freeLesson: true } });
+}
+
+/**
  * Call it when the spaces of a community, or their free lessons, may have changed: no event says which lesson closed. Returns
  * whether the history was cleared
  */
@@ -219,7 +244,8 @@ export function forgetHistoryOfClosedSpaces(page: ShownPage): boolean {
     forgetHistory();
   }
   forgetTextsOfClosedSpaces(shown.community, open);
-  const showsFreeLesson = before.freeLesson === true || page.component === FREE_LESSON_PAGE || listsFreeLessons(page);
+  const showsFreeLesson =
+    before.freeLesson === true || page.component === FREE_LESSON_PAGE || listsFreeLessons(page) || findsFreeLessons(page);
   remember({
     ...remembered(),
     [shown.community]: { spaces: shown.spaces, publicChats, ...(showsFreeLesson ? { freeLesson: true } : {}) },

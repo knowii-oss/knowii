@@ -12,6 +12,7 @@ import {
   MY_PROGRAMS_URL,
   NOTIFICATIONS_URL,
   REGISTER_URL,
+  SEARCH_URL,
   removeWhatIsKeptOfAccount,
   USER_NOTIFICATIONS_URL,
   USER_PROFILE_URL,
@@ -22,12 +23,13 @@ import {
 import type { ToastMessage } from '@knowii/common';
 import { useRoute } from 'ziggy-js';
 import { FaBell, FaRegCalendar, FaRegFlag, FaSignOutAlt } from 'react-icons/fa';
-import { FaCircleQuestion, FaGear, FaRoute, FaSliders } from 'react-icons/fa6';
+import { FaCircleQuestion, FaGear, FaMagnifyingGlass, FaRoute, FaSliders } from 'react-icons/fa6';
 import PageHeader from '@/Components/PageHeader';
 import Footer from '@/Components/Footer';
 import { NotificationBell } from '@/Components/Notifications/NotificationBell';
 import { NotificationsProvider } from '@/Components/Notifications/NotificationsProvider';
 import { TabTitle } from '@/Components/Notifications/TabTitle';
+import { SEARCH_WORDS } from '@/Components/Search/search-words';
 import { ThemeMenuItem } from '@/Components/ThemeMenuItem';
 import { TimeZoneAsk } from '@/Components/TimeZone/TimeZoneAsk';
 import PageContentWrapper, { type PageContentWidth } from '@/Components/PageContentWrapper';
@@ -50,7 +52,7 @@ import {
   LinkButton,
   NavItem,
 } from '@/Components/ui';
-import { opensMemberPages } from '@/member-account';
+import { communityOfMember, opensMemberPages } from '@/member-account';
 import { PAGE_NAMES } from '@/page-names';
 import type { PageName } from '@/page-names';
 import { TitleBarEndContext } from './title-bar-end';
@@ -108,6 +110,9 @@ export default function AppLayout(props: Props) {
   // A person who did not verify their address yet has the header of the site with a short menu: nothing leads to a page that does not
   // open for them (#1580)
   const isMember = opensMemberPages(page.props);
+  const searchedCommunity = isMember ? communityOfMember(page.props) : null;
+  const searchHref = searchedCommunity === null ? null : route(SEARCH_URL, { communitySlug: searchedCommunity });
+  const isOnSearch = searchHref !== null && isCurrentUrl(searchHref, page.url);
   // Only a member has a start page: "Home" of the others goes to the home page of the site (#1485). A member has "Home" in the
   // header: on a phone, the path does not repeat it (#1580)
   const breadcrumbHome = props.breadcrumbHome && { ...props.breadcrumbHome, ...(isMember ? { wideOnly: true } : { href: HOME_URL }) };
@@ -189,6 +194,21 @@ export default function AppLayout(props: Props) {
             </>
           ) : (
             <>
+              {/* The search of the open community (#123): each of its pages has it, for its members only. On a phone, the magnifier alone */}
+              {searchHref && (
+                <LinkButton
+                  href={searchHref}
+                  variant="secondary"
+                  preserveState={isOnSearch}
+                  aria-label={SEARCH_WORDS.open}
+                  aria-current={isOnSearch ? 'page' : undefined}
+                  className="max-md:size-11 max-md:px-0"
+                >
+                  <FaMagnifyingGlass aria-hidden="true" />
+                  <span className="max-md:hidden">{SEARCH_WORDS.open}</span>
+                </LinkButton>
+              )}
+
               {/* The bell of the notifications: members only, so a visitor opens no connection (#1484) */}
               {isMember && <NotificationBell />}
 

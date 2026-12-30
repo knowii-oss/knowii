@@ -55,6 +55,7 @@ export * from './types/plan-refusal.schema';
 export * from './types/community-storage.schema';
 export * from './types/getting-started.schema';
 export * from './types/member-tag.schema';
+export * from './types/search.schema';
 export * from './types/program.schema';
 export * from './types/invite-link.schema';
 export * from './types/invitation-import.schema';

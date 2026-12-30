@@ -114,6 +114,9 @@ import {
   COMMUNITY_SPACE_GROUP_SPACES_REORDER_API_PATH,
   COMMUNITY_SPACE_GROUPS_API_PATH,
   COMMUNITY_SPACE_GROUPS_REORDER_API_PATH,
+  COMMUNITY_SEARCH_COMMENTS_API_PATH,
+  COMMUNITY_SEARCH_PAGES_API_PATH,
+  COMMUNITY_SEARCH_POSTS_API_PATH,
   COMMUNITY_SPACES_API_PATH,
   COMMUNITY_SPACE_MESSAGE_API_PATH,
   COMMUNITY_SPACE_MESSAGE_REACTIONS_API_PATH,
@@ -281,6 +284,8 @@ import type { Author, Paginated, Post, PostCreateInput, PostForm } from '../type
 import { authorSchema, postSchema } from '../types/post.schema';
 import type { Comment, CommentForm, CommentPage } from '../types/comment.schema';
 import { commentSchema, unseenLineSchema } from '../types/comment.schema';
+import type { SearchMetadata, SearchResult, SearchTextKind } from '../types/search.schema';
+import { searchMetadataSchema, searchResultSchema } from '../types/search.schema';
 import type { Conversation, NewConversationForm } from '../types/conversation.schema';
 import { conversationSchema } from '../types/conversation.schema';
 import type { CatchUp, Notification } from '../types/notification.schema';
@@ -512,6 +517,12 @@ const commentPage = async (subject: CommentSubject, query: Record<string, string
   }
   const { items, pagination, metadata } = result.data;
   return { ok: true, message: result.message, data: { items, pagination, unseenNotifications: metadata.unseenNotifications } };
+};
+
+const SEARCH_API_PATHS: Record<SearchTextKind, string> = {
+  posts: COMMUNITY_SEARCH_POSTS_API_PATH,
+  comments: COMMUNITY_SEARCH_COMMENTS_API_PATH,
+  pages: COMMUNITY_SEARCH_PAGES_API_PATH,
 };
 
 /**
@@ -1892,6 +1903,23 @@ export const knowiiApiClient = {
           couldNot('delete the import'),
         ),
     },
+    /**
+     * A page of the posts, of the comments, or of the lessons and pages of a community that answer a question, for its members (#123, ADR
+     * 0099): only what the reader can open now. The members have their own list (`members.list`).
+     */
+    search: (
+      communityCuid: string,
+      kind: SearchTextKind,
+      query: string,
+      limit: number,
+      offset: number,
+    ): Promise<ApiResult<Paginated<SearchResult> & { metadata: SearchMetadata }>> =>
+      apiPageRequestWith(
+        `${communityPath(SEARCH_API_PATHS[kind], communityCuid)}?${new URLSearchParams({ query, limit: String(limit), offset: String(offset) })}`,
+        searchResultSchema,
+        searchMetadataSchema,
+        couldNot('search'),
+      ),
     members: {
       /**
        * A page of the members with their role (#1242): owner first, then admins, moderators and members. An optional

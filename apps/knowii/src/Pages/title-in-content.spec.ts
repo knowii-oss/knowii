@@ -22,6 +22,7 @@ const PAGES: Record<string, boolean> = {
   'LessonComments/Index': true,
   'Mail/Stop': true,
   'Members/Index': true,
+  'Search/Index': true,
   'Members/Show': true,
   'Messages/Index': true,
   'Moderation/Index': true,
