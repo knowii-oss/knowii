@@ -29,18 +29,22 @@ final class ListPlaces implements ListsPlaces
             $state = PlaceState::of($name);
             $folder = PlaceFolder::of($name);
             $use = $uses[$name] ?? ['files' => 0, 'bytes' => 0, 'communities' => 0];
-            $named = PlacesOfNewCommunities::settingsThatName($name);
 
             return [
                 'name' => $name,
                 'isAdded' => $isAdded,
-                'isOpen' => $state->writes,
+                'state' => match (true) {
+                    $state->writes => 'open',
+                    $state->knows => 'only reads',
+                    default => 'closed',
+                },
                 'problem' => $state->problem ?? ($isAdded ? StorageCheck::warning($name) : null),
                 ...$use,
-                'settings' => $named,
-                'freeBytes' => $folder?->freeBytes(),
-                'totalBytes' => $folder?->totalBytes(),
-                'canGo' => $isAdded && $use['files'] === 0 && $use['communities'] === 0 && $named === [],
+                'settings' => PlacesOfNewCommunities::settingsThatName($name, onlyWorking: true),
+                // The folder of a disk that is away is on the disk of the server
+                'freeBytes' => $state->knows ? $folder?->freeBytes() : null,
+                'totalBytes' => $state->knows ? $folder?->totalBytes() : null,
+                'canGo' => $isAdded && $use['files'] === 0 && $use['communities'] === 0 && PlacesOfNewCommunities::settingsThatName($name) === [],
             ];
         }, $names));
     }

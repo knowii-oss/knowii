@@ -22,7 +22,7 @@ class StoragePlacesCommand extends Command
         $places = $lists->list();
         $this->table(['Place', 'State', 'Files', 'Size', 'Space left', 'New files of'], array_map(static fn (array $place): array => [
             $place['name'],
-            $place['isOpen'] ? 'open' : 'closed',
+            $place['state'],
             number_format($place['files']),
             ByteSizes::inWords($place['bytes']),
             $place['freeBytes'] === null ? '' : ByteSizes::inWords($place['freeBytes']).' of '.ByteSizes::inWords((int) $place['totalBytes']),
@@ -41,7 +41,7 @@ class StoragePlacesCommand extends Command
         }
         $elsewhere = array_filter($lists->communitiesElsewhere());
         foreach ($elsewhere as $kind => $count) {
-            $this->line(number_format($count).($count === 1 ? ' community sends' : ' communities send').' its new '.($kind === 'films' ? 'films' : 'files of courses').' to another place than a new community does.');
+            $this->line(number_format($count).($count === 1 ? ' community sends its' : ' communities send their').' new '.($kind === 'films' ? 'films' : 'files of courses').' to another place than a new community does.');
         }
 
         return self::SUCCESS;

@@ -176,8 +176,7 @@ final class FilePlaces
     }
 
     /**
-     * Whether the configuration has this place. A row can name a place that is gone from it: its file is missing then, and nothing
-     * else stops
+     * Whether the settings have this place. A row can name a place that is gone from them: nobody knows its file then
      */
     public static function has(string $place): bool
     {
@@ -195,7 +194,7 @@ final class FilePlaces
         $folder = self::folderOf($place);
         if ($state->opens && $folder?->holds($path) !== false) {
             $disk = Storage::disk($place);
-            if ($disk->exists($path)) {
+            if ($disk->exists($path) && $folder?->gives($path) !== false) {
                 return new PlacedFile($disk, $place, $path);
             }
             // In this order: a disk that went away in between has no mark any more
@@ -204,7 +203,7 @@ final class FilePlaces
             }
         }
 
-        throw StorageUnavailableException::toOpen($place, $state->tell()->problem ?? "The place \"{$place}\" does not say whether {$path} is there");
+        throw StorageUnavailableException::toOpen($place, $state->tell()->problem ?? "The place \"{$place}\" does not give the file {$path}.");
     }
 
     /**

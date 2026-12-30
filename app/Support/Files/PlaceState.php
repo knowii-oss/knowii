@@ -67,10 +67,11 @@ final readonly class PlaceState
         $take = "php artisan storage:check {$place} --take";
 
         return match (true) {
+            $mark?->isWhole() === false => self::closed($place, "The place \"{$place}\" is closed: its mark (".PlaceMark::FILE.") cannot be read. Look at the disk with findmnt and dmesg. When the disk works and the files are yours, {$take} writes a new mark."),
             $row === null && $mark === null => self::closed($place, "The place \"{$place}\" is closed until its check: php artisan storage:check {$place}"),
             // A database from before the first check
             $row === null => self::closed($place, "The place \"{$place}\" is closed: its folder has a mark that the database does not know. When the files are yours, {$take} opens it."),
-            $mark === null => self::closed($place, "The place \"{$place}\" is closed: this is not the place that holds your files, because its folder has no mark. Is its disk mounted? With Docker, make the containers again after the disk is mounted."),
+            $mark === null => self::closed($place, "The place \"{$place}\" is closed: this is not the place that holds your files, because its folder has no mark (".PlaceMark::FILE.'). Is its disk mounted? With Docker: stop the containers (down), mount the disk, start them again (up).'),
             $row->holds !== $holds => self::closed($place, "The place \"{$place}\" is closed: it holds {$row->holds} since its first check, and ".PlaceSettings::setting($place, 'HOLDS')." says {$holds}. A group never changes."),
             ! $mark->is($row->mark) => self::closed($place, "The place \"{$place}\" is closed: its folder has the mark of another place. Is the right disk mounted there? When the files are yours, {$take} opens it."),
             ! $mark->isOfThisInstance() => new self($place, true, false, true, "The place \"{$place}\" belongs to {$mark->address}, and this instance is ".PlaceMark::here().": it only reads there. When this instance has a new address, {$take} opens it."),

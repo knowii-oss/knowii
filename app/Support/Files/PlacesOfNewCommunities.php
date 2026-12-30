@@ -38,11 +38,12 @@ final class PlacesOfNewCommunities
     /**
      * The settings that name this place, for the list of what still names it
      *
+     * @param  bool  $onlyWorking  Without the ones that send nothing there, because something is wrong
      * @return list<string>
      */
-    public static function settingsThatName(string $place): array
+    public static function settingsThatName(string $place, bool $onlyWorking = false): array
     {
-        return array_values(array_intersect_key(self::SETTINGS, array_filter(self::named(), static fn (string $named): bool => $named === $place)));
+        return array_values(array_intersect_key(self::SETTINGS, array_filter(self::named(), static fn (string $named, string $kind): bool => $named === $place && (! $onlyWorking || self::problemOf($kind, $place) === null), ARRAY_FILTER_USE_BOTH)));
     }
 
     /**

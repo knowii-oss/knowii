@@ -49,10 +49,10 @@ test('what is no place says why, and nothing is written', function (string $name
     $this->artisan('storage:check', ['place' => $name])->expectsOutputToContain($words)->assertFailed();
     expect(StoragePlace::query()->count())->toBe(0)->and(OtherDisk::everythingIn($this->root))->toBe([]);
 })->with([
-    'an unknown name' => ['disk9', fn () => null, 'The place "disk9" is not in the settings'],
+    'an unknown name' => ['disk9', fn () => null, 'The place "disk9" is not in the settings. STORAGE_PLACES has: disk2.'],
     'a place of today' => ['public', fn () => null, 'The place "public" is one of the places that each instance has'],
     'a wrong setting' => ['disk2', fn () => OtherDisk::settings(['STORAGE_DISK2_TYPE' => 'nfs']), 'STORAGE_DISK2_TYPE is "nfs"'],
-    'no folder' => ['disk2', fn () => rmdir($this->root), 'is not there. Is its disk mounted'],
+    'no folder' => ['disk2', fn () => rmdir($this->root), 'is not there. Is its disk mounted? With Docker, KNOWII_PLACES_DIR in .env is the whole path of the folder above the disk'],
 ]);
 
 test('a folder on the disk of the server is refused, also when the operator takes it', function (bool $take) {
@@ -96,7 +96,7 @@ test('a disk that does not take the large file is not opened, and keeps no file 
         posix_setrlimit(POSIX_RLIMIT_FSIZE, $hard, $hard);
     }
 
-    expect($problem)->toContain('it did not take a file of 2 MB')->toContain(' free. Look at it with df and dmesg.')
+    expect($problem)->toContain('it did not take a file of 2 MB')->toContain(' free. Look at it with findmnt, df and dmesg.')
         ->and(OtherDisk::everythingIn($this->root))->toBe([])->and(StoragePlace::query()->count())->toBe(0);
 });
 
@@ -192,8 +192,8 @@ test('the list says what is at each place, what names it, and when it can go', f
     DB::table('communities')->where('id', $c['community']->id)->update(['course_files_place' => 'disk2']);
     StorageFiles::material($c['owner'], StorageFiles::space($c['community'], KnowiiSpaceType::Course));
     $line = static fn (string $name): array => array_find(app(ListsPlaces::class)->list(), static fn (array $place): bool => $place['name'] === $name) ?? [];
-    expect($line('disk2'))->toMatchArray(['isAdded' => true, 'isOpen' => true, 'files' => 1, 'bytes' => 20 * 1024 + 9, 'communities' => 1, 'settings' => [], 'canGo' => false])->and($line('disk2')['freeBytes'])->toBeGreaterThan(0)
-        ->and($line('local'))->toMatchArray(['isAdded' => false, 'isOpen' => true, 'canGo' => false]);
+    expect($line('disk2'))->toMatchArray(['isAdded' => true, 'state' => 'open', 'files' => 1, 'bytes' => 20 * 1024 + 9, 'communities' => 1, 'settings' => [], 'canGo' => false])->and($line('disk2')['freeBytes'])->toBeGreaterThan(0)
+        ->and($line('local'))->toMatchArray(['isAdded' => false, 'state' => 'open', 'canGo' => false]);
     $this->artisan('storage:places')->expectsOutputToContain('1 community sends its new files of courses to another place than a new community does.')->assertSuccessful();
 
     // Each thing that names it keeps it: a row of a file, a community, a setting
@@ -207,7 +207,21 @@ test('the list says what is at each place, what names it, and when it can go', f
     config()->set('filesystems.places_of_new_communities', ['films' => 'disk2']);
     expect($line('disk2'))->toMatchArray(['settings' => ['STORAGE_FILMS'], 'canGo' => false]);
 
+    // A new address of the instance: it only reads. A disk that is away: the free space of its folder is the one of the server
+    config()->set('app.url', 'https://new.example.org');
+    expect($line('disk2'))->toMatchArray(['state' => 'only reads'])->and($line('disk2')['freeBytes'])->toBeGreaterThan(0);
+    OtherDisk::goAway();
+    expect($line('disk2'))->toMatchArray(['state' => 'closed', 'freeBytes' => null, 'totalBytes' => null, 'settings' => ['STORAGE_FILMS']]);
+    // A setting that sends nothing there is not in the line, and still keeps the name
+    OtherDisk::settings(['STORAGE_DISK2_TYPE' => 'nfs']);
+    config()->set('filesystems.places_of_new_communities', ['films' => 'disk2']);
+    expect($line('disk2'))->toMatchArray(['settings' => [], 'canGo' => false]);
+
     // A place that left the settings while a community names it
     DB::table('communities')->where('id', $c['community']->id)->update(['films_place' => 'disk9']);
-    expect($line('disk9'))->toMatchArray(['isAdded' => true, 'isOpen' => false, 'communities' => 1, 'canGo' => false]);
+    expect($line('disk9'))->toMatchArray(['isAdded' => true, 'state' => 'closed', 'communities' => 1, 'canGo' => false]);
+    // Its files are lost for nobody: the check says how to have them back. A name that nothing knows is a typing mistake
+    $this->artisan('storage:check', ['place' => 'disk9'])->expectsOutputToContain('Write it in STORAGE_PLACES again: files are there.')->assertFailed();
+    config()->set('filesystems.added_places', []);
+    $this->artisan('storage:check', ['place' => 'disk8'])->expectsOutputToContain('The place "disk8" is not in the settings. STORAGE_PLACES is empty.')->assertFailed();
 });
