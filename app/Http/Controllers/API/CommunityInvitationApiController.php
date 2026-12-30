@@ -51,7 +51,9 @@ class CommunityInvitationApiController extends Controller
      * the same address again replaces its invitation. The invitation can carry access groups (with the "manage the
      * members of access groups" right, and `groups:write` for a token) and member tags (with the "assign member tags"
      * right, and `member-tags:write` for a token): the person gets them when they accept it. A personal community
-     * invites nobody. An account, a community and the instance send at most a number of invitation mails a day (1000
+     * invites nobody. On an instance with plans, an invitation for an admin or a moderator needs a free place in the team of the plan
+     * (#1910): without one, the answer is a 403 with `metadata.reason` `limit_reached`. An invitation that waits takes no place, and a person
+     * who accepts it when the team is full joins as a member. An account, a community and the instance send at most a number of invitation mails a day (1000
      * by default): past a daily cap, 422 with the time from when it works again. While the instance holds its mail, an
      * invitation is refused: 422 with the time from when it works again.
      *

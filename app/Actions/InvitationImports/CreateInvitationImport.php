@@ -17,6 +17,7 @@ use App\Support\InvitationGrants;
 use App\Support\InvitationImports\InvitationCsv;
 use App\Support\InvitationImports\InvitationImportCheckInput;
 use App\Support\InvitationImports\InvitationImportChecks;
+use App\Support\PlanGate;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -45,6 +46,8 @@ class CreateInvitationImport implements CreatesInvitationImports
      * defaults (the role with the role hierarchy, the groups and the tags through InvitationGrants: a refused default is a
      * 403 or a 400 for the whole upload), then each row (InvitationImportChecks). A new upload of the same person in the
      * same community deletes their older preview. The name of a row is never stored, and the log holds cuids and counts.
+     *
+     * The places in the team of the plan (#1910) are the ones of this moment, without a lock: "Send" asks again.
      *
      * @throws AuthorizationException
      * @throws BusinessException
@@ -83,7 +86,7 @@ class CreateInvitationImport implements CreatesInvitationImports
             }
         }
 
-        $checked = InvitationImportChecks::check($user, $community, $inputs, $defaultRole, $groups, $tags);
+        $checked = InvitationImportChecks::check($user, $community, $inputs, $defaultRole, $groups, $tags, PlanGate::freeTeamNow($community));
 
         $import = DB::transaction(static function () use ($user, $community, $defaultRole, $groups, $tags, $ignored, $checked): InvitationImport {
             // One preview per person and community: the older one goes, with its rows

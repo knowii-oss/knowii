@@ -34,6 +34,14 @@ final class CommunityUse
     }
 
     /**
+     * The admins and the moderators, without the owner
+     */
+    public static function team(Community $community): int
+    {
+        return DB::table('community_members')->where('community_id', $community->id)->whereIn('role', [KnowiiCommunityMemberRole::Admin->value, KnowiiCommunityMemberRole::Moderator->value])->count();
+    }
+
+    /**
      * Whether the community has this many members. For a page that everybody can open: it reads no more rows than it needs
      */
     public static function hasMembers(Community $community, int $number): bool

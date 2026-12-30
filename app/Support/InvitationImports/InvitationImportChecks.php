@@ -33,9 +33,10 @@ final class InvitationImportChecks
      * @param  list<InvitationImportCheckInput>  $inputs
      * @param  iterable<AccessGroup>  $defaultGroups  Given to every row (InvitationGrants checked them)
      * @param  iterable<MemberTag>  $defaultTags  Given to every row (InvitationGrants checked them)
+     * @param  int|null  $freeTeam  The free places in the team of the plan (#1910). Null: no limit. The first rows with a role take them
      * @return list<InvitationImportCheckedRow>
      */
-    public static function check(User $user, Community $community, array $inputs, KnowiiCommunityMemberRole $defaultRole, iterable $defaultGroups = [], iterable $defaultTags = []): array
+    public static function check(User $user, Community $community, array $inputs, KnowiiCommunityMemberRole $defaultRole, iterable $defaultGroups = [], iterable $defaultTags = [], ?int $freeTeam = null): array
     {
         $groups = AccessGroup::query()->where('community_id', $community->id)->orderBy('id')->get();
         $tags = MemberTag::query()->where('community_id', $community->id)->orderBy('id')->get();
@@ -121,6 +122,11 @@ final class InvitationImportChecks
             } elseif (isset($pending[$row->email])) {
                 $row->reason = KnowiiInvitationImportRefusal::PendingInvitation;
                 $row->detail = $pending[$row->email];
+            } elseif ($freeTeam === 0 && $row->role !== KnowiiCommunityMemberRole::Member) {
+                $row->reason = KnowiiInvitationImportRefusal::TeamFull;
+            } elseif ($freeTeam !== null && $row->role !== KnowiiCommunityMemberRole::Member) {
+                // Only a row that is good for everything else takes a place
+                $freeTeam--;
             }
         }
 

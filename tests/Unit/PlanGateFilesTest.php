@@ -13,7 +13,7 @@ use App\Exceptions\PlanRefusalException;
 
 /**
  * Each thing that a plan gives or counts, with every file of the application that writes one, and what the file does with the gate:
- * `asks`, `later` (the gate of this thing is not built yet: the slice that builds it moves the file), or why it never asks
+ * `asks`, or why it never asks
  */
 const PLAN_GATE_FILES = [
     'a program' => ['Program', 'programs', 'programs', [
@@ -26,12 +26,12 @@ const PLAN_GATE_FILES = [
         'app/Actions/Communities/TransferCommunityOwnership.php' => 'never: the owner and an admin change places',
         'app/Actions/CommunityMembers/AcceptCommunityInvitation.php' => 'asks',
         'app/Actions/CommunityMembers/JoinCommunity.php' => 'asks',
-        'app/Actions/CommunityMembers/UpdateCommunityMemberRole.php' => 'later',
+        'app/Actions/CommunityMembers/UpdateCommunityMemberRole.php' => 'asks',
         'app/Actions/InviteLinks/JoinCommunityThroughInviteLink.php' => 'asks',
     ]],
     'an invitation' => ['CommunityInvitation', 'communityInvitations|invitations', 'community_invitations', [
-        'app/Actions/CommunityMembers/InviteCommunityMember.php' => 'later',
-        'app/Actions/InvitationImports/ConfirmInvitationImport.php' => 'later',
+        'app/Actions/CommunityMembers/InviteCommunityMember.php' => 'asks',
+        'app/Actions/InvitationImports/ConfirmInvitationImport.php' => 'asks',
     ]],
     'a space' => ['Space', 'spaces', 'spaces', [
         'app/Actions/Spaces/CreateSpace.php' => 'asks',
@@ -56,8 +56,11 @@ const PLAN_GATE_FILES = [
 const PLAN_GATE_WRITES = [
     'app/Actions/Communities/CreateCommunity.php' => 1,
     'app/Actions/CommunityMembers/AcceptCommunityInvitation.php' => 1,
+    'app/Actions/CommunityMembers/InviteCommunityMember.php' => 1,
     'app/Actions/CommunityMembers/JoinCommunity.php' => 1,
+    'app/Actions/CommunityMembers/UpdateCommunityMemberRole.php' => 1,
     'app/Actions/Events/CreateEvent.php' => 1,
+    'app/Actions/InvitationImports/ConfirmInvitationImport.php' => 1,
     'app/Actions/InviteLinks/JoinCommunityThroughInviteLink.php' => 1,
     'app/Actions/Programs/CreateProgram.php' => 1,
     'app/Actions/Programs/SaveProgramPath.php' => 1,
@@ -130,10 +133,10 @@ test('no file writes a row in a way that this test does not see: a copy, or a mo
         ->and($that("/use App\\\\Models\\\\({$models}) as /"))->toBe(['app/Mail/CommunityInvitation.php']);
 });
 
-test('a file that asks holds the gate, and one that does not ask yet does not', function (string $model, string $relations, string $table, array $files) {
+test('a file that asks holds the gate, and one that never asks does not', function (string $model, string $relations, string $table, array $files) {
     foreach ($files as $file => $what) {
         // The gate itself, or the one that the caller hands over. A new community has no row to lock yet
-        $asks = preg_match('/\$gate->(programs|steps|publication|member|invited|space|room|opening)\(|\bPlanGate::forNewCommunity\(/', planGateCode()[$file]) === 1;
+        $asks = preg_match('/\$gate->(programs|steps|publication|member|invited|team|freeTeam|space|room|opening)\(|\bPlanGate::forNewCommunity\(/', planGateCode()[$file]) === 1;
         expect($asks)->toBe($what === 'asks', "{$file}: {$what}");
     }
 })->with(PLAN_GATE_FILES);
@@ -211,10 +214,12 @@ test('one class refuses, and one class has the words', function () {
     expect($that('/new PlanRefusalException\(/'))->toBe(['app/Support/PlanRefusals.php'])
         ->and($that('/\bPlanRefusals::/'))->toBe(['app/Support/PlanGate.php'])
         // The actions that ask, and the pages that say it before a press
-        ->and($that('/\bPlanGate::lockForPlan\(/'))->toBe(['app/Actions/CommunityMembers/AcceptCommunityInvitation.php', 'app/Actions/Events/CreateEvent.php', 'app/Actions/Events/SetEventState.php', 'app/Actions/Events/UpdateEvent.php', 'app/Actions/InviteLinks/JoinCommunityThroughInviteLink.php', 'app/Actions/Programs/CreateProgram.php', 'app/Actions/Programs/ProgramInputRules.php', 'app/Support/Rooms/RoomSessions.php'])
+        ->and($that('/\bPlanGate::lockForPlan\(/'))->toBe(['app/Actions/CommunityMembers/AcceptCommunityInvitation.php', 'app/Actions/CommunityMembers/InviteCommunityMember.php', 'app/Actions/Events/CreateEvent.php', 'app/Actions/Events/SetEventState.php', 'app/Actions/Events/UpdateEvent.php', 'app/Actions/InviteLinks/JoinCommunityThroughInviteLink.php', 'app/Actions/Programs/CreateProgram.php', 'app/Actions/Programs/ProgramInputRules.php', 'app/Support/Rooms/RoomSessions.php'])
         // An action that counts, or that changes the community itself, takes the lock that holds without plans too
         ->and($that('/\bPlanGate::lockToChange\(/'))->toBe(['app/Actions/Communities/UpdateCommunity.php', 'app/Actions/Communities/UpdateCommunityJoinPolicy.php'])
-        ->and($that('/\bPlanGate::lockToCount\(/'))->toBe(['app/Actions/CommunityMembers/JoinCommunity.php', 'app/Actions/Spaces/CreateSpace.php'])
+        ->and($that('/\bPlanGate::lockToCount\(/'))->toBe(['app/Actions/CommunityMembers/JoinCommunity.php', 'app/Actions/CommunityMembers/UpdateCommunityMemberRole.php', 'app/Actions/InvitationImports/ConfirmInvitationImport.php', 'app/Actions/Spaces/CreateSpace.php'])
+        // The preview of a file: "Send" asks again under the lock
+        ->and($that('/\bPlanGate::freeTeamNow\(/'))->toBe(['app/Actions/InvitationImports/CreateInvitationImport.php'])
         ->and($that('/\bPlanGate::closed\(/'))->toBe(['app/Http/Controllers/Inertia/CommunityController.php', 'app/Http/Controllers/Inertia/EventController.php', 'app/Http/Controllers/Inertia/InvitationImportController.php', 'app/Http/Controllers/Inertia/ProgramController.php', 'app/Http/Controllers/Inertia/SpaceController.php'])
         ->and($that('/\bPlanGate::newCommunity\(/'))->toBe(['app/Http/Controllers/Inertia/DashboardController.php'])
         // The door of a page or of an answer, and the email of an invitation

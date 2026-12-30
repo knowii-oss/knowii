@@ -5,8 +5,10 @@ use App\Actions\Fortify\EnableTwoFactorAuthentication;
 use App\Contracts\Comments\CreatesComments;
 use App\Contracts\Communities\DeletesCommunities;
 use App\Contracts\Communities\ExportsCommunities;
+use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\Communities\UpdatesCommunityIndexing;
 use App\Contracts\Communities\UpdatesModeratorPermissions;
+use App\Contracts\CommunityMembers\InvitesCommunityMembers;
 use App\Contracts\CommunityMembers\LeavesCommunities;
 use App\Contracts\CommunityMembers\LiftsCommunityJoinBlocks;
 use App\Contracts\CommunityMembers\RemovesCommunityMembers;
@@ -148,6 +150,12 @@ function neverStoppedActs(): array
         'take a right from the moderators' => fn () => app(UpdatesModeratorPermissions::class)->update($owner, $community, ['manage_members' => false])->exists,
         'take a role away' => fn () => app(UpdatesCommunityMemberRoles::class)->update($owner, $community, $moderator->cuid, ['role' => 'member'])->exists,
         'change an admin into a moderator' => fn () => app(UpdatesCommunityMemberRoles::class)->update($owner, $community, $c['admin']->cuid, ['role' => 'moderator'])->exists,
+        'give the community to an admin' => function () use ($owner, $community, $c): bool {
+            app(TransfersCommunityOwnership::class)->transfer($owner, $community, ['member' => $c['admin']->cuid, 'password' => 'password']);
+
+            return $community->fresh()->owner_id === $c['admin']->id && $community->getMemberById($owner->id)?->role->value === 'admin';
+        },
+        'invite a person, who joins when there is a place' => fn () => app(InvitesCommunityMembers::class)->invite($owner, $community, ['email' => 'later@example.com', 'role' => 'member'])->exists,
         'turn the second factor on and off' => function () use ($member): bool {
             app(EnableTwoFactorAuthentication::class)($member);
             $isOn = $member->fresh()->two_factor_secret !== null;

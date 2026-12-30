@@ -5,12 +5,15 @@ use App\Contracts\Communities\CreatesCommunities;
 use App\Contracts\Communities\UpdatesCommunities;
 use App\Contracts\Communities\UpdatesCommunityJoinPolicy;
 use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
+use App\Contracts\CommunityMembers\InvitesCommunityMembers;
 use App\Contracts\CommunityMembers\JoinsCommunities;
 use App\Contracts\CommunityMembers\UpdatesCommunityMemberRoles;
 use App\Contracts\Events\CreatesEvents;
 use App\Contracts\Events\DuplicatesEvents;
 use App\Contracts\Events\SetsEventStates;
 use App\Contracts\Events\UpdatesEvents;
+use App\Contracts\InvitationImports\ConfirmsInvitationImports;
+use App\Contracts\InvitationImports\CreatesInvitationImports;
 use App\Contracts\InviteLinks\JoinsCommunitiesThroughInviteLinks;
 use App\Contracts\Programs\ArchivesPrograms;
 use App\Contracts\Programs\CreatesPrograms;
@@ -24,6 +27,7 @@ use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiFeature;
+use App\Enums\KnowiiInvitationImportOutcome;
 use App\Enums\KnowiiLimit;
 use App\Enums\KnowiiProgramState;
 use App\Enums\KnowiiSpacePostingPolicy;
@@ -45,6 +49,7 @@ use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Support\ByteSizes;
 use App\Support\Features;
+use App\Support\InvitationImports\InvitationCsv;
 use App\Support\StorageUse;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -141,6 +146,10 @@ test('the managers do everything that a plan could stop', function (Closure $noP
         app(UpdatesCommunityMemberRoles::class)->update($owner, $this->community, $member->cuid, ['role' => KnowiiCommunityMemberRole::Moderator->value]);
     }
     expect($this->community->users()->wherePivotIn('role', [KnowiiCommunityMemberRole::Admin, KnowiiCommunityMemberRole::Moderator])->count())->toBe(6);
+    // An invitation with a role, and a file with one in each of its rows
+    expect(app(InvitesCommunityMembers::class)->invite($owner, $this->community, ['email' => 'one-more@example.com', 'role' => 'admin'])->role)->toBe(KnowiiCommunityMemberRole::Admin);
+    $import = app(CreatesInvitationImports::class)->create($owner, $this->community, InvitationCsv::parse("email,role\na@example.com,moderator\nb@example.com,admin\n")->records, ['default_role' => 'moderator']);
+    expect(app(ConfirmsInvitationImports::class)->confirm($owner, $import)->rows()->pluck('outcome')->unique()->values()->all())->toBe([KnowiiInvitationImportOutcome::Sent]);
 
     // A program: made, published and started
     $course = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Members]);
@@ -227,7 +236,7 @@ test('two things are new without plans too: a request can say who joins a new co
 test('no community is full, however many people it has, and no answer has the key', function (Closure $noPlans) {
     $noPlans();
     // The file of the second case has one place
-    config('plans.plans') === null || config()->set('plans.plans.0.limits.members', 1);
+    config('plans.plans') === null || config()->set(['plans.plans.0.limits.members' => 1, 'plans.plans.0.limits.team' => 0]);
     $this->community->forceFill(['visibility' => 'public', 'join_policy' => 'open'])->save();
     Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Discussion, 'visibility' => KnowiiSpaceVisibility::Public]);
     $link = InviteLink::factory()->create(['community_id' => $this->community->id]);
