@@ -522,6 +522,8 @@ export function CommunityMembersManager({
                   )}
                 />
               </div>
+              {/* On a wide screen under the whole row: the sentence about the plan is longer than the list */}
+              <InputError id="invitation-role-error" className="sm:order-last sm:basis-full" message={errors.role?.message} />
               <InvitationGrantsPicker
                 className="sm:mt-7"
                 accessGroups={grantChoices.accessGroups}
@@ -543,8 +545,6 @@ export function CommunityMembersManager({
               <Button type="submit" className="sm:mt-7" loading={form.formState.isSubmitting} leftIcon={<FaUserPlus aria-hidden="true" />}>
                 Invite
               </Button>
-              {/* Under the whole row: the sentence about the plan is longer than the list */}
-              <InputError id="invitation-role-error" className="basis-full" message={errors.role?.message} />
               {grantsError !== '' && <InputError className="basis-full" message={grantsError} />}
               {choicesError !== '' && (
                 <div className="basis-full">
