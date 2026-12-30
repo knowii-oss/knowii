@@ -205,7 +205,10 @@ test('a file that is there and that the disk does not give is no empty answer, a
 
 test('an export stops when a disk goes away after its films were found, and writes no file', function () {
     DB::table('course_materials')->delete();
-    DB::table('replays')->where('id', $this->goneFilm->id)->delete();
+    // The first film is on the server, so the archive has a part when the second one stops it
+    Storage::disk('replays')->put((string) $this->film->path, (string) file_get_contents(OtherDisk::root().'/'.$this->film->path));
+    $this->film->update(['disk' => 'replays']);
+    file_put_contents(OtherDisk::root().'/'.$this->goneFilm->path, 'the second film');
     // The export looks at the disk for the film, and goes on with other rows: the disk leaves then, before the archive takes the film
     [$isFound, $isAway] = [false, false];
     DB::listen(static function (QueryExecuted $query) use (&$isFound, &$isAway): void {
@@ -297,6 +300,12 @@ test('a copy of the instance names no file of the first one as a file to delete'
 });
 
 test('a disk that gives an error in place of the first byte gives no file', function () {
+    // A folder in place of the file: it opens, and the system gives an error for its first byte, as a disk that died
+    $path = OtherDisk::root().'/'.$this->file->path;
+    unlink($path);
+    mkdir($path);
+    expect(fn () => FilePlaces::find('disk2', (string) $this->file->path))->toThrow(StorageUnavailableException::class);
+
     config()->set('filesystems.disks.disk2.root', '/proc/self');
 
     expect(is_file('/proc/self/mem'))->toBeTrue()->and(PlaceFolder::of('disk2')->gives('mem'))->toBeFalse()->and(PlaceFolder::of('disk2')->gives('status'))->toBeTrue()->and(PlaceFolder::of('disk2')->gives('nothing'))->toBeFalse();
