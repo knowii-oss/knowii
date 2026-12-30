@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Inertia;
 
 use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiModeratorPermission;
 use App\Models\Community;
 use App\Models\CommunityMember;
 use App\Models\User;
@@ -27,7 +28,7 @@ class HelpController extends Controller
             // Only with one shared community, the page can lead to its team and to its settings. How many there are is in the shared
             // prop `communityCount`
             'onlyCommunitySlug' => static fn (): ?string => $user instanceof User ? self::onlyCommunitySlug($user) : null,
-            // Whether the person is the owner or an admin of a shared community
+            // Whether the person can open the settings of a shared community (CommunityController::settings)
             'runsCommunity' => static fn (): bool => $user instanceof User && self::runsCommunity($user),
         ]);
     }
@@ -43,7 +44,23 @@ class HelpController extends Controller
     {
         return Community::query()->sharedWith($user)->where(static fn (Builder $run): Builder => $run
             ->where('owner_id', $user->id)
-            ->orWhereIn('id', CommunityMember::query()->where('user_id', $user->id)->where('role', KnowiiCommunityMemberRole::Admin)->select('community_id')))
+            ->orWhereIn('id', self::memberships($user, KnowiiCommunityMemberRole::Admin))
+            // A moderator, when the community gives the moderators one of the two rights that have a part of the settings
+            ->orWhere(static fn (Builder $moderated): Builder => $moderated
+                ->whereIn('id', self::memberships($user, KnowiiCommunityMemberRole::Moderator))
+                ->where(static fn (Builder $right): Builder => $right
+                    ->where('moderator_permissions->'.KnowiiModeratorPermission::ManageSpaces->value, true)
+                    ->orWhere('moderator_permissions->'.KnowiiModeratorPermission::ManageMembers->value, true))))
             ->exists();
+    }
+
+    /**
+     * The ids of the communities in which the person has the role
+     *
+     * @return Builder<CommunityMember>
+     */
+    private static function memberships(User $user, KnowiiCommunityMemberRole $role): Builder
+    {
+        return CommunityMember::query()->where('user_id', $user->id)->where('role', $role)->select('community_id');
     }
 }

@@ -35,7 +35,7 @@ interface Props {
    */
   onlyCommunitySlug: string | null;
   /**
-   * The person is the owner or an admin of a shared community
+   * The person can open the settings of a shared community: the owner, an admin, or a moderator with a right that has a part there
    */
   runsCommunity: boolean;
 }
@@ -106,6 +106,8 @@ export default function HelpPage({ onlyCommunitySlug, runsCommunity }: Props) {
   const groups = buildFooterLinkGroups(instance, legalPages, !inCommunity);
   const linksOf = (title: string) => groups.find((group) => group.title === title)?.links ?? [];
   const legalLinks = linksOf('Legal');
+  // Without a legal text, the only link of the group is the way to report: it goes with the address of the site
+  const hasLegalPages = (legalPages ?? []).length > 0;
   const siteLinks: FooterLink[] = [
     ...(instance?.footerLinks ?? []),
     ...(instance?.socialLinks ?? []).map(({ property, href }) => ({ label: SOCIAL_MEDIA_LINK_NAMES[property], href })),
@@ -191,7 +193,7 @@ export default function HelpPage({ onlyCommunitySlug, runsCommunity }: Props) {
               )}
               {inCommunity && runsCommunity && (
                 <Place name="Run your community">
-                  Its spaces, its members, the invitations and what each person can do.
+                  Its spaces, its members and the invitations: the settings show what your role can change.
                   {community ? (
                     <Way href={route(COMMUNITY_SETTINGS_URL, community)}>Settings of your community</Way>
                   ) : (
@@ -231,10 +233,11 @@ export default function HelpPage({ onlyCommunitySlug, runsCommunity }: Props) {
               </a>
             </div>
           )}
+          {!hasLegalPages && legalLinks.length > 0 && <Links links={legalLinks} />}
           {siteLinks.length > 0 && <Links links={siteLinks} />}
         </Part>
 
-        {legalLinks.length > 0 && (
+        {hasLegalPages && (
           <Part title="Rules and privacy">
             <Links links={legalLinks} />
           </Part>

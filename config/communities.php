@@ -33,6 +33,16 @@ return [
         'Knowii Team',
         'Knowii Support',
         'Knowii Official',
+        // The pages of a person (PAGE_NAMES, page-names.ts): a community with one of these names would share the title of its tab
+        'Home',
+        'Account settings',
+        'Notification settings',
+        'Notifications',
+        'API tokens',
+        'Your events',
+        'Your programs',
+        'Your reports',
+        'Contact us',
     ],
 
     // More names for this instance (your brand, your products), separated by commas
