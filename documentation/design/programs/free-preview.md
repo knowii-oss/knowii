@@ -461,7 +461,7 @@ A community with a public page gets the same page for this address, in the place
 | 5   | The person comes back to the program                                                     | `LandingTest` and `LandingAfterJoinTest`: the rows of 13.2, one by one                         |
 | 6   | A removed person does not join                                                           | `CommunityJoinTest`: the page is the same, the press gives the 422, no row                     |
 | 7   | Nothing joins by itself                                                                  | A sign-up from the link: no membership before the press                                        |
-| 8   | The other addresses of a program answer as today                                         | The catalog, the editor and "Continue", for a person outside an open community                 |
+| 8   | The other addresses of a program answer as the other pages of the community              | The catalog, the editor and "Continue", for a person outside an open community                 |
 | 9   | The provider of the instance comes back to the program                                   | The sign-in with the provider, from the link                                                   |
 
 The amended text of "Who can join", point 7, is in [ADR 0044](../../adr/0044-public-spaces-for-visitors.md).
