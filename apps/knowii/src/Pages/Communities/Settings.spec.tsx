@@ -363,6 +363,37 @@ describe('the section "New members" of the community settings (#1398, design 6.1
     expect(router.reload).not.toHaveBeenCalled();
   });
 
+  it('a community that is full of members can have a place in the team, and the dialog reads the places and the members again (#1910)', async () => {
+    const ursula = { cuid: 'u', name: 'Ursula', username: 'ursula', role: 'member' };
+    const list = vi.spyOn(knowiiApiClient.communities.members, 'list').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { items: [ursula], pagination: { nextOffset: null } },
+    } as never);
+    vi.spyOn(knowiiApiClient.communities, 'transferOwnership').mockResolvedValue({
+      ok: false,
+      status: 400,
+      message: 'Invalid',
+      errors: { accept_member_role: ['No place'] },
+    });
+    renderPage({ canTransferOwnership: true }, { closed_gates: { members: { message: 'All 5 places for members are in use.' } } });
+    await userEvent.click(await screen.findByRole('button', { name: 'Transfer the ownership' }));
+    const dialog = await screen.findByRole('dialog', { name: /^Transfer the ownership of/ });
+    await userEvent.click(await within(dialog).findByRole('combobox', { name: 'New owner (a member of the community)' }));
+    await userEvent.click(await screen.findByRole('option', { name: /^Ursula/ }));
+    expect(within(dialog).getByText('You become an admin.')).toBeInTheDocument();
+
+    vi.mocked(router.reload).mockClear();
+    await userEvent.type(within(dialog).getByLabelText('Your password, to confirm'), 'secret');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Transfer' }));
+    await waitFor(() => expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['closed_gates'] })));
+
+    // Somebody comes or goes while the dialog is open
+    list.mockClear();
+    await act(async () => [...live.handlers].find(([event]) => event.endsWith('community.members.changed'))?.[1]());
+    await waitFor(() => expect(list).toHaveBeenCalledWith(community.cuid, 100, 0));
+  });
+
   it('a deleted community leaves the page without a question, also with changes that are not saved', async () => {
     renderPage();
     await screen.findByRole('form', { name: 'New members' });

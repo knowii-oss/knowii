@@ -20,6 +20,28 @@ describe('the plan of a community (#1910)', () => {
   });
 });
 
+describe('the transfer of a community', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ['an owner who stays an admin', {}, {}],
+    ['an owner who read that they become a member (#1910)', { accept_member_role: true }, { accept_member_role: true }],
+    ['an owner with a second factor', { code: '123456' }, { code: '123456' }],
+    ['a field for the code that is empty', { code: '' }, {}],
+  ])('sends the new owner, the password and what the owner said: %s', async (_case, more, sent) => {
+    const fetchMock = answer(422, { message: 'Invalid' });
+
+    await knowiiApiClient.communities.transferOwnership('c1', { member: 'u', password: 'secret', ...more });
+
+    expect(new URL(fetchMock.mock.calls[0]?.[0] as string, 'https://knowii.example.com').pathname).toBe('/api/v1/communities/c1/ownership');
+    const options = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(options.method).toBe('POST');
+    expect(JSON.parse(options.body as string)).toEqual({ member: 'u', password: 'secret', ...sent });
+  });
+});
+
 describe('the deletion of a community', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
