@@ -54,6 +54,18 @@ test('no legal page keeps an unknown placeholder', function (string $url) {
     $this->get($url)->assertInertia(fn ($page) => $page->where('html', fn (string $html) => ! str_contains($html, '{{')));
 })->with('hosted legal pages');
 
+test('the templates and the hosted texts have the same sentences about the recordings, in the blocks of the features (#1939)', function () {
+    foreach (['policy' => 6, 'terms' => 1, 'dpa' => 3] as $file => $count) {
+        $blocks = static function (string $folder) use ($file): array {
+            preg_match_all('/\{\{#feature recordings\}\}(.*?)\{\{\/feature\}\}/s', File::get("{$folder}/{$file}.md"), $found);
+
+            // Each one in one line: the indent of a list is no difference in the words
+            return array_map(static fn (string $block): string => trim((string) preg_replace('/\s+/', ' ', $block)), $found[1]);
+        };
+        expect($blocks(base_path('resources/legal-templates')))->toHaveCount($count, $file)->toBe($blocks(hostedLegalFolder()));
+    }
+});
+
 test('the sub-processors of the hosted instance include the services that it calls (#904)', function () {
     $names = implode(' ', array_column(LegalPages::subprocessors(), 'name'));
 

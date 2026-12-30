@@ -14,8 +14,8 @@ use Visus\Cuid2\Cuid2;
  */
 
 beforeEach(function () {
-    // The routes of the live rooms are there too (#1931)
-    roomsConfigured();
+    // The routes of the live rooms and of their recordings are there too (#1931, #1939)
+    recorderConfigured(roomsConfigured());
     freePreviewSetUp($this);
 });
 

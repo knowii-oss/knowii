@@ -116,7 +116,7 @@ final class RoomAnswers
 
     public static function of(RoomSession $session, string $cuid): ?RoomAnswer
     {
-        return self::read(Cache::get(self::key($session, $cuid)));
+        return self::ofAll($session, [$cuid])[$cuid] ?? null;
     }
 
     /**
@@ -131,10 +131,21 @@ final class RoomAnswers
         }
         $answers = [];
         foreach ($keys === [] ? [] : Cache::many(array_keys($keys)) as $key => $stored) {
-            $answer = self::read($stored);
-            if ($answer !== null) {
-                $answers[$keys[$key]] = $answer;
+            if (! is_array($stored) || ! is_string($stored['place'] ?? null) || ! is_int($stored['number'] ?? null)) {
+                continue;
             }
+            $at = $stored['at'] ?? null;
+            $screen = is_array($stored['screen'] ?? null) ? $stored['screen'] : [];
+            [$recording, $track, $sound] = [$screen[0] ?? null, $screen[1] ?? null, $screen[2] ?? null];
+            $answers[$keys[$key]] = new RoomAnswer(
+                $stored['place'],
+                $stored['number'],
+                is_bool($stored['yes'] ?? null) ? $stored['yes'] : null,
+                is_string($stored['notice'] ?? null) ? $stored['notice'] : '',
+                is_int($at) ? CarbonImmutable::createFromTimestampUTC($at) : null,
+                is_string($recording) && is_string($track) ? new RecordedScreen($recording, $track, is_string($sound) ? $sound : null) : null,
+                array_filter(is_array($stored['before'] ?? null) ? $stored['before'] : [], static fn ($number, $place): bool => is_int($number) && is_string($place), ARRAY_FILTER_USE_BOTH),
+            );
         }
 
         return $answers;
@@ -183,26 +194,6 @@ final class RoomAnswers
             'before' => array_slice($answer->before, -self::MOST_PLACES, null, true),
             'screen' => $answer->screen === null ? null : [$answer->screen->recording, $answer->screen->track, $answer->screen->sound],
         ], RoomNote::MINUTES * 60);
-    }
-
-    private static function read(mixed $stored): ?RoomAnswer
-    {
-        if (! is_array($stored) || ! is_string($stored['place'] ?? null) || ! is_int($stored['number'] ?? null)) {
-            return null;
-        }
-        $at = $stored['at'] ?? null;
-        $screen = is_array($stored['screen'] ?? null) ? $stored['screen'] : [];
-        [$recording, $track, $sound] = [$screen[0] ?? null, $screen[1] ?? null, $screen[2] ?? null];
-
-        return new RoomAnswer(
-            $stored['place'],
-            $stored['number'],
-            is_bool($stored['yes'] ?? null) ? $stored['yes'] : null,
-            is_string($stored['notice'] ?? null) ? $stored['notice'] : '',
-            is_int($at) ? CarbonImmutable::createFromTimestampUTC($at) : null,
-            is_string($recording) && is_string($track) ? new RecordedScreen($recording, $track, is_string($sound) ? $sound : null) : null,
-            array_filter(is_array($stored['before'] ?? null) ? $stored['before'] : [], static fn ($number, $place): bool => is_int($number) && is_string($place), ARRAY_FILTER_USE_BOTH),
-        );
     }
 
     /**
