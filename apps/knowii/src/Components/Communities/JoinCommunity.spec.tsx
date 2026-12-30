@@ -116,6 +116,26 @@ describe('JoinCommunity (#1486)', () => {
     expect(screen.queryByText(JOIN_NOTE)).toBeNull();
   });
 
+  it('the last place went while the page was open: the sentence stands in the place of the button, with the focus (#1910)', async () => {
+    page.user = { cuid: 'u9' };
+    vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
+      ok: false,
+      status: 403,
+      message: FULL,
+      errors: {},
+      isOfPlan: true,
+    });
+    renderJoin();
+    await userEvent.click(screen.getByRole('button', { name: 'Join Atlas Garden' }));
+
+    expect(await screen.findByText(FULL)).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Join Atlas Garden' })).toBeNull();
+    expect(screen.queryByText(JOIN_NOTE)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(router.reload).not.toHaveBeenCalled();
+    expect(router.visit).not.toHaveBeenCalled();
+  });
+
   it('shows nothing to a member', () => {
     page.user = { cuid: 'u9' };
     const { container } = render(

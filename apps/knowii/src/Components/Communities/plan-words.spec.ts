@@ -65,12 +65,6 @@ describe('the words of the plan of a community (#1910)', () => {
       'Everybody keeps the role. For one more, write to the team of this site.',
     ],
     [
-      'a plan with nobody beside the owner in the team',
-      limitOf('team', 0, 0, { state: 'full' }),
-      planOf(),
-      'Everybody keeps the role. For one more, you need a larger plan.',
-    ],
-    [
       'a larger plan without a limit',
       limitOf('team', 3, 3, { state: 'full' }),
       planOf({ plans: PLANS.slice(0, 2).map((one) => ({ ...one, limits: { ...one.limits, team: one.key === 'acorn' ? 3 : null } })) }),
@@ -137,6 +131,23 @@ describe('the words of the plan of a community (#1910)', () => {
     );
     expect(limitHelp(none(2), planOf({ plans: nowhere }), false)).toBe(
       'No plan of this site has a place for one more space. The owner can write to the team of this site. Every space that you have stays as it is.',
+    );
+  });
+
+  it('says where a new admin or moderator is when the plan has no team, as the settings do', () => {
+    const none = (used: number) => limitOf('team', used, 0, { state: 'full' });
+    const plans = PLANS.map((one) => ({ ...one, limits: { ...one.limits, team: one.key === 'acorn' ? 0 : one.limits.team } }));
+
+    expect(limitHelp(none(0), planOf({ plans }), true)).toBe('New admins and moderators are in the plan Oak.');
+    expect(limitHelp(none(2), planOf({ plans }), false)).toBe(
+      'New admins and moderators are in the plan Oak. Everybody who has a role keeps it.',
+    );
+    const nowhere = plans.map((one) => ({ ...one, limits: { ...one.limits, team: 0 } }));
+    expect(limitHelp(none(2), planOf({ plans: nowhere }), true)).toBe(
+      'No plan of this site has a place for one more admin or moderator. Write to the team of this site. Everybody who has a role keeps it.',
+    );
+    expect(limitHelp(none(0), planOf({ plans: nowhere }), false)).toBe(
+      'No plan of this site has a place for one more admin or moderator. The owner can write to the team of this site.',
     );
   });
 

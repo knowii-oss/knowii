@@ -36,7 +36,7 @@ export function CommentWayIn({ community, focusAfterJoin }: CommentWayInProps) {
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-sm">{isOpen ? fullInWords(community.name) : NO_ACCESS_BY_INVITATION}</p>
+      <p className="text-sm wrap-anywhere">{isOpen ? fullInWords(community.name) : NO_ACCESS_BY_INVITATION}</p>
       <SignInPrompt>Sign in to reply</SignInPrompt>
     </div>
   );

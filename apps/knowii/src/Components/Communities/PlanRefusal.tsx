@@ -50,7 +50,15 @@ export function PlanRefusal({ notice, inForm = false, tone, id, className }: Pla
 /**
  * More than one limit of the plan at one place, such as the members and the team: one box, one line for each, and one way to the plans
  */
-export function PlanRefusals({ notices, className }: { notices: readonly (PlanNotice | undefined)[]; className?: string }) {
+export function PlanRefusals({
+  notices,
+  inForm = false,
+  className,
+}: {
+  notices: readonly (PlanNotice | undefined)[];
+  inForm?: boolean;
+  className?: string;
+}) {
   const { messages, planUrl } = inOneNotice(notices.filter((notice) => notice !== undefined));
   return (
     messages.length > 0 && (
@@ -60,7 +68,7 @@ export function PlanRefusals({ notices, className }: { notices: readonly (PlanNo
             <p key={message}>{message}</p>
           ))}
         </div>
-        {planUrl !== undefined && <SeePlans href={planUrl} className="mt-2" />}
+        {planUrl !== undefined && <SeePlans href={planUrl} inForm={inForm} className="mt-2" />}
       </Callout>
     )
   );

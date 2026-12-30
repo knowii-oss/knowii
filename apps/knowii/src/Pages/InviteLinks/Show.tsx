@@ -37,7 +37,8 @@ export default function InviteLinkPage({ community, state, is_full: full }: Invi
   const running = useRef(false);
   // The last place went while this page was open: the button that had the focus is gone, and the sentence in its place says why
   const fullSentence = useRef<HTMLParagraphElement>(null);
-  const isRefusedAsFull = isFull && error !== null;
+  // Another refusal (a newer link in another tab) stays an alert of its own, also beside that sentence
+  const isRefusedAsFull = isFull && community !== null && error === fullInWords(community.name, true);
   useEffect(() => {
     if (isRefusedAsFull) {
       fullSentence.current?.focus();
@@ -105,14 +106,20 @@ export default function InviteLinkPage({ community, state, is_full: full }: Invi
         )}
 
         {isFull && (
-          <p ref={fullSentence} tabIndex={-1} className="text-base">
+          <p ref={fullSentence} tabIndex={-1} className="text-base font-bold wrap-anywhere">
             {fullInWords(community.name, true)}
           </p>
         )}
 
+        {isFull && error !== null && !isRefusedAsFull && (
+          <p role="alert" className="text-sm text-danger-text">
+            {error}
+          </p>
+        )}
+
         {isVisitor && isFull && (
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="text-base">{INVITE_LINK_WORDS.memberAlready}</p>
+          <div className="flex flex-col items-start gap-2">
+            <p className="text-sm text-muted">{INVITE_LINK_WORDS.memberAlready}</p>
             <LinkButton href={route(LOGIN_URL)} variant="secondary" className={NEXT_STEP_TARGET}>
               {INVITE_LINK_WORDS.signIn}
             </LinkButton>
