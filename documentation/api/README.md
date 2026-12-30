@@ -496,6 +496,22 @@ The people who manage the pages of a course or a pages space (the owner, the adm
 
 `GET /v1/communities/{community}` gives these people `lesson_comments_waiting`, the number of the threads that wait. With a token, it needs `pages:read` too.
 
+## The search of a community
+
+A member searches the texts that they can open now (#123, [ADR 0099](../adr/0099-a-search-reads-only-what-its-reader-can-open.md)). One route for each kind, with the parameters `query`, `limit` (20, at most 50) and `offset`:
+
+| Route | Abilities |
+| --- | --- |
+| `GET /communities/{community}/search/posts` | `posts:read` |
+| `GET /communities/{community}/search/pages` | `pages:read`. Lessons and pages, with the free previews |
+| `GET /communities/{community}/search/comments` | `posts:read`, `pages:read`, `events:read` and `resources:read`, all four |
+
+1. A word finds each word that starts with it, without capitals and accents. Words between quotes are side by side. The first 100 characters and 10 words count.
+2. The order: every word in the title, then the exact words, then the newest. An answer has at most 500 results in all its pages; `metadata.isCapped` says that there are more.
+3. `title_parts` and `extract` are plain text in parts, `{ "text": "review", "match": true }`. The text in full comes from the route of the item.
+4. The refusals: 403 for a person who is not a member, 422 for a question without a word and for a search of more than 2 seconds (`message` says which one), 429 after 30 searches in a minute, all kinds together.
+5. The members have their own search: `GET /communities/{community}/members?query=`.
+
 ## Reports
 
 A person who decides on reports gets `moderation_rules` with `GET /v1/communities/{community}`: what each rule of a removal forbids, by the value of `ground`, in the words that the author reads (#1480). With a token, it needs `moderation:read` too.
