@@ -194,6 +194,13 @@ describe('the list of the lesson comments for the team (#1440)', () => {
     expect(reloads()).toEqual([['community']]);
   });
 
+  it('says nothing about the readers at a reply: the list does not know the pass mark that decides it (#1581)', async () => {
+    render(page([question('q1', 'Ada')]));
+    await userEvent.click(screen.getByRole('button', { name: 'Reply to Ada' }));
+    expect(screen.getByRole('textbox', { name: 'Reply to Ada' })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/can read this/);
+  });
+
   it('gives the focus back to "Reply" after "Cancel"', async () => {
     render(page([question('q1', 'Ada')]));
     await userEvent.click(screen.getByRole('button', { name: 'Reply to Ada' }));

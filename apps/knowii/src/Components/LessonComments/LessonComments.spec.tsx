@@ -84,6 +84,15 @@ describe('who reads the comments (#1581)', () => {
     described('groups', false).toHaveAccessibleDescription('Only members with access to this space can read this.');
   });
 
+  it('follows the space', () => {
+    const at = (visibility: Space['visibility']) => section({ space: { ...course, visibility } as Space });
+    const { rerender } = render(at('members'));
+    rerender(at('public'));
+    expect(screen.getByRole('textbox', { name: 'Write a comment' })).toHaveAccessibleDescription(
+      'Anyone on the internet can read this, with your name.',
+    );
+  });
+
   it.each(['members', 'public'] as const)(
     'is the people who answered a quiz that gives a grade, also in a public course: %s',
     (visibility) => {

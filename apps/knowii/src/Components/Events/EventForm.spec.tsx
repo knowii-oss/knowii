@@ -3,7 +3,17 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
-import type { ApiResult, Author, EventFormPermissions, EventFormRooms, EventRoom, PlanNotice, Space, SpaceEvent } from '@knowii/common';
+import type {
+  ApiResult,
+  Author,
+  Community,
+  EventFormPermissions,
+  EventFormRooms,
+  EventRoom,
+  PlanNotice,
+  Space,
+  SpaceEvent,
+} from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { AccountTimeZoneProvider, Toaster } from '@/Components/ui';
 import { EVENT_TEST_NOW, eventFixture, eventsCommunity, eventsRoute, eventsSpace } from '@/test-utils/events';
@@ -81,37 +91,39 @@ interface Options {
   rooms?: EventFormRooms | null;
   noRooms?: PlanNotice | undefined;
   space?: Space;
+  community?: Community;
 }
 
-function renderForm({
+const formOf = ({
   event = null,
   permissions = HOST,
   accountZone = 'Europe/Brussels',
   rooms = null,
   noRooms,
   space = eventsSpace,
-}: Options = {}) {
-  return render(
-    <AppDataProvider>
-      <AccountTimeZoneProvider value={accountZone}>
-        <main>
-          <h1 id="event-form-title">{event ? 'Edit the event' : 'New event'}</h1>
-          <EventForm
-            community={eventsCommunity}
-            space={space}
-            event={event}
-            timeZones={ZONES}
-            rooms={rooms}
-            noRooms={noRooms}
-            permissions={permissions}
-            currentUser={ME}
-          />
-        </main>
-        <Toaster />
-      </AccountTimeZoneProvider>
-    </AppDataProvider>,
-  );
-}
+  community = eventsCommunity,
+}: Options = {}) => (
+  <AppDataProvider>
+    <AccountTimeZoneProvider value={accountZone}>
+      <main>
+        <h1 id="event-form-title">{event ? 'Edit the event' : 'New event'}</h1>
+        <EventForm
+          community={community}
+          space={space}
+          event={event}
+          timeZones={ZONES}
+          rooms={rooms}
+          noRooms={noRooms}
+          permissions={permissions}
+          currentUser={ME}
+        />
+      </main>
+      <Toaster />
+    </AccountTimeZoneProvider>
+  </AppDataProvider>
+);
+
+const renderForm = (options: Options = {}) => render(formOf(options));
 
 /**
  * Puts a value in a field and leaves it: the two steps of a person
@@ -2672,6 +2684,34 @@ describe('who reads the description (#1581)', () => {
     draft.unmount();
     renderForm({ event: eventFixture('e1', 'Office hour', { host: ME }) });
     described().toHaveAccessibleDescription('Every member of Tests can read this.');
+  });
+
+  it('follows the space and the community', () => {
+    const { rerender } = renderForm();
+    rerender(formOf({ community: { ...eventsCommunity, join_policy: 'open' } as Community }));
+    described().toHaveAccessibleDescription('Once published, every member of Tests can read this, and anyone can join.');
+    rerender(formOf({ space: open }));
+    described().toHaveAccessibleDescription('Once published, anyone on the internet can read this, with your name.');
+  });
+
+  it('comes after the error of the field', async () => {
+    const create = vi.spyOn(knowiiApiClient.communities.events, 'create');
+    create.mockResolvedValue({ ok: false, status: 422, message: 'Refused', errors: { body: ['Write less.'] } });
+    renderForm();
+    fillTimes();
+    await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() => described().toHaveAccessibleDescription('Write less. Once published, every member of Tests can read this.'));
+    create.mockRestore();
+  });
+
+  it('follows the host that the person chooses', async () => {
+    const search = vi.spyOn(knowiiApiClient.communities.members, 'search').mockResolvedValue({ ok: true, message: '', data: [GRACE] });
+    renderForm({ space: open, permissions: OWNER });
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Ada Lovelace' }));
+    await userEvent.type(screen.getByRole('combobox', { name: 'Host' }), 'gra');
+    await userEvent.click(await screen.findByRole('option', { name: /Grace Hopper/ }));
+    described().toHaveAccessibleDescription('Once published, anyone on the internet can read this.');
+    search.mockRestore();
   });
 
   it('names the person only where the page shows their name: it shows the host', () => {
