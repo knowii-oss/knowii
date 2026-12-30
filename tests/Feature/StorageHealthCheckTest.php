@@ -63,6 +63,15 @@ test('a database that does not answer has a line of its own, and stops no other 
     } finally {
         StoragePlace::clearBootedModels();
     }
+    // The question whether there is something to check asks the database too
+    $before = DB::getDefaultConnection();
+    config()->set('database.connections.nowhere', [...config()->array("database.connections.{$before}"), 'host' => '127.0.0.1', 'port' => 1]);
+    DB::setDefaultConnection('nowhere');
+    try {
+        expect(StorageCheck::applies())->toBeFalse();
+    } finally {
+        DB::setDefaultConnection($before);
+    }
 });
 
 test('a place that is open shows what will stop it: the disk of the server, a user without rights, little space', function () {

@@ -187,6 +187,8 @@ test('a second check at the same time waits for nobody, writes nothing, and call
         expect(($this->check)())->toBe('Another check of a place runs. Start this one again when it is done.')->and(($this->check)(true))->toContain('Another check')
             ->and([OtherDisk::everythingIn($this->root), StoragePlace::query()->sole()->getAttributes()])->toBe($before);
     } finally {
+        // Before the end of the connection: PostgreSQL frees the lock of a closed one a moment later
+        $other->select('select pg_advisory_unlock(?, ?)', [AdvisoryLocks::PLACE_CHECK, 0]);
         DB::purge('second_check');
     }
     // A check that ends lets the next one run, also one that failed

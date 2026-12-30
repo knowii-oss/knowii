@@ -3,6 +3,7 @@
 namespace App\Actions\Uploads;
 
 use App\Contracts\Uploads\MeasuresUploads;
+use App\Exceptions\StorageUnavailableException;
 use App\Models\CommunityResource;
 use App\Models\Upload;
 use App\Support\CommunityResourceFiles;
@@ -53,7 +54,7 @@ final class MeasureUploads implements MeasuresUploads
                 foreach ($resources as $resource) {
                     /** @var CommunityResource $resource */
                     $folder = CommunityResourceFiles::imagesFolder($resource->cuid);
-                    $sizes = self::read($folder, $report, static fn (): ?array => self::sizeOfArticle((string) $resource->captured_images_disk, $folder));
+                    $sizes = self::read($folder, $report, static fn (): array => self::sizeOfArticle((string) $resource->captured_images_disk, $folder));
                     if ($sizes === null) {
                         $counts['skipped']++;
 
@@ -113,13 +114,12 @@ final class MeasureUploads implements MeasuresUploads
     }
 
     /**
-     * @return array{captured_images_bytes: int}|null Null: the place is closed, so nobody knows
+     * @return array{captured_images_bytes: int}
+     *
+     * @throws StorageUnavailableException When its place is closed: nobody knows
      */
-    private static function sizeOfArticle(string $place, string $folder): ?array
+    private static function sizeOfArticle(string $place, string $folder): array
     {
-        if (! FilePlaces::knows($place)) {
-            return null;
-        }
         $bytes = 0;
         foreach (FilePlaces::files($place, $folder) as $file) {
             $bytes += $file->fileSize() ?? 0;

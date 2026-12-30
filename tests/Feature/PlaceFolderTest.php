@@ -162,13 +162,19 @@ test('a folder that nobody can read, and a link to nothing, do not say that a fi
         ->and(FilePlaces::folders('disk2', 'films'))->toBe([]);
 })->skip(fn (): bool => posix_geteuid() === 0, 'The user root can read each folder');
 
-test('a file that another program deleted is missing at once', function () {
-    $file = $this->root.'/course-materials/c1/m1/a.pdf';
-    // PHP keeps its last answer about a file
-    expect(file_exists($file))->toBeTrue();
-    Process::run(['rm', $file])->throw();
+test('what another program deleted is missing at once', function () {
+    $link = $this->root.'/course-materials/c1/m1/link.pdf';
+    symlink($this->outside.'/nothing', $link);
+    $folder = PlaceFolder::of('disk2');
+    // PHP keeps its last answer about a link, and it does not see what another program does after it
+    $program = popen('sleep 0.2; rm '.escapeshellarg($link), 'r');
+    $isThere = is_link($link);
+    usleep(600_000);
+    $isOld = is_link($link);
+    $isWithout = $folder->isWithout('course-materials/c1/m1/link.pdf');
+    pclose($program);
 
-    expect(PlaceFolder::of('disk2')->isWithout('course-materials/c1/m1/a.pdf'))->toBeTrue();
+    expect([$isThere, $isOld, $isWithout])->toBe([true, true, true]);
 });
 
 test('opening a place makes no folder', function () {
