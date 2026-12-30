@@ -485,10 +485,7 @@ export const ROOM_CONTRACT: ContractCase[] = [
       await world.cut(40_000);
       await reaches(ada, 'it is closed', (state) => state.status === 'closed');
       stop();
-      holds(
-        seen.join() === 'open,again,closed' && ada.getState().closed === 'lost',
-        `it says so (${seen.join()}, ${ada.getState().closed})`,
-      );
+      holds(seen.join() === 'open,closed' && ada.getState().closed === 'lost', `it says so (${seen.join()}, ${ada.getState().closed})`);
       await wait(5000);
       holds(!(await world.people(room)).includes('ada'), 'nobody came in by itself');
       const again = await goIn(world, room, 'ada');

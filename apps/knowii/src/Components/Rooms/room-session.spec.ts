@@ -62,17 +62,19 @@ describe('when the page asks for the room again (#1933)', () => {
     ['2 hours after the end: not any more', 180, null],
   ])('%s', (_when, minutes, delay) => {
     const now = START + minutes * MINUTE;
-    expect(nextLookIn({ step: 'page', room: roomOf({}) }, TIMES, now)).toBe(delay);
+    expect(nextLookIn({ step: 'page', noAnswer: false, room: roomOf({}) }, TIMES, now)).toBe(delay);
     // The same before the first answer
-    expect(nextLookIn({ step: 'page', room: null }, TIMES, now)).toBe(delay);
+    expect(nextLookIn({ step: 'page', noAnswer: false, room: null }, TIMES, now)).toBe(delay);
+    // The page says "We try again"
+    expect(nextLookIn({ step: 'page', noAnswer: true, room: roomOf({}) }, TIMES, now)).toBe(5000);
   });
 
   it('asks once a minute while it is open and after its end, and more often at the door and in the room', () => {
     const now = START + 5 * MINUTE;
-    expect(nextLookIn({ step: 'page', room: roomOf({ open: true }) }, TIMES, now)).toBe(MINUTE);
-    expect(nextLookIn({ step: 'page', room: roomOf({ ended_at: new Date(now) }) }, TIMES, now)).toBe(MINUTE);
-    expect(nextLookIn({ step: 'door', room: roomOf({ open: true }) }, TIMES, now)).toBe(10_000);
-    expect(nextLookIn({ step: 'in', room: roomOf({ open: true }) }, TIMES, now + 600 * MINUTE)).toBe(30_000);
+    expect(nextLookIn({ step: 'page', noAnswer: false, room: roomOf({ open: true }) }, TIMES, now)).toBe(MINUTE);
+    expect(nextLookIn({ step: 'page', noAnswer: false, room: roomOf({ ended_at: new Date(now) }) }, TIMES, now)).toBe(MINUTE);
+    expect(nextLookIn({ step: 'door', noAnswer: false, room: roomOf({ open: true }) }, TIMES, now)).toBe(10_000);
+    expect(nextLookIn({ step: 'in', noAnswer: false, room: roomOf({ open: true }) }, TIMES, now + 600 * MINUTE)).toBe(30_000);
   });
 
   it('counts an end only when it is one of this session', () => {
@@ -129,6 +131,61 @@ describe('what our server says about the room', () => {
     api.isAnswering = true;
     await session.look();
     expect(state().noAnswer).toBe(false);
+  });
+
+  it('knows some seconds later that the rooms answer again', async () => {
+    api.next.get = [refused(503)];
+    await session.look();
+    await settle(5100);
+    expect(state().noAnswer).toBe(false);
+  });
+
+  it.each([404, 403])('says nothing but the end when the access of this person ended: %s', async (status) => {
+    await goIn(['microphone']);
+    vi.mocked(calls.get).mockResolvedValue(refused(status));
+    await settle(31_000);
+    expect(state()).toMatchObject({ step: 'page', back: 'out', room: null, noAnswer: false });
+    expect(browser.live('microphone')).toEqual([]);
+  });
+
+  describe('"The host left"', () => {
+    const leaves = () => (api.room = { closes_at: new Date(Date.now() + 10 * MINUTE), closes_because: 'no_host' });
+
+    it('waits until the host is away for 20 seconds, and comes then', async () => {
+      leaves();
+      await session.look();
+      expect(state().room).toMatchObject({ open: true, closes_at: null, closes_because: null });
+      await settle(19_000);
+      expect(state().room?.closes_because).toBeNull();
+      await settle(1500);
+      expect(state().room).toMatchObject({ closes_because: 'no_host', closes_at: expect.any(Date) });
+    });
+
+    it('does not come for a host who is back before, and counts again the next time', async () => {
+      leaves();
+      await session.look();
+      await settle(15_000);
+      api.room = {};
+      await session.look();
+      await settle(MINUTE);
+      leaves();
+      await session.look();
+      await settle(15_000);
+      expect(state().room?.closes_because).toBeNull();
+    });
+
+    it('is there at once for a person who comes later', async () => {
+      leaves();
+      vi.setSystemTime(Date.now() + MINUTE);
+      await session.look();
+      expect(state().room?.closes_because).toBe('no_host');
+    });
+
+    it('is no word about another end of the room', async () => {
+      api.room = { closes_at: new Date(Date.now() + 10 * MINUTE), closes_because: 'booked' };
+      await session.look();
+      expect(state().room?.closes_because).toBe('booked');
+    });
   });
 
   it('drops an older answer that comes after a newer one', async () => {
@@ -260,6 +317,175 @@ describe('going in', () => {
     expect(state()).toMatchObject({ step: 'door', refusal: { text: 'The room changed meanwhile. Try again.', againAt: null } });
     await session.join();
     expect(state()).toMatchObject({ step: 'in', refusal: null });
+  });
+
+  describe('without a network for a moment after "Join" (#1934)', () => {
+    let isOnline: boolean;
+    const network = (is: boolean) => {
+      isOnline = is;
+      api.isOffline = !is;
+      window.dispatchEvent(new Event(is ? 'online' : 'offline'));
+    };
+    const blocked = () => {
+      const never = Promise.reject(new CannotConnect('network'));
+      never.catch(() => undefined);
+      return never;
+    };
+    // The connection is on its way, and the line goes
+    const joinsAndLoses = async (kinds: readonly ('microphone' | 'camera')[] = ['microphone', 'camera']) => {
+      isOnline = true;
+      vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => isOnline);
+      session.toDoor();
+      for (const kind of kinds) {
+        await session.devices.turnOn(kind);
+      }
+      let breaks: () => void = () => undefined;
+      const slow = new Promise<void>((_done, fail) => (breaks = () => fail(new CannotConnect('network'))));
+      slow.catch(() => undefined);
+      api.connectsAfter = slow;
+      void session.join();
+      await settle(700);
+      api.connectsAfter = Promise.resolve();
+      api.connection.waits = Promise.resolve();
+      network(false);
+      breaks();
+      await settle();
+    };
+
+    it('goes in by itself with all that was on, when the network is back within 15 seconds', async () => {
+      await joinsAndLoses();
+      await settle(9000);
+      expect(state()).toMatchObject({ step: 'joining', refusal: null });
+      network(true);
+      await settle(300);
+      expect(state()).toMatchObject({ step: 'in', notice: null });
+      expect(api.connection.asPerson(true)).toMatchObject({ microphone: true, camera: true });
+    });
+
+    it('goes in with the camera only after 15 seconds, and says so', async () => {
+      await joinsAndLoses();
+      await settle(16_000);
+      expect(session.devices.getState()).toMatchObject({ microphone: { on: false }, camera: { on: true } });
+      network(true);
+      await settle(300);
+      expect(state()).toMatchObject({ step: 'in', notice: 'Your microphone was turned off. You can turn it on again.' });
+      expect(api.connection.asPerson(true)).toMatchObject({ microphone: false, camera: true });
+    });
+
+    it('stays at the door after a minute, and blames no network', async () => {
+      await joinsAndLoses();
+      const asked = vi.mocked(calls.join).mock.calls.length;
+      await settle(61_000);
+      expect(state()).toMatchObject({
+        step: 'door',
+        refusal: { text: 'Could not reach the server. Check your connection, then try again.' },
+      });
+      expect(session.devices.getState().microphone.on).toBe(false);
+      // Nobody asks a server that the browser cannot reach
+      expect(calls.join).toHaveBeenCalledTimes(asked);
+      network(true);
+      await settle(MINUTE);
+      expect(state().step).toBe('door');
+    });
+
+    it('goes in by itself when the connection fails before the browser says that it is offline', async () => {
+      isOnline = true;
+      vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => isOnline);
+      api.connectsAfter = blocked();
+      session.toDoor();
+      await session.devices.turnOn('camera');
+      void session.join();
+      await settle(100);
+      api.connection.waits = Promise.resolve();
+      network(false);
+      await settle(3000);
+      expect(state()).toMatchObject({ step: 'joining', refusal: null });
+      network(true);
+      await settle(300);
+      expect(state().step).toBe('in');
+      expect(api.connection.asPerson(true).camera).toBe(true);
+    });
+
+    it('counts the 15 seconds until the connection is there', async () => {
+      await joinsAndLoses();
+      await settle(14_000);
+      let arrives: () => void = () => undefined;
+      api.connection.waits = new Promise((done) => (arrives = done));
+      network(true);
+      await settle(2000);
+      expect(session.devices.getState().microphone.on).toBe(true);
+      arrives();
+      await settle();
+      expect(state().step).toBe('in');
+      expect(session.devices.getState().microphone.on).toBe(false);
+      expect(api.connection.asPerson(true).microphone).toBe(false);
+    });
+
+    it.each([
+      ['offline at the press', false],
+      ['offline on the way', true],
+      ['never offline', null],
+    ])('blames the network only when it was there all the time: %s', async (_when, wasOnline) => {
+      if (wasOnline === true) {
+        await joinsAndLoses([]);
+        api.connection.waits = blocked();
+        network(true);
+      } else {
+        vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(wasOnline === null);
+        api.connectsAfter = blocked();
+        session.toDoor();
+        void session.join();
+      }
+      await settle(10_000);
+      expect(state().step).toBe('door');
+      expect(state().refusal?.text.startsWith('Your network blocks the session.')).toBe(wasOnline === null);
+    });
+
+    it('goes nowhere after "Back to the event"', async () => {
+      await joinsAndLoses();
+      session.toPage();
+      network(true);
+      await settle(MINUTE);
+      expect(state().step).toBe('page');
+      expect(api.media.people(api.name)).toEqual(['u2']);
+    });
+
+    it('stops after four tries when the network goes away each time', async () => {
+      await joinsAndLoses([]);
+      vi.mocked(calls.join).mockClear();
+      vi.mocked(calls.join).mockResolvedValue(refused(0));
+      network(true);
+      await settle(10_000);
+      expect(calls.join).toHaveBeenCalledTimes(3);
+      expect(state()).toMatchObject({ step: 'door', refusal: { againAt: null } });
+      expect(state().refusal?.text).not.toContain('blocks');
+    });
+
+    it('keeps a camera whose right got no answer', async () => {
+      api.next.setCamera = [refused(0), refused(0)];
+      await goIn(['camera']);
+      expect(session.devices.getState().camera.on).toBe(true);
+      await settle(2000);
+      expect(api.connection.asPerson(true).camera).toBe(true);
+      expect(state().notice).toBeNull();
+    });
+
+    it('keeps the camera when the line breaks before our server gave its right', async () => {
+      api.next.setCamera = [refused(0)];
+      await goIn(['camera']);
+      api.connection.end('lost');
+      await settle(3000);
+      expect(state()).toMatchObject({ step: 'in', isAway: false });
+      expect(api.connection.asPerson(true).camera).toBe(true);
+    });
+
+    it('says it when our server gives no answer about the camera four times', async () => {
+      api.next.setCamera = Array.from({ length: 4 }, () => refused(0, 'No answer.'));
+      await goIn(['camera']);
+      await settle(4000);
+      expect(session.devices.getState().camera.on).toBe(false);
+      expect(state().notice).toBe('No answer.');
+    });
   });
 
   it('takes a new place when the first one opens nothing yet', async () => {
@@ -531,7 +757,9 @@ describe('going in', () => {
         Object.assign(await api.makes(), { connect: () => Promise.reject(new CannotConnect('network')) }),
       );
       session.toDoor();
-      await session.join();
+      void session.join();
+      await settle(500);
+      expect(state().step).toBe('door');
       expect(calls.giveBack).not.toHaveBeenCalled();
       session.toPage();
       expect(calls.giveBack).toHaveBeenCalledOnce();
@@ -641,7 +869,9 @@ describe('going in', () => {
       Object.assign(await api.makes(), { connect: () => Promise.reject(new CannotConnect('network')) }),
     );
     session.toDoor();
-    await session.join();
+    void session.join();
+    await settle(500);
+    expect(state().step).toBe('door');
     session.toPage();
     expect(calls.leave).toHaveBeenCalledOnce();
   });
@@ -691,7 +921,8 @@ describe('going in', () => {
       Object.assign(await api.makes(), { connect: () => Promise.reject(new CannotConnect(why)) }),
     );
     session.toDoor();
-    await session.join();
+    void session.join();
+    await settle(500);
     expect(state()).toMatchObject({ step: 'door', refusal: { text } });
   });
 
@@ -813,8 +1044,8 @@ describe('the camera in the room', () => {
 
   it('turns nothing off while the connection breaks', async () => {
     await goIn(['microphone']);
-    api.connection.breaks(true);
-    api.media.mute(api.name, 'u1');
+    api.isOffline = true;
+    api.connection.end('lost');
     await settle(5000);
     expect(session.devices.getState().microphone.on).toBe(true);
   });

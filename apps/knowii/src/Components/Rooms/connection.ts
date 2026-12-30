@@ -64,10 +64,9 @@ export class NotAllowed extends Error {
 
 export interface ConnectionState {
   /**
-   * `again`: the connection broke. It can go on by itself, with the same place in the room, or close as `lost`. It never makes a new
-   * one: that needs a new place of our server (room-return.ts)
+   * A connection that breaks is `closed` at once, and never goes on by itself: a new one needs a new place of our server (room-return.ts)
    */
-  status: 'new' | 'connecting' | 'open' | 'again' | 'closed';
+  status: 'new' | 'connecting' | 'open' | 'closed';
   closed: ClosedBecause | null;
   people: readonly ConnectedPerson[];
   /**

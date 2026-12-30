@@ -93,6 +93,9 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
     disconnectOnPageLeave: false,
     // RoomDevices owns the tracks
     stopLocalTrackOnUnpublish: false,
+    // A connection that broke is closed. By itself the client would take the session of before again: what this person sends would go out
+    // before the page says so (rooms design 6.11), and in the place of another device of this person
+    reconnectPolicy: { nextRetryDelayInMs: () => null },
     publishDefaults: {
       videoCodec: 'vp8',
       simulcast: true,
@@ -143,18 +146,15 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
           this.set({ status: 'open' });
           this.#look();
         } else if (state === MediaState.Reconnecting || state === MediaState.SignalReconnecting) {
-          this.set({ status: 'again' });
+          // The browser says that its network is gone, or there again: the client asks nobody for a delay then
+          void this.#room.disconnect(false);
         }
-      })
-      .on(RoomEvent.Reconnecting, () => {
-        // The client would come in again by itself now, with the place of before and with everything that was on
-        void this.#room.disconnect(false);
       })
       .on(RoomEvent.Disconnected, (reason) => {
         this.#voices.replaceChildren();
         this.#sounds.clear();
         const { status } = this.getState();
-        if (status === 'open' || status === 'again') {
+        if (status === 'open') {
           // The client also closes by itself, for example when a phone puts the page away: nobody left then
           const closed = this.#isLeaving ? 'left' : (reason !== undefined && CLOSED_BECAUSE[reason]) || 'lost';
           this.set({ status: 'closed', closed, people: [], soundWaits: false });

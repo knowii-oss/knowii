@@ -17,7 +17,9 @@ const client = vi.hoisted(() => {
       getTrackPublication: () => undefined,
       publishTrack: vi.fn<(...given: unknown[]) => Promise<void>>(() => Promise.resolve()),
     };
-    constructor(readonly options: { publishDefaults: Record<string, unknown> }) {
+    constructor(
+      readonly options: { publishDefaults: Record<string, unknown>; reconnectPolicy: { nextRetryDelayInMs: () => number | null } },
+    ) {
       FalseRoom.last = this;
     }
     on(event: string, listener: (...given: unknown[]) => void): this {
@@ -80,20 +82,18 @@ describe('the real connection (#1934)', () => {
     expect(room.options.publishDefaults).toMatchObject({ simulcast: true, videoSimulcastLayers: [{ width: 320, height: 180 }] });
   });
 
-  it('goes on with the same connection, and closes when the client would make a new one by itself', async () => {
+  it.each(['signalReconnecting', 'reconnecting'])('closes when it breaks, in the same moment: %s', async (state) => {
     const { connection, room } = await connected();
-    room.emit('connectionStateChanged', 'signalReconnecting');
-    expect(connection.getState().status).toBe('again');
-    room.emit('connectionStateChanged', 'connected');
-    expect(connection.getState().status).toBe('open');
-    expect(room.disconnect).not.toHaveBeenCalled();
-
     const seen: unknown[] = [];
     connection.subscribe(() => seen.push(connection.getState().status));
-    room.emit('connectionStateChanged', 'reconnecting');
-    room.emit('reconnecting');
+    room.emit('connectionStateChanged', state);
     expect(room.disconnect).toHaveBeenCalledExactlyOnceWith(false);
     expect(connection.getState()).toMatchObject({ status: 'closed', closed: 'lost', people: [] });
-    expect(seen).toEqual(['again', 'closed']);
+    expect(seen).toEqual(['closed']);
+  });
+
+  it('leaves the client no try of its own', async () => {
+    const { room } = await connected();
+    expect(room.options.reconnectPolicy.nextRetryDelayInMs()).toBeNull();
   });
 });

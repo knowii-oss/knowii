@@ -117,6 +117,28 @@ describe('the live room on the page of an event (#1933)', () => {
     expect(screen.queryByRole('region')).toBeNull();
   });
 
+  it('says some seconds after the rooms answer again that the room is open', async () => {
+    world.api.openRoom();
+    world.api.next.get = [refused(503)];
+    await show(block());
+    expect(region()).toHaveTextContent('The rooms do not answer at the moment. We try again.');
+    await passes(8000);
+    expect(region()).not.toHaveTextContent('The rooms do not answer');
+    expect(screen.getByRole('button', { name: 'Join' })).toBeVisible();
+  });
+
+  it('says one sentence when the access of a person ends during the session', async () => {
+    world.api.openRoom();
+    await show(block());
+    await press('Join');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Join' }));
+    await passes(100);
+    vi.mocked(calls.get).mockResolvedValue(refused(403, 'You cannot do this any more.'));
+    world.api.connection.end('out');
+    await passes(10_000);
+    expect(within(region()).getByRole('status').textContent).toBe('You are not in this session any more.');
+  });
+
   it.each([
     ['no room', { has_room: false }],
     ['a room for the people with a Yes', { can_view_location: false }],

@@ -321,11 +321,12 @@ describe('the shared screen of this person (#1934)', () => {
 
   it('goes on while the connection comes back', async () => {
     await press();
-    api.connection.breaks(true);
+    api.isOffline = true;
+    api.connection.end('lost');
     await settle(3000);
     expect(state().step).toBe('on');
-    api.connection.breaks(false);
-    await settle(3000);
+    api.isOffline = false;
+    await settle(5000);
     expect(state().step).toBe('on');
   });
 

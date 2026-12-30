@@ -1,11 +1,11 @@
 import type { ApiResult, DateInput, EventRoom, RoomPlace } from '@knowii/common';
-import { knowiiApiClient, toDate } from '@knowii/common';
+import { REFUSAL_WORDS, knowiiApiClient, toDate } from '@knowii/common';
 import { planNoticeOf } from '@/Components/Communities/plan-refusal-words';
 import type { ClosedBecause, ConnectedPerson, MakesConnection, RoomConnection } from './connection';
 import { CannotConnect } from './connection';
 import type { RoomDeviceKind } from './room-devices';
 import { ROOM_DEVICE_KINDS, RoomDevices } from './room-devices';
-import { RoomReturn } from './room-return';
+import { COMES_BACK_MS, CutAtDoor, EVERYTHING_MS, RoomReturn } from './room-return';
 import { RoomScreen } from './room-screen';
 import { ROOM_WORDS } from './room-words';
 import { Watched } from './watched';
@@ -103,6 +103,15 @@ const muteOf = (room: EventRoom | null): number | null => room?.turned_off.find(
 const CROWD = 8;
 // A place that opens nothing yet, and a 409, get better in a second or two
 const TRIES = 4;
+// How often the door looks if the browser has a network again
+const LOOKS_FOR_NETWORK_MS = SECOND / 4;
+const SAYS_OFFLINE_MS = SECOND / 2;
+// The page says that the rooms do not answer, and that it tries again
+const NO_ANSWER_MS = 5 * SECOND;
+// A host who only lost the line is back by then, most of the time. Until then nobody reads that the host left
+const HOST_COMES_BACK_MS = 20 * SECOND;
+// WARNING: aligned with RoomSessions::WITHOUT_HOST_MINUTES
+const WITHOUT_HOST_MS = 10 * MINUTE;
 // What this person sends can be away for a moment while it is changed
 const STAYS_AWAY_MS = SECOND;
 // How long a person who comes back waits for the word of our server about what the team turned off. Without it, the microphone stays off
@@ -118,9 +127,16 @@ const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(don
 /**
  * When the page asks for the room again, in milliseconds. Null: nothing can change any more
  */
-export function nextLookIn({ step, room }: Pick<RoomSessionState, 'step' | 'room'>, times: EventTimes, now: number): number | null {
+export function nextLookIn(
+  { step, room, noAnswer }: Pick<RoomSessionState, 'step' | 'room' | 'noAnswer'>,
+  times: EventTimes,
+  now: number,
+): number | null {
   if (step === 'in') {
     return 30 * SECOND;
+  }
+  if (noAnswer) {
+    return NO_ANSWER_MS;
   }
   if (step !== 'page') {
     return 10 * SECOND;
@@ -214,6 +230,8 @@ export class RoomSession extends Watched<RoomSessionState> {
   // No page shows the event any more
   #isGone = false;
   #stops: (() => void)[] = [];
+  // From when on the page says that the host left, by the clock of the page. Null: a host is there
+  #saysHostLeftAt: number | null = null;
   // The people whose name was asked for: once for each
   readonly #strangers = new Set<string>();
 
@@ -227,8 +245,8 @@ export class RoomSession extends Watched<RoomSessionState> {
   // The last mute by the team that the page had read when this person turned the microphone on: they know that one, and no later one
   #knownMute: number | null = null;
 
-  // What this person sends, or what is on its way. Undefined: nobody knows if it went out
-  #sent: Record<RoomDeviceKind, MediaStreamTrack | null | undefined> = { microphone: null, camera: null };
+  // What this person sends, or what is on its way
+  #sent: Record<RoomDeviceKind, MediaStreamTrack | null> = { microphone: null, camera: null };
   #arrived: Record<RoomDeviceKind, boolean> = { microphone: false, camera: false };
   // Our server gave the right to send a camera, and did not get it back
   #hasCameraRight = false;
@@ -335,7 +353,7 @@ export class RoomSession extends Watched<RoomSessionState> {
       const { people } = answer.data;
       const { named } = this.getState();
       this.set({
-        room: answer.data,
+        room: this.#withSureHost(answer.data),
         named: people === null ? named : new Map([...named, ...people.map((one) => [one.author.cuid, one] as const)]),
         isKnown: true,
         noAnswer: people === null,
@@ -348,7 +366,8 @@ export class RoomSession extends Watched<RoomSessionState> {
           this.toPage();
         }
       }
-    } else if (answer.status === 404) {
+    } else if (answer.status === 404 || answer.status === 403) {
+      // 403: this person is no member any more, for example because their access ended
       this.#place = null;
       this.set({ room: null, isKnown: true, noAnswer: false, outWords: answer.isRule ? answer.message : null });
       this.#end('out');
@@ -361,15 +380,30 @@ export class RoomSession extends Watched<RoomSessionState> {
     }
   }
 
+  /**
+   * "The host left" waits: the host can have lost the line too, and come back
+   */
+  #withSureHost(room: EventRoom): EventRoom {
+    if (!room.open || room.closes_at === null || room.closes_because !== 'no_host') {
+      this.#saysHostLeftAt = null;
+      return room;
+    }
+    const isAwayFor = Math.max(0, Date.now() - (toDate(room.closes_at).getTime() - WITHOUT_HOST_MS));
+    this.#saysHostLeftAt ??= performance.now() + Math.max(0, HOST_COMES_BACK_MS - isAwayFor);
+    return performance.now() < this.#saysHostLeftAt ? { ...room, closes_at: null, closes_because: null } : room;
+  }
+
   #lookLater(): void {
     clearTimeout(this.#lookTimer);
     if (this.#times === null) {
       return;
     }
-    const delay = nextLookIn(this.getState(), this.#times, Date.now());
-    if (delay === null) {
+    const next = nextLookIn(this.getState(), this.#times, Date.now());
+    if (next === null) {
       return;
     }
+    const saysItIn = (this.#saysHostLeftAt ?? 0) - performance.now();
+    const delay = saysItIn > 0 ? Math.min(next, saysItIn) : next;
     // Some seconds more for each page: 100 people do not ask at the same moment
     this.#lookTimer = setTimeout(
       () => {
@@ -491,6 +525,7 @@ export class RoomSession extends Watched<RoomSessionState> {
     this.devices.stopAsking();
     this.set({ step: 'joining', refusal: null });
     let connection: RoomConnection | null = null;
+    let isLate = false;
     try {
       connection = await this.#makes();
       if (turn === this.#join) {
@@ -498,7 +533,7 @@ export class RoomSession extends Watched<RoomSessionState> {
       }
       // As near to the press as it can be: a phone gives sound to a press only
       void connection.unlockSound();
-      await this.#connect(connection, turn);
+      isLate = await this.#connect(connection, turn);
     } catch (error) {
       await connection?.close();
       if (turn === this.#join) {
@@ -512,6 +547,9 @@ export class RoomSession extends Watched<RoomSessionState> {
     this.#place = null;
     this.#return.starts();
     this.#goesOnWith(connection, { step: 'in' });
+    if (isLate) {
+      this.say(ROOM_WORDS.microphoneTurnedOff);
+    }
     void this.look();
   };
 
@@ -559,13 +597,12 @@ export class RoomSession extends Watched<RoomSessionState> {
   }
 
   /**
-   * A connection is open again: the one of before, or a new one. First our server says what the team turned off, then the page says that the
-   * person is connected, and what they send goes out after it. False: it went away again
+   * A new connection is open. First our server says what the team turned off, then the page says that the person is connected, and what they
+   * send goes out after it. False: it went away again
    */
   async #comesBack(connection: RoomConnection): Promise<boolean> {
     const { away } = this.#return;
-    const isNew = connection !== this.getState().connection;
-    if (away === null || this.#comingBack === connection) {
+    if (away === null) {
       return false;
     }
     this.#comingBack = connection;
@@ -576,9 +613,7 @@ export class RoomSession extends Watched<RoomSessionState> {
     this.#return.looksAtClock();
     const { status, closed } = connection.getState();
     if (this.#return.away !== away || status !== 'open') {
-      if (isNew) {
-        void connection.close();
-      }
+      void connection.close();
       if (this.#return.away === away && closed !== null && closed !== 'lost') {
         this.#end(closed);
       }
@@ -595,14 +630,7 @@ export class RoomSession extends Watched<RoomSessionState> {
     this.#isQuiet = true;
     const words = ROOM_WORDS.isBack(this.devices.getState().microphone.on, this.#hasLostScreen);
     // One change: "Connecting again" and "You are connected again" never stand on the page together
-    const change = { isAway: false, kept: null, notice: words };
-    if (isNew) {
-      this.#goesOnWith(connection, change);
-    } else {
-      this.set(change);
-      this.#send();
-      this.#follow();
-    }
+    this.#goesOnWith(connection, { isAway: false, kept: null, notice: words });
     this.screen.endsWhatEnded();
     this.#noticeLater();
     void this.#speaksAgain(connection, words);
@@ -629,40 +657,85 @@ export class RoomSession extends Watched<RoomSessionState> {
     }
   }
 
-  async #connect(connection: RoomConnection, turn: number): Promise<void> {
+  /**
+   * Returns true when the microphone went off on the way, because the network was away for too long
+   */
+  async #connect(connection: RoomConnection, turn: number): Promise<boolean> {
     const assertStays = () => {
       if (turn !== this.#join) {
         throw new WentBack();
       }
     };
-    // What goes out would close this connection, or take its place away
-    await this.#goingOut;
-    for (let tries = 1; ; tries += 1) {
-      assertStays();
-      const place = await knowiiApiClient.communities.events.room.join(...this.#ids, { device: this.#device });
-      if (place.ok) {
-        this.#getsPlace(place.data);
-      }
-      assertStays();
-      if (place.ok) {
-        try {
-          this.#isConnecting = true;
-          await connection.connect(place.data);
-          assertStays();
-          this.#isConnecting = false;
-          return;
-        } catch (error) {
-          assertStays();
-          this.#isConnecting = false;
-          if (!(error instanceof CannotConnect) || error.why !== 'place' || tries === TRIES) {
-            throw error;
-          }
+    const cut = new CutAtDoor();
+    try {
+      // What goes out would close this connection, or take its place away
+      await this.#goingOut;
+      for (let tries = 1; ; tries += 1) {
+        assertStays();
+        const place = await knowiiApiClient.communities.events.room.join(...this.#ids, { device: this.#device });
+        if (place.ok) {
+          this.#getsPlace(place.data);
         }
-      } else if (place.status !== 409 || tries === TRIES) {
-        throw new JoinRefused(place.status, place.message);
+        assertStays();
+        let error: unknown;
+        if (place.ok) {
+          try {
+            this.#isConnecting = true;
+            await connection.connect(place.data);
+            assertStays();
+            this.#isConnecting = false;
+            this.#holdsTimes(cut);
+            return cut.tookMicrophone;
+          } catch (failure) {
+            assertStays();
+            this.#isConnecting = false;
+            error = failure;
+          }
+        } else {
+          error = new JoinRefused(place.status, place.message);
+        }
+        const isOfNetwork = error instanceof CannotConnect ? error.why === 'network' : error instanceof JoinRefused && error.status === 0;
+        if (isOfNetwork && cut.ms === null) {
+          // The connection can fail a moment before the browser says that its network is gone
+          await wait(SAYS_OFFLINE_MS);
+          assertStays();
+        }
+        const isCut = isOfNetwork && cut.ms !== null;
+        const getsBetter = error instanceof CannotConnect ? error.why === 'place' : error instanceof JoinRefused && error.status === 409;
+        if (tries === TRIES || !(isCut || getsBetter)) {
+          // The network of a person who was offline blocks nothing
+          throw isOfNetwork && (isCut || !navigator.onLine) ? new JoinRefused(0, REFUSAL_WORDS.noAnswer) : error;
+        }
+        await (isCut ? this.#waitsForNetwork(cut, turn) : wait(SECOND));
       }
-      await wait(SECOND);
+    } finally {
+      cut.stops();
     }
+  }
+
+  /**
+   * What was on at the door comes in by the times of a lost connection (rooms design 6.11): all of it within 15 seconds, the person and the
+   * camera within a minute, and nobody after it
+   */
+  #holdsTimes(cut: CutAtDoor): void {
+    const ms = cut.ms ?? 0;
+    if (ms > EVERYTHING_MS && this.devices.getState().microphone.on) {
+      cut.tookMicrophone = true;
+      this.devices.turnOff('microphone', { keepsOpen: true, isChoice: false });
+    }
+  }
+
+  async #waitsForNetwork(cut: CutAtDoor, turn: number): Promise<void> {
+    do {
+      await wait(navigator.onLine ? SECOND : LOOKS_FOR_NETWORK_MS);
+      if (turn !== this.#join) {
+        return;
+      }
+      this.#holdsTimes(cut);
+      if ((cut.ms ?? 0) > COMES_BACK_MS) {
+        throw new JoinRefused(0, REFUSAL_WORDS.noAnswer);
+      }
+    } while (!navigator.onLine);
   }
 
   async #refuse(error: unknown, turn: number): Promise<void> {
@@ -765,7 +838,8 @@ export class RoomSession extends Watched<RoomSessionState> {
   };
 
   async #sendOne(connection: RoomConnection, kind: RoomDeviceKind, track: MediaStreamTrack | null): Promise<void> {
-    const isHere = () => this.getState().connection === connection;
+    // A connection that broke sends nothing any more, and says nothing: what is on goes out with the next one
+    const isHere = () => this.getState().connection === connection && !this.getState().isAway;
     const isWanted = () => isHere() && this.#sent[kind] === track;
     if (track !== null && !isWanted()) {
       return;
@@ -773,8 +847,8 @@ export class RoomSession extends Watched<RoomSessionState> {
     try {
       if (kind === 'camera' && track !== null) {
         // Our server gives the right to send a camera for each new place and after each stop (ROOMS_MAX_CAMERAS)
-        const answer = await knowiiApiClient.communities.events.room.setCamera(...this.#ids, true);
-        if (!isHere() || this.#breaksOff(kind)) {
+        const answer = await this.#asksForCamera(isWanted);
+        if (!isHere()) {
           return;
         }
         if (!answer.ok) {
@@ -791,7 +865,7 @@ export class RoomSession extends Watched<RoomSessionState> {
         }
       }
       await connection.send(kind, track);
-      if (!isHere() || this.#breaksOff(kind)) {
+      if (!isHere()) {
         return;
       }
       this.#arrived[kind] = track !== null;
@@ -801,24 +875,29 @@ export class RoomSession extends Watched<RoomSessionState> {
         await knowiiApiClient.communities.events.room.setCamera(...this.#ids, false);
       }
     } catch {
-      if (isWanted() && !this.#breaksOff(kind)) {
+      if (isWanted()) {
         this.devices.turnOff(kind, { keepsOpen: true, isChoice: false });
         this.say(ROOM_WORDS.notSwitched(kind, track !== null));
       }
     }
   }
 
-  // The connection broke meanwhile: it is sent once more when the same one goes on
-  #breaksOff(kind: RoomDeviceKind): boolean {
-    const { isAway } = this.getState();
-    if (isAway) {
-      this.#sent[kind] = undefined;
+  // Without an answer, the network of this person can have gone a moment before their connection says so
+  async #asksForCamera(isWanted: () => boolean): Promise<ApiResult<undefined>> {
+    for (let tries = 1; ; tries += 1) {
+      const answer = await knowiiApiClient.communities.events.room.setCamera(...this.#ids, true);
+      if (answer.ok || answer.status !== 0 || tries === TRIES || !isWanted()) {
+        return answer;
+      }
+      await wait(SECOND);
+      if (!isWanted()) {
+        return answer;
+      }
     }
-    return isAway;
   }
 
   readonly #follow = (): void => {
-    const { connection, isAway } = this.getState();
+    const { connection } = this.getState();
     if (connection === null) {
       return;
     }
@@ -837,14 +916,6 @@ export class RoomSession extends Watched<RoomSessionState> {
       return;
     }
     this.#people = state.people;
-    if (state.status === 'again') {
-      this.#goesAway();
-      return;
-    }
-    if (isAway) {
-      void this.#comesBack(connection);
-      return;
-    }
     this.#learn(state.people.map((one) => one.cuid));
     const me = state.people.find((one) => one.isMe);
     this.screen.follow();
