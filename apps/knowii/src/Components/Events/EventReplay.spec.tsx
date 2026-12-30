@@ -6,6 +6,7 @@ import axe from 'axe-core';
 import type { ApiResult, EventReplay as EventReplayData } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import { replayFixture } from '@/test-utils/events';
+import { badgesWith } from '@/test-utils/badges';
 import { stubFilm } from '@/test-utils/film';
 import { EventReplay } from './EventReplay';
 
@@ -136,6 +137,8 @@ describe('the replay for the people who run the event (#1936)', () => {
       const { container } = mount(replay);
 
       expect(title()).toHaveAccessibleName(`Replay: ${state}`);
+      // What the eyes read beside the title is what a screen reader says
+      expect(badgesWith(state)).toHaveLength(1);
       expect(buttons()).toEqual(acts);
       await noViolation(container);
     });
@@ -481,6 +484,8 @@ describe('the replay for the people who run the event (#1936)', () => {
 
       expect(await screen.findByText(WORDS)).toHaveAttribute('role', 'alert');
       expect(title()).toHaveAccessibleName(`Replay: ${state}`);
+      // What the eyes read beside the title is what a screen reader says
+      expect(badgesWith(state)).toHaveLength(1);
       expect(buttons()).toEqual(acts);
       // The button is gone: the title has the focus, and never the page
       await waitFor(() => expect(title()).toHaveFocus());

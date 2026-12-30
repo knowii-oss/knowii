@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { StepListItem } from './StepList';
 import { StepList } from './StepList';
+import { badgesWith } from '../../test-utils/badges';
 import type { ToolkitLinkProps } from './ToolkitContext';
 import { ToolkitProvider } from './ToolkitContext';
 
@@ -159,6 +160,11 @@ describe('StepList', () => {
     const rows = screen.getAllByRole('listitem');
     expect(rows.map((row) => row.getAttribute('aria-current'))).toEqual(['step', null, null]);
     expect(rows.map((row) => /Next|New/.exec(row.textContent)?.[0])).toEqual(['Next', 'New', undefined]);
+    // Both are for you, now: the filled label (#1602)
+    for (const badge of [...badgesWith('Next', rows[0]), ...badgesWith('New', rows[1])]) {
+      expect(badge).toHaveClass('bg-secondary');
+    }
+    expect(badgesWith('Next').length * badgesWith('New').length).toBeGreaterThan(0);
     expect(rows.map((row) => row.id)).toEqual(['step-a', 'step-b', 'step-c']);
   });
 

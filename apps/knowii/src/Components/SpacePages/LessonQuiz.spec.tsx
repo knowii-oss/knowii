@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { LessonQuiz as LessonQuizData, QuizAttempt, QuizResult } from '@knowii/common';
 import { knowiiApiClient, quizOutcome } from '@knowii/common';
 import { LessonQuiz } from './LessonQuiz';
+import { badgesWith } from '@/test-utils/badges';
 
 const now = new Date('2026-11-14T10:00:00Z');
 
@@ -142,10 +143,15 @@ describe('LessonQuiz', () => {
     expect(within(items[1] as HTMLElement).getAllByText('Correct answer')).toHaveLength(2);
     expect(within(items[1] as HTMLElement).getAllByText('Your answer')).toHaveLength(1);
     expect(screen.queryByRole('radio')).toBeNull();
-    // Each result has an icon beside its word, and only "Question 1" is in capitals
-    for (const word of ['Correct', 'Not correct', 'Correct answer']) {
-      const badge = screen.getAllByText(word)[0]?.parentElement;
-      expect(badge?.querySelector('svg')).not.toBeNull();
+    // Each result is a label with its own color and icon, the answer of the member is a fact, and only "Question 1" is in capitals
+    for (const [word, border] of [
+      ['Correct', 'border-success'],
+      ['Not correct', 'border-danger-text'],
+      ['Correct answer', 'border-success'],
+      ['Your answer', 'border-border-strong'],
+    ] as const) {
+      const badge = badgesWith(word)[0];
+      expect(badge).toHaveClass(border);
       expect(badge?.closest('.uppercase')).toBeNull();
     }
   });
