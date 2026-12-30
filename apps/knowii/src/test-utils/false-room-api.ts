@@ -117,6 +117,8 @@ export class FalseRoomApi {
       can_join: true,
       can_run: false,
       can_moderate: false,
+      turned_off: [],
+      access_ends_at: null,
       people: this.isAnswering
         ? there.map((one) =>
             roomPerson(one.cuid, {

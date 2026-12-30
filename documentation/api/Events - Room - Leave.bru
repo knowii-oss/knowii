@@ -6,7 +6,7 @@ meta {
 
 delete {
   url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event with a live room>/room/place
-  body: none
+  body: json
   auth: none
 }
 
@@ -15,6 +15,12 @@ headers {
   Content-Type: application/json
 }
 
+body:json {
+  {
+    "device": "5b1f0c9e"
+  }
+}
+
 docs {
-  Leaves the live room on every device (#1931). 204, also when you are not there. You can take a new place. 404 for a person who may neither join the room nor run it, as for an event that does not exist, and on an instance without live rooms. Ability rooms:join.
+  Leaves the live room on every device (#1931). 204, also when you are not there. With device, the word that came with the request for your place, nothing changes when you went on with another device since (#1934). You can take a new place. 404 for a person who may neither join the room nor run it, as for an event that does not exist, and on an instance without live rooms. Ability rooms:join.
 }

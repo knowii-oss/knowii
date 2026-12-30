@@ -16,6 +16,7 @@ use App\Support\Rooms\RoomPlaces;
 use App\Support\Rooms\RoomRights;
 use App\Support\Rooms\RoomSessions;
 use App\Support\Rooms\RoomSources;
+use App\Support\Rooms\RoomTurnedOff;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -43,6 +44,12 @@ class ModerateRoom implements ModeratesRooms
 
         $session = RoomSessions::openOf($event) ?? throw RoomRights::notFound($event);
         $person = self::personIn($session, $personCuid) ?? throw RoomRights::notFound($event);
+        // Before the change: a person whose connection breaks off now reads it when they come back
+        foreach (['microphone' => KnowiiMediaSource::Microphone, 'screen' => KnowiiMediaSource::Screen] as $what => $source) {
+            if (isset($validated[$what])) {
+                RoomTurnedOff::note($session, $person->identity, $source);
+            }
+        }
         if (isset($validated['microphone']) && $person->track(KnowiiMediaSource::Microphone)?->isMuted === false) {
             app(MediaServer::class)->mute($session->room_name, $person->identity, KnowiiMediaSource::Microphone);
         }

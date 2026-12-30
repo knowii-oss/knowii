@@ -66,6 +66,38 @@ test('the people who run the room and the moderators turn a microphone or a shar
     expect(roomSends('member'))->toBe(['microphone' => false, 'camera' => true]);
 })->with(['host', 'owner', 'admin', 'moderator']);
 
+test('a person reads for a minute what the team turned off, and nobody else reads it (#1934)', function () {
+    roomOpen();
+    foreach (['member', 'other'] as $person) {
+        roomEnter($person);
+    }
+    $reads = static fn (string $reader): array => roomCall('GET', '', $reader)->assertOk()->json('data.turned_off');
+    $path = '/people/'.$this->c['member']->cuid;
+    expect($reads('member'))->toBe([]);
+
+    // Also when nothing comes from them at this moment: their connection can have broken off
+    roomCall('PATCH', $path, 'host', ['microphone' => false])->assertOk()->assertJsonPath('data.turned_off', []);
+    expect($reads('member'))->toBe(['microphone'])->and($reads('other'))->toBe([])->and($reads('host'))->toBe([]);
+    $this->travel(30)->seconds();
+    roomCall('PATCH', $path, 'host', ['screen' => false])->assertOk();
+    expect($reads('member'))->toBe(['microphone', 'screen']);
+
+    $this->travel(30)->seconds();
+    expect($reads('member'))->toBe(['screen']);
+    // The person asked again
+    roomCall('PATCH', '/place', 'member', ['screen' => true])->assertNoContent();
+    expect($reads('member'))->toBe([]);
+
+    // Not from a person who may not do it, and not in the next session
+    roomCall('PATCH', $path, 'other', ['microphone' => false])->assertForbidden();
+    expect($reads('member'))->toBe([]);
+    roomCall('PATCH', $path, 'host', ['microphone' => false])->assertOk();
+    roomCall('POST', '/end', 'host')->assertNoContent();
+    expect($reads('member'))->toBe([]);
+    roomOpen();
+    expect($reads('member'))->toBe([]);
+});
+
 test('a member turns nothing of another person off, and removes nobody', function () {
     roomOpen();
     roomEnter('other');

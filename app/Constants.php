@@ -639,6 +639,11 @@ class Constants
     // Places in a live room per minute and per member (#1931): a page that lost its connection asks for a new one
     public const int ROOM_PLACES_PER_MINUTE = 10;
 
+    /**
+     * The word that a device gives itself in a live room
+     */
+    public const int ROOM_DEVICE_MAX_LENGTH = 64;
+
     // Cameras turned on and off in the live rooms, per minute and per member (#1933)
     public const int ROOM_CAMERAS_PER_MINUTE = 30;
 

@@ -2,6 +2,7 @@
 
 namespace App\Actions\Rooms;
 
+use App\Constants;
 use App\Contracts\Rooms\JoinsRooms;
 use App\Models\Event;
 use App\Models\User;
@@ -18,9 +19,19 @@ use Illuminate\Support\Facades\Validator;
  */
 class JoinRoom implements JoinsRooms
 {
-    final public function join(User $user, Event $event): RoomPlace
+    private const array DEVICE_RULES = ['string', 'max:'.Constants::ROOM_DEVICE_MAX_LENGTH];
+
+    final public function join(User $user, Event $event, array $input): RoomPlace
     {
-        return RoomPlaces::give($user, $event);
+        RoomRights::assertJoins($user, $event);
+        /** @var array{device?: string|null, again?: bool|int|string} $validated */
+        $validated = Validator::make($input, [
+            // Without it, nobody could say which device comes back
+            'device' => ['nullable', 'required_if_accepted:again', ...self::DEVICE_RULES],
+            'again' => ['boolean'],
+        ])->validate();
+
+        return RoomPlaces::give($user, $event, $validated['device'] ?? '', filter_var($validated['again'] ?? false, FILTER_VALIDATE_BOOLEAN));
     }
 
     final public function change(User $user, Event $event, array $input): void
@@ -41,9 +52,13 @@ class JoinRoom implements JoinsRooms
         }
     }
 
-    final public function leave(User $user, Event $event): void
+    final public function leave(User $user, Event $event, array $input): void
     {
-        RoomPlaces::leave($user, $event);
+        RoomRights::assertJoins($user, $event);
+        /** @var array{device?: string|null} $validated */
+        $validated = Validator::make($input, ['device' => ['nullable', ...self::DEVICE_RULES]])->validate();
+
+        RoomPlaces::leave($user, $event, $validated['device'] ?? null);
     }
 
     final public function giveBack(User $user, Event $event, array $input): void

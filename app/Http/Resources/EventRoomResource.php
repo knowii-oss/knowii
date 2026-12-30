@@ -8,12 +8,14 @@ use App\Http\Resources\Concerns\HasAuthor;
 use App\Models\Event;
 use App\Models\RoomSession;
 use App\Models\User;
+use App\Support\AccessEnd;
 use App\Support\Rooms\MediaPerson;
 use App\Support\Rooms\RoomPlaces;
 use App\Support\Rooms\RoomRights;
 use App\Support\Rooms\RoomSessions;
 use App\Support\Rooms\RoomSize;
 use App\Support\Rooms\RoomSlots;
+use App\Support\Rooms\RoomTurnedOff;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -62,7 +64,8 @@ class EventRoomResource extends AbstractKnowiiJsonResource
     {
         /** @var Event $event */
         $event = $this->resource;
-        $gate = Gate::forUser($request->user());
+        $reader = $request->user();
+        $gate = Gate::forUser($reader);
         $canModerate = $gate->check('moderateRoom', $event);
         $closing = $this->session === null ? null : RoomSlots::closing($this->session, $event);
         $closing = $closing?->isAnnounced() === true ? $closing : null;
@@ -88,6 +91,11 @@ class EventRoomResource extends AbstractKnowiiJsonResource
             'can_join' => $gate->check('joinRoom', $event),
             'can_run' => $gate->check('runRoom', $event),
             'can_moderate' => $canModerate,
+            // What somebody of the team turned off for the reader in the last minute: a page that comes back after a lost connection
+            // leaves it off (#1934)
+            'turned_off' => $this->session !== null && $reader instanceof User ? RoomTurnedOff::of($this->session, $reader->cuid) : [],
+            // When the reader cannot read the space any more. Null: not every way to it ends
+            'access_ends_at' => $reader instanceof User ? AccessEnd::of($reader, $event->space) : null,
             // Who is there now. Null: the media server does not answer
             'people' => $entries,
             // Only when the plan of the community has no live rooms (#1910): what the page says in the place of "Open the room"

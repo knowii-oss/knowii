@@ -1,6 +1,7 @@
 <?php
 
 use App\ApiRoutes;
+use App\Constants;
 use App\Contracts\Rooms\MediaServer;
 use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiRoomEndReason;
@@ -688,3 +689,88 @@ test('no answer about a person in one session leaves the check of the other sess
     $this->artisan('rooms:settle')->assertSuccessful()->expectsOutputToContain('Live rooms open: 2');
     expect(roomPeople($second))->toBe([]);
 });
+
+/**
+ * This device of the member asks for a place: by a press, or by itself after a lost connection
+ */
+function roomAsks(string $device, bool $isAgain = false, string $reader = 'member'): TestResponse
+{
+    return roomCall('POST', '/place', $reader, ['device' => $device, ...($isAgain ? ['again' => true] : [])]);
+}
+
+test('a device comes back by itself, and never in place of another one (#1934)', function () {
+    $session = roomOpen();
+    $this->media->join(roomAsks('phone')->assertCreated()->json('data.token'));
+    // Its answers can get lost on the way: it asks again, as often as it needs to
+    foreach (range(1, 3) as $time) {
+        $this->travel(1)->seconds();
+        $place = roomAsks('phone', true)->assertCreated()->json('data.token');
+    }
+    expect($this->media->join($place))->toBe(101);
+
+    // A press on the laptop moves the person there
+    $this->media->join(roomAsks('laptop')->assertCreated()->json('data.token'));
+    $given = RoomNote::read($session)[$this->c['member']->cuid]['given'];
+    $this->travel(1)->seconds();
+    roomAsks('phone', true)->assertConflict()
+        ->assertJsonPath('message', 'You went on with another device.')
+        ->assertJsonPath('metadata', ['elsewhere' => true]);
+    expect(RoomNote::read($session)[$this->c['member']->cuid]['given'])->toBe($given);
+    roomAsks('laptop', true)->assertCreated();
+
+    // Also when the person left there, and when the room was made again
+    roomCall('DELETE', '/place', 'member')->assertNoContent();
+    roomAsks('phone', true)->assertConflict();
+    $this->media->restart();
+    $this->travel(2)->seconds();
+    roomAsks('phone', true)->assertConflict();
+    roomAsks('laptop', true)->assertCreated();
+
+    // A press always moves it. (Ten places a minute at most)
+    $this->travel(1)->minutes();
+    roomAsks('phone')->assertCreated();
+    roomAsks('laptop', true)->assertConflict();
+    // A device of another person says nothing about this one
+    roomAsks('laptop', true, 'other')->assertCreated();
+});
+
+test('a device that asked and did not go in keeps no other one from coming back (#1934)', function (int $seconds) {
+    roomOpen();
+    $this->media->join(roomAsks('phone')->assertCreated()->json('data.token'));
+    $this->travel(1)->seconds();
+    $unused = roomAsks('laptop')->assertCreated()->json('data');
+    $this->travel($seconds)->seconds();
+    roomCall('DELETE', '/place/unused', 'member', ['expires_at' => $unused['expires_at']])->assertNoContent();
+    roomAsks('phone', true)->assertCreated();
+})->with(['at once' => [1], 'at the end of its time' => [MediaPlace::OPENS_SECONDS]]);
+
+test('a place of a program without a word counts as another device (#1934)', function () {
+    roomOpen();
+    roomAsks('phone')->assertCreated();
+    roomCall('POST', '/place', 'member')->assertCreated();
+    roomAsks('phone', true)->assertConflict();
+});
+
+test('a device that leaves takes nobody out on another one (#1934)', function () {
+    $session = roomOpen();
+    $this->media->join(roomAsks('phone')->assertCreated()->json('data.token'));
+    $this->media->join(roomAsks('laptop')->assertCreated()->json('data.token'));
+    $this->media->calls = [];
+    roomCall('DELETE', '/place', 'member', ['device' => 'phone'])->assertNoContent();
+    expect(roomPeople())->toBe(['member'])->and($this->media->calls)->not->toContain('removePerson');
+    roomCall('DELETE', '/place', 'member', ['device' => 'laptop'])->assertNoContent();
+    expect(roomPeople())->toBe([])->and(RoomNote::read($session)[$this->c['member']->cuid]['given'])->toBeNull();
+});
+
+test('a device has a short word, and needs it to come back (#1934)', function (string $method, array $input, string $field) {
+    roomOpen();
+    roomCall($method, '/place', 'member', $input)->assertBadRequest()->assertJsonValidationErrorFor($field);
+    // Nobody without the right learns what is wrong
+    roomCall($method, '/place', User::factory()->withUserProfile()->create(), $input)->assertNotFound();
+})->with([
+    'no word' => ['POST', ['again' => true], 'device'],
+    'too long' => ['POST', ['device' => str_repeat('x', Constants::ROOM_DEVICE_MAX_LENGTH + 1)], 'device'],
+    'a list' => ['POST', ['device' => ['x']], 'device'],
+    'no answer' => ['POST', ['device' => 'x', 'again' => 'maybe'], 'again'],
+    'leave with a list' => ['DELETE', ['device' => ['x']], 'device'],
+]);
