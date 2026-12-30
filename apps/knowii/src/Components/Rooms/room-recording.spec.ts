@@ -720,14 +720,14 @@ describe('the people who run the room (#1939)', () => {
     await expect(session.recording.start()).resolves.toBe('The recording did not start. The session goes on.');
     await expect(session.recording.start()).resolves.toBeNull();
     await settle();
-    expect(recording()).toMatchObject({ mark: { id: 'r1', state: 'starting' }, isAsked: true, isPressed: false });
+    expect(recording()).toMatchObject({ mark: { id: 'r1', state: 'starting' }, isAsked: true, pressed: null });
     const { startRecording } = (await import('@knowii/common')).knowiiApiClient.communities.events.room;
     const calls = vi.mocked(startRecording).mock.calls.length;
     await Promise.all([session.recording.start(), session.recording.start()]);
     expect(vi.mocked(startRecording).mock.calls.length).toBe(calls + 1);
     await session.recording.stop();
     await settle();
-    expect(recording()).toMatchObject({ mark: { state: 'stopping' }, isAsked: false });
+    expect(recording()).toMatchObject({ mark: null, isAsked: false });
   });
 });
 

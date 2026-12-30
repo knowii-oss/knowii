@@ -1,6 +1,7 @@
 import type * as Inertia from '@inertiajs/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
+import { knowiiApiClient } from '@knowii/common';
 import { falseTrack } from '@/test-utils/false-devices';
 import { RECORDING_NOTICE, refused } from '@/test-utils/false-room-api';
 import { roomEvent, endRoomWorld, passes, show, startRoomWorld } from '@/test-utils/room-page';
@@ -12,7 +13,11 @@ import { ROOM_WORDS } from './room-words';
 const page = vi.hoisted(() => ({
   props: { auth: { user: { cuid: 'u1', name: 'Ada Lovelace', username: 'ada' } }, legalPages: ['privacy-policy'] as string[] },
 }));
-vi.mock('@inertiajs/react', async (load) => ({ ...(await load<typeof Inertia>()), usePage: () => page }));
+vi.mock('@inertiajs/react', async (load) => ({
+  ...(await load<typeof Inertia>()),
+  usePage: () => page,
+  Head: ({ title }: { title: string }) => <title>{title}</title>,
+}));
 
 let world: RoomWorld;
 
@@ -127,9 +132,12 @@ describe('the question in the room (#1939)', () => {
     expect(question).toHaveAccessibleName(ROOM_WORDS.wantsToRecord('Ben Host'));
     expect(question).toHaveTextContent(ROOM_WORDS.notInUntilYes);
     expect(question).toHaveTextContent(RECORDING_NOTICE.no);
+    // The tab says that a question waits, as long as it does
+    expect(document.title).toBe(ROOM_WORDS.wantsToRecord('Ben Host'));
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
     await passes(1000);
     expect(screen.queryByRole('dialog', { name: /wants to record/ })).toBeNull();
+    expect(document.title).toBe('');
     expect(world.api.answers).toEqual([]);
     // It stays easy to find, and the notice comes first
     await press(ROOM_WORDS.more);
@@ -149,7 +157,7 @@ describe('the question in the room (#1939)', () => {
     await goIn();
     world.api.recordingIs('starting');
     await passes();
-    const line = screen.getByText(ROOM_WORDS.beginsIn(5)).parentElement?.parentElement;
+    const line = screen.getByText(ROOM_WORDS.beginsIn(5)).closest('button')?.parentElement;
     expect(line?.contains(document.getElementById('room-title')?.nextElementSibling ?? null)).toBe(true);
     expect(line?.classList.contains('flex-col')).toBe(isPhone);
     vi.unstubAllGlobals();
@@ -159,18 +167,60 @@ describe('the question in the room (#1939)', () => {
     await goIn();
     world.api.recordingIs('starting');
     await passes();
-    expect(screen.getByText(ROOM_WORDS.beginsIn(5))).toHaveAttribute('aria-hidden', 'true');
+    // Nobody hears each second
+    expect(screen.getByText(ROOM_WORDS.beginsIn(5)).closest('button')).toHaveAccessibleName(
+      `${ROOM_WORDS.beginsIn(0)}. ${ROOM_WORDS.openOwnRecording}`,
+    );
     expect(screen.getByText(ROOM_WORDS.begins)).toBeInTheDocument();
     await passes(2100);
     expect(screen.getByText(ROOM_WORDS.beginsIn(3))).toBeInTheDocument();
     world.api.recordingIs('running');
     await passes(500);
-    expect(screen.getByText(ROOM_WORDS.recorded)).toBeInTheDocument();
+    expect(screen.getByText(ROOM_WORDS.recordedNotYou)).toBeInTheDocument();
     expect(screen.getByText(ROOM_WORDS.recordedNow)).toBeInTheDocument();
     world.api.recordingIs(null);
     await passes(500);
-    expect(screen.queryByText(ROOM_WORDS.recorded)).toBeNull();
+    expect(screen.queryByText(/^Recorded/)).toBeNull();
     expect(screen.getByText(ROOM_WORDS.recordingStopped)).toBeInTheDocument();
+  });
+
+  it('has a mark that says whether this person is in it, and that opens the own part', async () => {
+    const mark = () => screen.getByRole('button', { name: /^Recorded/ });
+    const isMark = (words: string) => {
+      expect(mark()).toHaveTextContent(words);
+      expect(mark()).toHaveAccessibleName(`${words}. ${ROOM_WORDS.openOwnRecording}`);
+      // Never by a color alone, and large enough for a finger
+      expect(mark().querySelector('svg')).not.toBeNull();
+      expect(mark()).toHaveClass('max-sm:h-11', 'min-w-11');
+    };
+    await goIn();
+    await isRecorded();
+    await press(ROOM_WORDS.stayOut, 500);
+    isMark(ROOM_WORDS.recordedNotYou);
+
+    fireEvent.click(mark());
+    await passes(300);
+    const own = screen.getByRole('region', { name: ROOM_WORDS.recording });
+    expect(own).toHaveTextContent(ROOM_WORDS.isNotIn);
+    await press(ROOM_WORDS.beIn, 1000);
+    // From the press on, our server can have it
+    let arrives = (): void => undefined;
+    world.api.answersAfter = new Promise((done) => (arrives = done));
+    await press(ROOM_WORDS.beIn, 500);
+    isMark(ROOM_WORDS.recorded);
+    arrives();
+    await passes(500);
+    isMark(ROOM_WORDS.recorded);
+
+    // And until our server confirmed the no
+    world.api.answersAfter = new Promise((done) => (arrives = done));
+    fireEvent.click(mark());
+    await passes(300);
+    await press(ROOM_WORDS.stopRecordingMe, 500);
+    isMark(ROOM_WORDS.recorded);
+    arrives();
+    await passes(500);
+    isMark(ROOM_WORDS.recordedNotYou);
   });
 
   it('is heard by a screen reader while the question stands over the room, and with a sound', async () => {
@@ -308,7 +358,57 @@ describe('the people who run the room (#1939)', () => {
     expect(screen.getByRole('dialog', { name: ROOM_WORDS.youRecord })).toBeInTheDocument();
     await press(ROOM_WORDS.stayOut, 1000);
     await press(ROOM_WORDS.stopRecording, 500);
-    expect(world.session.recording.getState().mark?.state).toBe('stopping');
+    expect(world.session.recording.getState().mark).toBeNull();
+    expect(button(ROOM_WORDS.record)).not.toBeNull();
+  });
+
+  it.each([
+    ['in the bar', false],
+    ['in "More" on a phone', true],
+  ])('read "Stopping" from the press on until the recorder stopped, %s', async (_where, isPhone) => {
+    phone(isPhone);
+    const looks = async () => {
+      if (isPhone) {
+        await press(ROOM_WORDS.more, 300);
+      }
+    };
+    await goIn();
+    await isRecorded();
+    await press(ROOM_WORDS.stayOut, 500);
+    let answers = (): void => undefined;
+    const { room } = knowiiApiClient.communities.events;
+    const stop = vi.mocked(room.stopRecording).getMockImplementation();
+    const calls = vi.mocked(room.stopRecording).mockImplementation(async (...ids) => {
+      await new Promise<void>((done) => (answers = done));
+      return stop?.(...ids) ?? refused(500, 'No answer.');
+    });
+    world.api.isRecorderSilent = true;
+    const isStopping = () => {
+      const control = screen.getByRole('button', { name: ROOM_WORDS.stopping });
+      expect(isPhone ? control.hasAttribute('disabled') : control.getAttribute('aria-disabled') === 'true').toBe(true);
+      expect(button(ROOM_WORDS.stopRecording)).toBeNull();
+      // The recorder can still store
+      expect(screen.getByText(ROOM_WORDS.recordedNotYou)).toBeInTheDocument();
+      fireEvent.click(control);
+      expect(calls).toHaveBeenCalledTimes(1);
+    };
+    await looks();
+    await press(ROOM_WORDS.stopRecording, 500);
+    await looks();
+    isStopping();
+    answers();
+    await passes(500);
+    isStopping();
+    expect(screen.getByText(ROOM_WORDS.recorderSilent)).toBeInTheDocument();
+
+    // The next recording has its button, also when the answer of our server about it is late
+    world.api.next.get = [refused(0, 'No connection.'), refused(0, 'No connection.')];
+    world.api.recordingIs(null);
+    await passes(100);
+    world.api.recordingIs('running', 'r2');
+    await passes(100);
+    expect(button(ROOM_WORDS.stopping)).toBeNull();
+    expect(button(ROOM_WORDS.stopRecording)).not.toBeNull();
   });
 
   it('are asked in the name of the one who records, also after a try of their own', async () => {
@@ -413,10 +513,15 @@ describe('the full view of a shared screen (#1939)', () => {
     expect(within(view).getByText(/^The recording begins/)).toBeInTheDocument();
     world.api.recordingIs('running');
     await passes(500);
-    expect(within(view).getByText(ROOM_WORDS.recorded)).toBeInTheDocument();
+    await press(ROOM_WORDS.beIn, 500);
+    // It opens the own part over the view, which stays
+    fireEvent.click(within(view).getByRole('button', { name: /^Recorded/ }));
+    await passes(500);
+    await press(ROOM_WORDS.stopRecordingMe, 500);
+    expect(within(view).getByText(ROOM_WORDS.recordedNotYou)).toBeInTheDocument();
     world.api.recordingIs(null);
     await passes(500);
-    expect(within(view).queryByText(ROOM_WORDS.recorded)).toBeNull();
+    expect(within(view).queryByText(/^Recorded/)).toBeNull();
   });
 });
 
