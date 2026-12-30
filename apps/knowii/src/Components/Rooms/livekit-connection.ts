@@ -61,6 +61,7 @@ const CHANGES = [
   RoomEvent.ActiveSpeakersChanged,
   RoomEvent.ConnectionQualityChanged,
   RoomEvent.ParticipantPermissionsChanged,
+  RoomEvent.RoomMetadataChanged,
 ] as const;
 
 function whyNot(error: unknown): NoWay {
@@ -237,6 +238,9 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
     this.#look();
   }
 
+  readonly trackId = (source: RoomSource): string | null =>
+    this.#room.localParticipant.getTrackPublication(SOURCES[source])?.trackSid ?? null;
+
   #may(source: RoomSource): boolean {
     const rights = this.#room.localParticipant.permissions;
     return (
@@ -309,7 +313,7 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
     const others = [...this.#room.remoteParticipants.values()].toSorted(
       (a, b) => (a.joinedAt?.getTime() ?? 0) - (b.joinedAt?.getTime() ?? 0),
     );
-    this.set({ people: [this.#room.localParticipant, ...others].map(asPerson) });
+    this.set({ people: [this.#room.localParticipant, ...others].map(asPerson), mark: this.#room.metadata ?? '' });
     this.#shown.forEach((picture) => this.#attach(picture));
   }
 }

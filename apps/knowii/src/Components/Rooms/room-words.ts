@@ -1,4 +1,4 @@
-import type { DateInput, EventRoom } from '@knowii/common';
+import type { DateInput, EventRoom, RoomRecording } from '@knowii/common';
 import { browserTimeZone, couldNot, formatEventStart, isKnownTimeZone, isolate, readsTheSameInZones, toDate } from '@knowii/common';
 import type { DeviceProblem, RoomDeviceKind } from './room-devices';
 
@@ -73,7 +73,6 @@ export const ROOM_WORDS = {
     none: 'You go in with the microphone and the camera off. You can turn them on in the room.',
   },
   manyThere: 'With so many people, you go in with the microphone off.',
-  // Until K1b of the design nothing can record. After it, our server says it
   notRecorded: 'This session is not recorded.',
   noList: 'We keep no list of who came.',
   tryAgain: 'Try again',
@@ -176,6 +175,56 @@ export const ROOM_WORDS = {
     })[why],
   closesNow: 'This room closes in a moment.',
   ends: (time: string) => `ends at ${time}`,
+
+  // The recording (#1939). What a person says yes to comes from our server (RecordingNotice)
+  asksFirst: 'If the host wants to record, you are asked first.',
+  joinRecorded: 'Join and be recorded',
+  joinNotRecorded: 'Join without being recorded',
+  moreAboutRecordings: 'More about recordings',
+  inNewTab: '(opens in a new tab)',
+  wantsToRecord: (name: string | null) => (name === null ? 'This session is recorded' : `${isolate(name)} wants to record this session`),
+  youRecord: 'Do you want to be in the recording?',
+  beIn: 'Be in the recording',
+  stayOut: 'Stay without being recorded',
+  notInUntilYes: 'You are not in the recording until you say yes.',
+  recording: 'The recording',
+  record: 'Record',
+  recordTitle: 'Record this session?',
+  recordWhat: 'Everybody here is asked. Only the people who say yes are in the recording. It begins after 5 seconds.',
+  stopRecording: 'Stop recording',
+  recordAgain: 'Record again',
+  goOnWithout: 'Go on without it',
+  recorded: 'Recorded',
+  beginsIn: (seconds: number) => (seconds > 0 ? `The recording begins in ${seconds}` : 'The recording begins'),
+  begins: 'The recording begins in a moment.',
+  recordedNow: 'This session is recorded now.',
+  recordingStopped: 'The recording stopped.',
+  isIn: 'You are in the recording.',
+  isNotIn: 'You are not in it.',
+  saidYes: 'If this session is recorded, you are in the recording.',
+  takeBack: 'Do not record me',
+  stopRecordingMe: 'Stop recording me',
+  notRecordedAnyMore: 'You are not in the recording any more. What was recorded before stays, and you can take yourself out later.',
+  // Nothing of the person goes out meanwhile
+  takingOut: 'We take you out of the recording. Nobody hears or sees you until that is done.',
+  notTakenOut: 'We could not take you out of the recording yet.',
+  notTakenOutWhat: 'Nobody hears or sees you until that is done. We try again.',
+  answerIsLate: 'Your answer did not arrive yet. We try again.',
+  screenNotRecorded: 'Your screen will not be in the recording.',
+  picturesClosed: 'The pictures of the others are closed here, so that your screen does not show them in the recording.',
+  whoIsIn: 'The people who said yes are in the recording.',
+  nobodyIsIn: 'Nobody is in the recording. Go on without it, or record your own voice and screen.',
+  recorderSilent: 'We cannot reach the recorder. We try again.',
+  stoppedBecause: {
+    no_host: 'Nobody who can run the session was here.',
+    disk: 'The server has too little space.',
+    too_long: 'It lasted as long as a recording can.',
+    connection: 'The recorder lost the connection.',
+    recorder: 'The recorder stopped.',
+    not_started: 'It did not begin.',
+    answer: 'Somebody took their yes back, and the recorder did not answer.',
+    off: 'Recordings are switched off here.',
+  } as Partial<Record<NonNullable<RoomRecording['last_ended_because']>, string>>,
 
   // Leaving
   leaveTitle: 'Leave the session?',

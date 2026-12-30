@@ -59,7 +59,7 @@ const onNetwork = async (what) => void (await promisify(execFile)(networkCommand
 // The network of each person of the cuts (room-cuts.ts)
 const lines = [];
 
-const CALLS = ['openRoom', 'allow', 'mute', 'people', 'remove', 'endRoom'];
+const CALLS = ['openRoom', 'allow', 'mute', 'people', 'mark', 'remove', 'endRoom'];
 const calls = {
   ...Object.fromEntries(CALLS.map((name) => [name, (...given) => ask(name, ...given)])),
   sign: async (...given) => ({ url, token: await ask('sign', ...given) }),

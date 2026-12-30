@@ -1,0 +1,418 @@
+import { z } from 'zod';
+import type { ApiMetadataResult, EventRoom, RecordingNotice } from '@knowii/common';
+import { knowiiApiClient } from '@knowii/common';
+import type { RoomConnection } from './connection';
+import type { RoomIds } from './room-session';
+import { ROOM_WORDS } from './room-words';
+import { Watched } from './watched';
+
+/*
+ * The recording of a live room, for this person (#1939, ADR 0095 and 0101): whether one runs, what they said about it, and what this page
+ * does about it. Only our server decides who is stored. This page adds one rule: after "Stop recording me", nothing of this person goes out
+ * until our server said that the recorder does not store them any more.
+ */
+
+const SECOND = 1000;
+// WARNING: aligned with Recordings::COUNTDOWN_SECONDS
+export const COUNTDOWN_SECONDS = 5;
+// Until then, the page says nothing about an answer that is on its way
+const SAYS_AFTER_MS = 3 * SECOND;
+const AGAIN_MS = [1, 2, 3, 5].map((seconds) => seconds * SECOND);
+// The browser drew the page without the pictures. A hidden page draws nothing, and waits no longer than this
+const DRAWS_WITHIN_MS = 300;
+
+/**
+ * What our server writes on the room for everybody in it (Recordings::markOf)
+ */
+const markSchema = z.object({ recording: z.object({ id: z.string(), state: z.enum(['starting', 'running', 'stopping']) }) });
+export type RecordingMark = z.infer<typeof markSchema>['recording'];
+
+export function markOf(text: string): RecordingMark | null {
+  try {
+    return markSchema.parse(JSON.parse(text)).recording;
+  } catch {
+    // "", or something that is not ours
+    return null;
+  }
+}
+
+export interface RoomRecordingState {
+  /**
+   * The recording of now. Null: nothing is recorded
+   */
+  mark: RecordingMark | null;
+  /**
+   * When the countdown ends (milliseconds). Null: none runs
+   */
+  beginsAt: number | null;
+  /**
+   * What this person said for the place that they have. Null: they did not answer, and a person who did not answer is not stored
+   */
+  said: boolean | null;
+  /**
+   * `yes` and `no`: the answer is on its way
+   */
+  step: 'still' | 'yes' | 'no';
+  /**
+   * The answer needs longer than it should, and the page asks again by itself
+   */
+  isLate: boolean;
+  /**
+   * This person took back a yes. Until our server confirmed it, nothing of them goes out
+   */
+  isHeld: boolean;
+  /**
+   * The question is on the screen
+   */
+  isAsked: boolean;
+  /**
+   * This person shares a screen that can be in the recording: the pictures of the others are closed
+   */
+  isCovered: boolean;
+  /**
+   * "Record" or "Stop recording" is on its way
+   */
+  isPressed: boolean;
+}
+
+export interface RoomRecordingWorld {
+  ids: RoomIds;
+  /**
+   * Null while the page is "Connecting again"
+   */
+  connection: () => RoomConnection | null;
+  room: () => EventRoom | null;
+  look: () => Promise<EventRoom | null>;
+  says: (words: string | null) => void;
+  /**
+   * Closed: silence and a black picture, whatever this person turns on. Open: what waited goes out
+   */
+  gate: (isClosed: boolean) => void;
+  /**
+   * The shared screen of this person is on, or about to be
+   */
+  shares: () => { isTab: boolean } | null;
+}
+
+export type RecordingAnswer = { recorded: true; notice_version: string } | { recorded: false };
+
+const NOTHING: RoomRecordingState = {
+  mark: null,
+  beginsAt: null,
+  said: null,
+  step: 'still',
+  isLate: false,
+  isHeld: false,
+  isAsked: false,
+  isCovered: false,
+  isPressed: false,
+};
+
+const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+
+const isDrawn = (): Promise<unknown> =>
+  // Twice: the first one comes before the picture without them
+  Promise.race([new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))), wait(DRAWS_WITHIN_MS)]);
+
+/**
+ * Our server wants an answer first, or a yes to the words of today (409, `metadata.notice_version`)
+ */
+export const wantsAnswer = ({
+  status,
+  metadata,
+}: Pick<Extract<ApiMetadataResult<unknown>, { ok: false }>, 'status' | 'metadata'>): boolean =>
+  status === 409 && typeof metadata === 'object' && metadata !== null && 'notice_version' in metadata;
+
+export class RoomRecording extends Watched<RoomRecordingState> {
+  readonly #world: RoomRecordingWorld;
+  // The name of the place of this person, and how many answers it gave
+  #place: string | null = null;
+  #number = 0;
+  // Each answer begins a new turn: what is still on its way belongs to the turn of before
+  #turn = 0;
+  // Our server can have a yes of this person
+  #canBeIn = false;
+  #isClosed = false;
+  #opens: (() => void)[] = [];
+  // The version of the notice that this person said yes to
+  #version = '';
+
+  constructor(world: RoomRecordingWorld) {
+    super(NOTHING);
+    this.#world = world;
+  }
+
+  /**
+   * What this person reads before they say yes. Null: this instance records nothing
+   */
+  readonly notice = (): RecordingNotice | null => this.#world.room()?.recording?.notice ?? null;
+
+  /**
+   * At the door: this session is recorded, or the event says that it will be. The answer comes before the person goes in
+   */
+  readonly isAskedAtDoor = (): boolean => {
+    const recording = this.#world.room()?.recording;
+    return recording !== undefined && (recording.state !== null || recording.is_planned);
+  };
+
+  /**
+   * The answer that a new place begins with. Nothing: this person said nothing, and is not in the recording
+   */
+  readonly answer = (): RecordingAnswer | Record<string, never> => {
+    if (this.notice() === null || (this.getState().said === null && this.getState().step !== 'no')) {
+      return {};
+    }
+    return this.#isYes() ? { recorded: true, notice_version: this.#version } : { recorded: false };
+  };
+
+  /**
+   * At the door, with the press that goes in. Null: nothing was asked
+   */
+  readonly saysAtDoor = (said: boolean | null): void => {
+    this.#version = this.notice()?.version ?? '';
+    this.set({ said });
+  };
+
+  /**
+   * Our server gave a place. The answers of the one before do not count for it
+   */
+  readonly takesPlace = (place: string | undefined): void => {
+    this.#turn += 1;
+    this.#place = place ?? null;
+    this.#number = 0;
+    this.#canBeIn = this.#isYes();
+  };
+
+  // A yes that this person is taking back is none
+  readonly #isYes = (): boolean => this.getState().said === true && this.getState().step !== 'no';
+
+  /**
+   * This person is in the room, for the first time or again. Our server hears the answer once more: it is sooner than the media server
+   */
+  readonly connected = (): void => {
+    this.follow();
+    const { step, said, mark } = this.getState();
+    if (this.#isClosed || step === 'no') {
+      void this.#sends(false);
+    } else if (step === 'yes' || (said === true && mark !== null)) {
+      void this.#sends(true);
+    }
+  };
+
+  /**
+   * The connection says what our server wrote on the room
+   */
+  readonly follow = (): void => {
+    const connection = this.#world.connection();
+    if (connection === null) {
+      return;
+    }
+    const mark = markOf(connection.getState().mark);
+    const { mark: before, said, step } = this.getState();
+    if (mark?.id === before?.id && mark?.state === before?.state) {
+      return;
+    }
+    const isNew = mark !== null && mark.state !== 'stopping' && mark.id !== before?.id;
+    this.set({
+      mark,
+      beginsAt: mark?.state === 'starting' ? (isNew ? Date.now() + COUNTDOWN_SECONDS * SECOND : this.getState().beginsAt) : null,
+      ...(isNew ? { isAsked: said === null && step === 'still' } : mark === null || mark.state === 'stopping' ? { isAsked: false } : {}),
+    });
+    this.#covers();
+    if (isNew && said === true && !this.#isClosed && this.#world.shares() !== null) {
+      // A screen needs a word of its own for each recording
+      void this.#sends(true);
+    }
+    // Who started it, and what the people who run the room read
+    void this.#world.look();
+  };
+
+  /**
+   * "Be in the recording"
+   */
+  readonly yes = (): void => {
+    if (this.#isClosed) {
+      return;
+    }
+    this.#version = this.notice()?.version ?? '';
+    this.set({ isAsked: false });
+    void this.#sends(true);
+  };
+
+  /**
+   * "Stop recording me", and "Stay without being recorded". After a yes, nothing of this person goes out before the answer
+   */
+  readonly no = (): void => {
+    this.set({ isAsked: false });
+    if (this.#canBeIn && !this.#isClosed) {
+      this.#gate(true);
+    }
+    void this.#sends(false);
+  };
+
+  /**
+   * The question is closed without a button. That is no answer
+   */
+  readonly later = (): void => this.set({ isAsked: false });
+
+  readonly ask = (): void => this.set({ isAsked: true });
+
+  /**
+   * Before a shared screen goes out: it waits for the gate, and the pictures of the others are closed when the recording can hold it
+   */
+  readonly coversFirst = async (): Promise<void> => {
+    if (this.#isClosed) {
+      await new Promise<void>((done) => this.#opens.push(done));
+    }
+    await this.#covers();
+  };
+
+  /**
+   * The step of the shared screen changed: the pictures of the others come back by themselves
+   */
+  readonly screenSteps = (): void => void this.#covers();
+
+  /**
+   * The shared screen of this person is out, or shows something else
+   */
+  readonly screenChanged = (): void => {
+    const { said, mark, step } = this.getState();
+    if (said === true && step !== 'no' && mark !== null && this.#world.shares() !== null) {
+      void this.#sends(true);
+    }
+  };
+
+  /**
+   * "Record". Returns the words of a refusal
+   */
+  readonly start = (): Promise<string | null> => this.#press(knowiiApiClient.communities.events.room.startRecording);
+
+  readonly stop = (): Promise<string | null> => this.#press(knowiiApiClient.communities.events.room.stopRecording);
+
+  /**
+   * The session is over for this person. Nothing of them goes out any more, so nothing waits
+   */
+  readonly ends = (): void => {
+    this.#turn += 1;
+    this.#place = null;
+    this.#canBeIn = false;
+    if (this.#isClosed) {
+      this.#gate(false);
+    }
+    this.set(NOTHING);
+  };
+
+  async #press(call: (...ids: RoomIds) => Promise<{ ok: true } | { ok: false; message: string }>): Promise<string | null> {
+    if (this.getState().isPressed) {
+      return null;
+    }
+    this.set({ isPressed: true });
+    const answer = await call(...this.#world.ids);
+    this.set({ isPressed: false });
+    void this.#world.look();
+    return answer.ok ? null : answer.message;
+  }
+
+  #gate(isClosed: boolean): void {
+    this.#isClosed = isClosed;
+    this.set({ isHeld: isClosed });
+    this.#world.gate(isClosed);
+    if (!isClosed) {
+      this.#opens.splice(0).forEach((opens) => opens());
+    }
+  }
+
+  /**
+   * The pictures come back by themselves
+   */
+  #covers(): Promise<unknown> {
+    const { said, step, mark, isCovered } = this.getState();
+    const covers = mark !== null && (said === true || step === 'yes') && this.#world.shares() !== null;
+    if (covers !== isCovered) {
+      this.set({ isCovered: covers });
+    }
+    return covers ? isDrawn() : Promise.resolve();
+  }
+
+  /**
+   * Null: no screen of this person may be stored
+   */
+  #screen(): { recording: string; track: string; sound: string | null } | null {
+    const { mark } = this.getState();
+    const shares = this.#world.shares();
+    const connection = this.#world.connection();
+    const track = connection?.trackId('screen') ?? null;
+    // The sound of a window or of the whole computer holds the voices of the others
+    return mark === null || shares === null || track === null
+      ? null
+      : { recording: mark.id, track, sound: shares.isTab ? (connection?.trackId('screen-sound') ?? null) : null };
+  }
+
+  /**
+   * Until our server took it: the newest answer of this place counts. While the page is "Connecting again" it waits for the next place
+   */
+  async #sends(recorded: boolean): Promise<void> {
+    const turn = (this.#turn += 1);
+    const isNow = () => turn === this.#turn;
+    this.set({ step: recorded ? 'yes' : 'no', isLate: false });
+    const timer = setTimeout(() => isNow() && this.set({ isLate: true }), SAYS_AFTER_MS);
+    try {
+      for (let count = 0; isNow(); count += 1) {
+        await this.#covers();
+        const place = this.#place;
+        if (!isNow() || place === null || this.#world.connection() === null) {
+          return;
+        }
+        const screen = recorded ? this.#screen() : null;
+        this.#canBeIn ||= recorded;
+        this.#number += 1;
+        const answer = await knowiiApiClient.communities.events.room.answer(...this.#world.ids, {
+          place,
+          number: this.#number,
+          recorded,
+          ...(recorded ? { notice_version: this.#version } : {}),
+          ...(screen === null ? {} : { screen }),
+        });
+        if (!isNow()) {
+          return;
+        }
+        if (answer.ok) {
+          this.#isTaken(recorded);
+          return;
+        }
+        if (recorded && wantsAnswer(answer)) {
+          // The words changed: this person reads them first
+          await this.#world.look();
+          if (isNow()) {
+            this.set({ said: null, step: 'still', isLate: false, isAsked: this.getState().mark !== null });
+          }
+          return;
+        }
+        if (recorded && [400, 401, 403, 404, 422].includes(answer.status)) {
+          // It does not get better by itself
+          this.set({ step: 'still', isLate: false });
+          void this.#covers();
+          this.#world.says(answer.message);
+          return;
+        }
+        this.set({ isLate: true });
+        await wait(AGAIN_MS[Math.min(count, AGAIN_MS.length - 1)] ?? SECOND);
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  #isTaken(recorded: boolean): void {
+    const { said, mark } = this.getState();
+    this.set({ said: recorded, step: 'still', isLate: false });
+    void this.#covers();
+    this.#canBeIn = recorded;
+    if (!recorded && this.#isClosed) {
+      this.#gate(false);
+      this.#world.says(ROOM_WORDS.notRecordedAnyMore);
+    } else if (recorded && said !== true && mark !== null) {
+      this.#world.says(ROOM_WORDS.isIn);
+    }
+  }
+}

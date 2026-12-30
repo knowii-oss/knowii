@@ -1,0 +1,251 @@
+import type * as Inertia from '@inertiajs/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen, within } from '@testing-library/react';
+import { falseTrack } from '@/test-utils/false-devices';
+import { RECORDING_NOTICE, refused } from '@/test-utils/false-room-api';
+import { roomEvent, endRoomWorld, passes, show, startRoomWorld } from '@/test-utils/room-page';
+import type { RoomWorld } from '@/test-utils/room-page';
+import { EventRoom } from './EventRoom';
+import { RoomFrame } from './RoomFrame';
+import { ROOM_WORDS } from './room-words';
+
+const page = vi.hoisted(() => ({
+  props: { auth: { user: { cuid: 'u1', name: 'Ada Lovelace', username: 'ada' } }, legalPages: ['privacy-policy'] as string[] },
+}));
+vi.mock('@inertiajs/react', async (load) => ({ ...(await load<typeof Inertia>()), usePage: () => page }));
+
+let world: RoomWorld;
+
+beforeEach(async () => {
+  world = startRoomWorld();
+  world.api.openRoom();
+  world.api.records();
+  await world.api.comesIn('u2');
+  page.props.legalPages = ['privacy-policy'];
+});
+afterEach(endRoomWorld);
+
+const press = async (name: string | RegExp, ms = 0) => {
+  fireEvent.click(screen.getByRole('button', { name }));
+  await passes(ms);
+};
+const button = (name: string | RegExp) => screen.queryByRole('button', { name });
+
+async function openDoor(): Promise<void> {
+  const { session } = world;
+  const event = roomEvent();
+  session.start({ starts_at: event.starts_at, ends_at: event.ends_at });
+  await show(
+    <RoomFrame
+      session={session}
+      title="Review of the week"
+      when="Tue 18 Nov, 17:00"
+      endsAt={event.ends_at}
+      me={{ cuid: 'u1', name: 'Ada Lovelace', username: 'ada', avatar_url: null }}
+      hostName="Ben Host"
+    />,
+  );
+  session.toDoor();
+  await passes();
+}
+async function goIn(name: string = ROOM_WORDS.join): Promise<void> {
+  await openDoor();
+  await press(name, 500);
+}
+async function isRecorded(): Promise<void> {
+  world.api.recordingIs('starting');
+  await passes(500);
+  world.api.recordingIs('running');
+  await passes(500);
+}
+
+describe('the door of a session that is recorded (#1939)', () => {
+  it('shows the notice whole, and two buttons of the same size and look', async () => {
+    world.api.records({ is_planned: true });
+    await openDoor();
+    const notice = screen.getByRole('region', { name: ROOM_WORDS.recording });
+    for (const words of [RECORDING_NOTICE.title, RECORDING_NOTICE.what, ...RECORDING_NOTICE.texts]) {
+      expect(notice).toHaveTextContent(words);
+    }
+    expect(within(notice).getByRole('link', { name: /^More about recordings/ })).toHaveAttribute(
+      'href',
+      '/privacy-policy#the-data-we-collect',
+    );
+    const [yes, no] = [button(ROOM_WORDS.joinRecorded), button(ROOM_WORDS.joinNotRecorded)];
+    expect(yes?.className).toBe(no?.className);
+    expect(button(ROOM_WORDS.join)).toBeNull();
+    expect(screen.getByText(RECORDING_NOTICE.no)).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(ROOM_WORDS.notRecorded))).toBeNull();
+    await press(ROOM_WORDS.joinNotRecorded, 500);
+    expect(world.api.joins).toEqual([expect.objectContaining({ recorded: false })]);
+  });
+
+  it('has no link to a page that the instance does not have', async () => {
+    page.props.legalPages = [];
+    world.api.records({ is_planned: true });
+    await openDoor();
+    expect(screen.queryByRole('link', { name: /^More about recordings/ })).toBeNull();
+  });
+
+  it('says that nothing is recorded, and that the person is asked first', async () => {
+    await openDoor();
+    expect(screen.getByText(new RegExp(ROOM_WORDS.asksFirst))).toHaveTextContent(ROOM_WORDS.notRecorded);
+    expect(button(ROOM_WORDS.join)).not.toBeNull();
+    expect(button(ROOM_WORDS.joinRecorded)).toBeNull();
+  });
+
+  it('is the door of before on an instance without a recorder', async () => {
+    world.api.recordsNothing();
+    await openDoor();
+    expect(screen.getByText(/^This session is not recorded\./)).toHaveTextContent(
+      /^This session is not recorded\. We keep no list of who came\.$/,
+    );
+    expect(button(ROOM_WORDS.join)).not.toBeNull();
+    await press(ROOM_WORDS.join, 500);
+    expect(button(ROOM_WORDS.record)).toBeNull();
+    await press(ROOM_WORDS.more);
+    expect(screen.queryByRole('heading', { name: ROOM_WORDS.recording })).toBeNull();
+  });
+});
+
+describe('the question in the room (#1939)', () => {
+  it('names who asks, and Escape is no answer', async () => {
+    await goIn();
+    world.api.recordingIs('starting');
+    await passes(500);
+    const question = screen.getByRole('dialog', { name: /wants to record this session$/ });
+    expect(question).toHaveAccessibleName(ROOM_WORDS.wantsToRecord('Ben Host'));
+    expect(question).toHaveTextContent(ROOM_WORDS.notInUntilYes);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await passes(1000);
+    expect(screen.queryByRole('dialog', { name: /wants to record/ })).toBeNull();
+    expect(world.api.answers).toEqual([]);
+    // It stays easy to find, and the notice comes first
+    await press(ROOM_WORDS.more);
+    expect(screen.getByText(ROOM_WORDS.isNotIn)).toBeInTheDocument();
+    await press(ROOM_WORDS.beIn, 1000);
+    expect(world.api.answers).toEqual([]);
+    await press(ROOM_WORDS.beIn, 500);
+    expect(world.api.answers).toMatchObject([{ recorded: true }]);
+    expect(screen.getByText(ROOM_WORDS.isIn)).toBeInTheDocument();
+  });
+
+  it('counts down for everybody, then shows the mark, and says each of them once', async () => {
+    await goIn();
+    world.api.recordingIs('starting');
+    await passes();
+    expect(screen.getByText(ROOM_WORDS.beginsIn(5))).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByText(ROOM_WORDS.begins)).toBeInTheDocument();
+    await passes(2100);
+    expect(screen.getByText(ROOM_WORDS.beginsIn(3))).toBeInTheDocument();
+    world.api.recordingIs('running');
+    await passes(500);
+    expect(screen.getByText(ROOM_WORDS.recorded)).toBeInTheDocument();
+    expect(screen.getByText(ROOM_WORDS.recordedNow)).toBeInTheDocument();
+    world.api.recordingIs(null);
+    await passes(500);
+    expect(screen.queryByText(ROOM_WORDS.recorded)).toBeNull();
+    expect(screen.getByText(ROOM_WORDS.recordingStopped)).toBeInTheDocument();
+  });
+
+  it('takes a person out, says when that is not done yet, and "Leave" works', async () => {
+    world.api.records({ is_planned: true });
+    await goIn(ROOM_WORDS.joinRecorded);
+    await isRecorded();
+    world.api.answersAfter = new Promise(() => undefined);
+    await press(ROOM_WORDS.more);
+    await press(ROOM_WORDS.stopRecordingMe, 500);
+    expect(screen.getByText(ROOM_WORDS.takingOut)).toBeInTheDocument();
+    await passes(3000);
+    const line = screen.getByText(ROOM_WORDS.notTakenOut, { exact: false });
+    expect(line).toHaveTextContent(ROOM_WORDS.notTakenOutWhat);
+    expect(button(ROOM_WORDS.tryAgain)).not.toBeNull();
+    fireEvent.click(within(line.parentElement as HTMLElement).getByRole('button', { name: ROOM_WORDS.leave }));
+    await passes(500);
+    expect(world.session.getState().step).toBe('page');
+  });
+});
+
+describe('the people who run the room (#1939)', () => {
+  beforeEach(() => {
+    world.api.room = { ...world.api.room, can_run: true };
+    world.api.records({ cannot_start: null, is_empty: false, has_no_answer: false, last_ended_because: null });
+  });
+
+  it('read what will happen, start, and stop', async () => {
+    await goIn();
+    await press(ROOM_WORDS.record, 500);
+    const dialog = screen.getByRole('dialog', { name: ROOM_WORDS.recordTitle });
+    expect(dialog).toHaveTextContent(ROOM_WORDS.recordWhat);
+    world.api.next.startRecording = [refused(422, 'The server has too little space to record now.')];
+    fireEvent.click(within(dialog).getByRole('button', { name: ROOM_WORDS.record }));
+    await passes(500);
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('too little space');
+    fireEvent.click(within(dialog).getByRole('button', { name: ROOM_WORDS.record }));
+    await passes(1000);
+    // The person who records says it for themselves too
+    expect(screen.getByRole('dialog', { name: ROOM_WORDS.youRecord })).toBeInTheDocument();
+    await press(ROOM_WORDS.stayOut, 1000);
+    await press(ROOM_WORDS.stopRecording, 500);
+    expect(world.session.recording.getState().mark?.state).toBe('stopping');
+  });
+
+  it('read why they cannot', async () => {
+    world.api.records({ cannot_start: { message: 'The plan of this community has no recordings.' } });
+    await goIn();
+    await press(ROOM_WORDS.record, 500);
+    const dialog = screen.getByRole('dialog', { name: ROOM_WORDS.recordTitle });
+    expect(dialog).toHaveTextContent('The plan of this community has no recordings.');
+    expect(within(dialog).queryByRole('button', { name: ROOM_WORDS.record })).toBeNull();
+  });
+
+  it('read who is in it without a name or a number, a silent recorder, and why it stopped', async () => {
+    world.api.records({ is_planned: true });
+    await goIn(ROOM_WORDS.joinNotRecorded);
+    await isRecorded();
+    expect(screen.getByText(ROOM_WORDS.whoIsIn)).toBeInTheDocument();
+    world.api.records({ is_empty: true });
+    await world.session.look();
+    await passes();
+    expect(screen.getByText(ROOM_WORDS.nobodyIsIn)).toBeInTheDocument();
+    world.api.records({ has_no_answer: true });
+    await world.session.look();
+    await passes();
+    expect(screen.getByText(ROOM_WORDS.recorderSilent)).toBeInTheDocument();
+    world.api.records({ last_ended_because: 'no_host', has_no_answer: false });
+    world.api.recordingIs(null);
+    await passes(500);
+    expect(screen.getByText(/Nobody who can run the session was here/).parentElement).toHaveTextContent(ROOM_WORDS.recordingStopped);
+    await press(ROOM_WORDS.goOnWithout);
+    expect(screen.queryByText(/Nobody who can run the session was here/)).toBeNull();
+  });
+});
+
+describe('the page of the event (#1939)', () => {
+  it('goes to the door with the question when the event says that it is recorded', async () => {
+    world.api.records({ is_planned: true });
+    await show(<EventRoom event={roomEvent()} ids={['c1', 's1', 'e1']} now={new Date()} makes={world.api.makes} />);
+    await press(ROOM_WORDS.join, 500);
+    expect(button(ROOM_WORDS.joinRecorded)).not.toBeNull();
+  });
+});
+
+describe('a shared screen that can be in the recording (#1939)', () => {
+  it('shows names in place of the pictures of the others, and says why', async () => {
+    world.api.records({ is_planned: true });
+    world.api.media.allow(world.api.name, 'u2', ['camera']);
+    await world.api.others.get('u2')?.send('camera', falseTrack('camera'));
+    await goIn(ROOM_WORDS.joinRecorded);
+    const pictures = () => document.querySelectorAll('ul[aria-label="Who is here"] video').length;
+    expect(pictures()).toBe(1);
+    await isRecorded();
+    expect(pictures()).toBe(1);
+    await press(ROOM_WORDS.share(false), 1000);
+    expect(screen.getAllByText(ROOM_WORDS.picturesClosed).length).toBeGreaterThan(0);
+    expect(pictures()).toBe(0);
+    fireEvent.click(screen.getAllByRole('button', { name: ROOM_WORDS.share(true) })[0] as HTMLElement);
+    await passes(8000);
+    expect(screen.queryByText(ROOM_WORDS.picturesClosed)).toBeNull();
+    expect(pictures()).toBe(1);
+  });
+});

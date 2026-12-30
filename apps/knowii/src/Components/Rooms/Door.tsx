@@ -5,6 +5,7 @@ import { FaVideoSlash } from 'react-icons/fa6';
 import { Avatar, Button, Callout, cn, useAccountTimeZone } from '@/Components/ui';
 import { DeviceControls, OwnPicture, useDevices } from './DeviceControls';
 import { PeopleThere, othersOf } from './PeopleThere';
+import { RecordingNotice, TwoAnswers } from './Recording';
 import { ROOM_WORDS, roomTime } from './room-words';
 import type { RoomSession } from './room-session';
 
@@ -48,6 +49,8 @@ export function Door({ session, me, hostName, endsAt }: DoorProps) {
     }
   }, [isCrowded, session]);
   const isJoining = step === 'joining';
+  // The door asks about the recording: two buttons go in, and each one is an answer (#1939)
+  const notice = session.recording.isAskedAtDoor() ? session.recording.notice() : null;
   const { microphone, camera } = devices;
   const joinsWith = microphone.on ? (camera.on ? 'both' : 'microphone') : camera.on ? 'camera' : 'none';
 
@@ -83,6 +86,12 @@ export function Door({ session, me, hostName, endsAt }: DoorProps) {
           {noAnswer && <Callout tone="warning">{ROOM_WORDS.noAnswer}</Callout>}
         </section>
 
+        {notice !== null && (
+          <section aria-label={ROOM_WORDS.recording} className="rounded-xl border border-border bg-surface p-3">
+            <RecordingNotice notice={notice} />
+          </section>
+        )}
+
         {/* The button stays in reach on a phone, and not in a window that is too low for it (a large zoom) */}
         <div className="flex flex-col gap-3 max-md:-mx-4 max-md:border-t max-md:border-border max-md:bg-background max-md:px-4 max-md:py-3 max-md:[@media(height>=24rem)]:sticky max-md:[@media(height>=24rem)]:bottom-0">
           {refusal && (
@@ -109,18 +118,32 @@ export function Door({ session, me, hostName, endsAt }: DoorProps) {
                 ? ROOM_WORDS.manyThere
                 : ROOM_WORDS.joinWith[joinsWith]}
           </p>
-          <Button size="lg" fullWidth loading={isJoining} onClick={() => void session.join()}>
-            {isJoining
-              ? ROOM_WORDS.joining
-              : refusal && !refusal.hasPlace
-                ? ROOM_WORDS.tryAgain
-                : isElsewhere
-                  ? ROOM_WORDS.moveHere
-                  : ROOM_WORDS.join}
-          </Button>
+          {notice !== null ? (
+            <>
+              {isElsewhere && !isJoining && <p className="text-sm">{ROOM_WORDS.moveHere}:</p>}
+              <TwoAnswers
+                yes={ROOM_WORDS.joinRecorded}
+                no={ROOM_WORDS.joinNotRecorded}
+                loading={isJoining}
+                onSay={(said) => void session.join(said)}
+              />
+              <p className="text-sm">{notice.no}</p>
+            </>
+          ) : (
+            <Button size="lg" fullWidth loading={isJoining} onClick={() => void session.join()}>
+              {isJoining
+                ? ROOM_WORDS.joining
+                : refusal && !refusal.hasPlace
+                  ? ROOM_WORDS.tryAgain
+                  : isElsewhere
+                    ? ROOM_WORDS.moveHere
+                    : ROOM_WORDS.join}
+            </Button>
+          )}
           {/* With the button, so that nobody goes in without a look at it */}
           <p className="text-sm text-muted">
-            {ROOM_WORDS.notRecorded} {ROOM_WORDS.noList}
+            {notice === null && ROOM_WORDS.notRecorded} {room?.recording !== undefined && notice === null && ROOM_WORDS.asksFirst}{' '}
+            {ROOM_WORDS.noList}
           </p>
         </div>
       </div>

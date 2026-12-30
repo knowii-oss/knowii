@@ -3,9 +3,9 @@ import { vi } from 'vitest';
 type Kind = 'microphone' | 'camera';
 
 /**
- * A track without a browser. `emit` plays what the system does with it: `ended`, `mute`, `unmute`
+ * A track without a browser. `emit` plays what the system does with it: `ended`, `mute`, `unmute`, `configurationchange`
  */
-export type FalseTrack = MediaStreamTrack & { emit: (event: 'ended' | 'mute' | 'unmute') => void };
+export type FalseTrack = MediaStreamTrack & { emit: (event: 'ended' | 'mute' | 'unmute' | 'configurationchange') => void };
 
 let count = 0;
 

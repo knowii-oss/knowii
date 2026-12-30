@@ -26,6 +26,7 @@ export class FalseMediaServer {
   readonly #people = new Map<string, FalseConnection>();
   readonly #rights = new Map<string, readonly RoomSource[]>();
   readonly #goodFrom = new Map<string, number>();
+  readonly #marks = new Map<string, string>();
   #count = 0;
 
   has(room: string): boolean {
@@ -50,6 +51,25 @@ export class FalseMediaServer {
     const key = `${room}/${cuid}`;
     this.#rights.set(key, what);
     ASKED.filter((source) => !this.maySend(room, cuid, source)).forEach((source) => this.#people.get(key)?.stopSending(source));
+  }
+
+  /**
+   * What everybody in the room reads
+   */
+  mark(room: string, mark: string): void {
+    this.#marks.set(room, mark);
+    this.tell(room);
+  }
+
+  markOf(room: string): string {
+    return this.#marks.get(room) ?? '';
+  }
+
+  /**
+   * A name for something that a person sends
+   */
+  newTrackId(): string {
+    return `TR_${(this.#count += 1)}`;
   }
 
   rights(room: string, cuid: string): readonly RoomSource[] {
@@ -134,6 +154,7 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
   readonly #server: FalseMediaServer;
   #here: { room: string; cuid: string } | null = null;
   readonly #sent = new Map<RoomSource, MediaStreamTrack>();
+  readonly #ids = new Map<RoomSource, string>();
   readonly #last = new Map<RoomSource, MediaStreamTrack | null>();
   /**
    * What a test says about this person: that they speak, or that their connection is weak
@@ -186,13 +207,17 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
     }
     if (track === null) {
       this.#sent.delete(source);
+      this.#ids.delete(source);
     } else if (this.#server.maySend(this.#here.room, this.#here.cuid, source)) {
       this.#sent.set(source, track);
+      this.#ids.set(source, this.#ids.get(source) ?? this.#server.newTrackId());
     } else {
       throw new NotAllowed(source);
     }
     this.#server.tell(this.#here.room);
   };
+
+  readonly trackId = (source: RoomSource): string | null => this.#ids.get(source) ?? null;
 
   readonly show = (cuid: string, source: 'camera' | 'screen', element: HTMLVideoElement): (() => void) => {
     const track =
@@ -226,6 +251,7 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
 
   stopSending(source: RoomSource): void {
     this.#sent.delete(source);
+    this.#ids.delete(source);
     if (this.#here !== null) {
       this.#server.tell(this.#here.room);
     }
@@ -246,6 +272,7 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
     const here = this.#here;
     this.#here = null;
     this.#sent.clear();
+    this.#ids.clear();
     if (this.getState().status === 'open') {
       // As the real one: what this person sends goes out of the list a moment before the connection says that it is closed
       const people = this.getState().people.map((one) => (one.isMe ? { ...one, microphone: false, camera: false, screen: false } : one));
@@ -265,7 +292,7 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
       return;
     }
     const people = this.#server.inRoom(here.room).map((one) => one.asPerson(one === this));
-    this.set({ people: people.toSorted((a, b) => Number(b.isMe) - Number(a.isMe)) });
+    this.set({ people: people.toSorted((a, b) => Number(b.isMe) - Number(a.isMe)), mark: this.#server.markOf(here.room) });
   }
 
   asPerson(isMe: boolean): ConnectedPerson {

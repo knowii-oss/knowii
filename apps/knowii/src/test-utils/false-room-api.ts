@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { ApiResult, EventRoom, RoomPerson } from '@knowii/common';
+import type { ApiResult, EventRoom, RoomPerson, RoomRecording } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import type { MakesConnection } from '@/Components/Rooms/connection';
 import { FalseConnection, FalseMediaServer } from './false-room';
@@ -35,6 +35,26 @@ export const refusedByPlan = (message: string, planUrl?: string): Extract<ApiRes
 });
 const worked = <T>(data: T): ApiResult<T> => ({ ok: true, data }) as ApiResult<T>;
 
+export const RECORDING_NOTICE = {
+  version: '1-30',
+  title: 'This session is recorded:',
+  what: 'the voices, cameras and shared screens of the people who say yes.',
+  texts: ['Why: so that members who could not come can watch it.', 'You can stop at any time.'],
+  no: 'If you say no, the recording leaves you out.',
+};
+
+const NO_RECORDING: RoomRecording = {
+  id: null,
+  state: null,
+  started_by: null,
+  is_planned: false,
+  notice: RECORDING_NOTICE,
+  your_answer: null,
+};
+
+type RoomCalls = typeof knowiiApiClient.communities.events.room;
+export type GivenAnswer = Parameters<RoomCalls['answer']>[3];
+
 /**
  * The part of our server that a live room asks, over a media server in memory. The reader is Ada (`u1`), Ben (`u2`) hosts
  */
@@ -51,7 +71,22 @@ export class FalseRoomApi {
    * The next answers of these calls, before the real ones
    */
   next: Partial<
-    Record<'get' | 'open' | 'end' | 'join' | 'setCamera' | 'setScreen' | 'turnOff' | 'remove' | 'leave' | 'giveBack', ApiResult<never>[]>
+    Record<
+      | 'get'
+      | 'open'
+      | 'end'
+      | 'join'
+      | 'setCamera'
+      | 'setScreen'
+      | 'turnOff'
+      | 'remove'
+      | 'leave'
+      | 'giveBack'
+      | 'answer'
+      | 'startRecording'
+      | 'stopRecording',
+      ApiResult<never>[]
+    >
   > = {};
   /**
    * The people whom the reader can remove, when they can moderate
@@ -70,6 +105,15 @@ export class FalseRoomApi {
    * The device of the reader that got the last place
    */
   device: string | null = null;
+  /**
+   * What the reader said about the recording, and what each place began with
+   */
+  readonly answers: GivenAnswer[] = [];
+  readonly joins: Parameters<RoomCalls['join']>[3][] = [];
+  /**
+   * An answer is on its way until this is done
+   */
+  answersAfter: Promise<void> = Promise.resolve();
   // The end of the last place
   #expiresAt = new Date(0);
   /**
@@ -124,6 +168,25 @@ export class FalseRoomApi {
   async goesElsewhere(): Promise<FalseConnection> {
     this.device = 'another device';
     return this.comesIn('u1');
+  }
+
+  /**
+   * This instance has a recorder
+   */
+  records(changes: Partial<RoomRecording> = {}): void {
+    this.room = { ...this.room, recording: { ...NO_RECORDING, ...this.room.recording, ...changes } };
+  }
+
+  recordsNothing(): void {
+    this.room = Object.fromEntries(Object.entries(this.room).filter(([key]) => key !== 'recording'));
+  }
+
+  /**
+   * The recording has this state now, and everybody in the room reads it
+   */
+  recordingIs(state: 'starting' | 'running' | 'stopping' | null, id = 'r1', by = 'Ben Host'): void {
+    this.records({ state, id: state === null ? null : id, started_by: state === null ? null : by });
+    this.media.mark(this.name, state === null ? '' : JSON.stringify({ recording: { id, state } }));
   }
 
   answer(): EventRoom {
@@ -191,10 +254,21 @@ export class FalseRoomApi {
         return worked(undefined);
       }),
     );
-    vi.spyOn(room, 'join').mockImplementation((_community, _space, _event, { device, again }) =>
+    vi.spyOn(room, 'join').mockImplementation((_community, _space, _event, from) =>
       first('join', () => {
+        const { device, again, recorded, notice_version } = from;
+        this.joins.push(from);
         if (this.name === '') {
           return refused(422, 'The room is not open yet.');
+        }
+        const { recording } = this.room;
+        const isAsked = recording !== undefined && (recording.state !== null || recording.is_planned);
+        if (
+          recording !== undefined &&
+          !again &&
+          ((isAsked && recorded === undefined) || (recorded && notice_version !== recording.notice.version))
+        ) {
+          return refused(409, 'This session is recorded.', { isRule: true, metadata: { notice_version: recording.notice.version } });
         }
         if (again && this.device !== null && this.device !== device) {
           return refused(409, 'You went on with another device.', { metadata: { elsewhere: true } });
@@ -205,7 +279,34 @@ export class FalseRoomApi {
         }
         this.placed.add('u1');
         this.#expiresAt = new Date(Date.now() + 120_000);
-        return worked({ ...this.media.sign(this.name, 'u1'), expires_at: this.#expiresAt });
+        return worked({
+          ...this.media.sign(this.name, 'u1'),
+          expires_at: this.#expiresAt,
+          ...(recording === undefined ? {} : { id: `p${this.joins.length}` }),
+        });
+      }),
+    );
+    vi.spyOn(room, 'answer').mockImplementation(async (_community, _space, _event, given) => {
+      this.answers.push(given);
+      await this.answersAfter;
+      return first('answer', () => {
+        const { recording } = this.room;
+        if (given.recorded && given.notice_version !== recording?.notice.version) {
+          return refused(409, 'This session is recorded.', { isRule: true, metadata: { notice_version: recording?.notice.version } });
+        }
+        return worked({ in_recording: recording?.state ? given.recorded : null });
+      });
+    });
+    vi.spyOn(room, 'startRecording').mockImplementation(() =>
+      first('startRecording', () => {
+        this.recordingIs('starting', 'r1', 'Ada Lovelace');
+        return worked(this.answer());
+      }),
+    );
+    vi.spyOn(room, 'stopRecording').mockImplementation(() =>
+      first('stopRecording', () => {
+        this.recordingIs('stopping');
+        return worked(this.answer());
       }),
     );
     vi.spyOn(room, 'setCamera').mockImplementation((_community, _space, _event, isOn) =>
