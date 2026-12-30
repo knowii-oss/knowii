@@ -29,6 +29,20 @@ func TestTheMarkStays(t *testing.T) {
 	}
 }
 
+func TestAMarkIsReadWithoutMakingOne(t *testing.T) {
+	folder := t.TempDir()
+	if mark, err := ReadMark(folder); mark != "" || err != nil {
+		t.Errorf("no mark: %q %v", mark, err)
+	}
+	if left, _ := os.ReadDir(folder); len(left) != 0 {
+		t.Errorf("reading wrote %v", left)
+	}
+	first, _ := Mark(folder)
+	if mark, err := ReadMark(folder); mark != first || err != nil {
+		t.Errorf("%q, want %q %v", mark, first, err)
+	}
+}
+
 func TestFree(t *testing.T) {
 	if free, err := Free(t.TempDir()); err != nil || free <= 0 {
 		t.Errorf("%d %v", free, err)

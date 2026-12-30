@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -89,6 +90,26 @@ func TestTheOrdersOfTheContract(t *testing.T) {
 	put(many, "recordings.0.files.0.off", make([]any, mostOffs+1))
 	if got := check(t, many); got != "field" {
 		t.Errorf("too many times off: %q", got)
+	}
+}
+
+func TestTheAnswersOfTheContract(t *testing.T) {
+	c := readContract(t)
+	result := &Result{LengthMs: 66000, Bytes: 1234567, HasSound: true, Recordings: []Begin{{"abcdefghij0123456789", 0}, {"bbcdefghij0123456789", 61000}}}
+	for what, state := range map[string]State{
+		"making": {State: Making, DoneMs: 20000, Length: 66000},
+		"done":   {State: Done, DoneMs: 66000, Length: 66000, Result: result},
+		"failed": {State: Failed, Code: cause(errBroken), DoneMs: 20000, Length: 66000},
+	} {
+		b, _ := json.Marshal(state)
+		var got any
+		_ = json.Unmarshal(b, &got)
+		if !reflect.DeepEqual(got, c.Answers[what]) {
+			t.Errorf("%s: %s, want %v", what, b, c.Answers[what])
+		}
+	}
+	if codes := []string{cause(errBroken), cause(errDisk), cause(errEmpty)}; !reflect.DeepEqual(codes, c.Codes) {
+		t.Errorf("%v, want %v", codes, c.Codes)
 	}
 }
 

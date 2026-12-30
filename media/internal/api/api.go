@@ -3,16 +3,13 @@
 package api
 
 import (
-	"crypto/sha256"
-	"crypto/subtle"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"regexp"
-	"strings"
 	"time"
 
 	"github.com/knowii-oss/knowii/media/internal/recording"
+	"github.com/knowii-oss/knowii/media/internal/web"
 )
 
 const (
@@ -46,7 +43,7 @@ type health struct {
 	DiskMark    string `json:"disk_mark"`
 }
 
-// Handler gives the routes. Only the look of Docker needs no secret, and it gives nothing.
+// Handler gives the routes.
 func (a *API) Handler() http.Handler {
 	calls := http.NewServeMux()
 	calls.HandleFunc("POST /recordings/{id}/start", a.start)
@@ -56,58 +53,12 @@ func (a *API) Handler() http.Handler {
 	calls.HandleFunc("GET /recordings/{id}", a.state)
 	calls.HandleFunc("GET /health", a.health)
 
-	all := http.NewServeMux()
-	all.HandleFunc("GET /health/live", func(http.ResponseWriter, *http.Request) {})
-	all.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if !a.allowed(r) {
-			fail(w, http.StatusUnauthorized, "secret")
-			return
-		}
-		largest := int64(largestBody)
+	return web.Guard(a.Secret, func(r *http.Request) int64 {
 		if r.Method == http.MethodPut {
-			largest = largestList
+			return largestList
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, largest)
-		calls.ServeHTTP(w, r)
-	})
-	return all
-}
-
-func (a *API) allowed(r *http.Request) bool {
-	given, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	x, y := sha256.Sum256([]byte(given)), sha256.Sum256([]byte(a.Secret))
-	return ok && a.Secret != "" && subtle.ConstantTimeCompare(x[:], y[:]) == 1
-}
-
-func answer(w http.ResponseWriter, code int, body any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(body)
-}
-
-// fail answers with a word: never with what the call said.
-func fail(w http.ResponseWriter, code int, word string) {
-	answer(w, code, map[string]string{"error": word})
-}
-
-// read takes the body of a call, or answers what is wrong with it. A field that it does not know is wrong: it could be a limit.
-func read(w http.ResponseWriter, r *http.Request, in any) bool {
-	from := json.NewDecoder(r.Body)
-	from.DisallowUnknownFields()
-	err := from.Decode(in)
-	var kind *json.UnmarshalTypeError
-	var size *http.MaxBytesError
-	switch {
-	case err == nil:
-		return true
-	case errors.As(err, &size):
-		fail(w, http.StatusRequestEntityTooLarge, "size")
-	case errors.As(err, &kind), strings.HasPrefix(err.Error(), "json: unknown field"):
-		fail(w, http.StatusUnprocessableEntity, "field")
-	default:
-		fail(w, http.StatusBadRequest, "json")
-	}
-	return false
+		return largestBody
+	}, calls)
 }
 
 func (a *API) start(w http.ResponseWriter, r *http.Request) {
@@ -116,30 +67,30 @@ func (a *API) start(w http.ResponseWriter, r *http.Request) {
 		MinFree int64  `json:"min_free_bytes"`
 		Seconds int64  `json:"max_seconds"`
 	}
-	if !read(w, r, &in) {
+	if !web.Read(w, r, &in) {
 		return
 	}
 	id := r.PathValue("id")
 	if !idPattern.MatchString(id) || in.Token == "" || len(in.Token) > longestToken || in.MinFree < 0 || in.Seconds < 1 || in.Seconds > longestHours*3600 {
-		fail(w, http.StatusUnprocessableEntity, "field")
+		web.Fail(w, http.StatusUnprocessableEntity, "field")
 		return
 	}
 	state, created, err := a.Set.Start(r.Context(), id, in.Token, in.MinFree, time.Duration(in.Seconds)*time.Second)
 	switch {
 	case errors.Is(err, recording.ErrEnded):
-		fail(w, http.StatusConflict, "ended")
+		web.Fail(w, http.StatusConflict, "ended")
 	case errors.Is(err, recording.ErrRefused):
-		fail(w, http.StatusBadGateway, "refused")
+		web.Fail(w, http.StatusBadGateway, "refused")
 	case errors.Is(err, recording.ErrBusy):
-		fail(w, http.StatusServiceUnavailable, "busy")
+		web.Fail(w, http.StatusServiceUnavailable, "busy")
 	case errors.Is(err, recording.ErrNoSpace):
-		fail(w, http.StatusInsufficientStorage, "space")
+		web.Fail(w, http.StatusInsufficientStorage, "space")
 	case err != nil:
-		fail(w, http.StatusBadGateway, "unreachable")
+		web.Fail(w, http.StatusBadGateway, "unreachable")
 	case created:
-		answer(w, http.StatusCreated, state)
+		web.Answer(w, http.StatusCreated, state)
 	default:
-		answer(w, http.StatusOK, state)
+		web.Answer(w, http.StatusOK, state)
 	}
 }
 
@@ -147,7 +98,7 @@ func (a *API) start(w http.ResponseWriter, r *http.Request) {
 func (a *API) known(w http.ResponseWriter, r *http.Request) *recording.Recording {
 	found, err := a.Set.Get(r.PathValue("id"))
 	if err != nil {
-		fail(w, http.StatusNotFound, "unknown")
+		web.Fail(w, http.StatusNotFound, "unknown")
 		return nil
 	}
 	return found
@@ -165,7 +116,7 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 			Screens    []string `json:"screens"`
 		} `json:"people"`
 	}
-	if !read(w, r, &in) {
+	if !web.Read(w, r, &in) {
 		return
 	}
 	next := recording.Allowed{Number: in.Number, People: map[string]recording.Allow{}}
@@ -179,16 +130,16 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 		next.People[p.Session] = recording.Allow{Person: p.Person, Microphone: p.Microphone, Camera: p.Camera, Screens: p.Screens}
 	}
 	if !good {
-		fail(w, http.StatusUnprocessableEntity, "field")
+		web.Fail(w, http.StatusUnprocessableEntity, "field")
 		return
 	}
 	switch err := a.Set.Allow(r.PathValue("id"), next); {
 	case errors.Is(err, recording.ErrUnknown):
-		fail(w, http.StatusNotFound, "unknown")
+		web.Fail(w, http.StatusNotFound, "unknown")
 	case err != nil:
-		fail(w, http.StatusConflict, err.Error())
+		web.Fail(w, http.StatusConflict, err.Error())
 	default:
-		answer(w, http.StatusOK, map[string]int64{"number": in.Number})
+		web.Answer(w, http.StatusOK, map[string]int64{"number": in.Number})
 	}
 }
 
@@ -196,11 +147,11 @@ func (a *API) store(w http.ResponseWriter, r *http.Request) {
 	in := struct {
 		List int64 `json:"list"`
 	}{-1}
-	if !read(w, r, &in) {
+	if !web.Read(w, r, &in) {
 		return
 	}
 	if in.List < 0 {
-		fail(w, http.StatusUnprocessableEntity, "field")
+		web.Fail(w, http.StatusUnprocessableEntity, "field")
 		return
 	}
 	found := a.known(w, r)
@@ -208,21 +159,21 @@ func (a *API) store(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := found.Store(in.List); err != nil {
-		fail(w, http.StatusConflict, err.Error())
+		web.Fail(w, http.StatusConflict, err.Error())
 		return
 	}
-	answer(w, http.StatusOK, found.State())
+	web.Answer(w, http.StatusOK, found.State())
 }
 
 func (a *API) state(w http.ResponseWriter, r *http.Request) {
 	if found := a.known(w, r); found != nil {
-		answer(w, http.StatusOK, found.State())
+		web.Answer(w, http.StatusOK, found.State())
 	}
 }
 
 func (a *API) stop(w http.ResponseWriter, r *http.Request) {
 	if found := a.known(w, r); found != nil {
-		answer(w, http.StatusOK, found.Stop(recording.Asked))
+		web.Answer(w, http.StatusOK, found.Stop(recording.Asked))
 	}
 }
 
@@ -230,8 +181,8 @@ func (a *API) health(w http.ResponseWriter, _ *http.Request) {
 	free, err := a.Free()
 	mark, noMark := a.Mark()
 	if err != nil || noMark != nil {
-		fail(w, http.StatusInternalServerError, "disk")
+		web.Fail(w, http.StatusInternalServerError, "disk")
 		return
 	}
-	answer(w, http.StatusOK, health{a.Version, recording.ListVersion, free, a.Set.Running(), mark})
+	web.Answer(w, http.StatusOK, health{a.Version, recording.ListVersion, free, a.Set.Running(), mark})
 }

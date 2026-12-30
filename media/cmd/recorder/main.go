@@ -10,7 +10,6 @@ import (
 	"io/fs"
 	"log"
 	"log/slog"
-	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -22,35 +21,19 @@ import (
 	"github.com/knowii-oss/knowii/media/internal/disk"
 	"github.com/knowii-oss/knowii/media/internal/recording"
 	"github.com/knowii-oss/knowii/media/internal/room"
+	"github.com/knowii-oss/knowii/media/internal/web"
 )
 
-const (
-	address        = ":8090"
-	shortestSecret = 32
-)
+const address = ":8090"
 
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "health" {
-		os.Exit(look("http://127.0.0.1" + address + "/health/live"))
+		os.Exit(web.Look("http://127.0.0.1" + address + "/health/live"))
 	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "The recorder does not start:", err)
 		os.Exit(1)
 	}
-}
-
-// look is the health check of the container, which has no other program.
-func look(url string) int {
-	client := http.Client{Timeout: 3 * time.Second}
-	answer, err := client.Get(url)
-	if err != nil {
-		return 1
-	}
-	defer answer.Body.Close()
-	if answer.StatusCode != http.StatusOK {
-		return 1
-	}
-	return 0
 }
 
 type settings struct{ secret, server, folder string }
@@ -60,8 +43,8 @@ func read(get func(string) string) (settings, error) {
 	if s.folder == "" {
 		s.folder = "/media-work"
 	}
-	if len(s.secret) < shortestSecret {
-		return s, fmt.Errorf("MEDIA_SECRET needs %d characters or more", shortestSecret)
+	if len(s.secret) < web.ShortestSecret {
+		return s, fmt.Errorf("MEDIA_SECRET needs %d characters or more", web.ShortestSecret)
 	}
 	if s.server == "" {
 		return s, errors.New("MEDIA_SERVER_URL is empty")
@@ -91,10 +74,7 @@ func run() error {
 		Log: func(id, act, cause string) { out.Info(act, "recording", id, "cause", cause) },
 	}
 	calls := &api.API{Secret: s.secret, Version: media.Version(), Set: set, Free: free, Mark: func() (string, error) { return disk.Mark(s.folder) }}
-	server := &http.Server{
-		Addr: address, Handler: calls.Handler(), ErrorLog: log.New(io.Discard, "", 0),
-		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10,
-	}
+	server := web.Server(address, calls.Handler())
 	stop, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer cancel()
 	failed := make(chan error, 1)

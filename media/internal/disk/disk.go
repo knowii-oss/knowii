@@ -1,4 +1,4 @@
-// Package disk looks at the volume that the recorder shares with the application.
+// Package disk looks at a volume that a program shares with the application.
 package disk
 
 import (
@@ -25,14 +25,19 @@ func Free(folder string) (int64, error) {
 
 // Mark gives the content of the mark, and makes it the first time. An error says that nothing can be written.
 func Mark(folder string) (string, error) {
-	path := filepath.Join(folder, MarkName)
-	content, err := os.ReadFile(path)
-	if err == nil && len(content) > 0 {
-		return strings.TrimSpace(string(content)), nil
+	mark, err := ReadMark(folder)
+	if mark != "" || err != nil {
+		return mark, err
 	}
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return "", err
+	mark = strings.ToLower(rand.Text())
+	return mark, os.WriteFile(filepath.Join(folder, MarkName), []byte(mark+"\n"), 0o640)
+}
+
+// ReadMark gives the content of the mark in a volume where this program cannot write. It is empty while nobody made one.
+func ReadMark(folder string) (string, error) {
+	content, err := os.ReadFile(filepath.Join(folder, MarkName))
+	if errors.Is(err, fs.ErrNotExist) {
+		err = nil
 	}
-	mark := strings.ToLower(rand.Text())
-	return mark, os.WriteFile(path, []byte(mark+"\n"), 0o640)
+	return strings.TrimSpace(string(content)), err
 }

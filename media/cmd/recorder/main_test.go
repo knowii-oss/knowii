@@ -1,8 +1,6 @@
 package main
 
 import (
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -27,20 +25,5 @@ func TestTheSettings(t *testing.T) {
 		if err != nil && c.secret != "" && strings.Contains(err.Error(), c.secret) {
 			t.Errorf("%s: the error holds the secret", c.name)
 		}
-	}
-}
-
-func TestTheLook(t *testing.T) {
-	code := http.StatusOK
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(code) }))
-	if look(server.URL) != 0 {
-		t.Error("a recorder that answers is not healthy")
-	}
-	if code = http.StatusInternalServerError; look(server.URL) == 0 {
-		t.Error("a recorder with an error is healthy")
-	}
-	server.Close()
-	if look(server.URL) == 0 {
-		t.Error("a recorder that is away is healthy")
 	}
 }
