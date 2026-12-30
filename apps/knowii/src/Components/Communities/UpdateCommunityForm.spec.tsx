@@ -167,6 +167,18 @@ describe('UpdateCommunityForm', () => {
     expect(screen.getByText(/^Use between \d+ and \d+ characters$/)).toBeInTheDocument();
   });
 
+  it('says at "Public" what a link to the community shows when anyone can join, before the save (#1910)', async () => {
+    renderForm();
+    const group = screen.getByRole('radiogroup', { name: 'Visibility' });
+    const words = /When "Who can join" is "Open", a link to the community also shows its name and "Join" to anyone with an account\./;
+    expect(group).not.toHaveAccessibleDescription(words);
+
+    await userEvent.click(screen.getByRole('radio', { name: /Public/ }));
+
+    expect(group).toHaveAccessibleDescription(words);
+    expect(group).toHaveAccessibleDescription(/Each space says who can read it\.$/);
+  });
+
   it('refuses a name that is too short before calling the API (#1129)', async () => {
     const update = vi.spyOn(knowiiApiClient.communities, 'update');
     renderForm();

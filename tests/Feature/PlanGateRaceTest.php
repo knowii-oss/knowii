@@ -3,6 +3,7 @@
 use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\Communities\UpdatesCommunities;
 use App\Contracts\Communities\UpdatesCommunityJoinPolicy;
+use App\Contracts\CommunityMembers\JoinsCommunities;
 use App\Contracts\Events\CreatesEvents;
 use App\Contracts\Events\SetsEventStates;
 use App\Contracts\Events\UpdatesEvents;
@@ -16,6 +17,7 @@ use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
+use App\Exceptions\BusinessException;
 use App\Exceptions\PlanRefusalException;
 use App\Models\Community;
 use App\Models\Event;
@@ -187,6 +189,35 @@ test('a community that opens at the moment when another person closes it: the se
         $open = fn () => app(UpdatesCommunityJoinPolicy::class)->update(User::query()->findOrFail($community->owner_id), Community::query()->findOrFail($community->id), ['join_policy' => 'open']);
         expect(changesAtTheSameMoment($open, $close, PLAN_LOCK))->toStartWith('A community by invitation only is in the plan')
             ->and($community->fresh()->join_policy)->toBe(KnowiiCommunityJoinPolicy::Open);
+    });
+});
+
+/**
+ * The person joins by themselves: `done`, or the words of the refusal
+ */
+function planRaceJoin(User $person, Community $community): string
+{
+    try {
+        app(JoinsCommunities::class)->join(User::query()->findOrFail($person->id), Community::query()->findOrFail($community->id));
+    } catch (BusinessException $e) {
+        return $e->getMessage();
+    }
+
+    return 'done';
+}
+
+test('a person who joins at the moment when the community becomes "by invitation" is refused, and one who came first stays a member', function () {
+    planPrivateRace('oak', 'by invitation', function (Community $community, Closure $close): void {
+        $person = User::factory()->withUserProfile()->create();
+        // The request of the person reads an open community
+        expect(changesAtTheSameMoment($close, fn (): string => planRaceJoin($person, $community), '/from "communities" .* for update$/'))->toStartWith('This community is by invitation only.')
+            ->and($community->users()->whereKey($person->id)->exists())->toBeFalse();
+    });
+    planPrivateRace('oak', 'by invitation', function (Community $community, Closure $close): void {
+        $person = User::factory()->withUserProfile()->create();
+        expect(changesAtTheSameMoment(fn (): string => planRaceJoin($person, $community), $close, PLAN_LOCK))->toBe('done')
+            ->and($community->fresh()->join_policy)->toBe(KnowiiCommunityJoinPolicy::Invitation)
+            ->and($community->users()->whereKey($person->id)->exists())->toBeTrue();
     });
 });
 
