@@ -599,6 +599,7 @@ export class RoomSession extends Watched<RoomSessionState> {
       this.#send();
       this.#follow();
     }
+    this.screen.endsWhatEnded();
     this.#noticeLater();
     void this.#speaksAgain(connection, words);
     return true;

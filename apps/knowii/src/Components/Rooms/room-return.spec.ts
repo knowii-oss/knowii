@@ -576,6 +576,17 @@ describe('the shared screen after a lost connection (#1934)', () => {
     ]);
   });
 
+  it('is gone in the same moment in which the page says so', async () => {
+    await goIn(['microphone', 'screen']);
+    api.connection.breaks(true);
+    await settle(20_000);
+    api.connection.breaks(false);
+    await settle(10);
+    expect(state().notice).toBe(ROOM_WORDS.isBack(false, true));
+    expect(api.connection.getState().people[0]?.screen).toBe(false);
+    expect(api.media.rights(api.name, 'u1')).toEqual([]);
+  });
+
   it('stops with a press meanwhile, and is free for somebody else after the return', async () => {
     await goIn(['microphone', 'screen']);
     api.connection.breaks(true);

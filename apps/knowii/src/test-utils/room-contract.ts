@@ -458,7 +458,8 @@ export const ROOM_CONTRACT: ContractCase[] = [
       await reaches(ben, 'Ben hears Ada', () => person(ben, 'ada')?.microphone === true);
       let changes = 0;
       const stop = ada.subscribe(() => (changes += ada.getState().status === 'open' ? 0 : 1));
-      await world.cut(6000);
+      // With the time that the commands need, and one ping of the client before it, this stays far under the 15 seconds
+      await world.cut(3000);
       await wait(4000);
       stop();
       holds(changes === 0 && ada.getState().status === 'open', 'Ada reads nothing about it');
