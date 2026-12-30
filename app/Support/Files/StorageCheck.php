@@ -26,7 +26,7 @@ final class StorageCheck
     {
         return config()->array('filesystems.added_places', []) !== [] || self::settings() !== []
             // The settings can be gone while files are still at a place
-            || rescue(static fn (): bool => StoragePlace::query()->exists(), false, false);
+            || rescue(static fn (): bool => PlacesOfNewCommunities::problems() !== [] || StoragePlace::query()->exists(), false, false);
     }
 
     /**
@@ -34,7 +34,7 @@ final class StorageCheck
      */
     public static function problem(): ?string
     {
-        $problems = self::settings();
+        $problems = [...self::settings(), ...PlacesOfNewCommunities::problems()];
         $rows = StoragePlace::query()->get()->keyBy('name');
         foreach (array_keys(config()->array('filesystems.added_places', [])) as $name) {
             $problem = PlaceState::of($name)->problem;
