@@ -35,8 +35,8 @@ export const INVITE_LINK_WORDS = {
   copyLinkOf: (name: string) => `Copy the link ${isolate(name)}`,
   linkCopied: 'Link copied',
   copyFailed: 'Could not copy the link',
-  on: 'On',
-  // Read before "On" by a screen reader: the switch names its link ("The link Course buyers: On")
+  on: 'Allow joining',
+  // Read before it by a screen reader: the switch names its link ("The link Course buyers: Allow joining")
   onHidden: (name: string) => `The link ${isolate(name)}:`,
   savedOn: 'Saved: on',
   savedOff: 'Saved: off',

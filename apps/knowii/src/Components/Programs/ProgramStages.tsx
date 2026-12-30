@@ -138,7 +138,8 @@ function StageRow({ stage, number, open, isCurrent, follow, isEnded, onToggle, c
   const resultLabel = !isDone ? PROGRAM_WORDS.willHave : stage.has_result ? PROGRAM_WORDS.outcomeReached : PROGRAM_WORDS.theResult;
   return (
     <li
-      aria-current={isCurrent ? 'step' : undefined}
+      // An open stage shows its next step, and that step is the current one: a screen reader hears it one time
+      aria-current={isCurrent && !open ? 'step' : undefined}
       className={cn('@container overflow-hidden rounded-xl border bg-surface', isCurrent ? 'border-border-strong' : 'border-border')}
     >
       {/* One bar on the page: an open stage shows its next step, and that step has the bar */}
