@@ -70,6 +70,13 @@ export const newCommunitySchema = z.object({
 export type NewCommunity = z.infer<typeof newCommunitySchema>;
 
 /**
+ * What a new shared community is on an instance where nobody can choose it (#1910): its first plan has no private community. It names no
+ * plan, because each account can open the dialog. WARNING: aligned with PlanGate::newCommunity()
+ */
+export const OPEN_COMMUNITY = { visibility: 'public', join_policy: 'open' } as const;
+export type NewSharedCommunity = typeof OPEN_COMMUNITY;
+
+/**
  * The rights that the owner and the admins switch for the moderators of a community (#1240, ADR 0017).
  * WARNING: aligned with KnowiiModeratorPermission (back-end)
  */

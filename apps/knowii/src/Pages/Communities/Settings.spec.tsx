@@ -458,6 +458,34 @@ describe('the plan in the community settings (#1910)', () => {
     }
   });
 
+  it('says at each of the two choices what the plan does not give, and nothing without the key', () => {
+    const page = (closed?: React.ComponentProps<typeof CommunitySettingsPage>['closed_gates']) => (
+      <AppDataProvider>
+        <CommunitySettingsPage
+          community={{ ...community, visibility: 'public', join_policy: 'open' }}
+          permissions={{ ...permissions, canUpdateCommunity: true }}
+          currentRole="owner"
+          spaceGroups={[]}
+          {...(closed === undefined ? {} : { closed_gates: closed })}
+        />
+      </AppDataProvider>
+    );
+    const choices = { Private: 'The words about a private community.', 'By invitation': 'The words about invitations.' };
+    const { rerender } = render(page({ private: { message: choices.Private }, invitation: { message: choices['By invitation'] } }));
+    for (const [name, words] of Object.entries(choices)) {
+      expect(screen.getByRole('radio', { name: new RegExp(`^${name}`) })).toHaveAccessibleDescription(expect.stringContaining(words));
+      expect(screen.getByRole('radio', { name: new RegExp(`^${name}`) })).toHaveAttribute('aria-disabled', 'true');
+    }
+
+    for (const open of [null, undefined]) {
+      rerender(page(open));
+      for (const [name, words] of Object.entries(choices)) {
+        expect(screen.queryByText(words)).toBeNull();
+        expect(screen.getByRole('radio', { name: new RegExp(`^${name}`) })).not.toHaveAttribute('aria-disabled');
+      }
+    }
+  });
+
   it('has the card above the storage for the people who read the plan, and no word and no request without the key', async () => {
     const read = vi.spyOn(knowiiApiClient.communities, 'plan').mockResolvedValue({ ok: true, message: '', data: planOf() });
     vi.spyOn(knowiiApiClient.communities, 'storage').mockResolvedValue({ ok: true, message: '', data: storageOf() });

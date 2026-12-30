@@ -13,7 +13,7 @@ export interface PlanRefusalProps {
   /**
    * Of the words: a choice that the plan does not give names them in `aria-describedby`
    */
-  id?: string;
+  id?: string | undefined;
   className?: string;
 }
 
@@ -48,13 +48,13 @@ export function PlanRefusal({ notice, inForm = false, tone, id, className }: Pla
 }
 
 /**
- * The same in a dialog after a press, above its buttons: the dialog scrolls to an alert, and what the person wrote stays
+ * The same after a press, in a dialog above its buttons (the dialog scrolls to an alert) or at the choice: what the person wrote stays
  */
-export function PlanRefusalAlert({ notice, className }: { notice: PlanNotice | null; className?: string }) {
+export function PlanRefusalAlert({ notice, id, className }: { notice: PlanNotice | null; id?: string | undefined; className?: string }) {
   return (
     notice && (
       <div role="alert" className={className}>
-        <PlanRefusal notice={notice} inForm tone="warning" />
+        <PlanRefusal notice={notice} id={id} inForm tone="warning" />
       </div>
     )
   );

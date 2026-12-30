@@ -1,7 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import type { Community, CommunityVisibility, NewCommunity } from '@knowii/common';
+import type { Community, CommunityVisibility, NewCommunity, PlanNotice } from '@knowii/common';
 import {
   COMMUNITY_VISIBILITY_DESCRIPTIONS,
   communityVisibilityOptions,
@@ -16,6 +16,7 @@ import {
   Card,
   CardBody,
   CardHeader,
+  ConfirmDialog,
   InputError,
   InputLabel,
   SegmentedControl,
@@ -26,13 +27,21 @@ import {
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
 import CommunityIcon from './CommunityIcon';
 import { CommunityNameStatus } from './CommunityNameStatus';
+import { PLAN_REFUSAL_WORDS, planNoticeOf } from './plan-refusal-words';
+import { PlanRefusal, PlanRefusalAlert } from './PlanRefusal';
 import { useCommunityNameAvailability } from './use-community-name-availability';
 import { refusalBesideFields } from '@/refusal-words';
 
 export interface UpdateCommunityFormProps {
   community: Community;
   onSaved?: (community: Community) => void;
+  /**
+   * The plan of the community has no private community (#1910): a private one stays private, and a public one stays public
+   */
+  closed?: PlanNotice | undefined;
 }
+
+const PLAN_ID = 'community-visibility-plan';
 
 // A shared community moves between private and public; a personal community stays personal (#1129)
 const sharedVisibilityOptions = communityVisibilityOptions
@@ -43,8 +52,11 @@ const FIELDS = ['name', 'description', 'visibility'] as const;
 
 /**
  * The details of a community, changed by its owner (#1129). The address (slug) of the community stays the same.
+ *
+ * On a plan without private communities (#1910), a public community reads why "Private" is off, and a private one gets a question before
+ * it becomes public: there is no way back.
  */
-export function UpdateCommunityForm({ community, onSaved }: UpdateCommunityFormProps) {
+export function UpdateCommunityForm({ community, onSaved, closed }: UpdateCommunityFormProps) {
   const { showToast } = useAppData();
   const values = { name: community.name, description: community.description, visibility: community.visibility };
   const form = useForm<NewCommunity>({ resolver: zodResolver(newCommunitySchema), defaultValues: values });
@@ -69,11 +81,25 @@ export function UpdateCommunityForm({ community, onSaved }: UpdateCommunityFormP
 
   const { fields, refused } = useFocusOnRefusal<HTMLFormElement>();
 
-  const onSubmit = form.handleSubmit(async (data) => {
+  // The page can be older than the end of a plan: the refusal of the server says it then
+  const [refusedByPlan, setRefusedByPlan] = useState<PlanNotice | null>(null);
+  const isPrivateOff = closed !== undefined && community.visibility === 'public';
+  const hasPlanWords = isPrivateOff || refusedByPlan !== null;
+  // The question "Make this community public?" is open
+  const [asking, setAsking] = useState(false);
+
+  const send = async (data: NewCommunity) => {
+    setRefusedByPlan(null);
     const result = await knowiiApiClient.communities.update(community.cuid, data);
     if (!result.ok) {
-      const beside = refusalBesideFields(result, FIELDS, form.setError);
+      const ofPlan = planNoticeOf(result);
+      setRefusedByPlan(ofPlan);
       refused();
+      if (ofPlan !== null) {
+        // The words are at the choice: the field shows no error of its own
+        return;
+      }
+      const beside = refusalBesideFields(result, FIELDS, form.setError);
       if (beside !== null) {
         showToast({ severity: 'error', summary: beside });
       }
@@ -82,7 +108,20 @@ export function UpdateCommunityForm({ community, onSaved }: UpdateCommunityFormP
     form.reset({ name: result.data.name, description: result.data.description, visibility: result.data.visibility });
     showToast({ severity: 'success', summary: 'Community details saved' });
     onSaved?.(result.data);
+  };
+
+  const onSubmit = form.handleSubmit(async (data) => {
+    if (closed !== undefined && community.visibility === 'private' && data.visibility === 'public') {
+      setAsking(true);
+      return;
+    }
+    await send(data);
   });
+
+  const makePublic = () => {
+    setAsking(false);
+    void form.handleSubmit(send)();
+  };
 
   return (
     <Card aria-labelledby="community-details-title">
@@ -136,7 +175,7 @@ export function UpdateCommunityForm({ community, onSaved }: UpdateCommunityFormP
             <InputError id="community-description-error" className="mt-2" message={errors.description?.message} />
           </div>
 
-          <div data-invalid={!!errors.visibility || undefined}>
+          <div data-invalid={!!errors.visibility || refusedByPlan !== null || undefined}>
             <InputLabel id="community-visibility-label">Visibility</InputLabel>
             {community.visibility === 'personal' ? (
               <p className="mt-1 text-sm text-muted">
@@ -151,7 +190,9 @@ export function UpdateCommunityForm({ community, onSaved }: UpdateCommunityFormP
                     aria-labelledby="community-visibility-label"
                     className="mt-1"
                     name={field.name}
-                    options={sharedVisibilityOptions}
+                    options={sharedVisibilityOptions.map((option) =>
+                      hasPlanWords && option.value === 'private' ? { ...option, ariaDisabled: isPrivateOff, describedBy: PLAN_ID } : option,
+                    )}
                     value={field.value}
                     onChange={field.onChange}
                     onBlur={field.onBlur}
@@ -161,6 +202,11 @@ export function UpdateCommunityForm({ community, onSaved }: UpdateCommunityFormP
               />
             )}
             <InputError className="mt-2" message={errors.visibility?.message} />
+            {isPrivateOff ? (
+              <PlanRefusal notice={closed} id={PLAN_ID} inForm className="mt-3" />
+            ) : (
+              <PlanRefusalAlert notice={refusedByPlan} id={PLAN_ID} className="mt-3" />
+            )}
           </div>
 
           <div className="flex justify-end">
@@ -170,6 +216,17 @@ export function UpdateCommunityForm({ community, onSaved }: UpdateCommunityFormP
           </div>
         </form>
       </CardBody>
+
+      {/* Cancel, Escape and a click outside save nothing, and the choice stays as the person made it */}
+      <ConfirmDialog
+        open={asking}
+        onClose={() => setAsking(false)}
+        title="Make this community public?"
+        description={PLAN_REFUSAL_WORDS.noWayBack}
+        confirmLabel="Make it public"
+        confirmVariant="primary"
+        onConfirm={makePublic}
+      />
     </Card>
   );
 }

@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { router } from '@inertiajs/react';
 import type * as Inertia from '@inertiajs/react';
-import type { Community } from '@knowii/common';
+import type { Community, NewSharedCommunity } from '@knowii/common';
 import { AppDataProvider, COMMUNITY_VISIBILITY_DESCRIPTIONS, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import CreateCommunityDialog from './CreateCommunityDialog';
@@ -18,16 +18,23 @@ vi.mock('@inertiajs/react', async (importOriginal) => ({
   usePage: () => ({ props: shared }),
 }));
 
-function renderDialog(sharedLimit: string | null = null) {
+function renderDialog(sharedLimit: string | null = null, more: { sharedOnly?: boolean; newShared?: NewSharedCommunity } = {}) {
   const onHide = vi.fn();
   const onCommunityCreated = vi.fn();
-  render(
+  const dialog = (visible: boolean) => (
     <AppDataProvider>
       <Toaster />
-      <CreateCommunityDialog visible onHide={onHide} onCommunityCreated={onCommunityCreated} sharedLimit={sharedLimit} />
-    </AppDataProvider>,
+      <CreateCommunityDialog
+        visible={visible}
+        onHide={onHide}
+        onCommunityCreated={onCommunityCreated}
+        sharedLimit={sharedLimit}
+        {...more}
+      />
+    </AppDataProvider>
   );
-  return { onHide, onCommunityCreated };
+  const { rerender } = render(dialog(true));
+  return { onHide, onCommunityCreated, show: (visible: boolean) => rerender(dialog(visible)) };
 }
 
 describe('CreateCommunityDialog', () => {
@@ -144,7 +151,9 @@ describe('CreateCommunityDialog', () => {
     }
     fireEvent.submit(form);
 
-    await waitFor(() => expect(create).toHaveBeenCalledWith({ name: 'Gardeners', description: '', visibility: 'private' }));
+    await waitFor(() =>
+      expect(create).toHaveBeenCalledWith({ name: 'Gardeners', description: '', visibility: 'private', join_policy: 'invitation' }),
+    );
   });
 
   it('selects "Private" first and shows the approved text of the selected choice under the switch (#1576)', async () => {
@@ -197,7 +206,7 @@ describe('CreateCommunityDialog', () => {
     fireEvent.submit(form);
 
     await waitFor(() => expect(visit).toHaveBeenCalledWith('/communities.show/gardeners', expect.anything()));
-    expect(create).toHaveBeenCalledWith({ name: 'Gardeners', description: '', visibility: 'private' });
+    expect(create).toHaveBeenCalledWith({ name: 'Gardeners', description: '', visibility: 'private', join_policy: 'invitation' });
     expect(onCommunityCreated).toHaveBeenCalledWith(community);
     // Busy until the page is there: the focus is on the busy button, not lost with the form
     const submit = screen.getByRole('button', { name: /Create the community/ });
@@ -266,6 +275,123 @@ describe('CreateCommunityDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
     expect(onHide).toHaveBeenCalledOnce();
+  });
+
+  describe('who can join a new community (#1910)', () => {
+    const OPEN: NewSharedCommunity = { visibility: 'public', join_policy: 'open' };
+    const EVERYBODY = 'Everybody with an account can join a new community here. You choose for each space who can read it.';
+    const REFUSED =
+      'We did not create the community. A new community here is open to everybody with an account. If that is what you want, create it again.';
+    const button = () => screen.getByRole('button', { name: 'Create the community' });
+
+    beforeEach(() => {
+      vi.spyOn(knowiiApiClient.communities, 'isNameAvailable').mockResolvedValue({ ok: true, message: '', data: { available: true } });
+      vi.spyOn(router, 'visit').mockImplementation(() => undefined);
+    });
+
+    const createWith = async (more: Parameters<typeof renderDialog>[1], choice?: RegExp) => {
+      const create = vi
+        .spyOn(knowiiApiClient.communities, 'create')
+        .mockResolvedValue({ ok: true, message: '', data: { cuid: 'c1', slug: 'gardeners' } as Community });
+      renderDialog(null, more);
+      await userEvent.type(screen.getByLabelText('Name'), 'Gardeners');
+      if (choice) {
+        await userEvent.click(screen.getByRole('radio', { name: choice }));
+      }
+      await waitFor(() => expect(button()).toBeEnabled());
+      await userEvent.click(button());
+      await waitFor(() => expect(create).toHaveBeenCalledOnce());
+      return create.mock.calls[0]?.[0];
+    };
+
+    it('a shared community is by invitation, and says so to the server; a personal one says nothing', async () => {
+      expect(await createWith({}, /Public/)).toEqual({
+        name: 'Gardeners',
+        description: '',
+        visibility: 'public',
+        join_policy: 'invitation',
+      });
+      cleanup();
+      vi.mocked(knowiiApiClient.communities.create).mockReset();
+      expect(await createWith({}, /Personal/)).toEqual({ name: 'Gardeners', description: '', visibility: 'personal' });
+    });
+
+    it('where every new community is open, the person chooses between "Personal" and "Shared" and reads it before', async () => {
+      renderDialog(null, { newShared: OPEN });
+
+      expect(screen.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent)).toEqual(['Personal', 'Shared']);
+      expect(screen.getByRole('radio', { name: 'Shared' })).toBeChecked();
+      const group = screen.getByRole('radiogroup', { name: 'Community visibility' });
+      expect(group).toHaveAccessibleDescription(EVERYBODY);
+      expect(screen.getByText('You will hold the data of your members; this agreement says how.')).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).toBeNull();
+
+      await userEvent.click(screen.getByRole('radio', { name: 'Personal' }));
+      expect(group).toHaveAccessibleDescription(COMMUNITY_VISIBILITY_DESCRIPTIONS.personal);
+      await userEvent.click(screen.getByRole('radio', { name: 'Shared' }));
+      expect(group).toHaveAccessibleDescription(EVERYBODY);
+      // No plan has a name here: each account can open the dialog
+      expect(screen.getByRole('dialog')).not.toHaveTextContent(/plan\b/i);
+    });
+
+    it('creates an open community there, or a personal one', async () => {
+      expect(await createWith({ newShared: OPEN })).toEqual({ name: 'Gardeners', description: '', ...OPEN });
+      cleanup();
+      vi.mocked(knowiiApiClient.communities.create).mockReset();
+      expect(await createWith({ newShared: OPEN }, /Personal/)).toEqual({ name: 'Gardeners', description: '', visibility: 'personal' });
+    });
+
+    it('"Start your own community" has nothing to choose there: only the sentence', async () => {
+      expect(await createWith({ newShared: OPEN, sharedOnly: true })).toEqual({ name: 'Gardeners', description: '', ...OPEN });
+      cleanup();
+      renderDialog(null, { newShared: OPEN, sharedOnly: true });
+
+      expect(screen.queryByRole('radio')).toBeNull();
+      expect(screen.queryByText('Community visibility')).toBeNull();
+      expect(screen.getByText(EVERYBODY)).toBeInTheDocument();
+    });
+
+    it('a page that is older than the plans says that nothing was made, keeps the words, and the next press makes an open one', async () => {
+      const message = 'A new community here is open to everybody with an account. Send `visibility: public` and `join_policy: open`.';
+      const create = vi.spyOn(knowiiApiClient.communities, 'create').mockResolvedValue({
+        ok: false,
+        status: 403,
+        message,
+        errors: { visibility: [message] },
+        isRule: true,
+        isOfPlan: true,
+      });
+      const { onHide, show } = renderDialog();
+      await userEvent.type(screen.getByLabelText('Name'), 'Gardeners');
+      await waitFor(() => expect(button()).toBeEnabled());
+      await userEvent.click(button());
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(REFUSED);
+      expect(create).toHaveBeenCalledExactlyOnceWith({
+        name: 'Gardeners',
+        description: '',
+        visibility: 'private',
+        join_policy: 'invitation',
+      });
+      expect(screen.queryByText(message)).toBeNull();
+      expect(screen.queryByText(/You can still create a personal community/)).toBeNull();
+      expect(onHide).not.toHaveBeenCalled();
+      expect(screen.getByLabelText('Name')).toHaveValue('Gardeners');
+      expect(screen.getByRole('radio', { name: 'Shared' })).toBeChecked();
+      expect(screen.queryByRole('radio', { name: 'Private' })).toBeNull();
+      await waitFor(() => expect(button()).toBeEnabled());
+
+      await userEvent.click(button());
+      await waitFor(() => expect(create).toHaveBeenLastCalledWith({ name: 'Gardeners', description: '', ...OPEN }));
+
+      // The next dialog keeps the choice, and says no refusal of before
+      await waitFor(() => expect(button()).toBeEnabled());
+      show(false);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      show(true);
+      expect(await screen.findByRole('radio', { name: 'Shared' })).toBeChecked();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
   });
 
   describe('the most shared communities that one account owns (ADR 0077)', () => {

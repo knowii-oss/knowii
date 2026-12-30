@@ -226,6 +226,33 @@ describe('The start page', () => {
       expect(dialog.getByRole('radio', { name: 'Private' })).toBeChecked();
     });
 
+    it('says who can join a new community where nobody can choose it, and offers no "Private" (#1910)', async () => {
+      const page = (communities: Community[]) => (
+        <AppDataProvider>
+          <DashboardPage
+            communities={communities}
+            gettingStarted={null}
+            programs={[]}
+            showCommunity={false}
+            new_community={{ visibility: 'public', join_policy: 'open' }}
+          />
+        </AppDataProvider>
+      );
+      const everybody = 'Everybody with an account can join a new community here. You choose for each space who can read it.';
+      const { unmount } = render(page([personal()]));
+      await userEvent.click(screen.getByRole('button', { name: 'New community' }));
+      const first = within(await screen.findByRole('dialog', { name: 'New community' }));
+      expect(first.getByText(everybody)).toBeInTheDocument();
+      expect(first.queryByRole('radio')).toBeNull();
+      unmount();
+
+      render(page([community('c1', 'Garden Club')]));
+      await userEvent.click(screen.getByRole('button', { name: 'New community' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'New community' }));
+      expect(dialog.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent)).toEqual(['Personal', 'Shared']);
+      expect(dialog.getByText(everybody)).toBeInTheDocument();
+    });
+
     it('keeps the choice "Personal" for a person who deleted the personal one', async () => {
       renderDashboard([]);
 

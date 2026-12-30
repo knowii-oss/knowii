@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ApiResult, Community } from '@knowii/common';
+import type { ApiResult, Community, PlanNotice } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { JoinPolicySetting } from './JoinPolicySetting';
 
@@ -18,10 +18,10 @@ const community = {
 
 const QUESTION = 'Open this community to anyone with an account?';
 
-function renderSetting(value: Community = community, onSaved = vi.fn()) {
+function renderSetting(value: Community = community, onSaved = vi.fn(), closed?: PlanNotice) {
   render(
     <AppDataProvider>
-      <JoinPolicySetting community={value} onSaved={onSaved} />
+      <JoinPolicySetting community={value} onSaved={onSaved} closed={closed} />
     </AppDataProvider>,
   );
   return onSaved;
@@ -157,5 +157,85 @@ describe('JoinPolicySetting (#1486, #1569)', () => {
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Failed to save who can join.'));
     expect(open()).toBeChecked();
     expect(onSaved).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  describe('on a plan without "By invitation" (#1910)', () => {
+    const closed: PlanNotice = { message: 'A community by invitation only is in the plan Oak.', plan_url: '/tests/plan' };
+    const openOne = { ...community, join_policy: 'open' } as Community;
+
+    it('an open community reads why "By invitation" is off, with the way to the plans, and a press does nothing', async () => {
+      const update = vi.spyOn(knowiiApiClient.communities, 'updateJoinPolicy');
+      renderSetting(openOne, vi.fn(), closed);
+
+      expect(byInvitation()).toHaveAttribute('aria-disabled', 'true');
+      expect(byInvitation()).toBeEnabled();
+      expect(byInvitation()).toHaveAccessibleDescription(`People join when the team invites them. ${closed.message}`);
+      expect(open()).not.toHaveAttribute('aria-disabled');
+      expect(open()).toHaveAccessibleDescription('Anyone with an account can join this community and read its members-only spaces.');
+      expect(screen.getAllByText(closed.message)).toHaveLength(1);
+      expect(screen.getByRole('link', { name: 'See the plans' })).toHaveAttribute('href', '/tests/plan');
+      expect(screen.queryByRole('alert')).toBeNull();
+
+      await userEvent.click(byInvitation());
+      open().focus();
+      await userEvent.keyboard('{ArrowUp}');
+
+      expect(update).not.toHaveBeenCalled();
+      expect(open()).toBeChecked();
+      expect(screen.getByRole('status')).toHaveTextContent('');
+    });
+
+    it('a community by invitation keeps it and reads nothing, until the question before "Open": there is no way back', async () => {
+      const update = vi.spyOn(knowiiApiClient.communities, 'updateJoinPolicy').mockResolvedValue({ ok: true, message: '', data: openOne });
+      renderSetting(community, vi.fn(), closed);
+
+      expect(byInvitation()).not.toHaveAttribute('aria-disabled');
+      expect(byInvitation()).toHaveAccessibleDescription('People join when the team invites them.');
+      expect(screen.queryByText(closed.message)).toBeNull();
+
+      await userEvent.click(open());
+      const dialog = await screen.findByRole('dialog', { name: QUESTION });
+      expect(dialog).toHaveAccessibleDescription(
+        'Anyone with an account can then join without an invitation. You cannot change it back on your plan.',
+      );
+      expect(update).not.toHaveBeenCalled();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Open the community' }));
+
+      expect(update).toHaveBeenCalledExactlyOnceWith('c1', 'open');
+      // From now on, the choice is off
+      await waitFor(() => expect(byInvitation()).toHaveAttribute('aria-disabled', 'true'));
+      expect(screen.getByText(closed.message)).toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('Saved');
+    });
+
+    it('a page that is older than the end of the plan says the refusal once, and lets the person try again', async () => {
+      const update = vi.spyOn(knowiiApiClient.communities, 'updateJoinPolicy').mockResolvedValueOnce({
+        ok: false,
+        status: 403,
+        message: closed.message,
+        errors: { join_policy: [closed.message] },
+        isRule: true,
+        isOfPlan: true,
+        planUrl: '/tests/plan',
+      });
+      renderSetting(openOne);
+
+      await userEvent.click(byInvitation());
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(closed.message);
+      expect(screen.getAllByText(closed.message)).toHaveLength(1);
+      expect(screen.getByRole('status')).toHaveTextContent('');
+      expect(screen.getByRole('link', { name: /^See the plans/ })).toHaveAttribute('href', '/tests/plan');
+      expect(byInvitation()).toHaveAccessibleDescription(`People join when the team invites them. ${closed.message}`);
+      expect(open()).toBeChecked();
+
+      update.mockResolvedValueOnce({ ok: true, message: '', data: community });
+      await userEvent.click(byInvitation());
+
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(byInvitation()).toBeChecked();
+    });
   });
 });
