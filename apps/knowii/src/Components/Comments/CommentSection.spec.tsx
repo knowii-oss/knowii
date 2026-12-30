@@ -2024,6 +2024,130 @@ describe('a comment that goes while a member writes about it', () => {
       }
     },
   );
+
+  describe('with Ctrl+Enter, and who reads the words (#1581)', () => {
+    const INTERNET = 'Anyone on the internet can read this, with your name.';
+    const MEMBERS = 'Every member of Balcony Garden can read this.';
+    const form = () => within(field().closest('form') as HTMLElement);
+    const pressKey = () => userEvent.keyboard('{Control>}{Enter}{/Control}');
+    // The comment that goes, the comment of the server for the words, and what the person writes
+    const WAYS = [
+      ['a reply', { gone: 'c1', write: () => answer('c1', 'Half'), words: 'Half' }],
+      ['an edit', { gone: 'c2', write: () => edit('c2', ', again'), words: 'Mine, again' }],
+    ] as const;
+
+    it.each(WAYS)('sends them as a new comment, and says who reads that one: %s', async (_way, { gone, write, words }) => {
+      const create = vi.spyOn(comments, 'create').mockResolvedValue({ ok: true, message: '', data: comment('c9', ada, words) });
+      const update = vi.spyOn(comments, 'update');
+      renderSection({ initialComments: three, readers: readersIn('members') });
+      await write();
+      // The field of a new comment says it for the members
+      expect(field()).not.toHaveAccessibleDescription();
+
+      await become(without(gone));
+      expect(field()).toHaveAccessibleDescription(MEMBERS);
+      expect(screen.getAllByRole('status').filter((region) => region.textContent === MEMBERS)).toHaveLength(1);
+      expect(form().getByText('Ctrl+Enter sends.')).toBeInTheDocument();
+      expect(form().getByRole('button', { name: 'Comment' })).toHaveAttribute('aria-keyshortcuts', 'Control+Enter Meta+Enter');
+
+      await pressKey();
+      expect(create).toHaveBeenCalledExactlyOnceWith(expect.anything(), { body: words, parent_cuid: null });
+      expect(update).not.toHaveBeenCalled();
+      await waitFor(() => expect(document.getElementById('comment-c9')).toHaveFocus());
+      expect(screen.queryByRole('textbox', { name: /^(Reply to|Edit your comment)/ })).toBeNull();
+    });
+
+    it('stays a reply of the thread when only the answered reply is gone: the key sends it there', async () => {
+      const thread = (replies: Comment[]) => [comment('c1', bob, 'First', null, replies)];
+      const create = vi.spyOn(comments, 'create').mockResolvedValue({ ok: true, message: '', data: comment('r9', ada, 'Yes', 'c1') });
+      renderSection({ initialComments: thread([comment('r1', cleo, 'More', 'c1')]), readers: readersIn('members') });
+      await answer('r1', 'yes');
+      await become(thread([]));
+      expect(screen.getByRole('alert')).toHaveTextContent('Your words still go in this thread.');
+      expect(field()).not.toHaveAccessibleDescription();
+
+      await pressKey();
+      expect(create).toHaveBeenCalledExactlyOnceWith(expect.anything(), { body: '@cleo yes', parent_cuid: 'c1' });
+    });
+
+    it.each(WAYS)('does nothing with words that can only be copied, which nobody reads: %s', async (_way, { gone, write, words }) => {
+      const create = vi.spyOn(comments, 'create');
+      const update = vi.spyOn(comments, 'update');
+      renderSection({ initialComments: three, readers: readersIn('public') });
+      await write();
+      expect(field()).toHaveAccessibleDescription(INTERNET);
+      expect(form().getByText(/^Ctrl\+Enter (sends|saves)\.$/)).toBeInTheDocument();
+
+      // The comments close for this person, then the comment goes
+      view.rerender(
+        <AppDataProvider>
+          <CommentSection
+            community={memberView}
+            subject={{ communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' }}
+            readers={readersIn('public')}
+            initialComments={three}
+            currentUserCuid="ada"
+            canComment={false}
+            closed
+            canModerate={false}
+          />
+        </AppDataProvider>,
+      );
+      await become(without(gone));
+      expect(form().getByText(/You can copy your words\.$/)).toBeInTheDocument();
+      expect(field()).not.toHaveAccessibleDescription();
+      expect(screen.queryByText(INTERNET)).toBeNull();
+      expect(screen.queryByText(/Ctrl\+Enter/)).toBeNull();
+      expect(document.querySelector('[aria-keyshortcuts*="Enter"]')).toBeNull();
+
+      await userEvent.click(form().getByRole('button', { name: 'Formatting help' }));
+      act(() => field().focus());
+      await pressKey();
+      expect(form().getByRole('button', { name: 'Formatting help' })).toHaveAttribute('aria-expanded', 'true');
+      expect(field()).toHaveFocus();
+      expect(field()).toHaveValue(words);
+      expect(create).not.toHaveBeenCalled();
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it.each(['an edit', 'an edit whose comment is gone'])(
+      'ends its own form only: the next edit stays open, and the next press sends that one: %s',
+      async (way) => {
+        const isGone = way.endsWith('gone');
+        const two = [comment('c1', ada, 'First'), comment('c2', ada, 'Second')];
+        let end: (saved: Comment) => void = () => undefined;
+        const request = new Promise<{ ok: true; message: string; data: Comment }>((resolve) => {
+          end = (data) => resolve({ ok: true, message: '', data });
+        });
+        const create = vi.spyOn(comments, 'create').mockReturnValue(request);
+        const update = vi.spyOn(comments, 'update');
+        if (!isGone) {
+          update.mockReturnValueOnce(request);
+        }
+        update.mockResolvedValue({ ok: true, message: '', data: comment('c2', ada, 'Second, too') });
+        renderSection({ initialComments: two });
+        await edit('c1', ', again');
+        if (isGone) {
+          await become(two.slice(1));
+        }
+        await pressKey();
+        await edit('c2', ', too');
+        const next = field();
+
+        await act(async () => end(comment(isGone ? 'c9' : 'c1', ada, 'First, again')));
+        expect(document.getElementById(`comment-${isGone ? 'c9' : 'c1'}`)).toHaveTextContent('First, again');
+        expect(field()).toBe(next);
+        expect(next).toHaveValue('Second, too');
+        await waitFor(() => expect(next).toHaveFocus());
+
+        await pressKey();
+        expect(update).toHaveBeenLastCalledWith(expect.anything(), 'c2', { body: 'Second, too' });
+        expect(create).toHaveBeenCalledTimes(isGone ? 1 : 0);
+        expect(update).toHaveBeenCalledTimes(isGone ? 1 : 2);
+        await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Edit your comment' })).toBeNull());
+      },
+    );
+  });
 });
 
 describe('the words that a member did not send (#1589)', () => {
