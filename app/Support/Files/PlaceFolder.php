@@ -35,6 +35,13 @@ final readonly class PlaceFolder
                 return "its folder {$this->root} leads to {$what}.";
             }
         }
+        foreach ($this->addedOnes() as $place => $folder) {
+            $other = realpath($folder);
+            // Only the inner one is wrong. When both are one folder, its mark says whose it is
+            if ($other !== false && $other !== $real && self::isIn($real, $other)) {
+                return "its folder {$this->root} leads into the place \"{$place}\".";
+            }
+        }
 
         return null;
     }
@@ -49,6 +56,16 @@ final readonly class PlaceFolder
         $others = [base_path(), storage_path('app'), storage_path(PlaceSettings::FOLDER), ...array_map(self::rootOf(...), array_keys(FilePlaces::OF_TODAY))];
 
         return $device !== null && ! in_array($device, array_map(self::device(...), array_filter($others, is_string(...))), true);
+    }
+
+    /**
+     * Another added place on the disk of this one. Only the check asks it
+     */
+    public function placeOnTheSameDisk(): ?string
+    {
+        $device = self::device($this->root);
+
+        return $device === null ? null : array_find_key($this->addedOnes(), static fn (string $folder): bool => self::device($folder) === $device);
     }
 
     /**
@@ -124,23 +141,41 @@ final readonly class PlaceFolder
     }
 
     /**
-     * The folders that no place shares, with their names for the operator
+     * The folders of the instance that no place shares, with their names for the operator
      *
      * @return array<string, string>
      */
     private function others(): array
     {
         $others = ['the folder that the web server sends' => public_path(), 'the folder storage/app' => storage_path('app')];
-        /** @var array<string, list<string>> $places */
-        $places = config('filesystems.places', []);
-        foreach (array_keys($places) as $place) {
-            $root = $place === $this->name ? null : self::rootOf($place);
+        foreach (array_keys(FilePlaces::OF_TODAY) as $place) {
+            $root = self::rootOf($place);
             if ($root !== null) {
                 $others["the place \"{$place}\""] = $root;
             }
         }
 
         return $others;
+    }
+
+    /**
+     * The folders of the other added places
+     *
+     * @return array<string, string>
+     */
+    private function addedOnes(): array
+    {
+        /** @var array<string, array{holds: string, problem: ?string}> $added */
+        $added = config('filesystems.added_places', []);
+        $folders = [];
+        foreach (array_keys($added) as $place) {
+            $root = $place === $this->name ? null : self::rootOf($place);
+            if ($root !== null) {
+                $folders[$place] = $root;
+            }
+        }
+
+        return $folders;
     }
 
     private static function rootOf(string $place): ?string

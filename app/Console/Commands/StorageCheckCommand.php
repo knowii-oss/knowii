@@ -23,8 +23,11 @@ class StorageCheckCommand extends Command
         $place = $this->argument('place');
         $take = (bool) $this->option('take');
         if ($take && FilePlaces::isAdded($place)) {
-            ['there' => $there, 'named' => $named] = $checks->filesThere($place);
+            ['there' => $there, 'named' => $named, 'whose' => $whose] = $checks->filesThere($place);
             $this->line('The folder has '.number_format($there).' of the '.number_format($named)." files that the database names at the place \"{$place}\".");
+            if ($whose !== '') {
+                $this->warn($whose);
+            }
             if (! $this->confirm('Take this folder as the place "'.$place.'"? The instance writes and deletes there from now on.')) {
                 $this->line('Nothing changed.');
 

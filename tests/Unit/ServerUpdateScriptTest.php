@@ -426,6 +426,8 @@ test('the last lines of a container that did not start are in the journal before
     expect($run->getExitCode())->toBe(3)->and($run->getErrorOutput())->toContain('the last lines of app (restarting unhealthy):')
         ->and(str_contains($run->getErrorOutput(), 'STORAGE: the reason of the start that failed'))->toBe($logs)->and(str_contains($run->getErrorOutput(), 'the end of c-app'))->toBe($logs)
         ->and(serverUpdateCallsWith($this->folders, 'docker logs'))->toBe(['KNOWII_IMAGE= docker logs --tail 20 c-app'])
+        // The settings of a container have its passwords: the script asks for its state, and never for them
+        ->and(array_filter($calls, static fn (string $call): bool => str_contains($call, 'docker inspect') && preg_match('/Env|--format \{\{json \.(Config)?\}\}/', $call) === 1))->toBe([])
         ->and($position('docker logs'))->toBeLessThan($position('KNOWII_IMAGE='.serverUpdateImage('a'), ' up '));
 })->with(['with its lines' => true, 'with a Docker that gives none' => false]);
 

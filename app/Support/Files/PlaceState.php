@@ -5,6 +5,7 @@ namespace App\Support\Files;
 use App\Models\StoragePlace;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * What a process can do at a place now (#1943, ADR 0100). FilePlaces asks it before each write, delete and list, and once more after a
@@ -17,6 +18,9 @@ use Illuminate\Support\Facades\Log;
  */
 final readonly class PlaceState
 {
+    /** How long a server that sees a closed place says it once */
+    private const int SECONDS = 3600;
+
     /**
      * @param  bool  $opens  A file that is there can be read
      * @param  bool  $writes  New files and deletes
@@ -54,12 +58,25 @@ final readonly class PlaceState
     public function tell(): self
     {
         $host = (string) gethostname();
-        if ($this->problem !== null && Cache::add("closed-place:{$host}:".hash('sha256', $this->place.$this->problem), true, 3600)) {
+        if ($this->problem !== null && Cache::add("closed-place:{$host}:".hash('sha256', $this->place.$this->problem.Cache::string(self::checkOf($this->place), '')), true, self::SECONDS)) {
             Log::error('A place of files is closed', ['place' => $this->place, 'problem' => $this->problem, 'from' => $host]);
             StoragePlace::query()->where('name', $this->place)->update(['problem' => $this->problem, 'problem_at' => now(), 'problem_from' => $host]);
         }
 
         return $this;
+    }
+
+    /**
+     * A check found the place right: a server that still sees something else says it again, and not only an hour after its last word
+     */
+    public static function isRightNow(string $place): void
+    {
+        Cache::put(self::checkOf($place), Str::random(8), self::SECONDS);
+    }
+
+    private static function checkOf(string $place): string
+    {
+        return 'place-check:'.$place;
     }
 
     private static function byItsMark(string $place, string $holds, ?PlaceMark $mark, ?StoragePlace $row): self
@@ -70,10 +87,10 @@ final readonly class PlaceState
             $mark?->isWhole() === false => self::closed($place, "The place \"{$place}\" is closed: its mark (".PlaceMark::FILE.") cannot be read. Look at the disk with findmnt and dmesg. When the disk works and the files are yours, {$take} writes a new mark."),
             $row === null && $mark === null => self::closed($place, "The place \"{$place}\" is closed until its check: php artisan storage:check {$place}"),
             // A database from before the first check
-            $row === null => self::closed($place, "The place \"{$place}\" is closed: its folder has a mark that the database does not know. When the files are yours, {$take} opens it."),
+            $row === null => self::closed($place, "The place \"{$place}\" is closed: its folder has a mark that the database does not know.{$mark->whose()} When the files are yours, {$take} opens it."),
             $mark === null => self::closed($place, "The place \"{$place}\" is closed: this is not the place that holds your files, because its folder has no mark (".PlaceMark::FILE.'). Is its disk mounted? With Docker: stop the containers (down), mount the disk, start them again (up).'),
             $row->holds !== $holds => self::closed($place, "The place \"{$place}\" is closed: it holds {$row->holds} since its first check, and ".PlaceSettings::setting($place, 'HOLDS')." says {$holds}. A group never changes."),
-            ! $mark->is($row->mark) => self::closed($place, "The place \"{$place}\" is closed: its folder has the mark of another place. Is the right disk mounted there? When the files are yours, {$take} opens it."),
+            ! $mark->is($row->mark) => self::closed($place, "The place \"{$place}\" is closed: its folder has the mark of another place.{$mark->whose()} Is the right disk mounted there? When the files are yours, {$take} opens it."),
             ! $mark->isOfThisInstance() => new self($place, true, false, true, "The place \"{$place}\" belongs to {$mark->address}, and this instance is ".PlaceMark::here().": it only reads there. When this instance has a new address, {$take} opens it."),
             default => new self($place, true, true, true, null),
         };

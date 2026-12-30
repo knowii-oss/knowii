@@ -1,6 +1,10 @@
 <?php
 
+use App\Models\StoragePlace;
+use App\Support\ByteSizes;
+use App\Support\Files\StorageCheck;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\File;
 use Tests\OtherDisk;
 
 /*
@@ -43,4 +47,49 @@ test('a place that nobody checked is closed, and the line says the command', fun
     OtherDisk::settings();
 
     expect(storageLine()['problem'])->toContain('php artisan storage:check disk2');
+});
+
+test('a name that is wrong shows also when no other place is there', function () {
+    OtherDisk::settings(['STORAGE_PLACES' => 'Disk3']);
+
+    expect(config('filesystems.added_places'))->toBe([])->and(storageLine())->toMatchArray(['status' => 'warn'])->and(storageLine()['problem'])->toContain('STORAGE_PLACES has the name "Disk3"');
+});
+
+test('a database that does not answer has a line of its own, and stops no other check', function () {
+    StoragePlace::addGlobalScope('gone', static fn () => throw new RuntimeException('the database is gone'));
+    try {
+        expect(StorageCheck::applies())->toBeFalse()->and(storageLine())->toBeNull();
+    } finally {
+        StoragePlace::clearBootedModels();
+    }
+});
+
+test('a place that is open shows what will stop it: the disk of the server, a user without rights, little space', function () {
+    $root = OtherDisk::open();
+    chmod($root, 0555);
+    if (posix_geteuid() !== 0) {
+        expect(storageLine()['problem'])->toContain('takes no new file: the user of the application cannot write in');
+    }
+    chmod($root, 0755);
+
+    $folder = OtherDisk::onTheServer();
+    File::copyDirectory($root, $folder);
+    config()->set('filesystems.disks.disk2.root', $folder);
+    expect(storageLine()['problem'])->toContain('is open, and it is on the disk of the server')->and(StorageCheck::warning('disk2'))->toContain('New files fill the disk of the server.');
+});
+
+test('little free space is a warning with its number', function () {
+    OtherDisk::open();
+    $free = (int) disk_free_space(OtherDisk::root());
+
+    expect(StorageCheck::warning('disk2', $free + ByteSizes::GB))->toContain(' free. When it is full, it takes no new file.')->and(StorageCheck::warning('disk2', 1))->toBeNull();
+});
+
+test('a problem that this server found and that is over is in no line', function () {
+    OtherDisk::open();
+    $row = StoragePlace::query()->sole();
+    $row->update(['problem' => 'of an hour ago', 'problem_at' => now(), 'problem_from' => gethostname()]);
+    expect((string) StorageCheck::problem())->not->toContain('of an hour ago');
+    $row->update(['problem_from' => 'container-1']);
+    expect(StorageCheck::problem())->toContain('of an hour ago');
 });
