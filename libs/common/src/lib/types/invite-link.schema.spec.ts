@@ -62,6 +62,8 @@ describe('inviteLinkSchema (#1391)', () => {
       state: 'join',
     };
     expect(inviteLinkOpeningSchema.parse(opening)).toEqual(opening);
+    // A community without a free place (#1910)
+    expect(inviteLinkOpeningSchema.parse({ ...opening, is_full: true })).toEqual({ ...opening, is_full: true });
     expect(inviteLinkOpeningSchema.safeParse({ ...opening, state: 'unusable' }).success).toBe(false);
   });
 });

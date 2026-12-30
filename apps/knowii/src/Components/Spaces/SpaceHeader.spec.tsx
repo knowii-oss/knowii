@@ -6,7 +6,9 @@ import { AppDataProvider } from '@knowii/common';
 import { SpaceHeader } from './SpaceHeader';
 
 vi.mock('@/Components/Footer', () => ({ default: () => <p>The legal links</p> }));
-vi.mock('@/Components/Communities/JoinCommunity', () => ({ JoinCommunity: () => <p>The way to join</p> }));
+vi.mock('@/Components/Communities/JoinCommunity', () => ({
+  JoinCommunity: (props: { community: Community }) => <p>{props.community.is_full ? 'No free place' : 'The way to join'}</p>,
+}));
 vi.mock('@/Components/Notifications/SpaceLevelControl', () => ({ SpaceLevelControl: () => <p>The notifications</p> }));
 
 const community = { cuid: 'c1', name: 'Tests', slug: 'tests', is_member: false } as Community;
@@ -88,6 +90,15 @@ describe('the fold of the header of a chat', () => {
     // A phone has no footer under a chat
     expect(controlled[1]).toHaveTextContent('The legal links');
   });
+});
+
+it('gives the way to join whether the community has a free place (#1910)', () => {
+  render(
+    <AppDataProvider>
+      <SpaceHeader community={{ ...community, join_policy: 'open', is_full: true }} space={space} folds={false} />
+    </AppDataProvider>,
+  );
+  expect(screen.getByText('No free place')).toBeInTheDocument();
 });
 
 describe('who reads a space', () => {

@@ -2466,8 +2466,8 @@ export const knowiiApiClient = {
   },
   inviteLinks: {
     /**
-     * What an invite link opens, for the person who has it (#1391, ADR 0062): the community and the state. A link that does
-     * not work gives one error (404).
+     * What an invite link opens, for the person who has it (#1391, ADR 0062): the community, the state and `is_full`. A link
+     * that does not work gives one error (404).
      */
     open: (token: string): Promise<ApiResult<InviteLinkOpening>> =>
       apiRequest('get', inviteLinkTokenPath(token), inviteLinkOpeningSchema, couldNot('open the invite link')),

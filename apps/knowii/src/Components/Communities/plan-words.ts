@@ -94,20 +94,37 @@ const FULL: Record<PlanLimitName, string> = {
 };
 
 /**
+ * The two things of which a plan can have none. A community always has its owner, and a plan always has some storage
+ */
+const NO_PLACE: Partial<Record<PlanLimitName, { elsewhere: string; nowhere: string; stays: string }>> = {
+  spaces: {
+    elsewhere: 'New spaces are in the plan ',
+    nowhere: 'No plan of this site has a place for one more space. ',
+    stays: 'Every space that you have stays as it is.',
+  },
+  team: {
+    elsewhere: 'New admins and moderators are in the plan ',
+    nowhere: 'No plan of this site has a place for one more admin or moderator. ',
+    stays: 'Everybody who has a role keeps it.',
+  },
+};
+
+/**
  * The sentence under a limit: what it counts, or what happens near it and at it, with one thing to do. For the storage this is the
  * link to its files. Only the owner writes to the team of this site
  */
 export function limitHelp({ limit, used, most, of_the_plan: ofThePlan, state }: PlanLimit, plan: CommunityPlan, isOwner: boolean): string {
-  // A plan that has no place for one more does not help. WARNING: aligned with PlanRefusals::spaces(), and the words with its whatHelps() (PlanGateFilesTest)
+  // A plan that has no place for one more does not help. WARNING: aligned with planWithMore() of PlanRefusals, and the words with its whatHelps() (PlanGateFilesTest)
   const larger = plan.plans.find(({ limits }) => limits[limit] === null || limits[limit] > used);
   const sentences: string[] = [];
-  if (limit === 'spaces' && most === 0) {
+  const none = NO_PLACE[limit];
+  if (none !== undefined && most === 0) {
     // Nothing to be in use: the words of a refusal
     sentences.push(
       larger
-        ? `New spaces are in the plan ${planName(larger)}.`
-        : `No plan of this site has a place for one more space. ${isOwner ? 'Write' : 'The owner can write'} to the team of this site.`,
-      ...(used === 0 ? [] : ['Every space that you have stays as it is.']),
+        ? `${none.elsewhere}${planName(larger)}.`
+        : `${none.nowhere}${isOwner ? 'Write' : 'The owner can write'} to the team of this site.`,
+      ...(used === 0 ? [] : [none.stays]),
     );
   } else if (state === 'full') {
     sentences.push(limit === 'spaces' && used === 1 ? 'It stays as it is.' : FULL[limit]);

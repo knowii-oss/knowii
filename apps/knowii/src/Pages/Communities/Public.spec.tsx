@@ -134,6 +134,28 @@ describe('The public community page (#1485)', () => {
     );
   });
 
+  it.each([
+    ['a visitor', null],
+    ['a signed-in person', { cuid: 'u9' }],
+  ])('says to %s that a full community has no free place, and has no button and no sign-up (#1910)', (_, user) => {
+    page.user = user;
+    render(
+      <AppDataProvider>
+        <PublicCommunityPage
+          community={{ ...community, join_policy: 'open', is_full: true }}
+          spaceGroups={[] as SpaceGroup[]}
+          newestPosts={newestPosts}
+          nextEvents={[]}
+        />
+      </AppDataProvider>,
+    );
+
+    const slot = document.querySelector('[data-slot="join"]') as HTMLElement;
+    expect(within(slot).getByText('Tests is full at the moment. You can join when there is a place.')).toBeInTheDocument();
+    expect(within(slot).queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('link', { name: /Sign up/ })).toBeNull();
+  });
+
   it('shows no "Join" when the community is by invitation (#1486)', () => {
     page.user = { cuid: 'u9' };
     render(

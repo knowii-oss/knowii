@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import type { Community, JoinableCommunity, ToastMessage } from '@knowii/common';
 import { knowiiApiClient, LOGIN_URL, REGISTER_URL, USER_PROFILE_URL, useAppData, useTypedPage } from '@knowii/common';
@@ -19,6 +19,8 @@ import { NO_ACCESS_BY_INVITATION, PROGRAM_LINK_NOT_FOUND } from './no-access-tex
 
 // A label with the name of the community wraps at a phone width
 const WRAPPING_LABEL = 'h-auto min-h-10 max-w-full py-2 text-left whitespace-normal wrap-anywhere';
+// The sentence of a full community holds its name, which can be one long word
+const FULL_SENTENCE = 'text-sm wrap-anywhere';
 
 export interface JoinCommunityProps {
   community: Community | JoinableCommunity;
@@ -59,6 +61,9 @@ function joinToast(communityName: string, hidden: boolean, programNotFound: bool
  * when the member now reads it, else the page after the join opens (#1398), and the focus goes to that page: the button
  * is not there anymore.
  *
+ * When the plan of the community has no free place any more, the sentence of the server takes the place of the button (#1910): another
+ * press would not help.
+ *
  * The button stays enabled while it works (aria-busy and a guard): a disabled button loses the keyboard focus.
  */
 function JoinButton({ community, label, focusAfterJoin, fromProgramLink = false }: JoinCommunityProps) {
@@ -66,6 +71,12 @@ function JoinButton({ community, label, focusAfterJoin, fromProgramLink = false 
   const id = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The last place went while the page was open (#1910): the sentence stands in the place of the button, which had the focus
+  const [full, setFull] = useState<string | null>(null);
+  const fullSentence = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    fullSentence.current?.focus();
+  }, [full]);
   // The state of a click that is in flight: a second click or Enter does nothing
   const running = useRef(false);
   const noteId = `${id}-note`;
@@ -86,7 +97,7 @@ function JoinButton({ community, label, focusAfterJoin, fromProgramLink = false 
     setBusy(false);
     // The answer of a join can get lost: the next press learns that the person is a member, and goes on as after a join (#1883)
     if (!result.ok && !('landing' in result)) {
-      setError(result.message);
+      (result.isOfPlan ? setFull : setError)(result.message);
       return;
     }
     const { landing, hidden_from_member_list: hidden } = result.ok
@@ -117,6 +128,14 @@ function JoinButton({ community, label, focusAfterJoin, fromProgramLink = false 
       },
     });
   };
+
+  if (full !== null) {
+    return (
+      <p ref={fullSentence} tabIndex={-1} className={FULL_SENTENCE}>
+        {full}
+      </p>
+    );
+  }
 
   return (
     <div className={cn('flex max-w-full flex-col items-start gap-2', fromProgramLink && 'max-sm:w-full')}>
@@ -164,7 +183,7 @@ export function JoinCommunity({ community, label, focusAfterJoin, fromProgramLin
   }
 
   if (community.is_full === true) {
-    return <p className="text-sm">{fullInWords(community.name)}</p>;
+    return <p className={FULL_SENTENCE}>{fullInWords(community.name)}</p>;
   }
 
   if (!user) {

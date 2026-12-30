@@ -60,7 +60,7 @@ import type { InvitationGrants } from './InvitationGrantsPicker';
 import { InvitationGrantsPicker, NO_INVITATION_GRANTS } from './InvitationGrantsPicker';
 import { daysError, daysOf } from './AccessEnd';
 import { PLAN_REFUSAL_WORDS, planNoticeOf } from './plan-refusal-words';
-import { PlanRefusals } from './PlanRefusal';
+import { PlanRefusalAlert, PlanRefusals } from './PlanRefusal';
 import { INVITATION_EMAIL_ID, INVITATION_WORDS } from './invitation-words';
 import { wordsBesideFields } from '@/refusal-words';
 
@@ -154,6 +154,8 @@ export function CommunityMembersManager({
   });
   // They did not come: never a form that offers nothing without a word (#1595)
   const [choicesError, setChoicesError] = useState('');
+  // What the plan says about the role of the invitation, until another choice
+  const [teamRefusal, setTeamRefusal] = useState<PlanNotice | null>(null);
   const [retryingChoices, setRetryingChoices] = useState(false);
   const [choiceTries, setChoiceTries] = useState(0);
   const [grants, setGrants] = useState<InvitationGrants>(NO_INVITATION_GRANTS);
@@ -333,6 +335,7 @@ export function CommunityMembersManager({
   const { errors } = form.formState;
 
   const onInvite = form.handleSubmit(async (data) => {
+    setTeamRefusal(null);
     const lengthProblem = grants.accessGroups.length > 0 ? daysError(grants.length) : null;
     setGrantsError(lengthProblem ?? '');
     if (lengthProblem !== null) {
@@ -346,6 +349,12 @@ export function CommunityMembersManager({
     });
     if (!result.ok) {
       const beside = wordsBesideFields(result, (field, message) => {
+        if (field === 'role' && result.isOfPlan) {
+          // The box over the form has the number already, or the whole answer stands at the role
+          form.setError('role', { message: fullTeam ? INVITATION_WORDS.roleNeedsPlace : message });
+          setTeamRefusal(fullTeam ? null : planNoticeOf(result));
+          return true;
+        }
         if (field === 'email' || field === 'role') {
           form.setError(field, { message });
           return true;
@@ -359,9 +368,6 @@ export function CommunityMembersManager({
       });
       if (beside !== null) {
         showToast({ severity: 'error', summary: beside });
-      }
-      if (result.isOfPlan) {
-        onPlacesChanged?.();
       }
       return;
     }
@@ -476,7 +482,7 @@ export function CommunityMembersManager({
           icon={<FaUsers aria-hidden="true" />}
         />
         <CardBody className="flex flex-col gap-6">
-          <PlanRefusals notices={[full, fullTeam]} />
+          <PlanRefusals notices={[full, fullTeam]} inForm />
           {canInvite && (
             <form
               onSubmit={onInvite}
@@ -523,7 +529,11 @@ export function CommunityMembersManager({
                 />
               </div>
               {/* On a wide screen under the whole row: the sentence about the plan is longer than the list */}
-              <InputError id="invitation-role-error" className="sm:order-last sm:basis-full" message={errors.role?.message} />
+              {errors.role && teamRefusal ? (
+                <PlanRefusalAlert id="invitation-role-error" notice={teamRefusal} className="sm:order-last sm:basis-full" />
+              ) : (
+                <InputError id="invitation-role-error" className="sm:order-last sm:basis-full" message={errors.role?.message} />
+              )}
               <InvitationGrantsPicker
                 className="sm:mt-7"
                 accessGroups={grantChoices.accessGroups}
