@@ -51,7 +51,6 @@ type State struct {
 	FreeBytes int64 `json:"free_bytes"`
 	People    int   `json:"people"` // who are stored now
 	Away      bool  `json:"away"`   // the media server: nobody is stored until it is back
-	LeftOut   bool  `json:"left_out"`
 }
 
 // Options say what a recording needs.
@@ -79,6 +78,8 @@ type Recording struct {
 	why      Why
 	room     Room
 	allowed  Allowed // who may be stored. Empty at the start
+	entered  bool    // it was in the room
+	failed   bool    // it never was, and the set has forgotten it
 	start    time.Time
 	list     *list
 	sources  map[*source]struct{}
@@ -86,7 +87,6 @@ type Recording struct {
 	speakers []string                 // the sessions that speak
 	told     []string                 // the people whom the last line of the list names
 	ended    []string                 // files that are closed, and that the disk does not have for sure yet
-	leftOut  bool
 	refused  map[string]bool
 	askedAt  time.Time
 	lostAt   time.Time
@@ -113,7 +113,7 @@ func (r *Recording) Enter(ctx context.Context, connect Connect, token string) er
 	r.mu.Lock()
 	ended := r.phase != notInRoom // the room can end while the recorder comes in
 	if err == nil && !ended {
-		r.room, r.phase, r.askedAt = room, Ready, time.Now()
+		r.room, r.phase, r.entered, r.askedAt = room, Ready, true, time.Now()
 	}
 	r.mu.Unlock()
 	if err == nil && ended {
@@ -177,7 +177,7 @@ func (r *Recording) State() State {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.askedAt = time.Now()
-	s := State{State: r.phase, Why: r.why, Bytes: bytes, FreeBytes: r.free, People: len(people), LeftOut: r.leftOut, At: r.length}
+	s := State{State: r.phase, Why: r.why, Bytes: bytes, FreeBytes: r.free, People: len(people), At: r.length}
 	s.Away = !r.lostAt.IsZero() && (r.phase == Ready || r.phase == Running)
 	switch s.State {
 	case Running:
@@ -220,8 +220,11 @@ func (r *Recording) Stop(why Why) State {
 		os.Remove(r.Folder) // nothing is in it
 	}
 	r.mu.Lock()
-	// Its last state is kept for a long time, and the room behind it is large
+	// Its last state is kept for a long time. The room behind it is large, and the list has people
 	r.phase, r.room, r.clocks = Stopped, nil, map[string]*clock.Person{}
+	if r.entered {
+		r.allowed.People = nil
+	}
 	r.mu.Unlock()
 	r.Log("stop", string(why))
 	close(r.done)
@@ -237,7 +240,7 @@ func (r *Recording) Changed() {
 	defer r.choosing.Unlock()
 	r.mu.Lock()
 	// Without the media server nobody knows who is in the room, and the packets can still come.
-	running, lost, room, leftOut, allowed := r.phase == Running, !r.lostAt.IsZero(), r.room, r.leftOut, r.allowed
+	running, lost, room, allowed := r.phase == Running, !r.lostAt.IsZero(), r.room, r.allowed
 	r.mu.Unlock()
 
 	people := map[string]Person{}
@@ -266,15 +269,7 @@ func (r *Recording) Changed() {
 	}
 	for _, p := range people {
 		for _, o := range p.Offers {
-			may := allowed.may(p, o)
-			room.Want(p.Session, o.ID, may)
-			if !may && o.Kind == track.Microphone && !o.Muted && !leftOut {
-				leftOut = true
-				r.mu.Lock()
-				r.leftOut = true
-				r.mu.Unlock()
-				r.list.add(leftOutLine{"left_out", r.nowMs()})
-			}
+			room.Want(p.Session, o.ID, allowed.may(p, o))
 		}
 	}
 	if lost { // the same people come back, and their clocks stay

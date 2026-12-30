@@ -1,5 +1,4 @@
 {"type":"start","version":1,"recording":"recording0001","started_at":"2026-12-28T18:02:29.813Z"}
-{"type":"left_out","at":0}
 {"type":"track","track":"t6","person":"p1","kind":"microphone","at":125}
 {"type":"track","track":"t4","person":"p1","kind":"screen","at":51}
 {"type":"file","file":"t6-1.mkv","track":"t6","codec":"opus","from":125}

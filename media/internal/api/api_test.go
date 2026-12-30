@@ -6,11 +6,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/knowii-oss/knowii/media/internal/recording"
+	"github.com/knowii-oss/knowii/media/internal/track"
 )
 
 const secret = "a-secret-of-this-test-that-is-long-enough"
@@ -28,7 +31,8 @@ type stage struct {
 	fail   error
 	free   int64
 	token  string
-	enters chan struct{} // when it is there, the recorder is in the room only after it closes
+	room   recording.Room // another one than emptyRoom
+	enters chan struct{}  // when it is there, the recorder is in the room only after it closes
 }
 
 func newStage(t *testing.T) *stage {
@@ -39,6 +43,9 @@ func newStage(t *testing.T) *stage {
 			s.token = token
 			if s.enters != nil {
 				<-s.enters
+			}
+			if s.room != nil {
+				return s.room, s.fail
 			}
 			return emptyRoom{}, s.fail
 		}}
@@ -96,7 +103,7 @@ func TestALifeOfARecording(t *testing.T) {
 	s.expect("PUT", path+"/people", nobody, 409, `{"error":"newer"}`)
 	s.expect("PUT", path+"/people", `{"number":2,"people":[]}`, 409, `{"error":"number"}`)
 	s.expect("POST", path+"/start", good, 200, `"state":"recording"`)
-	s.expect("GET", path, "", 200, `"people":0,"away":false,"left_out":false`)
+	s.expect("GET", path, "", 200, `"people":0,"away":false}`)
 	s.expect("POST", path+"/stop", "", 200, `"state":"stopped","why":"asked"`)
 	s.expect("POST", path+"/stop", "", 200, `"state":"stopped","why":"asked"`)
 	s.expect("GET", path, "", 200, `"why":"asked"`)
@@ -251,4 +258,59 @@ func TestTheHealthOfADiskThatIsAway(t *testing.T) {
 	s := newStage(t)
 	s.api.Mark = func() (string, error) { return "", os.ErrPermission }
 	s.expect("GET", "/health", "", 500, `{"error":"disk"}`)
+}
+
+// fullRoom has Ann with all that a person can send, and keeps what the recorder asks for.
+type fullRoom struct {
+	emptyRoom
+	mu    sync.Mutex
+	asked []string
+}
+
+func (f *fullRoom) People() []recording.Person {
+	return []recording.Person{{Session: "PA_a", ID: "ann", Offers: []recording.Offer{
+		{ID: "TR_mic", Kind: track.Microphone}, {ID: "TR_cam", Kind: track.Camera}, {ID: "TR_scr", Kind: track.Screen}, {ID: "TR_snd", Kind: track.ScreenSound},
+	}}}
+}
+
+func (f *fullRoom) Want(_, offer string, yes bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if yes {
+		f.asked = append(f.asked, offer)
+	}
+}
+
+// Each word of an entry lets the recorder store that source, and no other one.
+func TestEachWordOfAnEntry(t *testing.T) {
+	for entry, want := range map[string][]string{
+		`"microphone":true`:             {"TR_mic"},
+		`"camera":true`:                 {"TR_cam"},
+		`"screens":["TR_scr"]`:          {"TR_scr"},
+		`"screens":["TR_scr","TR_snd"]`: {"TR_scr", "TR_snd"},
+		`"microphone":false`:            nil,
+	} {
+		s, room := newStage(t), &fullRoom{}
+		s.room = room
+		path := "/recordings/" + id
+		s.expect("POST", path+"/start", good, 201, "ready")
+		s.expect("POST", path+"/store", `{"list":0}`, 200, "recording")
+		s.expect("PUT", path+"/people", `{"number":1,"people":[{"session":"PA_a","person":"ann",`+entry+`}]}`, 200, "1")
+		if !slices.Equal(room.asked, want) {
+			t.Errorf("%s: %v, want %v", entry, room.asked, want)
+		}
+	}
+}
+
+func TestAListHasLimits(t *testing.T) {
+	s := newStage(t)
+	path := "/recordings/" + id
+	s.expect("POST", path+"/start", good, 201, "ready")
+	people := make([]string, 201)
+	for i := range people {
+		people[i] = fmt.Sprintf(`{"session":"PA_%d","person":"ann"}`, i)
+	}
+	s.expect("PUT", path+"/people", `{"number":1,"people":[`+strings.Join(people, ",")+`]}`, 422, "field")
+	s.expect("PUT", path+"/people", `{"number":1,"people":[{"session":"PA_a","person":"ann","screens":["a","b","c","d","e"]}]}`, 422, "field")
+	s.expect("PUT", path+"/people", `{"number":1,"people":[`+strings.Join(people[:200], ",")+`]}`, 200, "1")
 }

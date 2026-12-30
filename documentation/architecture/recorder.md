@@ -9,7 +9,7 @@ This page is the contract between the recorder and the application: the calls, t
 ## What it does and what it does not
 
 1. It enters a room as a hidden participant, with a place that the application signs (`MediaServer::signRecorder`). It never has the secret of the media server. Nobody in the room gets its name or what it writes on its own place. The media server tells everybody one thing: that a recorder is in the room (`active_recording`, `isRecording` in the browser). This is so from `start` on, also while nothing is stored, so the mark "Recorded" never follows it.
-2. It stores a track only while the last list of our server has it (`people`, below). A recording begins with an empty list, so nobody is stored without one. A new list counts at once: every packet of somebody who is not in it is thrown away on arrival. The recorder reads no answer from the media server. When the connection to the media server is away, nobody is stored until it is back and the recorder knows again who is in the room. It takes a list in that time too. The state says `away`, and the list has a `gap`. The recorder notices a silent connection within about 5 seconds.
+2. It stores a track only while the last list of our server has it (`people`, below). A recording begins with an empty list, so nobody is stored without one. A new list counts at once: every packet of somebody who is not in it is thrown away on arrival. The recorder reads no answer from the media server. When the connection to the media server is away, nobody is stored until it is back and the recorder knows again who is in the room. It takes a list in that time too. The state says `away`, and the list has a `gap`. The recorder notices a silent connection within about 5 seconds, and within about 15 when only one direction is silent. A new list counts at once in that time too. **The recorder says nothing about people who are not stored**: not in its state, not in its log and not in its files. The application knows the answers, and decides what the replay says.
 3. It writes the tracks as they arrive and decodes nothing. The film is made after the session.
 4. It decides nothing else. The application starts it, asks it and stops it. The recorder never calls the application.
 5. It knows a person by the identifier in the room only, and its log names nobody: a line has the identifier of the recording and what happened.
@@ -48,10 +48,10 @@ HTTP and JSON on port 8090, inside the network `media` only. Every call needs `A
 4. **`start` and `store` are two calls**, so that the application shows the mark "Recorded" between them. A recorder that does not come never shows a mark, and nothing is stored before the mark.
 5. The answers are small. The application takes no answer above 16 KB.
 6. **`people` is the whole list, each time.** An entry has `session` (the connection on the media server, its `sid`), `person`, `microphone` and `camera` (true or false), and `screens`: the ids of the tracks of a shared screen and of its sound. The connection and the person must both be the ones of the room. An entry that nobody in the room has yet is kept, and changes nothing.
-7. The highest `number` counts, in whatever order the lists come. `newer`: a list with a higher number counts already. `number`: this number belongs to another list. The same list with the same number can come twice. `field`: a number below 1, a connection that is there twice, a name that is not 1 to 64 letters, digits, `_` or `-`, more than 200 connections, a field that the recorder does not know. After 400, 413 and 422 the list of before counts.
+7. **The highest `number` of an identifier counts**, in whatever order the lists come, also after a `start` that failed: the next `start` of this identifier begins with the last list. The recorder keeps it for ten minutes after the failure. `newer`: a list with a higher number counts already. `number`: this number belongs to another list. The same list with the same number can come twice, and the order of its people and of their screens says nothing. `field`: a number below 1, a connection that is there twice, a name that is not 1 to 64 letters, digits, `_` or `-`, more than 200 connections, more than 4 tracks in `screens`, a field that the recorder does not know. After 400, 413 and 422 the list of before counts.
 8. After 200, `newer`, `number`, `ended` and `unknown`, nothing is stored of a person who is not in the list that counts, and their files are closed. No answer, or another answer, confirms nothing.
 9. `people` does not wait until the recorder is in the room, and it is no call that keeps the recording alive.
-10. `store` names the number of the list that the application begins with. `list`: the recorder does not have it yet, or a newer one.
+10. `store` names the number of the list that the application begins with. **This number is taken after `start` has answered**, so that the recording begins with the answers of that moment. `list`: the recorder does not have it yet, or a newer one. `{"list": 0}` means "without a list": it stores from now on, and nobody until the first list.
 11. `disk_mark` is the content of the file `.mark` in the volume. The application reads the same file, and so knows that both have the same volume.
 
 The state:
@@ -65,7 +65,6 @@ The state:
 | `free_bytes` | The free space of the disk, at the last look                                                              |
 | `people`     | How many people are stored now                                                                            |
 | `away`       | The recorder has no connection to the media server, or does not know again who is there. Nobody is stored |
-| `left_out`   | Somebody who is not stored had the microphone on                                                          |
 
 It stops by itself, and says why:
 
@@ -105,14 +104,13 @@ The volume `media-work` holds the folder `recordings/<id>/` with the list, `list
 | `stored`    | `at`, `files`: a list of `file`, `to` and `bytes`                                                                                                  | Every 5 seconds: what is safe on the disk. It is the end of a file that has no `file_end` |
 | `off`, `on` | `track`, `at`                                                                                                                                      | A microphone or a camera goes off, and on again                                           |
 | `speaking`  | `at`, `people`                                                                                                                                     | Who speaks from this moment on. Only people who are stored                                |
-| `left_out`  | `at`                                                                                                                                               | Once: somebody who is not stored had the microphone on. Without a name                    |
 | `gap`       | `from`, `to`                                                                                                                                       | The recorder had no connection to the room, and stored nobody                             |
 | `refused`   | `person`, `kind`, `cause`, `at`                                                                                                                    | A track that it cannot store: another codec, or too many tracks                           |
 | `track_end` | `track`, `at`, and numbers about the connection                                                                                                    | A track ends                                                                              |
 | `stop`      | `at`, `why`                                                                                                                                        | The recording ends. A line `stored` can still follow                                      |
 
 1. A new type or a new field keeps the version, and a reader passes over what it does not know. When a line gets another meaning, the version changes.
-2. **No line says that a person said no, came or left**, and none says that a list came. A person who takes the yes back is a `track_end`, like a person who turns the camera off.
+2. **No line says that a person said no, came or left**, and none says that a list came or that somebody is not stored. A person who takes the yes back is a `track_end`, like a person who turns the camera off.
 3. The list names the people who are stored, so it lives and goes with the files.
 
 The list of four hours with twelve people who talk, mute and share takes about 9 MB in 47,000 lines. `App\Support\Rooms\RecordingList::read()` reads it, and never fails because of what a list holds:

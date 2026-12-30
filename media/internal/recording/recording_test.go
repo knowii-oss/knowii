@@ -276,7 +276,7 @@ func TestOnlyAYesIsStored(t *testing.T) {
 				if want := []string{"session0/o true"}; !slices.Equal(s.room.asked, want) {
 					t.Errorf("the recorder asked for %v", s.room.asked)
 				}
-				if state := s.r.State(); state.People != 1 || state.LeftOut != (kind == track.Microphone) {
+				if state := s.r.State(); state.People != 1 {
 					t.Errorf("%+v", state)
 				}
 				s.r.Stop(Asked)
@@ -362,7 +362,7 @@ func TestAYesThatBecomesANo(t *testing.T) {
 				before, _ := os.ReadFile(filepath.Join(s.folder, ListName))
 				s.room.events.Speaking([]string{"s1"})
 				s.wait(8 * time.Second)
-				if state := s.r.State(); state.People != 0 || !state.LeftOut {
+				if state := s.r.State(); state.People != 0 {
 					t.Errorf("after the no: %+v", state)
 				}
 				if speaking := s.lines("speaking"); len(speaking) != 0 {
@@ -478,7 +478,7 @@ func TestTheListOfAWholeRecording(t *testing.T) {
 			}
 		}
 		slices.Sort(kinds)
-		want := "file file file_end file_end left_out off on speaking speaking start stop stored stored track track track_end track_end"
+		want := "file file file_end file_end off on speaking speaking start stop stored stored track track track_end track_end"
 		if got := strings.Join(kinds, " "); got != want {
 			t.Errorf("the lines: %s", got)
 		}
@@ -508,9 +508,6 @@ func TestAMicrophoneThatIsOffFromTheStart(t *testing.T) {
 		s.room.set("s1", "ann", yes, microphone(true))
 		s.room.set("s2", "bob", "", microphone(true))
 		s.wait(3 * time.Second)
-		if s.r.State().LeftOut {
-			t.Error("somebody whose microphone is off is not left out")
-		}
 		s.r.Stop(Asked)
 		if off := s.lines("off"); len(off) != 1 {
 			t.Errorf("%v", off)

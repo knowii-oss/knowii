@@ -62,7 +62,7 @@ test('a recording begins and goes on', function () {
     // The files are safe on the disk every five seconds
     sleep(13);
 
-    expect($recorder->state(FORCED_RECORDING))->phase->toBe(KnowiiRecorderPhase::Recording)->people->toBe(1)->hadPeopleLeftOut->toBeTrue()
+    expect($recorder->state(FORCED_RECORDING))->phase->toBe(KnowiiRecorderPhase::Recording)->people->toBe(1)
         ->bytes->toBeGreaterThan(10_000);
 })->skip(fn (): bool => getenv('ROOMS_TEST_RECORDER_URL') === false, 'No recorder: run bash tools/test/rooms.sh');
 
@@ -72,7 +72,7 @@ test('after the force, the list and the files hold what was safe, and only of th
     $list = RecordingList::read(FORCED_RECORDING);
 
     expect($list->isComplete())->toBeFalse()
-        ->and([$list->isMissing, $list->isNewer, $list->end, $list->hadPeopleLeftOut])->toBe([false, false, null, true])
+        ->and([$list->isMissing, $list->isNewer, $list->end])->toBe([false, false, null])
         ->and($list->lengthMs)->toBeGreaterThan(9_000)
         ->and(array_unique(array_column($list->parts, 'person')))->toBe([FORCED_YES])
         ->and(array_values(array_unique(array_map(static fn (RecordingPart $part): string => $part->source->name, $list->parts))))->toContain('Microphone');

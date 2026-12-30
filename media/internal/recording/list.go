@@ -84,10 +84,6 @@ type (
 		At     int64    `json:"at"`
 		People []string `json:"people"`
 	}
-	leftOutLine struct {
-		Type string `json:"type"`
-		At   int64  `json:"at"`
-	}
 	gapLine struct {
 		Type string `json:"type"`
 		From int64  `json:"from"`
