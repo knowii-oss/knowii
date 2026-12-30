@@ -56,7 +56,8 @@ final readonly class PlanGate
 
     /**
      * The same for an action that counts what is there: with and without plans, two of them come one after the other, so the second one
-     * counts the row of the first one. A post and a comment do not wait
+     * counts the row of the first one. A post and a comment do not wait. An invitation and an invite link take it, and the removal of a
+     * member too: a person who joins at that moment is a member already, or finds the block of the removal
      */
     public static function lockToCount(Community $community): self
     {

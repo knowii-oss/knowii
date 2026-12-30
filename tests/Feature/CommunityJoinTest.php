@@ -451,7 +451,7 @@ test('each join reads the marks in its transaction: after the lock of the commun
     DB::listen(function (QueryExecuted $query) use (&$steps) {
         $sql = strtolower($query->sql);
         $step = match (true) {
-            str_contains($sql, 'from "communities"') && (str_ends_with($sql, 'for no key update') || str_ends_with($sql, 'for key share')) => 'lock the community',
+            str_contains($sql, 'from "communities"') && preg_match('/ for (no key update|update|key share)$/', $sql) === 1 => 'lock the community',
             str_starts_with($sql, 'insert into "community_members"') => 'insert the membership',
             str_contains($sql, 'from "access_groups"') && str_contains($sql, '"for_new_members"') && str_ends_with($sql, 'for share') => 'read the marks',
             str_starts_with($sql, 'insert into "access_group_members"') => 'give the groups',
