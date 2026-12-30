@@ -87,7 +87,11 @@ const allRights = {
   canRemoveMembersForContent: true,
 };
 
-function renderManager(currentRole: CommunityRole, permissions: Omit<typeof allRights, 'canRemoveMembersForContent'> = allRights) {
+function renderManager(
+  currentRole: CommunityRole,
+  permissions: Omit<typeof allRights, 'canRemoveMembersForContent'> = allRights,
+  more: Partial<React.ComponentProps<typeof CommunityMembersManager>> = {},
+) {
   const manager = (refreshKey: number) => (
     <AppDataProvider>
       <CommunityMembersManager
@@ -96,6 +100,7 @@ function renderManager(currentRole: CommunityRole, permissions: Omit<typeof allR
         currentRole={currentRole}
         permissions={permissions}
         refreshKey={refreshKey}
+        {...more}
       />
       <Toaster />
     </AppDataProvider>
@@ -146,6 +151,52 @@ describe('CommunityMembersManager', () => {
     const row = (await screen.findByText('old@example.com')).closest('li') as HTMLElement;
     expect(badgeWith('Expired', row)).toHaveClass('border-border-strong');
     expect(badgesWith('Expired')).toHaveLength(1);
+  });
+
+  it('says over the form that nobody new can join, and at the invitations that nobody can accept one (#1910)', async () => {
+    const message =
+      'All 5 places for members are in use. Nobody new can join, and everybody who is in stays. For more, you need a larger plan.';
+    renderManager('owner', allRights, { full: { message, plan_url: '/tests/plan' } });
+    await screen.findByText('grace@example.com');
+
+    const part = within(screen.getByRole('region', { name: 'Members' }));
+    expect(part.getByText(message)).toBeInTheDocument();
+    expect(part.getByRole('link', { name: 'See the plans' })).toHaveAttribute('href', '/tests/plan');
+    // To invite somebody still works
+    expect(part.getByRole('button', { name: 'Invite' })).toBeEnabled();
+    expect(within(screen.getByRole('region', { name: 'Pending invitations' })).getByText(INVITATION_WORDS.pendingFull)).toBeInTheDocument();
+  });
+
+  it('says nothing at the invitations of a full community when there is none, or when there is a place', async () => {
+    vi.spyOn(knowiiApiClient.communities.invitations, 'list').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: page<CommunityInvitation>([]),
+    });
+    renderManager('owner', allRights, { full: { message: 'Full' } });
+    expect(await screen.findByText('No pending invitations')).toBeInTheDocument();
+    expect(screen.queryByText(INVITATION_WORDS.pendingFull)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'See the plans' })).toBeNull();
+  });
+
+  it('asks for the places again after a removal, and not after one that failed', async () => {
+    const onPlacesChanged = vi.fn();
+    const remove = vi
+      .spyOn(knowiiApiClient.communities.members, 'remove')
+      .mockResolvedValueOnce({ ok: false, status: 500, message: 'Not removed', errors: {} })
+      .mockResolvedValueOnce({ ok: true, message: '', data: undefined });
+    renderManager('owner', allRights, { onPlacesChanged });
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove Ursula' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Remove Ursula?' });
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'For another reason' }));
+    const confirm = () => userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    await confirm();
+    await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Remove' })).toBeEnabled());
+    expect(onPlacesChanged).not.toHaveBeenCalled();
+    await confirm();
+    await waitFor(() => expect(onPlacesChanged).toHaveBeenCalledTimes(1));
+    expect(remove).toHaveBeenCalledTimes(2);
   });
 
   it('leaves the focus where it is without that address', async () => {

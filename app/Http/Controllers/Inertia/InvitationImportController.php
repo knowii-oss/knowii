@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Inertia;
 
 use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiPlanGate;
 use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\InvitationImport;
@@ -10,6 +11,8 @@ use App\Models\User;
 use App\Support\CommunityRoles;
 use App\Support\InvitationImports\InvitationImports;
 use App\Support\MemberTagsOfMembers;
+use App\Support\PlanGate;
+use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Http\Resources\Json\ResourceCollection;
@@ -59,7 +62,7 @@ class InvitationImportController extends Controller
     /**
      * WARNING: aligned with the props of the two pages
      *
-     * @return array{community: JsonResource, currentRole: string, permissions: array<string, bool>, accessGroups: array<int, array{cuid: string, name: string}>, memberTags: ResourceCollection|array{}, userCuid: string}
+     * @return array{community: JsonResource, currentRole: string, permissions: array<string, bool>, accessGroups: array<int, array{cuid: string, name: string}>, memberTags: ResourceCollection|array{}, userCuid: string, closed_gates?: Closure}
      */
     private function props(Request $request, Community $community): array
     {
@@ -85,6 +88,8 @@ class InvitationImportController extends Controller
                 : [],
             'memberTags' => $canGiveTags ? MemberTagsOfMembers::ofCommunity($community, $user)->toResourceCollection() : [],
             'userCuid' => $user->cuid,
+            // Nobody new can join (#1910): the person reads it before they send
+            ...PlanGate::closed($community, $user, KnowiiPlanGate::Members),
         ];
     }
 }

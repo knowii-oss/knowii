@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -34,10 +35,10 @@ beforeEach(() => {
   vi.mocked(router.visit).mockClear();
 });
 
-const renderPage = () =>
+const renderPage = (changes: Partial<ComponentProps<typeof InvitationImportsIndexPage>> = {}) =>
   render(
     <AppDataProvider>
-      <InvitationImportsIndexPage {...pageProps} />
+      <InvitationImportsIndexPage {...pageProps} {...changes} />
     </AppDataProvider>,
   );
 
@@ -104,6 +105,22 @@ describe('the page "Invite from a file" (#1390)', () => {
     expect(screen.getByLabelText(INVITATION_WORDS.fileLabel)).toHaveFocus();
     expect(router.visit).not.toHaveBeenCalled();
     expect(await axeViolations()).toEqual([]);
+  });
+
+  it('says when the community is full, with the way to the plan of who can see it (#1910)', () => {
+    const message = 'All 5 places for members are in use.';
+    const { unmount } = renderPage({ closed_gates: { members: { message, plan_url: '/tests/plan' } } });
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See the plans' })).toHaveAttribute('href', '/tests/plan');
+    unmount();
+
+    const { unmount: leave } = renderPage({ closed_gates: { members: { message } } });
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'See the plans' })).toBeNull();
+    leave();
+
+    renderPage({ closed_gates: null });
+    expect(screen.queryByText(message)).toBeNull();
   });
 
   it('lists the earlier imports in words, each a link, and loads more', async () => {
