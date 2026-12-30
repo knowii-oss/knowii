@@ -1279,7 +1279,7 @@ docker compose -f compose.production.yaml up -d --wait
 docker compose -f compose.production.yaml exec app php artisan storage:check disk2
 ```
 
-The first command prints nothing when the file is right. The last one writes, reads and deletes a small file and one of 32 MB, and says for example `The place "disk2" is open: 1.8 TB, 1.7 TB free.` Look at the size: it is the one of the new disk. When something is wrong, it says what, and what to do. Nothing goes to the disk yet.
+The first command prints nothing when the file is right. The last one writes, reads and deletes a small file and one of 32 MB, and says for example `The place "disk2" is open: 1843 GB, 1741 GB free. It took a file of 32 MB in 0.3 seconds.` Look at the size: it is the one of the new disk, here of 1.8 TB. When something is wrong, it says what, and what to do. Nothing goes to the disk yet.
 
 **4. Send the files of new communities there.** Add these lines to `.env`, and make the containers again:
 

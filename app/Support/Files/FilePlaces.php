@@ -203,7 +203,7 @@ final class FilePlaces
             }
         }
 
-        throw StorageUnavailableException::toOpen($place, $state->tell()->problem ?? "The place \"{$place}\" does not give the file {$path}.");
+        throw StorageUnavailableException::toOpen($place, $state->tell()->problem ?? "The place \"{$place}\" is open, and it does not give the file {$path}. Look at its disk with dmesg, at the rights of this file and its folders, and for a link in its path.");
     }
 
     /**
@@ -268,7 +268,7 @@ final class FilePlaces
         $folder = self::folderOf($place);
         // A folder that is not there has an empty list only when this is sure
         if (! $state->knows || $folder?->holds($path) === false || ($folder !== null && ! is_dir($folder->root.'/'.$path) && ! $folder->isWithout($path))) {
-            throw StorageUnavailableException::toOpen($place, $state->tell()->problem ?? "The place \"{$place}\" does not give the list of {$path}");
+            throw StorageUnavailableException::toOpen($place, $state->tell()->problem ?? "The place \"{$place}\" is open, and it does not give the list of {$path}. Look at its disk with dmesg, and at the rights of this folder.");
         }
 
         return Storage::disk($place);

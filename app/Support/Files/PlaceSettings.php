@@ -14,7 +14,7 @@ final readonly class PlaceSettings
 {
     /**
      * The folder below `storage/` that has one folder for each added place. WARNING: aligned with compose.production.yaml, the
-     * Dockerfile, the Caddyfile and SELF_HOSTING.md
+     * Dockerfile and SELF_HOSTING.md
      */
     public const string FOLDER = 'places';
 

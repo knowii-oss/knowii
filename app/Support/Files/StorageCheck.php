@@ -26,7 +26,7 @@ final class StorageCheck
     {
         return config()->array('filesystems.added_places', []) !== [] || self::settings() !== []
             // The settings can be gone while files are still at a place
-            || rescue(static fn (): bool => PlacesOfNewCommunities::problems() !== [] || StoragePlace::query()->exists(), false, false);
+            || rescue(static fn (): bool => PlacesOfNewCommunities::problems() !== [] || self::left() !== [], false, false);
     }
 
     /**
@@ -53,10 +53,8 @@ final class StorageCheck
                 $problems[] = "At {$row->problem_at->toDateTimeString()}, {$row->problem_from} found another state than this container: {$row->problem} When it is repaired, php artisan storage:check {$name} takes this line away.";
             }
         }
-        foreach (PlacesInUse::all() as $name => $use) {
-            if (! FilePlaces::has((string) $name)) {
-                $problems[] = "The place \"{$name}\" is not in the settings, and ".PlacesInUse::inWords($use).' '.($use['files'] + $use['communities'] === 1 ? 'names' : 'name').' it. Write it in STORAGE_PLACES again.';
-            }
+        foreach (self::left() as $name => $use) {
+            $problems[] = "The place \"{$name}\" is not in the settings, and ".PlacesInUse::inWords($use).' '.($use['files'] + $use['communities'] === 1 ? 'names' : 'name').' it. Write it in STORAGE_PLACES again.';
         }
 
         return $problems === [] ? null : implode(' Also: ', array_map(static fn (string $problem): string => preg_match('/[.?!]\z/', $problem) === 1 ? $problem : $problem.'.', $problems));
@@ -78,6 +76,16 @@ final class StorageCheck
             $free !== null && $free < $enough => "The place \"{$name}\" has ".ByteSizes::inWords($free).' free. When it is full, it takes no new file.',
             default => null,
         };
+    }
+
+    /**
+     * The places that left the settings while something names them
+     *
+     * @return array<string, array{files: int, bytes: int, communities: int}>
+     */
+    private static function left(): array
+    {
+        return array_filter(PlacesInUse::all(), static fn (int|string $name): bool => ! FilePlaces::has((string) $name), ARRAY_FILTER_USE_KEY);
     }
 
     /**

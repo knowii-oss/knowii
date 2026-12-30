@@ -160,7 +160,7 @@ STORAGE_FILMS=archive
 
 1. `storage:check archive --take` opens a place of the last three lines. It says first how many of the files that the rows name are there ("1,198 of 1,204"), and asks. It refuses when another place of this instance has the same mark.
 2. On a disk of the server, the mark is read before each write, each delete and each list. At a service, `storage:settle` reads it every 5 minutes, and the writers use that answer when it is for the endpoint and the bucket of the settings. Another pair has no answer yet, so nothing is written.
-3. The three places of today have no mark: they are folders of one volume, and an instance without settings stays as it is. The check looks for a new mark in these folders too, so a place that leads back to them stays closed.
+3. The three places of today have no mark: they are folders of one volume, and an instance without settings stays as it is. The check compares the real folders and their disks, so a place that leads back to them stays closed.
 4. A trial copy that keeps the address of the real instance gets a key that can only read, or no settings for the place. The guide says it at "Restore".
 
 ## 4. How a reader gets a file

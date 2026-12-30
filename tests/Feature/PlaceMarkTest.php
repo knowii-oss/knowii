@@ -12,9 +12,11 @@ use App\Models\Replay;
 use App\Models\Space;
 use App\Models\StoragePlace;
 use App\Support\Files\FilePlaces;
+use App\Support\Files\PlacedFile;
 use App\Support\Files\PlaceFolder;
 use App\Support\Files\PlaceMark;
 use App\Support\Files\PlaceState;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Filesystem\LocalFilesystemAdapter;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -192,8 +194,67 @@ test('a file that is there and that the disk does not give is no empty answer, a
         $this->get($path, ['Accept' => 'application/json'])->assertStatus(503)->assertJsonPath('metadata.reason', 'storage_unavailable');
     }
     $this->artisan('communities:export', ['slug' => $this->c['community']->slug])
-        ->expectsOutputToContain('The place "disk2" does not give the file '.$this->file->path.'. Look at the place with php artisan storage:check disk2, then start the export again.')->assertFailed();
+        ->expectsOutput('The export stopped, and there is no export file: it needs files that are at the place "disk2". The place "disk2" is open, and it does not give the file '.$this->file->path
+            .'. Look at its disk with dmesg, at the rights of this file and its folders, and for a link in its path. Repair this first, then start the export again.')->assertFailed();
     array_map(static fn (string $path): bool => chmod($path, 0600), $paths);
+});
+
+test('an export stops when a disk goes away after its films were found, and writes no file', function () {
+    DB::table('course_materials')->delete();
+    DB::table('replays')->where('id', $this->goneFilm->id)->delete();
+    // The export looks at the disk for the film, and goes on with other rows: the disk leaves then, before the archive takes the film
+    [$isFound, $isAway] = [false, false];
+    DB::listen(static function (QueryExecuted $query) use (&$isFound, &$isAway): void {
+        if (str_contains($query->sql, 'storage_places')) {
+            $isFound = true;
+        } elseif ($isFound && ! $isAway) {
+            $isAway = true;
+            OtherDisk::goAway();
+        }
+    });
+    Log::spy();
+
+    $this->artisan('communities:export', ['slug' => $this->c['community']->slug, '--with-films' => true])
+        ->expectsOutputToContain('it needs files that are at the place "disk2". The place "disk2" is closed: this is not the place that holds your files')->assertFailed();
+    expect(Storage::disk('local')->allFiles('exports'))->toBe([]);
+    Log::shouldHaveReceived('warning')->withArgs(static fn (string $message, array $context = []): bool => $message === 'An export stopped at a place that is closed' && $context['place'] === 'disk2');
+});
+
+test('a disk that gives a part of a file gives no copy', function () {
+    $whole = Storage::disk('disk2');
+    $part = Mockery::mock($whole)->makePartial();
+    $part->shouldReceive('readStream')->andReturnUsing(static function () {
+        $stream = fopen('php://memory', 'w+b');
+        fwrite($stream, 'half');
+        rewind($stream);
+
+        return $stream;
+    });
+    $copy = OtherDisk::folder().'/copy';
+
+    expect(fn () => (new PlacedFile($part, 'disk2', (string) $this->file->path))->copyTo($copy))->toThrow(StorageUnavailableException::class);
+    $gone = Mockery::mock($whole)->makePartial();
+    $gone->shouldReceive('readStream')->andReturnNull();
+    expect(fn () => (new PlacedFile($gone, 'disk2', (string) $this->file->path))->copyTo($copy))->toThrow(StorageUnavailableException::class);
+    (new PlacedFile($whole, 'disk2', (string) $this->file->path))->copyTo($copy);
+    expect(md5_file($copy))->toBe(md5_file(OtherDisk::root().'/'.$this->file->path));
+});
+
+test('the comparison names the files of a delete that the disk did not see, and says at night what it did not compare', function () {
+    // Somebody deletes a file while the disk is away
+    OtherDisk::goAway();
+    $this->deleteJson(placeMaterialPath($this->course, $this->file))->assertNoContent();
+    DB::table('course_materials')->delete();
+    DB::table('replays')->where('id', $this->goneFilm->id)->delete();
+    Log::spy();
+    $this->travel(2)->days();
+    $this->artisan('storage:compare')->expectsOutputToContain('Not compared: disk2. The place "disk2" is closed')->assertExitCode(1);
+    Log::shouldHaveReceived('warning')->withArgs(static fn (string $message, array $context): bool => $message === 'The storage and the files were not compared at each place' && str_contains($context['disk2'], 'is closed'));
+    Log::shouldNotHaveReceived('info', ['The storage and the files are the same']);
+
+    OtherDisk::comeBack();
+    $this->artisan('storage:compare')->expectsOutput('Files without a row at the place "disk2":')->expectsOutput('  '.$this->file->path)->assertSuccessful();
+    expect(app(ComparesStorage::class)->compare()['at_added_places'])->toBe(['disk2' => [$this->file->path]]);
 });
 
 test('a disk that gives an error in place of the first byte gives no file', function () {

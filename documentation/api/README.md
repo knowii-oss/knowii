@@ -333,7 +333,7 @@ The owner and the admins get the notification `storage` (level 0) when the stora
 
 An upload (`POST /v1/communities/{community}/uploads`) and a course file (`POST /v1/communities/{community}/spaces/{space}/materials`) that find no room answer 409 with `metadata.reason` set to `storage_full`. The owner and the admins also get `used_bytes`, `limit_bytes` and `storage_url` (the page "Storage") in `metadata`. The same request goes through when somebody made room. Text, links and every other request go on.
 
-The files of a community can be on another disk of the server ([ADR 0100](../adr/0100-a-community-has-a-place-for-each-kind-of-file-and-a-move-goes-file-by-file.md), #1943). While this disk is away, a new file, the download of a course file and the film of a replay answer 503 with `metadata.reason` set to `storage_unavailable`, and with `Retry-After`. Nothing was stored, and a file that does not open can still be there: a client asks again later. A 404 says that the file does not exist.
+The files of a community can be on another disk of the server ([ADR 0100](../adr/0100-a-community-has-a-place-for-each-kind-of-file-and-a-move-goes-file-by-file.md), #1943). While this disk is away, a new file, the download of a course file and the film of a replay answer 503 with `metadata.reason` set to `storage_unavailable`, and with `Retry-After`. Nothing was stored, and a file that does not open can still be there: a client asks again later. A 404 says that there is no such file for this account now.
 
 ## The plan of a community
 

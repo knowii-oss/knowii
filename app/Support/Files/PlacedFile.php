@@ -60,7 +60,7 @@ final readonly class PlacedFile
         $copied = $source === null ? 0 : stream_copy_to_stream($source, $target);
         fclose($target);
         if ($isAdded && $copied !== $size) {
-            throw StorageUnavailableException::toOpen($this->place, "The place \"{$this->place}\" did not give the whole file {$this->path}.");
+            throw StorageUnavailableException::toOpen($this->place, "The place \"{$this->place}\" did not give the whole file {$this->path}. Look at its disk with dmesg.");
         }
     }
 

@@ -4,6 +4,7 @@ use App\Models\StoragePlace;
 use App\Support\ByteSizes;
 use App\Support\Files\StorageCheck;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Tests\OtherDisk;
 
@@ -92,4 +93,14 @@ test('a problem that this server found and that is over is in no line', function
     expect((string) StorageCheck::problem())->not->toContain('of an hour ago');
     $row->update(['problem_from' => 'container-1']);
     expect(StorageCheck::problem())->toContain('of an hour ago');
+});
+
+test('a place that left the settings, and that nothing names, has no line', function () {
+    OtherDisk::open();
+    OtherDisk::settings([], 'disk3');
+    config()->set('filesystems.added_places', []);
+    expect(StoragePlace::query()->exists())->toBeTrue()->and(StorageCheck::applies())->toBeFalse()->and(storageLine())->toBeNull();
+
+    DB::table('communities')->where('id', communityWithMembers()['community']->id)->update(['films_place' => 'disk2']);
+    expect(storageLine()['problem'])->toContain('The place "disk2" is not in the settings, and 1 community names it.');
 });
