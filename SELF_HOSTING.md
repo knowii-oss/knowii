@@ -127,7 +127,7 @@ Copy `.env.example` to `.env`, then change the values below. The other values in
 | `COMMUNITY_MAX_OWNED`                                               | Optional: the most shared communities that one account owns (default `10`; only `0` means no limit, and an empty or wrong value gives `10`, ADR 0077). Personal communities do not count, and the accounts of `COMMUNITY_RESERVED_NAMES_OWNERS` have no limit. A transfer of a community to an account at the limit is refused.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `COMMUNITY_STORAGE_GB`, `PERSONAL_STORAGE_GB`                       | Optional: how many gigabytes the files of one community take at most, and the files of all the personal communities of one account together (default: empty, no limit). A number above 0, for example `10` or `0.5`. See [Storage of a community](#storage-of-a-community)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `PLANS_FILE`                                                        | Optional: the path of the file of your [plans](#plans) (default: empty, `storage/app/instance/plans.json`). A path that names no file stops the start. With Docker it is a path in the container, in a volume that every service has                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `COURSE_MATERIALS_MAX_MB`                                           | Optional: the maximum size of a file that course managers attach to courses and lessons, in megabytes (default `50`). The files are under `storage/app`, which the web server never serves: members download them through the application, which checks their access (ADR 0037). Raise `upload_max_filesize` and `post_max_size` of PHP and `client_max_body_size` of nginx to the same size, and include the folder in your backups                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `COURSE_MATERIALS_MAX_MB`                                           | Optional: the maximum size of a file that course managers attach to courses and lessons, in megabytes (default `50`). The files are in `storage/app/course-materials`, which the web server never serves: members download them through the application, which checks their access (ADR 0037). Raise `upload_max_filesize` and `post_max_size` of PHP and `client_max_body_size` of nginx to the same size, and include the folder in your backups                                                                                                                                                                                                                                                                                                                                                                                    |
 | `REPLAYS_SENT_BY`                                                   | Optional: `web-server` when nginx sends the stored films of replays, with the location `/_films/` of step 7. Not set: PHP sends them, in short parts. The production image needs nothing. See ["Films of replays"](#films-of-replays)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `LOG_STACK`, `LOG_DAILY_DAYS`                                       | `daily` and `14`: one log file per day in `storage/logs`, deleted after 14 days (the period of the privacy policy). With `stderr`, rotate the logs of your process manager the same way                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
@@ -824,39 +824,54 @@ It stops, and changes nothing, when an image is on another disk than `public`: t
 
 From the release in which each community has a place for its files (#1943, [ADR 0100](documentation/adr/0100-a-community-has-a-place-for-each-kind-of-file-and-a-move-goes-file-by-file.md)), three settings are gone: `UPLOADS_DISK`, `COURSE_MATERIALS_DISK` and `UPLOADS_PUBLIC_URL`. So is the disk `s3` of `config/filesystems.php`. **An instance with the values of the examples (`public`, `local` and an empty one) does nothing: its files stay where they are.**
 
-On any other instance, `php artisan migrate` stops before it changes something for the places, and says what it found. Your files are where they were, and the release before still runs with them. With Docker, the container `app` stops with this message in its log, and `knowii-update.sh` goes back to the image of before. **Run the migrations with your `.env` as it is, and change it after the message**: an older instance needs the value of `UPLOADS_DISK` once more, to write into each row where its image is. Then do the steps that the message names, and run `php artisan config:clear` and the migrations again:
+On any other instance, the migration stops, says what it found, and changes nothing in this step. Your files are where they were. **Update with your `.env` as it is, and change it after the message:** an older instance needs the value of `UPLOADS_DISK` once more, to write into each row where its image is. Then do these steps in this order.
 
-1. **A setting with a value of its own.** Take the line out of `.env`. The new files go to the folders of the instance from now on: images to `storage/app/public`, files of courses to `storage/app/course-materials`, films to `storage/app/replays`. Look at the space there first. The origin of `UPLOADS_PUBLIC_URL` goes to `CSP_IMG_SRC`, and to `CSP_MEDIA_SRC` when audio or video comes from there.
-2. **Files on a disk that you added to `config/filesystems.php`, or on `s3`.** They stay there. Keep the disk in the list `disks`, and write its name in the list `places` with the kinds that it holds: `images` and `pictures`, or `course_files` and `films`, and never of both groups.
+**With Docker**, the new image does not start, and `knowii-update.sh` goes back to the image of before. Stop its timer until the end of the steps. The commands run in a container of their own, from the folder of the Compose file. The first line reads the message of the new image: it runs the migrations and nothing else, and you can run it again after each step. `<state>/failed` holds the digest of the image. The second line is for the commands of the steps, the third one for the SQL:
+
+```bash
+KNOWII_IMAGE=<the new image> docker compose -f compose.production.yaml run --rm --no-deps app true
+docker compose -f compose.production.yaml run --rm --no-deps --entrypoint bash app -c '<command>'
+docker compose -f compose.production.yaml exec postgres sh -c 'psql --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"'
+```
+
+1. **Stop everything that writes a file**, until step 6. Without Docker: `php artisan down`, and stop the workers of [step 6](#6-run-the-processes). The code of the new release is in place already: until the end of the steps, images on a disk of your own do not open, and no upload works. With Docker: `docker compose -f compose.production.yaml stop app queue queue-mail queue-captures reverb scheduler`.
+2. **A setting with a value of its own.** Take the line out of `.env`. The new files go to the folders of the instance from now on: images to `storage/app/public`, files of courses to `storage/app/course-materials`, films to `storage/app/replays`. Look at the space there first. The origin of `UPLOADS_PUBLIC_URL` goes to `CSP_IMG_SRC`, and to `CSP_MEDIA_SRC` when audio or video comes from there.
+3. **Files on a disk that you added to `config/filesystems.php`.** They stay there. Take the `config/filesystems.php` of the new release, put your disk back into the list `disks`, and write its name in the list `places` with the kinds that it holds: `images` and `pictures`, or `course_files` and `films`. A place never holds both groups. The application then sends these files. With Docker, this file is inside the image: mount your own one at `/app/config/filesystems.php` in each service, and take the one of the release again at each update.
 
    ```php
    'places' => [
        ...FilePlaces::OF_TODAY,
-       'archive' => ['course_files'],
+       'archive' => ['images', 'pictures'],
    ],
    ```
 
-   The application then sends these files itself. Laravel has a disk `s3` of its own that reads the same `AWS_*` values: for files there, keep the values and the package, and write `s3` in the list `places`.
+   One disk that has images and files of courses becomes two. Make a second disk in `disks`, for example `archive2`, with a folder of its own beside the first one. Move the folder `course-materials` there (`mv` on one volume needs no space), add `'archive2' => ['course_files', 'films']` to `places`, and change the rows:
 
-3. **Files of courses on the disk `public`.** They belong to `local`. Copy them, change the rows, look at one file on the page of its course, then delete the folder of before:
+   ```sql
+   UPDATE course_materials SET disk = 'archive2' WHERE disk = 'archive';
+   ```
+
+   Files of courses can also stay at a storage service: Laravel has a disk `s3` of its own that reads the same `AWS_*` values, so keep these values and the package, and add `'s3' => ['course_files']` to `places`. Images from there go to the server: copy them to `storage/app/public` with the tool of the service, then do step 5 with `s3` in place of `local`.
+
+4. **Files of courses on the disk `public`.** Their place is `local`:
 
    ```bash
    cp -a storage/app/public/course-materials storage/app/
+   diff -rq storage/app/public/course-materials storage/app/course-materials
    ```
+
+   A line `Only in storage/app/public` names a file that the copy did not take. Go on when there is none.
 
    ```sql
    UPDATE course_materials SET disk = 'local' WHERE disk = 'public';
    ```
 
-   ```bash
-   rm -r storage/app/public/course-materials
-   ```
-
-4. **Images on the disk `local`.** They belong to `public`. Copy the folders that are there, open them for the web server, and change the rows:
+5. **Images on the disk `local`.** Their place is `public`. A folder that is not there is a message of `cp` and nothing more. Run the commands as root or as the user of PHP: the files belong to this user, and the application deletes them later.
 
    ```bash
    cp -a storage/app/{uploads,avatars,resources,community-resources} storage/app/public/
    chmod -R a+rX storage/app/public
+   for folder in uploads avatars resources community-resources; do diff -rq storage/app/$folder storage/app/public/$folder; done
    ```
 
    ```sql
@@ -867,7 +882,15 @@ On any other instance, `php artisan migrate` stops before it changes something f
    UPDATE community_resources SET captured_images_disk = 'public' WHERE captured_images_disk = 'local';
    ```
 
-5. **At the end**, `php artisan storage:compare` says if each row has its file.
+6. **Start the new release.** Without Docker: `php artisan config:clear`, `php artisan migrate --force`, `php artisan optimize`, then `php artisan up` and the workers. With Docker: `up -d --wait` with the new image, or delete `<state>/failed` and start the timer again. When the migration stops again, do the steps that it names now, also the copies.
+7. **Look, then delete the copies.** Open an image, the picture of a person and a file of a course. `php artisan storage:compare` says if each image of a text or an article, each file of a course and each film has its file; it leaves out the last 24 hours, the pictures of people and the covers of web pages. Only then delete what you copied. From now on nothing looks there, and a file that a member deletes would stay:
+
+   ```bash
+   rm -r storage/app/public/course-materials                                   # after step 4
+   rm -r storage/app/{uploads,avatars,resources,community-resources}           # after step 5
+   ```
+
+An instance from before [ADR 0098](documentation/adr/0098-a-file-has-one-address-and-its-row-says-where-it-is.md) has the new addresses in its texts when this step stops. Go forward with these steps, not back to the release before.
 
 ### Security fixes
 
@@ -1237,6 +1260,7 @@ npm run build
     echo 'Restarting FPM...'; sudo -S service $FORGE_PHP_FPM reload ) 9>/tmp/fpmlock
 
 if [ -f artisan ]; then
+    $FORGE_PHP artisan config:clear
     $FORGE_PHP artisan migrate --force
     $FORGE_PHP artisan optimize
     $FORGE_PHP artisan plans:settle

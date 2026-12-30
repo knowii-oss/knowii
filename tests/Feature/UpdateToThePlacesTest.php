@@ -6,18 +6,20 @@ use App\Contracts\Users\UpdatesAvatars;
 use App\Enums\KnowiiSpaceType;
 use App\Models\Event;
 use App\Models\Space;
+use App\Support\Files\FilePlaces;
 use App\Support\ResourceImages;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Tests\StorageFiles;
 
 /*
  * The update of an instance that chose a disk with a setting of before the places (#1943, ADR 0100). Each of its files can be opened
- * after the update, or the migration stops before its first change and says what to do. The tests do the steps of SELF_HOSTING.md, "The
- * places of the files".
+ * after the update, or the migration stops before its first change and says what to do. The tests take the commands and the SQL out of
+ * SELF_HOSTING.md, "The places of the files", and run them.
  */
 
 const FILE_COLUMNS = [
@@ -26,10 +28,12 @@ const FILE_COLUMNS = [
 ];
 
 beforeEach(function () {
-    foreach (['public', 'local', 'replays', 'archive'] as $disk) {
-        // The disk that the operator added is a folder of the server
-        Storage::fake($disk);
-        config()->set("filesystems.disks.{$disk}", ['driver' => 'local', 'root' => Storage::disk($disk)->path('')]);
+    // The folders of an instance: `public` and `replays` are in the one of `local`. The disk that the operator added is another folder
+    $this->root = rtrim(Storage::fake('local')->path(''), '/');
+    Storage::fake('archive');
+    foreach (['local' => $this->root, 'public' => $this->root.'/public', 'replays' => $this->root.'/replays', 'archive' => Storage::disk('archive')->path('')] as $disk => $root) {
+        config()->set("filesystems.disks.{$disk}", ['driver' => 'local', 'root' => $root]);
+        Storage::forgetDisk($disk);
     }
     config()->set('filesystems.settings_of_before', ['UPLOADS_DISK' => 'public', 'COURSE_MATERIALS_DISK' => 'local', 'UPLOADS_PUBLIC_URL' => '']);
     $this->c = communityWithMembers();
@@ -60,6 +64,7 @@ beforeEach(function () {
 function filesAt(string $from, string $to, array $folders): void
 {
     foreach ($folders as $folder) {
+        File::ensureDirectoryExists(Storage::disk($to)->path(''));
         File::moveDirectory(Storage::disk($from)->path($folder), Storage::disk($to)->path($folder));
         foreach (FILE_COLUMNS as [$table, $path, $disk]) {
             DB::table($table)->where($path, 'like', $folder.'/%')->update([$disk => $to]);
@@ -102,7 +107,7 @@ function updateStops(): string
     } catch (RuntimeException $e) {
         $words = $e->getMessage();
     }
-    expect($words)->toContain('Nothing is changed.')->and($state())->toBe($before)->and(Schema::hasColumn('communities', 'images_place'))->toBeFalse();
+    expect($words)->toContain('This step changed nothing.')->and($state())->toBe($before)->and(Schema::hasColumn('communities', 'images_place'))->toBeFalse();
 
     return $words;
 }
@@ -111,6 +116,45 @@ function updateEnds(): void
 {
     test()->migration->up();
     expect(DB::table('communities')->first(['images_place', 'course_files_place', 'films_place']))->toEqual((object) ['images_place' => 'public', 'course_files_place' => 'local', 'films_place' => 'replays']);
+}
+
+/**
+ * The section of the guide, or one step of it
+ */
+function guideOfThePlaces(?int $step = null): string
+{
+    $guide = (string) file_get_contents(base_path('SELF_HOSTING.md'));
+    $section = explode("\n### ", explode("### The places of the files\n", $guide)[1])[0];
+
+    return $step === null ? $section : (preg_match('/^'.$step.'\. .*?(?=^\d\. |\z)/ms', $section, $match) === 1 ? $match[0] : '');
+}
+
+/**
+ * Does the blocks of a step as an operator does: the commands in the folder of the instance, the SQL in the database
+ *
+ * @param  string  $only  Only the lines that hold this text
+ * @param  array<string, string>  $words  Words of the guide that this operator replaces
+ */
+function doStep(int $step, string $only = '', array $words = []): void
+{
+    $instance = storage_path('framework/testing/instance-'.getmypid());
+    File::ensureDirectoryExists($instance.'/storage');
+    @unlink($instance.'/storage/app');
+    symlink(test()->root, $instance.'/storage/app');
+    preg_match_all('/^ *```(bash|sql)\n(.*?)^ *```$/ms', guideOfThePlaces($step), $blocks, PREG_SET_ORDER);
+    expect($blocks)->not->toBe([]);
+    try {
+        foreach ($blocks as [, $language, $text]) {
+            foreach (array_filter(array_map(trim(...), explode("\n", $text)), static fn (string $line): bool => $line !== '' && str_contains($line, $only)) as $line) {
+                $line = strtr($line, $words);
+                // A folder that is not there is a message of the command
+                $language === 'sql' ? DB::unprepared($line) : Process::path($instance)->run(['bash', '-c', $line]);
+            }
+        }
+    } finally {
+        unlink($instance.'/storage/app');
+        File::deleteDirectory($instance);
+    }
 }
 
 const ALL_FOLDERS = ['public' => ['uploads', 'avatars', 'resources', 'community-resources'], 'local' => ['course-materials'], 'replays' => ['films']];
@@ -156,15 +200,19 @@ test('files on a disk of the operator stay there, and each one opens as before',
         }
     }
 
-    // Two disks, because a place never holds both groups
+    // One disk holds both groups: it becomes two, with the steps of the guide
     config()->set('filesystems.places.archive', ['images', 'pictures', 'course_files', 'films']);
     expect(updateStops())->toContain('The place "archive" of config/filesystems.php holds images, pictures, course_files, films. A place holds course_files and films, or images and pictures, and never both.');
-
-    Storage::fake('vault');
-    config()->set('filesystems.disks.vault', ['driver' => 'local', 'root' => Storage::disk('vault')->path('')]);
-    filesAt('archive', 'vault', ['course-materials', 'films']);
     config()->set('filesystems.places.archive', ['images', 'pictures']);
-    config()->set('filesystems.places.vault', ['course_files', 'films']);
+    expect(updateStops())->toContain('name the disk "archive" (disk), and this disk is no place for course_files')->toContain('no place for films');
+
+    Storage::fake('archive2');
+    config()->set('filesystems.disks.archive2', ['driver' => 'local', 'root' => Storage::disk('archive2')->path('')]);
+    config()->set('filesystems.places.archive2', ['course_files', 'films']);
+    File::moveDirectory(Storage::disk('archive')->path('course-materials'), Storage::disk('archive2')->path('course-materials'));
+    doStep(3);
+    // No version made a film on a disk of the operator. This one is here to see that the update asks for it too
+    filesAt('archive', 'archive2', ['films']);
     updateEnds();
 
     expect(bytesOfEach())->toBe($before);
@@ -178,13 +226,12 @@ test('files of courses go to their private place with the steps of the guide', f
 
     expect(updateStops())->toContain('1 rows of "course_materials" name the disk "public" (disk), and this disk is no place for course_files');
 
-    File::copyDirectory(Storage::disk('public')->path('course-materials'), Storage::disk('local')->path('course-materials'));
-    DB::update("UPDATE course_materials SET disk = 'local' WHERE disk = 'public'");
-    File::deleteDirectory(Storage::disk('public')->path('course-materials'));
+    doStep(4);
     updateEnds();
+    expect(bytesOfEach())->toBe($before);
 
-    expect(bytesOfEach())->toBe($before)
-        ->and(array_filter(Storage::disk('public')->allFiles(), static fn (string $path): bool => str_starts_with($path, 'course-materials')))->toBe([]);
+    doStep(7, 'after step 4');
+    expect(bytesOfEach())->toBe($before)->and(File::exists($this->root.'/public/course-materials'))->toBeFalse();
 });
 
 test('images go to the public place with the steps of the guide', function () {
@@ -193,36 +240,90 @@ test('images go to the public place with the steps of the guide', function () {
 
     expect(updateStops())->toContain('1 rows of "uploads" name the disk "local" (disk), and this disk is no place for images')->toContain('no place for pictures');
 
-    foreach (ALL_FOLDERS['public'] as $folder) {
-        File::copyDirectory(Storage::disk('local')->path($folder), Storage::disk('public')->path($folder));
-    }
-    foreach (['uploads' => 'disk', 'users' => 'avatar_disk', 'community_resources' => 'captured_images_disk'] as $table => $column) {
-        DB::update("UPDATE {$table} SET {$column} = 'public' WHERE {$column} = 'local'");
-    }
-    DB::update("UPDATE resources SET cover_image_disk = 'public' WHERE cover_image_disk = 'local'");
-    DB::update("UPDATE resources SET favicon_disk = 'public' WHERE favicon_disk = 'local'");
+    doStep(5);
     updateEnds();
-
     expect(bytesOfEach())->toBe($before);
+
+    doStep(7, 'after step 5');
+    expect(bytesOfEach())->toBe($before)->and(array_filter(ALL_FOLDERS['public'], fn (string $folder): bool => File::exists("{$this->root}/{$folder}")))->toBe([]);
 });
 
-test('the guide has each step that these tests do', function () {
-    $guide = (string) file_get_contents(base_path('SELF_HOSTING.md'));
+test('images at a storage service come to the server, because only files of courses can stay there', function (string $kind) {
+    $before = bytesOfEach();
+    Storage::fake('s3');
+    config()->set('filesystems.disks.s3', ['driver' => 'local', 'root' => Storage::disk('s3')->path('')]);
+    $folders = ['images' => ALL_FOLDERS['public'], 'films' => ['films'], 'course_files' => ['course-materials']][$kind];
+    filesAt(['images' => 'public', 'films' => 'replays', 'course_files' => 'local'][$kind], 's3', $folders);
+    config()->set('filesystems.disks.s3.driver', 's3');
+    // The operator reads the reason at once, before the disk is in the list
+    $kind === 'course_files' || expect(updateStops())->toContain('it is not on this server.')->not->toContain('no place for');
+    config()->set('filesystems.places.s3', $kind === 'images' ? ['images', 'pictures'] : [$kind]);
 
-    expect($guide)->toContain('### The places of the files')
-        ->toContain("UPDATE course_materials SET disk = 'local' WHERE disk = 'public';")
-        ->toContain("UPDATE uploads SET disk = 'public' WHERE disk = 'local';")
-        ->toContain("UPDATE users SET avatar_disk = 'public' WHERE avatar_disk = 'local';")
-        ->toContain("UPDATE resources SET cover_image_disk = 'public' WHERE cover_image_disk = 'local';")
-        ->toContain("UPDATE resources SET favicon_disk = 'public' WHERE favicon_disk = 'local';")
-        ->toContain("UPDATE community_resources SET captured_images_disk = 'public' WHERE captured_images_disk = 'local';")
-        ->toContain("php artisan config:clear     # the migrations read the configuration of the new release\nphp artisan migrate --force\n");
+    if ($kind === 'course_files') {
+        updateEnds();
+        expect(bytesOfEach())->toBe($before);
+
+        return;
+    }
+    expect(updateStops())->toContain('name the disk "s3"')->toContain('it is not on this server. This version sends only files of courses from there: copy these files to the server.');
+    if ($kind === 'images') {
+        // The tool of the service copies the files, and step 5 changes the rows
+        foreach ($folders as $folder) {
+            File::copyDirectory(Storage::disk('s3')->path($folder), Storage::disk('public')->path($folder));
+        }
+        doStep(5, 'UPDATE', ["'local'" => "'s3'"]);
+        updateEnds();
+        expect(bytesOfEach())->toBe($before);
+    }
+})->with(['images', 'films', 'course_files']);
+
+test('a place that is not in the list of the disks stops the update', function () {
+    filesAt('public', 'archive', ['uploads']);
+    config()->set('filesystems.places.archive', ['images']);
+    config()->set('filesystems.disks', array_diff_key(config('filesystems.disks'), ['archive' => 0]));
+
+    $words = '';
+    rescue(fn () => $this->migration->up(), static function (Throwable $e) use (&$words): void {
+        $words = $e->getMessage();
+    }, false);
+
+    expect($words)->toContain('1 rows of "uploads" name the disk "archive" (disk), and the list "disks" of config/filesystems.php does not have it.');
 });
 
-test('a stored configuration of the release before stops the update with one command to run', function () {
+test('the public place never holds files that ask for a right, also when it holds nothing else', function (array $kinds) {
+    filesAt('local', 'public', ['course-materials']);
+    config()->set('filesystems.places.public', $kinds);
+
+    expect(updateStops())->toContain('The place "public" of config/filesystems.php holds '.implode(', ', $kinds).'. It is for images and pictures only: files of courses and films have a private place.');
+})->with([[['course_files']], [['films']], [['images', 'pictures', 'course_files']]]);
+
+test('the guide has its steps in the order that loses nothing', function () {
+    $section = guideOfThePlaces();
+    $places = array_map(static fn (string $line): int|false => strpos($section, $line), [
+        'php artisan down', "UPDATE course_materials SET disk = 'archive2'", 'cp -a storage/app/public/course-materials storage/app/', 'diff -rq storage/app/public/course-materials', "UPDATE course_materials SET disk = 'local'", 'cp -a storage/app/{uploads,avatars,resources,community-resources} storage/app/public/', 'do diff -rq storage/app/$folder storage/app/public/$folder',
+        "UPDATE uploads SET disk = 'public'", '`php artisan migrate --force`', '`php artisan up`', 'Only then delete what you copied', 'rm -r storage/app/public/course-materials', 'rm -r storage/app/{uploads,avatars,resources,community-resources}',
+    ]);
+    $sorted = $places;
+    sort($sorted);
+
+    expect($places)->not->toContain(false)->and($places)->toBe($sorted)->and(substr_count($section, 'rm -r'))->toBe(2);
+});
+
+test('each list of commands of an update clears the stored configuration before the migrations', function () {
+    preg_match_all('/```bash\n(.*?)```/s', (string) file_get_contents(base_path('SELF_HOSTING.md')), $blocks);
+    // The two updates: by hand, and by Laravel Forge. The other lists are the installation, and one more step after an update
+    $updates = array_values(array_filter($blocks[1], static fn (string $block): bool => preg_match('/composer install|FORGE_COMPOSER install/i', $block) === 1 && str_contains($block, 'artisan migrate --force') && str_contains($block, 'queue:restart')));
+
+    expect($updates)->toHaveCount(2);
+    foreach ($updates as $block) {
+        expect(strpos($block, 'artisan config:clear'))->toBeInt()->toBeLessThan((int) strpos($block, 'artisan migrate --force'));
+    }
+});
+
+test('a configuration of the release before stops the update, and the words say what to do', function () {
     config()->set('filesystems', array_diff_key(config('filesystems'), ['places' => 0, 'settings_of_before' => 0]));
 
-    expect(updateStops())->toBe('The stored configuration is the one of the release before. Run php artisan config:clear, then run the migrations again. Nothing is changed.')
+    expect(updateStops())->toBe('The configuration has no list "places": it is the one of the release before. Run php artisan config:clear, then run the migrations again. When this message comes again, config/filesystems.php is the file of before: take the one of this release, and add your disks to it. This step changed nothing.')
         // Until then, the files open with the code of the new release
         ->and($this->get($this->images[0])->assertOk()->getStatusCode())->toBe(200);
 });
@@ -253,8 +354,12 @@ test('no setting of before says where a new file goes', function (string $disk) 
 
     $image = StorageFiles::image($this->c['member'], $this->c['community']);
     $material = StorageFiles::material($this->c['owner'], StorageFiles::space($this->c['community'], KnowiiSpaceType::Course));
+    $member = app(UpdatesAvatars::class)->update($this->c['member'], ['file' => UploadedFile::fake()->image('me.png', 300, 300)]);
+    $article = StorageFiles::article(StorageFiles::space($this->c['community'], KnowiiSpaceType::Resources), 1);
+    ResourceImages::store($article->resource, StorageFiles::png(), StorageFiles::png());
 
-    expect($image->disk)->toBe('public')->and($material->disk)->toBe('local')
+    expect([$image->disk, $member->avatar_disk, $article->fresh()?->captured_images_disk, $article->resource->cover_image_disk, $article->resource->favicon_disk])->toBe(['public', 'public', 'public', 'public', 'public'])
+        ->and($material->disk)->toBe('local')
         ->and(Storage::disk('local')->exists((string) $material->path))->toBeTrue()
         ->and(Storage::disk('public')->exists((string) $material->path))->toBeFalse()
         ->and(Storage::disk('archive')->allFiles())->toBe([]);
@@ -267,4 +372,20 @@ test('the settings of before are in no example, and the policy of the pages does
     }
     expect((string) file_get_contents(base_path('config/secure-headers.php')))->not->toContain('UPLOADS_PUBLIC_URL')
         ->and((string) file_get_contents(base_path('config/courses.php')))->not->toContain('COURSE_MATERIALS_DISK');
+});
+
+test('the settings of before come from the environment, and the places do not', function () {
+    $names = ['UPLOADS_DISK' => 'archive', 'COURSE_MATERIALS_DISK' => 's3', 'UPLOADS_PUBLIC_URL' => 'https://images.example.com'];
+    // The first source that env() reads, whatever the .env file of this machine has
+    $server = $_SERVER;
+    try {
+        $_SERVER = [...$_SERVER, ...$names];
+        $config = require config_path('filesystems.php');
+    } finally {
+        $_SERVER = $server;
+    }
+
+    expect($config['settings_of_before'])->toBe($names)->and($config['places'])->toBe(FilePlaces::OF_TODAY);
+    config()->set('filesystems.settings_of_before', $config['settings_of_before']);
+    expect(updateStops())->toContain('UPLOADS_DISK is "archive"')->toContain('COURSE_MATERIALS_DISK is "s3"')->toContain('UPLOADS_PUBLIC_URL is "https://images.example.com"');
 });

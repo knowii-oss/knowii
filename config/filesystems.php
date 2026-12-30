@@ -37,7 +37,7 @@ return [
     |
     | The ones of today: "public" has images and pictures, "local" has files of courses, "replays" has films. One more disk is one more
     | line: 'archive' => ['course_files', 'films'], or 'archive' => ['images', 'pictures']. Never of both groups: files of courses and
-    | films ask for a right.
+    | films ask for a right. A disk that is not on this server holds files of courses only.
     */
     'places' => [
         ...FilePlaces::OF_TODAY,
