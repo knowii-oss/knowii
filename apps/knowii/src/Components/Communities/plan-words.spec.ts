@@ -65,6 +65,12 @@ describe('the words of the plan of a community (#1910)', () => {
       'Everybody keeps the role. For one more, write to the team of this site.',
     ],
     [
+      'a plan with nobody beside the owner in the team',
+      limitOf('team', 0, 0, { state: 'full' }),
+      planOf(),
+      'Everybody keeps the role. For one more, you need a larger plan.',
+    ],
+    [
       'a larger plan without a limit',
       limitOf('team', 3, 3, { state: 'full' }),
       planOf({ plans: PLANS.slice(0, 2).map((one) => ({ ...one, limits: { ...one.limits, team: one.key === 'acorn' ? 3 : null } })) }),

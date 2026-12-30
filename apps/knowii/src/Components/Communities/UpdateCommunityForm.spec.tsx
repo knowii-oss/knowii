@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Community, PlanNotice } from '@knowii/common';
+import axe from 'axe-core';
+import type { ApiResult, Community, PlanNotice } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { UpdateCommunityForm } from './UpdateCommunityForm';
 
@@ -27,6 +28,8 @@ const community = {
   created_at: new Date(),
   updated_at: new Date(),
 } as Community;
+
+const violations = async () => (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations;
 
 function renderForm(value: Community = community, onSaved = vi.fn(), closed?: PlanNotice) {
   render(
@@ -203,6 +206,8 @@ describe('UpdateCommunityForm', () => {
       expect(choice(/Private/)).toHaveAttribute('aria-disabled', 'true');
       expect(choice(/Private/)).toHaveAccessibleDescription(closed.message);
       expect(choice(/Public/)).not.toHaveAttribute('aria-disabled');
+      expect(choice(/Public/)).not.toHaveAccessibleDescription();
+      expect(await violations()).toEqual([]);
       expect(screen.getAllByText(closed.message)).toHaveLength(1);
       expect(screen.queryByRole('alert')).toBeNull();
       // In a new tab: the form can hold words
@@ -214,6 +219,103 @@ describe('UpdateCommunityForm', () => {
 
       expect(choice(/Public/)).toBeChecked();
       expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    });
+
+    it('a public community saves its other details without a question', async () => {
+      const update = vi.spyOn(knowiiApiClient.communities, 'update').mockResolvedValue({ ok: true, message: '', data: publicOne });
+      renderForm(publicOne, vi.fn(), closed);
+
+      await userEvent.type(screen.getByLabelText('Description'), ' and more');
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => expect(update).toHaveBeenCalledOnce());
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('a private community can choose "Public", and "Private" again, before the save', async () => {
+      renderForm(community, vi.fn(), closed);
+
+      await userEvent.click(choice(/Public/));
+      expect(choice(/Private/)).not.toHaveAttribute('aria-disabled');
+      await userEvent.click(choice(/Private/));
+
+      expect(choice(/Private/)).toBeChecked();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled());
+    });
+
+    it('"Make it public" sends everything that the person changed, and the focus is at the choice after the save', async () => {
+      const saved = { ...community, name: 'Renamed', visibility: 'public' as const };
+      const update = vi.spyOn(knowiiApiClient.communities, 'update').mockResolvedValue({ ok: true, message: '', data: saved });
+      renderForm(community, vi.fn(), closed);
+      await userEvent.clear(screen.getByLabelText('Name'));
+      await userEvent.type(screen.getByLabelText('Name'), 'Renamed');
+      await userEvent.click(choice(/Public/));
+      expect(await screen.findByText('This name is available.')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await userEvent.click(within(await screen.findByRole('dialog', { name: QUESTION })).getByRole('button', { name: 'Make it public' }));
+
+      await waitFor(() =>
+        expect(update).toHaveBeenCalledExactlyOnceWith('c1', { name: 'Renamed', description: 'Old description', visibility: 'public' }),
+      );
+      // "Save" is off again, so it cannot have the focus
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled());
+      await waitFor(() => expect(choice(/Public/)).toHaveFocus());
+    });
+
+    it('a field that the server refuses after the question has the focus, and the dialog does not take it back', async () => {
+      vi.spyOn(knowiiApiClient.communities, 'update').mockResolvedValue({
+        ok: false,
+        status: 400,
+        message: 'Invalid',
+        errors: { description: ['The description is not possible'] },
+      });
+      renderForm(community, vi.fn(), closed);
+      await userEvent.type(screen.getByLabelText('Description'), ' and more');
+      await userEvent.click(choice(/Public/));
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await userEvent.click(within(await screen.findByRole('dialog', { name: QUESTION })).getByRole('button', { name: 'Make it public' }));
+
+      expect(await screen.findByText('The description is not possible')).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByLabelText(/Description/)).toHaveFocus());
+      // The dialog gives the focus back a quarter of a second after it closed
+      await act(() => new Promise((resolve) => setTimeout(resolve, 350)));
+      expect(screen.getByLabelText(/Description/)).toHaveFocus();
+    });
+
+    it('says a refusal also when the notice of the page came before the press, and forgets it when the plan gives it again', async () => {
+      const ofPlan: ApiResult<Community> = {
+        ok: false,
+        status: 403,
+        message: closed.message,
+        errors: { visibility: [closed.message] },
+        isRule: true,
+        isOfPlan: true,
+        planUrl: '/tests/plan',
+      };
+      const update = vi.spyOn(knowiiApiClient.communities, 'update').mockResolvedValue(ofPlan);
+      const formOf = (notice?: PlanNotice) => (
+        <AppDataProvider>
+          <UpdateCommunityForm community={publicOne} onSaved={vi.fn()} closed={notice} />
+        </AppDataProvider>
+      );
+      const { rerender } = render(formOf());
+      await userEvent.type(screen.getByLabelText('Description'), ' and more');
+      await userEvent.click(choice(/Private/));
+      rerender(formOf(closed));
+      expect(screen.queryByRole('alert')).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(closed.message);
+      expect(screen.getAllByText(closed.message)).toHaveLength(1);
+      expect(screen.getByLabelText('Description')).toHaveValue('Old description and more');
+      expect(update).toHaveBeenCalledOnce();
+
+      // The same notice again: the refusal stays. Then the community gets a larger plan
+      rerender(formOf({ ...closed }));
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      rerender(formOf());
+      expect(screen.queryByText(closed.message)).toBeNull();
+      expect(choice(/Private/)).toBeChecked();
     });
 
     it('a private community keeps it and reads nothing: its other details save without a question', async () => {
@@ -283,13 +385,19 @@ describe('UpdateCommunityForm', () => {
       expect(choice(/Private/)).toHaveAccessibleDescription(closed.message);
       await waitFor(() => expect(choice(/Private/)).toHaveFocus());
 
+      expect(await violations()).toEqual([]);
+
       const saved = { ...publicOne, description: 'Old description and more' };
       update.mockResolvedValue({ ok: true, message: '', data: saved });
       await userEvent.click(choice(/Public/));
+      // Another choice: the words of the refusal are not about it, and "Private" can be tried again
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(choice(/Private/)).not.toHaveAttribute('aria-disabled');
+      expect(choice(/Private/)).not.toHaveAccessibleDescription();
       await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
       await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
-      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+      expect(screen.queryByRole('alert')).toBeNull();
     });
   });
 

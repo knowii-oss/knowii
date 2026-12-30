@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { Community, CommunityVisibility, NewCommunity, PlanNotice } from '@knowii/common';
@@ -30,6 +30,7 @@ import { CommunityNameStatus } from './CommunityNameStatus';
 import { PLAN_REFUSAL_WORDS, planNoticeOf } from './plan-refusal-words';
 import { PlanRefusal, PlanRefusalAlert } from './PlanRefusal';
 import { useCommunityNameAvailability } from './use-community-name-availability';
+import { usePlanRefusal } from './use-plan-refusal';
 import { refusalBesideFields } from '@/refusal-words';
 
 export interface UpdateCommunityFormProps {
@@ -81,12 +82,12 @@ export function UpdateCommunityForm({ community, onSaved, closed }: UpdateCommun
 
   const { fields, refused } = useFocusOnRefusal<HTMLFormElement>();
 
-  // The page can be older than the end of a plan: the refusal of the server says it then
-  const [refusedByPlan, setRefusedByPlan] = useState<PlanNotice | null>(null);
+  const [refusedByPlan, setRefusedByPlan] = usePlanRefusal(closed !== undefined);
   const isPrivateOff = closed !== undefined && community.visibility === 'public';
   const hasPlanWords = isPrivateOff || refusedByPlan !== null;
   // The question "Make this community public?" is open
   const [asking, setAsking] = useState(false);
+  const isConfirmed = useRef(false);
 
   const send = async (data: NewCommunity) => {
     setRefusedByPlan(null);
@@ -112,6 +113,8 @@ export function UpdateCommunityForm({ community, onSaved, closed }: UpdateCommun
 
   const onSubmit = form.handleSubmit(async (data) => {
     if (closed !== undefined && community.visibility === 'private' && data.visibility === 'public') {
+      // The focus comes back to the choice, which is always there: "Save" is off again after the save
+      fields.current?.querySelector<HTMLElement>('input[type="radio"]:checked')?.focus();
       setAsking(true);
       return;
     }
@@ -119,8 +122,16 @@ export function UpdateCommunityForm({ community, onSaved, closed }: UpdateCommun
   });
 
   const makePublic = () => {
+    isConfirmed.current = true;
     setAsking(false);
-    void form.handleSubmit(send)();
+  };
+
+  // The form is sent when the question is gone: a refusal then gives the focus to its field, and the dialog does not take it back
+  const afterQuestion = () => {
+    if (isConfirmed.current) {
+      isConfirmed.current = false;
+      void form.handleSubmit(send)();
+    }
   };
 
   return (
@@ -194,7 +205,10 @@ export function UpdateCommunityForm({ community, onSaved, closed }: UpdateCommun
                       hasPlanWords && option.value === 'private' ? { ...option, ariaDisabled: isPrivateOff, describedBy: PLAN_ID } : option,
                     )}
                     value={field.value}
-                    onChange={field.onChange}
+                    onChange={(value) => {
+                      setRefusedByPlan(null);
+                      field.onChange(value);
+                    }}
                     onBlur={field.onBlur}
                     description={COMMUNITY_VISIBILITY_DESCRIPTIONS[field.value]}
                   />
@@ -202,7 +216,8 @@ export function UpdateCommunityForm({ community, onSaved, closed }: UpdateCommun
               />
             )}
             <InputError className="mt-2" message={errors.visibility?.message} />
-            {isPrivateOff ? (
+            {/* The refusal first: it says that nothing was saved, also when the notice of the page came before the press */}
+            {isPrivateOff && refusedByPlan === null ? (
               <PlanRefusal notice={closed} id={PLAN_ID} inForm className="mt-3" />
             ) : (
               <PlanRefusalAlert notice={refusedByPlan} id={PLAN_ID} className="mt-3" />
@@ -221,6 +236,7 @@ export function UpdateCommunityForm({ community, onSaved, closed }: UpdateCommun
       <ConfirmDialog
         open={asking}
         onClose={() => setAsking(false)}
+        onAfterClose={afterQuestion}
         title="Make this community public?"
         description={PLAN_REFUSAL_WORDS.noWayBack}
         confirmLabel="Make it public"

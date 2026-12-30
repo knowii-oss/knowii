@@ -173,7 +173,7 @@ export default function CommunitySettingsPage(props: Props) {
           <>
             <UpdateCommunityForm
               community={props.community}
-              onSaved={() => router.reload({ only: ['community'] })}
+              onSaved={() => router.reload({ only: ['community', 'closed_gates'] })}
               closed={props.closed_gates?.private}
             />
             <Divider className="my-10" />
@@ -192,7 +192,7 @@ export default function CommunitySettingsPage(props: Props) {
           <>
             <JoinPolicySetting
               community={props.community}
-              onSaved={() => router.reload({ only: ['community'] })}
+              onSaved={() => router.reload({ only: ['community', 'closed_gates'] })}
               closed={props.closed_gates?.invitation}
             />
             <Divider className="my-10" />

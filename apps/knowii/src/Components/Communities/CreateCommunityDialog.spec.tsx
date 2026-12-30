@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
 import { router } from '@inertiajs/react';
 import type * as Inertia from '@inertiajs/react';
-import type { Community, NewSharedCommunity } from '@knowii/common';
+import type { ApiResult, Community, NewSharedCommunity } from '@knowii/common';
 import { AppDataProvider, COMMUNITY_VISIBILITY_DESCRIPTIONS, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import CreateCommunityDialog from './CreateCommunityDialog';
@@ -17,6 +18,8 @@ vi.mock('@inertiajs/react', async (importOriginal) => ({
   ...(await importOriginal<typeof Inertia>()),
   usePage: () => ({ props: shared }),
 }));
+
+const violations = async () => (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations;
 
 function renderDialog(sharedLimit: string | null = null, more: { sharedOnly?: boolean; newShared?: NewSharedCommunity } = {}) {
   const onHide = vi.fn();
@@ -332,6 +335,7 @@ describe('CreateCommunityDialog', () => {
       expect(group).toHaveAccessibleDescription(EVERYBODY);
       // No plan has a name here: each account can open the dialog
       expect(screen.getByRole('dialog')).not.toHaveTextContent(/plan\b/i);
+      expect(await violations()).toEqual([]);
     });
 
     it('creates an open community there, or a personal one', async () => {
@@ -349,6 +353,54 @@ describe('CreateCommunityDialog', () => {
       expect(screen.queryByRole('radio')).toBeNull();
       expect(screen.queryByText('Community visibility')).toBeNull();
       expect(screen.getByText(EVERYBODY)).toBeInTheDocument();
+    });
+
+    it('says before the press that the name is taken, there too', async () => {
+      vi.mocked(knowiiApiClient.communities.isNameAvailable).mockResolvedValue({ ok: true, message: '', data: { available: false } });
+      renderDialog(null, { newShared: OPEN });
+      await userEvent.type(screen.getByLabelText('Name'), 'Gardeners');
+
+      expect(await screen.findByText('This name is already taken. Choose another one.')).toBeInTheDocument();
+      expect(button()).toBeDisabled();
+    });
+
+    it('says one refusal at a time: the next one takes the place of the one of before', async () => {
+      const rule: ApiResult<Community> = {
+        ok: false,
+        status: 403,
+        message: 'Any',
+        errors: { visibility: ['Any'] },
+        isRule: true,
+        isOfPlan: true,
+      };
+      const create = vi.spyOn(knowiiApiClient.communities, 'create').mockResolvedValueOnce(rule);
+      renderDialog();
+      await userEvent.type(screen.getByLabelText('Name'), 'Gardeners');
+      await waitFor(() => expect(button()).toBeEnabled());
+      await userEvent.click(button());
+      expect(await screen.findByRole('alert')).toHaveTextContent(REFUSED);
+      expect(await violations()).toEqual([]);
+
+      const limit = 'You own 10 communities, which is the most that one account can own here.';
+      create.mockResolvedValueOnce({ ok: false, status: 400, message: limit, errors: { visibility: [limit] } });
+      await waitFor(() => expect(button()).toBeEnabled());
+      await userEvent.click(button());
+
+      expect(await screen.findByText(new RegExp(limit))).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent(REFUSED);
+    });
+
+    it('the next dialog is empty: the text of a closed one is gone', async () => {
+      const { onHide, show } = renderDialog(null, { newShared: OPEN });
+      await userEvent.type(screen.getByLabelText('Name'), 'Gardeners');
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+      await waitFor(() => expect(onHide).toHaveBeenCalled());
+      show(false);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      show(true);
+
+      expect(await screen.findByLabelText('Name')).toHaveValue('');
     });
 
     it('a page that is older than the plans says that nothing was made, keeps the words, and the next press makes an open one', async () => {

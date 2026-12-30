@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
 import type { ApiResult, Community, PlanNotice } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { JoinPolicySetting } from './JoinPolicySetting';
@@ -17,6 +18,8 @@ const community = {
 } as Community;
 
 const QUESTION = 'Open this community to anyone with an account?';
+
+const violations = async () => (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations;
 
 function renderSetting(value: Community = community, onSaved = vi.fn(), closed?: PlanNotice) {
   render(
@@ -176,6 +179,7 @@ describe('JoinPolicySetting (#1486, #1569)', () => {
       expect(screen.getAllByText(closed.message)).toHaveLength(1);
       expect(screen.getByRole('link', { name: 'See the plans' })).toHaveAttribute('href', '/tests/plan');
       expect(screen.queryByRole('alert')).toBeNull();
+      expect(await violations()).toEqual([]);
 
       await userEvent.click(byInvitation());
       open().focus();
@@ -207,6 +211,36 @@ describe('JoinPolicySetting (#1486, #1569)', () => {
       await waitFor(() => expect(byInvitation()).toHaveAttribute('aria-disabled', 'true'));
       expect(screen.getByText(closed.message)).toBeInTheDocument();
       expect(screen.getByRole('status')).toHaveTextContent('Saved');
+    });
+
+    it('keeps the refusal when the notice of the page comes, and forgets it when the plan gives it again', async () => {
+      const ofPlan: ApiResult<Community> = {
+        ok: false,
+        status: 403,
+        message: closed.message,
+        errors: { join_policy: [closed.message] },
+        isRule: true,
+        isOfPlan: true,
+        planUrl: '/tests/plan',
+      };
+      vi.spyOn(knowiiApiClient.communities, 'updateJoinPolicy').mockResolvedValue(ofPlan);
+      const settingOf = (notice?: PlanNotice) => (
+        <AppDataProvider>
+          <JoinPolicySetting community={openOne} closed={notice} />
+        </AppDataProvider>
+      );
+      const { rerender } = render(settingOf());
+      await userEvent.click(byInvitation());
+      expect(await screen.findByRole('alert')).toHaveTextContent(closed.message);
+
+      rerender(settingOf(closed));
+      expect(screen.getByRole('alert')).toHaveTextContent(closed.message);
+      expect(screen.getAllByText(closed.message)).toHaveLength(1);
+      expect(await violations()).toEqual([]);
+
+      rerender(settingOf());
+      expect(screen.queryByText(closed.message)).toBeNull();
+      expect(byInvitation()).toHaveAccessibleDescription('People join when the team invites them.');
     });
 
     it('a page that is older than the end of the plan says the refusal once, and lets the person try again', async () => {

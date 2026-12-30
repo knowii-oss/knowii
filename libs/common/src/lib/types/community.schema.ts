@@ -36,7 +36,7 @@ export const communityVisibilityOptions: Array<{ name: string; visibility: Commu
 /**
  * What each visibility means, for the details page and the settings of a community (#1135, #1500). The visibility of a
  * space decides who reads it (ADR 0044) and the join policy decides who joins (#1486): the visibility of a shared community
- * marks it for a list of public communities, and a public and open one shows its name and "Join" at each of its addresses (#1910).
+ * marks it for a list of public communities, and a public and open one shows its name and "Join" at each page for its members (#1910).
  */
 export const COMMUNITY_VISIBILITY_DESCRIPTIONS: Record<CommunityVisibility, string> = {
   personal: 'Only you. A place for your own notes and resources.',
@@ -144,8 +144,8 @@ export type Community = z.infer<typeof communitySchema>;
 
 /**
  * The kind of page that a signed-in person who is not a member may not read (#1561): a space (or a post, a page, a
- * resource of it), a page of the community itself (its home, its details, the page of a member), any address of a public and
- * open community (#1910), or the address of a program of an open community (#1883).
+ * resource of it), a page of the community itself (its home, its details, the page of a member), any page for the members of a
+ * public and open community (#1910), or the address of a program of an open community (#1883).
  * WARNING: aligned with KnowiiNoAccessKind (back-end)
  */
 export type NoAccessKind = 'space' | 'community' | 'open' | 'program';
