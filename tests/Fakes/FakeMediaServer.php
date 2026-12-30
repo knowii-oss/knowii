@@ -65,6 +65,13 @@ final class FakeMediaServer implements MediaServer
     private int $failures = 0;
 
     /**
+     * Each connection and each track has its own name, as on the real one: the next of the same person has another
+     */
+    private int $connections = 0;
+
+    private int $tracks = 0;
+
+    /**
      * The calls that are refused for good
      *
      * @var list<string>
@@ -302,6 +309,7 @@ final class FakeMediaServer implements MediaServer
         }
         $this->rooms[$room]['people'][$claims->sub] = new MediaPerson(
             $claims->sub,
+            'PA_'.++$this->connections,
             CarbonImmutable::now()->startOfSecond(),
             [],
             [],
@@ -324,7 +332,7 @@ final class FakeMediaServer implements MediaServer
         if (! $person->maySend($source)) {
             return false;
         }
-        $track = new MediaTrack('TR_'.count($person->tracks), $source, false);
+        $track = new MediaTrack('TR_'.++$this->tracks, $source, false);
         $this->rooms[$room]['people'][$identity] = self::with($person, tracks: [...$person->tracks, $track]);
 
         return true;
@@ -348,7 +356,7 @@ final class FakeMediaServer implements MediaServer
      */
     private static function with(MediaPerson $person, ?array $attributes = null, ?array $tracks = null, ?array $sources = null): MediaPerson
     {
-        return new MediaPerson($person->identity, $person->joinedAt, $attributes ?? $person->attributes, $tracks ?? $person->tracks, $person->isHidden, $sources ?? $person->sources);
+        return new MediaPerson($person->identity, $person->session, $person->joinedAt, $attributes ?? $person->attributes, $tracks ?? $person->tracks, $person->isHidden, $sources ?? $person->sources);
     }
 
     /**

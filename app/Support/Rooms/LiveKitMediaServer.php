@@ -108,6 +108,7 @@ final readonly class LiveKitMediaServer implements MediaServer
             $permission = $row->permission ?? null;
             $people[] = new MediaPerson(
                 self::text($row, 'identity'),
+                self::text($row, 'sid'),
                 $joinedAt,
                 $attributes,
                 $tracks,

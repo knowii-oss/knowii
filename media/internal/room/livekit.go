@@ -25,9 +25,6 @@ import (
 const (
 	enterFor = 8 * time.Second
 
-	// answerName is the attribute in which our server writes the answer of a person. The application has the same name.
-	answerName = "recorded"
-
 	// readName is an attribute of the recorder itself, see heard. Nobody in the room sees it.
 	readName = "read"
 )
@@ -40,7 +37,7 @@ var kinds = map[livekit.TrackSource]track.Kind{
 }
 
 // The library never asks whether the media server is still there. Without this, a connection that goes silent looks healthy for
-// minutes, and a no does not come through. The system asks each second, and ends the connection after noticeWithin.
+// minutes, and nobody knows who is in the room. The system asks each second, and ends the connection after noticeWithin.
 const (
 	noticeWithin   = 5 * time.Second
 	tcpUserTimeout = 0x12 // TCP_USER_TIMEOUT of Linux: also when something of ours waits for an answer
@@ -117,9 +114,7 @@ func (l *live) callback() *lksdk.RoomCallback {
 	c.OnAttributesChanged = func(changed map[string]string, p lksdk.Participant) {
 		if _, own := p.(*lksdk.LocalParticipant); own {
 			l.heard(changed[readName])
-			return
 		}
-		l.changed()
 	}
 	c.OnTrackMuted = func(lksdk.TrackPublication, lksdk.Participant) { l.changed() }
 	c.OnTrackUnmuted = func(lksdk.TrackPublication, lksdk.Participant) { l.changed() }
@@ -155,7 +150,7 @@ func (l *live) lost() {
 	l.events.Lost()
 }
 
-// connected does not say that the answers are known. The library calls it before it has read them again, and it says nothing when
+// connected does not say that the people are known. The library calls it before it has read them again, and it says nothing when
 // they did not change. So the recorder writes a word on its own place. The media server sends all the people first, and then this
 // word, on the same connection.
 func (l *live) connected() {
@@ -167,7 +162,7 @@ func (l *live) connected() {
 	l.write(word)
 }
 
-// heard gets the word back: every answer from before it is read now.
+// heard gets the word back: everything from before it is read now.
 func (l *live) heard(word string) {
 	l.turn.Lock()
 	defer l.turn.Unlock()
@@ -209,7 +204,7 @@ func (l *live) People() []recording.Person {
 	var people []recording.Person
 	here := map[*lksdk.RemoteTrackPublication]bool{}
 	for _, p := range l.room.GetRemoteParticipants() {
-		person := recording.Person{Session: p.SID(), ID: p.Identity(), Answer: p.Attributes()[answerName]}
+		person := recording.Person{Session: p.SID(), ID: p.Identity()}
 		for _, t := range p.TrackPublications() {
 			pub, ok := t.(*lksdk.RemoteTrackPublication)
 			if !ok {

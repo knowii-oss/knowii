@@ -2,11 +2,13 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/knowii-oss/knowii/media/internal/recording"
 )
@@ -26,6 +28,7 @@ type stage struct {
 	fail   error
 	free   int64
 	token  string
+	enters chan struct{} // when it is there, the recorder is in the room only after it closes
 }
 
 func newStage(t *testing.T) *stage {
@@ -34,6 +37,9 @@ func newStage(t *testing.T) *stage {
 	set := &recording.Set{Folder: t.TempDir(), Free: free, Log: func(string, string, string) {},
 		Connect: func(_ context.Context, token string, _ recording.Events) (recording.Room, error) {
 			s.token = token
+			if s.enters != nil {
+				<-s.enters
+			}
 			return emptyRoom{}, s.fail
 		}}
 	t.Cleanup(func() { set.StopAll(recording.Shutdown) })
@@ -63,13 +69,17 @@ func (s *stage) expect(method, path, body string, code int, part string) {
 const (
 	id   = "abcdefghij0123456789"
 	good = `{"token":"tok","min_free_bytes":1000,"max_seconds":14400}`
+
+	nobody   = `{"number":1,"people":[]}`
+	somebody = `{"number":2,"people":[{"session":"PA_a","person":"ann","microphone":true,"camera":false,"screens":["TR_a"]},{"session":"PA_b","person":"ann"}]}`
 )
 
 func TestALifeOfARecording(t *testing.T) {
 	s := newStage(t)
 	path := "/recordings/" + id
 	s.expect("GET", path, "", 404, `{"error":"unknown"}`)
-	s.expect("POST", path+"/store", "", 404, "unknown")
+	s.expect("POST", path+"/store", `{"list":0}`, 404, "unknown")
+	s.expect("PUT", path+"/people", nobody, 404, `{"error":"unknown"}`)
 	s.expect("POST", path+"/stop", "", 404, "unknown")
 	s.expect("POST", path+"/start", good, 201, `"state":"ready"`)
 	if s.token != "tok" {
@@ -77,21 +87,28 @@ func TestALifeOfARecording(t *testing.T) {
 	}
 	s.expect("POST", path+"/start", good, 200, `"state":"ready"`)
 	s.expect("GET", "/health", "", 200, `"running":1`)
-	s.expect("POST", path+"/store", "", 200, `"state":"recording"`)
-	s.expect("POST", path+"/store", "", 200, `"state":"recording"`)
+	s.expect("POST", path+"/store", `{"list":1}`, 409, `{"error":"list"}`)
+	s.expect("PUT", path+"/people", nobody, 200, `{"number":1}`)
+	s.expect("POST", path+"/store", `{"list":1}`, 200, `"state":"recording"`)
+	s.expect("POST", path+"/store", `{"list":1}`, 200, `"state":"recording"`)
+	s.expect("PUT", path+"/people", somebody, 200, `{"number":2}`)
+	s.expect("PUT", path+"/people", somebody, 200, `{"number":2}`)
+	s.expect("PUT", path+"/people", nobody, 409, `{"error":"newer"}`)
+	s.expect("PUT", path+"/people", `{"number":2,"people":[]}`, 409, `{"error":"number"}`)
 	s.expect("POST", path+"/start", good, 200, `"state":"recording"`)
 	s.expect("GET", path, "", 200, `"people":0,"away":false,"left_out":false`)
 	s.expect("POST", path+"/stop", "", 200, `"state":"stopped","why":"asked"`)
 	s.expect("POST", path+"/stop", "", 200, `"state":"stopped","why":"asked"`)
 	s.expect("GET", path, "", 200, `"why":"asked"`)
-	s.expect("POST", path+"/store", "", 409, "ended")
+	s.expect("POST", path+"/store", `{"list":1}`, 409, "ended")
+	s.expect("PUT", path+"/people", nobody, 409, `{"error":"ended"}`)
 	s.expect("POST", path+"/start", good, 409, `{"error":"ended"}`)
 	s.expect("GET", "/health", "", 200, `{"version":"1.2.3","list_version":1,"free_bytes":1099511627776,"running":0,"disk_mark":"mark"}`)
 }
 
 func TestTheSecret(t *testing.T) {
 	s := newStage(t)
-	calls := [][2]string{{"POST", "/recordings/" + id + "/start"}, {"POST", "/recordings/" + id + "/store"}, {"POST", "/recordings/" + id + "/stop"}, {"GET", "/recordings/" + id}, {"GET", "/health"}, {"GET", "/other"}}
+	calls := [][2]string{{"POST", "/recordings/" + id + "/start"}, {"POST", "/recordings/" + id + "/store"}, {"POST", "/recordings/" + id + "/stop"}, {"PUT", "/recordings/" + id + "/people"}, {"GET", "/recordings/" + id}, {"GET", "/health"}, {"GET", "/other"}}
 	for _, given := range []string{"", "Bearer", "Bearer ", "Bearer " + secret + "x", "Bearer " + secret[1:], "Basic " + secret, secret} {
 		for _, c := range calls {
 			if code, text := s.call(c[0], c[1], given, good); code != 401 || text != `{"error":"secret"}` {
@@ -138,6 +155,78 @@ func TestWrongCalls(t *testing.T) {
 	if s.token != "" {
 		t.Error("a wrong call entered a room")
 	}
+}
+
+// Entering a room takes seconds, and the answer to a no comes before that.
+func TestAListWhileItEnters(t *testing.T) {
+	s := newStage(t)
+	s.enters = make(chan struct{})
+	path := "/recordings/" + id
+	started := make(chan struct{})
+	go func() {
+		s.expect("POST", path+"/start", good, 201, "ready")
+		close(started)
+	}()
+	answered := make(chan struct{})
+	go func() {
+		for code := 404; code == 404; { // until the call before it is there
+			code, _ = s.call("PUT", path+"/people", "Bearer "+secret, somebody)
+		}
+		s.expect("PUT", path+"/people", nobody, 409, `{"error":"newer"}`)
+		close(answered)
+	}()
+	select {
+	case <-answered:
+	case <-time.After(5 * time.Second):
+		t.Error("the list waits until the recorder is in the room")
+	}
+	close(s.enters)
+	<-started
+	<-answered
+}
+
+// A list that is not clear changes nothing: the one of before counts.
+func TestWrongLists(t *testing.T) {
+	s := newStage(t)
+	path := "/recordings/" + id
+	s.expect("POST", path+"/start", good, 201, "ready")
+	s.expect("PUT", path+"/people", somebody, 200, "2")
+	one := `{"session":"PA_a","person":"ann"}`
+	many := strings.TrimSuffix(strings.Repeat(one+",", 201), ",")
+	for body, code := range map[string]int{
+		"":                           400,
+		`{"number":3,"people":[]`:    400,
+		`{}`:                         422,
+		`{"number":3}`:               422,
+		`{"number":3,"people":null}`: 422,
+		`{"people":[]}`:              422,
+		`{"number":0,"people":[]}`:   422,
+		`{"number":-1,"people":[]}`:  422,
+		`{"number":"3","people":[]}`: 422,
+		`{"number":3,"people":[` + one + `,` + one + `]}`:                              422,
+		`{"number":3,"people":[{"session":"PA_a"}]}`:                                   422,
+		`{"number":3,"people":[{"person":"ann"}]}`:                                     422,
+		`{"number":3,"people":[{"session":"a b","person":"ann"}]}`:                     422,
+		`{"number":3,"people":[{"session":"PA_a","person":"ann","voice":true}]}`:       422,
+		`{"number":3,"people":[{"session":"PA_a","person":"ann","screens":[""]}]}`:     422,
+		`{"number":3,"people":[{"session":"PA_a","person":"ann","microphone":"yes"}]}`: 422,
+		`{"number":3,"people":[` + many + `]}`:                                         422,
+		`{"number":3,"people":[],"more":"` + strings.Repeat("x", 70000) + `"}`:         413,
+	} {
+		s.expect("PUT", path+"/people", body, code, `{"error":"`)
+	}
+	for _, body := range []string{"", `{}`, `{"list":-1}`, `{"list":"1"}`} {
+		if code, text := s.call("POST", path+"/store", "Bearer "+secret, body); code != 400 && code != 422 {
+			t.Errorf("store %q: %d %s", body, code, text)
+		}
+	}
+	s.expect("GET", path, "", 200, "ready")
+	s.expect("PUT", path+"/people", somebody, 200, "2")
+	full := make([]string, 200)
+	for i := range full {
+		full[i] = fmt.Sprintf(`{"session":"PA_%060d","person":"%040d","microphone":true,"camera":true,"screens":["TR_abcdefghijkl","TR_mnopqrstuvwx"]}`, i, i)
+	}
+	s.expect("PUT", path+"/people", `{"number":3,"people":[`+strings.Join(full, ",")+`]}`, 200, "3")
 }
 
 func TestARoomThatDoesNotOpen(t *testing.T) {

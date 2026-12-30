@@ -1,6 +1,6 @@
 # 0095. Only a person who says yes is in a recording
 
-- Status: Accepted (approved on 2026-12-27). Not built yet
+- Status: Accepted (approved on 2026-12-27). Not built yet. Point 4 is superseded by [0101](0101-our-server-tells-the-recorder-who-may-be-stored.md)
 - Date: 2026-12-27
 - Issue: #1412, and #1928 for points 9 and 10 (added on 2026-12-28 after the written assessment)
 - Design: [Live rooms, recordings and replays](../design/rooms/design.md), sections 7.2, 7.3 and 7.6
@@ -14,7 +14,7 @@ A voice and a picture are personal data. A yes counts only when it is given befo
 1. **A track is stored only while its person has said yes for this event. No answer is a no.** The recorder leaves the others out, so nobody is muted and nobody waits for an answer.
 2. A person who said no speaks, shows the camera and shares like everybody else. The replay is silent there, and says that some people chose not to be recorded.
 3. The notice comes before the answer, at the door or in the room: what is recorded and why, that a machine writes down what is said, who can watch and read, also later, how long the replay and the raw files stay. It has a version. A notice that changed asks again.
-4. Our server writes the answer on the media server. The page cannot. After a new connection the page sends it again with the new place.
+4. Our server writes the answer on the media server. The page cannot. After a new connection the page sends it again with the new place. (Superseded by [0101](0101-our-server-tells-the-recorder-who-may-be-stored.md): our server gives the answers to the recorder itself.)
 5. The mark "Recorded" is on every screen before the first track is stored, and it goes only after the recorder said that it stopped.
 6. A recording needs somebody in the room who can run the session.
 7. The proof of a yes is kept with the recording, also after the account is deleted: the time and the version. A no is not kept.
@@ -24,7 +24,7 @@ A voice and a picture are personal data. A yes counts only when it is given befo
 
 ## Consequences
 
-1. The host cannot promise that the replay holds every voice, and reads how many people are in it before and during the recording.
+1. The host cannot promise that the replay holds every voice, and reads how many people are in it before and during the recording. (Superseded by [0101](0101-our-server-tells-the-recorder-who-may-be-stored.md), consequence 4: the team reads no number.)
 2. A loudspeaker can carry the voice of a person into the microphone of another one. The door says so.
 3. A film that was given to somebody outside the platform is out of reach. Members cannot download it.
 

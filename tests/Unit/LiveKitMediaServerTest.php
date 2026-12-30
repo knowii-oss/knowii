@@ -162,7 +162,8 @@ test('only the named fields of an answer leave the client', function () {
         ->and($people[1]->maySend(KnowiiMediaSource::Camera))->toBeFalse()
         ->and($people[0]->tracks)->toHaveCount(2)
         ->and($people[0]->track(KnowiiMediaSource::Camera)?->isMuted)->toBeTrue()
-        ->and($people[0]->track(KnowiiMediaSource::Screen)?->id)->toBe('TR_2');
+        ->and($people[0]->track(KnowiiMediaSource::Screen)?->id)->toBe('TR_2')
+        ->and($people[0]->session)->toBe('PA_1');
 });
 
 test('a mute never waits for a person who is not there', function () {

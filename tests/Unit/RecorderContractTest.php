@@ -13,6 +13,8 @@ use App\Support\Rooms\HttpRecorder;
 use App\Support\Rooms\LiveKitMediaServer;
 use App\Support\Rooms\MediaPerson;
 use App\Support\Rooms\MediaPlace;
+use App\Support\Rooms\RecordedPerson;
+use App\Support\Rooms\RecorderCheck;
 use App\Support\Rooms\RecorderStart;
 use App\Support\Rooms\RecordingList;
 use Illuminate\Http\Client\Factory;
@@ -108,8 +110,8 @@ test('a recording goes from ready to recording to stopped, and each call can com
         // The second start uses no place
         ->and($recorder->start(new RecorderStart($name, 'no-place', 0, 600))->phase)->toBe(KnowiiRecorderPhase::Ready)
         ->and($recorder->state($name)?->phase)->toBe(KnowiiRecorderPhase::Ready)
-        ->and($recorder->store($name)->phase)->toBe(KnowiiRecorderPhase::Recording)
-        ->and($recorder->store($name)->phase)->toBe(KnowiiRecorderPhase::Recording)
+        ->and($recorder->store($name, 0)->phase)->toBe(KnowiiRecorderPhase::Recording)
+        ->and($recorder->store($name, 0)->phase)->toBe(KnowiiRecorderPhase::Recording)
         ->and($recorder->start(new RecorderStart($name, 'no-place', 0, 600))->phase)->toBe(KnowiiRecorderPhase::Recording);
     $recorder instanceof FakeRecorder ? $this->travel(2)->seconds() : sleep(2);
     $last = $recorder->stop($name);
@@ -120,7 +122,7 @@ test('a recording goes from ready to recording to stopped, and each call can com
         ->and($recorder->state($name)?->storedMs)->toBe($last?->storedMs)
         // Nothing is written over
         ->and(refusalOf(static fn () => $recorder->start(startIn($server, $room, $name))))->toBe(KnowiiRecorderRefusal::Ended)
-        ->and(refusalOf(static fn () => $recorder->store($name)))->toBe(KnowiiRecorderRefusal::Ended)
+        ->and(refusalOf(static fn () => $recorder->store($name, 0)))->toBe(KnowiiRecorderRefusal::Ended)
         ->and(waitForRecorder(static fn (): bool => $server->people($room) === []))->toBeTrue();
 
     $server->endRoom($room);
@@ -132,7 +134,8 @@ test('a recording that the recorder does not know has no state', function (array
 
     expect($recorder->state($name))->toBeNull()
         ->and($recorder->stop($name))->toBeNull()
-        ->and(refusalOf(static fn () => $recorder->store($name)))->toBe(KnowiiRecorderRefusal::Unknown);
+        ->and(refusalOf(static fn () => $recorder->people($name, 1, [])))->toBe(KnowiiRecorderRefusal::Unknown)
+        ->and(refusalOf(static fn () => $recorder->store($name, 0)))->toBe(KnowiiRecorderRefusal::Unknown);
 })->with('recorders');
 
 test('a room that is not there and a place that is no good are refused, and the same recording can start after', function (array $both) {
@@ -166,7 +169,7 @@ test('the end of the room ends the recording', function (array $both) {
     [$room, $name] = [newRecordingName(), newRecordingName()];
     $server->makeRoom($room, 5);
     $recorder->start(startIn($server, $room, $name));
-    $recorder->store($name);
+    $recorder->store($name, 0);
 
     $server->endRoom($room);
 
@@ -179,7 +182,7 @@ test('a recording that takes too long ends', function (array $both) {
     [$room, $name] = [newRecordingName(), newRecordingName()];
     $server->makeRoom($room, 5);
     $recorder->start(startIn($server, $room, $name, maxSeconds: 1));
-    $recorder->store($name);
+    $recorder->store($name, 0);
     if ($recorder instanceof FakeRecorder) {
         $this->travel(2)->seconds();
     }
@@ -209,7 +212,7 @@ test('four recordings run at a time, and no more', function (array $both) {
     $server->endRoom($room);
 })->with('recorders');
 
-test('only a person whose answer is yes is stored, and a new answer counts at once', function (array $both) {
+test('only what the last list holds is stored, and a new list counts at once', function (array $both) {
     [$recorder, $server] = $both;
     $name = newRecordingName();
     $server->makeRoom(RECORDED_ROOM, 5);
@@ -219,31 +222,46 @@ test('only a person whose answer is yes is stored, and a new answer counts at on
             $server->publish(RECORDED_ROOM, $guest, KnowiiMediaSource::Microphone);
         }
     }
-    $speakers = static fn (): array => array_filter($server->people(RECORDED_ROOM), static fn (MediaPerson $person): bool => $person->track(KnowiiMediaSource::Microphone) !== null);
+    $sessions = static fn (): array => array_column(array_filter($server->people(RECORDED_ROOM), static fn (MediaPerson $person): bool => $person->track(KnowiiMediaSource::Microphone) !== null), 'session', 'identity');
     $people = static fn (int $count): bool => waitForRecorder(static fn (): bool => $recorder->state($name)?->people === $count);
-    expect(waitForRecorder(static fn (): bool => count($speakers()) === 2, 40))->toBeTrue();
+    expect(waitForRecorder(static fn (): bool => count($sessions()) === 2, 40))->toBeTrue();
+    [GUEST_WHO_SAYS_YES => $yes, GUEST_WHO_SAYS_NO => $no] = $sessions();
+    $ofYes = new RecordedPerson($yes, GUEST_WHO_SAYS_YES, microphone: true);
+    $ofBoth = [$ofYes, new RecordedPerson($no, GUEST_WHO_SAYS_NO, microphone: true)];
 
     $recorder->start(startIn($server, RECORDED_ROOM, $name));
-    $server->setAttributes(RECORDED_ROOM, GUEST_WHO_SAYS_YES, ['recorded' => 'yes']);
+    expect(refusalOf(static fn () => $recorder->store($name, 1)))->toBe(KnowiiRecorderRefusal::List);
+    $recorder->people($name, 1, [$ofYes]);
     expect($recorder->state($name)?->people)->toBe(0);
-    $recorder->store($name);
+    $recorder->store($name, 1);
 
     expect($people(1))->toBeTrue()
         ->and($recorder->state($name)?->hadPeopleLeftOut)->toBeTrue();
-    // No other word than yes is a yes
-    foreach (['no', 'Yes', '1', ''] as $answer) {
-        $server->setAttributes(RECORDED_ROOM, GUEST_WHO_SAYS_NO, ['recorded' => $answer]);
+    // Nobody else comes in with the connection, the person or the source of another one
+    foreach ([
+        new RecordedPerson($no, GUEST_WHO_SAYS_YES, microphone: true),
+        new RecordedPerson('PA_of_before', GUEST_WHO_SAYS_NO, microphone: true),
+        new RecordedPerson($no, GUEST_WHO_SAYS_NO, camera: true, screens: ['TR_of_before']),
+    ] as $number => $other) {
+        $recorder->people($name, $number + 2, [$ofYes, $other]);
         $recorder instanceof FakeRecorder || usleep(500_000);
         expect($recorder->state($name)?->people)->toBe(1);
     }
-    $server->setAttributes(RECORDED_ROOM, GUEST_WHO_SAYS_NO, ['recorded' => 'yes']);
+    $recorder->people($name, 10, $ofBoth);
     expect($people(2))->toBeTrue();
-    $server->setAttributes(RECORDED_ROOM, GUEST_WHO_SAYS_YES, ['recorded' => 'no']);
-    $server->setAttributes(RECORDED_ROOM, GUEST_WHO_SAYS_NO, ['recorded' => 'no']);
-    expect($people(0))->toBeTrue();
+    $recorder->people($name, 12, []);
+    expect($recorder->state($name)?->people)->toBe(0);
+    // What was on its way changes nothing, and the same call can come twice
+    $recorder->people($name, 12, []);
+    expect(refusalOf(static fn () => $recorder->people($name, 11, $ofBoth)))->toBe(KnowiiRecorderRefusal::Newer)
+        ->and(refusalOf(static fn () => $recorder->people($name, 12, $ofBoth)))->toBe(KnowiiRecorderRefusal::Number)
+        ->and(refusalOf(static fn () => $recorder->people($name, 0, [])))->toBe(KnowiiRecorderRefusal::Other)
+        ->and(refusalOf(static fn () => $recorder->people($name, 13, [$ofYes, $ofYes])))->toBe(KnowiiRecorderRefusal::Other);
+    $recorder instanceof FakeRecorder || usleep(500_000);
+    expect($recorder->state($name)?->people)->toBe(0);
 
     $recorder->stop($name);
-    $server->setAttributes(RECORDED_ROOM, GUEST_WHO_SAYS_YES, ['recorded' => 'yes']);
+    expect(refusalOf(static fn () => $recorder->people($name, 14, $ofBoth)))->toBe(KnowiiRecorderRefusal::Ended);
 })->with('recorders');
 
 test('the recorder says how it is', function (array $both) {
@@ -252,6 +270,7 @@ test('the recorder says how it is', function (array $both) {
     expect($recorder->health())->listVersion->toBe(RecordingList::VERSION)->running->toBe(0)
         ->and($recorder->health()->freeBytes)->toBeGreaterThan(0)
         ->and($recorder->health()->version)->toMatch('/^\d+\.\d+\.\d+$/')
+        ->and(version_compare($recorder->health()->version, RecorderCheck::LEAST_VERSION, '>='))->toBeTrue()
         ->and(strlen($recorder->health()->diskMark))->toBeGreaterThan(19);
 })->with('recorders');
 
@@ -269,9 +288,9 @@ test('the recorder in memory can lose the media server: it stores nobody, and it
     $server->makeRoom($room, 5);
     $server->join($server->signPlace(new MediaPlace($room, 'somebody', [KnowiiMediaSource::Microphone])));
     $server->publish($room, 'somebody', KnowiiMediaSource::Microphone);
-    $server->setAttributes($room, 'somebody', ['recorded' => 'yes']);
     $recorder->start(startIn($server, $room, $name));
-    expect($recorder->store($name))->people->toBe(1)->isMediaServerAway->toBeFalse();
+    $recorder->people($name, 1, [new RecordedPerson($server->people($room)[0]->session, 'somebody', microphone: true)]);
+    expect($recorder->store($name, 0))->people->toBe(1)->isMediaServerAway->toBeFalse();
 
     $recorder->isMediaServerAway = true;
     expect($recorder->state($name))->phase->toBe(KnowiiRecorderPhase::Recording)->people->toBe(0)->isMediaServerAway->toBeTrue();
@@ -288,7 +307,7 @@ test('the recorder in memory can be away, start again, and have a full disk', fu
     [$room, $name] = [newRecordingName(), newRecordingName()];
     $server->makeRoom($room, 5);
     $recorder->start(startIn($server, $room, $name, minFreeBytes: 1_000));
-    $recorder->store($name);
+    $recorder->store($name, 0);
     $recorder->fail();
     expect(static fn () => $recorder->state($name))->toThrow(RecorderUnavailableException::class)
         ->and($recorder->state($name)?->phase)->toBe(KnowiiRecorderPhase::Recording);

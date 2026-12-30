@@ -23,6 +23,12 @@ final readonly class RecorderCheck
      */
     public const string MARK = '.mark';
 
+    /**
+     * The first recorder with every call of the contract. An older one has the same version of the list and does not know who may be
+     * stored
+     */
+    public const string LEAST_VERSION = '0.2.0';
+
     public function __construct(private Recorder $recorder) {}
 
     /**
@@ -59,6 +65,7 @@ final readonly class RecorderCheck
 
         return match (true) {
             $health->listVersion !== RecordingList::VERSION => "The recorder {$health->version} writes a list of the version {$health->listVersion}, and this application reads the version ".RecordingList::VERSION.'. Use the compose.media.yaml of the commit that you run.',
+            version_compare($health->version, self::LEAST_VERSION, '<') => "The recorder {$health->version} is too old: this application needs ".self::LEAST_VERSION.' or newer. Use the compose.media.yaml of the commit that you run.',
             $mark === '' || ! hash_equals($health->diskMark, $mark) => 'The application and the recorder do not share the volume media-work. Both need the one that compose.production.yaml makes.',
             // The number of the films: the operator reads it before a recording has to end (RecorderSettings)
             $health->freeBytes < MediaDisk::MIN_FREE_BYTES => 'The disk of the recordings has '.ByteSizes::inWords($health->freeBytes).' free, and '.ByteSizes::limitInWords(MediaDisk::MIN_FREE_BYTES).' is the least for a new recording and its film. Make room on the server.',

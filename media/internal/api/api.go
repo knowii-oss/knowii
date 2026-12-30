@@ -1,4 +1,4 @@
-// Package api is what the application asks of the recorder: start, store, state, stop, health. It is JSON over HTTP on the internal
+// Package api is what the application asks of the recorder: start, people, store, state, stop, health. It is JSON over HTTP on the internal
 // network, with one shared secret. The page documentation/architecture/recorder.md describes it.
 package api
 
@@ -17,11 +17,17 @@ import (
 
 const (
 	largestBody  = 16 << 10
+	largestList  = 64 << 10
 	longestToken = 8 << 10
 	longestHours = 24
+	mostPeople   = 200 // connections: a room holds 100 people, and somebody can be in it with the old one and the new one
+	mostScreens  = 4
 )
 
-var idPattern = regexp.MustCompile(`^[a-z0-9]{10,40}$`)
+var (
+	idPattern   = regexp.MustCompile(`^[a-z0-9]{10,40}$`)
+	namePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`) // of a connection, a person and a shared screen
+)
 
 // API answers the application.
 type API struct {
@@ -44,6 +50,7 @@ type health struct {
 func (a *API) Handler() http.Handler {
 	calls := http.NewServeMux()
 	calls.HandleFunc("POST /recordings/{id}/start", a.start)
+	calls.HandleFunc("PUT /recordings/{id}/people", a.people)
 	calls.HandleFunc("POST /recordings/{id}/store", a.store)
 	calls.HandleFunc("POST /recordings/{id}/stop", a.stop)
 	calls.HandleFunc("GET /recordings/{id}", a.state)
@@ -56,7 +63,11 @@ func (a *API) Handler() http.Handler {
 			fail(w, http.StatusUnauthorized, "secret")
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, largestBody)
+		largest := int64(largestBody)
+		if r.Method == http.MethodPut {
+			largest = largestList
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, largest)
 		calls.ServeHTTP(w, r)
 	})
 	return all
@@ -74,8 +85,29 @@ func answer(w http.ResponseWriter, code int, body any) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
+// fail answers with a word: never with what the call said.
 func fail(w http.ResponseWriter, code int, word string) {
 	answer(w, code, map[string]string{"error": word})
+}
+
+// read takes the body of a call, or answers what is wrong with it. A field that it does not know is wrong: it could be a limit.
+func read(w http.ResponseWriter, r *http.Request, in any) bool {
+	from := json.NewDecoder(r.Body)
+	from.DisallowUnknownFields()
+	err := from.Decode(in)
+	var kind *json.UnmarshalTypeError
+	var size *http.MaxBytesError
+	switch {
+	case err == nil:
+		return true
+	case errors.As(err, &size):
+		fail(w, http.StatusRequestEntityTooLarge, "size")
+	case errors.As(err, &kind), strings.HasPrefix(err.Error(), "json: unknown field"):
+		fail(w, http.StatusUnprocessableEntity, "field")
+	default:
+		fail(w, http.StatusBadRequest, "json")
+	}
+	return false
 }
 
 func (a *API) start(w http.ResponseWriter, r *http.Request) {
@@ -84,17 +116,7 @@ func (a *API) start(w http.ResponseWriter, r *http.Request) {
 		MinFree int64  `json:"min_free_bytes"`
 		Seconds int64  `json:"max_seconds"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		var kind *json.UnmarshalTypeError
-		var size *http.MaxBytesError
-		switch {
-		case errors.As(err, &size):
-			fail(w, http.StatusRequestEntityTooLarge, "size")
-		case errors.As(err, &kind):
-			fail(w, http.StatusUnprocessableEntity, "field")
-		default:
-			fail(w, http.StatusBadRequest, "json")
-		}
+	if !read(w, r, &in) {
 		return
 	}
 	id := r.PathValue("id")
@@ -131,13 +153,64 @@ func (a *API) known(w http.ResponseWriter, r *http.Request) *recording.Recording
 	return found
 }
 
+// people takes the list of who may be stored. Every answer but 400, 413 and 422 says that this list, or a newer one, counts now.
+func (a *API) people(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Number int64 `json:"number"`
+		People []struct {
+			Session    string   `json:"session"`
+			Person     string   `json:"person"`
+			Microphone bool     `json:"microphone"`
+			Camera     bool     `json:"camera"`
+			Screens    []string `json:"screens"`
+		} `json:"people"`
+	}
+	if !read(w, r, &in) {
+		return
+	}
+	next := recording.Allowed{Number: in.Number, People: map[string]recording.Allow{}}
+	good := in.Number > 0 && in.People != nil && len(in.People) <= mostPeople
+	for _, p := range in.People {
+		_, twice := next.People[p.Session]
+		good = good && !twice && namePattern.MatchString(p.Session) && namePattern.MatchString(p.Person) && len(p.Screens) <= mostScreens
+		for _, screen := range p.Screens {
+			good = good && namePattern.MatchString(screen)
+		}
+		next.People[p.Session] = recording.Allow{Person: p.Person, Microphone: p.Microphone, Camera: p.Camera, Screens: p.Screens}
+	}
+	if !good {
+		fail(w, http.StatusUnprocessableEntity, "field")
+		return
+	}
+	found, err := a.Set.Find(r.PathValue("id")) // it does not wait until the recorder is in the room
+	if err != nil {
+		fail(w, http.StatusNotFound, "unknown")
+		return
+	}
+	if err := found.Allow(next); err != nil {
+		fail(w, http.StatusConflict, err.Error())
+		return
+	}
+	answer(w, http.StatusOK, map[string]int64{"number": in.Number})
+}
+
 func (a *API) store(w http.ResponseWriter, r *http.Request) {
+	in := struct {
+		List int64 `json:"list"`
+	}{-1}
+	if !read(w, r, &in) {
+		return
+	}
+	if in.List < 0 {
+		fail(w, http.StatusUnprocessableEntity, "field")
+		return
+	}
 	found := a.known(w, r)
 	if found == nil {
 		return
 	}
-	if found.Store() != nil {
-		fail(w, http.StatusConflict, "ended")
+	if err := found.Store(in.List); err != nil {
+		fail(w, http.StatusConflict, err.Error())
 		return
 	}
 	answer(w, http.StatusOK, found.State())

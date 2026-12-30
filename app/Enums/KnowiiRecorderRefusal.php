@@ -32,6 +32,18 @@ enum KnowiiRecorderRefusal: string
      */
     case Space = 'space';
     /**
+     * A list of the people with a higher number counts already
+     */
+    case Newer = 'newer';
+    /**
+     * This number belongs to another list of the people
+     */
+    case Number = 'number';
+    /**
+     * It does not have the list yet that the recording begins with
+     */
+    case List = 'list';
+    /**
      * A value that it does not accept, or a word of a newer recorder
      */
     case Other = 'other';
@@ -41,6 +53,6 @@ enum KnowiiRecorderRefusal: string
      */
     public function canPass(): bool
     {
-        return in_array($this, [self::Unreachable, self::Busy, self::Space], true);
+        return in_array($this, [self::Unreachable, self::Busy, self::Space, self::List], true);
     }
 }

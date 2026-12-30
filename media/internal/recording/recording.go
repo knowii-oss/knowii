@@ -1,7 +1,7 @@
 // Package recording is one recording of a live room: who is stored, what the list says, and when it ends.
 //
-// The rule that comes first: a person is stored only while our server says "yes" for that connection. Nothing turns this off, and
-// nobody else has a file, a line in the list or a packet in the memory.
+// The rule that comes first: a person is stored only while the last list of our server has that connection. Nothing turns this off,
+// and nobody else has a file, a line in the list or a packet in the memory.
 package recording
 
 import (
@@ -78,6 +78,7 @@ type Recording struct {
 	phase    Phase
 	why      Why
 	room     Room
+	allowed  Allowed // who may be stored. Empty at the start
 	start    time.Time
 	list     *list
 	sources  map[*source]struct{}
@@ -128,8 +129,9 @@ func (r *Recording) Enter(ctx context.Context, connect Connect, token string) er
 	return nil
 }
 
-// Store begins to store. Now is the start of the recording. The second call does nothing.
-func (r *Recording) Store() error {
+// Store begins to store, when the recorder has the list with this number or a newer one. Now is the start of the recording. The second
+// call does nothing.
+func (r *Recording) Store(number int64) error {
 	r.mu.Lock()
 	switch r.phase {
 	case Running:
@@ -140,6 +142,10 @@ func (r *Recording) Store() error {
 	default:
 		r.mu.Unlock()
 		return ErrEnded
+	}
+	if r.allowed.Number < number {
+		r.mu.Unlock()
+		return ErrOld
 	}
 	start := time.Now()
 	list, err := newList(r.Folder, r.ID, start, func(error) { r.writeFailed() })
@@ -230,8 +236,8 @@ func (r *Recording) Changed() {
 	r.choosing.Lock()
 	defer r.choosing.Unlock()
 	r.mu.Lock()
-	// Without the media server no answer is known: a no could be on its way, and the packets can still come.
-	running, lost, room, leftOut := r.phase == Running, !r.lostAt.IsZero(), r.room, r.leftOut
+	// Without the media server nobody knows who is in the room, and the packets can still come.
+	running, lost, room, leftOut, allowed := r.phase == Running, !r.lostAt.IsZero(), r.room, r.leftOut, r.allowed
 	r.mu.Unlock()
 
 	people := map[string]Person{}
@@ -240,21 +246,29 @@ func (r *Recording) Changed() {
 			people[p.Session] = p
 		}
 	}
+	offer := func(s *source) (o Offer, may bool) {
+		person := people[s.media.Session]
+		if i := slices.IndexFunc(person.Offers, func(o Offer) bool { return o.ID == s.media.Offer }); i >= 0 {
+			o = person.Offers[i]
+			may = allowed.may(person, o)
+		}
+		return o, may
+	}
 	sources := r.all()
-	for _, s := range sources { // first, so that a no counts before anything else happens
-		if people[s.media.Session].Answer != Yes {
+	for _, s := range sources { // first, so that the list counts before anything else happens
+		if _, may := offer(s); !may {
 			s.forbid()
 		}
 	}
 	for _, s := range sources {
-		person := people[s.media.Session]
-		i := slices.IndexFunc(person.Offers, func(o Offer) bool { return o.ID == s.media.Offer })
-		s.choose(person.Answer == Yes && i >= 0, i >= 0 && person.Offers[i].Muted)
+		o, may := offer(s)
+		s.choose(may, o.Muted, allowed.Number)
 	}
 	for _, p := range people {
 		for _, o := range p.Offers {
-			room.Want(p.Session, o.ID, p.Answer == Yes)
-			if p.Answer != Yes && o.Kind == track.Microphone && !o.Muted && !leftOut {
+			may := allowed.may(p, o)
+			room.Want(p.Session, o.ID, may)
+			if !may && o.Kind == track.Microphone && !o.Muted && !leftOut {
 				leftOut = true
 				r.mu.Lock()
 				r.leftOut = true
@@ -297,7 +311,7 @@ func (r *Recording) Begin(m Media) Sink {
 	s.kind, s.closed = s.person.Offers[o].Kind, false
 
 	r.mu.Lock()
-	open := 0
+	open, may := 0, r.allowed.may(s.person, s.person.Offers[o])
 	for other := range r.sources {
 		if other.person.ID == s.person.ID && other.kind == s.kind {
 			open++
@@ -313,12 +327,12 @@ func (r *Recording) Begin(m Media) Sink {
 	r.mu.Unlock()
 	if open >= tracksOfOneKind {
 		s.closed = true
-		if s.person.Answer == Yes {
+		if may {
 			r.refuse(s.person.ID, s.kind, "too_many")
 		}
 		return s
 	}
-	r.Changed() // it reads the answer as it is now
+	r.Changed() // it reads the list as it is now
 	return s
 }
 
@@ -329,7 +343,7 @@ func (r *Recording) Speaking(sessions []string) {
 	r.speakers = slices.Clone(sessions)
 }
 
-// Lost says that the media server does not answer. Nobody is stored until the answers are known again.
+// Lost says that the media server does not answer. Nobody is stored until the people are known again.
 func (r *Recording) Lost() {
 	r.mu.Lock()
 	if r.lostAt.IsZero() {

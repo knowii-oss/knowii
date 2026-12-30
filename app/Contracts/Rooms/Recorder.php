@@ -4,6 +4,7 @@ namespace App\Contracts\Rooms;
 
 use App\Exceptions\RecorderException;
 use App\Exceptions\RecorderRejectedException;
+use App\Support\Rooms\RecordedPerson;
 use App\Support\Rooms\RecorderHealth;
 use App\Support\Rooms\RecorderStart;
 use App\Support\Rooms\RecorderState;
@@ -11,9 +12,10 @@ use InvalidArgumentException;
 
 /**
  * What the application asks of the recorder (#1938, ADR 0094). The platform decides when it stores and who said yes. The recorder
- * stores the tracks of the people whose attribute says yes, on the media server, and nobody else.
+ * stores what the last list of the platform holds (ADR 0101), and nothing else.
  *
- * The order: start() enters the room and stores nothing, the mark shows on every screen, then store() begins. The application asks
+ * The order: start() enters the room and stores nothing, people() gives the first list, the mark shows on every screen, then store()
+ * begins. The application asks
  * state() each minute: a recorder that nobody asks for ten minutes stops by itself. The page documentation/architecture/recorder.md
  * has every answer.
  *
@@ -31,12 +33,25 @@ interface Recorder
     public function start(RecorderStart $start): RecorderState;
 
     /**
-     * Store from now on. A second call changes nothing
+     * Say who may be stored, as a whole list. After this call nothing of anybody else is stored, and their files are closed. The
+     * highest number counts, in whatever order the lists come. It does not wait until the recorder is in the room, and it is no
+     * question about the recording: only state() keeps it alive
      *
-     * @throws RecorderRejectedException The recorder does not know the recording, or it has ended
+     * @param  positive-int  $number
+     * @param  list<RecordedPerson>  $people
+     *
+     * @throws RecorderRejectedException Newer: a list with a higher number counts already. Unknown or Ended: nothing is stored
      * @throws RecorderException|InvalidArgumentException
      */
-    public function store(string $recording): RecorderState;
+    public function people(string $recording, int $number, array $people): void;
+
+    /**
+     * Store from now on, when the recorder has the list with this number or a newer one. A second call changes nothing
+     *
+     * @throws RecorderRejectedException The recorder does not know the recording, it has ended, or the list is not there
+     * @throws RecorderException|InvalidArgumentException
+     */
+    public function store(string $recording, int $list): RecorderState;
 
     /**
      * The state, or null when the recorder does not know the recording: it never began, or the recorder started again since. Then

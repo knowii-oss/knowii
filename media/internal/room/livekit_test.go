@@ -142,7 +142,6 @@ func TestWhatTheLibraryTellsIsPassedOn(t *testing.T) {
 	for name, tell := range map[string]func(){
 		"a new track":           func() { c.OnTrackPublished(nil, nil) },
 		"a track that is gone":  func() { c.OnTrackUnpublished(nil, nil) },
-		"another answer":        func() { c.OnAttributesChanged(nil, nil) },
 		"a microphone goes off": func() { c.OnTrackMuted(nil, nil) },
 		"a microphone goes on":  func() { c.OnTrackUnmuted(nil, nil) },
 		"somebody comes":        func() { c.OnParticipantConnected(nil) },
@@ -157,8 +156,8 @@ func TestWhatTheLibraryTellsIsPassedOn(t *testing.T) {
 	}
 }
 
-// The library says that it is connected before it has read the answers again. Only the word that comes back after them counts.
-func TestTheConnectionIsBackWhenTheAnswersAreRead(t *testing.T) {
+// The library says that it is connected before it has read the people again. Only the word that comes back after them counts.
+func TestTheConnectionIsBackWhenThePeopleAreRead(t *testing.T) {
 	events, written := &heard{}, ""
 	l := &live{events: events, look: make(chan struct{}, 1), gone: make(chan struct{}), write: func(word string) { written = word }}
 	c := l.callback()

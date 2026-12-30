@@ -9,10 +9,6 @@ import (
 
 // This file is all that the recorder knows of a live room. The package room holds the one implementation, a test holds another one.
 
-// Yes is the only answer of a person that lets the recorder store something. Our server writes it on the connection of the person.
-// Everything else is a no: no answer yet, an empty one, another word.
-const Yes = "yes"
-
 // Connect enters a room with a token that is ready to use.
 type Connect func(ctx context.Context, token string, events Events) (Room, error)
 
@@ -32,11 +28,11 @@ type Room interface {
 	Leave()
 }
 
-// Person is one connection of somebody. A person who connects again gets a new session, and has to have an answer again.
+// Person is one connection of somebody. A person who connects again gets a new session, and is in no list until our server
+// puts it there.
 type Person struct {
 	Session string
 	ID      string
-	Answer  string
 	Offers  []Offer
 }
 
@@ -67,7 +63,7 @@ type Events interface {
 	Speaking(sessions []string)
 	// Lost says that the connection to the media server went away: what People gives can be old.
 	Lost()
-	// Back says that it came again, and that People gives the answers of now.
+	// Back says that it came again, and that People gives who is there now.
 	Back()
 	// Ended says that the recorder is out of the room and does not come back by itself.
 	Ended(why Why)

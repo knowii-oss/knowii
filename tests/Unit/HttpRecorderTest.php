@@ -9,6 +9,7 @@ use App\Exceptions\RecorderRefusedException;
 use App\Exceptions\RecorderRejectedException;
 use App\Exceptions\RecorderUnavailableException;
 use App\Support\Rooms\HttpRecorder;
+use App\Support\Rooms\RecordedPerson;
 use App\Support\Rooms\RecorderHealth;
 use App\Support\Rooms\RecorderStart;
 use App\Support\Rooms\RecorderState;
@@ -66,7 +67,7 @@ test('each call goes to its own address, with the secret and a limit of time', f
     Http::assertSentCount(1);
 })->with([
     'start' => [static fn (Recorder $recorder) => $recorder->start(recorderStart()), 'POST', '/recordings/recording0001/start', '{"token":"the-signed-place","min_free_bytes":5000000000,"max_seconds":14400}', 10],
-    'store' => [static fn (Recorder $recorder) => $recorder->store(RECORDING), 'POST', '/recordings/recording0001/store', '[]', 5],
+    'store' => [static fn (Recorder $recorder) => $recorder->store(RECORDING, 7), 'POST', '/recordings/recording0001/store', '{"list":7}', 5],
     'state' => [static fn (Recorder $recorder) => $recorder->state(RECORDING), 'GET', '/recordings/recording0001', '', 5],
     'stop' => [static fn (Recorder $recorder) => $recorder->stop(RECORDING), 'POST', '/recordings/recording0001/stop', '[]', 10],
     'health' => [static fn (Recorder $recorder) => $recorder->health(), 'GET', '/health', '', 5],
@@ -95,7 +96,7 @@ test('a recording that the recorder does not know has no state, and nothing can 
 
     expect(recorder()->state(RECORDING))->toBeNull()
         ->and(recorder()->stop(RECORDING))->toBeNull()
-        ->and(static fn () => recorder()->store(RECORDING))->toThrow(RecorderRejectedException::class);
+        ->and(static fn () => recorder()->store(RECORDING, 1))->toThrow(RecorderRejectedException::class);
 });
 
 test('each refusal keeps its reason, and says whether the same call can work later', function (int $status, string $word, KnowiiRecorderRefusal $reason, bool $canPass) {
@@ -113,8 +114,48 @@ test('each refusal keeps its reason, and says whether the same call can work lat
     [502, 'unreachable', KnowiiRecorderRefusal::Unreachable, true],
     [503, 'busy', KnowiiRecorderRefusal::Busy, true],
     [507, 'space', KnowiiRecorderRefusal::Space, true],
+    [409, 'newer', KnowiiRecorderRefusal::Newer, false],
+    [409, 'number', KnowiiRecorderRefusal::Number, false],
+    [409, 'list', KnowiiRecorderRefusal::List, true],
     [422, 'field', KnowiiRecorderRefusal::Other, false],
     [418, 'a_new_word', KnowiiRecorderRefusal::Other, false],
+]);
+
+test('the list of the people names each connection and what may be stored of it', function () {
+    Http::fake(['*' => Http::response('{"number":7}')]);
+
+    recorder()->people(RECORDING, 7, [new RecordedPerson('PA_a', 'ann', microphone: true, screens: ['TR_a']), new RecordedPerson('PA_b', 'bob', camera: true)]);
+    recorder()->people(RECORDING, 7, []);
+
+    expect(Http::recorded()->map(static fn (array $pair): array => [$pair[0]->method(), $pair[0]->url(), $pair[0]->body()])->all())->toBe([
+        ['PUT', 'http://recorder:8090/recordings/recording0001/people', '{"number":7,"people":[{"session":"PA_a","person":"ann","microphone":true,"camera":false,"screens":["TR_a"]},{"session":"PA_b","person":"bob","microphone":false,"camera":true,"screens":[]}]}'],
+        ['PUT', 'http://recorder:8090/recordings/recording0001/people', '{"number":7,"people":[]}'],
+    ]);
+});
+
+test('only the recorder with this list confirms it', function (string $answer, int $status, string $exception) {
+    Http::fake(['*' => Http::response($answer, $status)]);
+
+    expect(static fn () => recorder()->people(RECORDING, 7, []))->toThrow($exception);
+})->with([
+    'an older recorder' => ['404 page not found', 404, RecorderUnavailableException::class],
+    'an older recorder with another word' => ['Method Not Allowed', 405, RecorderUnavailableException::class],
+    'another number' => ['{"number":6}', 200, RecorderUnavailableException::class],
+    'something else' => [RECORDER_READY, 200, RecorderUnavailableException::class],
+    'an empty answer' => ['', 200, RecorderUnavailableException::class],
+    'a recording that it does not know' => ['{"error":"unknown"}', 404, RecorderRejectedException::class],
+]);
+
+test('a list takes no name that the recorder refuses', function (Closure $person) {
+    expect($person)->toThrow(InvalidArgumentException::class);
+})->with([
+    'no connection' => [static fn () => new RecordedPerson('', 'ann')],
+    'no person' => [static fn () => new RecordedPerson('PA_a', '')],
+    'a name with a space' => [static fn () => new RecordedPerson('PA_a', 'a b')],
+    'a name with a line end' => [static fn () => new RecordedPerson("PA_a\n", 'ann')],
+    'a long name' => [static fn () => new RecordedPerson('PA_a', str_repeat('a', 65))],
+    'a track without a name' => [static fn () => new RecordedPerson('PA_a', 'ann', screens: [''])],
+    'many tracks' => [static fn () => new RecordedPerson('PA_a', 'ann', screens: ['a', 'b', 'c', 'd', 'e'])],
 ]);
 
 test('another secret, no answer and a strange answer are three different things', function (Closure $answer, string $exception, string $text) {
@@ -182,7 +223,8 @@ test('a wrong name or a wrong limit never leaves the application', function () {
     foreach (['', 'short', 'ninechars', '9ecording0001', 'With-Signs-01', '../recording1', str_repeat('a', 41), "recording01\n"] as $wrong) {
         foreach ([
             static fn () => new RecorderStart($wrong, 'place', 0, 1),
-            static fn () => recorder()->store($wrong),
+            static fn () => recorder()->people($wrong, 1, []),
+            static fn () => recorder()->store($wrong, 1),
             static fn () => recorder()->state($wrong),
             static fn () => recorder()->stop($wrong),
         ] as $call) {

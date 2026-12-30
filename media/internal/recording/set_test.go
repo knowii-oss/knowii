@@ -73,7 +73,7 @@ func TestTheSecondStartGivesTheFirst(t *testing.T) {
 			t.Errorf("%d began, the room was entered %d times", created.Load(), s.enters.Load())
 		}
 		r, err := s.Get("abc")
-		if err != nil || r.Store() != nil {
+		if err != nil || r.Store(0) != nil {
 			t.Fatal(err)
 		}
 		if state, first, err := s.start(t, "abc"); first || err != nil || state.State != Running {
