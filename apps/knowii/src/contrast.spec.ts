@@ -49,6 +49,7 @@ const PAIRS: Record<Theme, readonly Pair[]> = {
     { token: 'secondary-text', surfaces: ALL_SURFACES, min: TEXT, usedBy: 'links, mentions, "Pinned", the chat (#1562)' },
     { token: 'danger-text', surfaces: ALL_SURFACES, min: TEXT, usedBy: 'error messages, the alerts of raised panels (#1648)' },
     { token: 'success', surfaces: ['background', 'surface', 'well'], min: TEXT, usedBy: 'status messages, quiz results' },
+    { token: 'warning', surfaces: ALL_SURFACES, min: TEXT, usedBy: 'the word and the icon of a draft, a warning (#1602)' },
     {
       token: 'border-strong',
       surfaces: ['surface', 'well'],
@@ -63,9 +64,29 @@ const PAIRS: Record<Theme, readonly Pair[]> = {
     { token: 'secondary-text', surfaces: ALL_SURFACES, min: TEXT, usedBy: 'links, mentions, "Pinned", the chat' },
     { token: 'danger-text', surfaces: ALL_SURFACES, min: TEXT, usedBy: 'error messages' },
     { token: 'success', surfaces: ALL_SURFACES, min: TEXT, usedBy: 'status messages, quiz results on the well (#1648)' },
+    {
+      token: 'warning',
+      surfaces: ['background', 'surface', 'surface-elevated'],
+      min: TEXT,
+      usedBy: 'the word and the icon of a draft (#1602)',
+    },
+    { token: 'warning', surfaces: ['well'], min: GRAPHIC, usedBy: 'an icon beside a text in the text color (#1602)' },
     { token: 'border-strong', surfaces: ['well'], min: CONTROL_BORDER, usedBy: 'fields, check boxes, radio buttons' },
     ...TAG_PAIRS,
   ],
+};
+
+// The disc of a person without a picture (#1602). In the live room and beside "Here now" the two letters are all that says
+// who it is: they are text. The disc is a help for the eye, and WCAG asks no number for it. This one is ours.
+const AVATAR_DISC = 1.25;
+
+// Where an avatar stands: on each surface, and on its rows under the pointer, with the focus or current (the overlay in %).
+// The open conversation has 15 %
+const AVATAR_ROWS: Readonly<Record<(typeof ALL_SURFACES)[number], readonly number[]>> = {
+  background: [0, 5, 10, 15],
+  surface: [0, 5, 10],
+  'surface-elevated': [0, 5, 10],
+  well: [0, 5, 10],
 };
 
 /** The text between `start` and the first line that closes a block at the top level after it */
@@ -123,6 +144,11 @@ function blendOn(color: Color, surface: Color): Rgb {
   return [r, g, b];
 }
 
+/** A surface with the overlay on it: a row under the pointer, with the focus, or the current one */
+function rowOn(theme: Theme, surface: string, percent: number): Color {
+  return { rgb: blendOn({ rgb: token(theme, 'overlay').rgb, alpha: percent / 100 }, token(theme, surface)), alpha: 1 };
+}
+
 /** WCAG 2 contrast of a color (blended on the surface when it has an alpha) on an opaque surface */
 function contrast(color: Color, surface: Color): number {
   const a = luminance(blendOn(color, surface));
@@ -156,13 +182,43 @@ describe.each<Theme>(['dark', 'light'])('the contrast of the %s theme', (theme) 
     });
   });
 
+  it(`gives the letters of a person without a picture ${TEXT}:1 on their disc`, () => {
+    expect(contrast(token(theme, 'avatar-text'), token(theme, 'avatar'))).toBeGreaterThanOrEqual(TEXT);
+  });
+
+  it.each(ALL_SURFACES)(`shows the disc of a person without a picture (${AVATAR_DISC}:1) on %s and on its rows`, (surface) => {
+    const disc = token(theme, 'avatar');
+    AVATAR_ROWS[surface].forEach((percent) =>
+      expect(contrast(disc, rowOn(theme, surface, percent)), `${surface} with the overlay at ${percent} %`).toBeGreaterThanOrEqual(
+        AVATAR_DISC,
+      ),
+    );
+  });
+
+  // A white card in the bell, a row in a menu: the two levels are not the same color
+  it('has another color for what floats over the page than for a card', () => {
+    expect(token(theme, 'surface-elevated').rgb).not.toEqual(token(theme, 'surface').rgb);
+  });
+
+  // The icons of a state in a menu and in the bell. On the active entry a text in these colors would be too weak: its words
+  // have the text color
+  it.each(['success', 'warning', 'danger-text'])(`gives an icon in %s ${GRAPHIC}:1 on each row of surface-elevated`, (name) => {
+    [0, 5, 10].forEach((percent) =>
+      expect(contrast(token(theme, name), rowOn(theme, 'surface-elevated', percent)), `the overlay at ${percent} %`).toBeGreaterThanOrEqual(
+        GRAPHIC,
+      ),
+    );
+  });
+
+  // A card under the pointer: the overlay at 5 % on it. Its links and its states keep their contrast
+  it.each(['primary', 'muted', 'secondary-text', 'success', 'warning'])(`gives %s ${TEXT}:1 on a card under the pointer`, (name) => {
+    expect(contrast(token(theme, name), rowOn(theme, 'surface', 5))).toBeGreaterThanOrEqual(TEXT);
+  });
+
   // A row of a raised panel under the pointer or with the focus (the lines of the bell panel, the entries of a menu):
   // the overlay at 5 % or 10 % on surface-elevated (#1648)
   it.each([5, 10])(`gives muted text ${TEXT}:1 on a row of surface-elevated with the overlay at %i %%`, (percent) => {
-    const elevated = token(theme, 'surface-elevated');
-    const overlay = token(theme, 'overlay');
-    const fill: Color = { rgb: blendOn({ rgb: overlay.rgb, alpha: percent / 100 }, elevated), alpha: 1 };
-    expect(contrast(token(theme, 'muted'), fill)).toBeGreaterThanOrEqual(TEXT);
+    expect(contrast(token(theme, 'muted'), rowOn(theme, 'surface-elevated', percent))).toBeGreaterThanOrEqual(TEXT);
   });
 
   // The active line of a list to choose from, where a name has a second, grey text: the members to mention and the ones of a new
@@ -173,20 +229,12 @@ describe.each<Theme>(['dark', 'light'])('the contrast of the %s theme', (theme) 
     ['Components/ui/Combobox.tsx', /data-focus:bg-overlay\/(\d+)/],
   ])(`gives muted text ${TEXT}:1 on the active line of %s`, (file, fillOf) => {
     const percent = Number(fillOf.exec(readFileSync(`${import.meta.dirname}/${file}`, 'utf8'))?.[1]);
-    const fill: Color = {
-      rgb: blendOn({ rgb: token(theme, 'overlay').rgb, alpha: percent / 100 }, token(theme, 'surface-elevated')),
-      alpha: 1,
-    };
-    expect(contrast(token(theme, 'muted'), fill)).toBeGreaterThanOrEqual(TEXT);
+    expect(contrast(token(theme, 'muted'), rowOn(theme, 'surface-elevated', percent))).toBeGreaterThanOrEqual(TEXT);
   });
 
   // The entry of the open page in a menu (NavItem, #1579): the overlay at 15 %, and at 20 % under the cursor of the menu
   it.each([15, 20])(`gives primary text ${TEXT}:1 on the open entry of a menu, with the overlay at %i %%`, (percent) => {
-    const fill: Color = {
-      rgb: blendOn({ rgb: token(theme, 'overlay').rgb, alpha: percent / 100 }, token(theme, 'surface-elevated')),
-      alpha: 1,
-    };
-    expect(contrast(token(theme, 'primary'), fill)).toBeGreaterThanOrEqual(TEXT);
+    expect(contrast(token(theme, 'primary'), rowOn(theme, 'surface-elevated', percent))).toBeGreaterThanOrEqual(TEXT);
   });
 
   // The comment that a link names is marked for a moment (CommentItem): the brand fill at 10 % behind its links and mentions
@@ -200,12 +248,9 @@ describe.each<Theme>(['dark', 'light'])('the contrast of the %s theme', (theme) 
   // under the pointer (the overlay at 10 %) or current (15 %)
   it.each(ALL_SURFACES)(`gives the fill of the new content dot ${GRAPHIC}:1 on %s and on its rows`, (surface) => {
     const fill = token(theme, NEW_DOT_FILL_TOKEN);
-    const base = token(theme, surface);
-    expect(contrast(fill, base)).toBeGreaterThanOrEqual(GRAPHIC);
-    [10, 15].forEach((percent) => {
-      const row: Color = { rgb: blendOn({ rgb: token(theme, 'overlay').rgb, alpha: percent / 100 }, base), alpha: 1 };
-      expect(contrast(fill, row), `${surface} with the overlay at ${percent} %`).toBeGreaterThanOrEqual(GRAPHIC);
-    });
+    [0, 10, 15].forEach((percent) =>
+      expect(contrast(fill, rowOn(theme, surface, percent)), `${surface} with the overlay at ${percent} %`).toBeGreaterThanOrEqual(GRAPHIC),
+    );
   });
 
   it(`gives the gradient word of the home headline ${LARGE_TEXT}:1 on the background at each stop`, () => {
