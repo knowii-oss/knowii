@@ -148,6 +148,16 @@ func (s *Set) Get(id string) (*Recording, error) {
 	return e.Recording, nil
 }
 
+// Find gives a recording at once, also while it enters its room.
+func (s *Set) Find(id string) (*Recording, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if e := s.all[id]; e != nil {
+		return e.Recording, nil
+	}
+	return nil, ErrUnknown
+}
+
 // Running tells how many recordings are in a room.
 func (s *Set) Running() int {
 	s.mu.Lock()

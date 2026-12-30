@@ -68,9 +68,12 @@ type outage struct {
 func (o outage) Lost() { o.lost <- struct{}{} }
 func (o outage) Back() { o.back <- struct{}{} }
 
-// Somebody says no while the recorder has no connection. When the recorder says that it is back, it must know this no: the packets of
-// the person never stopped. tools/test/rooms.sh gives the media server.
-func TestTheAnswersAreNewWhenItIsBack(t *testing.T) {
+// wordName is an attribute that our server writes in these tests: the recorder and a guest see from it what is new.
+const wordName = "word"
+
+// Something changes while the recorder has no connection. When the recorder says that it is back, what it knows of the people is
+// of now. tools/test/rooms.sh gives the media server.
+func TestThePeopleAreOfNowWhenItIsBack(t *testing.T) {
 	address, key, secret := os.Getenv("RESUME_TEST_URL"), os.Getenv("RESUME_TEST_KEY"), os.Getenv("RESUME_TEST_SECRET")
 	if address == "" {
 		t.Skip("no media server: run bash tools/test/rooms.sh")
@@ -97,7 +100,7 @@ func TestTheAnswersAreNewWhenItIsBack(t *testing.T) {
 	defer guest.Disconnect()
 	says := func(answer string) {
 		t.Helper()
-		if _, err := rooms.UpdateParticipant(t.Context(), &livekit.UpdateParticipantRequest{Room: name, Identity: "rooms-test-resume", Attributes: map[string]string{answerName: answer}}); err != nil {
+		if _, err := rooms.UpdateParticipant(t.Context(), &livekit.UpdateParticipantRequest{Room: name, Identity: "rooms-test-resume", Attributes: map[string]string{wordName: answer}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -143,8 +146,8 @@ func TestTheAnswersAreNewWhenItIsBack(t *testing.T) {
 		says(answer)
 		g.letIn()
 		wait("back", events.back)
-		if people := recorder.People(); len(people) != 1 || people[0].Answer != answer {
-			t.Errorf("it is back and knows %v, and the answer is %q", people, answer)
+		if people := recorder.(*live).room.GetRemoteParticipants(); len(people) != 1 || people[0].Attributes()[wordName] != answer {
+			t.Errorf("it is back and knows %d people, and the word is %q", len(people), answer)
 		}
 	}
 }

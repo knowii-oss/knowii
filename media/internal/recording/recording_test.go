@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,11 +21,15 @@ import (
 
 const enough = 1 << 40
 
+// yes puts a person in the list of the people. Another word leaves them out
+const yes = "yes"
+
 // falseRoom is a live room in the memory. A test says who is in it, and every offer that the recorder wants sends its packets.
 type falseRoom struct {
 	mu     sync.Mutex
 	events Events
 	people []Person
+	allow  Allowed // the last list of our server
 	wants  map[string]bool
 	asked  []string // every wish, in its order
 	stops  map[string]func()
@@ -45,15 +50,37 @@ func (f *falseRoom) People() []Person {
 	return slices.Clone(f.people)
 }
 
-// set puts somebody in the room, or changes them. Without offers a person leaves.
+// set puts somebody in the room, or changes them, and our server gives the list of now. Without offers a person leaves.
 func (f *falseRoom) set(session, id, answer string, offers ...Offer) {
 	f.mu.Lock()
 	f.people = slices.DeleteFunc(f.people, func(p Person) bool { return p.Session == session })
 	if len(offers) > 0 {
-		f.people = append(f.people, Person{session, id, answer, offers})
+		f.people = append(f.people, Person{session, id, offers})
 	}
 	f.mu.Unlock()
 	f.events.Changed()
+	_ = f.says(session, id, answer, offers...)
+}
+
+// says gives the next list, with this person or without.
+func (f *falseRoom) says(session, id, answer string, offers ...Offer) error {
+	f.mu.Lock()
+	people := map[string]Allow{}
+	maps.Copy(people, f.allow.People)
+	delete(people, session)
+	if answer == yes && len(offers) > 0 {
+		one := Allow{Person: id, Microphone: true, Camera: true}
+		for _, o := range offers {
+			if o.Kind == track.Screen || o.Kind == track.ScreenSound {
+				one.Screens = append(one.Screens, o.ID)
+			}
+		}
+		people[session] = one
+	}
+	f.allow = Allowed{f.allow.Number + 1, people}
+	next := f.allow
+	f.mu.Unlock()
+	return f.events.(*Recording).Allow(next)
 }
 
 func (f *falseRoom) Want(session, offer string, yes bool) {
@@ -170,7 +197,7 @@ func playFor(t *testing.T, longest time.Duration, do func(*stage)) {
 
 func (s *stage) store() {
 	s.t.Helper()
-	if err := s.r.Store(); err != nil {
+	if err := s.r.Store(0); err != nil {
 		s.t.Fatal(err)
 	}
 }
@@ -242,7 +269,7 @@ func TestOnlyAYesIsStored(t *testing.T) {
 			play(t, func(s *stage) {
 				o := Offer{"o", kind, false}
 				s.store()
-				for i, answer := range []string{Yes, "no", "", "Yes", "yes ", "true", "asked"} {
+				for i, answer := range []string{yes, "no", "", "", "", "", ""} {
 					s.room.set(fmt.Sprintf("session%d", i), fmt.Sprintf("person%d", i), answer, o)
 				}
 				s.wait(20 * time.Second)
@@ -300,7 +327,7 @@ func TestPacketsThatNobodyWanted(t *testing.T) {
 
 func TestNothingIsStoredBeforeStore(t *testing.T) {
 	play(t, func(s *stage) {
-		s.room.set("s1", "ann", Yes, microphone(false), camera)
+		s.room.set("s1", "ann", yes, microphone(false), camera)
 		s.wait(30 * time.Second)
 		if all, _ := os.ReadDir(s.folder); len(all) != 0 || len(s.room.asked) != 0 || s.r.State().State != Ready {
 			t.Errorf("before: %v, asked %v, %+v", all, s.room.asked, s.r.State())
@@ -329,7 +356,7 @@ func TestAYesThatBecomesANo(t *testing.T) {
 			play(t, func(s *stage) {
 				s.room.stuck = stuck
 				s.store()
-				s.room.set("s1", "ann", Yes, microphone(false), camera)
+				s.room.set("s1", "ann", yes, microphone(false), camera)
 				s.wait(10 * time.Second)
 				s.room.set("s1", "ann", "no", microphone(false), camera)
 				before, _ := os.ReadFile(filepath.Join(s.folder, ListName))
@@ -342,7 +369,7 @@ func TestAYesThatBecomesANo(t *testing.T) {
 					t.Errorf("the list says who spoke after the no: %v", speaking)
 				}
 				s.room.events.Speaking(nil)
-				s.room.set("s1", "ann", Yes, microphone(false), camera)
+				s.room.set("s1", "ann", yes, microphone(false), camera)
 				s.wait(10 * time.Second)
 				s.r.Stop(Asked)
 
@@ -368,10 +395,10 @@ func TestANoDoesNotWaitForAFile(t *testing.T) {
 	room := &falseRoom{}
 	r, err := New(Options{ID: "r1", Folder: filepath.Join(t.TempDir(), "r1"), Longest: time.Hour,
 		Free: func() (int64, error) { return enough, nil }, Log: func(string, string) {}})
-	if err != nil || r.Enter(t.Context(), room.enter, "token") != nil || r.Store() != nil {
+	if err != nil || r.Enter(t.Context(), room.enter, "token") != nil || r.Store(0) != nil {
 		t.Fatal(err)
 	}
-	room.set("s1", "ann", Yes, microphone(false), camera)
+	room.set("s1", "ann", yes, microphone(false), camera)
 	for start := time.Now(); r.State().Bytes == 0 && time.Since(start) < 20*time.Second; {
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -401,19 +428,19 @@ func TestANoDoesNotWaitForAFile(t *testing.T) {
 	r.Stop(Asked)
 }
 
-// ADR 0095, point 4: a new connection has no answer until our server writes it again.
+// ADR 0101: an answer belongs to one connection.
 func TestANewConnectionHasNoAnswer(t *testing.T) {
 	play(t, func(s *stage) {
 		s.store()
-		s.room.set("s1", "ann", Yes, microphone(false))
+		s.room.set("s1", "ann", yes, microphone(false))
 		s.wait(5 * time.Second)
-		s.room.set("s1", "ann", Yes) // gone
+		s.room.set("s1", "ann", yes) // gone
 		s.room.set("s2", "ann", "", microphone(false))
 		s.wait(5 * time.Second)
 		if s.r.State().People != 0 {
 			t.Error("the new connection is stored without an answer")
 		}
-		s.room.set("s2", "ann", Yes, microphone(false))
+		s.room.set("s2", "ann", yes, microphone(false))
 		s.wait(5 * time.Second)
 		s.r.Stop(Asked)
 		if len(s.lines("track")) != 2 || s.files()["ann"] < 400 {
@@ -425,7 +452,7 @@ func TestANewConnectionHasNoAnswer(t *testing.T) {
 func TestTheListOfAWholeRecording(t *testing.T) {
 	play(t, func(s *stage) {
 		s.store()
-		s.room.set("s1", "ann", Yes, microphone(false), camera)
+		s.room.set("s1", "ann", yes, microphone(false), camera)
 		s.room.set("s2", "bob", "no", microphone(false))
 		s.wait(3 * time.Second)
 		s.room.events.Speaking([]string{"s1", "s2"})
@@ -434,9 +461,9 @@ func TestTheListOfAWholeRecording(t *testing.T) {
 		s.wait(time.Second)
 		s.room.events.Speaking([]string{"s2", "s3"})
 		s.wait(time.Second)
-		s.room.set("s1", "ann", Yes, microphone(true), camera)
+		s.room.set("s1", "ann", yes, microphone(true), camera)
 		s.wait(2 * time.Second)
-		s.room.set("s1", "ann", Yes, microphone(false), camera)
+		s.room.set("s1", "ann", yes, microphone(false), camera)
 		s.wait(2 * time.Second)
 		s.r.Stop(Asked)
 		var kinds []string
@@ -478,7 +505,7 @@ func TestTheListOfAWholeRecording(t *testing.T) {
 func TestAMicrophoneThatIsOffFromTheStart(t *testing.T) {
 	play(t, func(s *stage) {
 		s.store()
-		s.room.set("s1", "ann", Yes, microphone(true))
+		s.room.set("s1", "ann", yes, microphone(true))
 		s.room.set("s2", "bob", "", microphone(true))
 		s.wait(3 * time.Second)
 		if s.r.State().LeftOut {
@@ -513,7 +540,7 @@ func TestTheEnds(t *testing.T) {
 			}
 			playFor(t, longest, func(s *stage) {
 				s.store()
-				s.room.set("s1", "ann", Yes, microphone(false))
+				s.room.set("s1", "ann", yes, microphone(false))
 				c.do(s)
 				<-s.r.Done()
 				state := s.r.State()
@@ -533,7 +560,7 @@ func TestTheEnds(t *testing.T) {
 				if s.r.room != nil || len(s.r.clocks) != 0 || len(s.r.all()) != 0 {
 					t.Error("an ended recording keeps its room in the memory")
 				}
-				if s.r.Store() != ErrEnded {
+				if s.r.Store(0) != ErrEnded {
 					t.Error("an ended recording began again")
 				}
 				s.room.events.Changed()
@@ -578,8 +605,8 @@ func TestAShortOutageIsAGap(t *testing.T) {
 func TestNobodyIsStoredWhileTheMediaServerIsAway(t *testing.T) {
 	play(t, func(s *stage) {
 		s.store()
-		s.room.set("s1", "p1", Yes, microphone(false), camera)
-		s.room.set("s2", "p2", Yes, camera)
+		s.room.set("s1", "p1", yes, microphone(false), camera)
+		s.room.set("s2", "p2", yes, camera)
 		s.wait(4 * time.Second)
 		s.room.events.Lost() // the packets go on
 		s.wait(100 * time.Millisecond)
@@ -594,9 +621,12 @@ func TestNobodyIsStoredWhileTheMediaServerIsAway(t *testing.T) {
 		if after := s.files(); after["p1"] != before["p1"] || after["p2"] != before["p2"] || after["p1"] == 0 || after["p2"] == 0 {
 			t.Errorf("%v, and then %v", before, after)
 		}
-		s.room.mu.Lock() // a no that the recorder could not hear
-		s.room.people[0].Answer = "no"
+		s.room.mu.Lock() // a no in the meantime
+		first := s.room.people[0]
 		s.room.mu.Unlock()
+		if err := s.room.says(first.Session, first.ID, "no", first.Offers...); err != nil {
+			t.Error(err)
+		}
 		s.room.events.Back()
 		s.wait(4 * time.Second)
 		if state := s.r.State(); state.People != 1 || state.Away {
@@ -660,7 +690,7 @@ func TestTheDiskGivesAnError(t *testing.T) {
 			if err := os.Mkdir(filepath.Join(s.folder, "t1-1.mkv"), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			s.room.set("s1", "ann", Yes, microphone(false))
+			s.room.set("s1", "ann", yes, microphone(false))
 			<-s.r.Done()
 			if state := s.r.State(); state.Why != WriteError || state.At > 4000 {
 				t.Errorf("%+v", state)
@@ -674,7 +704,7 @@ func TestTheDiskGivesAnError(t *testing.T) {
 		play(t, func(s *stage) {
 			s.store()
 			s.r.list.file.Close()
-			s.room.set("s1", "ann", Yes, microphone(false))
+			s.room.set("s1", "ann", yes, microphone(false))
 			<-s.r.Done()
 			if state := s.r.State(); state.Why != WriteError || !slices.Contains(s.log, "write failed") {
 				t.Errorf("%+v, %v", state, s.log)
@@ -697,8 +727,8 @@ func TestTheDiskGivesAnError(t *testing.T) {
 func TestAClosedFileGoesToTheDiskToo(t *testing.T) {
 	play(t, func(s *stage) {
 		s.store()
-		s.room.set("s1", "ann", Yes, microphone(false))
-		s.room.set("s2", "bob", Yes, microphone(false))
+		s.room.set("s1", "ann", yes, microphone(false))
+		s.room.set("s2", "bob", yes, microphone(false))
 		s.wait(5500 * time.Millisecond)
 		s.room.set("s1", "ann", "no", microphone(false))
 		s.wait(100 * time.Millisecond)
@@ -719,7 +749,7 @@ func TestTooManyTracksOfOnePerson(t *testing.T) {
 		for i := range 5 {
 			offers = append(offers, Offer{fmt.Sprintf("cam%d", i), track.Camera, false})
 		}
-		s.room.set("s1", "ann", Yes, append(offers, microphone(false))...)
+		s.room.set("s1", "ann", yes, append(offers, microphone(false))...)
 		s.wait(5 * time.Second)
 		s.r.Stop(Asked)
 		if tracks, refused := s.lines("track"), s.lines("refused"); len(tracks) != 3 || len(refused) != 1 || refused[0]["cause"] != "too_many" || refused[0]["person"] != "ann" || refused[0]["kind"] != "camera" {
@@ -732,7 +762,7 @@ func TestACodecThatCannotBeStored(t *testing.T) {
 	play(t, func(s *stage) {
 		s.room.mime = "video/VP9"
 		s.store()
-		s.room.set("s1", "ann", Yes, camera, microphone(false))
+		s.room.set("s1", "ann", yes, camera, microphone(false))
 		s.wait(5 * time.Second)
 		s.r.Stop(Asked)
 		if refused := s.lines("refused"); len(refused) != 1 || refused[0]["cause"] != "codec" || len(s.lines("track")) != 1 {
@@ -744,7 +774,7 @@ func TestACodecThatCannotBeStored(t *testing.T) {
 func TestATrackThatBreaksEndsAlone(t *testing.T) {
 	play(t, func(s *stage) {
 		s.store()
-		s.room.set("s1", "ann", Yes, camera, microphone(false))
+		s.room.set("s1", "ann", yes, camera, microphone(false))
 		s.wait(5 * time.Second)
 		for _, x := range s.r.all() {
 			if x.kind == track.Camera {
@@ -771,7 +801,7 @@ func TestATrackThatBreaksEndsAlone(t *testing.T) {
 func TestTheLogHasNoName(t *testing.T) {
 	play(t, func(s *stage) {
 		s.store()
-		s.room.set("session-ann", "ann", Yes, camera, microphone(false))
+		s.room.set("session-ann", "ann", yes, camera, microphone(false))
 		s.wait(5 * time.Second)
 		s.r.Stop(Asked)
 		if got := strings.Join(s.log, ","); got != "start ,store ,stop asked" {

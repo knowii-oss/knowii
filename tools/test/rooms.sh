@@ -282,11 +282,11 @@ docker run --rm --network host --volume "$root/media:/src:ro" --workdir /src "${
   --env RELAY_TEST_PLACE="ws://127.0.0.1:$port/rtc?protocol=15&access_token=$place" --env RELAY_TEST_ADDRESS=127.0.0.1:13478 --env RELAY_TEST_INSIDE="$inside" \
   "$go_image" go test -count=1 -run TestTheRelayLeadsToNoAddressInside ./internal/room || fail 'the relay leads inside'
 
-echo '== After an outage the recorder knows the new answers, and a guest sees nothing of what it writes'
+echo '== After an outage the recorder knows who is there now, and a guest sees nothing of what it writes'
 docker run --rm --network host --volume "$root/media:/src:ro" --workdir /src "${cache[@]}" \
   --env GOMODCACHE=/go-cache/modules --env GOCACHE=/go-cache/build --env GOFLAGS=-mod=readonly \
   --env RESUME_TEST_URL="ws://127.0.0.1:$port" --env RESUME_TEST_KEY=rooms-test --env RESUME_TEST_SECRET="$secret" \
-  "$go_image" go test -count=1 -run 'TestTheAnswersAreNewWhenItIsBack|TestAGuestSeesNothingOfTheRecorder' ./internal/room || fail 'the answers of before counted after an outage, or a guest sees or writes too much'
+  "$go_image" go test -count=1 -run 'TestThePeopleAreOfNowWhenItIsBack|TestAGuestSeesNothingOfTheRecorder' ./internal/room || fail 'what was before counted after an outage, or a guest sees or writes too much'
 
 echo '== The application deletes a recording'
 "${app[@]}" exec -T --user 1000:1000 app rm -r /media-work/recordings/forced0000001 </dev/null || fail 'the application cannot delete the files'

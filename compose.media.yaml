@@ -90,7 +90,7 @@ services:
   # The recorder (media/, #1938, ADR 0094): stores the people of a live room who said yes, when the application asks for it. It has no
   # port and no way out of its network, and its log names nobody. The version is the one of media/VERSION
   recorder:
-    image: ghcr.io/knowii-oss/knowii-media:0.1.0
+    image: ghcr.io/knowii-oss/knowii-media:0.2.0
     profiles: [recordings]
     restart: unless-stopped
     logging: *logging

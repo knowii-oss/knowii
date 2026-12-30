@@ -28,12 +28,13 @@ final readonly class MediaPerson
     public const int COMES_IN_SECONDS = 30;
 
     /**
+     * @param  string  $session  The connection. The next one of the same person has another
      * @param  array<string>  $attributes  The value of each attribute by its name
      * @param  list<MediaTrack>  $tracks
      * @param  bool  $isHidden  A participant that the people do not see, for example a recorder. It is no person of the room
      * @param  list<KnowiiMediaSource>  $sources  What the person may send now
      */
-    public function __construct(public string $identity, public CarbonImmutable $joinedAt, public array $attributes, public array $tracks, public bool $isHidden = false, public array $sources = []) {}
+    public function __construct(public string $identity, public string $session, public CarbonImmutable $joinedAt, public array $attributes, public array $tracks, public bool $isHidden = false, public array $sources = []) {}
 
     /**
      * The accounts of the people who count: never a hidden participant

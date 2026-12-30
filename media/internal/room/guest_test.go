@@ -16,12 +16,10 @@ import (
 	"github.com/livekit/protocol/livekit"
 	lksdk "github.com/livekit/server-sdk-go/v2"
 	"google.golang.org/protobuf/proto"
-
-	"github.com/knowii-oss/knowii/media/internal/recording"
 )
 
 // The place of the recorder may write on itself, and the one of a guest may not. No message to a guest has anything of what the
-// recorder writes, and a guest cannot write an answer. tools/test/rooms.sh gives the media server.
+// recorder writes, and a guest writes nothing on its own place. tools/test/rooms.sh gives the media server.
 func TestAGuestSeesNothingOfTheRecorder(t *testing.T) {
 	address, key, secret := os.Getenv("RESUME_TEST_URL"), os.Getenv("RESUME_TEST_KEY"), os.Getenv("RESUME_TEST_SECRET")
 	if address == "" {
@@ -47,7 +45,7 @@ func TestAGuestSeesNothingOfTheRecorder(t *testing.T) {
 
 	// The guest reads the messages themselves, before any library
 	door := address + "/rtc?protocol=15&access_token=" + place(guestID, false, auth.VideoGrant{})
-	written := base64.URLEncoding.EncodeToString([]byte(`{"` + answerName + `":"yes"}`))
+	written := base64.URLEncoding.EncodeToString([]byte(`{"` + wordName + `":"yes"}`))
 	if socket, answer, err := websocket.DefaultDialer.Dial(door+"&attributes="+written, nil); err == nil {
 		socket.Close()
 		t.Error("a guest comes in with an answer of its own")
@@ -99,12 +97,12 @@ func TestAGuestSeesNothingOfTheRecorder(t *testing.T) {
 	// What another guest is told comes after everything that the recorder did before it
 	mark := func(answer string) {
 		t.Helper()
-		if _, err := rooms.UpdateParticipant(t.Context(), &livekit.UpdateParticipantRequest{Room: name, Identity: otherID, Attributes: map[string]string{answerName: answer}}); err != nil {
+		if _, err := rooms.UpdateParticipant(t.Context(), &livekit.UpdateParticipantRequest{Room: name, Identity: otherID, Attributes: map[string]string{wordName: answer}}); err != nil {
 			t.Fatal(err)
 		}
-		until("the answer "+answer, func(r *livekit.SignalResponse) bool {
+		until("the word "+answer, func(r *livekit.SignalResponse) bool {
 			return slices.ContainsFunc(r.GetUpdate().GetParticipants(), func(p *livekit.ParticipantInfo) bool {
-				return p.Identity == otherID && p.Attributes[answerName] == answer
+				return p.Identity == otherID && p.Attributes[wordName] == answer
 			})
 		})
 	}
@@ -139,7 +137,7 @@ func TestAGuestSeesNothingOfTheRecorder(t *testing.T) {
 	mark("during")
 
 	request, err := proto.Marshal(&livekit.SignalRequest{Message: &livekit.SignalRequest_UpdateMetadata{UpdateMetadata: &livekit.UpdateParticipantMetadata{
-		RequestId: 7, Name: "a-guest", Metadata: "a-guest", Attributes: map[string]string{answerName: recording.Yes, readName: "1"},
+		RequestId: 7, Name: "a-guest", Metadata: "a-guest", Attributes: map[string]string{wordName: "a-guest", readName: "1"},
 	}}})
 	if err != nil {
 		t.Fatal(err)
@@ -155,13 +153,13 @@ func TestAGuestSeesNothingOfTheRecorder(t *testing.T) {
 		return answer.GetRequestId() == 7
 	})
 	guest, err := rooms.GetParticipant(t.Context(), &livekit.RoomParticipantIdentity{Room: name, Identity: guestID})
-	if err != nil || guest.Name != "" || guest.Metadata != "" || guest.Attributes[answerName] != "" || guest.Attributes[readName] != "" {
+	if err != nil || guest.Name != "" || guest.Metadata != "" || guest.Attributes[wordName] != "" || guest.Attributes[readName] != "" {
 		t.Errorf("a guest wrote on its own place: %v %v", guest, err)
 	}
-	// Of the two guests, only our server wrote an answer. The recorder does not count itself
+	// The recorder does not count itself
 	people := recorder.People()
 	for _, p := range people {
-		if p.ID == recorderID || p.ID == guestID && p.Answer != "" || p.ID == otherID && p.Answer != "during" {
+		if p.ID == recorderID {
 			t.Errorf("the recorder reads %v", p)
 		}
 	}

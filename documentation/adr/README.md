@@ -122,3 +122,4 @@ Do not write an ADR for a bug fix, a refactor that keeps the structure, or a fea
 | [0098](0098-a-file-has-one-address-and-its-row-says-where-it-is.md)                                          | A file has one address of the instance, and its row says where it is                         | Accepted |
 | [0099](0099-a-search-reads-only-what-its-reader-can-open.md)                                                 | A search reads only what its reader can open, from one table of words                        | Accepted |
 | [0100](0100-a-community-has-a-place-for-each-kind-of-file-and-a-move-goes-file-by-file.md)                   | A community has a place for each kind of file, and a move goes file by file                  | Accepted |
+| [0101](0101-our-server-tells-the-recorder-who-may-be-stored.md)                                              | Our server tells the recorder who may be stored                                              |

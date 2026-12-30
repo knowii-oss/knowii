@@ -46,6 +46,7 @@ type (
 		Person string     `json:"person"`
 		Kind   track.Kind `json:"kind"`
 		At     int64      `json:"at"`
+		List   int64      `json:"list"` // the number of the list of our server that allowed it
 	}
 	fileLine struct {
 		Type   string     `json:"type"`

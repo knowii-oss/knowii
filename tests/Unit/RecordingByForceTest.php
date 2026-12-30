@@ -7,6 +7,7 @@ use App\Exceptions\RecorderRejectedException;
 use App\Support\Rooms\HttpRecorder;
 use App\Support\Rooms\LiveKitMediaServer;
 use App\Support\Rooms\MediaPerson;
+use App\Support\Rooms\RecordedPerson;
 use App\Support\Rooms\RecorderCheck;
 use App\Support\Rooms\RecorderStart;
 use App\Support\Rooms\RecordingList;
@@ -32,7 +33,10 @@ function forcedRecorder(): HttpRecorder
     return new HttpRecorder(new Factory, (string) getenv('ROOMS_TEST_RECORDER_URL'), (string) getenv('ROOMS_TEST_RECORDER_SECRET'));
 }
 
-function forcedStart(): RecorderStart
+/**
+ * @return array{RecorderStart, RecordedPerson}
+ */
+function forcedStart(): array
 {
     $server = new LiveKitMediaServer(new Factory, (string) getenv('ROOMS_TEST_API_URL'), (string) getenv('ROOMS_TEST_API_KEY'), (string) getenv('ROOMS_TEST_API_SECRET'));
     $server->makeRoom(FORCED_ROOM, 5);
@@ -41,17 +45,20 @@ function forcedStart(): RecorderStart
         usleep(200_000);
         $ready = array_filter($server->people(FORCED_ROOM), static fn (MediaPerson $person): bool => $person->track(KnowiiMediaSource::Microphone) !== null);
     } while (count($ready) < 2 && time() < $end);
-    expect($ready)->toHaveCount(2)
-        ->and($server->setAttributes(FORCED_ROOM, FORCED_YES, ['recorded' => 'yes']))->toBeTrue()
-        ->and($server->setAttributes(FORCED_ROOM, FORCED_NO, ['recorded' => 'no']))->toBeTrue();
+    expect($ready)->toHaveCount(2);
 
-    return new RecorderStart(FORCED_RECORDING, $server->signRecorder(FORCED_ROOM, 'recorder-'.FORCED_RECORDING), 0, 600);
+    return [
+        new RecorderStart(FORCED_RECORDING, $server->signRecorder(FORCED_ROOM, 'recorder-'.FORCED_RECORDING), 0, 600),
+        new RecordedPerson(array_column($ready, 'session', 'identity')[FORCED_YES], FORCED_YES, microphone: true, camera: true),
+    ];
 }
 
 test('a recording begins and goes on', function () {
     $recorder = forcedRecorder();
-    $recorder->start(forcedStart());
-    $recorder->store(FORCED_RECORDING);
+    [$start, $yes] = forcedStart();
+    $recorder->start($start);
+    $recorder->people(FORCED_RECORDING, 1, [$yes]);
+    $recorder->store(FORCED_RECORDING, 1);
     // The files are safe on the disk every five seconds
     sleep(13);
 
@@ -83,7 +90,7 @@ test('after the force, the list and the files hold what was safe, and only of th
         // The health check compares the two
         ->and(trim((string) Storage::disk(RecordingList::DISK)->get(RecorderCheck::MARK)))->toBe($recorder->health()->diskMark);
     try {
-        $recorder->start(forcedStart());
+        $recorder->start(forcedStart()[0]);
         $this->fail('The recording began again');
     } catch (RecorderRejectedException $exception) {
         expect($exception->reason)->toBe(KnowiiRecorderRefusal::Ended);

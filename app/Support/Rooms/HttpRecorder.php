@@ -51,9 +51,18 @@ final readonly class HttpRecorder implements Recorder
         ])));
     }
 
-    public function store(string $recording): RecorderState
+    public function people(string $recording, int $number, array $people): void
     {
-        return self::stateOf($this->content($this->post($recording, 'store', self::TIMEOUT_SECONDS)));
+        RecorderStart::checkRecording($recording);
+        $body = ['number' => $number, 'people' => $people];
+        $answer = $this->content($this->send(self::TIMEOUT_SECONDS, static fn (PendingRequest $request): Response => $request->put("/recordings/{$recording}/people", $body)));
+        // Only the recorder itself confirms a list
+        throw_if(self::number($answer, 'number') !== $number, new RecorderUnavailableException('it did not confirm the list of the people'));
+    }
+
+    public function store(string $recording, int $list): RecorderState
+    {
+        return self::stateOf($this->content($this->post($recording, 'store', self::TIMEOUT_SECONDS, ['list' => $list])));
     }
 
     public function state(string $recording): ?RecorderState

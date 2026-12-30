@@ -9,7 +9,8 @@ import (
 
 const tracksOfOneKind = 2 // open ones for each person: an old one and the one after it
 
-// source is one offer whose packets come. It stores nothing until its person said yes, and nothing more from the moment of a no.
+// source is one offer whose packets come. It stores nothing until the list has it, and nothing more from the moment when
+// a list comes without it.
 type source struct {
 	recording *Recording
 	media     Media
@@ -19,7 +20,8 @@ type source struct {
 
 	mu      sync.Mutex
 	allowed bool
-	closed  bool // the room took it away, or it is broken
+	number  int64 // of the list that allows it
+	closed  bool  // the room took it away, or it is broken
 	muted   bool
 	track   *track.Track
 	name    string
@@ -77,21 +79,22 @@ func (s *source) guarded(do func(now int64)) {
 	do(s.recording.now())
 }
 
-// forbid throws away every packet from now on. It is quick: closing the files comes after it, for everybody who said no.
+// forbid throws away every packet from now on. It is quick: closing the files comes after it, for everybody who is not in the list.
 func (s *source) forbid() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.allowed = false
 }
 
-// choose says whether the person is stored from now on, and whether the microphone or the camera is off.
-func (s *source) choose(allowed, muted bool) {
+// choose says whether the source is stored from now on, by the list with this number, and whether the microphone or the camera
+// is off.
+func (s *source) choose(allowed, muted bool, number int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !allowed {
 		s.endTrack()
 	}
-	s.allowed = allowed
+	s.allowed, s.number = allowed, number
 	if s.muted != muted {
 		s.muted = muted
 		if s.listed {
@@ -108,7 +111,7 @@ func (s *source) tellSwitch() {
 	s.recording.list.add(line)
 }
 
-// begin makes the track with the first packet, also when a person says yes again and the packets never stopped.
+// begin makes the track with the first packet, also when a person is in the list again and the packets never stopped.
 func (s *source) begin() bool {
 	s.name = s.recording.trackName()
 	t, ok := track.New(track.Options{
@@ -166,7 +169,7 @@ func (s *source) stored() bool {
 func (s *source) FileBegins(f track.File) {
 	if !s.listed {
 		s.listed = true
-		s.recording.list.add(trackLine{"track", s.name, s.person.ID, s.kind, f.From})
+		s.recording.list.add(trackLine{"track", s.name, s.person.ID, s.kind, f.From, s.number})
 		if s.muted {
 			s.tellSwitch()
 		}
