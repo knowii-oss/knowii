@@ -56,6 +56,7 @@ test('only these files read who is in a group and why', function () {
         'app/Models/AccessGroupMember.php',
         'app/Models/Community.php',
         'app/Models/Notification.php',
+        'app/Support/AccessEnd.php',
         'app/Support/AccessEndMailWords.php',
         'app/Support/AccessEndMails.php',
         'app/Support/AccessGroupMemberships.php',
