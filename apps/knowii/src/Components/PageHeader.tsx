@@ -81,21 +81,27 @@ export default function PageHeader(props: PropsWithChildren<Props>) {
         className={cn(
           'page-container flex flex-col flex-wrap items-center sm:justify-center md:flex-row md:justify-between',
           // On a phone, a bar of 52 px around targets of 44 px (#1873)
-          props.compact ? 'flex-row justify-between gap-3 py-3 max-md:flex-nowrap max-md:py-1 sm:justify-between' : 'py-4 md:py-6',
+          props.compact ? 'flex-row justify-between gap-3 py-3 max-md:py-1 sm:justify-between' : 'py-4 md:py-6',
+          // The room of the target around the last control goes over the edge, as the one of the mark
+          memberHome ? 'max-md:justify-end max-md:gap-2 max-sm:pr-3' : props.compact && 'max-md:flex-nowrap',
         )}
       >
         {memberHome ? (
-          <Link
-            href={route(DASHBOARD_URL)}
-            // On the start page itself, the link keeps the focus
-            preserveState={memberHome.isOpen}
-            // Both words that can show, "Home" and the name of the logo, are in the name
-            aria-label="Knowii home"
-            aria-current={memberHome.isOpen ? 'page' : undefined}
-            className={cn('rounded-lg', markTarget)}
-          >
-            {logoAndMark}
-          </Link>
+          // With large text, "Home" makes room for the controls first: the mark alone counts for the row. A control that has no
+          // room then goes to a second row, and the page does not get wider than the window (#1580)
+          <div className="max-md:min-w-0 max-md:grow max-md:basis-7">
+            <Link
+              href={route(DASHBOARD_URL)}
+              // On the start page itself, the link keeps the focus
+              preserveState={memberHome.isOpen}
+              // Both words that can show, "Home" and the name of the logo, are in the name
+              aria-label="Knowii home"
+              aria-current={memberHome.isOpen ? 'page' : undefined}
+              className={cn('rounded-lg max-md:w-fit', markTarget)}
+            >
+              {logoAndMark}
+            </Link>
+          </div>
         ) : props.addLinkOnLogo ? (
           <a href={HOME_URL} aria-label="Knowii home page" className={cn('rounded-lg', props.compact && markTarget)}>
             {logoAndMark}
@@ -109,8 +115,8 @@ export default function PageHeader(props: PropsWithChildren<Props>) {
           className={cn(
             'flex flex-row flex-wrap items-center justify-center gap-3',
             props.compact ? 'max-md:gap-2' : 'mt-6 md:mt-0',
-            // With large text, the controls stay in one row, and the word beside the mark makes room
-            memberHome && 'max-md:shrink-0 max-md:flex-nowrap',
+            // Each control is in the row of the bar
+            memberHome && 'max-md:contents',
           )}
         >
           {!memberHome && <ThemeToggle className={cn(props.compact && 'max-md:size-11')} />}

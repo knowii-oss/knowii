@@ -207,7 +207,6 @@ describe('the way home (#1580)', () => {
     expect(home).toHaveClass('max-md:min-h-11', 'max-md:min-w-11');
     // With large text, the word shows whole or not at all, and the controls stay whole and in one row
     expect(within(home).getByText('Home').parentElement).toHaveClass('max-md:h-7', 'max-md:flex-wrap', 'max-md:overflow-hidden');
-    expect(home.nextElementSibling).toHaveClass('max-md:shrink-0', 'max-md:flex-nowrap');
     expect(screen.queryByRole('link', { name: 'Knowii home page' })).toBeNull();
   });
 
@@ -315,10 +314,22 @@ describe('the controls of the header of a member (#1580)', () => {
     const main = screen.getByRole('navigation', { name: 'Main' });
     const controls = [...main.querySelectorAll('a, button, input, select, textarea, [role="button"], [tabindex]')];
     expect(controls.map((control) => control.getAttribute('aria-label'))).toEqual(CONTROLS);
-    // One row on a phone
-    expect(main).toHaveClass('max-md:flex-nowrap');
-    expect(main.lastElementChild).toHaveClass('flex-row');
     expect(CONTROLS.length).toBeLessThanOrEqual(4);
+  });
+
+  // Measured in a browser at 320 and 360 px, with text at 100 to 200 % and with a third control
+  it('stay in one row while "Home" can make room, and then take a second row: the page never gets wider than the phone', () => {
+    page.user = ada;
+    renderLayout();
+
+    const main = screen.getByRole('navigation', { name: 'Main' });
+    expect(main).toHaveClass('flex-wrap', 'max-md:justify-end');
+    expect(main).not.toHaveClass('max-md:flex-nowrap');
+    // Only the mark counts for the row, not the word beside it, and the room beside the word is no part of the link
+    expect(main.firstElementChild).toHaveClass('max-md:grow', 'max-md:basis-7', 'max-md:min-w-0');
+    expect(within(main).getByRole('link', { name: 'Knowii home' })).toHaveClass('max-md:w-fit');
+    // Each control goes to the second row alone
+    expect(main.lastElementChild).toHaveClass('max-md:contents');
   });
 
   it('have the icon with three bars for the spaces of a community only', () => {
