@@ -7,6 +7,7 @@ use App\Exceptions\LockedSpaceException;
 use App\Exceptions\NoAccessException;
 use App\Exceptions\PlanRefusalException;
 use App\Exceptions\RoomRemovedException;
+use App\Exceptions\StorageUnavailableException;
 use App\Exceptions\TechnicalException;
 use App\Http\Controllers\Inertia\InviteLinkController;
 use App\Http\Controllers\Mail\MailStopController;
@@ -420,6 +421,20 @@ return Application::configure(basePath: dirname(__DIR__))
             })::authorizationIssue($e->getMessage(), $e->getMetadata(), $e->getErrors());
         });
 
+        // The place of a file does not answer (503, #1943): before BusinessException, which it extends
+        $exceptions->render(function (StorageUnavailableException $e, Request $request) {
+            $headers = ['Cache-Control' => 'no-store', 'Retry-After' => '300'];
+            if (! $request->expectsJson()) {
+                // A link to a file, or a player: one line, and no page
+                return response($e->getMessage()."\n", 503, [...$headers, 'Content-Type' => 'text/plain; charset=UTF-8']);
+            }
+
+            return (new class
+            {
+                use ApiResponses;
+            })::httpIssue(503, $headers, $e->getMessage(), $e->getMetadata());
+        });
+
         // Convert BusinessException instances
         $exceptions->render(function (BusinessException $e, Request $request) {
             if (! $request->expectsJson()) {
@@ -521,9 +536,11 @@ return Application::configure(basePath: dirname(__DIR__))
                 $request->session()->keep(['errors']);
             }
 
-            // The page without access (#1561), the lock page of a space (#1421) and the stop page of a notification email (#1478)
-            // are their own answer, in every environment
-            if ($exception instanceof NoAccessException || $exception instanceof LockedSpaceException || $request->routeIs('mail.stop.*')) {
+            // The page without access (#1561), the lock page of a space (#1421), the stop page of a notification email (#1478) and the
+            // line of a file whose place does not answer (#1943: the site is not under maintenance) are their own answer, in every
+            // environment
+            if ($exception instanceof NoAccessException || $exception instanceof LockedSpaceException
+                || $exception instanceof StorageUnavailableException || $request->routeIs('mail.stop.*')) {
                 return $response;
             }
 

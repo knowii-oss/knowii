@@ -163,8 +163,9 @@ trait ApiResponses
      *
      * @param  array<string, string>  $headers
      * @param  ?string  $message  Words that the application writes for the person (a limit of a form); null: the standard text
+     * @param  array<string, bool|int|string|array<string, int|string|null>|list<string>|null>|null  $metadata  The reason, for a program
      */
-    final public static function httpIssue(int $statusCode, array $headers = [], ?string $message = null): JsonResponse
+    final public static function httpIssue(int $statusCode, array $headers = [], ?string $message = null, ?array $metadata = null): JsonResponse
     {
         [$category, $type] = match ($statusCode) {
             Response::HTTP_METHOD_NOT_ALLOWED => [KnowiiApiResponseCategory::Technical, KnowiiApiResponseType::MethodNotAllowed],
@@ -178,7 +179,7 @@ trait ApiResponses
         // WARNING: never use the message of an exception of the framework: it can expose internal details
         $message ??= Response::$statusTexts[$statusCode] ?? 'HTTP error';
 
-        $knowiiResponse = new KnowiiApiResponse($category, $type, $message, null, null, null);
+        $knowiiResponse = new KnowiiApiResponse($category, $type, $message, $metadata, null, null);
 
         return response()->json($knowiiResponse->jsonSerialize(), $statusCode, $headers);
     }

@@ -333,6 +333,8 @@ The owner and the admins get the notification `storage` (level 0) when the stora
 
 An upload (`POST /v1/communities/{community}/uploads`) and a course file (`POST /v1/communities/{community}/spaces/{space}/materials`) that find no room answer 409 with `metadata.reason` set to `storage_full`. The owner and the admins also get `used_bytes`, `limit_bytes` and `storage_url` (the page "Storage") in `metadata`. The same request goes through when somebody made room. Text, links and every other request go on.
 
+The files of a community can be on another disk of the server ([ADR 0100](../adr/0100-a-community-has-a-place-for-each-kind-of-file-and-a-move-goes-file-by-file.md), #1943). While this disk is away, a new file, the download of a course file and the film of a replay answer 503 with `metadata.reason` set to `storage_unavailable`, and with `Retry-After`. Nothing was stored, and a file that does not open can still be there: a client asks again later. A 404 says that the file does not exist.
+
 ## The plan of a community
 
 An operator can give an instance plans ([ADR 0090](../adr/0090-plans-are-configuration-and-open-tools-for-the-managers.md), #1910). The owner and the admins of a shared community read its plan. For a moderator, a member and an outsider, for a personal community and on an instance without plans, the address does not exist (404). The sign-in and the ability of a token are asked first, as on every route.

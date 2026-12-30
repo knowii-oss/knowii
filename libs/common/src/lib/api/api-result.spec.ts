@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { afterEach, vi } from 'vitest';
+import { STORAGE_UNAVAILABLE_REASON } from '../constants';
 import {
   apiMetadataRequest,
   apiPageRequest,
@@ -120,6 +121,20 @@ describe('apiRequest', () => {
       expect(refusal).not.toHaveProperty('planUrl');
       expect(refusal).not.toHaveProperty('isOfPlan');
     }
+  });
+
+  it('shows the words of the server while the place of the files does not answer (#1943)', async () => {
+    const message = 'We cannot store files at the moment. Your text is safe. Try again in a few minutes.';
+    respond(503, { category: 'business', message, metadata: { reason: STORAGE_UNAVAILABLE_REASON } });
+    const refusal = await apiRequest('post', '/api', {}, 'We could not add the file. Try again.');
+    expect(refusal).toEqual({ ok: false, status: 503, message, errors: {}, isRule: true });
+
+    // A server that does not answer at all has no words for the person
+    respond(503, { category: 'technical', message: 'Service Unavailable' });
+    expect(await apiRequest('post', '/api', {}, 'We could not add the file. Try again.')).toHaveProperty(
+      'message',
+      'We could not add the file. Try again.',
+    );
   });
 
   it('a refusal without JSON keeps its status, and a success without JSON is a failure', async () => {

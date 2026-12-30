@@ -14,6 +14,7 @@ use App\Support\CourseMaterials;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\QueryParameter;
+use Dedoc\Scramble\Attributes\Response as OpenApiResponse;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -61,6 +62,7 @@ class CourseMaterialApiController extends Controller
     #[BodyParameter('page', description: 'The cuid of a section or a lesson of the course. Leave out for the whole course', required: false, type: 'string')]
     #[BodyParameter('url', description: 'A link: an http or https address', required: false, type: 'string', format: 'uri', example: 'https://example.com/template')]
     #[BodyParameter('file', description: 'A file (multipart/form-data): PDF, ZIP, EPUB, Markdown, text, CSV, JSON, Office and OpenDocument files, PNG, JPEG or WebP, up to the size limit of the instance (50 MB by default)', required: false, type: 'file')]
+    #[OpenApiResponse(503, 'The place of the files does not answer. Nothing was stored, and `metadata.reason` is `storage_unavailable`', type: 'array{message: string, metadata: array{reason: string}}')]
     final public function store(Request $request, Community $community, Space $space): JsonResponse
     {
         $material = app(CreatesCourseMaterials::class)->create($request->user() ?? throw new AuthenticationException, $space, [
@@ -115,6 +117,7 @@ class CourseMaterialApiController extends Controller
      * Download the file of a material: members who can read the space. The answer is the file as an attachment. A link
      * has no file: 404.
      */
+    #[OpenApiResponse(503, 'The place of this file does not answer. The file can be there, and `Retry-After` says when to ask again. `metadata.reason` is `storage_unavailable`', type: 'array{message: string, metadata: array{reason: string}}')]
     final public function download(Community $community, Space $space, CourseMaterial $material): SymfonyResponse
     {
         Gate::authorize('view', $space);

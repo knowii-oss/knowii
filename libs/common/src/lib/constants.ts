@@ -634,6 +634,8 @@ export const INVITATION_IMPORT_RESEND_AFTER_DAYS = 3;
 export const INVITATION_IMPORTS_PER_MINUTE = 5;
 // The reason in the metadata of a 409: a file finds no room. WARNING: aligned with StorageFullException::REASON
 export const STORAGE_FULL_REASON = 'storage_full';
+// The reason in the metadata of a 503: the place of the files does not answer. WARNING: aligned with StorageUnavailableException::REASON
+export const STORAGE_UNAVAILABLE_REASON = 'storage_unavailable';
 // The reasons in the metadata of a 403 (#1910): the plan of the community does not give it, for a person who reads the plan and for
 // everybody else, or a number is reached, for every reader. WARNING: aligned with PlanRefusalException.php
 export const PLAN_REQUIRED_REASON = 'plan_required';

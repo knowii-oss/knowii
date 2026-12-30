@@ -138,6 +138,7 @@ test('words that the application wrote for the person always say so', function (
     '403 with more than words' => [403, fn () => refusalWordsAnswers()::authorizationIssue(REFUSAL_WORDS_OWN, ['key' => 'plan_required'])],
     '404 of a thing that is over' => [404, fn () => refusalWordsAnswers()::notFoundIssue(REFUSAL_WORDS_OWN)],
     '409' => [409, fn () => new ConflictException(REFUSAL_WORDS_OWN)],
+    '503 of a place of files, with its words' => [503, fn () => refusalWordsAnswers()::httpIssue(503, [], REFUSAL_WORDS_OWN, ['reason' => 'storage_unavailable'])],
     '422' => [422, fn () => new BusinessException(REFUSAL_WORDS_OWN)],
     '429 of a limit with its own words' => [429, fn () => refusalWordsAnswers()::httpIssue(Response::HTTP_TOO_MANY_REQUESTS, [], REFUSAL_WORDS_OWN)],
     '503 of a part that does not answer' => [503, fn () => refusalWordsAnswers()::httpIssue(Response::HTTP_SERVICE_UNAVAILABLE, [], REFUSAL_WORDS_OWN)],
