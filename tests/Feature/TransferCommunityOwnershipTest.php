@@ -211,7 +211,7 @@ test('a moderator and a member can receive the community, and the owner becomes 
 
 test('a person who cannot own the community does not receive it (#1339, #1910)', function (string $who, string $words) {
     $community = $this->c['community'];
-    $who !== 'member' || $this->c['member']->forceFill(['email_verified_at' => null])->save();
+    $who === 'owner' || $this->c[$who]->forceFill(['email_verified_at' => null])->save();
 
     $this->actingAs($this->c['owner'])
         ->postJson(ownershipPath($community), ownershipBody($this->c[$who]))
@@ -226,6 +226,7 @@ test('a person who cannot own the community does not receive it (#1339, #1910)',
     'the owner' => ['owner', TransferCommunityOwnership::OWNS_IT],
     // Not the reason: it is a fact about the account of this person
     'a member whose address is not confirmed' => ['member', 'This member cannot own a community at the moment. Choose another new owner'],
+    'an admin whose address is not confirmed' => ['admin', 'This member cannot own a community at the moment. Choose another new owner'],
 ]);
 
 test('the field about the role of the former owner is a yes or a no (#1910)', function () {

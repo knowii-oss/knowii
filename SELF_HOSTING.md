@@ -417,6 +417,7 @@ People already use your instance: do these steps in this order.
    delete from notification_email_choices where "group" = 'member_places';
    delete from mail_deliveries where kind = 'member_places';
    delete from notifications where kind = 'member_places';
+   delete from member_alerts;
    ```
 
 #### Write the file

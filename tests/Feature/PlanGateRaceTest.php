@@ -33,6 +33,7 @@ use App\Enums\KnowiiSpaceVisibility;
 use App\Exceptions\BusinessException;
 use App\Exceptions\InviteLinkUnusableException;
 use App\Exceptions\PlanRefusalException;
+use App\Exceptions\TechnicalException;
 use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\CommunityInvitation;
@@ -372,6 +373,8 @@ test('a transfer that waits reads the team, the new owner and their communities 
 ]);
 
 test('two runs of the job of a message, or of its email, at the same moment write one line and one email for each manager', function (bool $isAboutTheEmail) {
+    // By day: in the quiet hours of the managers no email goes at once
+    $this->travelTo('2027-02-01T10:00:00Z');
     planRace('birch', function (Community $community, User $owner, User $admin) use ($isAboutTheEmail): void {
         // The owner and the admin fill it
         config()->set('plans.plans.1.limits.members', 2);
@@ -529,6 +532,27 @@ test('a member who gets the community while they leave stays its owner, with and
             ->and($community->fresh()->owner_id)->toBe($member->id)
             // Nothing of the leave stays
             ->and($group->members()->whereKey($member->id)->exists())->toBeTrue();
+    });
+})->with(['with plans' => true, 'without plans' => false]);
+
+test('the owner who gives the community away while they delete it does not delete the community of the new owner', function (bool $hasPlans) {
+    planTeamRace($hasPlans, function (Community $community, User $owner, User $admin, User $member): void {
+        $delete = static function () use ($owner, $community): string {
+            try {
+                app(DeletesCommunities::class)->delete(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id));
+            } catch (AuthorizationException) {
+                return 'not the owner any more';
+            } catch (TechnicalException $e) {
+                // The end of the wait for the lock, for the helper
+                throw $e->getPrevious() ?? $e;
+            }
+
+            return 'done';
+        };
+        $transfer = fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $member->cuid, 'password' => 'password', 'accept_member_role' => true]);
+
+        expect(changesAtTheSameMoment($transfer, $delete, '/from "communities" .* for update$/'))->toBe('not the owner any more')
+            ->and($community->fresh()?->owner_id)->toBe($member->id);
     });
 })->with(['with plans' => true, 'without plans' => false]);
 
