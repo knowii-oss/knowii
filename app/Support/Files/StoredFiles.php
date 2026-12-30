@@ -24,6 +24,11 @@ final class StoredFiles
      */
     private const string PATTERN = '~\A[a-z0-9/-]{1,300}\.(webp|png|jpe?g|gif)\z~i';
 
+    /**
+     * The folder of each kind of image, and how many parts its paths have
+     */
+    private const array PARTS = ['uploads' => 5, 'community-resources' => 4, 'resources' => 3, 'avatars' => 3];
+
     private const array TYPES = ['webp' => 'image/webp', 'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'gif' => 'image/gif'];
 
     /**
@@ -34,18 +39,30 @@ final class StoredFiles
      */
     public static function find(string $path): ?array
     {
-        if (preg_match(self::PATTERN, $path) !== 1) {
+        if (! self::isAddress($path)) {
             return null;
         }
         $parts = explode('/', $path);
 
-        return match ([$parts[0], count($parts)]) {
-            ['uploads', 5] => self::upload($path),
-            ['community-resources', 4] => self::articleImage($parts[1], $path),
-            ['resources', 3] => self::coverOrIcon($parts[1], $path),
-            ['avatars', 3] => self::avatar($parts[1], $path),
+        return match ($parts[0]) {
+            'uploads' => self::upload($path),
+            'community-resources' => self::articleImage($parts[1], $path),
+            'resources' => self::coverOrIcon($parts[1], $path),
+            'avatars' => self::avatar($parts[1], $path),
             default => null,
         };
+    }
+
+    /**
+     * Whether a path has one of the forms of a stored image. It asks no row, so the answer says nothing about what is stored
+     *
+     * @param  string  $path  What follows `/files/` in the address, or `/storage/` in an address of before
+     */
+    public static function isAddress(string $path): bool
+    {
+        $parts = explode('/', $path);
+
+        return preg_match(self::PATTERN, $path) === 1 && ! in_array('', $parts, true) && count($parts) === (self::PARTS[$parts[0]] ?? 0);
     }
 
     /**

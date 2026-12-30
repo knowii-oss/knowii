@@ -37,7 +37,7 @@ replace_build_value __KNOWII_VITE_REVERB_SCHEME__ "${VITE_REVERB_SCHEME:-${REVER
 # The web server of this image sends the stored films (docker/production/Caddyfile), whatever .env says
 export REPLAYS_SENT_BY=web-server
 
-# public/files and public/storage -> storage/app/public (the images of the members)
+# public/files -> storage/app/public (the images of the members)
 php artisan storage:link --force
 
 php artisan package:discover --ansi

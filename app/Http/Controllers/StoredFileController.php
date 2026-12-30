@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Files\FileAddress;
 use App\Support\Files\StoredFiles;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -25,7 +26,7 @@ class StoredFileController extends Controller
         $place = StoredFiles::find($path);
         $file = $place === null ? null : StoredFiles::onThisServer($place);
         if ($file === null) {
-            return response("This file does not exist.\n", 404, ['Content-Type' => 'text/plain; charset=UTF-8', 'Cache-Control' => 'no-store']);
+            return self::noFile();
         }
 
         $response = new BinaryFileResponse($file, 200, ['Content-Type' => StoredFiles::type($path), 'Cache-Control' => self::KEEP]);
@@ -34,5 +35,21 @@ class StoredFileController extends Controller
         $response->isNotModified($request);
 
         return $response;
+    }
+
+    /**
+     * An address of before ADR 0098 (`/storage/...`) leads to the one of now, for good (ADR 0100). It can be in every text that a person
+     * wrote, and in another site. The target is `/files/` and the path of an image, and nothing of the request besides
+     */
+    public function before(string $path): Response
+    {
+        return StoredFiles::isAddress($path)
+            ? response('', 301, ['Location' => FileAddress::of($path), 'Cache-Control' => self::KEEP])
+            : self::noFile();
+    }
+
+    private static function noFile(): Response
+    {
+        return response("This file does not exist.\n", 404, ['Content-Type' => 'text/plain; charset=UTF-8', 'Cache-Control' => 'no-store']);
     }
 }

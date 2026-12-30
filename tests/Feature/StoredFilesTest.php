@@ -253,6 +253,6 @@ test('the address of a file never says where it is', function () {
 });
 
 test('the link public/files leads to the folder of the public disk', function () {
-    expect(config('filesystems.links'))->toBe([public_path('files') => storage_path('app/public'), public_path('storage') => storage_path('app/public')])
+    expect(config('filesystems.links'))->toBe([public_path('files') => storage_path('app/public')])
         ->and(file_get_contents(base_path('.gitignore')))->toContain("\n/public/files\n");
 });

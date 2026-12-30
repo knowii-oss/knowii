@@ -24,9 +24,9 @@ check() { # what, expected, found
     if [ "$2" = "$3" ]; then echo "OK    $1"; else echo "FAIL  $1: expected \"$2\", found \"$3\""; failed=1; fi
 }
 
-# The step of the entrypoint makes the link in the image
-check 'the link of the image' '/app/storage/app/public' \
-    "$(docker run --rm -e MAIL_FROM_ADDRESS=ci@example.com --entrypoint sh "$image" -c 'php artisan storage:link --force >/dev/null && readlink public/files' | tail -n 1)"
+# The step of the entrypoint makes the link in the image, and no other one: the application answers for the addresses of before
+check 'the links of the image' 'public/files -> /app/storage/app/public' \
+    "$(docker run --rm -e MAIL_FROM_ADDRESS=ci@example.com --entrypoint sh "$image" -c 'php artisan storage:link --force >/dev/null && for link in $(find public -maxdepth 1 -type l | sort); do echo "$link -> $(readlink "$link")"; done' | grep -- '->')"
 
 folder=uploads/community/2026/12
 mkdir -p "$work/public" "$work/storage/app/public/$folder" "$work/storage/app/private"
@@ -77,6 +77,11 @@ check 'the same image again: how long to keep it' "$keep" "$(headers "$one" -H "
 for address in "/files/$folder/none.webp" /files/avatars/none/a.webp /files/none; do
     check "$address goes to the application" 'THE APPLICATION' "$(curl -s "$base$address")"
     check "$address is not kept" 'cache-control: no-store' "$(headers "$address" | grep '^cache-control')"
+done
+
+# An address of before: no link leads to the folder any more, so the application answers (it leads to the address of now)
+for address in "/storage/$folder/one.webp" "/storage/$folder/none.webp" /storage/../storage/app/outside.webp /storage/%2e%2e/outside.webp /storage; do
+    check "$address goes to the application" 'THE APPLICATION' "$(curl -s --path-as-is "$base$address")"
 done
 
 # Only the front page of the application runs as a program

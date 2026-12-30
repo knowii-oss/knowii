@@ -44,6 +44,7 @@ use App\Http\Middleware\CheckChannelAuthorizationValues;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\InviteLink;
 use App\Support\Files\FileAddress;
+use App\Support\Files\TextAddresses;
 use App\Support\InstanceValues;
 use App\Support\LegalPages;
 use App\Support\OidcEntitlements;
@@ -73,6 +74,9 @@ Route::get('/security.txt', [SecurityTxtController::class, 'legacy']);
 // A stored image (#1945, ADR 0098). The web server sends the ones of the public disk (the link public/files) and asks here for the
 // others. No session, no cookie and no page: an image, or one line that says that it does not exist
 Route::get(FileAddress::START.'{path}', [StoredFileController::class, 'show'])->where('path', '.*')->withoutMiddleware('web')->name('files.show');
+// The address of an image before ADR 0098: it leads to the one above, for good (#1943, ADR 0100). Without a name: each page holds the
+// list of the named routes, and no page makes this address
+Route::get('/'.TextAddresses::BEFORE.'/{path}', [StoredFileController::class, 'before'])->where('path', '.*')->withoutMiddleware('web');
 
 Route::get('/', function () {
     // The home page (#1574): what a person can do, and the way in. Registration is open while the Fortify feature is on
