@@ -13,6 +13,7 @@ use App\Models\Replay;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\Files\PlaceMark;
 use App\Support\Films\FilmPart;
 use App\Support\Films\FilmResponse;
 use App\Support\Films\MediaDisk;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
+use Tests\OtherDisk;
 use Tests\StorageFiles;
 
 /*
@@ -40,6 +42,8 @@ beforeEach(function () {
     $this->space = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Events, 'visibility' => KnowiiSpaceVisibility::Public]);
     $this->event = EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->past()->create(['title' => 'Weekly review', 'replay_expected' => true]);
 });
+
+afterEach(fn () => OtherDisk::clean());
 
 /**
  * One request with real HTTP headers. The body of a file goes to the output, so it is read there
@@ -350,7 +354,7 @@ test('a film of a disk that is not of this server is no film yet', function () {
     Log::shouldHaveReceived('error')->once();
 });
 
-test('the application sends a film of another place, because the web server knows the folder of today only (#1943)', function () {
+test('the application sends a film of a disk that the operator wrote into the configuration, because the web server does not know its folder (#1943)', function () {
     config()->set('replays.sent_by', 'web-server');
     $film = flmMake('published');
     flmAsk('member')->assertOk()->assertHeader('X-Accel-Redirect', '/_films/'.substr((string) $film?->path, 6));
@@ -364,6 +368,76 @@ test('the application sends a film of another place, because the web server know
 
     expect(flmBody(flmAsk('member')->assertOk()->assertHeaderMissing('X-Accel-Redirect')))->toBe('THE FILM');
 });
+
+/**
+ * A published film on another disk of the server (#1943): a real second disk, with its mark
+ */
+function flmOnAnotherDisk(): Replay
+{
+    OtherDisk::open();
+    $film = flmMake('published') ?? throw new LogicException('No film');
+    Storage::disk('disk2')->put((string) $film->path, (string) Storage::disk('replays')->get((string) $film->path));
+    Storage::disk('replays')->delete((string) $film->path);
+    $film->update(['disk' => 'disk2']);
+
+    return $film;
+}
+
+test('the web server sends the film of another disk too, after the same right, and PHP does it when there is no such web server (#1943)', function () {
+    $film = flmOnAnotherDisk();
+    expect(strlen(flmBody(flmAsk('member')->assertOk()->assertHeaderMissing('X-Accel-Redirect'))))->toBe(FLM_BYTES);
+
+    config()->set('replays.sent_by', FilmResponse::SENT_BY_WEB_SERVER);
+    flmAsk('member', ['Range' => 'bytes=0-99'])->assertOk()
+        ->assertHeader('X-Accel-Redirect', '/_places/disk2/'.$film->path)
+        ->assertHeader('X-Accel-Buffering', 'no')
+        ->assertHeader('Content-Type', 'video/mp4')
+        ->assertHeader('X-Content-Type-Options', 'nosniff')
+        ->assertContent('');
+    flmAsk(null)->assertUnauthorized()->assertHeaderMissing('X-Accel-Redirect');
+    flmAsk('outsider')->assertForbidden()->assertHeaderMissing('X-Accel-Redirect');
+    $film->update(['published_at' => null, 'published_by_id' => null]);
+    flmAsk('member')->assertNotFound()->assertHeaderMissing('X-Accel-Redirect');
+    flmAsk('owner')->assertOk()->assertHeader('X-Accel-Redirect', '/_places/disk2/'.$film->path);
+});
+
+test('the web server gets no address of a disk that is away, or of a film behind a link (#1943)', function (Closure $change, ?string $sentBy) {
+    config()->set('replays.sent_by', $sentBy);
+    $film = flmOnAnotherDisk();
+    $change($film, OtherDisk::root());
+
+    flmAsk('member')->assertStatus(503)->assertHeaderMissing('X-Accel-Redirect')->assertHeaderMissing('Accept-Ranges')
+        ->assertJsonPath('metadata.reason', 'storage_unavailable');
+})->with([
+    'the disk is away' => [fn () => OtherDisk::goAway()],
+    'a new disk is there, with a mark of its own' => [function (Replay $film, string $root): void {
+        OtherDisk::goAway();
+        PlaceMark::make($root, 'new');
+    }],
+    'a link to the mark' => [function (Replay $film, string $root): void {
+        unlink($root.'/'.$film->path);
+        symlink($root.'/.knowii-place.json', $root.'/'.$film->path);
+    }],
+    'a link to a file outside' => [function (Replay $film, string $root): void {
+        unlink($root.'/'.$film->path);
+        symlink('/etc/hostname', $root.'/'.$film->path);
+    }],
+    'a folder that is a link' => [function (Replay $film, string $root): void {
+        rename($root.'/'.dirname((string) $film->path), $root.'/elsewhere');
+        symlink($root.'/elsewhere', $root.'/'.dirname((string) $film->path));
+    }],
+])->with(['PHP' => [null], 'the web server' => ['web-server']]);
+
+test('a row names no other file of another disk (#1943)', function (string $path, ?string $sentBy) {
+    config()->set('replays.sent_by', $sentBy);
+    $film = flmOnAnotherDisk();
+    Storage::disk('disk2')->put('course-materials/a/one.mp4', 'secret');
+    Replay::query()->whereKey($film->id)->update(['path' => $path]);
+
+    flmAsk('member')->assertNotFound()->assertHeaderMissing('X-Accel-Redirect');
+})->with([
+    'the mark' => ['.knowii-place.json'], 'the mark, from the films' => ['films/../.knowii-place.json'], 'a file of a course' => ['course-materials/a/one.mp4'], 'a file of a course, from the films' => ['films/../course-materials/a/one.mp4'],
+])->with(['PHP' => [null], 'the web server' => ['web-server']]);
 
 test('the setting has two values, and another one stops the start', function () {
     expect(FilmResponse::sentBy(null))->toBeNull()->and(FilmResponse::sentBy(''))->toBeNull()

@@ -128,7 +128,7 @@ Copy `.env.example` to `.env`, then change the values below. The other values in
 | `COMMUNITY_STORAGE_GB`, `PERSONAL_STORAGE_GB`                       | Optional: how many gigabytes the files of one community take at most, and the files of all the personal communities of one account together (default: empty, no limit). A number above 0, for example `10` or `0.5`. See [Storage of a community](#storage-of-a-community)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `PLANS_FILE`                                                        | Optional: the path of the file of your [plans](#plans) (default: empty, `storage/app/instance/plans.json`). A path that names no file stops the start. With Docker it is a path in the container, in a volume that every service has                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `COURSE_MATERIALS_MAX_MB`                                           | Optional: the maximum size of a file that course managers attach to courses and lessons, in megabytes (default `50`). The files are in `storage/app/course-materials`, which the web server never serves: members download them through the application, which checks their access (ADR 0037). Raise `upload_max_filesize` and `post_max_size` of PHP and `client_max_body_size` of nginx to the same size, and include the folder in your backups                                                                                                                                                                                                                                                                                                                                                                                    |
-| `REPLAYS_SENT_BY`                                                   | Optional: `web-server` when nginx sends the stored films of replays, with the location `/_films/` of step 7. Not set: PHP sends them, in short parts. The production image needs nothing. See ["Films of replays"](#films-of-replays)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `REPLAYS_SENT_BY`                                                   | Optional: `web-server` when nginx sends the stored films of replays, with the locations `/_films/` and `/_places/` of step 7. Not set: PHP sends them, in short parts. The production image needs nothing. See ["Films of replays"](#films-of-replays)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `LOG_STACK`, `LOG_DAILY_DAYS`                                       | `daily` and `14`: one log file per day in `storage/logs`, deleted after 14 days (the period of the privacy policy). With `stderr`, rotate the logs of your process manager the same way                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 Mail volume (#1477, [ADR 0054](documentation/adr/0054-email-delivery-the-mail-queue-the-budget-bounces-and-the-one-click-stop.md)): the mail provider limits how much the platform sends.
@@ -499,7 +499,7 @@ php artisan plans:end <id> --reason="The help is over" --as=<address>    # plans
 
 The film of a replay is a file on your server (#1937, [ADR 0096](documentation/adr/0096-a-replay-is-one-film-with-its-transcript-from-any-source.md)): `storage/app/replays/films/`, in one folder for each community. The folder is private, and the application checks who asks before each part of a film. No page of this version makes or uploads a film yet: a replay is a link until then, and you can prepare your server now.
 
-1. **Who sends the bytes.** With `REPLAYS_SENT_BY=web-server`, the web server sends the film after the application checked the person, so a long film holds no PHP process. The image of ["Docker"](#docker) always does it, and you set nothing. With nginx and PHP-FPM, use the location `/_films/` of step 7 and set the value. Without the value, PHP sends the films itself, mostly in parts of 2 MB: this is right for a computer of a developer. In production, `php artisan app:health` asks for the value once a film is stored (`media`).
+1. **Who sends the bytes.** With `REPLAYS_SENT_BY=web-server`, the web server sends the film after the application checked the person, so a long film holds no PHP process. The image of ["Docker"](#docker) always does it, and you set nothing. With nginx and PHP-FPM, use the locations `/_films/` and `/_places/` of step 7 and set the value. Without the value, PHP sends the films itself, mostly in parts of 2 MB: this is right for a computer of a developer. In production, `php artisan app:health` asks for the value once a film is stored (`media`).
 2. **How much space.** One hour of film takes 0.3 to 0.7 GB. Your backups grow with the films. The server keeps 15 GB free: under that number no new film is made or accepted, and `php artisan app:health` warns (`media`). Only a [recording](#recordings-of-live-rooms) that runs goes on below it.
 3. **The storage of a community** counts its films. A film that exists already is never refused: a full community keeps it, and its managers are told.
 4. **A deleted film is gone for good.** It goes with its replay, its event, its space or its community. It stays in your backups until they expire.
@@ -650,6 +650,28 @@ server {
         internal;
         alias /var/www/knowii/storage/app/replays/films/;
         add_header X-Content-Type-Options nosniff;
+    }
+
+    # The films on another disk (storage/places), and no other file of it. The application saw the film a moment ago: when nginx does
+    # not find it, the disk went away. A person who opens this address gets the 404 of a page that does not exist
+    location /_places/ {
+        return 404;
+    }
+
+    location ~ ^/_places/([a-z0-9]+/films/[a-z0-9]+/[A-Za-z0-9]+\.mp4)$ {
+        internal;
+        alias /var/www/knowii/storage/places/$1;
+        disable_symlinks on from=/var/www/knowii/storage/places;
+        add_header X-Content-Type-Options nosniff;
+        error_page 403 404 = @disk_away;
+    }
+
+    location @disk_away {
+        if ($upstream_http_x_accel_redirect = "") {
+            return 404;
+        }
+        add_header Retry-After 300 always;
+        return 503;
     }
 
     location ~ /\.(?!well-known).* {
@@ -1372,6 +1394,7 @@ Files that people added after the archive are lost: "not found" is the answer fo
 3. After a change of `.env`: `php artisan config:cache`, then start PHP-FPM and the workers of [step 6](#6-run-the-processes) again.
 4. Run the check as the same user: `sudo -u www-data php artisan storage:check disk2`.
 5. PHP sees at once that a disk is there again. You stop and start nothing for `mount` and `umount`.
+6. With `REPLAYS_SENT_BY=web-server`, nginx sends the films of the disk too: it needs the locations `/_places/` and `@disk_away` of [step 7](#7-configure-nginx). Look if they are in your configuration before you set `STORAGE_FILMS`.
 
 #### Stop using the disk
 

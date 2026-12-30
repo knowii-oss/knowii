@@ -33,6 +33,9 @@ final class FilmResponse
     /** The address of the folder of the films for the web server alone. WARNING: aligned as HEADER */
     public const string ADDRESS = '/_films/';
 
+    /** The same for the folder of the added places (#1943): /_places/<place>/films/<community>/<name>.mp4. WARNING: aligned as HEADER */
+    public const string ADDRESS_OF_PLACES = '/_places/';
+
     private const string FILE_PATTERN = '/\A[A-Za-z0-9]{1,80}\.mp4\z/';
 
     private const string TYPE = 'video/mp4';
@@ -55,7 +58,7 @@ final class FilmResponse
     public static function problem(): ?string
     {
         return app()->isProduction() && config('replays.sent_by') === null && Replay::query()->whereNotNull('path')->exists()
-            ? 'set REPLAYS_SENT_BY='.self::SENT_BY_WEB_SERVER.', with the location /_films/ in the web server (SELF_HOSTING.md, "Films of replays")'
+            ? 'set REPLAYS_SENT_BY='.self::SENT_BY_WEB_SERVER.', with the locations /_films/ and /_places/ in the web server (SELF_HOSTING.md, "Films of replays")'
             : null;
     }
 
@@ -92,18 +95,18 @@ final class FilmResponse
             ...($downloadAs === null ? [] : ['Content-Disposition' => self::attachment($downloadAs)]),
         ];
 
-        // The web server knows the folder of the films of today. The application sends a film of another place
-        return config('replays.sent_by') === self::SENT_BY_WEB_SERVER && $film->disk === MediaDisk::DISK
+        return config('replays.sent_by') === self::SENT_BY_WEB_SERVER && $address !== null
             // The proxy in front of the web server passes the film on, and writes it to no temporary file
-            ? response('', 200, [...$headers, self::HEADER => self::ADDRESS.$address, 'X-Accel-Buffering' => 'no'])
+            ? response('', 200, [...$headers, self::HEADER => $address, 'X-Accel-Buffering' => 'no'])
             : new FilmPart($path, $headers);
     }
 
     /**
-     * The film as the web server names it, and its real path. Null: another form of path, another place than this server, no
-     * file, a file that the application cannot read, or a file that is not in the folder of the films
+     * The address of the film for the web server, and its real path. Null: another form of path, another place than this server, no
+     * file, a file that the application cannot read, or a file that is not in the folder of the films. The web server follows a link,
+     * so the film behind one has no address
      *
-     * @return array{string, string}|null
+     * @return array{?string, string}|null
      *
      * @throws StorageUnavailableException
      */
@@ -123,9 +126,22 @@ final class FilmResponse
         [$folder, $path] = [$films === null ? false : realpath($films), realpath($stored)];
 
         return match (true) {
-            $folder !== false && $path === implode(DIRECTORY_SEPARATOR, [$folder, $parts[1], $parts[2]]) => [$parts[1].'/'.$parts[2], $path],
+            $folder !== false && $path === implode(DIRECTORY_SEPARATOR, [$folder, $parts[1], $parts[2]]) => [self::addressOf((string) $film->disk, $parts[1].'/'.$parts[2]), $path],
             // It is there, behind a link
             FilePlaces::isAdded((string) $film->disk) => throw FilePlaces::notGiven((string) $film->disk, (string) $film->path),
+            default => null,
+        };
+    }
+
+    /**
+     * Null: a disk that the operator wrote into config/filesystems.php. The web server does not know its folder, so the application sends
+     * the film
+     */
+    private static function addressOf(string $place, string $film): ?string
+    {
+        return match (true) {
+            $place === MediaDisk::DISK => self::ADDRESS.$film,
+            FilePlaces::isAdded($place) => self::ADDRESS_OF_PLACES.$place.'/'.MediaDisk::FILMS.'/'.$film,
             default => null,
         };
     }
