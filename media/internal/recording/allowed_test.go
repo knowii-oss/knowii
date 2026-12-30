@@ -223,12 +223,12 @@ func TestAListIsNoQuestion(t *testing.T) {
 	play(t, func(s *stage) {
 		s.store()
 		begin := time.Now()
-		for n := int64(1); time.Since(begin) < 9*time.Minute; n++ {
+		for n := int64(1); time.Since(begin) < alone-time.Minute; n++ {
 			_ = s.allow(n, nil)
 			s.wait(30 * time.Second)
 		}
 		<-s.r.Done()
-		if after := time.Since(begin); after > 10*time.Minute+time.Second || s.r.State().Why != NotAsked {
+		if after := time.Since(begin); after > alone+time.Second || s.r.State().Why != NotAsked {
 			t.Errorf("it ended after %s: %+v", after, s.r.State())
 		}
 	})

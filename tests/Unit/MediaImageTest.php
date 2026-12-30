@@ -68,11 +68,11 @@ test('a version goes out only when the registry says that it is not there, and "
     expect(str_contains($run->output(), 'docker push'))->toBe($goesOut)
         ->and($run->successful())->toBe($goesOut || $status === 0);
 })->with([
-    'the first one, without a package' => ['0.2.0', 1, 'denied: requested access to the resource is denied', true],
-    'the first one, with an answer that is not clear' => ['0.2.0', 1, 'unauthorized: authentication required', false],
-    'the first one, when the registry is away' => ['0.2.0', 1, 'received unexpected HTTP status: 503', false],
-    'the first one again' => ['0.2.0', 0, '{"schemaVersion":2}', false],
-    'a later one' => ['0.2.1', 1, 'manifest unknown', true],
-    'a later one that is refused' => ['0.2.1', 1, 'denied: requested access to the resource is denied', false],
-    'one that begins as the first one' => ['0.2.01', 1, 'denied', false],
+    'the first one, without a package' => ['0.2.1', 1, 'denied: requested access to the resource is denied', true],
+    'the first one, with an answer that is not clear' => ['0.2.1', 1, 'unauthorized: authentication required', false],
+    'the first one, when the registry is away' => ['0.2.1', 1, 'received unexpected HTTP status: 503', false],
+    'the first one again' => ['0.2.1', 0, '{"schemaVersion":2}', false],
+    'a later one' => ['0.2.2', 1, 'manifest unknown', true],
+    'a later one that is refused' => ['0.2.2', 1, 'denied: requested access to the resource is denied', false],
+    'one that begins as the first one' => ['0.2.10', 1, 'denied', false],
 ]);

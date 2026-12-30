@@ -68,18 +68,28 @@ The state:
 
 It stops by itself, and says why:
 
-| `why`        | When                                                                                                                               |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `asked`      | The application called `stop`                                                                                                      |
-| `room_ended` | The room ended, or the application removed the recorder from it                                                                    |
-| `connection` | The media server was away for more than 30 seconds                                                                                 |
-| `disk`       | Less than `min_free_bytes` is free. It looks every 5 seconds                                                                       |
-| `write`      | A file could not be written                                                                                                        |
-| `too_long`   | It stored for `max_seconds`                                                                                                        |
-| `not_asked`  | No `store` within a minute after `start`, or no call but `people` during 10 minutes: the application that decides about it is away |
-| `shutdown`   | The recorder itself was stopped, for example by an update                                                                          |
+| `why`        | When                                                                                                                              |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `asked`      | The application called `stop`                                                                                                     |
+| `room_ended` | The room ended, or the application removed the recorder from it                                                                   |
+| `connection` | The media server was away for more than 30 seconds                                                                                |
+| `disk`       | Less than `min_free_bytes` is free. It looks every 5 seconds                                                                      |
+| `write`      | A file could not be written                                                                                                       |
+| `too_long`   | It stored for `max_seconds`                                                                                                       |
+| `not_asked`  | No `store` within a minute after `start`, or no call but `people` during 4 minutes: the application that decides about it is away |
+| `shutdown`   | The recorder itself was stopped, for example by an update                                                                         |
 
-**The application asks the state each minute.** It is also how the recorder knows that somebody still decides about the recording.
+**The application asks the state each minute.** It is also how the recorder knows that somebody still decides about the recording. Four minutes without this question end it: the files are closed and whole up to that moment, the state says `not_asked`, and the recorder leaves the room.
+
+The time is as short as an update of the application allows. The scheduler asks at the start of a minute, and it is away while the application starts again and runs its migrations. Measured with `compose.production.yaml` on 2026-12-30, with 2 and with 8 processors:
+
+| What happens                                        | The scheduler is away | The longest time between two questions |
+| --------------------------------------------------- | --------------------- | -------------------------------------- |
+| An update without a long migration                  | 13 and 18 seconds     | 120 seconds                            |
+| An update with a migration of 75 seconds            | 94 and 96 seconds     | 179 seconds                            |
+| Every container is made again (the age of the logs) | 27 to 55 seconds      | 183 seconds                            |
+
+So a recording goes on over an update whose migrations take about a minute. Do a longer one while no live room is open: `php artisan rooms:idle` says so. The recorder counts these minutes without the time of day, so a clock that is set again does not change them.
 
 ## The files
 
