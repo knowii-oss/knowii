@@ -486,7 +486,7 @@ test('"Invite again" for a file does not ask: a person who joins then is a membe
 // ---------------------------------------------------------------------------------------------------------------------
 
 /**
- * @return array{message: string, plan_url?: string}|null
+ * @return array{message: string, plan_url?: string, is_over?: true}|null
  */
 function teamNotice(string $role): ?array
 {
@@ -495,20 +495,20 @@ function teamNotice(string $role): ?array
     return $closed === null ? null : ($closed()['team'] ?? null);
 }
 
-test('the owner and the admins read the number of the team, and nobody else has a word about it', function (int $most, array $larger, string $owner, string $admin, bool $helps) {
+test('the owner and the admins read the number of the team, and nobody else has a word about it', function (int $most, array $larger, string $owner, string $admin, bool $helps, bool $isOver = false) {
     teamOfThePlans($most, ...$larger);
     DB::table('communities')->update(['moderator_permissions' => json_encode(['manage_members' => true])]);
-    $more = $helps ? ['plan_url' => $this->url] : [];
+    $more = [...$helps ? ['plan_url' => $this->url] : [], ...$isOver ? ['is_over' => true] : []];
 
     expect(teamNotice('owner'))->toBe(['message' => $owner, ...$more])->and(teamNotice('admin'))->toBe(['message' => $admin, ...$more])
         // A moderator can give no role of the team
         ->and(teamNotice('moderator'))->toBeNull()->and(teamNotice('member'))->toBeNull()->and(teamNotice('outsider'))->toBeNull();
 })->with([
     'all places' => [2, [4, 6, null], TEAM_FULL, TEAM_FULL, true],
-    'over the number' => [1, [4, 6, null], ...array_fill(0, 2, 'You have 2 admins and moderators. The most is 1 now. Everybody keeps the role. For more, you need a larger plan.'), true],
-    'no place at all' => [0, [4, 6, null], ...array_fill(0, 2, "New admins and moderators are in the plan \u{2068}Birch\u{2069}. Everybody who has a role keeps it."), true],
+    'over the number' => [1, [4, 6, null], ...array_fill(0, 2, 'You have 2 admins and moderators. The most is 1 now. Everybody keeps the role. For more, you need a larger plan.'), true, true],
+    'no place at all' => [0, [4, 6, null], ...array_fill(0, 2, "New admins and moderators are in the plan \u{2068}Birch\u{2069}. Everybody who has a role keeps it."), true, true],
     'no plan has more' => [2, [2, 2, 2], 'All 2 places for admins and moderators are in use. Everybody keeps the role. For more, write to the team of this site.', 'All 2 places for admins and moderators are in use. Everybody keeps the role. For more, the owner can write to the team of this site.', false],
-    'no plan has one' => [0, [0, 0, 0], 'No plan of this site has a place for one more admin or moderator. Write to the team of this site. Everybody who has a role keeps it.', 'No plan of this site has a place for one more admin or moderator. The owner can write to the team of this site. Everybody who has a role keeps it.', false],
+    'no plan has one' => [0, [0, 0, 0], 'No plan of this site has a place for one more admin or moderator. Write to the team of this site. Everybody who has a role keeps it.', 'No plan of this site has a place for one more admin or moderator. The owner can write to the team of this site. Everybody who has a role keeps it.', false, true],
 ]);
 
 test('a community whose owner works alone reads no word about people who have a role', function () {

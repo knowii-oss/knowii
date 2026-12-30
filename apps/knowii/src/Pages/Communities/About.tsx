@@ -42,11 +42,13 @@ interface Props {
   // The "Getting started" card that the member hid, or null (#1398)
   gettingStarted: GettingStarted | null;
   access: OwnAccess[];
+  // An open community without a free place on its plan (#1910). The key is not there when a person who leaves can come back
+  is_full?: true;
 }
 
 // "Your access" follows when a group comes or goes, with the navigation. The role of the reader ends their live connection when
 // it shrinks: the event of the members does not come then, and the shell loads what it would change
-const TREE_PROPS = ['access', 'team', 'permissions', 'currentRole'];
+const TREE_PROPS = ['access', 'team', 'permissions', 'currentRole', 'is_full'];
 
 /**
  * What the current role can do, in the words of the roles and permissions page (ADR 0017)
@@ -275,13 +277,14 @@ export default function CommunityAboutPage(props: Props) {
                     <p className="text-sm text-muted">
                       You lose access to the community and to your course progress. {LEAVE_GROUP_CONVERSATIONS} What you wrote stays.{' '}
                       {/* Whether the member can come back by themselves depends on who can join (#1578) */}
-                      {comeBackSentence(community.join_policy)}
+                      {comeBackSentence(community.join_policy, props.is_full)}
                       {hasAccessOnce && ` ${ACCESS_ONCE}`}
                     </p>
                     <LeaveCommunityButton
                       communityCuid={community.cuid}
                       communityName={community.name}
                       joinPolicy={community.join_policy}
+                      isFull={props.is_full === true}
                       hasAccessOnce={hasAccessOnce}
                       className="mt-4"
                     />

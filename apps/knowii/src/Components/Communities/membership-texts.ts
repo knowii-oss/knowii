@@ -72,11 +72,14 @@ export const ACCESS_ONCE = 'Your access for a number of days does not come back,
 /**
  * Whether a member who leaves can come back by themselves. A leave makes no join block (only a removal by a manager
  * does, and a member never has one: an invitation that they accept lifts it, and a join is refused with it), so in an
- * open community the person can join again. Null when the policy is not known: no sentence is better than a wrong one.
+ * open community the person can join again: at any time, or when there is a place (#1910). Null when the policy is not known: no
+ * sentence is better than a wrong one.
+ *
+ * @param isFull The plan of the community has no free place now, or fewer places than people
  */
-export function comeBackSentence(joinPolicy: CommunityJoinPolicy | undefined): string | null {
+export function comeBackSentence(joinPolicy: CommunityJoinPolicy | undefined, isFull = false): string | null {
   if (joinPolicy === 'open') {
-    return 'You can join again at any time.';
+    return isFull ? 'You can join again when there is a place.' : 'You can join again at any time.';
   }
   if (joinPolicy === 'invitation') {
     return 'To come back, you need a new invitation.';

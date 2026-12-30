@@ -115,6 +115,7 @@ function renderPage(
   changes: Partial<Community> = {},
   gettingStarted: GettingStarted | null = null,
   access: OwnAccess[] = [],
+  isFull = false,
 ) {
   render(
     <AppDataProvider>
@@ -126,6 +127,7 @@ function renderPage(
         currentRole={currentRole}
         access={access}
         gettingStarted={gettingStarted}
+        {...(isFull ? { is_full: true as const } : {})}
       />
     </AppDataProvider>,
   );
@@ -196,7 +198,7 @@ describe('CommunityAboutPage', () => {
   it('loads "Your access", the team and the own role again with the navigation, also what an ended connection missed', () => {
     renderPage('member');
     // CommunityShell.spec.tsx has the live event and the connection that comes back
-    expect(screen.getByTestId('shell')).toHaveAttribute('data-tree-props', 'access,team,permissions,currentRole');
+    expect(screen.getByTestId('shell')).toHaveAttribute('data-tree-props', 'access,team,permissions,currentRole,is_full');
   });
 
   it('says to the member which groups they have and why (#1452)', () => {
@@ -374,6 +376,19 @@ describe('CommunityAboutPage', () => {
     expect(dialog).toHaveAccessibleDescription(
       'You lose access to the community, to its access groups and to your course progress. You also leave its group conversations. What you wrote stays. You can join again at any time.',
     );
+  });
+
+  it('never says "at any time" where a person who comes back finds no place, in the card and in the dialog (#1910)', async () => {
+    renderPage('member', {}, { join_policy: 'open' }, null, [], true);
+
+    expect(
+      within(screen.getByRole('region', { name: 'Leave the community' })).getByText(/You can join again when there is a place\./),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Leave this community' }));
+    expect(await screen.findByRole('dialog', { name: 'Leave Tests?' })).toHaveAccessibleDescription(
+      /You can join again when there is a place\.$/,
+    );
+    expect(screen.queryByText(/at any time/)).toBeNull();
   });
 
   it.each([
