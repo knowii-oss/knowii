@@ -115,6 +115,10 @@ export class FalseRoomApi {
    */
   counts: boolean | null = null;
   /**
+   * The recorder does not answer to a stop
+   */
+  isRecorderSilent = false;
+  /**
    * An answer is on its way until this is done
    */
   answersAfter: Promise<void> = Promise.resolve();
@@ -188,7 +192,7 @@ export class FalseRoomApi {
   /**
    * The recording has this state now, and everybody in the room reads it
    */
-  recordingIs(state: 'starting' | 'running' | 'stopping' | null, id = 'r1', by = 'Ben Host'): void {
+  recordingIs(state: 'starting' | 'running' | null, id = 'r1', by = 'Ben Host'): void {
     this.records({ state, id: state === null ? null : id, started_by: state === null ? null : by });
     this.media.mark(this.name, state === null ? '' : JSON.stringify({ recording: { id, state } }));
   }
@@ -312,7 +316,12 @@ export class FalseRoomApi {
     );
     vi.spyOn(room, 'stopRecording').mockImplementation(() =>
       first('stopRecording', () => {
-        this.recordingIs('stopping');
+        if (this.isRecorderSilent) {
+          // As Recordings::stop: the mark stays until the recorder stopped
+          this.records({ state: 'stopping', has_no_answer: true });
+        } else {
+          this.recordingIs(null);
+        }
         return worked(this.answer());
       }),
     );

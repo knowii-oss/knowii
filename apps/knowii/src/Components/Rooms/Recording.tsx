@@ -1,17 +1,23 @@
 import type { ReactNode } from 'react';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import { Head } from '@inertiajs/react';
 import type { RecordingNotice as Notice } from '@knowii/common';
 import { useTypedPage } from '@knowii/common';
+import { FaCircleDot } from 'react-icons/fa6';
 import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
-import { Button, Dialog, cn } from '@/Components/ui';
+import { Badge, Button, Dialog, cn } from '@/Components/ui';
 import { playNotes } from './DeviceControls';
+import { RECORDING_BADGES } from './recording-state-badges';
 import type { RoomRecording } from './room-recording';
 import type { RoomSession } from './room-session';
 import { ROOM_WORDS } from './room-words';
 
 // WARNING: aligned with the title of the point in resources/legal-templates/policy.md. A list has no anchor, its section has one
 const POLICY = '/privacy-policy#the-data-we-collect';
+
+// For a finger, also on a phone that is turned
+export const TALL = 'max-sm:h-11 [@media(height<30rem)]:h-11';
 
 export const useRecording = (recording: RoomRecording) => useSyncExternalStore(recording.subscribe, recording.getState);
 
@@ -90,16 +96,20 @@ export function RecordingQuestion({ session, isMine }: { session: RoomSession; i
     setWords({ notice: now.notice, title });
   }
   return (
-    <Dialog open={isAsked && words !== null} onClose={recording.later} title={words?.title ?? ''}>
-      {words !== null && (
-        <div className="flex flex-col gap-4">
-          <RecordingNotice notice={words.notice} />
-          <TwoAnswers yes={ROOM_WORDS.beIn} no={ROOM_WORDS.stayOut} onSay={(said) => (said ? recording.yes() : recording.no())} />
-          <p className="text-sm font-bold">{ROOM_WORDS.notInUntilYes}</p>
-          <p className="text-sm text-muted">{words.notice.no}</p>
-        </div>
-      )}
-    </Dialog>
+    <>
+      {/* A person who looks at another tab sees that a question waits */}
+      {isAsked && words !== null && <Head title={words.title} />}
+      <Dialog open={isAsked && words !== null} onClose={recording.later} title={words?.title ?? ''}>
+        {words !== null && (
+          <div className="flex flex-col gap-4">
+            <RecordingNotice notice={words.notice} />
+            <TwoAnswers yes={ROOM_WORDS.beIn} no={ROOM_WORDS.stayOut} onSay={(said) => (said ? recording.yes() : recording.no())} />
+            <p className="text-sm font-bold">{ROOM_WORDS.notInUntilYes}</p>
+            <p className="text-sm text-muted">{words.notice.no}</p>
+          </div>
+        )}
+      </Dialog>
+    </>
   );
 }
 
@@ -118,29 +128,39 @@ function useCountdown(until: number | null): number | null {
 }
 
 /**
- * The countdown, then "Recorded": a word with a dot, for everybody in the room
+ * The countdown, then "Recorded" with a sign, for everybody in the room. It is a button that opens the own part: a person who is not in the
+ * recording reads that here too, and changes it there
  */
-export function RecordingMark({ recording, className }: { recording: RoomRecording; className?: string }) {
-  const { mark, beginsAt } = useRecording(recording);
+export function RecordingMark({ recording, onOpen, className }: { recording: RoomRecording; onOpen: () => void; className?: string }) {
+  const { mark, beginsAt, said, step } = useRecording(recording);
   const seconds = useCountdown(beginsAt);
   if (mark === null) {
     return null;
   }
+  // From the press on a yes on, and until our server confirmed a no
+  const mayBeIn = said === true || step === 'yes';
+  const isBeginning = mark.state === 'starting';
   return (
-    <span
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      // Without the seconds: the room says once that it begins
+      aria-label={`${isBeginning ? ROOM_WORDS.beginsIn(0) : mayBeIn ? ROOM_WORDS.recorded : ROOM_WORDS.recordedNotYou}. ${ROOM_WORDS.openOwnRecording}`}
+      onClick={onOpen}
       className={cn(
-        'inline-flex shrink-0 items-center gap-1.5 rounded-md border border-danger px-2 py-0.5 text-sm font-bold whitespace-nowrap',
+        'flex h-9 max-w-full min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-overlay/10',
+        // "Recorded, not you" has two lines beside the title of a phone
+        !isBeginning && 'max-sm:max-w-25',
+        TALL,
         className,
       )}
     >
-      <span aria-hidden="true" className="size-2.5 rounded-full bg-danger forced-colors:bg-[CanvasText]" />
-      {mark.state === 'starting' ? (
-        // Not read each second: the room says once that it begins
-        <span aria-hidden="true">{ROOM_WORDS.beginsIn(seconds ?? 0)}</span>
+      {isBeginning ? (
+        <Badge icon={<FaCircleDot />}>{ROOM_WORDS.beginsIn(seconds ?? 0)}</Badge>
       ) : (
-        ROOM_WORDS.recorded
+        <Badge {...(mayBeIn ? RECORDING_BADGES.recorded : RECORDING_BADGES.notYou)} />
       )}
-    </span>
+    </button>
   );
 }
 
@@ -164,7 +184,7 @@ export function RecordingNews({ recording }: { recording: RoomRecording }) {
   const plays = useEffectEvent((was: typeof state) => {
     if (state === 'running') {
       playNotes([523, 784]);
-    } else if (state === null && (was === 'running' || was === 'stopping')) {
+    } else if (state === null && was === 'running') {
       playNotes([784, 523]);
     }
   });
@@ -184,6 +204,9 @@ export function RecordingNews({ recording }: { recording: RoomRecording }) {
     place,
   );
 }
+
+// With large text on a phone, the words go on with a second line
+export const ANY_LENGTH = 'h-auto min-h-11 max-w-full py-2 whitespace-normal';
 
 /**
  * The own part, in "More": in it or not, and the way to change it at any moment
@@ -208,21 +231,18 @@ export function OwnRecording({ session, onDone }: { session: RoomSession; onDone
       </h3>
       <p>{isIn ? (mark === null ? ROOM_WORDS.saidYes : ROOM_WORDS.isIn) : isOnItsWay ? ROOM_WORDS.yesOnItsWay : ROOM_WORDS.isNotIn}</p>
       {isIn || isOnItsWay ? (
-        <Button variant="secondary" className="h-11" onClick={press(recording.no)}>
+        <Button variant="secondary" className={ANY_LENGTH} onClick={press(recording.no)}>
           {mark === null ? ROOM_WORDS.takeBack : ROOM_WORDS.stopRecordingMe}
         </Button>
       ) : (
         // The notice comes first
-        <Button variant="secondary" className="h-11" disabled={step === 'no'} onClick={press(recording.ask)}>
+        <Button variant="secondary" className={ANY_LENGTH} disabled={step === 'no'} onClick={press(recording.ask)}>
           {ROOM_WORDS.beIn}
         </Button>
       )}
     </section>
   );
 }
-
-// For a finger, also on a phone that is turned
-export const TALL = 'max-sm:h-11 [@media(height<30rem)]:h-11';
 
 type Line = (props: { tone: 'plain' | 'warning'; children: ReactNode; action?: ReactNode }) => ReactNode;
 
@@ -325,7 +345,7 @@ export function RecordDialog({
   onStart: (isMine: boolean) => void;
 }) {
   const { recording } = session;
-  const { isPressed } = useRecording(recording);
+  const { pressed } = useRecording(recording);
   const { room } = useSyncExternalStore(session.subscribe, session.getState);
   const [refusal, setRefusal] = useState<string | null>(null);
   const cannot = room?.recording?.cannot_start ?? null;
@@ -353,7 +373,7 @@ export function RecordDialog({
             {ROOM_WORDS.cancel}
           </Button>
           {cannot === null && (
-            <Button loading={isPressed} onClick={() => void start()}>
+            <Button loading={pressed === 'record'} onClick={() => void start()}>
               {ROOM_WORDS.record}
             </Button>
           )}

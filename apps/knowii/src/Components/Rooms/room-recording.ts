@@ -22,9 +22,10 @@ const AGAIN_MS = [1, 2, 3, 5].map((seconds) => seconds * SECOND);
 const DRAWS_WITHIN_MS = 300;
 
 /**
- * What our server writes on the room for everybody in it (Recordings::markOf)
+ * What our server writes on the room for everybody in it (Recordings::markOf). That it stops is in the answer of our server only: until the
+ * recorder stopped, the room says "Recorded"
  */
-const markSchema = z.object({ recording: z.object({ id: z.string(), state: z.enum(['starting', 'running', 'stopping']) }) });
+const markSchema = z.object({ recording: z.object({ id: z.string(), state: z.enum(['starting', 'running']) }) });
 export type RecordingMark = z.infer<typeof markSchema>['recording'];
 
 export function markOf(text: string): RecordingMark | null {
@@ -70,9 +71,9 @@ export interface RoomRecordingState {
    */
   isCovered: boolean;
   /**
-   * "Record" or "Stop recording" is on its way
+   * "Record" or "Stop recording" is on its way. Null: none of them
    */
-  isPressed: boolean;
+  pressed: 'record' | 'stop' | null;
 }
 
 export interface RoomRecordingWorld {
@@ -105,7 +106,7 @@ const NOTHING: RoomRecordingState = {
   isHeld: false,
   isAsked: false,
   isCovered: false,
-  isPressed: false,
+  pressed: null,
 };
 
 const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
@@ -214,11 +215,11 @@ export class RoomRecording extends Watched<RoomRecordingState> {
     if (mark?.id === before?.id && mark?.state === before?.state) {
       return;
     }
-    const isNew = mark !== null && mark.state !== 'stopping' && mark.id !== before?.id;
+    const isNew = mark !== null && mark.id !== before?.id;
     this.set({
       mark,
       beginsAt: mark?.state === 'starting' ? (isNew ? Date.now() + COUNTDOWN_SECONDS * SECOND : this.getState().beginsAt) : null,
-      ...(isNew ? { isAsked: said === null && step === 'still' } : mark === null || mark.state === 'stopping' ? { isAsked: false } : {}),
+      ...(isNew ? { isAsked: said === null && step === 'still' } : mark === null ? { isAsked: false } : {}),
     });
     this.#notesIn();
     this.#covers();
@@ -275,6 +276,15 @@ export class RoomRecording extends Watched<RoomRecordingState> {
   };
 
   /**
+   * The recorder does not say yet that it stopped. Until then, the room says "Recorded", and nobody can press "Stop recording" again
+   */
+  readonly stops = (): boolean => {
+    const { mark, pressed } = this.getState();
+    const now = this.#world.room()?.recording;
+    return mark !== null && (pressed === 'stop' || (now?.state === 'stopping' && now.id === mark.id));
+  };
+
+  /**
    * The question is closed without a button. That is no answer
    */
   readonly later = (): void => this.set({ isAsked: false });
@@ -309,9 +319,9 @@ export class RoomRecording extends Watched<RoomRecordingState> {
   /**
    * "Record". Returns the words of a refusal
    */
-  readonly start = (): Promise<string | null> => this.#press(knowiiApiClient.communities.events.room.startRecording);
+  readonly start = (): Promise<string | null> => this.#press('record', knowiiApiClient.communities.events.room.startRecording);
 
-  readonly stop = (): Promise<string | null> => this.#press(knowiiApiClient.communities.events.room.stopRecording);
+  readonly stop = (): Promise<string | null> => this.#press('stop', knowiiApiClient.communities.events.room.stopRecording);
 
   /**
    * The session is over for this person. Nothing of them goes out any more, so nothing waits
@@ -327,13 +337,16 @@ export class RoomRecording extends Watched<RoomRecordingState> {
     this.set(NOTHING);
   };
 
-  async #press(call: (...ids: RoomIds) => Promise<{ ok: true } | { ok: false; message: string }>): Promise<string | null> {
-    if (this.getState().isPressed) {
+  async #press(
+    pressed: 'record' | 'stop',
+    call: (...ids: RoomIds) => Promise<{ ok: true } | { ok: false; message: string }>,
+  ): Promise<string | null> {
+    if (this.getState().pressed !== null) {
       return null;
     }
-    this.set({ isPressed: true });
+    this.set({ pressed });
     const answer = await call(...this.#world.ids);
-    this.set({ isPressed: false });
+    this.set({ pressed: null });
     void this.#world.look();
     return answer.ok ? null : answer.message;
   }
